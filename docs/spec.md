@@ -8,7 +8,7 @@ Diese Spezifikation ist nach den Regeln R1–R31 gegliedert. Ausgearbeitet sind 
 
 **Grammatik** steht in EBNF: `a b` Folge, `a | b` Auswahl, `[ a ]` optional, `{ a }` beliebig oft, `"x"` wörtlich, `NL` Zeilenende (siehe §1.3). Jede Produktion steht genau einmal; andere Abschnitte verweisen darauf.
 
-**Kanonische Form.** Wo der Compiler mehrere Schreibweisen annimmt (Feldreihenfolge im Struct-Literal, überflüssige Klammern um einen Elementtyp wie in `[](?int)`, abschließendes Komma in mehrzeiligen Listen, Trenner der `enum`-Varianten, `x` statt `some(x)` an einer `?T`-Stelle, die ein Ziel ist, R12; `or F.V` statt `or err(E e): F.V(e)` hinter `try`, R12), legt `dif fmt` die eine kanonische Form fest; der Compiler meldet dafür keinen Fehler. Ein Block aus genau einer Anweisung ohne eigenen Block (`if`, `else`, `while`, `for`, Rumpf eines Funktionsliterals oder Blocks, R26) steht einzeilig, wenn die Zeile dann höchstens 100 Zeichen lang ist (`if c { return e }`, `} else { x = 1 }`, `for int i in xs { total += i }`), sonst mehrzeilig; alles andere steht mehrzeilig. Die Fälle von `switch` sind keine Blöcke und bleiben davon unberührt. Der Compiler nimmt beide Formen an.
+**Kanonische Form.** Wo der Compiler mehrere Schreibweisen annimmt (Feldreihenfolge im Struct-Literal, überflüssige Klammern um einen Elementtyp wie in `[](?int)`, abschließendes Komma in mehrzeiligen Listen, Trenner der `enum`-Varianten, `x` statt `some(x)` an einer `?T`-Stelle, die ein Ziel ist, R12; `or F.V` statt `or err(E e): F.V(e)` hinter `try`, R12), legt `dif fmt` die eine kanonische Form fest; der Compiler meldet dafür keinen Fehler. Ein Block aus genau einer Anweisung ohne eigenen Block (`if`, `else`, `while`, `for`, Rumpf eines Funktionsliterals oder Blocks, R26) steht einzeilig, wenn die Zeile dann höchstens 100 Zeichen lang ist (`if c { return e }`, `} else { x = 1 }`, `for int i in xs { total += i }`), sonst mehrzeilig; alles andere steht mehrzeilig. Die Fälle von `switch` sind keine Blöcke und bleiben davon unberührt. Der Compiler nimmt beide Formen an. Die Einrückung ist ein Tab je Ebene (wie `gofmt`); Leerzeichen stehen nur zum Ausrichten innerhalb einer Zeile. Der Compiler erzwingt die Einrückung nicht, das übernimmt `dif fmt`.
 
 ### 0.1 Diagnosen
 
@@ -25,7 +25,7 @@ Ein Verstoß gegen eine Regel trägt deren Nummer: `error[R13]`. Schreibfehler, 
 | `L7` | `++` oder `--` |
 | `L8` | Zahl-Literal in falscher Form: führende Null (`010`), Präfix `0X`/`0B`, `_` direkt nach dem Präfix oder im Exponenten, fehlende oder falsche Ziffern (`0x`, `0b12`, `1e`), Buchstaben direkt nach der Zahl |
 | `L9` | rune-Literal in falscher Form: leer (`''`), mehr als ein Zeichen (`'ab'`) oder nicht geschlossen |
-| `L10` | Raw-String in Backticks in falscher Form: nicht geschlossen, zu geringe oder Tab-Einrückung, unnötig |
+| `L10` | Raw-String in Backticks in falscher Form: nicht geschlossen, zu geringe Einrückung, unnötig |
 | `S1` | unerwartetes Token |
 | `S2` | Vergleichskette `a < b < c` |
 | `S3` | `&&` und `\|\|` gemischt ohne Klammern |
@@ -56,7 +56,7 @@ fib.dif:6:5: error[R13]: result of `fib(3)` is never used
 Beispiele gibt es in sechs Arten, die `dif test` als Doc-Tests ausführt:
 
 - ` ```dif ` — ein vollständiges, gültiges Modul.
-- ` ```dif snippet ` — Anweisungen, die in `void main() { … }` eingebettet werden: Zeile 1 des Ausschnitts ist Zeile 2 der Datei, um 4 Leerzeichen eingerückt. Positionen in Meldungen beziehen sich auf die Datei `main.dif`.
+- ` ```dif snippet ` — Anweisungen, die in `void main() { … }` eingebettet werden: Zeile 1 des Ausschnitts ist Zeile 2 der Datei, um einen Tab eingerückt. Positionen in Meldungen beziehen sich auf die Datei `main.dif`.
 - ` ```dif error R4 ` — ein Modul, das genau diese Diagnose liefern muss (und keine andere). Geprüft wird wie mit `dif check`; ein fehlendes `main` zählt dort nicht.
 - ` ```dif panic "message" ` — ein Ausschnitt wie bei `snippet`, der mit genau dieser Meldung abbrechen muss.
 - ` ```dif fails "text" ` — ein Modul, dessen `void!E main()` mit einem Fehler endet, dessen Textform (R28) genau `text` ist: Exit-Code 1, stderr `error: text`.
@@ -110,9 +110,8 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `L1.invisible` | ja | invisible character U+… is only allowed in strings and comments |
 | `L1.non_ascii` |  | `…` is only allowed in strings and comments |
 | `L1.unexpected_char` |  | unexpected character `…` |
-| `L10.raw_indent` |  | this line is indented less than the closing backtick (… spaces) |
+| `L10.raw_indent` |  | this line is indented less than the closing backtick (`1 tab`, `2 tabs`, `4 spaces`) |
 | `L10.raw_needless` | ja | this raw string needs no raw form |
-| `L10.raw_tab` |  | a tab in the indentation of a raw string |
 | `L10.raw_unclosed` |  | raw string is not closed (on this line) |
 | `L2.block_comment` |  | block comments `/* … */` do not exist |
 | `L3.semicolon` | ja | `;` is not used in difficulty |
@@ -419,14 +418,14 @@ rchar    = (* jedes Zeichen außer "'", "\" und dem Zeilenende *) ;
 - Jede andere Form außerhalb der Grammatik ist ebenfalls `L8` und bleibt ein Token: `0X10`, `0x_ff`, `0x`, `0b102`, `1e`, `1e1_0`, `12ab`.
 - Ein String reicht nicht über das Zeilenende hinaus (`L5`). Eine unbekannte Escape-Sequenz ist `L6`. `\{` und `\}` schreiben eine wörtliche Klammer; ein einzelnes `}` ohne `\` ist `L6`.
 - `{expr}` setzt den Wert von `expr` als Text ein; `expr` muss `text` sein (R28). Im Ausdruck einer Interpolation stehen keine Strings und keine geschweiften Klammern (`S1`).
-- **Raw-String.** `` `…` `` ist ein String ohne Escapes und ohne Interpolation, Typ `str`: `\`, `"`, `{` und `}` stehen so da, wie sie geschrieben sind. Einzeilig steht er ganz auf einer Zeile; endet die Zeile vor dem schließenden Backtick, ist das `L10`, Meldung `` raw string is not closed on this line ``. Mehrzeilig ist er, wenn unmittelbar nach dem öffnenden Backtick das Zeilenende folgt; der schließende Backtick steht allein auf seiner Zeile, davor nur Leerzeichen. Auf den schließenden Backtick darf `.`, `)` oder `,` folgen (`` `….len() ``). Diese Einrückung wird von jeder Inhaltszeile abgezogen; eine nicht leere Zeile, die nicht damit beginnt, ist `L10` an dieser Zeile, Meldung `` this line is indented less than the closing backtick (4 spaces) ``; leere Zeilen dürfen kürzer sein. Ein Tab in der Einrückung des schließenden Backticks ist `L10`, Meldung `` a tab in the indentation of a raw string ``. Der Wert endet mit dem Zeilenende der letzten Inhaltszeile, ein `\n` am Ende ist also enthalten. Zeilenende ist `\n` oder `\r\n`. In einer Interpolation `{…}` steht kein Raw-String (`S1`, wie jeder String). Ein Backtick im Inhalt ist nicht möglich; dafür gilt der normale String. Ein einzeiliger Raw-String ist nur erlaubt, wenn sein Inhalt `\`, `"`, `{` oder `}` enthält; sonst ist er `L10` (kanonisch ist der normale String, §0), Meldung `` this raw string needs no raw form ``, Hinweis `write "abc"; a raw string only pays off with \ " { } or line breaks`, mit `fix`. Mehrzeilige Raw-Strings sind immer erlaubt.
+- **Raw-String.** `` `…` `` ist ein String ohne Escapes und ohne Interpolation, Typ `str`: `\`, `"`, `{` und `}` stehen so da, wie sie geschrieben sind. Einzeilig steht er ganz auf einer Zeile; endet die Zeile vor dem schließenden Backtick, ist das `L10`, Meldung `` raw string is not closed on this line ``. Mehrzeilig ist er, wenn unmittelbar nach dem öffnenden Backtick das Zeilenende folgt; der schließende Backtick steht allein auf seiner Zeile, davor nur Tabs oder Leerzeichen, die Einrückung. Auf den schließenden Backtick darf `.`, `)` oder `,` folgen (`` `….len() ``). Diese Einrückung wird von jeder Inhaltszeile abgezogen; eine nicht leere Zeile, die nicht genau mit dieser Zeichenfolge beginnt, ist `L10` an dieser Zeile, Meldung `` this line is indented less than the closing backtick (1 tab) ``, bei Leerzeichen etwa `(4 spaces)`; leere Zeilen dürfen kürzer sein. Der Wert endet mit dem Zeilenende der letzten Inhaltszeile, ein `\n` am Ende ist also enthalten. Zeilenende ist `\n` oder `\r\n`. In einer Interpolation `{…}` steht kein Raw-String (`S1`, wie jeder String). Ein Backtick im Inhalt ist nicht möglich; dafür gilt der normale String. Ein einzeiliger Raw-String ist nur erlaubt, wenn sein Inhalt `\`, `"`, `{` oder `}` enthält; sonst ist er `L10` (kanonisch ist der normale String, §0), Meldung `` this raw string needs no raw form ``, Hinweis `write "abc"; a raw string only pays off with \ " { } or line breaks`, mit `fix`. Mehrzeilige Raw-Strings sind immer erlaubt.
 
 ```dif snippet
 str body = `{"name": "x", "n": 3}`
 str page = `
-    <h1>Kino</h1>
-    <p>{kein Platzhalter}</p>
-    `
+	<h1>Kino</h1>
+	<p>{kein Platzhalter}</p>
+	`
 assert(body == "\{\"name\": \"x\", \"n\": 3\}")
 assert(page == "<h1>Kino</h1>\n<p>\{kein Platzhalter\}</p>\n")
 print(`C:\temp`)
@@ -434,40 +433,40 @@ print(`C:\temp`)
 
 ```dif error L10
 void main() {
-    str a = `abc`
-    print(a)
+	str a = `abc`
+	print(a)
 }
 ```
 
 ```
-main.dif:2:13: error[L10]: this raw string needs no raw form
+main.dif:2:10: error[L10]: this raw string needs no raw form
   hint: write "abc"; a raw string only pays off with \ " { } or line breaks
 ```
 
 ```dif error L10
 void main() {
-    str a = `
-          one
+	str a = `
+		  one
       two
-        `
-    print(a)
+		`
+	print(a)
 }
 ```
 
 ```
-main.dif:4:1: error[L10]: this line is indented less than the closing backtick (8 spaces)
+main.dif:4:1: error[L10]: this line is indented less than the closing backtick (2 tabs)
   hint: indent every line as far as the closing backtick, or move the backtick left
 ```
 
 ```dif error L10
 void main() {
-    str a = `{"n": 1}
-    print(a)
+	str a = `{"n": 1}
+	print(a)
 }
 ```
 
 ```
-main.dif:2:13: error[L10]: raw string is not closed on this line
+main.dif:2:10: error[L10]: raw string is not closed on this line
   hint: add a backtick at the end of the string
 ```
 
@@ -487,13 +486,13 @@ Ausgabe: `a`, `10`, `128512`, `'`.
 
 ```dif error L9
 void main() {
-    rune r = 'ab'
-    print(r)
+	rune r = 'ab'
+	print(r)
 }
 ```
 
 ```
-main.dif:2:14: error[L9]: a rune literal holds exactly one character
+main.dif:2:11: error[L9]: a rune literal holds exactly one character
   hint: use a string for more than one character: "ab"
 ```
 
@@ -589,7 +588,7 @@ decl     = use_decl | const_decl | func_decl | struct_decl | enum_decl | method_
 
 ```dif
 void main() {
-    print("Hallo, Welt")
+	print("Hallo, Welt")
 }
 ```
 
@@ -631,24 +630,24 @@ var_decl   = [ "const" ] type IDENT "=" expr ;
 
 ```dif
 int add(int a, int b) {
-    return a + b
+	return a + b
 }
 
 void main() {
-    int x = add(2, 3)
-    print(x)
+	int x = add(2, 3)
+	print(x)
 }
 ```
 
 ```dif error R2
 void main() {
-    var x = 5
-    print(x)
+	var x = 5
+	print(x)
 }
 ```
 
 ```
-main.dif:2:5: error[R2]: declarations name their type
+main.dif:2:2: error[R2]: declarations name their type
   hint: int x = 5
 ```
 
@@ -682,27 +681,27 @@ discard     = "_" "=" expr ;
 ```dif snippet
 int n = 3
 if n > 0 {
-    n -= 1
+	n -= 1
 } else if n == 0 {
-    print("null")
+	print("null")
 } else {
-    print("negativ")
+	print("negativ")
 }
 print(n)
 ```
 
 ```dif error R3
 void main() {
-    int n = 3
-    if n > 0
-    {
-        n -= 1
-    }
+	int n = 3
+	if n > 0
+	{
+		n -= 1
+	}
 }
 ```
 
 ```
-main.dif:3:13: error[R3]: the body of `if` must start on the same line
+main.dif:3:10: error[R3]: the body of `if` must start on the same line
   hint: if n > 0 {
 ```
 
@@ -726,26 +725,26 @@ var_decl   = [ "const" ] type IDENT "=" expr ;      (* nur in Blöcken, siehe R2
 const int LIMIT = 100
 
 void main() {
-    int total = 0
-    for int i in range(10) {
-        total += i
-    }
-    print(total)
+	int total = 0
+	for int i in range(10) {
+		total += i
+	}
+	print(total)
 }
 ```
 
 ```dif error R4
 void main() {
-    int n = 1
-    if n > 0 {
-        int n = 2
-        print(n)
-    }
+	int n = 1
+	if n > 0 {
+		int n = 2
+		print(n)
+	}
 }
 ```
 
 ```
-main.dif:4:13: error[R4]: `n` is already declared at main.dif:2:9
+main.dif:4:7: error[R4]: `n` is already declared at main.dif:2:6
   hint: names are not redeclared inside their block; choose another name
 ```
 
@@ -779,18 +778,18 @@ Teil 2a legt fest (Griffe, Listen, Arrays, Maps und das Speichermodell: „R5, T
 
 ```dif
 struct Point {
-    int x
-    int y = 0
+	int x
+	int y = 0
 }
 
 enum Seat { Free, Taken }
 
 void main() {
-    Point a = Point{x: 1}
-    Point b = a
-    b.x = 10
-    Seat s = Seat.Taken
-    print("{a} {b} {a == b} {s}")
+	Point a = Point{x: 1}
+	Point b = a
+	b.x = 10
+	Seat s = Seat.Taken
+	print("{a} {b} {a == b} {s}")
 }
 ```
 
@@ -800,22 +799,22 @@ Ein Ausdrucksbaum ist ein `enum`, der sich enthält:
 
 ```dif
 enum Expr {
-    Num(int n)
-    Add(Expr a, Expr b)
+	Num(int n)
+	Add(Expr a, Expr b)
 }
 
 int eval(Expr e) {
-    switch e {
-    case Expr.Num(int n):
-        return n
-    case Expr.Add(Expr a, Expr b):
-        return eval(a) + eval(b)
-    }
+	switch e {
+	case Expr.Num(int n):
+		return n
+	case Expr.Add(Expr a, Expr b):
+		return eval(a) + eval(b)
+	}
 }
 
 void main() {
-    Expr e = Expr.Add(Expr.Num(1), Expr.Add(Expr.Num(2), Expr.Num(3)))
-    print("{e} = {eval(e)}")
+	Expr e = Expr.Add(Expr.Num(1), Expr.Add(Expr.Num(2), Expr.Num(3)))
+	print("{e} = {eval(e)}")
 }
 ```
 
@@ -823,18 +822,18 @@ Ausgabe: `Expr.Add(Expr.Num(1), Expr.Add(Expr.Num(2), Expr.Num(3))) = 6`.
 
 ```dif error R5
 struct Point {
-    int x
-    int y
+	int x
+	int y
 }
 
 void main() {
-    Point p = Point{x: 1}
-    print(p)
+	Point p = Point{x: 1}
+	print(p)
 }
 ```
 
 ```
-main.dif:7:15: error[R5]: `Point` needs a value for `y`
+main.dif:7:12: error[R5]: `Point` needs a value for `y`
   hint: Point{x: 1, y: 0}
 ```
 
@@ -867,9 +866,9 @@ xs.push(4)
 print(xs)
 print(ys)
 for int x in xs {
-    if x == 10 {
-        xs.push(99)
-    }
+	if x == 10 {
+		xs.push(99)
+	}
 }
 print(xs.len())
 ```
@@ -888,33 +887,33 @@ Ausgabe: `[1, 2]`, `[1, 2.5]`, `[2.5, 1]`, `[7, 1]`.
 
 ```dif error R8
 void main() {
-    int x = 1
-    print([x, 2.5])
+	int x = 1
+	print([x, 2.5])
 }
 ```
 
 ```
-main.dif:3:15: error[R8]: expected int, found f64
+main.dif:3:12: error[R8]: expected int, found f64
   hint: int(2.5)
 ```
 
 ```dif
 struct Hall {
-    []int taken = []
-    [3]int rows = [0, 0, 0]
+	[]int taken = []
+	[3]int rows = [0, 0, 0]
 }
 
 void book(mut Hall h, int i) {
-    h.taken.push(i)
-    h.rows[i] += 1
+	h.taken.push(i)
+	h.rows[i] += 1
 }
 
 void main() {
-    Hall a = Hall{}
-    Hall b = a
-    book(mut b, 2)
-    print(a)
-    print(b)
+	Hall a = Hall{}
+	Hall b = a
+	book(mut b, 2)
+	print(a)
+	print(b)
 }
 ```
 
@@ -922,24 +921,24 @@ Ausgabe: `Hall{taken: [], rows: [0, 0, 0]}`, `Hall{taken: [2], rows: [0, 0, 1]}`
 
 ```dif
 struct Tree {
-    int value
-    []Tree kids = []
+	int value
+	[]Tree kids = []
 }
 
 int Tree.total() {
-    int sum = self.value
-    for Tree k in self.kids {
-        sum += k.total()
-    }
-    return sum
+	int sum = self.value
+	for Tree k in self.kids {
+		sum += k.total()
+	}
+	return sum
 }
 
 void main() {
-    Tree leaf = Tree{value: 2}
-    Tree root = Tree{value: 1, kids: [leaf, leaf]}
-    root.kids[0].value = 10
-    print(root.total())
-    print(leaf.value)
+	Tree leaf = Tree{value: 2}
+	Tree root = Tree{value: 1, kids: [leaf, leaf]}
+	root.kids[0].value = 10
+	print(root.total())
+	print(leaf.value)
 }
 ```
 
@@ -971,18 +970,18 @@ panic: index 3 out of bounds for length 3 (main.dif:4:13)
 
 ```dif error R14
 void main() {
-    [3]int a = [1, 2, 3]
-    print(a[3])
+	[3]int a = [1, 2, 3]
+	print(a[3])
 }
 ```
 
 ```
-main.dif:3:12: error[R14]: index 3 out of bounds for length 3
+main.dif:3:9: error[R14]: index 3 out of bounds for length 3
 ```
 
 ```dif error R5
 struct Node {
-    [2]Node kids
+	[2]Node kids
 }
 ```
 
@@ -993,24 +992,24 @@ main.dif:1:8: error[R5]: `Node` contains itself
 
 ```dif error R8
 void main() {
-    [3]int a = [1, 2]
-    print(a)
+	[3]int a = [1, 2]
+	print(a)
 }
 ```
 
 ```
-main.dif:2:16: error[R8]: [3]int needs 3 elements, found 2
+main.dif:2:13: error[R8]: [3]int needs 3 elements, found 2
   hint: use []int for a list that can have any length
 ```
 
 ```dif error R8
 void main() {
-    print([])
+	print([])
 }
 ```
 
 ```
-main.dif:2:11: error[R8]: `[]` needs a place of type []T
+main.dif:2:8: error[R8]: `[]` needs a place of type []T
 ```
 
 ### R6 — `mut`
@@ -1048,28 +1047,28 @@ Teil 2d ergänzt Funktionsliterale und Blöcke (R26):
 
 ```dif
 struct Point {
-    int x
-    int y
+	int x
+	int y
 }
 
 void shift(mut Point p, int dx) {
-    p.x += dx
+	p.x += dx
 }
 
 int gcd(int a, int b) {
-    while b != 0 {
-        int t = b
-        b = a % b
-        a = t
-    }
-    return a
+	while b != 0 {
+		int t = b
+		b = a % b
+		a = t
+	}
+	return a
 }
 
 void main() {
-    Point b = Point{x: 1, y: 2}
-    shift(mut b, 5)
-    print(b)
-    print(gcd(48, 18))
+	Point b = Point{x: 1, y: 2}
+	shift(mut b, 5)
+	print(b)
+	print(gcd(48, 18))
 }
 ```
 
@@ -1077,35 +1076,35 @@ Ausgabe: `Point{x: 6, y: 2}`, `6`.
 
 ```dif error R6
 struct Point {
-    int x
-    int y
+	int x
+	int y
 }
 
 void shift(mut Point p, int dx) {
-    p.x += dx
+	p.x += dx
 }
 
 void main() {
-    Point b = Point{x: 1, y: 2}
-    shift(b, 5)
-    print(b)
+	Point b = Point{x: 1, y: 2}
+	shift(b, 5)
+	print(b)
 }
 ```
 
 ```
-main.dif:12:11: error[R6]: `shift` changes its `p`; pass it as mut
+main.dif:12:8: error[R6]: `shift` changes its `p`; pass it as mut
   hint: shift(mut b, 5)
 ```
 
 ```dif error R6
 struct Point {
-    int x
-    int y
+	int x
+	int y
 }
 
 void nudge(Point p) {
-    p.x += 1
-    print(p.y)
+	p.x += 1
+	print(p.y)
 }
 ```
 
@@ -1118,41 +1117,41 @@ main.dif:7:5: error[R6]: the change to `p.x` is lost: `p` is a copy
 
 ```dif error R6
 struct Point {
-    int x
-    int y
+	int x
+	int y
 }
 
 void swap_x(mut Point a, mut Point b) {
-    int t = a.x
-    a.x = b.x
-    b.x = t
+	int t = a.x
+	a.x = b.x
+	b.x = t
 }
 
 void main() {
-    Point p = Point{x: 1, y: 2}
-    swap_x(mut p, mut p)
-    print(p)
+	Point p = Point{x: 1, y: 2}
+	swap_x(mut p, mut p)
+	print(p)
 }
 ```
 
 ```
-main.dif:14:19: error[R6]: `p` goes into this call changeable twice
+main.dif:14:16: error[R6]: `p` goes into this call changeable twice
   hint: pass it changeable only once
 ```
 
 ```dif error R6
 struct Point {
-    int x
-    int y
+	int x
+	int y
 }
 
 int sum(mut Point p) {
-    return p.x + p.y
+	return p.x + p.y
 }
 
 void main() {
-    Point p = Point{x: 1, y: 2}
-    print(sum(mut p))
+	Point p = Point{x: 1, y: 2}
+	print(sum(mut p))
 }
 ```
 
@@ -1183,33 +1182,33 @@ Teil 2a legt fest:
 
 ```dif
 struct Point {
-    int x
-    int y
+	int x
+	int y
 }
 
 Point Point.moved(int dx) {
-    Point q = self
-    q.x += dx
-    return q
+	Point q = self
+	q.x += dx
+	return q
 }
 
 void Point.scale(mut self, int k) {
-    self.x *= k
-    self.y *= k
+	self.x *= k
+	self.y *= k
 }
 
 void shift(mut Point p, int dx) {
-    p.x += dx
+	p.x += dx
 }
 
 void main() {
-    Point a = Point{x: 1, y: 2}
-    Point b = a
-    b.x = 10
-    shift(mut b, 5)
-    b.scale(2)
-    Point c = b.moved(1)
-    print("{a} {b} {c}")
+	Point a = Point{x: 1, y: 2}
+	Point b = a
+	b.x = 10
+	shift(mut b, 5)
+	b.scale(2)
+	Point c = b.moved(1)
+	print("{a} {b} {c}")
 }
 ```
 
@@ -1217,62 +1216,62 @@ Ausgabe: `Point{x: 1, y: 2} Point{x: 30, y: 4} Point{x: 31, y: 4}`.
 
 ```dif error R7
 struct Counter {
-    int n
+	int n
 }
 
 void Counter.inc(mut self) {
-    self.n += 1
+	self.n += 1
 }
 
 Counter fresh() {
-    return Counter{n: 0}
+	return Counter{n: 0}
 }
 
 void main() {
-    fresh().inc()
+	fresh().inc()
 }
 ```
 
 ```
-main.dif:14:5: error[R7]: `Counter.inc` changes self and needs a variable
+main.dif:14:2: error[R7]: `Counter.inc` changes self and needs a variable
   hint: store the value in a variable first
 ```
 
 ```dif error R6
 struct Point {
-    int x
+	int x
 }
 
 void Point.move(int dx) {
-    self.x += dx
-    print(dx)
+	self.x += dx
+	print(dx)
 }
 
 void main() {
-    Point p = Point{x: 1}
-    p.move(2)
-    print(p)
+	Point p = Point{x: 1}
+	p.move(2)
+	print(p)
 }
 ```
 
 ```
-main.dif:6:5: error[R6]: the change to `self.x` is lost: `self` is a copy
+main.dif:6:2: error[R6]: the change to `self.x` is lost: `self` is a copy
   hint: take it as mut: void Point.move(mut self, int dx)
 ```
 
 ```dif error R6
 struct Point {
-    int x
+	int x
 }
 
 int Point.get(mut self) {
-    return self.x
+	return self.x
 }
 
 void main() {
-    Point p = Point{x: 1}
-    print(p.get())
-    print(p)
+	Point p = Point{x: 1}
+	print(p.get())
+	print(p)
 }
 ```
 
@@ -1313,12 +1312,12 @@ print(s + "!")
 
 ```dif error R8
 void main() {
-    print("41" + 1)
+	print("41" + 1)
 }
 ```
 
 ```
-main.dif:2:16: error[R8]: cannot apply `+` to str and int
+main.dif:2:13: error[R8]: cannot apply `+` to str and int
   hint: build text with interpolation: "{a}{b}"
 ```
 
@@ -1360,39 +1359,39 @@ Ein *Ganzzahltyp* ist `int`, `i8 … u64`; *Zahlentyp* ist ein Ganzzahltyp oder 
 
 ```dif error R8
 void main() {
-    int a = 1
-    i32 b = 2
-    print(a + b)
+	int a = 1
+	i32 b = 2
+	print(a + b)
 }
 ```
 
 ```
-main.dif:4:13: error[R8]: cannot apply `+` to int and i32
+main.dif:4:10: error[R8]: cannot apply `+` to int and i32
   hint: a + int(b)
 ```
 
 ```dif error R8
 void main() {
-    u8 x = 256
-    print(x)
+	u8 x = 256
+	print(x)
 }
 ```
 
 ```
-main.dif:2:12: error[R8]: expected u8, found 256
+main.dif:2:9: error[R8]: expected u8, found 256
   hint: the value does not fit in u8
 ```
 
 ```dif error R8
 void main() {
-    rune r = 'a'
-    rune next = r + 1
-    print(next)
+	rune r = 'a'
+	rune next = r + 1
+	print(next)
 }
 ```
 
 ```
-main.dif:3:19: error[R8]: cannot apply `+` to rune and int
+main.dif:3:16: error[R8]: cannot apply `+` to rune and int
   hint: rune(int(r) + 1)
 ```
 
@@ -1409,21 +1408,21 @@ Bedingungen stehen in `if`, `else if`, `while` und als Operanden von `&&`, `||`,
 ```dif snippet
 int n = 3
 while n > 0 && n != 7 {
-    n -= 1
+	n -= 1
 }
 ```
 
 ```dif error R9
 void main() {
-    int n = 3
-    while n {
-        n -= 1
-    }
+	int n = 3
+	while n {
+		n -= 1
+	}
 }
 ```
 
 ```
-main.dif:3:11: error[R9]: condition is int, not bool
+main.dif:3:8: error[R9]: condition is int, not bool
   hint: compare explicitly: while n != 0
 ```
 
@@ -1462,37 +1461,37 @@ Teil 2b ergänzt `switch` über `T!E` und `?T` (Beispiele bei R12):
 
 ```dif
 enum Shape {
-    Square(int side)
-    Rect(int w, int h)
-    Dot
+	Square(int side)
+	Rect(int w, int h)
+	Dot
 }
 
 int area(Shape s) {
-    switch s {
-    case Shape.Square(int side):
-        return side * side
-    case Shape.Rect(int w, int h):
-        return w * h
-    case Shape.Dot:
-        return 0
-    }
+	switch s {
+	case Shape.Square(int side):
+		return side * side
+	case Shape.Rect(int w, int h):
+		return w * h
+	case Shape.Dot:
+		return 0
+	}
 }
 
 str classify(int n) {
-    switch n {
-    case 0:
-        return "null"
-    case 1, 2, 3, 4, 5, 6, 7, 8, 9:
-        return "einstellig"
-    default:
-        return if n < 0 { "negativ" } else { "groß" }
-    }
+	switch n {
+	case 0:
+		return "null"
+	case 1, 2, 3, 4, 5, 6, 7, 8, 9:
+		return "einstellig"
+	default:
+		return if n < 0 { "negativ" } else { "groß" }
+	}
 }
 
 void main() {
-    print(area(Shape.Rect(3, 4)))
-    print(classify(7))
-    print(Shape.Square(2))
+	print(area(Shape.Rect(3, 4)))
+	print(classify(7))
+	print(Shape.Square(2))
 }
 ```
 
@@ -1502,15 +1501,15 @@ Ausgabe: `12`, `einstellig`, `Shape.Square(2)`.
 enum Seat { Free, Taken }
 
 str symbol(Seat s) {
-    switch s {
-    case Seat.Free:
-        return "."
-    }
+	switch s {
+	case Seat.Free:
+		return "."
+	}
 }
 ```
 
 ```
-main.dif:4:5: error[R10]: switch does not handle Seat.Taken
+main.dif:4:2: error[R10]: switch does not handle Seat.Taken
   hint: add case Seat.Taken: …, or default:
 ```
 
@@ -1544,23 +1543,23 @@ Teil 2c legt fest:
 
 ```dif snippet
 for int i in range(1, 4) {
-    if i == 2 {
-        continue
-    }
-    print(i)
+	if i == 2 {
+		continue
+	}
+	print(i)
 }
 ```
 
 ```dif error R11
 void main() {
-    for (int i = 0; i < 3; i += 1) {
-        print(i)
-    }
+	for (int i = 0; i < 3; i += 1) {
+		print(i)
+	}
 }
 ```
 
 ```
-main.dif:2:5: error[R11]: C-style for loop
+main.dif:2:2: error[R11]: C-style for loop
   hint: for int i in range(3)
 ```
 
@@ -1570,29 +1569,29 @@ main.dif:2:5: error[R11]: C-style for loop
 enum ParseErr { Bad(str s) }
 
 int!ParseErr parse(str s) {
-    switch s.parse_int() {
-    case some(int n):
-        return n
-    case none:
-        return err(ParseErr.Bad(s))
-    }
+	switch s.parse_int() {
+	case some(int n):
+		return n
+	case none:
+		return err(ParseErr.Bad(s))
+	}
 }
 
 int!ParseErr total([]str parts) {
-    [](int!ParseErr) rs = []
-    for str p in parts {
-        rs.push(parse(p))
-    }
-    int sum = 0
-    for int n in try rs {
-        sum += n
-    }
-    return sum
+	[](int!ParseErr) rs = []
+	for str p in parts {
+		rs.push(parse(p))
+	}
+	int sum = 0
+	for int n in try rs {
+		sum += n
+	}
+	return sum
 }
 
 void main() {
-    print(total(["1", "2", "3"]))
-    print(total(["1", "x", "3"]))
+	print(total(["1", "2", "3"]))
+	print(total(["1", "x", "3"]))
 }
 ```
 
@@ -1602,15 +1601,15 @@ Ausgabe: `ok(6)`, `err(ParseErr.Bad("x"))`.
 enum ParseErr { Bad }
 
 void main() {
-    [](int!ParseErr) rs = []
-    for int n in rs {
-        print(n)
-    }
+	[](int!ParseErr) rs = []
+	for int n in rs {
+		print(n)
+	}
 }
 ```
 
 ```
-main.dif:5:13: error[R8]: expected int, found int!ParseErr
+main.dif:5:10: error[R8]: expected int, found int!ParseErr
   hint: for int n in try rs
 ```
 
@@ -1662,59 +1661,59 @@ Teil 2b legt fest:
 
 ```dif
 enum AgeErr {
-    Negative
-    TooOld(int n)
+	Negative
+	TooOld(int n)
 }
 
 enum FormErr {
-    BadAge(int n)
+	BadAge(int n)
 }
 
 int!AgeErr check_age(int n) {
-    if n < 0 {
-        return err(AgeErr.Negative)
-    }
-    if n > 150 {
-        return err(AgeErr.TooOld(n))
-    }
-    return n
+	if n < 0 {
+		return err(AgeErr.Negative)
+	}
+	if n > 150 {
+		return err(AgeErr.TooOld(n))
+	}
+	return n
 }
 
 ?int half(int n) {
-    if n % 2 != 0 {
-        return none
-    }
-    return n / 2
+	if n % 2 != 0 {
+		return none
+	}
+	return n / 2
 }
 
 int!AgeErr double_age(int n) {
-    return try check_age(n) * 2
+	return try check_age(n) * 2
 }
 
 int!FormErr form_age(int n) {
-    int a = try check_age(n) or FormErr.BadAge(n)
-    return a
+	int a = try check_age(n) or FormErr.BadAge(n)
+	return a
 }
 
 void main() {
-    print(check_age(30) ?? 0)
-    print(check_age(-1) ?? 0)
-    print(half(7) ?? half(8) ?? -1)
-    print(half(8))
-    print(half(7))
-    print(check_age(-1))
-    switch double_age(200) {
-    case ok(int n):
-        print("ok {n}")
-    case err(AgeErr e):
-        print("error {e}")
-    }
-    switch form_age(200) {
-    case ok(int a):
-        print("age {a}")
-    case err(FormErr e):
-        print("form error {e}")
-    }
+	print(check_age(30) ?? 0)
+	print(check_age(-1) ?? 0)
+	print(half(7) ?? half(8) ?? -1)
+	print(half(8))
+	print(half(7))
+	print(check_age(-1))
+	switch double_age(200) {
+	case ok(int n):
+		print("ok {n}")
+	case err(AgeErr e):
+		print("error {e}")
+	}
+	switch form_age(200) {
+	case ok(int a):
+		print("age {a}")
+	case err(FormErr e):
+		print("form error {e}")
+	}
 }
 ```
 
@@ -1726,41 +1725,41 @@ Die Ursache binden und die Kurzform (`or err(E e): F.V(e)` und `or F.V` sind das
 use std.io
 
 enum ParseErr {
-    Empty
-    NotANumber(str text)
+	Empty
+	NotANumber(str text)
 }
 
 enum AppErr {
-    BadAmount(ParseErr cause)
-    Io(io.IoErr cause)
+	BadAmount(ParseErr cause)
+	Io(io.IoErr cause)
 }
 
 int!ParseErr parse_amount(str raw) {
-    if raw.is_empty() {
-        return err(ParseErr.Empty)
-    }
-    int n = raw.parse_int() ?? -1
-    if n < 0 {
-        return err(ParseErr.NotANumber(raw))
-    }
-    return n
+	if raw.is_empty() {
+		return err(ParseErr.Empty)
+	}
+	int n = raw.parse_int() ?? -1
+	if n < 0 {
+		return err(ParseErr.NotANumber(raw))
+	}
+	return n
 }
 
 int!AppErr order(str raw) {
-    int n = try parse_amount(raw) or err(ParseErr e): AppErr.BadAmount(e)
-    return n * 10
+	int n = try parse_amount(raw) or err(ParseErr e): AppErr.BadAmount(e)
+	return n * 10
 }
 
 str!AppErr load(str path) {
-    str text = try io.read_file(path) or AppErr.Io
-    return text
+	str text = try io.read_file(path) or AppErr.Io
+	return text
 }
 
 void main() {
-    print(order("12"))
-    print(order(""))
-    print(order("abc"))
-    print(load("no/such/file.txt"))
+	print(order("12"))
+	print(order(""))
+	print(order("abc"))
+	print(load("no/such/file.txt"))
 }
 ```
 
@@ -1770,20 +1769,20 @@ Ein Fehler aus `main`:
 
 ```dif fails "HallErr.NoSeat(7)"
 enum HallErr {
-    NoSeat(int n)
+	NoSeat(int n)
 }
 
 void!HallErr book(int n) {
-    if n > 5 {
-        return err(HallErr.NoSeat(n))
-    }
-    print("booked {n}")
+	if n > 5 {
+		return err(HallErr.NoSeat(n))
+	}
+	print("booked {n}")
 }
 
 void!HallErr main() {
-    try book(3)
-    try book(7)
-    print("not reached")
+	try book(3)
+	try book(7)
+	print("not reached")
 }
 ```
 
@@ -1793,16 +1792,16 @@ Ausgabe: `booked 3` auf stdout; auf stderr `error: HallErr.NoSeat(7)`; Exit-Code
 enum E { Bad }
 
 int!E parse(int n) {
-    return n
+	return n
 }
 
 int twice(int n) {
-    return try parse(n) * 2
+	return try parse(n) * 2
 }
 ```
 
 ```
-main.dif:8:12: error[R12]: `try` needs a function that returns T!E or ?T
+main.dif:8:9: error[R12]: `try` needs a function that returns T!E or ?T
   hint: change the return type to int!E, or use ?? or switch
 ```
 
@@ -1811,106 +1810,106 @@ enum AgeErr { Negative }
 enum FormErr { BadAge }
 
 int!AgeErr check(int n) {
-    return n
+	return n
 }
 
 int!FormErr form(int n) {
-    return try check(n)
+	return try check(n)
 }
 ```
 
 ```
-main.dif:9:12: error[R12]: `try` gives AgeErr, but the function returns int!FormErr
+main.dif:9:9: error[R12]: `try` gives AgeErr, but the function returns int!FormErr
   hint: translate it with try … or FormErr.V(…)
 ```
 
 ```dif error R8
 enum AppErr {
-    Msg(str text)
+	Msg(str text)
 }
 
 enum ParseErr {
-    Empty
+	Empty
 }
 
 int!ParseErr parse(str raw) {
-    return 1
+	return 1
 }
 
 int!AppErr order(str raw) {
-    return try parse(raw) or AppErr.Msg
+	return try parse(raw) or AppErr.Msg
 }
 ```
 
 ```
-main.dif:14:30: error[R8]: `AppErr.Msg` holds str, but the cause is ParseErr
+main.dif:14:27: error[R8]: `AppErr.Msg` holds str, but the cause is ParseErr
   hint: write it out: or err(ParseErr e): AppErr.Msg(…)
 ```
 
 ```dif error R8
 enum AppErr {
-    Msg(str text)
+	Msg(str text)
 }
 
 enum ParseErr {
-    Empty
+	Empty
 }
 
 int!ParseErr parse(str raw) {
-    return 1
+	return 1
 }
 
 int!AppErr order(str raw) {
-    return try parse(raw) or err(str s): AppErr.Msg(s)
+	return try parse(raw) or err(str s): AppErr.Msg(s)
 }
 ```
 
 ```
-main.dif:14:34: error[R8]: `err` holds a ParseErr
+main.dif:14:31: error[R8]: `err` holds a ParseErr
   hint: or err(ParseErr s): …
 ```
 
 ```dif error R12
 enum AppErr {
-    Msg(str text)
+	Msg(str text)
 }
 
 ?int find(str raw) {
-    return none
+	return none
 }
 
 int!AppErr order(str raw) {
-    return try find(raw) or err(str s): AppErr.Msg(s)
+	return try find(raw) or err(str s): AppErr.Msg(s)
 }
 ```
 
 ```
-main.dif:10:33: error[R12]: `try` on ?int has no error to bind
+main.dif:10:30: error[R12]: `try` on ?int has no error to bind
   hint: remove err(…):
 ```
 
 
 ```dif error R12
 void main() {
-    int n = 3
-    print(n ?? 0)
+	int n = 3
+	print(n ?? 0)
 }
 ```
 
 ```
-main.dif:3:13: error[R12]: `??` needs a ?T or T!E on the left, found int
+main.dif:3:10: error[R12]: `??` needs a ?T or T!E on the left, found int
   hint: remove the ?? and its default
 ```
 
 ```dif error R8
 void main() {
-    int n = none
-    print(n)
+	int n = none
+	print(n)
 }
 ```
 
 ```
-main.dif:2:13: error[R8]: expected int, found none
+main.dif:2:10: error[R8]: expected int, found none
   hint: declare it as ?int n
 ```
 
@@ -1918,12 +1917,12 @@ main.dif:2:13: error[R8]: expected int, found none
 enum E { Bad }
 
 int!E get() {
-    return ok(1)
+	return ok(1)
 }
 ```
 
 ```
-main.dif:4:12: error[R12]: `ok` is only a pattern in switch
+main.dif:4:9: error[R12]: `ok` is only a pattern in switch
   hint: return the value directly: return 1
 ```
 
@@ -1931,13 +1930,13 @@ Beispiele zu R8, R10 und R13 in Teil 2b:
 
 ```dif error R8
 void main() {
-    ?int x = 4
-    print(x == 3)
+	?int x = 4
+	print(x == 3)
 }
 ```
 
 ```
-main.dif:3:13: error[R8]: cannot apply `==` to ?int and int
+main.dif:3:10: error[R8]: cannot apply `==` to ?int and int
   hint: x == some(3)
 ```
 
@@ -1945,22 +1944,22 @@ Weitere Beispiele:
 
 ```dif error R10
 ?int half(int n) {
-    if n % 2 != 0 {
-        return none
-    }
-    return n / 2
+	if n % 2 != 0 {
+		return none
+	}
+	return n / 2
 }
 
 void main() {
-    switch half(8) {
-    case some(int h):
-        print(h)
-    }
+	switch half(8) {
+	case some(int h):
+		print(h)
+	}
 }
 ```
 
 ```
-main.dif:9:5: error[R10]: switch does not handle none
+main.dif:9:2: error[R10]: switch does not handle none
   hint: add case none: …, or default:
 ```
 
@@ -1968,21 +1967,21 @@ main.dif:9:5: error[R10]: switch does not handle none
 enum E { Bad }
 
 int!E get() {
-    return 1
+	return 1
 }
 
 void main() {
-    switch get() {
-    case ok(str s):
-        print(s)
-    case err(E e):
-        print(e)
-    }
+	switch get() {
+	case ok(str s):
+		print(s)
+	case err(E e):
+		print(e)
+	}
 }
 ```
 
 ```
-main.dif:9:13: error[R8]: `ok` holds an int
+main.dif:9:10: error[R8]: `ok` holds an int
   hint: case ok(int s):
 ```
 
@@ -1990,19 +1989,19 @@ main.dif:9:13: error[R8]: `ok` holds an int
 enum HallErr { Full }
 
 void!HallErr book(int n) {
-    if n > 5 {
-        return err(HallErr.Full)
-    }
-    print("booked {n}")
+	if n > 5 {
+		return err(HallErr.Full)
+	}
+	print("booked {n}")
 }
 
 void main() {
-    book(3)
+	book(3)
 }
 ```
 
 ```
-main.dif:11:5: error[R13]: result of `book(3)` is never used
+main.dif:11:2: error[R13]: result of `book(3)` is never used
   hint: use it with try, ?? or switch, or discard it explicitly with `_ = book(3)`
 ```
 
@@ -2037,43 +2036,43 @@ Teil 2d legt fest (Funktionsliterale, R26):
 
 ```dif
 int square(int n) {
-    return n * n
+	return n * n
 }
 
 void main() {
-    int a = square(3)
-    _ = square(4)
-    print(a)
+	int a = square(3)
+	_ = square(4)
+	print(a)
 }
 ```
 
 ```dif error R13
 int square(int n) {
-    return n * n
+	return n * n
 }
 
 void main() {
-    square(3)
+	square(3)
 }
 ```
 
 ```
-main.dif:6:5: error[R13]: result of `square(3)` is never used
+main.dif:6:2: error[R13]: result of `square(3)` is never used
   hint: use it, or discard it explicitly with `_ = square(3)`
 ```
 
 ```dif error R13
 void note(int n) {
-    int y = n + 1
+	int y = n + 1
 }
 
 void main() {
-    note(1)
+	note(1)
 }
 ```
 
 ```
-main.dif:6:5: error[R13]: call of `note(1)` has no effect
+main.dif:6:2: error[R13]: call of `note(1)` has no effect
   hint: remove the call, or return a result and use it
 ```
 
@@ -2084,8 +2083,8 @@ Die Regeln stehen bei R13 oben (Teil 2d). Ein Literal mit Wirkung (`print`, ein 
 ```dif snippet
 []int xs = [1, 2, 3]
 xs.any(bool(int x) {
-    print(x)
-    return x == 2
+	print(x)
+	return x == 2
 })
 ```
 
@@ -2093,13 +2092,13 @@ Ausgabe: `1`, `2`.
 
 ```dif error R13
 void main() {
-    []int xs = [1, 2, 3]
-    xs.filter(bool(int x) { return x > 1 })
+	[]int xs = [1, 2, 3]
+	xs.filter(bool(int x) { return x > 1 })
 }
 ```
 
 ```
-main.dif:3:5: error[R13]: result of `xs.filter(bool(int x) { return x > 1 })` is never used
+main.dif:3:2: error[R13]: result of `xs.filter(bool(int x) { return x > 1 })` is never used
   hint: use it, or discard it explicitly with `_ = xs.filter(bool(int x) { return x > 1 })`
 ```
 
@@ -2186,10 +2185,10 @@ Teil 2a legt fest:
 int n = -3
 str sign = if n < 0 { "negativ" } else if n == 0 { "null" } else { "positiv" }
 int abs = if n < 0 {
-    int m = -n
-    m
+	int m = -n
+	m
 } else {
-    n
+	n
 }
 print("{sign} {abs}")
 ```
@@ -2200,16 +2199,16 @@ Ausgabe: `negativ 3`.
 enum E { Neg }
 
 int!E root(int n) {
-    int x = if n >= 0 { n } else { return err(E.Neg) }
-    return x
+	int x = if n >= 0 { n } else { return err(E.Neg) }
+	return x
 }
 
 void main() {
-    for int v in [3, -1, 5] {
-        int y = if v >= 0 { v } else { continue }
-        print(y)
-    }
-    print(root(-1))
+	for int v in [3, -1, 5] {
+		int y = if v >= 0 { v } else { continue }
+		print(y)
+	}
+	print(root(-1))
 }
 ```
 
@@ -2217,39 +2216,39 @@ Ausgabe: `3`, `5`, `err(E.Neg)`. Der Zweig mit return kommt nie bei x an und gib
 
 ```dif error R15
 void main() {
-    int x = if true { return } else { return }
-    print(x)
+	int x = if true { return } else { return }
+	print(x)
 }
 ```
 
 ```
-main.dif:2:13: error[R15]: no branch of this if gives a value
+main.dif:2:10: error[R15]: no branch of this if gives a value
 ```
 
 ```dif error R15
 void main() {
-    int n = 3
-    int x = if n > 0 { n } else {
-        n = 1
-    }
-    print(x)
+	int n = 3
+	int x = if n > 0 { n } else {
+		n = 1
+	}
+	print(x)
 }
 ```
 
 ```
-main.dif:3:33: error[R15]: this branch of if gives no value
+main.dif:3:30: error[R15]: this branch of if gives no value
 ```
 
 ```dif error R15
 void main() {
-    int n = 3
-    str s = if n > 0 { "positiv" }
-    print(s)
+	int n = 3
+	str s = if n > 0 { "positiv" }
+	print(s)
 }
 ```
 
 ```
-main.dif:3:13: error[R15]: if as a value needs else
+main.dif:3:10: error[R15]: if as a value needs else
   hint: if n > 0 { "positiv" } else { … }
 ```
 
@@ -2307,51 +2306,51 @@ Der Pfad und die Zeilen- und Spaltenangaben stehen in den Beispielen für die Da
 
 ```dif test
 int add(int a, int b) {
-    return a + b
+	return a + b
 }
 
 enum ParseErr {
-    Empty
+	Empty
 }
 
 int!ParseErr first(int n) {
-    if n == 0 {
-        return err(ParseErr.Empty)
-    }
-    return n
+	if n == 0 {
+		return err(ParseErr.Empty)
+	}
+	return n
 }
 
 test "addition" {
-    expect(add(2, 3) == 5)
-    expect(add(-1, 1) == 0)
+	expect(add(2, 3) == 5)
+	expect(add(-1, 1) == 0)
 }
 
 test "first of zero" {
-    int n = try first(7)
-    expect(n == 7)
-    int m = try first(0)
-    expect(m == 0)
+	int n = try first(7)
+	expect(n == 7)
+	int m = try first(0)
+	expect(m == 0)
 }
 
 test "overflow" panics "integer overflow" {
-    int big = 9223372036854775807
-    print(big + 1)
+	int big = 9223372036854775807
+	print(big + 1)
 }
 
 test "wrong sum" {
-    int a = 2
-    print("checking")
-    expect(a + 2 == 5 || a == 0)
+	int a = 2
+	print("checking")
+	expect(a + 2 == 5 || a == 0)
 }
 ```
 
 ```
 ok   main.dif:16 test "addition"
 FAIL main.dif:21 test "first of zero"
-    main.dif:24:13: try failed: ParseErr.Empty
+    main.dif:24:10: try failed: ParseErr.Empty
 ok   main.dif:28 test "overflow"
 FAIL main.dif:33 test "wrong sum"
-    main.dif:36:5: expect failed: a + 2 == 5 || a == 0
+    main.dif:36:2: expect failed: a + 2 == 5 || a == 0
         a + 2 = 4
         a = 2
     output:
@@ -2367,22 +2366,22 @@ Mit `--json` (eine Zeile, Exit-Code 1):
 
 ```dif error R18
 void check(int n) {
-    expect(n > 0)
+	expect(n > 0)
 }
 ```
 
 ```
-main.dif:2:5: error[R18]: `expect` is only for tests
+main.dif:2:2: error[R18]: `expect` is only for tests
   hint: use assert(n > 0) in functions
 ```
 
 ```dif error R18
 test "sum" {
-    expect(1 + 1 == 2)
+	expect(1 + 1 == 2)
 }
 
 test "sum" {
-    expect(2 + 2 == 4)
+	expect(2 + 2 == 4)
 }
 ```
 
@@ -2450,116 +2449,116 @@ arg     = [ "mut" ] expr | func_lit | IDENT ":" expr ;   (* ersetzt `arg` aus §
 
 ```dif
 void tile(str value, str label = "", int size = 1) {
-    print("{value}/{label}/{size}")
+	print("{value}/{label}/{size}")
 }
 
 void main() {
-    tile("a")                       // a//1
-    tile("a", label: "x")           // a/x/1
-    tile("a", size: 2)              // a//2: label stays omitted
-    tile("a", label: "x", size: 2)  // a/x/2
+	tile("a")                       // a//1
+	tile("a", label: "x")           // a/x/1
+	tile("a", size: 2)              // a//2: label stays omitted
+	tile("a", label: "x", size: 2)  // a/x/2
 }
 ```
 
 ```dif error R25
 void tile(str value, str label = "", int size = 1) {
-    print("{value}/{label}/{size}")
+	print("{value}/{label}/{size}")
 }
 
 void main() {
-    tile("a", "x")
+	tile("a", "x")
 }
 ```
 
 ```
-main.dif:6:15: error[R25]: `label` has a default and is passed by name
+main.dif:6:12: error[R25]: `label` has a default and is passed by name
   hint: label: "x"
 ```
 
 ```dif error R25
 void tile(str value, str label = "", int size = 1) {
-    print("{value}/{label}/{size}")
+	print("{value}/{label}/{size}")
 }
 
 void main() {
-    tile("a", size: 2, label: "x")
+	tile("a", size: 2, label: "x")
 }
 ```
 
 ```
-main.dif:6:24: error[R25]: `label` comes before `size` in the declaration
+main.dif:6:21: error[R25]: `label` comes before `size` in the declaration
   hint: "a", label: "x", size: 2
 ```
 
 ```dif error R25
 void tile(str value, str label = "", int size = 1) {
-    print("{value}/{label}/{size}")
+	print("{value}/{label}/{size}")
 }
 
 void main() {
-    tile("a", lable: "x")
+	tile("a", lable: "x")
 }
 ```
 
 ```
-main.dif:6:15: error[R25]: `tile` has no parameter `lable`
+main.dif:6:12: error[R25]: `tile` has no parameter `lable`
   hint: did you mean label?
 ```
 
 ```dif error R25
 int twice(int a) {
-    return a * 2
+	return a * 2
 }
 
 void main() {
-    print(twice(a: 1))
+	print(twice(a: 1))
 }
 ```
 
 ```
-main.dif:6:17: error[R25]: `a` has no default and is passed by position
+main.dif:6:14: error[R25]: `a` has no default and is passed by position
   hint: 1
 ```
 
 ```dif error R25
 void tile(str value, int size = 1, str label = "") {
-    print("{value}/{label}/{size}")
+	print("{value}/{label}/{size}")
 }
 
 void main() {
-    tile("a", size: 1, size: 2)
+	tile("a", size: 1, size: 2)
 }
 ```
 
 ```
-main.dif:6:24: error[R25]: `size` is given twice, first at main.dif:6:15
+main.dif:6:21: error[R25]: `size` is given twice, first at main.dif:6:12
 ```
 
 ```dif error R25
 void tile(str value, str label = "", int size = 1) {
-    print("{value}/{label}/{size}")
+	print("{value}/{label}/{size}")
 }
 
 void main() {
-    tile("a", size: 1, "x")
+	tile("a", size: 1, "x")
 }
 ```
 
 ```
-main.dif:6:24: error[R25]: a positional argument cannot follow a named one
+main.dif:6:21: error[R25]: a positional argument cannot follow a named one
 ```
 
 ```dif error R25
 int three() {
-    return 3
+	return 3
 }
 
 void tile(str value, int size = three()) {
-    print("{value}/{size}")
+	print("{value}/{size}")
 }
 
 void main() {
-    tile("a")
+	tile("a")
 }
 ```
 
@@ -2570,11 +2569,11 @@ main.dif:5:33: error[R25]: default must be a constant
 
 ```dif error R25
 void tile(str label = "", str value) {
-    print("{label}/{value}")
+	print("{label}/{value}")
 }
 
 void main() {
-    tile("a")
+	tile("a")
 }
 ```
 
@@ -2585,11 +2584,11 @@ main.dif:1:31: error[R25]: `value` has no default but follows `label`, which has
 
 ```dif error R25
 void tile(mut int size = 1) {
-    size += 1
+	size += 1
 }
 
 void main() {
-    tile()
+	tile()
 }
 ```
 
@@ -2602,23 +2601,23 @@ main.dif:1:26: error[R25]: a `mut` parameter has no default
 const int PORT = 80
 
 struct Point {
-    int x
+	int x
 }
 
 void Point.move(mut self, int dx, int step = 1) {
-    self.x += dx * step
+	self.x += dx * step
 }
 
 str connect(str host, int port = PORT, bool tls = false) {
-    return "{host}:{port} {tls}"
+	return "{host}:{port} {tls}"
 }
 
 void main() {
-    print(connect("a.de", tls: true))              // a.de:80 true
-    print(connect("a.de", port: 8080, tls: true))  // a.de:8080 true
-    Point p = Point{x: 1}
-    p.move(3, step: 2)
-    print(p.x)                                     // 7
+	print(connect("a.de", tls: true))              // a.de:80 true
+	print(connect("a.de", port: 8080, tls: true))  // a.de:8080 true
+	Point p = Point{x: 1}
+	p.move(3, step: 2)
+	print(p.x)                                     // 7
 }
 ```
 
@@ -2694,22 +2693,22 @@ elem_type = [ "?" ] base_type | "(" type ")" ;   (* Klammern auch, wenn der Elem
 
 ```dif
 struct Button {
-    str label
-    void() on_press
+	str label
+	void() on_press
 }
 
 int double(int n) { return n * 2 }
 int triple(int n) { return n * 3 }
 
 void main() {
-    int n = 3
-    Button b = Button{label: "ok", on_press: void() { print(n) }}
-    n = 4
-    b.on_press()                      // gibt 3 aus: die Kopie von n entstand bei der Auswertung
-    print(n)                          // 4
-    [](int(int)) ops = [double, triple]
-    print(ops[1](5))                  // 15
-    print(ops[0] == double)           // true
+	int n = 3
+	Button b = Button{label: "ok", on_press: void() { print(n) }}
+	n = 4
+	b.on_press()                      // gibt 3 aus: die Kopie von n entstand bei der Auswertung
+	print(n)                          // 4
+	[](int(int)) ops = [double, triple]
+	print(ops[1](5))                  // 15
+	print(ops[0] == double)           // true
 }
 ```
 
@@ -2717,44 +2716,44 @@ Ausgabe: `3`, `4`, `15`, `true`.
 
 ```dif error R4
 void main() {
-    int(int) fact = int(int n) {
-        if n <= 1 {
-            return 1
-        }
-        return n * fact(n - 1)
-    }
-    print(fact(5))
+	int(int) fact = int(int n) {
+		if n <= 1 {
+			return 1
+		}
+		return n * fact(n - 1)
+	}
+	print(fact(5))
 }
 ```
 
 ```
-main.dif:6:20: error[R4]: unknown name `fact`
+main.dif:6:14: error[R4]: unknown name `fact`
   hint: a function literal cannot call itself; use a named function
 ```
 
 ```dif
 void times(int n, void() body) {
-    for int i in range(n) {
-        body()
-    }
+	for int i in range(n) {
+		body()
+	}
 }
 
 int sum_with([]int xs, int(int) f) {
-    int total = 0
-    for int x in xs {
-        total += f(x)
-    }
-    return total
+	int total = 0
+	for int x in xs {
+		total += f(x)
+	}
+	return total
 }
 
 void main() {
-    times(3) {
-        print("hi")
-    }
-    int factor = 10
-    print(sum_with([1, 2, 3], int(int x) { return x * factor }))
-    factor = 100
-    print(sum_with([1, 2, 3], int(int x) { return x * factor }))
+	times(3) {
+		print("hi")
+	}
+	int factor = 10
+	print(sum_with([1, 2, 3], int(int x) { return x * factor }))
+	factor = 100
+	print(sum_with([1, 2, 3], int(int x) { return x * factor }))
 }
 ```
 
@@ -2762,31 +2761,31 @@ Ausgabe: `hi`, `hi`, `hi`, `60`, `600`.
 
 ```dif
 enum ParseErr {
-    Negative(int n)
+	Negative(int n)
 }
 
 int!ParseErr check(int n) {
-    if n < 0 {
-        return err(ParseErr.Negative(n))
-    }
-    return n
+	if n < 0 {
+		return err(ParseErr.Negative(n))
+	}
+	return n
 }
 
 void main() {
-    []int xs = [1, -2, 3]
-    [](int!ParseErr) rs = xs.map(int!ParseErr(int x) {
-        int v = try check(x)
-        return v * 2
-    })
-    print(rs)
-    if xs.any(bool(int x) {
-        if x < 0 {
-            return true
-        }
-        return false
-    }) {
-        print("has negative")
-    }
+	[]int xs = [1, -2, 3]
+	[](int!ParseErr) rs = xs.map(int!ParseErr(int x) {
+		int v = try check(x)
+		return v * 2
+	})
+	print(rs)
+	if xs.any(bool(int x) {
+		if x < 0 {
+			return true
+		}
+		return false
+	}) {
+		print("has negative")
+	}
 }
 ```
 
@@ -2806,8 +2805,8 @@ Ein Literal steht auch ohne Aufruf, etwa in einer Variable:
 
 ```dif
 void main() {
-    bool(int) big = bool(int x) { return x > 1 }
-    print(big(2))
+	bool(int) big = bool(int x) { return x > 1 }
+	print(big(2))
 }
 ```
 
@@ -2815,18 +2814,18 @@ Ausgabe: `true`.
 
 ```dif
 enum Shape {
-    Dot
-    Box(int size)
+	Dot
+	Box(int size)
 }
 
 bool is_even(int n) {
-    return n % 2 == 0
+	return n % 2 == 0
 }
 
 void main() {
-    []int xs = [1, 2, 3, 4]
-    print(xs.filter(is_even))
-    print(xs.map(Shape.Box))
+	[]int xs = [1, 2, 3, 4]
+	print(xs.filter(is_even))
+	print(xs.map(Shape.Box))
 }
 ```
 
@@ -2836,12 +2835,12 @@ Der Name einer Funktion ist ein Wert; eine Methode nicht:
 
 ```dif
 bool is_even(int n) {
-    return n % 2 == 0
+	return n % 2 == 0
 }
 
 void main() {
-    bool(int) f = is_even
-    print(f(4))
+	bool(int) f = is_even
+	print(f(4))
 }
 ```
 
@@ -2849,42 +2848,42 @@ Ausgabe: `true`.
 
 ```dif error R26
 struct Point {
-    int x
+	int x
 }
 
 int Point.get() {
-    return self.x
+	return self.x
 }
 
 void main() {
-    _ = Point.get
+	_ = Point.get
 }
 ```
 
 ```
-main.dif:10:9: error[R26]: `Point.get` is a function and can only be called or passed as an argument
+main.dif:10:6: error[R26]: `Point.get` is a function and can only be called or passed as an argument
 ```
 
 Beide Formen von `Name() { … }` (Literal mit dem Typ `Shape`, Aufruf der Funktion `one` mit Block):
 
 ```dif
 enum Shape {
-    Dot
-    Box(int size)
+	Dot
+	Box(int size)
 }
 
 int one(void() body) {
-    body()
-    return 1
+	body()
+	return 1
 }
 
 int plus(int n) {
-    return n + 1
+	return n + 1
 }
 
 void main() {
-    print([1, 2].map(Shape(int n) { return Shape.Box(n) }))
-    print(plus(one() { print("hi") }))
+	print([1, 2].map(Shape(int n) { return Shape.Box(n) }))
+	print(plus(one() { print("hi") }))
 }
 ```
 
@@ -2894,13 +2893,13 @@ Ein Funktionstyp mit `mut`: das Literal trägt es ebenfalls, der Aufruf `f(mut x
 
 ```dif
 void apply_to(mut int x, void(mut int) f) {
-    f(mut x)
+	f(mut x)
 }
 
 void main() {
-    int n = 1
-    apply_to(mut n, void(mut int v) { v += 10 })
-    print(n)
+	int n = 1
+	apply_to(mut n, void(mut int v) { v += 10 })
+	print(n)
 }
 ```
 
@@ -2908,131 +2907,131 @@ Ausgabe: `11`.
 
 ```dif error R8
 bool ready(bool() check) {
-    return check()
+	return check()
 }
 
 void main() {
-    if ready() {
-        print("go")
-    }
+	if ready() {
+		print("go")
+	}
 }
 ```
 
 ```
-main.dif:6:8: error[R8]: `ready` takes 1 argument, found 0
+main.dif:6:5: error[R8]: `ready` takes 1 argument, found 0
   hint: a block in a header needs parentheses around the call: if (ready() { … }) {
 ```
 
 ```dif error R8
 void main() {
-    []int xs = [1, 2, 3]
-    print(xs.filter(int(int x) { return x }))
+	[]int xs = [1, 2, 3]
+	print(xs.filter(int(int x) { return x }))
 }
 ```
 
 ```
-main.dif:3:21: error[R8]: expected bool(int), found int(int)
+main.dif:3:18: error[R8]: expected bool(int), found int(int)
 ```
 
 ```dif error R3
 void times(int n, void() body) {
-    for int i in range(n) {
-        body()
-    }
+	for int i in range(n) {
+		body()
+	}
 }
 
 void main() {
-    times(3)
-    {
-        print("hi")
-    }
+	times(3)
+	{
+		print("hi")
+	}
 }
 ```
 
 ```
-main.dif:8:13: error[R3]: the block argument of `times` must start on the same line
+main.dif:8:10: error[R3]: the block argument of `times` must start on the same line
   hint: times(3) {
 ```
 
 ```dif error R26
 void main() {
-    []int xs = [1, 2, 3]
-    print(xs.filter() {
-        return true
-    })
+	[]int xs = [1, 2, 3]
+	print(xs.filter() {
+		return true
+	})
 }
 ```
 
 ```
-main.dif:3:23: error[R26]: `filter` cannot take a block: its last parameter has type bool(int)
+main.dif:3:20: error[R26]: `filter` cannot take a block: its last parameter has type bool(int)
   hint: a block has no parameters; pass a literal instead
 ```
 
 ```dif error R6
 void main() {
-    []int xs = [3, 1, 2]
-    xs.sort_by(bool(int a, int b) {
-        xs.push(a)
-        return a < b
-    })
-    print(xs)
+	[]int xs = [3, 1, 2]
+	xs.sort_by(bool(int a, int b) {
+		xs.push(a)
+		return a < b
+	})
+	print(xs)
 }
 ```
 
 ```
-main.dif:4:9: error[R6]: the change to `xs` is lost: `xs` is a copy
+main.dif:4:3: error[R6]: the change to `xs` is lost: `xs` is a copy
   hint: a function literal sees a copy; return the value or use a for loop
 ```
 
 ```dif error R6
 void main() {
-    []int xs = [3, 1, 2]
-    int last = 0
-    []int big = xs.filter(bool(int x) {
-        last = x
-        return x > 1
-    })
-    print(big)
-    print(last)
+	[]int xs = [3, 1, 2]
+	int last = 0
+	[]int big = xs.filter(bool(int x) {
+		last = x
+		return x > 1
+	})
+	print(big)
+	print(last)
 }
 ```
 
 ```
-main.dif:5:9: error[R6]: the change to `last` is lost: `last` is a copy
+main.dif:5:3: error[R6]: the change to `last` is lost: `last` is a copy
   hint: a function literal sees a copy; return the value or use a for loop
 ```
 
 ```dif error R4
 void main() {
-    []int xs = [1, 2, 3]
-    int x = 2
-    print(xs.filter(bool(int x) { return x > 1 }))
+	[]int xs = [1, 2, 3]
+	int x = 2
+	print(xs.filter(bool(int x) { return x > 1 }))
 }
 ```
 
 ```
-main.dif:4:30: error[R4]: `x` is already declared at main.dif:3:9
+main.dif:4:27: error[R4]: `x` is already declared at main.dif:3:6
   hint: names are not redeclared inside their block; choose another name
 ```
 
 ```dif error R11
 void main() {
-    []int xs = [1, 2, 3]
-    for int n in range(2) {
-        if xs.any(bool(int x) {
-            if x > n {
-                break
-            }
-            return false
-        }) {
-            print(n)
-        }
-    }
+	[]int xs = [1, 2, 3]
+	for int n in range(2) {
+		if xs.any(bool(int x) {
+			if x > n {
+				break
+			}
+			return false
+		}) {
+			print(n)
+		}
+	}
 }
 ```
 
 ```
-main.dif:6:17: error[R11]: `break` outside a loop
+main.dif:6:5: error[R11]: `break` outside a loop
 ```
 
 ### R27 — Generics
@@ -3069,39 +3068,39 @@ postfix     = … | IDENT targs "(" [ args ] ")" ;                  (* ergänzt 
 
 ```dif
 T max[ordered T](T a, T b) {
-    if a > b {
-        return a
-    }
-    return b
+	if a > b {
+		return a
+	}
+	return b
 }
 
 struct Pair[A, B] {
-    A first
-    B second
+	A first
+	B second
 }
 
 A Pair[A, B].left() {
-    return self.first
+	return self.first
 }
 
 Pair[B, A] Pair[A, B].swapped() {
-    return Pair{first: self.second, second: self.first}
+	return Pair{first: self.second, second: self.first}
 }
 
 []B convert[A, B]([]A xs, B(A) f) {
-    []B out = []
-    for A x in xs {
-        out.push(f(x))
-    }
-    return out
+	[]B out = []
+	for A x in xs {
+		out.push(f(x))
+	}
+	return out
 }
 
 void main() {
-    int m = max(3, 5)
-    Pair[int, str] p = Pair{first: 1, second: "a"}
-    Pair[str, int] q = p.swapped()
-    []str names = convert([1, 2, 3], str(int n) { return "n{n}" })
-    print("{m} {p.left()} {q} {names}")
+	int m = max(3, 5)
+	Pair[int, str] p = Pair{first: 1, second: "a"}
+	Pair[str, int] q = p.swapped()
+	[]str names = convert([1, 2, 3], str(int n) { return "n{n}" })
+	print("{m} {p.left()} {q} {names}")
 }
 ```
 
@@ -3111,28 +3110,28 @@ Ein generischer `enum` und eine Methode mit dem Typparameter des Typs; `Tree.Lea
 
 ```dif
 enum Tree[T] {
-    Empty
-    Leaf(T value)
-    Node(Tree[T] left, Tree[T] right)
+	Empty
+	Leaf(T value)
+	Node(Tree[T] left, Tree[T] right)
 }
 
 int Tree[T].count() {
-    switch self {
-        case Tree.Empty:
-            return 0
-        case Tree.Leaf(T x):
-            return 1
-        case Tree.Node(Tree[T] l, Tree[T] r):
-            return l.count() + r.count()
-    }
+	switch self {
+		case Tree.Empty:
+			return 0
+		case Tree.Leaf(T x):
+			return 1
+		case Tree.Node(Tree[T] l, Tree[T] r):
+			return l.count() + r.count()
+	}
 }
 
 void main() {
-    Tree[int] a = Tree.Leaf(3)
-    Tree[int] e = Tree[int].Empty
-    Tree[int] n = Tree.Node(a, e)
-    print(n.count())
-    print(n)
+	Tree[int] a = Tree.Leaf(3)
+	Tree[int] e = Tree[int].Empty
+	Tree[int] n = Tree.Node(a, e)
+	print(n.count())
+	print(n)
 }
 ```
 
@@ -3142,20 +3141,20 @@ Fehlversuche, jeweils mit der Meldung des Compilers. Ein abgeleitetes Typargumen
 
 ```dif error R27
 T max[ordered T](T a, T b) {
-    if a > b {
-        return a
-    }
-    return b
+	if a > b {
+		return a
+	}
+	return b
 }
 
 void main() {
-    int m = max[int](3, 5)
-    print(m)
+	int m = max[int](3, 5)
+	print(m)
 }
 ```
 
 ```
-main.dif:9:16: error[R27]: `T` is inferred from the arguments; remove `[int]`
+main.dif:9:13: error[R27]: `T` is inferred from the arguments; remove `[int]`
   hint: max(3, 5)
 ```
 
@@ -3163,17 +3162,17 @@ Ein Typparameter, der nur im Rückgabetyp steht, muss stehen:
 
 ```dif error R27
 []T empty[T]() {
-    return []
+	return []
 }
 
 void main() {
-    []int xs = empty()
-    print(xs.len())
+	[]int xs = empty()
+	print(xs.len())
 }
 ```
 
 ```
-main.dif:6:16: error[R27]: cannot infer `T` for `empty`: it only appears in the return type
+main.dif:6:13: error[R27]: cannot infer `T` for `empty`: it only appears in the return type
   hint: write it: empty[int]()
 ```
 
@@ -3181,19 +3180,19 @@ main.dif:6:16: error[R27]: cannot infer `T` for `empty`: it only appears in the 
 
 ```dif error R28
 T biggest[T](T a, T b) {
-    if a > b {
-        return a
-    }
-    return b
+	if a > b {
+		return a
+	}
+	return b
 }
 
 void main() {
-    print(biggest(1, 2))
+	print(biggest(1, 2))
 }
 ```
 
 ```
-main.dif:2:10: error[R28]: `>` needs `T` to be ordered
+main.dif:2:7: error[R28]: `>` needs `T` to be ordered
   hint: declare it: T biggest[ordered T](T a, T b)
 ```
 
@@ -3201,24 +3200,24 @@ Ein Typargument ohne die verlangte Fähigkeit:
 
 ```dif error R28
 struct Point {
-    int x
+	int x
 }
 
 T max[ordered T](T a, T b) {
-    if a > b {
-        return a
-    }
-    return b
+	if a > b {
+		return a
+	}
+	return b
 }
 
 void main() {
-    Point p = max(Point{x: 1}, Point{x: 2})
-    print(p.x)
+	Point p = max(Point{x: 1}, Point{x: 2})
+	print(p.x)
 }
 ```
 
 ```
-main.dif:13:15: error[R28]: `max` needs `T` to be ordered, found Point
+main.dif:13:12: error[R28]: `max` needs `T` to be ordered, found Point
   hint: only numbers, rune and str are ordered
 ```
 
@@ -3226,17 +3225,17 @@ Das Struct-Literal bekommt seine Typargumente vom Ort links:
 
 ```dif error R27
 struct Pair[A, B] {
-    A first
-    B second
+	A first
+	B second
 }
 
 void main() {
-    print(Pair{first: 1, second: "a"})
+	print(Pair{first: 1, second: "a"})
 }
 ```
 
 ```
-main.dif:7:11: error[R27]: the type arguments of `Pair` come from the place on the left
+main.dif:7:8: error[R27]: the type arguments of `Pair` come from the place on the left
   hint: store it in a variable first: Pair[int, str] p = Pair{…}
 ```
 
@@ -3345,13 +3344,13 @@ panic: integer overflow in + (main.dif:4:13)
 
 ```dif error R8
 void main() {
-    int n = 3
-    print("{n:.2f}")
+	int n = 3
+	print("{n:.2f}")
 }
 ```
 
 ```
-main.dif:3:13: error[R8]: the format .2f needs f64, found int
+main.dif:3:10: error[R8]: the format .2f needs f64, found int
   hint: f64(n)
 ```
 
@@ -3377,20 +3376,20 @@ Teil 2c legt fest:
 
 ```dif
 void main() {
-    map[str]int counts = {}
-    for str w in "to be or not to be".split(" ") {
-        counts[w] = (counts[w] ?? 0) + 1
-    }
-    for str k, int v in counts {
-        print("{k}: {v}")
-    }
-    print(counts)
-    print(counts["be"])
-    print(counts["xx"])
-    print(counts.has("or"))
-    print(counts.remove("or"))
-    print(counts.keys())
-    print(counts.len())
+	map[str]int counts = {}
+	for str w in "to be or not to be".split(" ") {
+		counts[w] = (counts[w] ?? 0) + 1
+	}
+	for str k, int v in counts {
+		print("{k}: {v}")
+	}
+	print(counts)
+	print(counts["be"])
+	print(counts["xx"])
+	print(counts.has("or"))
+	print(counts.remove("or"))
+	print(counts.keys())
+	print(counts.len())
 }
 ```
 
@@ -3398,57 +3397,57 @@ Ausgabe: `to: 2`, `be: 2`, `or: 1`, `not: 1`, `{"to": 2, "be": 2, "or": 1, "not"
 
 ```dif error R8
 void main() {
-    map[str]int counts = {}
-    counts["a"] += 1
-    print(counts)
+	map[str]int counts = {}
+	counts["a"] += 1
+	print(counts)
 }
 ```
 
 ```
-main.dif:3:17: error[R8]: cannot apply `+=` to ?int and int
+main.dif:3:14: error[R8]: cannot apply `+=` to ?int and int
   hint: counts.add("a", 1)
 ```
 
 ```dif error R30
 struct P {
-    int x
+	int x
 }
 
 void main() {
-    map[str]P m = {"a": P{x: 1}}
-    m["a"].x = 2
-    print(m)
+	map[str]P m = {"a": P{x: 1}}
+	m["a"].x = 2
+	print(m)
 }
 ```
 
 ```
-main.dif:7:5: error[R30]: a map entry is changed by assigning it
+main.dif:7:2: error[R30]: a map entry is changed by assigning it
   hint: read it, change the copy, and store it: m[k] = v
 ```
 
 ```dif error R30
 void main() {
-    map[str]int m = {"a": 1, "b": 2, "a": 3}
-    print(m)
+	map[str]int m = {"a": 1, "b": 2, "a": 3}
+	print(m)
 }
 ```
 
 ```
-main.dif:2:38: error[R30]: duplicate key "a"
-  hint: first used at main.dif:2:22
+main.dif:2:35: error[R30]: duplicate key "a"
+  hint: first used at main.dif:2:19
 ```
 
 ```dif error R11
 void main() {
-    map[str]int counts = {}
-    for str k in counts {
-        print(k)
-    }
+	map[str]int counts = {}
+	for str k in counts {
+		print(k)
+	}
 }
 ```
 
 ```
-main.dif:3:18: error[R11]: a loop over a map needs key and value
+main.dif:3:15: error[R11]: a loop over a map needs key and value
   hint: for str k, int v in counts
 ```
 
@@ -3523,37 +3522,37 @@ panic: 2.5 is not an exact u8 (main.dif:3:11)
 
 ```dif error R14
 void main() {
-    print(int(2.5))
+	print(int(2.5))
 }
 ```
 
 ```
-main.dif:2:11: error[R14]: 2.5 is not an exact int
+main.dif:2:8: error[R14]: 2.5 is not an exact int
   hint: round explicitly first with round(), trunc(), floor() or ceil()
 ```
 
 ```dif error R31
 void main() {
-    int n = int("12")
-    print(n)
+	int n = int("12")
+	print(n)
 }
 ```
 
 ```
-main.dif:2:13: error[R31]: cannot convert str to int
+main.dif:2:10: error[R31]: cannot convert str to int
   hint: use "12".parse_int()
 ```
 
 ```dif error R8
 void main() {
-    int n = 3
-    f64 x = n
-    print(x)
+	int n = 3
+	f64 x = n
+	print(x)
 }
 ```
 
 ```
-main.dif:3:13: error[R8]: expected f64, found int
+main.dif:3:10: error[R8]: expected f64, found int
   hint: f64(n)
 ```
 
@@ -3727,33 +3726,33 @@ panic: index 3 out of bounds for length 3 (main.dif:3:8)
 
 ```dif error R28
 struct P {
-    int x
+	int x
 }
 
 void main() {
-    []P ps = [P{x: 2}, P{x: 1}]
-    ps.sort()
-    print(ps)
+	[]P ps = [P{x: 2}, P{x: 1}]
+	ps.sort()
+	print(ps)
 }
 ```
 
 ```
-main.dif:7:8: error[R28]: `sort` needs an ordered element type, found P
+main.dif:7:5: error[R28]: `sort` needs an ordered element type, found P
   hint: only numbers, rune and str can be sorted
 ```
 
 ```dif error R7
 []int make() {
-    return [1, 2]
+	return [1, 2]
 }
 
 void main() {
-    make().push(3)
+	make().push(3)
 }
 ```
 
 ```
-main.dif:6:5: error[R7]: `[]int.push` changes self and needs a variable
+main.dif:6:2: error[R7]: `[]int.push` changes self and needs a variable
   hint: store the value in a variable first
 ```
 
@@ -3799,14 +3798,14 @@ panic: integer overflow in + (main.dif:4:7)
 
 ```dif error R8
 void main() {
-    map[str]str m = {}
-    m.add("a", "b")
-    print(m)
+	map[str]str m = {}
+	m.add("a", "b")
+	print(m)
 }
 ```
 
 ```
-main.dif:3:5: error[R8]: `add` needs number values, found str
+main.dif:3:2: error[R8]: `add` needs number values, found str
   hint: use m["a"] = "b"
 ```
 
@@ -3851,31 +3850,31 @@ use std.io
 use std.os
 
 str describe(io.IoErr e) {
-    switch e {
-    case io.IoErr.NotFound(str path):
-        return "missing: {path}"
-    case io.IoErr.NoPermission(str path):
-        return "no permission: {path}"
-    case io.IoErr.InvalidUtf8(str path):
-        return "not UTF-8: {path}"
-    case io.IoErr.Other(str path, str reason):
-        return "{path}: {reason}"
-    }
+	switch e {
+	case io.IoErr.NotFound(str path):
+		return "missing: {path}"
+	case io.IoErr.NoPermission(str path):
+		return "no permission: {path}"
+	case io.IoErr.InvalidUtf8(str path):
+		return "not UTF-8: {path}"
+	case io.IoErr.Other(str path, str reason):
+		return "{path}: {reason}"
+	}
 }
 
 void main() {
-    switch io.read_file("does-not-exist.txt") {
-    case ok(str text):
-        print(text.len())
-    case err(io.IoErr e):
-        print(describe(e))
-    }
-    print(os.args().len())
-    print(os.env("NO_SUCH_VARIABLE_XYZ") ?? "unset")
-    if os.args().len() > 5 {
-        os.exit(3)
-    }
-    print("done")
+	switch io.read_file("does-not-exist.txt") {
+	case ok(str text):
+		print(text.len())
+	case err(io.IoErr e):
+		print(describe(e))
+	}
+	print(os.args().len())
+	print(os.env("NO_SUCH_VARIABLE_XYZ") ?? "unset")
+	if os.args().len() > 5 {
+		os.exit(3)
+	}
+	print("done")
 }
 ```
 
@@ -3887,14 +3886,14 @@ Ausgabe: `missing: does-not-exist.txt`, `0`, `unset`, `done`.
 use std.io
 
 void!io.IoErr main() {
-    try io.write_lines("lines.txt", ["one", "", "three"])
-    print(try io.read_lines("lines.txt"))
-    switch io.read_lines("no-such-dir/lines.txt") {
-    case ok([]str ls):
-        print(ls.len())
-    case err(io.IoErr e):
-        print(e)
-    }
+	try io.write_lines("lines.txt", ["one", "", "three"])
+	print(try io.read_lines("lines.txt"))
+	switch io.read_lines("no-such-dir/lines.txt") {
+	case ok([]str ls):
+		print(ls.len())
+	case err(io.IoErr e):
+		print(e)
+	}
 }
 ```
 
@@ -3906,8 +3905,8 @@ Eine Zeile mit `read_line` lesen (ohne Eingabe ist das Ergebnis `ok(none)` und `
 use std.io
 
 void!io.IoErr main() {
-    str name = try io.read_line() ?? "world"
-    print("hello {name}")
+	str name = try io.read_line() ?? "world"
+	print("hello {name}")
 }
 ```
 
@@ -3919,11 +3918,11 @@ Ein Programm, das alle Zahlen seiner Eingabe addiert (hier mit leerer Eingabe):
 use std.io
 
 void!io.IoErr main() {
-    int total = 0
-    for str line in try io.lines() {
-        total += line.trim().parse_int() ?? 0
-    }
-    print(total)
+	int total = 0
+	for str line in try io.lines() {
+		total += line.trim().parse_int() ?? 0
+	}
+	print(total)
 }
 ```
 
@@ -3931,14 +3930,14 @@ Ausgabe: `0`.
 
 ```dif error R16
 void main() {
-    for str line in io.lines() {
-        print(line)
-    }
+	for str line in io.lines() {
+		print(line)
+	}
 }
 ```
 
 ```
-main.dif:2:21: error[R16]: `io` is not imported
+main.dif:2:18: error[R16]: `io` is not imported
   hint: add use std.io at the top of the file
 ```
 
@@ -3961,24 +3960,24 @@ Für eine Liste oder ein Array `[]T`. Der Funktionstyp des Arguments steht in de
 
 ```dif
 struct Person {
-    str name
-    int age
+	str name
+	int age
 }
 
 void main() {
-    []Person people = [
-        Person{name: "Ada", age: 36},
-        Person{name: "Bo", age: 17},
-        Person{name: "Cy", age: 52},
-        Person{name: "Di", age: 36},
-    ]
-    int limit = 18
-    []Person adults = people.filter(bool(Person p) { return p.age >= limit })
-    print(adults.map(str(Person p) { return p.name }).join(", "))
-    people.sort_by(bool(Person a, Person b) { return a.age < b.age })
-    print(people.map(str(Person p) { return p.name }).join(" "))
-    print(people.any(bool(Person p) { return p.age < 18 }))
-    print(people.all(bool(Person p) { return p.age >= 18 }))
+	[]Person people = [
+		Person{name: "Ada", age: 36},
+		Person{name: "Bo", age: 17},
+		Person{name: "Cy", age: 52},
+		Person{name: "Di", age: 36},
+	]
+	int limit = 18
+	[]Person adults = people.filter(bool(Person p) { return p.age >= limit })
+	print(adults.map(str(Person p) { return p.name }).join(", "))
+	people.sort_by(bool(Person a, Person b) { return a.age < b.age })
+	print(people.map(str(Person p) { return p.name }).join(" "))
+	print(people.any(bool(Person p) { return p.age < 18 }))
+	print(people.all(bool(Person p) { return p.age >= 18 }))
 }
 ```
 
@@ -3986,23 +3985,23 @@ Ausgabe: `Ada, Cy, Di`, `Bo Ada Di Cy`, `true`, `false`.
 
 ```dif error R8
 void main() {
-    []int xs = [1, 2, 3]
-    print(xs.map(void(int x) { print(x) }))
+	[]int xs = [1, 2, 3]
+	print(xs.map(void(int x) { print(x) }))
 }
 ```
 
 ```
-main.dif:3:18: error[R8]: `map` needs a literal that returns a value, found void(int)
+main.dif:3:15: error[R8]: `map` needs a literal that returns a value, found void(int)
   hint: use a for loop to do something for each element
 ```
 
 ```dif error R8
 void main() {
-    []str names = ["a", "b"]
-    []int xs = names.map(str(str n) { return n })
+	[]str names = ["a", "b"]
+	[]int xs = names.map(str(str n) { return n })
 }
 ```
 
 ```
-main.dif:3:22: error[R8]: expected []int, found []str
+main.dif:3:19: error[R8]: expected []int, found []str
 ```

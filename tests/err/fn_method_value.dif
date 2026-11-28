@@ -1,10 +1,10 @@
-// expect: error[R26] 9:9
+// expect: error[R26] 9:6
 struct Point {
-    int x
+	int x
 }
 int Point.get() {
-    return self.x
+	return self.x
 }
 void main() {
-    _ = Point.get
+	_ = Point.get
 }

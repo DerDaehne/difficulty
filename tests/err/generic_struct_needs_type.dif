@@ -1,9 +1,9 @@
-// expect: error[R27] 8:11
+// expect: error[R27] 8:8
 struct Pair[A, B] {
-    A first
-    B second
+	A first
+	B second
 }
 
 void main() {
-    print(Pair{first: 1, second: "a"})
+	print(Pair{first: 1, second: "a"})
 }

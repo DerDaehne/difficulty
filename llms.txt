@@ -26,18 +26,18 @@ Columns count characters. One diagnostic per mistake; fix the first, rerun.
 const int LIMIT = 10
 
 int square(int n) {
-    return n * n
+	return n * n
 }
 
 void main() {
-    int total = 0
-    for int i in range(1, LIMIT) {
-        if i % 2 == 0 {
-            continue
-        }
-        total += square(i)
-    }
-    print("sum of odd squares below {LIMIT}: {total}")
+	int total = 0
+	for int i in range(1, LIMIT) {
+		if i % 2 == 0 {
+			continue
+		}
+		total += square(i)
+	}
+	print("sum of odd squares below {LIMIT}: {total}")
 }
 ```
 
@@ -52,6 +52,7 @@ or when the next line starts with `.`. Two statements on one line: R3.
 
 **Blocks.** Always `{ }`, the `{` on the line of its header, `} else {` on one line.
 No parentheses needed around conditions. `else if`, never `elif`.
+Indent with one tab per level (`dif fmt`); spaces only to align inside a line.
 
 **Declarations name their type first** and always have a value (R2):
 `int n = 0`, `bool done = false`, `str name = "dif"`, `const int K = 3`.
@@ -102,7 +103,7 @@ time; only the result must fit; a certain abort there (`1 / 0`) is R14.
 `{expr}` inserts any int, bool or str; no strings or braces inside `{ }`;
 a literal brace is `\{` or `\}`. `print(x)` writes `x` and a newline.
 Raw string `` `{"n": 3}` ``: no escapes, no `{x}`; allowed only if it holds `\ " { }` or spans lines.
-Lines: a line break after the opening backtick, the closing backtick alone on its line; its indent is cut.
+Lines: a line break after the opening backtick, the closing backtick alone on its line; its indent (tabs or spaces) is cut.
 
 **Abort.** A programming error stops the program with
 `panic: integer overflow in + (main.dif:3:15)` on stderr and exit code 2.
@@ -126,49 +127,49 @@ print(10 / z)
 
 ```dif
 struct Point {
-    int x
-    int y = 0
+	int x
+	int y = 0
 }
 
 enum Shape {
-    Square(int side)
-    Rect(int w, int h)
-    Dot
+	Square(int side)
+	Rect(int w, int h)
+	Dot
 }
 
 Point Point.moved(int dx) {
-    Point q = self
-    q.x += dx
-    return q
+	Point q = self
+	q.x += dx
+	return q
 }
 
 void Point.scale(mut self, int k) {
-    self.x *= k
-    self.y *= k
+	self.x *= k
+	self.y *= k
 }
 
 void shift(mut Point p, int dx) {
-    p.x += dx
+	p.x += dx
 }
 
 int area(Shape s) {
-    switch s {
-    case Shape.Square(int side):
-        return side * side
-    case Shape.Rect(int w, _):
-        return w
-    case Shape.Dot:
-        return 0
-    }
+	switch s {
+	case Shape.Square(int side):
+		return side * side
+	case Shape.Rect(int w, _):
+		return w
+	case Shape.Dot:
+		return 0
+	}
 }
 
 void main() {
-    Point a = Point{x: 1, y: 2}
-    Point b = a
-    shift(mut b, 5)
-    b.scale(2)
-    int n = if b.x > 10 { area(Shape.Square(3)) } else { 0 }
-    print("{a} {b} {b.moved(1)} {n} {Shape.Rect(3, 4)}")
+	Point a = Point{x: 1, y: 2}
+	Point b = a
+	shift(mut b, 5)
+	b.scale(2)
+	int n = if b.x > 10 { area(Shape.Square(3)) } else { 0 }
+	print("{a} {b} {b.moved(1)} {n} {Shape.Rect(3, 4)}")
 }
 ```
 
@@ -203,18 +204,18 @@ Output: `Point{x: 1, y: 2} Point{x: 12, y: 4} Point{x: 13, y: 4} 9 Shape.Rect(3,
 
 ```dif error R6
 struct Point {
-    int x
-    int y
+	int x
+	int y
 }
 
 void shift(mut Point p, int dx) {
-    p.x += dx
+	p.x += dx
 }
 
 void main() {
-    Point b = Point{x: 1, y: 2}
-    shift(b, 5)
-    print(b)
+	Point b = Point{x: 1, y: 2}
+	shift(b, 5)
+	print(b)
 }
 ```
 
@@ -222,38 +223,38 @@ void main() {
 
 ```dif
 enum AgeErr {
-    Negative
-    TooOld(int n)
+	Negative
+	TooOld(int n)
 }
 
 ?int half(int n) {
-    if n % 2 != 0 {
-        return none
-    }
-    return n / 2
+	if n % 2 != 0 {
+		return none
+	}
+	return n / 2
 }
 
 int!AgeErr check_age(int n) {
-    if n < 0 {
-        return err(AgeErr.Negative)
-    }
-    return n
+	if n < 0 {
+		return err(AgeErr.Negative)
+	}
+	return n
 }
 
 int!AgeErr double_age(int n) {
-    return try check_age(n) * 2
+	return try check_age(n) * 2
 }
 
 void main() {
-    print(half(8))
-    print(half(7) ?? -1)
-    print(double_age(-1))
-    switch double_age(4) {
-    case ok(int n):
-        print("ok {n}")
-    case err(AgeErr e):
-        print("error {e}")
-    }
+	print(half(8))
+	print(half(7) ?? -1)
+	print(double_age(-1))
+	switch double_age(4) {
+	case ok(int n):
+		print("ok {n}")
+	case err(AgeErr e):
+		print("error {e}")
+	}
 }
 ```
 
@@ -284,20 +285,20 @@ Output: `some(4)`, `-1`, `err(AgeErr.Negative)`, `ok 8`
 
 ```dif fails "HallErr.NoSeat(7)"
 enum HallErr {
-    NoSeat(int n)
+	NoSeat(int n)
 }
 
 void!HallErr book(int n) {
-    if n > 5 {
-        return err(HallErr.NoSeat(n))
-    }
-    print("booked {n}")
+	if n > 5 {
+		return err(HallErr.NoSeat(n))
+	}
+	print("booked {n}")
 }
 
 void!HallErr main() {
-    try book(3)
-    try book(7)
-    print("not reached")
+	try book(3)
+	try book(7)
+	print("not reached")
 }
 ```
 
@@ -312,23 +313,23 @@ passed, 1 a test failed or none was selected, 2 files do not compile. `--json`: 
 
 ```dif test
 int add(int a, int b) {
-    return a + b
+	return a + b
 }
 
 test "addition" {
-    expect(add(2, 3) == 5)
+	expect(add(2, 3) == 5)
 }
 
 test "wrong sum" {
-    int a = 2
-    expect(a + 2 == 5)
+	int a = 2
+	expect(a + 2 == 5)
 }
 ```
 
 ```
 ok   main.dif:5 test "addition"
 FAIL main.dif:9 test "wrong sum"
-    main.dif:11:5: expect failed: a + 2 == 5
+    main.dif:11:2: expect failed: a + 2 == 5
         a + 2 = 4
 test result: 1 passed, 1 failed
 ```
@@ -339,34 +340,34 @@ test result: 1 passed, 1 failed
 use std.io
 
 struct Task {
-    str title
-    []str tags = []
+	str title
+	[]str tags = []
 }
 
 f64 mean([]int xs) {
-    int sum = 0
-    for int x in xs {
-        sum += x
-    }
-    return f64(sum) / f64(xs.len())
+	int sum = 0
+	for int x in xs {
+		sum += x
+	}
+	return f64(sum) / f64(xs.len())
 }
 
 void!io.IoErr main() {
-    []int xs = [3, 1, 2]
-    xs.push(4)
-    xs.sort()
-    map[str]int counts = {}
-    for str w in "to be or to be".split(" ") {
-        counts[w] = (counts[w] ?? 0) + 1
-    }
-    Task t = Task{title: " Write "}
-    t.tags.push("doc")
-    t.title = t.title.trim().upper()
-    print("{xs} {xs[0]} {counts} {t}")
-    print("{mean(xs):.2f} {u8(200) +% 100} {int((2.7).round())}")
-    for str line in try io.lines() {
-        print(line.len())
-    }
+	[]int xs = [3, 1, 2]
+	xs.push(4)
+	xs.sort()
+	map[str]int counts = {}
+	for str w in "to be or to be".split(" ") {
+		counts[w] = (counts[w] ?? 0) + 1
+	}
+	Task t = Task{title: " Write "}
+	t.tags.push("doc")
+	t.title = t.title.trim().upper()
+	print("{xs} {xs[0]} {counts} {t}")
+	print("{mean(xs):.2f} {u8(200) +% 100} {int((2.7).round())}")
+	for str line in try io.lines() {
+		print(line.len())
+	}
 }
 ```
 
@@ -443,39 +444,39 @@ print(xs[i])
 
 ```dif
 int sum_with([]int xs, int(int) f) {
-    int total = 0
-    for int x in xs {
-        total += f(x)
-    }
-    return total
+	int total = 0
+	for int x in xs {
+		total += f(x)
+	}
+	return total
 }
 
 void times(int n, void() body) {
-    for int i in range(n) {
-        body()
-    }
+	for int i in range(n) {
+		body()
+	}
 }
 
 int inc(int n) {
-    return n + 1
+	return n + 1
 }
 
 struct Button {
-    str label
-    str(int) on_click
+	str label
+	str(int) on_click
 }
 
 void main() {
-    int factor = 10
-    times(2) {
-        print(sum_with([1, 2], int(int x) { return x * factor }))
-    }
-    Button b = Button{label: "ok", on_click: str(int n) { return "clicked {n + factor}" }}
-    factor = 0
-    print(factor)
-    print(b.on_click(1))
-    [](int(int)) fs = [int(int x) { return x * 2 }, inc]
-    print(fs[0](4))
+	int factor = 10
+	times(2) {
+		print(sum_with([1, 2], int(int x) { return x * factor }))
+	}
+	Button b = Button{label: "ok", on_click: str(int n) { return "clicked {n + factor}" }}
+	factor = 0
+	print(factor)
+	print(b.on_click(1))
+	[](int(int)) fs = [int(int x) { return x * 2 }, inc]
+	print(fs[0](4))
 }
 ```
 
@@ -488,12 +489,12 @@ struct literal). Defaults come last. At the call, pass them by name, in declarat
 const int PORT = 80
 
 str connect(str host, int port = PORT, bool tls = false) {
-    return "{host}:{port} {tls}"
+	return "{host}:{port} {tls}"
 }
 
 void main() {
-    print(connect("a.de", tls: true))              // a.de:80 true
-    print(connect("a.de", port: 8080, tls: true))
+	print(connect("a.de", tls: true))              // a.de:80 true
+	print(connect("a.de", port: 8080, tls: true))
 }
 ```
 
@@ -513,28 +514,28 @@ written; every instance is its own type and code (`Pair[int, str]`).
 
 ```dif
 T max[ordered T](T a, T b) {
-    return if a < b { b } else { a }
+	return if a < b { b } else { a }
 }
 
 struct Pair[A, B] {
-    A first
-    B second
+	A first
+	B second
 }
 
 A Pair[A, B].left() {
-    return self.first
+	return self.first
 }
 
 enum Tree[T] {
-    Empty
-    Leaf(T value)
+	Empty
+	Leaf(T value)
 }
 
 void main() {
-    Pair[int, str] p = Pair{first: max(3, 5), second: "a"}
-    Tree[int] t = Tree.Leaf(p.left())
-    print(p)
-    print(t)
+	Pair[int, str] p = Pair{first: max(3, 5), second: "a"}
+	Tree[int] t = Tree.Leaf(p.left())
+	print(p)
+	print(t)
 }
 ```
 
@@ -560,19 +561,19 @@ The result of `filter`, `map`, `any`, `all` is a value (R13: use it); `sort_by` 
 
 ```dif
 struct Person {
-    str name
-    int age
+	str name
+	int age
 }
 
 void main() {
-    []Person people = [Person{name: "Ada", age: 36}, Person{name: "Bo", age: 17}]
-    int limit = 18
-    []Person adults = people.filter(bool(Person p) { return p.age >= limit })
-    print(adults.map(str(Person p) { return p.name }))
-    people.sort_by(bool(Person a, Person b) { return a.age < b.age })
-    print(people.map(str(Person p) { return p.name }).join(" "))
-    print(people.any(bool(Person p) { return p.age < limit }))
-    print(people.all(bool(Person p) { return p.age >= limit }))
+	[]Person people = [Person{name: "Ada", age: 36}, Person{name: "Bo", age: 17}]
+	int limit = 18
+	[]Person adults = people.filter(bool(Person p) { return p.age >= limit })
+	print(adults.map(str(Person p) { return p.name }))
+	people.sort_by(bool(Person a, Person b) { return a.age < b.age })
+	print(people.map(str(Person p) { return p.name }).join(" "))
+	print(people.any(bool(Person p) { return p.age < limit }))
+	print(people.all(bool(Person p) { return p.age >= limit }))
 }
 ```
 
@@ -599,18 +600,18 @@ Complete programs: `examples/wordcount.dif` (stdin, `map`, `sort_by`), `examples
 
 ```dif error R2
 void main() {
-    var x = 5
-    print(x)
+	var x = 5
+	print(x)
 }
 ```
 
 ```dif error R13
 int square(int n) {
-    return n * n
+	return n * n
 }
 
 void main() {
-    square(3)
+	square(3)
 }
 ```
 

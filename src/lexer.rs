@@ -733,21 +733,11 @@ impl<'a> Lexer<'a> {
                 if ind.chars().all(|c| c == ' ' || c == '\t')
                     && (tail.is_empty() || tail.starts_with(['.', ')', ',']))
                 {
-                    if ind.contains('\t') {
-                        self.err(
-                            "L10.raw_tab",
-                            at,
-                            "a tab in the indentation of a raw string",
-                            Some("indent with spaces"),
-                        );
-                    }
-                    let ind_len = ind.len();
-                    let tab = ind.contains('\t');
+                    let ind = ind.to_string();
                     for _ in 0..=ind.chars().count() {
                         self.adv();
                     }
-                    // after a tab error the lines keep their indentation: one cause, one message
-                    break if tab { 0 } else { ind_len };
+                    break ind;
                 }
             }
             for _ in 0..n {
@@ -756,18 +746,20 @@ impl<'a> Lexer<'a> {
             self.adv();
             lines.push((at, line));
         };
-        let pad = " ".repeat(indent);
         let mut out = String::new();
         let mut reported = false;
         for (at, line) in lines {
-            if let Some(rest) = line.strip_prefix(pad.as_str()) {
+            if let Some(rest) = line.strip_prefix(indent.as_str()) {
                 out.push_str(rest);
-            } else if !line.chars().all(|c| c == ' ') && !reported {
+            } else if !line.chars().all(|c| c == ' ' || c == '\t') && !reported {
                 reported = true;
                 self.err(
                     "L10.raw_indent",
                     at,
-                    format!("this line is indented less than the closing backtick ({indent} spaces)"),
+                    format!(
+                        "this line is indented less than the closing backtick ({})",
+                        describe_indent(&indent)
+                    ),
                     Some("indent every line as far as the closing backtick, or move the backtick left"),
                 );
             }
@@ -1123,7 +1115,12 @@ mod tests {
         assert_eq!(codes("`abc`"), ["L10"]);
         assert_eq!(codes("`ab"), ["L10"]);
         assert_eq!(codes("`\n x\n   `"), ["L10"]);
-        assert_eq!(codes("`\n\tx\n\t`"), ["L10"]);
+        assert_eq!(kinds("`\n\ta\n\t\tb\n\t`")[..1], lit("a\n\tb\n")[..]);
+        assert_eq!(codes("`\n\tx\n\t`"), [] as [&str; 0]);
+        assert_eq!(codes("`\n\t\tx\n\ty\n\t\t`"), ["L10"]);
+        assert_eq!(codes("`\n    x\n\t`"), ["L10"]);
+        assert_eq!(describe_indent("\t\t"), "2 tabs");
+        assert_eq!(describe_indent("    "), "4 spaces");
         assert_eq!(codes("`\n  x"), ["L10"]);
     }
 
@@ -1153,5 +1150,17 @@ mod tests {
     fn positions_count_characters() {
         let (toks, _) = lex("\"ä\" x");
         assert_eq!((toks[1].pos.line, toks[1].pos.col), (1, 5));
+    }
+}
+
+/// The indentation in words: `1 tab`, `2 tabs`, `4 spaces`, `1 tab and 2 spaces`.
+fn describe_indent(ind: &str) -> String {
+    let plural = |n: usize, w: &str| format!("{n} {w}{}", if n == 1 { "" } else { "s" });
+    let tabs = ind.chars().filter(|&c| c == '\t').count();
+    let spaces = ind.chars().count() - tabs;
+    match (tabs, spaces) {
+        (0, s) => plural(s, "space"),
+        (t, 0) => plural(t, "tab"),
+        (t, s) => format!("{} and {}", plural(t, "tab"), plural(s, "space")),
     }
 }

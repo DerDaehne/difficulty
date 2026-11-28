@@ -1,8 +1,8 @@
-// expect: error[R27] 7:11
+// expect: error[R27] 7:8
 int count[T]([]T xs) {
-    return xs.len()
+	return xs.len()
 }
 
 void main() {
-    print(count([]))
+	print(count([]))
 }

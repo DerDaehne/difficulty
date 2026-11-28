@@ -1,11 +1,11 @@
-// expect: error[R11] 8:13
+// expect: error[R11] 8:4
 void run(void() f) {
-    f()
+	f()
 }
 void main() {
-    for int i in range(3) {
-        run() {
-            break
-        }
-    }
+	for int i in range(3) {
+		run() {
+			break
+		}
+	}
 }

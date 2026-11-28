@@ -1,8 +1,8 @@
 // expect: error[R18] 6:6
 test "sum" {
-    expect(1 + 1 == 2)
+	expect(1 + 1 == 2)
 }
 
 test "sum" {
-    expect(2 + 2 == 4)
+	expect(2 + 2 == 4)
 }

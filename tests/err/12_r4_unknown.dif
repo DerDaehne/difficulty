@@ -1,5 +1,5 @@
-// expect: error[R4] 4:11
+// expect: error[R4] 4:8
 void main() {
-    int total = 0
-    print(totl)
+	int total = 0
+	print(totl)
 }

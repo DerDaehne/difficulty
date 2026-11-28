@@ -1,4 +1,4 @@
-// expect: error[R4] 3:11
+// expect: error[R4] 3:8
 void main() {
-    print(len([1, 2]))
+	print(len([1, 2]))
 }

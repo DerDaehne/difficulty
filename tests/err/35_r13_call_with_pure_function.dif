@@ -1,10 +1,10 @@
-// expect: error[R13] 9:5
+// expect: error[R13] 9:2
 int apply(int(int) f) {
-    return f(1)
+	return f(1)
 }
 int dbl(int n) {
-    return n * 2
+	return n * 2
 }
 void main() {
-    apply(dbl)
+	apply(dbl)
 }

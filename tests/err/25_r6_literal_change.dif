@@ -1,11 +1,11 @@
-// expect: error[R6] 8:9
+// expect: error[R6] 8:3
 void run(void() f) {
-    f()
+	f()
 }
 void main() {
-    int n = 0
-    run() {
-        n += 1
-    }
-    print(n)
+	int n = 0
+	run() {
+		n += 1
+	}
+	print(n)
 }

@@ -13,7 +13,7 @@ true
 double
 true
 false
-fn@main.dif:29:12
+fn@main.dif:29:9
 Shape.Box(3)
 Shape.Box
 true

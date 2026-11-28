@@ -1,8 +1,8 @@
-// expect: error[R13] 7:5
+// expect: error[R13] 7:2
 int square(int n) {
-    return n * n
+	return n * n
 }
 
 void main() {
-    square(3)
+	square(3)
 }

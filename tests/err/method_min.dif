@@ -1,5 +1,5 @@
-// expect: error[R4] 4:11
+// expect: error[R4] 4:8
 void main() {
-    int a = 3
-    print(min(a, 2))
+	int a = 3
+	print(min(a, 2))
 }

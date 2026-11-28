@@ -1,7 +1,7 @@
-// expect: error[R8] 6:11
+// expect: error[R8] 6:8
 int f(int a, int b = 2) {
-    return a + b
+	return a + b
 }
 void main() {
-    print(f(b: 4))
+	print(f(b: 4))
 }

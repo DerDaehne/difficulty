@@ -1,15 +1,15 @@
-// expect: error[R6] 7:5
+// expect: error[R6] 7:2
 struct Point {
-    int x
+	int x
 }
 
 void Point.move(int dx) {
-    self.x += dx
-    print(dx)
+	self.x += dx
+	print(dx)
 }
 
 void main() {
-    Point p = Point{x: 1}
-    p.move(2)
-    print(p)
+	Point p = Point{x: 1}
+	p.move(2)
+	print(p)
 }

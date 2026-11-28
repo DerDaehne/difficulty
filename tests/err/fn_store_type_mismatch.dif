@@ -1,5 +1,5 @@
-// expect: error[R8] 3:21
+// expect: error[R8] 3:18
 void main() {
-    bool(int) big = int(int x) { return x }
-    print(big(1))
+	bool(int) big = int(int x) { return x }
+	print(big(1))
 }

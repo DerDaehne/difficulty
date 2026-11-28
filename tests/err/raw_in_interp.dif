@@ -1,4 +1,4 @@
-// expect: error[S1] 3:15
+// expect: error[S1] 3:12
 void main() {
-    print("v={`x\y`}")
+	print("v={`x\y`}")
 }

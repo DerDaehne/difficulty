@@ -1,7 +1,7 @@
 ;;; dif-mode.el --- Major mode for difficulty (.dif)  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
-;; Font-lock, 4-space indentation and `//' comments for difficulty.
+;; Font-lock, tab indentation and `//' comments for difficulty.
 ;; Install: put this file on `load-path' and (require 'dif-mode).
 
 ;;; Code:
@@ -79,7 +79,7 @@
   (setq-local comment-start "// ")
   (setq-local comment-end "")
   (setq-local indent-line-function #'dif-indent-line)
-  (setq-local indent-tabs-mode nil)
+  (setq-local indent-tabs-mode t)
   (setq-local tab-width 4))
 
 ;;;###autoload

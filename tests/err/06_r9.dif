@@ -1,7 +1,7 @@
-// expect: error[R9] 4:11
+// expect: error[R9] 4:8
 void main() {
-    int n = 3
-    while n {
-        n -= 1
-    }
+	int n = 3
+	while n {
+		n -= 1
+	}
 }

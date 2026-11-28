@@ -1,5 +1,5 @@
-// expect: error[R15] 3:13
+// expect: error[R15] 3:10
 void main() {
-    int x = if true { return } else { return }
-    print(x)
+	int x = if true { return } else { return }
+	print(x)
 }

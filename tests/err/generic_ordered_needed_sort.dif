@@ -1,10 +1,10 @@
-// expect: error[R28] 3:8
+// expect: error[R28] 3:5
 void sort_it[T](mut []T xs) {
-    xs.sort()
+	xs.sort()
 }
 
 void main() {
-    []int a = [3, 1]
-    sort_it(mut a)
-    print(a)
+	[]int a = [3, 1]
+	sort_it(mut a)
+	print(a)
 }

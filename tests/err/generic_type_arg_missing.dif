@@ -1,9 +1,9 @@
-// expect: error[R27] 7:16
+// expect: error[R27] 7:13
 []T empty[T]() {
-    return []
+	return []
 }
 
 void main() {
-    []int xs = empty()
-    print(xs.len())
+	[]int xs = empty()
+	print(xs.len())
 }

@@ -1,4 +1,4 @@
-// expect: error[L10] 3:13
+// expect: error[L10] 3:10
 void main() {
-    str a = `abc`
+	str a = `abc`
 }

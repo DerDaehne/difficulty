@@ -1,5 +1,5 @@
-// expect: error[R13] 4:5
+// expect: error[R13] 4:2
 void main() {
-    int(int) f = int(int x) { return x }
-    f(1)
+	int(int) f = int(int x) { return x }
+	f(1)
 }

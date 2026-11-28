@@ -204,7 +204,7 @@ fn doc_examples(doc: &str, tag: &str, san: bool) -> usize {
         n += 1;
         let kind = kind.trim();
         let src = if kind.starts_with("snippet") || kind.starts_with("panic") {
-            let inner: Vec<String> = body.iter().map(|l| format!("    {l}")).collect();
+            let inner: Vec<String> = body.iter().map(|l| format!("\t{l}")).collect();
             format!("void main() {{\n{}\n}}\n", inner.join("\n"))
         } else {
             body.join("\n") + "\n"

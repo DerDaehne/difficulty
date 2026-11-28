@@ -1,4 +1,4 @@
-// expect: error[R11] 3:5
+// expect: error[R11] 3:2
 void main() {
-    break
+	break
 }

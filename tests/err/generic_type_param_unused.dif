@@ -1,8 +1,8 @@
 // expect: error[R27] 2:9
 int one[T](int a) {
-    return a
+	return a
 }
 
 void main() {
-    print(one[int](1))
+	print(one[int](1))
 }

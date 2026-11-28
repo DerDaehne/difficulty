@@ -1,16 +1,16 @@
-// expect: error[R7] 15:5
+// expect: error[R7] 15:2
 struct Counter {
-    int n
+	int n
 }
 
 void Counter.inc(mut self) {
-    self.n += 1
+	self.n += 1
 }
 
 Counter fresh() {
-    return Counter{n: 0}
+	return Counter{n: 0}
 }
 
 void main() {
-    fresh().inc()
+	fresh().inc()
 }

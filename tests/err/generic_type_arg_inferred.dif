@@ -1,12 +1,12 @@
-// expect: error[R27] 10:16
+// expect: error[R27] 10:13
 T max[ordered T](T a, T b) {
-    if a > b {
-        return a
-    }
-    return b
+	if a > b {
+		return a
+	}
+	return b
 }
 
 void main() {
-    int m = max[int](3, 5)
-    print(m)
+	int m = max[int](3, 5)
+	print(m)
 }

@@ -1,7 +1,7 @@
-// expect: error[R8] 3:12
+// expect: error[R8] 3:9
 int apply(int(int) f) {
-    return f(1, 2)
+	return f(1, 2)
 }
 void main() {
-    print(apply(int(int x) { return x }))
+	print(apply(int(int x) { return x }))
 }

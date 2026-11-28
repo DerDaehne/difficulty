@@ -1,9 +1,9 @@
-// expect: error[R10] 5:5
+// expect: error[R10] 5:2
 enum Seat { Free, Taken }
 
 str symbol(Seat s) {
-    switch s {
-    case Seat.Free:
-        return "."
-    }
+	switch s {
+	case Seat.Free:
+		return "."
+	}
 }

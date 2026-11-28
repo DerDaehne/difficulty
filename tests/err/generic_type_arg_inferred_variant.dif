@@ -1,10 +1,10 @@
-// expect: error[R27] 8:23
+// expect: error[R27] 8:20
 enum Tree[T] {
-    Empty
-    Leaf(T value)
+	Empty
+	Leaf(T value)
 }
 
 void main() {
-    Tree[int] t = Tree[int].Leaf(3)
-    print(t)
+	Tree[int] t = Tree[int].Leaf(3)
+	print(t)
 }

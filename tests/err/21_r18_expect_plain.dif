@@ -1,4 +1,4 @@
-// expect: error[R18] 3:5
+// expect: error[R18] 3:2
 void check(int n) {
-    expect(n > 0)
+	expect(n > 0)
 }

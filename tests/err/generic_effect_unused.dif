@@ -1,8 +1,8 @@
-// expect: error[R13] 7:5
+// expect: error[R13] 7:2
 void nothing[T](T x) {
-    T y = x
+	T y = x
 }
 
 void main() {
-    nothing(3)
+	nothing(3)
 }

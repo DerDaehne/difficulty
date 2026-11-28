@@ -28,18 +28,18 @@ Typ vor dem Namen, keine Semikolons, keine Klammern um Bedingungen, `{…}` im T
 const int LIMIT = 10
 
 int square(int n) {
-    return n * n
+	return n * n
 }
 
 void main() {
-    int total = 0
-    for int i in range(1, LIMIT) {
-        if i % 2 == 0 {
-            continue
-        }
-        total += square(i)
-    }
-    print("Summe der ungeraden Quadrate unter {LIMIT}: {total}")
+	int total = 0
+	for int i in range(1, LIMIT) {
+		if i % 2 == 0 {
+			continue
+		}
+		total += square(i)
+	}
+	print("Summe der ungeraden Quadrate unter {LIMIT}: {total}")
 }
 ```
 
@@ -50,23 +50,23 @@ Aufruf `mut` schreibt. Methoden sind Funktionen an einem `struct`, Klassen gibt 
 
 ```dif
 struct Point {
-    int x
-    int y = 0
+	int x
+	int y = 0
 }
 
 void shift(mut Point p, int dx) {
-    p.x += dx
+	p.x += dx
 }
 
 int Point.sum() {
-    return self.x + self.y
+	return self.x + self.y
 }
 
 void main() {
-    Point a = Point{x: 1}
-    Point b = a
-    shift(mut b, 5)
-    print("{a} {b} {b.sum()}")
+	Point a = Point{x: 1}
+	Point b = a
+	shift(mut b, 5)
+	print("{a} {b} {b.sum()}")
 }
 ```
 
@@ -76,22 +76,22 @@ Fehlt das `mut` am Aufruf, sagt der Compiler, was zu schreiben ist:
 
 ```dif error R6
 struct Point {
-    int x
+	int x
 }
 
 void shift(mut Point p, int dx) {
-    p.x += dx
+	p.x += dx
 }
 
 void main() {
-    Point b = Point{x: 1}
-    shift(b, 5)
-    print(b)
+	Point b = Point{x: 1}
+	shift(b, 5)
+	print(b)
 }
 ```
 
 ```
-main.dif:11:11: error[R6]: `shift` changes its `p`; pass it as mut
+main.dif:11:8: error[R6]: `shift` changes its `p`; pass it as mut
   hint: shift(mut b, 5)
 ```
 
@@ -101,15 +101,15 @@ main.dif:11:11: error[R6]: `shift` changes its `p`; pass it as mut
 
 ```dif
 ?int half(int n) {
-    if n % 2 != 0 {
-        return none
-    }
-    return n / 2
+	if n % 2 != 0 {
+		return none
+	}
+	return n / 2
 }
 
 void main() {
-    print(half(8))
-    print(half(7) ?? -1)
+	print(half(8))
+	print(half(7) ?? -1)
 }
 ```
 
@@ -123,33 +123,33 @@ ansieht, ist ein Compilerfehler.
 
 ```dif
 enum ParseErr {
-    Empty
-    TooBig(int n)
+	Empty
+	TooBig(int n)
 }
 
 int!ParseErr parse_amount(int raw) {
-    if raw == 0 {
-        return err(ParseErr.Empty)
-    }
-    if raw > 100 {
-        return err(ParseErr.TooBig(raw))
-    }
-    return raw
+	if raw == 0 {
+		return err(ParseErr.Empty)
+	}
+	if raw > 100 {
+		return err(ParseErr.TooBig(raw))
+	}
+	return raw
 }
 
 int!ParseErr total(int a, int b) {
-    return try parse_amount(a) + try parse_amount(b)
+	return try parse_amount(a) + try parse_amount(b)
 }
 
 void main() {
-    print(total(5, 7))
-    print(total(5, 0))
-    switch parse_amount(200) {
-    case ok(int n):
-        print("ok {n}")
-    case err(ParseErr e):
-        print("Fehler: {e}")
-    }
+	print(total(5, 7))
+	print(total(5, 0))
+	switch parse_amount(200) {
+	case ok(int n):
+		print("ok {n}")
+	case err(ParseErr e):
+		print("Fehler: {e}")
+	}
 }
 ```
 
@@ -162,24 +162,24 @@ Programm nicht. Durchfallen gibt es nicht.
 
 ```dif
 enum Shape {
-    Square(int side)
-    Rect(int w, int h)
-    Dot
+	Square(int side)
+	Rect(int w, int h)
+	Dot
 }
 
 int area(Shape s) {
-    switch s {
-    case Shape.Square(int side):
-        return side * side
-    case Shape.Rect(int w, int h):
-        return w * h
-    case Shape.Dot:
-        return 0
-    }
+	switch s {
+	case Shape.Square(int side):
+		return side * side
+	case Shape.Rect(int w, int h):
+		return w * h
+	case Shape.Dot:
+		return 0
+	}
 }
 
 void main() {
-    print(area(Shape.Rect(3, 4)))
+	print(area(Shape.Rect(3, 4)))
 }
 ```
 
@@ -207,16 +207,16 @@ difficulty. Mit `dif check --json` kommen die Meldungen maschinenlesbar.
 
 ```dif error R13
 int square(int n) {
-    return n * n
+	return n * n
 }
 
 void main() {
-    square(3)
+	square(3)
 }
 ```
 
 ```
-main.dif:6:5: error[R13]: result of `square(3)` is never used
+main.dif:6:2: error[R13]: result of `square(3)` is never used
   hint: use it, or discard it explicitly with `_ = square(3)`
 ```
 
@@ -227,23 +227,23 @@ und zeigt bei einem Fehlschlag die Werte der Teilausdrücke.
 
 ```dif test
 int add(int a, int b) {
-    return a + b
+	return a + b
 }
 
 test "addition" {
-    expect(add(2, 3) == 5)
+	expect(add(2, 3) == 5)
 }
 
 test "wrong sum" {
-    int a = 2
-    expect(a + 2 == 5)
+	int a = 2
+	expect(a + 2 == 5)
 }
 ```
 
 ```
 ok   main.dif:5 test "addition"
 FAIL main.dif:9 test "wrong sum"
-    main.dif:11:5: expect failed: a + 2 == 5
+    main.dif:11:2: expect failed: a + 2 == 5
         a + 2 = 4
 test result: 1 passed, 1 failed
 ```
@@ -286,7 +286,7 @@ cargo run -- test examples/ledger.dif
 
 ## Editoren
 
-Syntax-Hervorhebung, Einrückung (4 Leerzeichen) und `//`-Kommentare für `.dif`-Dateien.
+Syntax-Hervorhebung, Einrückung (Tabs) und `//`-Kommentare für `.dif`-Dateien.
 
 Vim/Neovim: `editors/vim` in den Runtimepath legen, zum Beispiel
 

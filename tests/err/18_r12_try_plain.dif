@@ -1,10 +1,10 @@
-// expect: error[R12] 9:12
+// expect: error[R12] 9:9
 enum E { Bad }
 
 int!E parse(int n) {
-    return n
+	return n
 }
 
 int twice(int n) {
-    return try parse(n) * 2
+	return try parse(n) * 2
 }

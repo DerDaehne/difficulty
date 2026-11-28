@@ -1,6 +1,6 @@
-// expect: error[R8] 4:26
+// expect: error[R8] 4:23
 void main() {
-    []int xs = [1, 2]
-    []int ys = xs.filter(bool(str x) { return true })
-    print(ys)
+	[]int xs = [1, 2]
+	[]int ys = xs.filter(bool(str x) { return true })
+	print(ys)
 }
