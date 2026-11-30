@@ -203,7 +203,8 @@ panic: integer overflow in + (main.dif:4:15)
 
 Eine Meldung nennt die Regel (hier R13), die Stelle und eine Reparatur. Gewohnheiten aus
 anderen Sprachen (`var x = 5`, `i++`, `elif`) bekommen einen Hinweis auf die Schreibweise von
-difficulty. Mit `dif check --json` kommen die Meldungen maschinenlesbar.
+difficulty. Mit `dif check --json` kommen die Meldungen maschinenlesbar, `dif fix` wendet
+die Reparaturen an, die sie mitbringen.
 
 ```dif error R13
 int square(int n) {
@@ -256,6 +257,7 @@ Referenzzählung und Copy-on-Write ([Messungen](docs/measurements.md)).
 
 ```sh
 dif check main.dif          # Syntax, Namen, Typen
+dif fix main.dif            # Fixes der Meldungen anwenden (alten Code umschreiben)
 dif run main.dif            # übersetzen und starten
 dif build main.dif -o prog  # natives Programm
 dif test                    # alle test-Blöcke unter .

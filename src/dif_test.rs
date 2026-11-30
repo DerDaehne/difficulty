@@ -225,7 +225,7 @@ fn json_failure(f: &Failure) -> String {
 }
 
 /// A file as it is named, or the `.dif` files of a directory, recursively.
-fn collect(p: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
+pub(crate) fn collect(p: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
     if !p.is_dir() {
         std::fs::metadata(p)?;
         out.push(p.to_path_buf());

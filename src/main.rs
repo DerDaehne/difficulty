@@ -4,6 +4,7 @@ use std::process::{Command, ExitCode};
 mod dif_test;
 
 const USAGE: &str = "usage: dif check [--json] [--hints] <file.dif>
+       dif fix [--hints] <file.dif | dir>
        dif run <file.dif>
        dif build <file.dif> [-o <output>]
        dif test [path] [filter] [--json]
@@ -13,6 +14,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
         Some("check") => check(&args[1..]),
+        Some("fix") => fix(&args[1..]),
         Some("run") => run(&args[1..]),
         Some("build") => build(&args[1..]),
         Some("test") => dif_test::run(&args[1..], usage, find_cc, work_dir, report),
@@ -104,6 +106,69 @@ fn check(args: &[String]) -> Result<ExitCode, ExitCode> {
     } else {
         ExitCode::FAILURE
     })
+}
+
+/// `dif fix [--hints] <file | dir>`: applies the fixes of the diagnostics (spec §0.3a).
+fn fix(args: &[String]) -> Result<ExitCode, ExitCode> {
+    let (mut hints, mut paths) = (false, Vec::new());
+    for a in args {
+        match a.as_str() {
+            "--hints" => hints = true,
+            s if s.starts_with('-') => return Err(usage(&format!("unknown option {s}"))),
+            _ => paths.push(a),
+        }
+    }
+    let [path] = paths.as_slice() else {
+        return Err(usage(""));
+    };
+    let mut files = Vec::new();
+    dif_test::collect(Path::new(path), &mut files).map_err(|e| {
+        eprintln!("dif: cannot read {path}: {e}");
+        ExitCode::from(2)
+    })?;
+    files.sort();
+    // 2 beats 1 beats 0; notes do not fail, as in `dif check`
+    let mut code = 0;
+    for f in &files {
+        let file = f.strip_prefix("./").unwrap_or(f).display().to_string();
+        match fix_file(f, &file, hints) {
+            Ok(diags) => {
+                report(&file, &diags, false);
+                if diags.iter().any(|d| d.severity() != "note") {
+                    code = code.max(1);
+                }
+            }
+            Err(e) => {
+                eprintln!("dif: {e}");
+                code = 2;
+            }
+        }
+    }
+    Ok(ExitCode::from(code))
+}
+
+/// Fixes one file; writes it (temp file next to it, then rename) only if it changed.
+fn fix_file(path: &Path, file: &str, hints: bool) -> Result<Vec<dif::diag::Diag>, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("cannot read {file}: {e}"))?;
+    let src = match dif::lexer::decode(&bytes) {
+        Ok(src) => src,
+        Err(d) => return Ok(vec![d]),
+    };
+    let (fixed, diags, n) = dif::fix_source(file, src, hints);
+    if fixed != src {
+        let tmp = path.with_extension("dif.fix-tmp");
+        let write = || -> std::io::Result<()> {
+            std::fs::write(&tmp, &fixed)?;
+            std::fs::set_permissions(&tmp, std::fs::metadata(path)?.permissions())?;
+            std::fs::rename(&tmp, path)
+        };
+        write().map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            format!("cannot write {file}: {e}")
+        })?;
+        println!("fixed {n} in {file}");
+    }
+    Ok(diags)
 }
 
 fn build(args: &[String]) -> Result<ExitCode, ExitCode> {

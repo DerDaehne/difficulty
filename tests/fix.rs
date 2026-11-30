@@ -1,0 +1,302 @@
+//! `dif fix` (spec §0.3a): `dif::fix_source` and the command, with its exit codes.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const ROOT: &str = env!("CARGO_MANIFEST_DIR");
+
+const BEFORE: &str = "void main() {\n\tvar x = 5;\n\tprint(x)\n}\n";
+const AFTER: &str = "void main() {\n\tint x = 5\n\tprint(x)\n}\n";
+
+/// Only a hint remains in this program (`H1.param_copy`): it has no fix.
+const HINT: &str = "[]int bump([]int xs) {\n\txs[0] = xs[0] + 1\n\treturn xs\n}\n\nvoid main() {\n\t[]int xs = [1]\n\txs = bump(xs)\n\tprint(xs[0])\n}\n";
+
+/// `bump(x)` needs `mut`, but the error is only found once the argument order is right.
+const CHAIN: &str = "int bump(mut int n) {\n\tn += 1\n\treturn n\n}\n\nint f(int a, int b = 2, int d = 3) {\n\treturn a + b + d\n}\n\nvoid main() {\n\tint x = 0\n\tprint(f(1, d: bump(x), b: 5))\n\tprint(x)\n}\n";
+
+fn ids(diags: &[dif::diag::Diag]) -> Vec<&'static str> {
+    diags.iter().map(|d| d.id).collect()
+}
+
+#[test]
+fn fixes_the_example_in_two_fixes() {
+    let (out, diags, n) = dif::fix_source("main.dif", BEFORE, false);
+    assert_eq!((out.as_str(), n), (AFTER, 2));
+    assert!(diags.is_empty());
+}
+
+#[test]
+fn rounds_until_stable() {
+    // round 1: argument order; round 2: the `mut` the first round had hidden
+    let (out, diags, n) = dif::fix_source("main.dif", CHAIN, false);
+    assert_eq!(n, 2);
+    assert!(out.contains("print(f(1, b: 5, d: bump(mut x)))"), "{out}");
+    assert!(diags.is_empty(), "{diags:?}");
+    // a fixed file is a fixed point
+    assert_eq!(dif::fix_source("main.dif", &out, false), (out, vec![], 0));
+}
+
+#[test]
+fn a_diagnostic_without_fix_stays() {
+    let src = "void main() {\n\tprint(y)\n}\n";
+    let (out, diags, n) = dif::fix_source("main.dif", src, false);
+    assert_eq!((out.as_str(), n), (src, 0));
+    assert_eq!(ids(&diags), ["R4.unknown_name"]);
+    // fixable and not fixable: the fixable part is done, the rest reported
+    let (out, diags, n) = dif::fix_source("main.dif", "void main() {\n\tprint(y);\n}\n", false);
+    assert_eq!((out.as_str(), n), ("void main() {\n\tprint(y)\n}\n", 1));
+    assert_eq!(ids(&diags), ["R4.unknown_name"]);
+}
+
+#[test]
+fn notes_only_with_hints() {
+    assert_eq!(
+        dif::fix_source("main.dif", HINT, false),
+        (HINT.to_string(), vec![], 0)
+    );
+    let (out, diags, n) = dif::fix_source("main.dif", HINT, true);
+    assert_eq!((out.as_str(), n), (HINT, 0));
+    assert_eq!(ids(&diags), ["H1.param_copy"]);
+    // errors first: the notes come when the file has none
+    let src = HINT.replace("print(xs[0])", "print(xs[0]);");
+    let (out, diags, n) = dif::fix_source("main.dif", &src, true);
+    assert_eq!((out.as_str(), n), (HINT, 1));
+    assert_eq!(ids(&diags), ["H1.param_copy"]);
+}
+
+#[test]
+fn same_result_for_every_error_example() {
+    // `fix_source` never makes a file worse: what it returns is a fixed point
+    for (name, src) in error_sources() {
+        let (out, diags, _) = dif::fix_source("main.dif", &src, false);
+        let (again, _, n) = dif::fix_source("main.dif", &out, false);
+        assert_eq!((n, again), (0, out.clone()), "{name}");
+        assert_eq!(dif::check_source(&out), diags, "{name}");
+    }
+}
+
+/// The sources of all error examples: the `dif error` blocks of the spec and tests/err.
+fn error_sources() -> Vec<(String, String)> {
+    let mut v = Vec::new();
+    let spec = std::fs::read_to_string(Path::new(ROOT).join("docs/spec.md")).unwrap();
+    let lines: Vec<&str> = spec.lines().collect();
+    let mut i = 0;
+    while i < lines.len() {
+        let l = lines[i];
+        i += 1;
+        if !l.starts_with("```dif error") {
+            continue;
+        }
+        let start = i;
+        while lines[i] != "```" {
+            i += 1;
+        }
+        v.push((
+            format!("spec line {start}"),
+            lines[start..i].join("\n") + "\n",
+        ));
+    }
+    let mut files: Vec<_> = std::fs::read_dir(Path::new(ROOT).join("tests/err"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    files.sort();
+    for f in files {
+        v.push((
+            f.display().to_string(),
+            std::fs::read_to_string(&f).unwrap(),
+        ));
+    }
+    // fixes the examples above do not reach: no spec example shows them
+    for src in [
+        "void main() {\n\tint x\u{200B} = 1\n}\n",
+        "void main() {\n\tprint(\"a\");\n}\n",
+        "void main() {\n\tprint(\"a}\")\n}\n",
+        "void main() {\n\tprint(0X1F)\n}\n",
+        "void main() {\n\tif true {\n\t\tprint(1)\n\t}\n\telse {\n\t\tprint(2)\n\t}\n}\n",
+        "void show(int n) {\n\tprint(n)\n}\n\nvoid main() {\n\tint x = 0\n\tshow(mut x)\n}\n",
+        "void main() {\n\tint n = 3\n\tif n = 3 {\n\t\tprint(n)\n\t}\n}\n",
+        "struct Point {\n\tint x\n}\n\nvoid main() {\n\tPoint p = Point{x: 0}\n\tif p == Point{x: 0} {\n\t\tprint(p.x)\n\t}\n}\n",
+    ] {
+        v.push(("inline".to_string(), src.to_string()));
+    }
+    v
+}
+
+/// Every id the table of spec §0.5 marks with a fix: some source has it, `dif fix` applies the
+/// fix, and checking again no longer reports the id.
+#[test]
+fn every_id_with_a_fix_is_fixed() {
+    let spec = std::fs::read_to_string(Path::new(ROOT).join("docs/spec.md")).unwrap();
+    let want: BTreeSet<String> = spec
+        .lines()
+        .filter_map(|l| l.strip_prefix("| `"))
+        .filter(|l| l.contains("` | ja |"))
+        .map(|l| l.split('`').next().unwrap().to_string())
+        .collect();
+    assert!(want.len() >= 20, "{want:?}");
+    let mut done = BTreeSet::new();
+    for (name, src) in error_sources() {
+        let ds = dif::check_source(&src);
+        let (out, left, n) = dif::fix_source("main.dif", &src, false);
+        assert!(n > 0 || ds.iter().all(|d| d.fix.is_none()), "{name}");
+        for d in ds.iter().filter(|d| d.fix.is_some()) {
+            if !left.iter().any(|l| l.id == d.id) {
+                done.insert(d.id.to_string());
+            }
+            assert_ne!(out, src, "{name}: {} has a fix", d.id);
+        }
+    }
+    let missing: Vec<_> = want.difference(&done).collect();
+    assert!(missing.is_empty(), "no fixed example for {missing:?}");
+    let extra: Vec<_> = done.difference(&want).collect();
+    assert!(
+        extra.is_empty(),
+        "the spec table lacks the fix of {extra:?}"
+    );
+}
+
+struct Dir(PathBuf);
+
+impl Dir {
+    fn new(name: &str) -> Dir {
+        let d = std::env::temp_dir().join(format!("dif-fix-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        Dir(d)
+    }
+
+    fn file(&self, path: &str, bytes: &[u8]) {
+        let p = self.0.join(path);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, bytes).unwrap();
+    }
+
+    fn read(&self, path: &str) -> Vec<u8> {
+        std::fs::read(self.0.join(path)).unwrap()
+    }
+
+    /// Runs `dif <args>` in the directory: (stdout, stderr, exit code).
+    fn dif(&self, args: &[&str]) -> (String, String, i32) {
+        let r = Command::new(env!("CARGO_BIN_EXE_dif"))
+            .current_dir(&self.0)
+            .args(args)
+            .output()
+            .unwrap();
+        let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+        (
+            text(&r.stdout),
+            text(&r.stderr),
+            r.status.code().unwrap_or(-1),
+        )
+    }
+}
+
+impl Drop for Dir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn command_fixes_a_file() {
+    let d = Dir::new("file");
+    d.file("main.dif", BEFORE.as_bytes());
+    assert_eq!(
+        d.dif(&["fix", "main.dif"]),
+        ("fixed 2 in main.dif\n".into(), String::new(), 0)
+    );
+    assert_eq!(d.read("main.dif"), AFTER.as_bytes());
+    // nothing to do: no output, file untouched, no temp file left
+    assert_eq!(
+        d.dif(&["fix", "main.dif"]),
+        (String::new(), String::new(), 0)
+    );
+    assert_eq!(std::fs::read_dir(&d.0).unwrap().count(), 1);
+}
+
+#[test]
+fn command_leaves_a_file_without_fix_alone() {
+    let d = Dir::new("nofix");
+    let src = "void main() {\n\tprint(y)\n}\n";
+    d.file("main.dif", src.as_bytes());
+    let (out, err, code) = d.dif(&["fix", "main.dif"]);
+    assert_eq!((out.as_str(), code), ("", 1));
+    assert!(
+        err.starts_with("main.dif:2:8: error[R4]: unknown name `y`"),
+        "{err}"
+    );
+    assert_eq!(d.read("main.dif"), src.as_bytes());
+    // fixed part written, rest reported
+    d.file("main.dif", b"void main() {\n\tprint(y);\n}\n");
+    let (out, err, code) = d.dif(&["fix", "main.dif"]);
+    assert_eq!((out.as_str(), code), ("fixed 1 in main.dif\n", 1));
+    assert!(err.contains("error[R4]"), "{err}");
+    assert_eq!(d.read("main.dif"), src.as_bytes());
+}
+
+#[test]
+fn command_hints_flag() {
+    let d = Dir::new("hints");
+    d.file("main.dif", HINT.as_bytes());
+    assert_eq!(
+        d.dif(&["fix", "main.dif"]),
+        (String::new(), String::new(), 0)
+    );
+    // a note does not fail, as in `dif check`
+    let (out, err, code) = d.dif(&["fix", "--hints", "main.dif"]);
+    assert_eq!((out.as_str(), code), ("", 0));
+    assert!(err.starts_with("main.dif:1:"), "{err}");
+    assert!(err.contains("note[H1]"), "{err}");
+    assert_eq!(d.read("main.dif"), HINT.as_bytes());
+}
+
+#[test]
+fn command_directory_is_recursive_and_sorted() {
+    let d = Dir::new("dir");
+    d.file("b.dif", BEFORE.as_bytes());
+    d.file("sub/a.dif", BEFORE.as_bytes());
+    d.file("sub/ok.dif", AFTER.as_bytes());
+    d.file("sub/notes.txt", b"var x = 1;");
+    assert_eq!(
+        d.dif(&["fix", "."]),
+        (
+            "fixed 2 in b.dif\nfixed 2 in sub/a.dif\n".into(),
+            String::new(),
+            0
+        )
+    );
+    assert_eq!(d.read("sub/a.dif"), AFTER.as_bytes());
+    assert_eq!(d.read("sub/notes.txt"), b"var x = 1;");
+    // a directory with one broken file: fixed files are written, exit 1
+    d.file("sub/bad.dif", b"void main() {\n\tprint(y)\n}\n");
+    d.file("c.dif", BEFORE.as_bytes());
+    let (out, err, code) = d.dif(&["fix", "."]);
+    assert_eq!((out.as_str(), code), ("fixed 2 in c.dif\n", 1));
+    assert!(err.starts_with("sub/bad.dif:2:8: error[R4]"), "{err}");
+}
+
+#[test]
+fn command_exit_2() {
+    let d = Dir::new("usage");
+    let (out, err, code) = d.dif(&["fix"]);
+    assert_eq!((out.as_str(), code), ("", 2));
+    assert!(err.contains("usage: dif check"), "{err}");
+    assert_eq!(d.dif(&["fix", "a.dif", "b.dif"]).2, 2);
+    assert_eq!(d.dif(&["fix", "--json", "a.dif"]).2, 2);
+    let (out, err, code) = d.dif(&["fix", "missing.dif"]);
+    assert_eq!((out.as_str(), code), ("", 2));
+    assert!(err.starts_with("dif: cannot read missing.dif"), "{err}");
+}
+
+#[test]
+fn command_invalid_utf8_stays() {
+    let d = Dir::new("utf8");
+    let bytes = b"void main() {\n\tprint(\"\xff\");\n}\n";
+    d.file("main.dif", bytes);
+    let (out, err, code) = d.dif(&["fix", "main.dif"]);
+    assert_eq!((out.as_str(), code), ("", 1));
+    assert!(err.contains("error[L1]"), "{err}");
+    assert_eq!(d.read("main.dif"), bytes);
+}

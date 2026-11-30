@@ -88,13 +88,15 @@ Die Textausgabe ändert sich dadurch nicht. Beispiel (`var x = 5` in Zeile 2 von
 {"v":1,"code":"R2","id":"R2.decl_needs_type","severity":"error","file":"main.dif","line":2,"col":5,"offset":18,"message":"declarations name their type","hint":"int x = 5","fix":{"offset":18,"end":26,"text":"int x = "}}
 ```
 
+**`dif fix [--hints] <datei.dif | ordner>`** wendet diese `fix` an. Ein Ordner wird rekursiv und sortiert nach `.dif`-Dateien durchsucht (wie `dif test`). Je Datei prüft `dif fix` wie `dif check`, schreibt alle `fix` von hinten nach vorn in den Text, prüft neu und wiederholt das, bis keine Diagnose mehr einen `fix` hat, höchstens 10 Runden. Überlappen sich zwei `fix` einer Runde (`offset` des zweiten liegt vor dem `end` des ersten), gilt der mit dem kleineren `offset`; der andere kommt höchstens in einer späteren Runde zum Zug, wenn seine Meldung dann noch besteht. Ohne `--hints` gehen nur Fehler in die Prüfung, mit `--hints` auch Hinweise (§0.1, sobald die Datei fehlerfrei ist). Die Datei wird nur geschrieben, wenn sich ihr Text ändert (in eine Temp-Datei im selben Ordner, dann umbenannt); je geänderter Datei steht `fixed <n> in <datei>` auf stdout (`n` = Zahl der angewandten `fix`), danach auf stderr die verbleibenden Diagnosen im Textformat von `dif check`. Eine Datei mit `L1.invalid_utf8` bleibt unverändert. Exit-Codes: §0.4. Beispiel: `dif fix main.dif` macht aus `var x = 5;` die Zeile `int x = 5` (`R2.decl_needs_type`, `L3.semicolon`) und meldet `fixed 2 in main.dif`.
+
 ### 0.4 Exit-Codes von `dif`
 
-| Code | `dif check` | `dif run`, `dif build`, `dif test` |
+| Code | `dif check`, `dif fix` | `dif run`, `dif build`, `dif test` |
 |---|---|---|
-| 0 | keine Diagnose | gebaut, bei `dif run` gelaufen: der Exit-Code des Programms; bei `dif test` alle Tests bestehen |
-| 1 | Diagnosen | Diagnosen (die Datei lässt sich nicht übersetzen); bei `dif test` scheitert ein Test (R18); bei `dif run` der Exit-Code des Programms, 1 bei einem Fehler aus `main` |
-| 2 | falscher Aufruf, Datei nicht lesbar | falscher Aufruf, Datei nicht lesbar, kein C-Compiler gefunden (`$CC`, sonst `cc`, `gcc`, `clang`); bei `dif test` Diagnosen (R18); bei `dif run` ein Abbruch des Programms (R14) oder ein Signal |
+| 0 | keine Diagnose (bei `dif fix` nach dem Anwenden der Fixes; Hinweise zählen nicht) | gebaut, bei `dif run` gelaufen: der Exit-Code des Programms; bei `dif test` alle Tests bestehen |
+| 1 | Diagnosen (bei `dif fix` bleibt nach dem Anwenden ein Fehler) | Diagnosen (die Datei lässt sich nicht übersetzen); bei `dif test` scheitert ein Test (R18); bei `dif run` der Exit-Code des Programms, 1 bei einem Fehler aus `main` |
+| 2 | falscher Aufruf, Datei nicht lesbar (bei `dif fix` auch: Datei nicht schreibbar) | falscher Aufruf, Datei nicht lesbar, kein C-Compiler gefunden (`$CC`, sonst `cc`, `gcc`, `clang`); bei `dif test` Diagnosen (R18); bei `dif run` ein Abbruch des Programms (R14) oder ein Signal |
 | 3 | – | **interner Fehler:** der C-Compiler lehnt das C ab, das `dif` erzeugt hat. Das ist ein Fehler von `dif`, nicht des Programms: stderr nennt die Meldung des C-Compilers, es entsteht kein Programm und kein Test läuft |
 
 `dif run` gibt den Exit-Code des Programms weiter, auch den von `os.exit(n)` (§4.6); wer den Code 3 des Compilers von einem Code 3 des Programms trennen will, nimmt `dif build` und startet das Programm selbst. Das erzeugte C braucht die Mathematikbibliothek (`round`, `floor`, `sqrt`, `fmod`); `dif` übergibt dem C-Compiler `-lm`.
@@ -210,7 +212,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R4.no_variant` |  | `…` has no variant `…` |
 | `R4.pass_const_mut` |  | cannot pass const `…` as mut |
 | `R4.predefined_name` |  | `…` is a predefined name |
-| `R4.unknown_name` |  | unknown name `…` |
+| `R4.unknown_name` | ja | unknown name `…` |
 | `R4.unknown_type` |  | unknown type `…` |
 | `R4.var_outside_fn` |  | variable `…` outside a function |
 | `R5.array_length` |  | the length of an array is a constant of at least 1 |
