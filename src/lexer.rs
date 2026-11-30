@@ -753,14 +753,23 @@ impl<'a> Lexer<'a> {
                 out.push_str(rest);
             } else if !line.chars().all(|c| c == ' ' || c == '\t') && !reported {
                 reported = true;
+                let lead: String = line
+                    .chars()
+                    .take_while(|&c| c == ' ' || c == '\t')
+                    .collect();
+                let found = if lead.is_empty() {
+                    "none".to_string()
+                } else {
+                    describe_indent(&lead)
+                };
                 self.err(
                     "L10.raw_indent",
                     at,
                     format!(
-                        "this line is indented less than the closing backtick ({})",
+                        "this line does not begin with the indentation of the closing backtick (expected {}, found {found})",
                         describe_indent(&indent)
                     ),
-                    Some("indent every line as far as the closing backtick, or move the backtick left"),
+                    Some("begin every line with exactly the same tabs or spaces as the closing backtick, or move the backtick left"),
                 );
             }
             out.push('\n');
@@ -1119,6 +1128,14 @@ mod tests {
         assert_eq!(codes("`\n\tx\n\t`"), [] as [&str; 0]);
         assert_eq!(codes("`\n\t\tx\n\ty\n\t\t`"), ["L10"]);
         assert_eq!(codes("`\n    x\n\t`"), ["L10"]);
+        let msg = |src: &str| lex(src).1.remove(0).msg;
+        assert_eq!(
+            msg("`\n        x\n\t\t`"),
+            "this line does not begin with the indentation of the closing backtick (expected 2 tabs, found 8 spaces)"
+        );
+        assert!(msg("`\n\t  x\n      `").ends_with("(expected 6 spaces, found 1 tab and 2 spaces)"));
+        assert!(msg("`\nx\n\t`").ends_with("(expected 1 tab, found none)"));
+        assert_eq!(codes("`\n    \t\n\t\t`"), [] as [&str; 0]);
         assert_eq!(describe_indent("\t\t"), "2 tabs");
         assert_eq!(describe_indent("    "), "4 spaces");
         assert_eq!(codes("`\n  x"), ["L10"]);

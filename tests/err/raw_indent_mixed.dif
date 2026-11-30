@@ -1,0 +1,6 @@
+// expect: error[L10] 4:1
+void main() {
+	str a = `
+        x
+		`
+}

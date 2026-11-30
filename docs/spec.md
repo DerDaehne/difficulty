@@ -110,7 +110,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `L1.invisible` | ja | invisible character U+… is only allowed in strings and comments |
 | `L1.non_ascii` |  | `…` is only allowed in strings and comments |
 | `L1.unexpected_char` |  | unexpected character `…` |
-| `L10.raw_indent` |  | this line is indented less than the closing backtick (`1 tab`, `2 tabs`, `4 spaces`) |
+| `L10.raw_indent` |  | this line does not begin with the indentation of the closing backtick (expected `2 tabs`, found `8 spaces`) |
 | `L10.raw_needless` | ja | this raw string needs no raw form |
 | `L10.raw_unclosed` |  | raw string is not closed (on this line) |
 | `L2.block_comment` |  | block comments `/* … */` do not exist |
@@ -418,7 +418,7 @@ rchar    = (* jedes Zeichen außer "'", "\" und dem Zeilenende *) ;
 - Jede andere Form außerhalb der Grammatik ist ebenfalls `L8` und bleibt ein Token: `0X10`, `0x_ff`, `0x`, `0b102`, `1e`, `1e1_0`, `12ab`.
 - Ein String reicht nicht über das Zeilenende hinaus (`L5`). Eine unbekannte Escape-Sequenz ist `L6`. `\{` und `\}` schreiben eine wörtliche Klammer; ein einzelnes `}` ohne `\` ist `L6`.
 - `{expr}` setzt den Wert von `expr` als Text ein; `expr` muss `text` sein (R28). Im Ausdruck einer Interpolation stehen keine Strings und keine geschweiften Klammern (`S1`).
-- **Raw-String.** `` `…` `` ist ein String ohne Escapes und ohne Interpolation, Typ `str`: `\`, `"`, `{` und `}` stehen so da, wie sie geschrieben sind. Einzeilig steht er ganz auf einer Zeile; endet die Zeile vor dem schließenden Backtick, ist das `L10`, Meldung `` raw string is not closed on this line ``. Mehrzeilig ist er, wenn unmittelbar nach dem öffnenden Backtick das Zeilenende folgt; der schließende Backtick steht allein auf seiner Zeile, davor nur Tabs oder Leerzeichen, die Einrückung. Auf den schließenden Backtick darf `.`, `)` oder `,` folgen (`` `….len() ``). Diese Einrückung wird von jeder Inhaltszeile abgezogen; eine nicht leere Zeile, die nicht genau mit dieser Zeichenfolge beginnt, ist `L10` an dieser Zeile, Meldung `` this line is indented less than the closing backtick (1 tab) ``, bei Leerzeichen etwa `(4 spaces)`; leere Zeilen dürfen kürzer sein. Der Wert endet mit dem Zeilenende der letzten Inhaltszeile, ein `\n` am Ende ist also enthalten. Zeilenende ist `\n` oder `\r\n`. In einer Interpolation `{…}` steht kein Raw-String (`S1`, wie jeder String). Ein Backtick im Inhalt ist nicht möglich; dafür gilt der normale String. Ein einzeiliger Raw-String ist nur erlaubt, wenn sein Inhalt `\`, `"`, `{` oder `}` enthält; sonst ist er `L10` (kanonisch ist der normale String, §0), Meldung `` this raw string needs no raw form ``, Hinweis `write "abc"; a raw string only pays off with \ " { } or line breaks`, mit `fix`. Mehrzeilige Raw-Strings sind immer erlaubt.
+- **Raw-String.** `` `…` `` ist ein String ohne Escapes und ohne Interpolation, Typ `str`: `\`, `"`, `{` und `}` stehen so da, wie sie geschrieben sind. Einzeilig steht er ganz auf einer Zeile; endet die Zeile vor dem schließenden Backtick, ist das `L10`, Meldung `` raw string is not closed on this line ``. Mehrzeilig ist er, wenn unmittelbar nach dem öffnenden Backtick das Zeilenende folgt; der schließende Backtick steht allein auf seiner Zeile, davor nur Tabs oder Leerzeichen, die Einrückung. Auf den schließenden Backtick darf `.`, `)` oder `,` folgen (`` `….len() ``). Diese Einrückung wird von jeder Inhaltszeile abgezogen; eine Zeile, die nicht genau mit dieser Zeichenfolge beginnt, ist `L10` an dieser Zeile, Meldung `` this line does not begin with the indentation of the closing backtick (expected 2 tabs, found 8 spaces) ``. Es zählen die Zeichen, nicht die Breite: Tabs und Leerzeichen sind nicht austauschbar, auch wenn sie gleich weit einrücken (`found none`, wenn die Zeile gar nicht einrückt). Ausgenommen sind Zeilen, die nur aus Tabs und Leerzeichen bestehen: sie gelten als leer, auch wenn sie nicht mit der Einrückung beginnen, und ergeben im Wert eine leere Zeile. Der Wert endet mit dem Zeilenende der letzten Inhaltszeile, ein `\n` am Ende ist also enthalten. Zeilenende ist `\n` oder `\r\n`. In einer Interpolation `{…}` steht kein Raw-String (`S1`, wie jeder String). Ein Backtick im Inhalt ist nicht möglich; dafür gilt der normale String. Ein einzeiliger Raw-String ist nur erlaubt, wenn sein Inhalt `\`, `"`, `{` oder `}` enthält; sonst ist er `L10` (kanonisch ist der normale String, §0), Meldung `` this raw string needs no raw form ``, Hinweis `write "abc"; a raw string only pays off with \ " { } or line breaks`, mit `fix`. Mehrzeilige Raw-Strings sind immer erlaubt.
 
 ```dif snippet
 str body = `{"name": "x", "n": 3}`
@@ -447,15 +447,15 @@ main.dif:2:10: error[L10]: this raw string needs no raw form
 void main() {
 	str a = `
 		  one
-      two
+        two
 		`
 	print(a)
 }
 ```
 
 ```
-main.dif:4:1: error[L10]: this line is indented less than the closing backtick (2 tabs)
-  hint: indent every line as far as the closing backtick, or move the backtick left
+main.dif:4:1: error[L10]: this line does not begin with the indentation of the closing backtick (expected 2 tabs, found 8 spaces)
+  hint: begin every line with exactly the same tabs or spaces as the closing backtick, or move the backtick left
 ```
 
 ```dif error L10
