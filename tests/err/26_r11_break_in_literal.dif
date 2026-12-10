@@ -4,8 +4,8 @@ void run(void() f) {
 }
 void main() {
 	for int i in range(3) {
-		run() {
+		run(void() {
 			break
-		}
+		})
 	}
 }

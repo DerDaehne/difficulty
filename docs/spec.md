@@ -1,6 +1,6 @@
 # difficulty — Spezifikation
 
-Stand: 2026-11-25 · Version: v0, Teil 1 („Hallo, nativ“), Teil 2a (Daten), Teil 2b (Fehler und Tests), Teil 2c (Sammlungen, Zahlen, Text, Ein- und Ausgabe) und Teil 2d (Funktionsliterale, Block-Argument) · Begründungen und Fahrplan: [PLAN.md](../PLAN.md)
+Stand: 2026-11-25 · Version: v0, Teil 1 („Hallo, nativ“), Teil 2a (Daten), Teil 2b (Fehler und Tests), Teil 2c (Sammlungen, Zahlen, Text, Ein- und Ausgabe) und Teil 2d (Funktionsliterale) · Begründungen und Fahrplan: [PLAN.md](../PLAN.md)
 
 Diese Spezifikation ist nach den Regeln R1–R31 gegliedert. Ausgearbeitet sind R1–R15, R18, R25–R31 und von R16 die Zeilen `use std.…`. Alle übrigen stehen mit ihrem vollständigen Wortlaut da und werden mit den nächsten Teilen ausgearbeitet.
 
@@ -8,7 +8,7 @@ Diese Spezifikation ist nach den Regeln R1–R31 gegliedert. Ausgearbeitet sind 
 
 **Grammatik** steht in EBNF: `a b` Folge, `a | b` Auswahl, `[ a ]` optional, `{ a }` beliebig oft, `"x"` wörtlich, `NL` Zeilenende (siehe §1.3). Jede Produktion steht genau einmal; andere Abschnitte verweisen darauf.
 
-**Kanonische Form.** Wo der Compiler mehrere Schreibweisen annimmt (Feldreihenfolge im Struct-Literal, überflüssige Klammern um einen Elementtyp wie in `[](?int)`, abschließendes Komma in mehrzeiligen Listen, Trenner der `enum`-Varianten, `x` statt `some(x)` an einer `?T`-Stelle, die ein Ziel ist, R12; `or F.V` statt `or err(E e): F.V(e)` hinter `try`, R12), legt `dif fmt` die eine kanonische Form fest; der Compiler meldet dafür keinen Fehler. Ein Block aus genau einer Anweisung ohne eigenen Block (`if`, `else`, `while`, `for`, Rumpf eines Funktionsliterals oder Blocks, R26) steht einzeilig, wenn die Zeile dann höchstens 100 Zeichen lang ist (`if c { return e }`, `} else { x = 1 }`, `for int i in xs { total += i }`), sonst mehrzeilig; alles andere steht mehrzeilig. Die Fälle von `switch` sind keine Blöcke und bleiben davon unberührt. Der Compiler nimmt beide Formen an. Die Einrückung ist ein Tab je Ebene (wie `gofmt`); Leerzeichen stehen nur zum Ausrichten innerhalb einer Zeile. Der Compiler erzwingt die Einrückung nicht, das übernimmt `dif fmt`.
+**Kanonische Form.** Wo der Compiler mehrere Schreibweisen annimmt (Feldreihenfolge im Struct-Literal, überflüssige Klammern um einen Elementtyp wie in `[](?int)`, abschließendes Komma in mehrzeiligen Listen, Trenner der `enum`-Varianten, `x` statt `some(x)` an einer `?T`-Stelle, die ein Ziel ist, R12; `or F.V` statt `or err(E e): F.V(e)` hinter `try`, R12), legt `dif fmt` die eine kanonische Form fest; der Compiler meldet dafür keinen Fehler. Ein Block aus genau einer Anweisung ohne eigenen Block (`if`, `else`, `while`, `for`, Rumpf eines Funktionsliterals, R26) steht einzeilig, wenn die Zeile dann höchstens 100 Zeichen lang ist (`if c { return e }`, `} else { x = 1 }`, `for int i in xs { total += i }`), sonst mehrzeilig; alles andere steht mehrzeilig. Die Fälle von `switch` sind keine Blöcke und bleiben davon unberührt. Der Compiler nimmt beide Formen an. Die Einrückung ist ein Tab je Ebene (wie `gofmt`); Leerzeichen stehen nur zum Ausrichten innerhalb einer Zeile. Der Compiler erzwingt die Einrückung nicht, das übernimmt `dif fmt`.
 
 ### 0.1 Diagnosen
 
@@ -140,7 +140,6 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `L9.rune_unclosed` |  | rune literal is not closed |
 | `S1.assign_in_cond` | ja | `=` assigns; compare with `==` |
 | `S1.assign_target` |  | cannot assign to `…` |
-| `S1.after_block` |  | nothing can follow a block argument, found … |
 | `S1.block_unclosed` |  | this block is never closed |
 | `S1.case_string_interp` |  | a case value is a plain string |
 | `S1.else_without_if` |  | `else` without `if` |
@@ -191,7 +190,6 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R2.type_first` |  | the type comes before the name |
 | `R3.body_expected_brace` |  | expected `{` to start the body of `…`, found … |
 | `R3.body_next_line` | ja | the body of `…` must start on the same line |
-| `R3.block_next_line` |  | the block argument of `…` must start on the same line |
 | `R3.branch_expected_brace` |  | expected `{` to start a branch, found … |
 | `R3.case_next_line` |  | the statements of a case start on the next line |
 | `R3.elif` | ja | `elif` does not exist |
@@ -348,7 +346,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R25.name_on_value` |  | a function value has no parameter names |
 | `R25.name_without_default` | ja | `…` has no default and is passed by position |
 | `R25.positional_default` | ja | `…` has a default and is passed by name |
-| `R26.block_not_accepted` |  | `…` cannot take a block: its last parameter has type … |
+| `R26.block_argument` | ja | a block after a call is not an argument |
 | `R26.function_not_value` |  | `…` is a function and can only be called or passed as an argument |
 | `R27.constraint_every_type` | ja | `…` is not a constraint: every type has it |
 | `R27.constraint_unknown` |  | `…` is not a constraint |
@@ -588,7 +586,7 @@ binary   = unary { binop unary } ;          (* geordnet nach der Tabelle *)
 unary    = { "-" | "!" | "~" } ( try_expr | postfix ) ;
 try_expr = "try" postfix [ try_or ] ;          (* R12 *)
 suffix   = "(" [ args ] ")" | "[" expr "]" | "." IDENT ;
-postfix  = primary { suffix } | primary { suffix } "(" [ args ] ")" block ;   (* zweite Form: Block-Argument, R26 *)
+postfix  = primary { suffix } ;
 args     = arg { "," arg } [ "," ] ;
 arg      = [ "mut" ] expr | func_lit ;               (* nach mut steht ein Ort (place, R3); R6; func_lit: R26 *)
 primary  = INT | FLOAT | STRING | RUNE | "true" | "false" | IDENT | "self" | "(" expr ")"
@@ -701,8 +699,8 @@ discard     = "_" "=" expr ;
 - Ein Block aus einer einzigen Anweisung darf in einer Zeile stehen, `if x < 0 { return -1 }`; `dif fmt` setzt diese Form nach der Regel in §0 (Länge höchstens 100 Zeichen). Beides wird angenommen.
 - Das `{` eines Blocks steht in derselben Zeile wie seine Kopfzeile; `}` und `else` stehen in einer Zeile (`} else {`).
 - Zwei Anweisungen in einer Zeile sind `R3`, Hinweis `put each statement on its own line`. Folgt einer Anweisung ein Token, das keine Anweisung beginnen kann (`)`, `=`), ist das `S1`.
-- Die Kopfzeile endet am ersten `{` auf Klammerebene 0. Darum ist `if hall.is_full() { … }` immer eine Bedingung mit Rumpf, nie ein Aufruf mit Block-Argument (R26). Ein Struct-Literal oder ein `if`-Ausdruck in einer Kopfzeile steht deshalb in Klammern: `if p == (Point{x: 0, y: 0}) {`. Ein Struct-Literal ohne Klammern dort ist `S1` am Typnamen, Meldung `a struct literal in a header needs parentheses`, Hinweis mit der geklammerten Kopfzeile. Ein Map-Literal (R30) steht dort ebenso in Klammern; ungeklammert ist es `S1` an seinem `{`, Meldung `a map literal in a header needs parentheses`. Ein Listen-Literal braucht keine Klammern: `for int x in [1, 2, 3] {`. Ein Funktionsliteral steht in den Klammern seines Aufrufs und beendet die Kopfzeile nicht; ein Block-Argument im Kopf braucht Klammern um den Aufruf (R26).
-- Klammern um die Bedingung sind erlaubt (`if (x > 0) {` ist ein Klammerausdruck); `dif fmt` entfernt nur Klammern, die nichts bewirken, nicht die, ohne die ein `{` in der Kopfzeile den Kopf beenden würde (um ein Struct- oder Map-Literal, um einen Aufruf mit Block-Argument, R26).
+- Die Kopfzeile endet am ersten `{` auf Klammerebene 0. Darum ist `if hall.is_full() { … }` immer eine Bedingung mit Rumpf, nie ein Aufruf. Ein Struct-Literal oder ein `if`-Ausdruck in einer Kopfzeile steht deshalb in Klammern: `if p == (Point{x: 0, y: 0}) {`. Ein Struct-Literal ohne Klammern dort ist `S1` am Typnamen, Meldung `a struct literal in a header needs parentheses`, Hinweis mit der geklammerten Kopfzeile. Ein Map-Literal (R30) steht dort ebenso in Klammern; ungeklammert ist es `S1` an seinem `{`, Meldung `a map literal in a header needs parentheses`. Ein Listen-Literal braucht keine Klammern: `for int x in [1, 2, 3] {`. Ein Funktionsliteral steht in den Klammern seines Aufrufs und beendet die Kopfzeile nicht.
+- Klammern um die Bedingung sind erlaubt (`if (x > 0) {` ist ein Klammerausdruck); `dif fmt` entfernt nur Klammern, die nichts bewirken, nicht die, ohne die ein `{` in der Kopfzeile den Kopf beenden würde (um ein Struct- oder Map-Literal).
 - `elif` (Python) und `elsif` (Ruby, Perl) sind `R3`, Hinweis `use else if`, auch direkt nach `}`; der Zweig wird danach wie `else if` gelesen.
 - `=` in einer Bedingung (`if x = 1 {`) ist `S1`, Hinweis `if x == 1 {`.
 - Eine Anweisung, die weder Aufruf noch Zuweisung noch Deklaration ist (z. B. `x + 1` allein), ist `S4`.
@@ -1068,10 +1066,10 @@ Teil 2c ergänzt Elemente:
 - Ein Ort ist auch ein Element einer Liste oder eines Arrays, `xs[i]`, `grid[1][0]`, `scene.items[i].pos`; seine Wurzel ist die Variable am Anfang. `m[k]` einer Map ist kein Ort (R30). Wer `xs[i]` ändert, ändert `xs`. `normalize(mut tasks[i])` und `tasks[i].done = true` sind gültig. Der Index wird vor dem Aufruf ausgewertet und geprüft (R14).
 - **Überlappung.** `xs` und `xs[i]` überlappen immer, `xs[0]` und `xs[0]` ebenso, `xs[0]` und `xs[1]` nie; `R6` wie oben (`` `xs[0]` goes into this call changeable twice ``); sind beide Orte Elemente derselben Liste, lautet der Hinweis `to swap two elements use xs.swap(i, j)` (mit dem Namen des Orts statt `xs`). Zwei Elemente derselben Wurzel, von denen ein Index erst zur Laufzeit feststeht (`swap(mut xs[i], mut xs[j])`), prüft das Programm beim Aufruf; gleiche Indizes brechen mit `overlapping mut arguments: index <n>` ab (R14), `<n>` ist der gemeinsame Index. Wer zwei Elemente vertauschen will, nimmt `xs.swap(i, j)` (§4.4); Abbrüche tragen keinen Hinweis.
 
-Teil 2d ergänzt Funktionsliterale und Blöcke (R26):
+Teil 2d ergänzt Funktionsliterale (R26):
 
 - **Ein Literal ändert nichts ringsum.** Es nimmt beim Auswerten eine Kopie jedes Namens der Umgebung, den es benutzt, und liest nur diese Kopien (R26). Darum ist ein Literal nie ein Weg in einen Aufruf: „Keine Aliase“ gilt unverändert und kennt keine Literale, ein Schnappschuss-Sonderfall entfällt. Ein Literal sieht immer den Wert von vor dem Aufruf: `xs.sort_by(…)` mit einem Literal, das `xs` liest, liest die Liste vor dem Sortieren.
-- **Änderung an einem eingefangenen Namen.** Weist ein Literal oder Block einem Namen der Umgebung oder einem Teil davon zu, rechnet es mit `+=` usw. oder ruft es darauf eine Methode mit `mut self`, ist das immer `R6` an der Änderung: Meldung `` the change to `x` is lost: `x` is a copy ``, Hinweis `a function literal sees a copy; return the value or use a for loop`. `x` ist die Wurzel (`p.x = 1` meldet `p`); gemeldet wird pro Wurzel die erste Änderung. Das gilt für jeden Namen der Umgebung: Variablen, Parameter mit und ohne `mut`, `self` und die Namen äußerer Literale. Eine `const`-Wurzel bleibt `R4`. Ein Griff (R5) ist keine Ausnahme der Regel, sondern fällt nicht darunter: seine Kopie ist derselbe Griff, und eine Methode, die hinter den Griff schreibt, ändert den Namen nicht.
+- **Änderung an einem eingefangenen Namen.** Weist ein Literal einem Namen der Umgebung oder einem Teil davon zu, rechnet es mit `+=` usw. oder ruft es darauf eine Methode mit `mut self`, ist das immer `R6` an der Änderung: Meldung `` the change to `x` is lost: `x` is a copy ``, Hinweis `a function literal sees a copy; return the value or use a for loop`. `x` ist die Wurzel (`p.x = 1` meldet `p`); gemeldet wird pro Wurzel die erste Änderung. Das gilt für jeden Namen der Umgebung: Variablen, Parameter mit und ohne `mut`, `self` und die Namen äußerer Literale. Eine `const`-Wurzel bleibt `R4`. Ein Griff (R5) ist keine Ausnahme der Regel, sondern fällt nicht darunter: seine Kopie ist derselbe Griff, und eine Methode, die hinter den Griff schreibt, ändert den Namen nicht.
 - **Verlorene Änderung.** Was ein Literal liest, gilt am Aufruf als gelesen: eine Änderung vor dem Aufruf, die nur das Literal liest, ist nicht verloren. Parameter und Variablen des Literals selbst folgen den Regeln einer Funktion (siehe oben): die Änderung an einem Parameter ohne `mut` meldet `` the change to `p` is lost: `p` is a copy `` ohne Hinweis, weil sein Typ vom Aufruf kommt.
 
 ```dif
@@ -2060,8 +2058,8 @@ Teil 2c legt fest:
 
 Teil 2d legt fest (Funktionsliterale, R26):
 
-- **Wirkung eines Aufrufs mit Literal.** Ein Aufruf hat eine Wirkung, wenn die Funktion oder Methode eine hat (wie oben) oder eines seiner Literale (auch ein Block). Ein Literal hat eine Wirkung, wenn sein Rumpf `print` oder `io.eprint` aufruft, C ruft oder einen Aufruf mit Wirkung enthält, darunter eine Methode, die hinter einen Griff schreibt; ändert er nur seine eigenen Parameter und Variablen, hat er keine (an einem Namen der Umgebung darf er nichts ändern, R6). Ein Aufruf einer eingebauten Methode wie `any` hat nur die Wirkung seines Literals. Darum ist `xs.any(bool(int x) { print(x) … })` als Anweisung gültig, `xs.filter(bool(int x) { return x > 1 })` dagegen `R13`, Meldung `` result of `xs.filter(bool(int x) { return x > 1 })` is never used ``, Hinweis `` use it, or discard it explicitly with `_ = xs.filter(bool(int x) { return x > 1 })` ``. Steht der Aufruf über mehrere Zeilen, zeigt die Meldung seinen Text mit einem Leerzeichen für jeden Zeilenumbruch samt Einrückung.
-- Der Aufruf eines Funktionsparameters im Rumpf (`f(x)`) als Anweisung (`body()`) zählt als Wirkung, weil der Aufrufer bestimmt, was die Funktion tut. Die Funktion, die ihn aufruft, hat dadurch keine eigene Wirkung: sie kommt vom Literal oder der Funktion am Aufruf (`times(2) { print(1) }` ist gültig); gibt sie einen eigenen Funktionsparameter weiter, zählt auch das als Wirkung. Ein Ergebnis, das nicht `void` ist, wird trotzdem verwendet oder mit `_ =` verworfen.
+- **Wirkung eines Aufrufs mit Literal.** Ein Aufruf hat eine Wirkung, wenn die Funktion oder Methode eine hat (wie oben) oder eines seiner Literale . Ein Literal hat eine Wirkung, wenn sein Rumpf `print` oder `io.eprint` aufruft, C ruft oder einen Aufruf mit Wirkung enthält, darunter eine Methode, die hinter einen Griff schreibt; ändert er nur seine eigenen Parameter und Variablen, hat er keine (an einem Namen der Umgebung darf er nichts ändern, R6). Ein Aufruf einer eingebauten Methode wie `any` hat nur die Wirkung seines Literals. Darum ist `xs.any(bool(int x) { print(x) … })` als Anweisung gültig, `xs.filter(bool(int x) { return x > 1 })` dagegen `R13`, Meldung `` result of `xs.filter(bool(int x) { return x > 1 })` is never used ``, Hinweis `` use it, or discard it explicitly with `_ = xs.filter(bool(int x) { return x > 1 })` ``. Steht der Aufruf über mehrere Zeilen, zeigt die Meldung seinen Text mit einem Leerzeichen für jeden Zeilenumbruch samt Einrückung.
+- Der Aufruf eines Funktionsparameters im Rumpf (`f(x)`) als Anweisung (`body()`) zählt als Wirkung, weil der Aufrufer bestimmt, was die Funktion tut. Die Funktion, die ihn aufruft, hat dadurch keine eigene Wirkung: sie kommt vom Literal oder der Funktion am Aufruf (`times(2, void() { print(1) })` ist gültig); gibt sie einen eigenen Funktionsparameter weiter, zählt auch das als Wirkung. Ein Ergebnis, das nicht `void` ist, wird trotzdem verwendet oder mit `_ =` verworfen.
 
 ```dif
 int square(int n) {
@@ -2675,9 +2673,9 @@ void main() {
 }
 ```
 
-### R26 — Funktionswerte und Blöcke
+### R26 — Funktionswerte
 
-**Regel.** Ein Funktionswert hat den Typ `R(T1, T2)` und wird geschrieben wie eine Funktion ohne Namen: `R(T1 a, T2 b) { … }`. Ein Literal ist ein Wert wie jeder andere: es steht als Argument, in einer Variable, einem Feld, einem Element einer Liste, eines Arrays oder einer Map und als Rückgabewert, und lebt, solange ein Wert es hält. Beim Auswerten nimmt es eine Momentaufnahme (eine Kopie) jedes Namens ringsum, den es benutzt, und ändert nie etwas ringsum. Ein Literal ohne Parameter darf als Block `{ … }` direkt hinter der schließenden Klammer stehen; `return` und `try` darin beenden den Block. Benannte Funktionen und Varianten-Konstruktoren haben keine Umgebung und sind ebenso gewöhnliche Werte (unten, „Funktionswerte speichern“). Ändert ein Funktionswert einen Parameter, steht `mut` in seinem Typ.
+**Regel.** Ein Funktionswert hat den Typ `R(T1, T2)` und wird geschrieben wie eine Funktion ohne Namen: `R(T1 a, T2 b) { … }`. Ein Literal ist ein Wert wie jeder andere: es steht als Argument, in einer Variable, einem Feld, einem Element einer Liste, eines Arrays oder einer Map und als Rückgabewert, und lebt, solange ein Wert es hält. Beim Auswerten nimmt es eine Momentaufnahme (eine Kopie) jedes Namens ringsum, den es benutzt, und ändert nie etwas ringsum. `return` und `try` darin beenden das Literal. Benannte Funktionen und Varianten-Konstruktoren haben keine Umgebung und sind ebenso gewöhnliche Werte (unten, „Funktionswerte speichern“). Ändert ein Funktionswert einen Parameter, steht `mut` in seinem Typ.
 
 ```ebnf
 func_type   = type "(" [ ftype_param { "," ftype_param } [ "," ] ] ")" ;   (* überall, wo ein Typ steht, R2 *)
@@ -2686,13 +2684,13 @@ func_lit    = type "(" [ lit_param { "," lit_param } [ "," ] ] ")" block ;   (* 
 lit_param   = [ "mut" ] type IDENT ;
 ```
 
-**Grammatik:** `func_type`, `func_lit` hier; `param` (R2), `arg` und das Block-Argument am Ende von `postfix` (§2), `block` (R3).
+**Grammatik:** `func_type`, `func_lit` hier; `param` (R2), `arg` (§2), `block` (R3).
 
-Teil 2d legt fest, was zu M2 gehört: Literale und Blöcke an Aufrufen, Funktionstypen als Typ eines Parameters, die Methoden aus §4.7. Teil 3 hebt die Einschränkung auf: Funktionen in Variablen, Feldern und Listen (unten, „Funktionswerte speichern“); eigene Generics (R27) sind eine eigene Regel; Funktionstypen in `extern`-Deklarationen und C-Callbacks (R24) folgen mit einer späteren Scheibe. An einen Funktionstyp passt ein Literal, eine benannte Funktion, ein Varianten-Konstruktor oder jeder Wert dieses Typs.
+Teil 2d legt fest, was zu M2 gehört: Literale an Aufrufen, Funktionstypen als Typ eines Parameters, die Methoden aus §4.7. Teil 3 hebt die Einschränkung auf: Funktionen in Variablen, Feldern und Listen (unten, „Funktionswerte speichern“); eigene Generics (R27) sind eine eigene Regel; Funktionstypen in `extern`-Deklarationen und C-Callbacks (R24) folgen mit einer späteren Scheibe. An einen Funktionstyp passt ein Literal, eine benannte Funktion, ein Varianten-Konstruktor oder jeder Wert dieses Typs.
 
 **Literal.**
 
-- Ein Literal hat den Rückgabetyp vorn (R2), dann Parameter wie eine Funktion (ohne Funktionstypen unter ihnen) und einen Rumpf: `bool(Person p) { return p.age >= 18 }`. **Erkennung.** Ein Ausdruck ist ein Literal, wenn es mit `X (` beginnt, direkt danach `mut` oder ein `type` mit Namen (`int x`, `mut int x`) steht oder die Klammer leer ist, und hinter der `)` ein `{` folgt. „Dieselbe Zeile“ heißt dabei die Zeile im Quelltext: in Klammern erzeugt der Lexer kein Zeilenende (§1.3), die Regel prüft die physische Zeile. Die Form entscheidet so: `mut` oder `type Name` nach der `(` ist nur bei einem Literal möglich (ein Ausdruck, `int x` ist keiner); beginnt `X` mit `?`, `[` oder `map[` oder ist ein eingebauter Typname, ist es immer ein Literal. Nur `Name() { … }` mit einem Namen und leerer Klammer kann beides sein, ein Literal ohne Parameter mit dem Rückgabetyp `Name` oder ein Aufruf von `Name` mit Block-Argument. Das entscheidet der Checker über den Namen: benennt er einen Typ (`struct`, `enum`), ist es ein Literal, benennt er eine Funktion oder Methode, ein Aufruf mit Block. Ein Name ist nie beides (R4). `Name(x) { … }` mit Ausdrücken ist immer ein Aufruf mit Block, `T(x)` ohne `{` die Umwandlung (R31).
+- Ein Literal hat den Rückgabetyp vorn (R2), dann Parameter wie eine Funktion (ohne Funktionstypen unter ihnen) und einen Rumpf: `bool(Person p) { return p.age >= 18 }`. **Erkennung.** Ein Ausdruck ist ein Literal, wenn es mit `X (` beginnt, direkt danach `mut` oder ein `type` mit Namen (`int x`, `mut int x`) steht oder die Klammer leer ist, und hinter der `)` ein `{` folgt. „Dieselbe Zeile“ heißt dabei die Zeile im Quelltext: in Klammern erzeugt der Lexer kein Zeilenende (§1.3), die Regel prüft die physische Zeile. Die Form entscheidet so: `mut` oder `type Name` nach der `(` ist nur bei einem Literal möglich (ein Ausdruck, `int x` ist keiner); beginnt `X` mit `?`, `[` oder `map[` oder ist ein eingebauter Typname, ist es immer ein Literal. `Name() { … }` mit einem Namen und leerer Klammer ist ein Literal ohne Parameter mit dem Rückgabetyp `Name`; der Parser braucht dafür keinen Namen aufzulösen. `Name(x) { … }` mit Ausdrücken und `Name() { … }` einer Funktion sind die alte Form des Blocks (unten, `R26.block_argument`), `T(x)` ohne `{` die Umwandlung (R31).
 - Sein Typ ist `R(T1, T2)`; er muss dem Funktionstyp des Parameters genau gleichen: Rückgabetyp, Parametertypen und `mut` (Namen zählen nicht). Sonst `R8` am Literal, Meldung `` expected bool(int), found int(int) ``, ohne Hinweis. In Meldungen stehen Funktionstypen so: `bool(int)`, `void(mut App, Msg)`, `int!ParseErr(int)`.
 - Der Rumpf ist ein eigener Funktionsrumpf (R3, R8): `return` verlässt nur das Literal und liefert einen `R`; ein Literal mit Rückgabetyp endet auf jedem Weg mit `return` und Wert, sonst `R8` am ersten Zeichen des Literals, Meldung `` the literal does not return a value on every path ``, Hinweis `end it with return, e.g. return false` (wie bei Funktionen mit `0`, `false`, `""` oder `…`). `try` gilt für das Literal wie für eine Funktion (R12): es ist `R12`, wenn der Rückgabetyp `R` kein `T!E` oder `?T` ist; ein Fehler beendet nur das Literal, nicht die Funktion ringsum. `break` und `continue` sehen keine Schleife außerhalb des Literals: sie sind dort `R11` (`` `break` outside a loop ``), auch wenn das Literal in einer Schleife steht.
 - **Namen.** Parameter und Variablen des Literals folgen R4 ohne Ausnahme: ein Name, der an dieser Stelle schon gilt (auch ein Parameter der umgebenden Funktion oder eines äußeren Literals), wird nicht noch einmal deklariert. Literale dürfen in Literalen stehen; ein inneres sieht die Namen aller äußeren.
@@ -2704,18 +2702,18 @@ Teil 2d legt fest, was zu M2 gehört: Literale und Blöcke an Aufrufen, Funktion
 - **Benannte Funktionen und Konstruktoren.** An der Stelle eines Funktionstyps darf statt eines Literals der Name einer Funktion oder ein Varianten-Konstruktor stehen (`xs.filter(is_even)`, `xs.map(Shape.Box)`); sein Typ ist der der Deklaration (`bool(int)`, `Shape(int)`, mit `mut` wie dort) und muss genau passen (`R8` wie beim Literal). Für die Wirkung (R13) zählt die übergebene Funktion wie ein Literal. Der Name einer Funktion ist auch sonst ein Wert dieses Typs (`_ = is_even`, Variable, Feld, `return`); eine Methode ist keiner (Teil 3, unten).
 - Ein Aufruf eines Funktionsparameters zählt als Wirkung (R13); ein Ergebnis, das nicht `void` ist, wird verwendet oder mit `_ =` verworfen.
 
-**Block-Argument.**
+**Kein Block-Argument.**
 
-- Ein Block steht direkt hinter der `)` eines Aufrufs, mit dem `{` in derselben Zeile: `times(3) { … }`, `ui.tiles() { … }`, `str body = try net.retry(3) { … }`. Er ist ein Literal ohne Parameter und zugleich das **letzte Argument**: sein Typ ist der Typ des letzten Parameters der Funktion, der `R()` sein muss. Die Klammern bleiben, auch wenn sie leer sind. Ein Block steht nur hinter einer `)`; `a.b { … }` ist `S1`. Nach dem schließenden `}` endet der Ausdruck (die Kette `postfix`, §2); ein weiteres `.name` oder `(` ist `S1`.
-- Der Block zählt als Argument: hat der Aufruf dann zu viele, ist es `R8` (`` `times` takes 2 arguments, found 3 ``). Ist der letzte Parameter kein `R()` (ein Parameter anderen Typs oder ein Funktionstyp mit Parametern), ist es `R26` am `{`, Meldung `` `filter` cannot take a block: its last parameter has type bool(int) `` (bei `[]int.push` mit Typ `int`), Hinweis bei einem Funktionstyp `a block has no parameters; pass a literal instead`, sonst keiner; der Block wird dann nicht weiter geprüft. Typen im Block (`return`) prüft R8 mit dem `R` des Parameters.
-- Steht das `{` erst in der nächsten Zeile, ist das `R3` an der Stelle direkt hinter der `)`, Meldung `` the block argument of `times` must start on the same line ``, Hinweis: die Zeile mit `{` am Ende; der Block wird danach gelesen wie ein Block-Argument, es folgt keine Meldung über die Argumente.
-- **Kopfzeilen** (R3): im Kopf von `if`, `while`, `for` und `switch` beendet ein `{` außerhalb von Klammern den Kopf, wie beim Struct-Literal. Ein Literal steht in den Klammern seines Aufrufs und ist darum im Kopf überall erlaubt: `if xs.any(bool(int x) { return x > 1 }) {`. Ein Block-Argument im Kopf braucht Klammern um den ganzen Aufruf: `if (ready() { … }) {`; ohne sie ist das `{` der Rumpf, und der Aufruf hat ein Argument zu wenig (`R8`). Der Hinweis `a block in a header needs parentheses around the call: if (ready() { … }) {` (mit dem Aufruf des Programms) steht, wenn dieser Aufruf unmittelbar vor dem `{` des Kopfes endet, außerhalb von Klammern steht und der letzte Parameter der Funktion ein Funktionstyp `R()` ohne Parameter ist, der das fehlende Argument wäre; sonst gibt es nur die Meldung über die Argumentzahl.
-- **Kanonisch.** Ein Literal ohne Parameter als letztes Argument ist dasselbe wie ein Block (`times(3, void() { … })` und `times(3) { … }`); der Compiler nimmt beides an, `dif fmt` schreibt den Block, in einer Kopfzeile dagegen das Literal (eine Regel ohne Tiefe: der Kopf enthält nie einen Block). Klammern, die dadurch nichts mehr bewirken, entfernt `dif fmt` (R3); notwendige bleiben, es entfernt nie nur Klammern, die ein Struct- oder Map-Literal oder einen Block im Kopf schützen. Ein Rumpf aus genau einer Anweisung ohne eigenen Block steht einzeilig, wenn die Zeile dann höchstens 100 Zeichen lang ist, sonst mehrzeilig; mehrere Anweisungen oder eine Anweisung mit eigenem Block (`if`, `for` …) stehen mehrzeilig, ein Block immer.
+- Ein Block `{ … }` hinter dem Aufruf, `times(3) { … }`, ist kein Argument. Die Form wurde in M3b gestrichen; ein Funktionsliteral steht in den Klammern: `times(3, void() { … })`. Der Parser liest die alte Form weiter in den Syntaxbaum (ein `{` in der Zeile der `)` eines Aufrufs außerhalb einer Kopfzeile); der Checker meldet sie genau einmal, `R26` an dem `{`, ID `R26.block_argument`, Meldung `` a block after a call is not an argument ``, Hinweis `` pass a function literal: times(3, void() { … }) `` (mit dem Aufruf des Programms und dem Funktionstyp des letzten Parameters). Sie gilt als Anweisung, als Ausdruck (`sum += try retry(2) { … }`) und für `run() { … }`. Der Block wird danach nicht weiter geprüft.
+- **Fix.** Der Fix ersetzt den Text von der `)` des Aufrufs bis zur schließenden `}` durch `, void() {<Rumpf unverändert>})`, bei einem Aufruf ohne Argumente ohne das Komma: `run(void() { … })`. Der Typ ist der Funktionstyp des letzten Parameters (`void()`, `int!E()`). Ist der Aufgerufene unbekannt oder der letzte Parameter kein Funktionstyp ohne Parameter (auch bei falscher Argumentzahl), gibt es dieselbe Meldung ohne Fix, mit dem Hinweis `pass a function literal: R(T x) { … }`; bei einem unbekannten Aufgerufenen kommt die Meldung `R4` dazu.
+- **`Name() { … }`.** Der Parser liest es immer als Literal ohne Parameter mit dem Rückgabetyp `Name`. Benennt `Name` einen Typ (`struct`, `enum`), bleibt es ein Literal; benennt es eine Funktion oder Methode, ist es die alte Form und `R26.block_argument` kommt mit dem Fix `Name(void() { … })`, nicht `R4.unknown_type`.
+- **Kopfzeilen** (R3): im Kopf von `if`, `while`, `for` und `switch` beendet ein `{` außerhalb von Klammern den Kopf, wie beim Struct-Literal. Ein Literal steht in den Klammern seines Aufrufs und ist darum im Kopf überall erlaubt: `if xs.any(bool(int x) { return x > 1 }) {`. Ein Aufruf, dem ein Argument fehlt, ist im Kopf ein `R8` über die Argumentzahl.
+- **Kanonisch.** Klammern, die nichts mehr bewirken, entfernt `dif fmt` (R3); notwendige bleiben, es entfernt nie nur Klammern, die ein Struct- oder Map-Literal im Kopf schützen. Ein Rumpf aus genau einer Anweisung ohne eigenen Block steht einzeilig, wenn die Zeile dann höchstens 100 Zeichen lang ist, sonst mehrzeilig; mehrere Anweisungen oder eine Anweisung mit eigenem Block (`if`, `for` …) stehen mehrzeilig.
 
 **Umgebung: Werte einfangen (R6).**
 
 - Ein Literal sieht alle Namen, die an seiner Stelle gelten (Variablen, Parameter, in einer Methode `self` der Methode, die Namen äußerer Literale), nicht ein eigenes `self`. Es **fängt ein**: beim Auswerten des Literals, also wenn der Aufruf seine Argumente auswertet (links nach rechts, mit den anderen Argumenten), wird jeder benutzte Name in seinen Wert kopiert. Der Rumpf liest nur diese Kopien, nie den Ort ringsum: eine Zuweisung zwischen zwei Aufrufen ändert ein Literal, das schon eingefangen hat, nicht; ein neu ausgewertetes Literal sieht den neuen Wert. Ein inneres Literal fängt auch ein, was es von äußeren Literalen benutzt; das äußere fängt es dann ebenfalls ein. `const`-Namen und Funktionen werden nicht eingefangen.
-- Kopieren ist billig und wie überall Copy-on-Write (R5); eine Kopie eines Griffs (R5) ist derselbe Griff. Ein benutztes Feld `p.x` fängt das ganze `p` ein; eingefangen wird mit einem Zählerschritt, nie mit einer tiefen Kopie (Copy-on-Write). Ein Literal in einer Schleife fängt bei jeder Auswertung neu ein. Darum geht, was eine Wirkung auf etwas außerhalb braucht, über einen Griff: `conn.transaction() { try conn.debit(from, amount) }` oder `page.list() { page.li(…) }` (PLAN §4.10); wer eine Zahl oder Liste ringsum ändern will, schreibt eine `for`-Schleife oder gibt sie als Parameter hinein.
+- Kopieren ist billig und wie überall Copy-on-Write (R5); eine Kopie eines Griffs (R5) ist derselbe Griff. Ein benutztes Feld `p.x` fängt das ganze `p` ein; eingefangen wird mit einem Zählerschritt, nie mit einer tiefen Kopie (Copy-on-Write). Ein Literal in einer Schleife fängt bei jeder Auswertung neu ein. Darum geht, was eine Wirkung auf etwas außerhalb braucht, über einen Griff: `conn.transaction(void() { try conn.debit(from, amount) })` oder `page.list(void() { page.li(…) })` (PLAN §4.10); wer eine Zahl oder Liste ringsum ändern will, schreibt eine `for`-Schleife oder gibt sie als Parameter hinein.
 - Ein Literal **ändert nie** etwas ringsum, ohne Ausnahme: jede Änderung an einem eingefangenen Namen ist `R6` (Regel und Meldung: R6, Teil 2d). Es braucht darum kein `mut` am Literal, und für „Keine Aliase“ (R6) zählt es nicht.
 - Die Parameter des Literals sind Kopien wie bei Funktionen (R5, R6); `mut` steht nur, wo der Funktionstyp es verlangt. Ein `mut`-Parameter des Literals ändert den Ort, den der Funktionsrumpf mit `f(mut x)` übergibt, nicht einen Namen ringsum.
 - **Wirkung** (R13): ein Literal hat eine Wirkung, wenn sein Rumpf eine hat (`print`, Aufruf mit Wirkung, Methode auf einem Griff); ein Aufruf hat sie, wenn die Funktion oder eines seiner Literale sie hat. So darf `xs.any(bool(int x) { print(x) … })` als Anweisung stehen, `xs.filter(bool(int x) { return x > 1 })` nicht.
@@ -2728,7 +2726,7 @@ Teil 2d legt fest, was zu M2 gehört: Literale und Blöcke an Aufrufen, Funktion
 - **Textform** (R28): ein Literal `fn@main.dif:12:5` (Pfad wie in Meldungen, Zeile und Spalte seiner Stelle, also genau die Stelle, die auch die Gleichheit meint); eine benannte Funktion oder ein Varianten-Konstruktor ihr Name (`add`, `Shape.Box`).
 - **Keine Zyklen:** ein Literal fängt Werte ein, die beim Auswerten schon existieren, und kann sich nie selbst enthalten; ein Wert verweist nie auf einen späteren. Darum kommen Funktionswerte ohne GC aus.
 
-**Teil 3 ergänzt** (Funktionswerte speichern). Hebt die Einschränkungen von M2 auf: Funktionstypen und Literale stehen überall, wo ein Wert stehen darf; `R26.function_not_value` gilt nur noch für Methoden (`R26.block_not_accepted` ändert sich nicht).
+**Teil 3 ergänzt** (Funktionswerte speichern). Hebt die Einschränkungen von M2 auf: Funktionstypen und Literale stehen überall, wo ein Wert stehen darf; `R26.function_not_value` gilt nur noch für Methoden .
 
 ```ebnf
 base_type = prim_type | list_type | array_type | map_type | named_type | func_type ;   (* ergänzt R2 *)
@@ -2801,9 +2799,9 @@ int sum_with([]int xs, int(int) f) {
 }
 
 void main() {
-	times(3) {
+	times(3, void() {
 		print("hi")
-	}
+	})
 	int factor = 10
 	print(sum_with([1, 2, 3], int(int x) { return x * factor }))
 	factor = 100
@@ -2918,7 +2916,7 @@ void main() {
 main.dif:10:6: error[R26]: `Point.get` is a function and can only be called or passed as an argument
 ```
 
-Beide Formen von `Name() { … }` (Literal mit dem Typ `Shape`, Aufruf der Funktion `one` mit Block):
+`Name() { … }` mit einem Typ ist ein Literal (hier mit dem Typ `Shape`), ein Literal ohne Parameter steht auch als Argument einer Funktion (`one`):
 
 ```dif
 enum Shape {
@@ -2937,7 +2935,7 @@ int plus(int n) {
 
 void main() {
 	print([1, 2].map(Shape(int n) { return Shape.Box(n) }))
-	print(plus(one() { print("hi") }))
+	print(plus(one(void() { print("hi") })))
 }
 ```
 
@@ -2973,7 +2971,6 @@ void main() {
 
 ```
 main.dif:6:5: error[R8]: `ready` takes 1 argument, found 0
-  hint: a block in a header needs parentheses around the call: if (ready() { … }) {
 ```
 
 ```dif error R8
@@ -2987,7 +2984,7 @@ void main() {
 main.dif:3:18: error[R8]: expected bool(int), found int(int)
 ```
 
-```dif error R3
+```dif error R26
 void times(int n, void() body) {
 	for int i in range(n) {
 		body()
@@ -2995,17 +2992,18 @@ void times(int n, void() body) {
 }
 
 void main() {
-	times(3)
-	{
+	times(3) {
 		print("hi")
 	}
 }
 ```
 
 ```
-main.dif:8:10: error[R3]: the block argument of `times` must start on the same line
-  hint: times(3) {
+main.dif:8:11: error[R26]: a block after a call is not an argument
+  hint: pass a function literal: times(3, void() { … })
 ```
+
+Fix: `dif fix` macht daraus `times(3, void() { … })`.
 
 ```dif error R26
 void main() {
@@ -3017,8 +3015,8 @@ void main() {
 ```
 
 ```
-main.dif:3:20: error[R26]: `filter` cannot take a block: its last parameter has type bool(int)
-  hint: a block has no parameters; pass a literal instead
+main.dif:3:20: error[R26]: a block after a call is not an argument
+  hint: pass a function literal: R(T x) { … }
 ```
 
 ```dif error R6

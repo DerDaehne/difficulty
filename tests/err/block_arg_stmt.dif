@@ -1,0 +1,12 @@
+// expect: error[R26] 9:11
+void times(int n, void() body) {
+	for int i in range(n) {
+		body()
+	}
+}
+
+void main() {
+	times(2) {
+		print("hi")
+	}
+}

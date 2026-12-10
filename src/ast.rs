@@ -286,7 +286,7 @@ pub enum ExprKind {
     ListLit(Vec<Expr>),
     /// `{k: v, …}`
     MapLit(Vec<(Expr, Expr)>),
-    /// A function literal or a block argument (R26).
+    /// A function literal (R26), or the removed form of a block after a call.
     FuncLit(Box<FuncLit>),
     /// `max[int]`, `Tree[int]`: a generic name with its type arguments (R27).
     TypeApp(Box<Expr>, Vec<TypeRef>),
@@ -294,9 +294,10 @@ pub enum ExprKind {
     Missing,
 }
 
-/// `R(T x) { … }`, or a block `{ … }` after a call (`block`: no parameters, `ret` is `void` at
-/// the brace). `alt` is the call `Name() { … }` that the same text means when `Name` is a
-/// function: the checker decides by the name (R26).
+/// `R(T x) { … }`. `block` marks a block `{ … }` after a call, which is no argument any more
+/// (`ret` is `void` at the brace): the checker reports `R26.block_argument`. `alt` is the call
+/// `Name() { … }` that the same text means when `Name` is a function, not a type: the checker
+/// decides by the name and reports the same.
 #[derive(Debug, Clone)]
 pub struct FuncLit {
     pub ret: TypeRef,

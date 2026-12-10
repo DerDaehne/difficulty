@@ -1751,7 +1751,6 @@ impl<'a> Parser<'a> {
         let mut e = self.primary();
         let start = e.pos;
         loop {
-            let mut ended = false;
             let open = self.pos();
             let kind = match self.peek() {
                 Tok::Op("(") => {
@@ -1765,7 +1764,9 @@ impl<'a> Parser<'a> {
                         self.bump(); // a trailing comma is allowed
                     }
                     let closed = self.close(open, ")");
-                    ended = closed && self.block_arg(&e, &mut args);
+                    if closed {
+                        self.block_arg(&mut args);
+                    }
                     ExprKind::Call(Box::new(e), args)
                 }
                 Tok::Op("[")
@@ -1815,16 +1816,6 @@ impl<'a> Parser<'a> {
                 pos: start,
                 end: self.last_end,
             };
-            if ended {
-                if self.is_op(".") || self.is_op("(") {
-                    let msg = format!(
-                        "nothing can follow a block argument, found {}",
-                        describe(self.peek())
-                    );
-                    self.err("S1.after_block", self.pos(), msg, None);
-                }
-                return e;
-            }
         }
     }
 
@@ -3013,37 +3004,17 @@ fn c_for_hint(inner: &[&Tok]) -> String {
     }
 }
 
-/// Function literals and block arguments (R26).
+/// Function literals (R26) and the blocks after a call that replace them no more.
 impl<'a> Parser<'a> {
-    /// A block right after the `)` of the call `callee(args)` joins the arguments; returns
-    /// whether it did. Not in a header outside parentheses: there the `{` starts the body.
-    fn block_arg(&mut self, callee: &Expr, args: &mut Vec<Expr>) -> bool {
-        if self.header || self.i == 0 {
-            return false;
+    /// A block on the line of the `)` of a call is read as a last argument, so that the checker
+    /// can name the function literal that replaces it (`R26.block_argument`). Not in a header
+    /// outside parentheses: there the `{` starts the body.
+    fn block_arg(&mut self, args: &mut Vec<Expr>) {
+        if self.header || self.i == 0 || !self.is_op("{") {
+            return;
         }
-        let close = &self.t[self.i - 1];
-        let same = self.is_op("{") && self.pos().line == close.pos.line;
-        let next = *self.peek() == Tok::Nl && *self.peek_n(1) == Tok::Op("{");
-        if !same && !next {
-            return false;
-        }
-        if next {
-            let name = match &callee.kind {
-                ExprKind::Ident(n) | ExprKind::Field(_, n) => n.clone(),
-                _ => String::new(),
-            };
-            let at = Pos {
-                line: close.pos.line,
-                col: close.pos.col + 1,
-                offset: close.end,
-            };
-            let from = self.src[..close.pos.offset as usize]
-                .rfind('\n')
-                .map_or(0, |i| i + 1);
-            let hint = format!("{} {{", self.src[from..close.end as usize].trim_start());
-            let msg = format!("the block argument of `{name}` must start on the same line");
-            self.err("R3.block_next_line", at, msg, Some(hint));
-            self.bump();
+        if self.pos().line != self.t[self.i - 1].pos.line {
+            return;
         }
         let p = self.pos();
         let body = self.block();
@@ -3061,7 +3032,6 @@ impl<'a> Parser<'a> {
             pos: p,
             end: self.last_end,
         });
-        true
     }
 
     /// Is a function literal written here: a type, `(`, nothing or `mut` or `T name`, the

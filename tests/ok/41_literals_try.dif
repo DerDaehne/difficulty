@@ -36,9 +36,9 @@ bool all_ok([]int xs, bool(int) f) {
 int!ParseErr total([]int xs) {
 	int sum = 0
 	for int x in xs {
-		sum += try retry(2) {
+		sum += try retry(2, int!ParseErr() {
 			return check(x)
-		}
+		})
 	}
 	return sum
 }

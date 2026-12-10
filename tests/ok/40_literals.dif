@@ -95,9 +95,9 @@ void main() {
 	int factor = 10
 	str tag = "n"
 	[]int base = [1, 2, 3]
-	times(2) {
+	times(2, void() {
 		print("hi {tag}")
-	}
+	})
 	print(sum_with(base, int(int x) { return x * factor }))
 	factor = 100
 	print(sum_with(base, int(int x) { return x * factor }))
@@ -105,7 +105,7 @@ void main() {
 	print(mapped(base, int(int x) { return x + base.len() }))
 	print(shapes(base, Shape.Box))
 	print(shapes(base, Shape(int n) { return Shape.Box(n * 2) }))
-	print(plus(one() { print("block") }))
+	print(plus(one(void() { print("block") })))
 	if any_of(base, bool(int x) { return x > 2 }) {
 		print("big")
 	}
@@ -122,9 +122,9 @@ void main() {
 	print(twice(1, int(int a) { return sum_with(base, int(int b) { return a + b + factor }) }))
 	// a literal in a loop captures anew each time
 	for int i in range(2) {
-		times(1) {
+		times(1, void() {
 			print("i{i}")
-		}
+		})
 	}
 	// the capture happens in order: after bump changed n, the literal sees the new value
 	int k = 5
@@ -133,7 +133,7 @@ void main() {
 	print(c.run(c, 0))
 	Box2 b = Box2{w: 3, label: "wide"}
 	each(base, void(int x) { print("{b.label}{b.w + x}") })
-	pass_on() {
+	pass_on(void() {
 		print("again")
-	}
+	})
 }

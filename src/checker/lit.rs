@@ -175,17 +175,56 @@ impl<'a> Checker<'a> {
             || Num::from_name(n).is_some()
     }
 
-    /// A literal that is not an argument: a value of its function type; `Name() { … }` of a
-    /// function is a call with a block (R26).
+    /// A literal that is not an argument: a value of its function type. `Name() { … }` of a
+    /// function is a call with a block, which is no argument (R26).
     pub(super) fn func_lit_value(&mut self, e: &'a Expr, l: &'a FuncLit) -> (Ty, Val) {
         if let Some(alt) = &l.alt {
             if !self.is_type_name(&l.ret.name) {
-                self.lit_calls.insert((e.pos.offset, e.end));
                 return self.expr(alt);
             }
         }
-        let t = self.lit_body(e, l, None);
+        if l.block {
+            self.block_argument(e, None);
+            return (Ty::Err, Val::Runtime);
+        }
+        let t = self.lit_body(e, l);
         (t, Val::Runtime)
+    }
+
+    /// A block after a call is not an argument (R26). With the call it follows and the type of
+    /// the parameter it would fill, the fix is the function literal that does the same.
+    fn block_argument(&mut self, block: &Expr, call: Option<(&Expr, &str, Ty)>) {
+        let msg = "a block after a call is not an argument";
+        let mut d = Diag::new("R26.block_argument", block.pos, msg);
+        let mut hint = "pass a function literal: R(T x) { … }".to_string();
+        if let Some((call, callee, pt)) = call {
+            let parameterless = matches!(pt, Ty::Func(i) if self.ftys[i as usize].1.is_empty());
+            if let (true, ExprKind::Call(_, args)) = (parameterless, &call.kind) {
+                // the `)` of the call: the block starts on its line, after spaces
+                let gap = (self.src.as_bytes()[..self.off(block.pos.offset)]
+                    .iter()
+                    .rev())
+                .take_while(|b| matches!(b, b' ' | b'\t'))
+                .count() as u32;
+                let close = block.pos.offset - gap - 1;
+                let before = self.span(call.pos.offset, close);
+                let sep = match (args.len() > 1, before.trim_end().ends_with(',')) {
+                    (false, _) => "",
+                    (true, true) => " ",
+                    (true, false) => ", ",
+                };
+                let ty = self.tn(pt);
+                let head = if before.contains('\n') {
+                    format!("{callee}(…")
+                } else {
+                    before.to_string()
+                };
+                hint = format!("pass a function literal: {head}{sep}{ty} {{ … }})");
+                let text = format!("{sep}{ty} {})", self.span(block.pos.offset, block.end));
+                d = d.fix(close, block.end, text);
+            }
+        }
+        self.diags.push(d.hint(hint));
     }
 
     /// An argument for a parameter of type `pt`: a literal, a block, the name of a function,
@@ -198,28 +237,15 @@ impl<'a> Checker<'a> {
             ExprKind::FuncLit(l) => {
                 if let Some(alt) = &l.alt {
                     if !self.is_type_name(&l.ret.name) {
-                        self.lit_calls.insert((a.pos.offset, a.end));
                         self.at_place(pt, alt, None);
                         return;
                     }
                 }
-                let want_ret = match pt {
-                    Ty::Func(i) if l.block && self.ftys[i as usize].1.is_empty() => {
-                        Some(self.ftys[i as usize].0)
-                    }
-                    _ => None,
-                };
-                if l.block && want_ret.is_none() {
-                    let msg = format!(
-                        "`{callee}` cannot take a block: its last parameter has type {}",
-                        self.tn(pt)
-                    );
-                    let hint = matches!(pt, Ty::Func(_))
-                        .then(|| "a block has no parameters; pass a literal instead".to_string());
-                    self.err("R26.block_not_accepted", a.pos, msg, hint);
+                if l.block {
+                    self.block_argument(a, Some((call, callee, pt)));
                     return;
                 }
-                let t = self.lit_body(a, l, want_ret);
+                let t = self.lit_body(a, l);
                 self.expect(pt, t, a);
                 effect = self.last_lit_effect;
             }
@@ -266,10 +292,9 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// The body of a literal (`block_ret` is the return type of a block): its function type.
-    fn lit_body(&mut self, e: &'a Expr, l: &'a FuncLit, block_ret: Option<Ty>) -> Ty {
-        let preset = self.preset_ret.take();
-        let ret = match block_ret.or(preset) {
+    /// The body of a literal: its function type.
+    fn lit_body(&mut self, e: &'a Expr, l: &'a FuncLit) -> Ty {
+        let ret = match self.preset_ret.take() {
             Some(r) => r,
             None => self.ty(&l.ret, true),
         };
@@ -339,28 +364,22 @@ impl<'a> Checker<'a> {
 }
 
 impl<'a> Checker<'a> {
-    /// A call right before the `{` of a header that lacks only a block (R26): say where the
-    /// parentheses go.
-    pub(super) fn header_block_hint(
-        &self,
-        e: &Expr,
-        params: &[(Ty, bool, String)],
-        found: usize,
-    ) -> Option<String> {
-        let last = params.last()?.0;
-        let block = matches!(last, Ty::Func(i) if self.ftys[i as usize].1.is_empty());
-        let rest = self.src.get(self.off(e.end)..)?;
-        let line_end = rest.find('\n').unwrap_or(rest.len());
-        if !block || found + 1 != params.len() || !rest.trim_start().starts_with('{') {
-            return None;
+    /// A call with the wrong number of arguments (R8). A block after the call is the cause when
+    /// there is one: it is no argument (R26).
+    pub(super) fn arg_count_error(&mut self, e: &Expr, name: &str, n: usize, args: &[Expr]) {
+        if self.stray_block(args) {
+            return;
         }
-        let before = &self.src[..self.off(e.pos.offset)];
-        let from = before.rfind('\n').map_or(0, |i| i + 1);
-        Some(format!(
-            "a block in a header needs parentheses around the call: {}({} {{ … }}){}",
-            before[from..].trim_start(),
-            self.text(e),
-            &rest[..line_end]
-        ))
+        let s = if n == 1 { "" } else { "s" };
+        let msg = format!("`{name}` takes {n} argument{s}, found {}", args.len());
+        self.err("R8.arg_count", e.pos, msg, None);
+    }
+
+    /// Reports the block that ends `args`, which no parameter can take; whether there was one.
+    pub(super) fn stray_block(&mut self, args: &[Expr]) -> bool {
+        let block = args
+            .last()
+            .filter(|a| matches!(&a.kind, ExprKind::FuncLit(l) if l.block));
+        block.map(|b| self.block_argument(b, None)).is_some()
     }
 }

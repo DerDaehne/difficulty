@@ -1,0 +1,10 @@
+// expect: error[R26] 7:8
+void run(void() body) {
+	body()
+}
+
+void main() {
+	run() {
+		print("hi")
+	}
+}

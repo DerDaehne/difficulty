@@ -1,0 +1,29 @@
+struct Point {
+	int x
+}
+
+void times(int n, void() body) {
+	for int i in range(n) {
+		body()
+	}
+}
+
+int apply(int n, int(int) f) {
+	return f(n)
+}
+
+Point make(Point() f) {
+	return f()
+}
+
+void main() {
+	times(2, void() {
+		print("hi")
+	})
+	if apply(3, int(int v) { return v * 2 }) == 6 {
+		print("six")
+	}
+	// `Name() { … }` of a type is a literal returning that type
+	Point p = make(Point() { return Point{x: 7} })
+	print(p.x)
+}

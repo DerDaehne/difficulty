@@ -218,8 +218,6 @@ pub struct Info {
     pub ftys: Vec<(Ty, Vec<(Ty, bool)>)>,
     /// Function literals and blocks by span: their type and the names they capture.
     pub lits: HashMap<(u32, u32), LitInfo>,
-    /// Spans of `Name() { … }` that are a call of a function with a block, not a literal.
-    pub lit_calls: HashSet<(u32, u32)>,
     /// Reads of a variable (by span) after which it is never read again: the backend moves
     /// them instead of copying (`live::moves`).
     pub moves: HashSet<(u32, u32)>,
@@ -291,7 +289,6 @@ pub fn check(
         part2c: c.uses_2c,
         ftys: c.ftys,
         lits: c.lits,
-        lit_calls: c.lit_calls,
         moves: c.moves,
         hints: c.hints,
         callees: c.callees,
@@ -545,7 +542,6 @@ struct Checker<'a> {
     /// The function literals being checked, innermost last.
     frames: Vec<LitFrame>,
     lits: HashMap<(u32, u32), LitInfo>,
-    lit_calls: HashSet<(u32, u32)>,
     /// Calls (by span) that pass a literal or a function with an effect (R13).
     call_lit: HashSet<(u32, u32)>,
     /// Effect of the literal checked last.
@@ -645,7 +641,6 @@ impl<'a> Checker<'a> {
             declaring: None,
             frames: Vec::new(),
             lits: HashMap::new(),
-            lit_calls: HashSet::new(),
             call_lit: HashSet::new(),
             last_lit_effect: false,
             preset_ret: None,
@@ -3352,6 +3347,7 @@ impl<'a> Checker<'a> {
                 self.err("R8.const_not_fn", f.pos, msg, None);
             } else if !self.method_hint(e, name, args) {
                 self.unknown_name(name, f.pos);
+                self.stray_block(args);
             }
             return (Ty::Err, Val::Runtime);
         };
@@ -3502,7 +3498,7 @@ impl<'a> Checker<'a> {
         let ps = self.fns[id].params.iter();
         let ps: Vec<_> = ps.map(|p| (p.ty, p.is_mut, p.name.to_string())).collect();
         let decl = self.fns[id].decl;
-        let Some(map) = self.named_args(e, &name, decl, args, &ps) else {
+        let Some(map) = self.named_args(e, &name, decl, args) else {
             return false;
         };
         self.args_map(e, &name, ps, Some(id), map, changeable)
@@ -3517,7 +3513,6 @@ impl<'a> Checker<'a> {
         name: &str,
         f: &'a Func,
         args: &'a [Expr],
-        params: &[(Ty, bool, String)],
     ) -> Option<Vec<(usize, &'a Expr)>> {
         let ps = &f.params;
         let req = ps.iter().filter(|p| p.default.is_none()).count();
@@ -3618,10 +3613,7 @@ impl<'a> Checker<'a> {
             return None;
         }
         if npos > ps.len() || npos < req {
-            let s = if req == 1 { "" } else { "s" };
-            let msg = format!("`{name}` takes {req} argument{s}, found {}", args.len());
-            let hint = self.header_block_hint(e, params, args.len());
-            self.err("R8.arg_count", e.pos, msg, hint);
+            self.arg_count_error(e, name, req, args);
             return None;
         }
         if npos > req {
@@ -3656,10 +3648,7 @@ impl<'a> Checker<'a> {
         }
         let n = params.len();
         if args.len() != n {
-            let s = if n == 1 { "" } else { "s" };
-            let msg = format!("`{name}` takes {n} argument{s}, found {}", args.len());
-            let hint = self.header_block_hint(e, &params, args.len());
-            self.err("R8.arg_count", e.pos, msg, hint);
+            self.arg_count_error(e, name, n, args);
             return false;
         }
         let map = args.iter().enumerate().collect();

@@ -96,9 +96,9 @@ void main() {
 	print(got(7))
 
 	// blocks, mut parameters, sort_by with a stored function
-	times(2) {
+	times(2, void() {
 		print(p.tags.len())
-	}
+	})
 	int n = 0
 	void(mut int) inc = bump
 	inc(mut n)

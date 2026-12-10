@@ -127,9 +127,6 @@ impl<'a> Emitter<'a> {
     /// counted environment here, in the order of the captures (R26).
     pub(super) fn func_lit(&mut self, e: &'a Expr, l: &'a FuncLit) -> String {
         let span = (e.pos.offset, e.end);
-        if let (Some(alt), true) = (&l.alt, self.info.lit_calls.contains(&span)) {
-            return self.expr(alt);
-        }
         let info = &self.info.lits[&span];
         let (fty, caps) = (info.ty, info.captures.clone());
         let id = self.uid;

@@ -3,7 +3,7 @@
 > A compiled language that writes like a more pleasant C: C-like syntax, Python-like simplicity,
 > one way to write each thing, no silent fallbacks, diagnostics that say how to fix them.
 > Covers parts 1, 2a (values, methods), 2b (errors, tests), 2c (numbers, lists, maps, text,
-> io), 2d (function literals, blocks), stored function values (R26 part 3). Binding: docs/spec.md; codes are rule numbers (R1–R31) or lexical/syntax codes (L, S).
+> io), 2d (function literals), stored function values (R26 part 3). Binding: docs/spec.md; codes are rule numbers (R1–R31) or lexical/syntax codes (L, S).
 
 ## Tools
 
@@ -417,19 +417,17 @@ int i = 3
 print(xs[i])
 ```
 
-## Part 2d: function literals and blocks (R26)
+## Part 2d: function literals (R26)
 
 - **Function type** `R(T1, mut T2)`: a type like any other (parameter, variable, field, element,
   return type). A `?` or `!E` before `(` belongs to `R`: an optional function is `?(void())`, a list
   `[](int(int))`, a map `map[str](int(int))`. Call it with `f(x)`, `h.on_press(x)`, `ops[0](x)`;
   `mut` where the type says.
 - **Literal** `R(T x) { … }`: a value wherever a value stands (argument, variable, field, list,
-  `return`). Detected as an expression that
-  starts `X (`, then `)`, `mut` or `T name`, and `{` on the line of the `)`. `Name() { … }` is a literal
-  if `Name` is a type, a call with a block if it is a function.
-- **Block** `{ … }` right after `)` of a call (same line): the last argument, a literal without
-  parameters; its parameter must be `R()` (else R26). `times(3) { print("hi") }`. Nothing follows
-  the closing `}`. In a header the `{` ends the head: write `if (ready() { … }) {`, or the literal.
+  `return`). It starts `X (`, then `)`, `mut` or `T name`, and `{` on the line of the `)`:
+  `times(3, void() { print("hi") })`. `Name() { … }` is a literal returning the type `Name`.
+- **No block after a call.** `times(3) { … }` is R26 (`R26.block_argument`); `dif fix` writes the
+  literal. In a header a literal stays inside the call's parentheses.
 - **Named function or variant constructor** is a value too: `mapped(xs, triple)`, `bool(int) f = is_even`,
   `Shape(int) mk = Shape.Box`; the type must match exactly (R8). A method is no value (R26).
 - **Values, not places.** A literal copies each outside name it uses when its call evaluates its
@@ -470,9 +468,9 @@ struct Button {
 
 void main() {
 	int factor = 10
-	times(2) {
+	times(2, void() {
 		print(sum_with([1, 2], int(int x) { return x * factor }))
-	}
+	})
 	Button b = Button{label: "ok", on_click: str(int n) { return "clicked {n + factor}" }}
 	factor = 0
 	print(factor)

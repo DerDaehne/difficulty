@@ -105,7 +105,7 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 | R23 | `defer X` führt X am Ende des umgebenden Blocks aus, als stünde es dort, auf jedem Weg hinaus (Ende, `return`, `try`, `break`); Argumente werden erst dann ausgewertet. Mehrere `defer` laufen in umgekehrter Reihenfolge. Ein Ergebnis vom Typ `T!E` braucht `_ =`. Ein Abbruch (R14) beendet das Programm ohne `defer`. | `defer rk.ui_close()` · `defer _ = f.close()` |
 | R24 | Erwartet C ein Paar aus Funktion und `void *user`, übergibt man eine dif-Funktion und, wenn sie Zustand braucht, eine Variable; die Funktion bekommt die Variable als ersten Parameter, mit `mut`, wenn sie sie ändert (R6). Keine Funktion: `none`. Der Kontext gilt, solange der Aufruf läuft, in den die Variable mit `mut` hineinging; ein Callback außerhalb dieses Aufrufs oder aus einem anderen Thread bricht mit Meldung ab. | `rk.app_main(rk.app_desc{…, launch: launch, user: mut app})` |
 | R25 | Parameter mit Default stehen hinten und werden beim Aufruf beim Namen genannt (`name: wert`), alle anderen der Reihe nach. | `ui.tile("0.3", label: "notes")` |
-| R26 | Ein Funktionswert hat den Typ `R(T1, T2)` und wird geschrieben wie eine Funktion ohne Namen: `R(T1 a, T2 b) { … }`. Ein Literal steht nur direkt als Argument eines Aufrufs (nie in einer Variable, einem struct, einer Liste, in `spawn` oder als Typargument) und lebt nur während dieses Aufrufs: es nimmt beim Auswerten eine Momentaufnahme jedes Namens ringsum, den es benutzt, und ändert nie etwas ringsum (eine Änderung daran ist R6). Ein Literal ohne Parameter darf als Block `{ … }` direkt hinter der schließenden Klammer stehen; `return` und `try` darin beenden den Block. Benannte Funktionen und Varianten-Konstruktoren haben keine Umgebung und sind gewöhnliche Werte, die man speichern darf. Ändert ein Funktionswert einen Parameter, steht `mut` in seinem Typ. | `people.filter(bool(Person p) { return p.age >= 18 })` · `db.transaction() { … }` · `on_change: Msg.Draft` · `void(mut A, M) update` |
+| R26 | Ein Funktionswert hat den Typ `R(T1, T2)` und wird geschrieben wie eine Funktion ohne Namen: `R(T1 a, T2 b) { … }`. Ein Literal steht nur direkt als Argument eines Aufrufs (nie in einer Variable, einem struct, einer Liste, in `spawn` oder als Typargument) und lebt nur während dieses Aufrufs: es nimmt beim Auswerten eine Momentaufnahme jedes Namens ringsum, den es benutzt, und ändert nie etwas ringsum (eine Änderung daran ist R6). `return` und `try` darin beenden das Literal. Benannte Funktionen und Varianten-Konstruktoren haben keine Umgebung und sind gewöhnliche Werte, die man speichern darf. Ändert ein Funktionswert einen Parameter, steht `mut` in seinem Typ. | `people.filter(bool(Person p) { return p.age >= 18 })` · `db.transaction(void() { … })` · `on_change: Msg.Draft` · `void(mut A, M) update` |
 | R27 | Typparameter stehen in eckigen Klammern hinter dem Namen und werden beim Aufruf meist abgeleitet; jede Instanz wird eigener Code. Die einzige Einschränkung ist `ordered`; sie steht vor dem Typparameter wie ein Typ vor dem Namen: `[ordered T]`; `==`, Text und Map-Schlüssel haben alle Typen (R28). | `[]B convert[A, B]([]A xs, B(A) f)` · `T max[ordered T](T a, T b)` · `struct Pair[A, B]` |
 | R28 | Jeder Typ ohne Funktionswert-Felder ist `equal` (`==`) und `text` (Ausgabe, `"{x}"`); `ordered` (`<`) sind Zahlen und `str`; `hashable` ist alles, was `equal` ist. Griffe vergleichen ihre Identität, Maps sind gleich, wenn ihre Einträge gleich sind. | `Point{x: 1, y: 2} == Point{x: 1, y: 2}` · `map[Point]str` |
 | R29 | Zahlen: Ganzzahl-`/` rundet Richtung 0, `%` hat das Vorzeichen des Dividenden; Floats folgen IEEE 754 (`inf`, `NaN`, `NaN == NaN` ist false); Ganzzahl-Division durch 0, `INT_MIN / -1` und Shifts ab der Bitbreite brechen ab. Ausdrücke und Argumente werden von links nach rechts ausgewertet. | `-7 / 2` ist `-3` · `-7 % 3` ist `-1` · `1.0 / 0.0` ist `inf` |
@@ -133,7 +133,7 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 | `int gcd(int a, int b) { … a = t }` wäre durch die Ableitung ein `mut`-Parameter geworden | `mut` steht in der Signatur, Parameter ohne `mut` sind Kopien wie in C (R5, R6) |
 | Änderung an einer Kopie ging still verloren (`for Task t in …`, `nudge(Point p)`) | eine nie gelesene Änderung ist ein Fehler (R6) |
 | `hall.book(3, 5)` war nach R13 gültig, im Beispiel ein Fehler | `T!E`- und `?T`-Ergebnisse werden immer verwendet (R13) |
-| `if f() {` und `ui.tiles {` waren mehrdeutig | Block nur direkt hinter `)`, Kopfzeile endet am ersten `{` (R3, R26) |
+| `if f() {` und `ui.tiles {` waren mehrdeutig | Kein Block hinter dem Aufruf: das Literal steht in den Klammern (ADR 017), die Kopfzeile endet am ersten `{` (R3, R26) |
 | Literale konnten über Generics oder `spawn` entkommen | Literale stehen nur direkt als Argument (R26) |
 | `a.merge(a)` las eine Variable, die derselbe Aufruf ändert | der lesende Teil bekommt einen Schnappschuss (R6) |
 | Builder brauchten versteckten globalen Zustand | Builder als Parameter und Griff (R5, §4.10) |
@@ -730,29 +730,29 @@ for int x in xs {
 }
 
 void!DbErr transfer(db.Conn conn, int from, int to, int amount) {
-	try conn.transaction() {
+	try conn.transaction(void() {
 		try conn.debit(from, amount)
 		try conn.credit(to, amount)
-	}
+	})
 }
 
-str body = try net.retry(3) {
+str body = try net.retry(3, str!net.Err() {
 	return try net.get(url)
-}
+})
 
 html.Page page = html.Page{}
 page.h1("Bestellung {o.id}")
-page.list() {
+page.list(void() {
 	for Item i in o.items {
 		page.li("{i.name}: {i.price:.2f} €")
 	}
-}
+})
 str text = page.text()
 ```
 
-`db.Conn` und `html.Page` sind Griffe (R5; eine Verbindung bzw. eine Seite mit einem Textpuffer dahinter, kein struct): ihre Methoden schreiben hinter den Griff und ändern ihn selbst nicht. Der Block fängt eine Kopie des Griffs ein, und die ist derselbe Griff; darum wirkt `page.li(…)` im Block auf die Seite von außen, ohne gegen R6 zu verstoßen. Ein Builder ohne Griff müsste sich selbst ändern und ginge so nicht. Eine Zahl oder Liste ringsum ändert ein Block nie: `n += 1` im Block ist R6 (`the change to `n` is lost: `n` is a copy`), dafür gibt es die `for`-Schleife oder einen Parameter.
+`db.Conn` und `html.Page` sind Griffe (R5; eine Verbindung bzw. eine Seite mit einem Textpuffer dahinter, kein struct): ihre Methoden schreiben hinter den Griff und ändern ihn selbst nicht. Das Literal fängt eine Kopie des Griffs ein, und die ist derselbe Griff; darum wirkt `page.li(…)` im Literal auf die Seite von außen, ohne gegen R6 zu verstoßen. Ein Builder ohne Griff müsste sich selbst ändern und ginge so nicht. Eine Zahl oder Liste ringsum ändert ein Literal nie: `n += 1` im Literal ist R6 (`the change to `n` is lost: `n` is a copy`), dafür gibt es die `for`-Schleife oder einen Parameter.
 
-**Funktionswerte (R26):** Ein Funktionstyp heißt `R(T1, T2)`, ein Literal sieht aus wie eine Funktion ohne Namen: `bool(Person p) { return p.age >= 18 }`. Ein Literal steht nur direkt als Argument und lebt nur während dieses Aufrufs. **Werte-Captures:** Beim Auswerten nimmt es eine Momentaufnahme jedes Namens ringsum, den es benutzt, und ändert nie etwas ringsum; eine Änderung an einem eingefangenen Namen ist R6. Die Kopie eines Griffs ist derselbe Griff, darum können Blöcke über Griffe wirken. Weil Literale nur Werte einfangen, gibt es keine Zyklen und keinen GC, und ab M3 lassen sich Funktionswerte speichern, vergleichen (gleiche Quelltextstelle und gleiche eingefangene Werte) und drucken (`fn@main.dif:12:5`). Ein Literal ohne Parameter darf als **Block** `{ … }` direkt hinter der schließenden Klammer stehen; `return` und `try` darin beenden den Block. Callbacks für später laufen über Nachrichten (`enum`) oder `spawn`.
+**Funktionswerte (R26):** Ein Funktionstyp heißt `R(T1, T2)`, ein Literal sieht aus wie eine Funktion ohne Namen: `bool(Person p) { return p.age >= 18 }`. Ein Literal steht nur direkt als Argument und lebt nur während dieses Aufrufs. **Werte-Captures:** Beim Auswerten nimmt es eine Momentaufnahme jedes Namens ringsum, den es benutzt, und ändert nie etwas ringsum; eine Änderung an einem eingefangenen Namen ist R6. Die Kopie eines Griffs ist derselbe Griff, darum können Literale über Griffe wirken. Weil Literale nur Werte einfangen, gibt es keine Zyklen und keinen GC, und ab M3 lassen sich Funktionswerte speichern, vergleichen (gleiche Quelltextstelle und gleiche eingefangene Werte) und drucken (`fn@main.dif:12:5`). `return` und `try` darin beenden das Literal. Callbacks für später laufen über Nachrichten (`enum`) oder `spawn`.
 
 Das Literal gehört zum Aufrufer: es sieht dessen Variablen (als Kopien), und `self` ist darin eine Kopie des `self` des Aufrufers. Das Element kommt immer als benannter Parameter (`p`), nie implizit.
 
@@ -971,7 +971,7 @@ test "laden und speichern" {
 }
 
 test "hinzufügen und abhaken" {
-	try fs.with_temp_dir() {
+	try fs.with_temp_dir(void() {
 		App app = App{}
 		update(mut app, Msg.Draft("  Milch kaufen "))
 		update(mut app, Msg.Add)
@@ -979,7 +979,7 @@ test "hinzufügen und abhaken" {
 		expect(app.tasks == [Task{title: "Milch kaufen", done: true}])
 		expect(app.draft == "")
 		expect((fs.read(FILE) ?? "") == "[x] Milch kaufen")
-	}
+	})
 }
 
 test "leere Eingabe" {
@@ -1400,7 +1400,7 @@ Makros · Klassen, Vererbung, Objekte · Exceptions · Operator-Überladung (v0)
 |---|---|---|
 | v0 | M0 Spec | Spezifikation entlang R1–R31, ADRs akzeptiert |
 | v0 | M1 „Hallo, nativ“ ✓ | `int`, `bool`, `str`-Literale, Funktionen, `const`, `if`/`while`/`for`, `print` → hello und fib als native Binaries, Größe und Laufzeit gemessen (`docs/measurements.md`) |
-| v0 | M2 „Kino“ ✓ | in fünf Scheiben, jede lauffähig: **a** `struct`, Methoden, `mut`, `enum`, `switch`, `if` als Ausdruck · **b** `?T`, `T!E`, `try`, `??`, `test`/`expect`/`dif test` · **c** Runtime mit RC und Copy-on-Write, `str`, `rune`, feste Ganzzahlbreiten, `f64`, `[]T`, `[N]T`, `map`, `io`, `os`, Formatangaben · **d** Funktionsliterale an Aufrufen und Block-Argument (R26) und die allgemeine std v0 (Text, Zahlen, Listen mit `filter`/`map`/`sort_by`/`any`/`all`, Maps, Dateien, Argumente), eingebaut vom Compiler, bevor es eigene Generics gibt · **e** `kino.dif` aus §5 läuft, Tests grün; **erste Agenten-Messung** (Haiku und Sonnet, danach Opus) |
+| v0 | M2 „Kino“ ✓ | in fünf Scheiben, jede lauffähig: **a** `struct`, Methoden, `mut`, `enum`, `switch`, `if` als Ausdruck · **b** `?T`, `T!E`, `try`, `??`, `test`/`expect`/`dif test` · **c** Runtime mit RC und Copy-on-Write, `str`, `rune`, feste Ganzzahlbreiten, `f64`, `[]T`, `[N]T`, `map`, `io`, `os`, Formatangaben · **d** Funktionsliterale an Aufrufen (R26; das Block-Argument ist mit M3b entfallen) und die allgemeine std v0 (Text, Zahlen, Listen mit `filter`/`map`/`sort_by`/`any`/`all`, Maps, Dateien, Argumente), eingebaut vom Compiler, bevor es eigene Generics gibt · **e** `kino.dif` aus §5 läuft, Tests grün; **erste Agenten-Messung** (Haiku und Sonnet, danach Opus) |
 | v0 | M3 „Ausdruck“ | benannte Parameter, Funktionswerte als eigene Werte, eigene Generics, eigene Module (R16, `use name`, `pub`), std in difficulty selbst geschrieben → Aufgabenliste aus §4.11 ohne UI läuft. Dazu in der std: eine Spalten-Einheit für Text (`s.rune_count()`, Umrechnung Rune ↔ Byte für `slice`) und ein Zugriff auf das i-te Zeichen, der Agenten nicht in `s[i]` oder `s.rune(i)` laufen lässt (häufigste Falle der Agenten-Messung vom 2026-11-28), `os.mtime`, `io.copy_file`, `os.cache_dir` |
 | v0 | M3b „Schlank“ | Syntax-Verschlankung nach ADR 017 (unten): gebaute Formen fallen weg oder werden einfacher, `dif fix` schreibt alten Code um. Ziel: die Roadmap ohne Zuwachs an Syntax liefern |
 | v0 | M3c „Meldungen“ | Lehren aus der Agenten-Messung vom 2026-11-28 (unten): Hinweise für die häufigsten Meldungen, die heute ohne Hinweis kommen, Gewohnheiten aus C erkennen, Folgemeldungen dämpfen, `llms.txt` an den Stellen schärfen, an denen Modelle scheitern |
@@ -1503,7 +1503,7 @@ Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate)
 | Aufräumen | `defer X`: Code wandert ans Blockende, Argumente werden dann ausgewertet; `T!E` braucht `_ =`; kein `defer` bei Abbruch (R23) |
 | Optionen an Funktionen | benannte Parameter mit Default, beim Aufruf per Name (R25) |
 | Funktionswerte | Literal `bool(Person p) { … }`, nur während des Aufrufs gültig, fängt Werte ein (Momentaufnahme) und ändert nie etwas ringsum (R26); keine impliziten Parameter wie `it` |
-| Blöcke | Literal ohne Parameter als `{ … }` direkt hinter `)`: `ui.tiles() { … }`; Kopfzeile von `if`/`while`/`for`/`switch` endet am ersten `{` (R3, R26) |
+| Blöcke | Kein Block hinter dem Aufruf, das Literal steht in den Klammern: `ui.tiles(void() { … })` (UI als Baum: M7); Kopfzeile von `if`/`while`/`for`/`switch` endet am ersten `{` (R3, R26) |
 | Generics | vollständig in v0: Typparameter `[A, B]`, Funktionstypen `R(T)`, einzige Einschränkung `ordered` vor dem Parameter (`[ordered T]`) (R27); Fähigkeiten automatisch nach fester Regel (R28) |
 | v0-Umfang | Kern zuerst: v0 = M0–M4, danach v0.1 C-Import, v0.2 Test-Werkzeuge, v0.3 UI/Editoren, v0.4 Export/JSON, v1.x Nebenläufigkeit (§10) |
 | Agenten-Messung | ab M2 bei jedem Meilenstein, festes Protokoll (§10) |

@@ -1,0 +1,22 @@
+// expect: error[R26] 13:23
+int!Oops retry(int n, int!Oops() body) {
+	return body()
+}
+
+enum Oops {
+	Bad
+}
+
+int!Oops total() {
+	int sum = 0
+	for int i in range(2) {
+		sum += try retry(2) {
+			return i
+		}
+	}
+	return sum
+}
+
+void main() {
+	print(total())
+}
