@@ -101,7 +101,7 @@ def ask_local(model, prompt, endpoint, max_tokens=LOCAL_MAX_TOKENS):
         with urllib.request.urlopen(req, timeout=LOCAL_TIMEOUT) as r:
             j = json.loads(r.read())
         msg = j["choices"][0]["message"]
-        u = j.get("usage", {})  # a missing key is fine, a non-object is a failed round
+        u = j.get("usage") or {}
         answer = re.sub(r"<think>.*?</think>", "", msg.get("content") or "", flags=re.S)
         cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens", 0)
         tokens = {

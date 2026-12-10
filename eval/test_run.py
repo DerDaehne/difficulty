@@ -61,10 +61,15 @@ class AskLocal(unittest.TestCase):
         self.assertEqual((a, t["input"], t["cache_read"], t["output"], e), ("hi", 4, 6, 4, None))
 
     def test_failures_are_rounds_not_crashes(self):
-        for reply in ["not json", '{"choices":[]}', "[1]", '{"choices":[{"message":{"content":"hi"}}],"usage":null}',
-                      '{"choices":[{"message":"hi"}]}']:
+        for reply in ["not json", '{"choices":[]}', "[1]", '{"choices":[{"message":"hi"}]}']:
             self.assertIsNotNone(run.ask("local:m", "x", ".", self.serve(reply))[2], reply)
         self.assertIsNotNone(run.ask("local:m", "x", ".", "http://127.0.0.1:9")[2])
+
+    def test_missing_or_null_usage_keeps_the_answer(self):
+        for usage in ["", ',"usage":null']:
+            reply = '{"choices":[{"message":{"content":"hi"}}]' + usage + "}"
+            a, t, e = run.ask("local:m", "x", ".", self.serve(reply))
+            self.assertEqual((a, sum(t.values()), e), ("hi", 0, None), reply)
 
     OK = '{"choices":[{"message":{"content":"hi"}}],"usage":{"prompt_tokens":1,"completion_tokens":4}}'
 

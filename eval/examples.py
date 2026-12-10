@@ -20,6 +20,20 @@ def diags(h):
     return out
 
 
+def add_examples(ex, seen, m, task, h, ds):
+    """Up to two new (model, diagnostic id) examples of a round, at most 6 per model."""
+    code = (h.get("code") or "").splitlines()
+    for d in ds[:2]:
+        key = (m, d.get("id"))
+        if key in seen or len(ex[m]) >= 6:
+            continue
+        seen.add(key)
+        n = d.get("line", 0)
+        ctx = "\n".join(code[max(0, n - 3):n + 1])
+        ex[m].append({"task": task, "round": h["round"], "id": d.get("id"), "message": d.get("message"),
+                      "hint": d.get("hint"), "fix": d.get("fix"), "line": n, "code": ctx})
+
+
 def collect(runs):
     ex = collections.defaultdict(list)
     per_round = collections.defaultdict(lambda: collections.defaultdict(list))
@@ -31,16 +45,7 @@ def collect(runs):
         for h in r["history"]:
             ds = diags(h)
             per_round[m][h["round"]].append(len(ds))
-            code = (h.get("code") or "").splitlines()
-            for d in ds[:2]:
-                key = (m, d.get("id"))
-                if key in seen or len(ex[m]) >= 6:
-                    continue
-                seen.add(key)
-                n = d.get("line", 0)
-                ctx = "\n".join(code[max(0, n - 3):n + 1])
-                ex[m].append({"task": r["task"], "round": h["round"], "id": d.get("id"), "message": d.get("message"),
-                              "hint": d.get("hint"), "fix": d.get("fix"), "line": n, "code": ctx})
+            add_examples(ex, seen, m, r["task"], h, ds)
     good, bad = {}, {}
     for r in runs:
         if r["lang"] != "dif" or r["task"] != "wordcount" or not r["history"]:
