@@ -42,7 +42,13 @@ python3 eval/run.py --lang dif --model haiku --task cinema      # one real run
 python3 eval/run.py --model haiku --model sonnet                # all tasks, both languages
 ```
 
-Options: `--lang dif|python` (repeatable), `--model` (repeatable, default `haiku` and `sonnet`), `--task` (repeatable), `--rounds N`, `--dif PATH`, `--out DIR`.
+Options: `--lang dif|python` (repeatable), `--model` (repeatable, default `haiku` and `sonnet`), `--task` (repeatable), `--rounds N`, `--dif PATH`, `--out DIR`, `--repeat N` (independent runs per language, model and task), `--endpoint URL`, `--max-tokens N`.
+
+Local models: a model named `local:<id>` is called through an OpenAI-compatible server (llama-swap, llama-server; `--endpoint`, default `http://localhost:8090` or `$EVAL_ENDPOINT`) with the same system prompt and user prompt; `local:<id>:nothink` switches the reasoning of a Qwen3-style chat template off. Reasoning text is not part of the answer, its tokens count as output. Each round stores the code, the wall time (`seconds`) and the output tokens in the result JSON.
+
+```sh
+python3 eval/run.py --model local:devstral-small-2 --repeat 3
+```
 
 `--dry-run` lets the Python reference answer. For difficulty it answers with `ref.dif` if present, otherwise (a new task) with the empty program `void main() {}`, which compiles and fails the tests, so `check`, `build`, the test loop and the 5 rounds are all exercised.
 

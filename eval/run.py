@@ -4,6 +4,7 @@
 Standard library only. See eval/README.md.
 """
 import argparse
+import itertools
 import json
 import os
 import re
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 from collections import Counter
 from pathlib import Path
 
@@ -20,6 +22,8 @@ EXT = {"dif": "dif", "python": "py"}
 LANG_NAME = {"dif": "difficulty", "python": "Python 3"}
 TEST_TIMEOUT = 10
 MODEL_TIMEOUT = 600
+LOCAL_TIMEOUT = 1800
+LOCAL_MAX_TOKENS = 16384
 
 
 def prompt_for(lang, task, feedback=None, last=None):
@@ -79,6 +83,45 @@ def ask_model(model, prompt, cwd, claude=None):
     }, None
 
 
+def ask_local(model, prompt, endpoint, max_tokens=LOCAL_MAX_TOKENS):
+    """One call of a local model behind an OpenAI-compatible server (llama-swap, llama-server).
+
+    Same contract as ask_model. Reasoning text (`reasoning_content` or `<think>`) is not part of
+    the answer, but its tokens count as output. `<id>:nothink` switches the reasoning of the chat
+    template off (Qwen3 style)."""
+    req = {"model": model, "max_tokens": max_tokens, "messages": [
+        {"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": prompt}]}
+    if model.endswith(":nothink"):
+        req["model"] = model[:-len(":nothink")]
+        req["chat_template_kwargs"] = {"enable_thinking": False}
+    body = json.dumps(req).encode()
+    req = urllib.request.Request(endpoint.rstrip("/") + "/v1/chat/completions", data=body,
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=LOCAL_TIMEOUT) as r:
+            j = json.loads(r.read())
+        msg = j["choices"][0]["message"]
+        u = j.get("usage", {})  # a missing key is fine, a non-object is a failed round
+        answer = re.sub(r"<think>.*?</think>", "", msg.get("content") or "", flags=re.S)
+        cached = (u.get("prompt_tokens_details") or {}).get("cached_tokens", 0)
+        tokens = {
+            "input": u.get("prompt_tokens", 0) - cached,
+            "cache_creation": 0,
+            "cache_read": cached,
+            "output": u.get("completion_tokens", 0),
+        }
+    except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
+        return "", NO_TOKENS, f"model call failed: {type(e).__name__}"
+    return answer, tokens, None
+
+
+def ask(model, prompt, cwd, endpoint, max_tokens=LOCAL_MAX_TOKENS):
+    """`local:<id>` goes to the local server, everything else to claude."""
+    if model.startswith("local:"):
+        return ask_local(model[len("local:"):], prompt, endpoint, max_tokens)
+    return ask_model(model, prompt, cwd)
+
+
 def ask_dry(lang, task):
     """Stand-in for the model: the reference solution, or a placeholder for dif."""
     ref = EVAL / "tasks" / task / f"ref.{EXT[lang]}"
@@ -128,8 +171,8 @@ def evaluate(lang, code, task, work, dif):
     return fb is None, fb, []
 
 
-def one_run(lang, model, task, args):
-    res = {"lang": lang, "model": model, "task": task, "dry_run": args.dry_run, "rounds": 0,
+def one_run(lang, model, task, args, rep=1):
+    res = {"lang": lang, "model": model, "task": task, "repeat": rep, "dry_run": args.dry_run, "rounds": 0,
            "pass1": False, "pass5": False, "tokens": Counter(), "codes": Counter(),
            "prompt_chars": [], "history": []}
     feedback = last = None
@@ -139,12 +182,14 @@ def one_run(lang, model, task, args):
         for rnd in range(1, args.rounds + 1):
             p = prompt_for(lang, task, feedback, last)
             res["prompt_chars"].append(len(p))
-            ans, tok, err = ask_dry(lang, task) if args.dry_run else ask_model(model, p, work / "model")
+            t0 = time.monotonic()
+            ans, tok, err = ask_dry(lang, task) if args.dry_run else ask(model, p, work / "model", args.endpoint, args.max_tokens)
+            secs = round(time.monotonic() - t0, 1)
             res["tokens"].update(tok)
             code = extract(ans)
             res["rounds"] = rnd
             if err:  # failed round: keep the previous solution and feedback, ask again
-                res["history"].append({"round": rnd, "ok": False, "codes": [], "error": err})
+                res["history"].append({"round": rnd, "ok": False, "codes": [], "error": err, "seconds": secs})
                 continue
             if code is None:
                 ok, feedback, codes, last = False, "No fenced code block found in the answer.", [], ans
@@ -152,7 +197,8 @@ def one_run(lang, model, task, args):
                 ok, feedback, codes = evaluate(lang, code, task, work, args.dif)
                 last = code
             res["codes"].update(codes)
-            res["history"].append({"round": rnd, "ok": ok, "codes": codes, "feedback": feedback})
+            res["history"].append({"round": rnd, "ok": ok, "codes": codes, "feedback": feedback,
+                                   "seconds": secs, "output_tokens": tok["output"], "code": code})
             if ok:
                 res["pass1"], res["pass5"] = rnd == 1, True
                 break
@@ -167,7 +213,8 @@ def table(results):
         t = r["tokens"]
         tok = f"{t['input'] + t['cache_creation'] + t['cache_read']}/{t['output']}"
         codes = ", ".join(f"{c} x{n}" for c, n in sorted(r["codes"].items())) or "-"
-        out.append(f"| {r['lang']} | {r['model']} | {r['task']} | {'yes' if r['pass1'] else 'no'} | "
+        task = r["task"] + (f" #{r['repeat']}" if r.get("repeat", 1) > 1 else "")
+        out.append(f"| {r['lang']} | {r['model']} | {task} | {'yes' if r['pass1'] else 'no'} | "
                    f"{'yes' if r['pass5'] else 'no'} | {r['rounds']} | {tok} | {codes} |")
     out += ["", "| language | model | pass@1 | pass@5 | mean rounds | tokens (in+cache/out) |", "|---|---|---|---|---|---|"]
     for lang, model in sorted({(r["lang"], r["model"]) for r in results}):
@@ -179,6 +226,18 @@ def table(results):
     return "\n".join(out) + "\n"
 
 
+def run_all(args, models, langs, tasks, out):
+    """Every combination, one result file each; the model varies slowest so that a local server loads each model once."""
+    results = []
+    for model, lang, task, rep in itertools.product(models, langs, tasks, range(1, args.repeat + 1)):
+        print(f"{lang} {model} {task} {rep} ...", flush=True)
+        r = one_run(lang, model, task, args, rep)
+        name = f"{lang}-{model.replace(':', '_')}-{task}" + (f"-{rep}" if args.repeat > 1 else "")
+        (out / f"{name}.json").write_text(json.dumps(r, indent=2) + "\n")
+        results.append(r)
+    return results
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--lang", action="append", choices=list(EXT), help="repeatable; default: dif and python")
@@ -188,20 +247,17 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="no model call: the reference solution answers")
     ap.add_argument("--dif", default=str(ROOT / "target/release/dif"), help="path of the dif binary")
     ap.add_argument("--out", help="result directory; default eval/results/<timestamp>")
+    ap.add_argument("--repeat", type=int, default=1, help="independent runs per language, model and task")
+    ap.add_argument("--endpoint", default=os.environ.get("EVAL_ENDPOINT", "http://localhost:8090"),
+                    help="OpenAI-compatible server for models named local:<id>")
+    ap.add_argument("--max-tokens", type=int, default=LOCAL_MAX_TOKENS, help="output limit of a local model call")
     args = ap.parse_args()
     langs = args.lang or ["dif", "python"]
     models = args.model or ["haiku", "sonnet"]
     tasks = args.task or sorted(p.parent.name for p in (EVAL / "tasks").glob("*/task.md"))
     out = Path(args.out or EVAL / "results" / time.strftime("%Y%m%d-%H%M%S"))
     out.mkdir(parents=True)
-    results = []
-    for lang in langs:
-        for model in models:
-            for task in tasks:
-                print(f"{lang} {model} {task} ...", flush=True)
-                r = one_run(lang, model, task, args)
-                (out / f"{lang}-{model}-{task}.json").write_text(json.dumps(r, indent=2) + "\n")
-                results.append(r)
+    results = run_all(args, models, langs, tasks, out)
     (out / "table.md").write_text(table(results))
     print(table(results))
     print(f"results in {out}")
