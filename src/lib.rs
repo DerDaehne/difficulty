@@ -256,6 +256,47 @@ mod tests {
         assert_eq!((out.as_str(), n), ("aBb", 2));
     }
 
+    /// A checker whose diagnostics carry `fixes` as long as the source is shorter than `until`.
+    fn fixes_until(
+        until: usize,
+        fixes: Vec<(u32, u32, &'static str)>,
+    ) -> impl Fn(&str) -> Vec<Diag> {
+        move |s: &str| {
+            let at = diag::Pos::default();
+            let diag = |&(a, b, t)| Diag::new(ERR, at, "x").fix(a, b, t);
+            if s.len() < until {
+                fixes.iter().map(diag).collect()
+            } else {
+                vec![]
+            }
+        }
+    }
+
+    #[test]
+    fn fixes_that_start_at_the_same_place_overlap() {
+        // two insertions at one place: one per round, the other waits for the next round
+        let (out, _, n) = fix_with("", fixes_until(2, vec![(0, 0, "A"), (0, 0, "B")]));
+        assert_eq!((out.as_str(), n), ("AA", 2));
+        // an insertion and a replacement from the same place: the shorter one (smaller `end`) first
+        let (out, _, n) = fix_with("xy", fixes_until(3, vec![(0, 2, "b"), (0, 0, "A")]));
+        assert_eq!((out.as_str(), n), ("Axy", 1));
+    }
+
+    #[test]
+    fn a_fix_that_does_not_fit_the_text_is_ignored() {
+        // "é" is two bytes: start behind end, inside the character, past the end
+        for fix in [
+            (2, 0, "x"),
+            (1, 2, "x"),
+            (0, 1, "x"),
+            (2, 5, "x"),
+            (7, 9, "x"),
+        ] {
+            let (out, diags, n) = fix_with("é", fixes_until(usize::MAX, vec![fix]));
+            assert_eq!((out.as_str(), n, diags.len()), ("é", 0, 1), "{fix:?}");
+        }
+    }
+
     #[test]
     fn independent_fixes_go_from_back_to_front() {
         let (out, _, n) = fix_with("AAxAAxAB", fake(false));

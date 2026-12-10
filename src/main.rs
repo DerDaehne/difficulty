@@ -147,7 +147,7 @@ fn fix(args: &[String]) -> Result<ExitCode, ExitCode> {
     Ok(ExitCode::from(code))
 }
 
-/// Fixes one file; writes it (temp file next to it, then rename) only if it changed.
+/// Fixes one file; writes it only if it changed (see `replace_file`).
 fn fix_file(path: &Path, file: &str, hints: bool) -> Result<Vec<dif::diag::Diag>, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("cannot read {file}: {e}"))?;
     let src = match dif::lexer::decode(&bytes) {
@@ -156,19 +156,49 @@ fn fix_file(path: &Path, file: &str, hints: bool) -> Result<Vec<dif::diag::Diag>
     };
     let (fixed, diags, n) = dif::fix_source(file, src, hints);
     if fixed != src {
-        let tmp = path.with_extension("dif.fix-tmp");
-        let write = || -> std::io::Result<()> {
-            std::fs::write(&tmp, &fixed)?;
-            std::fs::set_permissions(&tmp, std::fs::metadata(path)?.permissions())?;
-            std::fs::rename(&tmp, path)
-        };
-        write().map_err(|e| {
-            let _ = std::fs::remove_file(&tmp);
-            format!("cannot write {file}: {e}")
-        })?;
+        replace_file(path, &fixed).map_err(|e| format!("cannot write {file}: {e}"))?;
         println!("fixed {n} in {file}");
     }
     Ok(diags)
+}
+
+/// Replaces the content of `path` with `text`: written to a new file next to it, flushed to
+/// disk, given the mode of the old file, then renamed over it. A read-only file is not written.
+/// A symbolic link is followed: the file it points to is replaced and the link stays.
+/// A file that exists under the temp name is never touched.
+fn replace_file(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind, Write};
+    let target = std::fs::canonicalize(path)?;
+    let perms = std::fs::metadata(&target)?.permissions();
+    if perms.readonly() {
+        return Err(Error::new(ErrorKind::PermissionDenied, "file is read-only"));
+    }
+    let mut n = 0;
+    let (mut tmp, tmp_path) = loop {
+        let mut name = target.clone().into_os_string();
+        name.push(".fix-tmp");
+        if n > 0 {
+            name.push(format!(".{n}"));
+        }
+        let name = PathBuf::from(name);
+        let opened = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&name);
+        match opened {
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => n += 1,
+            other => break (other?, name),
+        }
+    };
+    let done = tmp
+        .write_all(text.as_bytes())
+        .and_then(|()| tmp.set_permissions(perms))
+        .and_then(|()| tmp.sync_all())
+        .and_then(|()| std::fs::rename(&tmp_path, &target));
+    if done.is_err() {
+        let _ = std::fs::remove_file(&tmp_path);
+    }
+    done
 }
 
 fn build(args: &[String]) -> Result<ExitCode, ExitCode> {

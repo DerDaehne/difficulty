@@ -255,18 +255,29 @@ fn command_hints_flag() {
 #[test]
 fn command_directory_is_recursive_and_sorted() {
     let d = Dir::new("dir");
-    d.file("b.dif", BEFORE.as_bytes());
-    d.file("sub/a.dif", BEFORE.as_bytes());
+    // created in an order that is neither sorted nor reversed
+    let mut names = [
+        "sub2/b.dif",
+        "m.dif",
+        "sub/z.dif",
+        "a.dif",
+        "sub/a.dif",
+        "sub2/a.dif",
+        "z.dif",
+        "sub/deep/c.dif",
+        "b.dif",
+        "sub/b.dif",
+        "sub2/z.dif",
+        "sub/deep/a.dif",
+    ];
+    for n in names {
+        d.file(n, BEFORE.as_bytes());
+    }
     d.file("sub/ok.dif", AFTER.as_bytes());
     d.file("sub/notes.txt", b"var x = 1;");
-    assert_eq!(
-        d.dif(&["fix", "."]),
-        (
-            "fixed 2 in b.dif\nfixed 2 in sub/a.dif\n".into(),
-            String::new(),
-            0
-        )
-    );
+    names.sort();
+    let want: String = names.iter().map(|n| format!("fixed 2 in {n}\n")).collect();
+    assert_eq!(d.dif(&["fix", "."]), (want, String::new(), 0));
     assert_eq!(d.read("sub/a.dif"), AFTER.as_bytes());
     assert_eq!(d.read("sub/notes.txt"), b"var x = 1;");
     // a directory with one broken file: fixed files are written, exit 1
@@ -299,4 +310,97 @@ fn command_invalid_utf8_stays() {
     assert_eq!((out.as_str(), code), ("", 1));
     assert!(err.contains("error[L1]"), "{err}");
     assert_eq!(d.read("main.dif"), bytes);
+}
+
+#[cfg(unix)]
+mod unix {
+    use super::*;
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    fn mode(d: &Dir, path: &str) -> u32 {
+        let meta = std::fs::metadata(d.0.join(path)).unwrap();
+        meta.permissions().mode() & 0o7777
+    }
+
+    fn chmod(d: &Dir, path: &str, bits: u32) {
+        let perms = PermissionsExt::from_mode(bits);
+        std::fs::set_permissions(d.0.join(path), perms).unwrap();
+    }
+
+    #[test]
+    fn command_read_only_file_is_not_written() {
+        let d = Dir::new("readonly");
+        d.file("ro.dif", BEFORE.as_bytes());
+        chmod(&d, "ro.dif", 0o444);
+        let (out, err, code) = d.dif(&["fix", "ro.dif"]);
+        assert_eq!((out.as_str(), code), ("", 2));
+        assert_eq!(err, "dif: cannot write ro.dif: file is read-only\n");
+        assert_eq!(d.read("ro.dif"), BEFORE.as_bytes());
+        assert_eq!(mode(&d, "ro.dif"), 0o444);
+        // no temp file is left
+        assert_eq!(std::fs::read_dir(&d.0).unwrap().count(), 1);
+        // in a folder run the other files are still fixed
+        d.file("ok.dif", BEFORE.as_bytes());
+        let (out, _, code) = d.dif(&["fix", "."]);
+        assert_eq!((out.as_str(), code), ("fixed 2 in ok.dif\n", 2));
+    }
+
+    #[test]
+    fn command_symlink_is_followed() {
+        let d = Dir::new("symlink");
+        d.file("real/t.dif", BEFORE.as_bytes());
+        symlink("real/t.dif", d.0.join("link.dif")).unwrap();
+        assert_eq!(
+            d.dif(&["fix", "link.dif"]),
+            ("fixed 2 in link.dif\n".into(), String::new(), 0)
+        );
+        // the link stays a link; the file it points to has the fixes
+        let link = std::fs::symlink_metadata(d.0.join("link.dif")).unwrap();
+        assert!(link.file_type().is_symlink());
+        assert_eq!(d.read("real/t.dif"), AFTER.as_bytes());
+        assert_eq!(d.read("link.dif"), AFTER.as_bytes());
+        // no temp file next to the target
+        assert_eq!(std::fs::read_dir(d.0.join("real")).unwrap().count(), 1);
+        // a link to a read-only file: nothing is written
+        d.file("real/ro.dif", BEFORE.as_bytes());
+        chmod(&d, "real/ro.dif", 0o444);
+        symlink("real/ro.dif", d.0.join("ro-link.dif")).unwrap();
+        assert_eq!(d.dif(&["fix", "ro-link.dif"]).2, 2);
+        assert_eq!(d.read("real/ro.dif"), BEFORE.as_bytes());
+        // a link to nowhere cannot be read
+        symlink("nowhere.dif", d.0.join("dead.dif")).unwrap();
+        assert_eq!(d.dif(&["fix", "dead.dif"]).2, 2);
+    }
+
+    #[test]
+    fn command_never_touches_an_existing_temp_name() {
+        let d = Dir::new("tmpname");
+        d.file("main.dif", BEFORE.as_bytes());
+        let others = [
+            "main.dif.fix-tmp",
+            "main.dif.fix-tmp.1",
+            "main.dif.fix-tmp.2",
+        ];
+        for o in others {
+            d.file(o, format!("keep {o}").as_bytes());
+        }
+        assert_eq!(d.dif(&["fix", "main.dif"]).2, 0);
+        assert_eq!(d.read("main.dif"), AFTER.as_bytes());
+        for o in others {
+            assert_eq!(d.read(o), format!("keep {o}").as_bytes(), "{o}");
+        }
+        assert_eq!(std::fs::read_dir(&d.0).unwrap().count(), 4);
+    }
+
+    #[test]
+    fn command_keeps_the_mode_of_the_file() {
+        let d = Dir::new("mode");
+        for bits in [0o600, 0o755, 0o640] {
+            d.file("main.dif", BEFORE.as_bytes());
+            chmod(&d, "main.dif", bits);
+            assert_eq!(d.dif(&["fix", "main.dif"]).2, 0);
+            assert_eq!(d.read("main.dif"), AFTER.as_bytes());
+            assert_eq!(mode(&d, "main.dif"), bits);
+        }
+    }
 }
