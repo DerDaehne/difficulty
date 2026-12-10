@@ -163,14 +163,20 @@ fn fix_file(path: &Path, file: &str, hints: bool) -> Result<Vec<dif::diag::Diag>
 }
 
 /// Replaces the content of `path` with `text`: written to a new file next to it, flushed to
-/// disk, given the mode of the old file, then renamed over it. A read-only file is not written.
+/// disk, given the mode of the old file, then renamed over it. A file that cannot be opened for
+/// writing is not written.
 /// A symbolic link is followed: the file it points to is replaced and the link stays.
 /// A file that exists under the temp name is never touched.
 fn replace_file(path: &Path, text: &str) -> std::io::Result<()> {
     use std::io::{Error, ErrorKind, Write};
     let target = std::fs::canonicalize(path)?;
     let perms = std::fs::metadata(&target)?.permissions();
-    if perms.readonly() {
+    // ask the system: the mode alone misses the owner's bits, foreign files and ACLs
+    if std::fs::OpenOptions::new()
+        .write(true)
+        .open(&target)
+        .is_err()
+    {
         return Err(Error::new(ErrorKind::PermissionDenied, "file is read-only"));
     }
     let mut n = 0;

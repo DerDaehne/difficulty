@@ -339,6 +339,15 @@ mod unix {
         assert_eq!(mode(&d, "ro.dif"), 0o444);
         // no temp file is left
         assert_eq!(std::fs::read_dir(&d.0).unwrap().count(), 1);
+        // a file the owner may not write although another write bit is set
+        d.file("g.dif", BEFORE.as_bytes());
+        chmod(&d, "g.dif", 0o464);
+        let (out, err, code) = d.dif(&["fix", "g.dif"]);
+        assert_eq!((out.as_str(), code), ("", 2));
+        assert_eq!(err, "dif: cannot write g.dif: file is read-only\n");
+        assert_eq!(d.read("g.dif"), BEFORE.as_bytes());
+        assert_eq!(mode(&d, "g.dif"), 0o464);
+        assert_eq!(std::fs::read_dir(&d.0).unwrap().count(), 2);
         // in a folder run the other files are still fixed
         d.file("ok.dif", BEFORE.as_bytes());
         let (out, _, code) = d.dif(&["fix", "."]);
