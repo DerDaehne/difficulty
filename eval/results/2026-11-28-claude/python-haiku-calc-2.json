@@ -1,0 +1,31 @@
+{
+  "lang": "python",
+  "model": "haiku",
+  "task": "calc",
+  "repeat": 2,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 334,
+    "cache_read": 858,
+    "output": 3101
+  },
+  "codes": {},
+  "prompt_chars": [
+    1596
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 14.1,
+      "output_tokens": 3101,
+      "code": "import sys\n\nDIGITS = \"0123456789\"\n\n\nclass SyntaxErr(Exception):\n    def __init__(self, pos):\n        super().__init__(pos)\n        self.pos = pos\n\n\nclass DivZero(Exception):\n    pass\n\n\ndef parse(s):\n    n = len(s)\n    i = 0\n\n    def ws():\n        nonlocal i\n        while i < n and s[i] == \" \":\n            i += 1\n\n    def expr():\n        nonlocal i\n        node = term()\n        while True:\n            ws()\n            if i < n and s[i] in \"+-\":\n                op = s[i]\n                i += 1\n                rhs = term()\n                node = (op, node, rhs)\n            else:\n                break\n        return node\n\n    def term():\n        nonlocal i\n        node = unary()\n        while True:\n            ws()\n            if i < n and s[i] in \"*/%\":\n                op = s[i]\n                i += 1\n                rhs = unary()\n                node = (op, node, rhs)\n            else:\n                break\n        return node\n\n    def unary():\n        nonlocal i\n        ws()\n        if i >= n:\n            raise SyntaxErr(i)\n        c = s[i]\n        if c == \"-\":\n            i += 1\n            return (\"neg\", unary())\n        if c == \"(\":\n            i += 1\n            node = expr()\n            ws()\n            if i < n and s[i] == \")\":\n                i += 1\n                return node\n            raise SyntaxErr(i)\n        if c in DIGITS:\n            start = i\n            while i < n and s[i] in DIGITS:\n                i += 1\n            return (\"num\", int(s[start:i]))\n        raise SyntaxErr(i)\n\n    node = expr()\n    ws()\n    if i < n:\n        raise SyntaxErr(i)\n    return node\n\n\ndef evaluate(node):\n    t = node[0]\n    if t == \"num\":\n        return node[1]\n    if t == \"neg\":\n        return -evaluate(node[1])\n    a = evaluate(node[1])\n    b = evaluate(node[2])\n    if t == \"+\":\n        return a + b\n    if t == \"-\":\n        return a - b\n    if t == \"*\":\n        return a * b\n    # \"/\" or \"%\"\n    if b == 0:\n        raise DivZero()\n    q = abs(a) // abs(b)\n    if (a < 0) != (b < 0):\n        q = -q\n    if t == \"/\":\n        return q\n    return a - b * q\n\n\ndef main():\n    sys.setrecursionlimit(20000)\n    out = []\n    for raw in sys.stdin.read().split(\"\\n\"):\n        line = raw.rstrip(\"\\r\")\n        if line.strip(\" \") == \"\":\n            continue\n        try:\n            tree = parse(line)\n        except SyntaxErr as e:\n            out.append(\"error: syntax at %d\" % (e.pos + 1))\n            continue\n        try:\n            out.append(str(evaluate(tree)))\n        except DivZero:\n            out.append(\"error: division by zero\")\n    if out:\n        sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n"
+    }
+  ]
+}

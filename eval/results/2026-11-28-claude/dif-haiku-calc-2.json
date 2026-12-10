@@ -1,0 +1,31 @@
+{
+  "lang": "dif",
+  "model": "haiku",
+  "task": "calc",
+  "repeat": 2,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 333,
+    "cache_read": 11376,
+    "output": 11026
+  },
+  "codes": {},
+  "prompt_chars": [
+    25488
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 48.7,
+      "output_tokens": 11026,
+      "code": "use std.io\n\nstruct Parser {\n    []rune cs\n    int pos = 0\n    int bad = 0\n    bool div0 = false\n}\n\nrune cur(Parser p) {\n    if p.pos < p.cs.len() {\n        return p.cs[p.pos]\n    }\n    return '\\0'\n}\n\nvoid skip(mut Parser p) {\n    while cur(p) == ' ' {\n        p.pos += 1\n    }\n}\n\nvoid fail(mut Parser p) {\n    if p.bad == 0 {\n        p.bad = p.pos + 1\n    }\n}\n\nint number(mut Parser p) {\n    int v = 0\n    int d = cur(p).to_digit() ?? -1\n    while d >= 0 {\n        v = v * 10 + d\n        p.pos += 1\n        d = cur(p).to_digit() ?? -1\n    }\n    skip(mut p)\n    return v\n}\n\nint unary(mut Parser p) {\n    if p.bad != 0 {\n        return 0\n    }\n    rune c = cur(p)\n    if c == '-' {\n        p.pos += 1\n        skip(mut p)\n        int nv = unary(mut p)\n        return -nv\n    }\n    if c == '(' {\n        p.pos += 1\n        skip(mut p)\n        int inner = expr(mut p)\n        if p.bad != 0 {\n            return 0\n        }\n        if cur(p) != ')' {\n            fail(mut p)\n            return 0\n        }\n        p.pos += 1\n        skip(mut p)\n        return inner\n    }\n    if c.is_digit() {\n        return number(mut p)\n    }\n    fail(mut p)\n    return 0\n}\n\nint term(mut Parser p) {\n    int v = unary(mut p)\n    while p.bad == 0 {\n        rune op = cur(p)\n        if op != '*' && op != '/' && op != '%' {\n            return v\n        }\n        p.pos += 1\n        skip(mut p)\n        int r = unary(mut p)\n        if p.bad != 0 {\n            return 0\n        }\n        if op == '*' {\n            v = v * r\n        } else if r == 0 {\n            p.div0 = true\n            v = 0\n        } else if op == '/' {\n            v = v / r\n        } else {\n            v = v % r\n        }\n    }\n    return v\n}\n\nint expr(mut Parser p) {\n    int v = term(mut p)\n    while p.bad == 0 {\n        rune op = cur(p)\n        if op != '+' && op != '-' {\n            return v\n        }\n        p.pos += 1\n        skip(mut p)\n        int r = term(mut p)\n        if p.bad != 0 {\n            return 0\n        }\n        if op == '+' {\n            v = v + r\n        } else {\n            v = v - r\n        }\n    }\n    return v\n}\n\nvoid!io.IoErr main() {\n    for str line in try io.lines() {\n        []rune cs = line.runes()\n        Parser p = Parser{cs: cs}\n        skip(mut p)\n        if p.pos >= cs.len() {\n            continue\n        }\n        int v = expr(mut p)\n        if p.bad == 0 && p.pos < cs.len() {\n            fail(mut p)\n        }\n        if p.bad != 0 {\n            int col = p.bad\n            print(\"error: syntax at {col}\")\n        } else if p.div0 {\n            print(\"error: division by zero\")\n        } else {\n            print(v)\n        }\n    }\n}\n"
+    }
+  ]
+}

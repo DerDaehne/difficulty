@@ -1,0 +1,31 @@
+{
+  "lang": "python",
+  "model": "local:devstral-small-2",
+  "task": "cinema",
+  "repeat": 1,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 682,
+    "cache_creation": 0,
+    "cache_read": 0,
+    "output": 871
+  },
+  "codes": {},
+  "prompt_chars": [
+    2226
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 273.3,
+      "output_tokens": 871,
+      "code": "import sys\n\n# Initialize the seating plan\nseats = [[False for _ in range(8)] for _ in range(5)]\n\ndef parse_line(line):\n    line = line.strip()\n    if not line:\n        return None\n    parts = line.split()\n    return parts\n\ndef book_seat(row, seat):\n    if row < 1 or row > 5 or seat < 1 or seat > 8:\n        print(f\"error: no such seat {row} {seat}\")\n        return False\n    if seats[row-1][seat-1]:\n        print(f\"error: seat {row} {seat} is taken\")\n        return False\n    seats[row-1][seat-1] = True\n    print(f\"booked {row} {seat}\")\n    return True\n\ndef cancel_seat(row, seat):\n    if row < 1 or row > 5 or seat < 1 or seat > 8:\n        print(f\"error: no such seat {row} {seat}\")\n        return False\n    if not seats[row-1][seat-1]:\n        print(f\"error: seat {row} {seat} is not booked\")\n        return False\n    seats[row-1][seat-1] = False\n    print(f\"cancelled {row} {seat}\")\n    return True\n\ndef book_group(n):\n    if n < 1 or n > 8:\n        print(f\"error: bad group size {n}\")\n        return False\n    for row in range(5):\n        consecutive = 0\n        start = -1\n        for seat in range(8):\n            if not seats[row][seat]:\n                if consecutive == 0:\n                    start = seat\n                consecutive += 1\n                if consecutive == n:\n                    for s in range(start, start + n):\n                        seats[row][s] = True\n                    print(f\"group {n} booked: row {row+1}, seats {start+1} to {start+n}\")\n                    return True\n            else:\n                consecutive = 0\n                start = -1\n    print(f\"error: no block of {n} free seats\")\n    return False\n\ndef print_seating_plan():\n    print(\"  12345678\")\n    for i in range(5):\n        row_str = ''.join('X' if seats[i][j] else '.' for j in range(8))\n        print(f\"{i+1} {row_str}\")\n\ndef print_day_total():\n    total = sum(sum(row) for row in seats)\n    occupancy = (total / 40) * 100\n    print(f\"sold {total} of 40, occupancy {occupancy:.1f}%\")\n\ndef main():\n    for line in sys.stdin:\n        parts = parse_line(line)\n        if parts is None:\n            continue\n        if not parts:\n            continue\n        cmd = parts[0]\n        if cmd == 'b' and len(parts) == 3:\n            try:\n                row = int(parts[1])\n                seat = int(parts[2])\n                book_seat(row, seat)\n            except ValueError:\n                print(\"error: bad command\")\n        elif cmd == 's' and len(parts) == 3:\n            try:\n                row = int(parts[1])\n                seat = int(parts[2])\n                cancel_seat(row, seat)\n            except ValueError:\n                print(\"error: bad command\")\n        elif cmd == 'g' and len(parts) == 2:\n            try:\n                n = int(parts[1])\n                book_group(n)\n            except ValueError:\n                print(\"error: bad command\")\n        elif cmd == 'p' and len(parts) == 1:\n            print_seating_plan()\n        elif cmd == 't' and len(parts) == 1:\n            print_day_total()\n        elif cmd == 'q' and len(parts) == 1:\n            break\n        else:\n            print(\"error: bad command\")\n\nif __name__ == \"__main__\":\n    main()\n"
+    }
+  ]
+}

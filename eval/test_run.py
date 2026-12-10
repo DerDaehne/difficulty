@@ -1,5 +1,6 @@
-import argparse, contextlib, io, json, os, stat, sys, tempfile, unittest
+import argparse, contextlib, io, json, os, stat, subprocess, sys, tempfile, unittest
 from pathlib import Path
+import examples
 import run
 
 
@@ -117,6 +118,58 @@ class Main(unittest.TestCase):
 
     def test_single_run_has_no_suffix(self):
         self.assertEqual(self.files()[1], ["python-local_m_nothink-wordcount.json", "table.md"])
+
+
+class Analysis(unittest.TestCase):
+    DIRS = [str(run.EVAL / "results" / d) for d in ("2026-11-28-local", "2026-11-28-claude")]
+
+    def listing(self):
+        return sorted(str(p) for d in self.DIRS for p in Path(d).rglob("*"))
+
+    def script(self, name):
+        before = self.listing()
+        r = subprocess.run([sys.executable, str(run.EVAL / name), *self.DIRS], capture_output=True, text=True,
+                           cwd=tempfile.mkdtemp())
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        self.assertEqual(before, self.listing())  # nothing written
+        return json.loads(r.stdout)
+
+    def test_analyze_runs_on_the_committed_results(self):
+        models = {(s["model"], s["lang"]) for s in self.script("analyze.py")}
+        self.assertIn(("haiku", "dif"), models)
+        self.assertIn(("local:devstral-small-2", "python"), models)
+
+    def test_examples_runs_on_the_committed_results(self):
+        j = self.script("examples.py")
+        self.assertIn("haiku", j["wordcount_ok"])
+        self.assertIn("local:devstral-small-2", j["wordcount_local_first"])
+
+    def test_examples_survive_a_failed_round(self):
+        failed = {"lang": "dif", "model": "local:x", "task": "wordcount", "pass1": False,
+                  "history": [{"round": 1, "ok": False, "codes": [], "error": "model call failed: OSError", "seconds": 1.0}]}
+        j = examples.collect([failed])
+        self.assertEqual(j["wordcount_local_first"], {"local:x": {"code": None, "feedback": ""}})
+
+    def test_examples_only_count_difficulty_runs(self):
+        diag = json.dumps({"id": "R1.x", "message": "m", "line": 1})
+        py = {"lang": "python", "model": "local:x", "task": "calc", "pass1": False,
+              "history": [{"round": 1, "ok": False, "codes": [], "feedback": diag, "code": "x"}]}
+        self.assertEqual(examples.collect([py])["examples"], {})
+
+
+class Feedback(unittest.TestCase):
+    def test_expected_output_hidden(self):
+        task = next(p.parent.name for p in (run.EVAL / "tasks").glob("*/task.md"))
+        t = sorted((run.EVAL / "tasks" / task / "tests").glob("*.in"))[0]
+        want = t.with_suffix(".out").read_text().splitlines()
+        wrong = Path(tempfile.mkdtemp()) / "w.py"
+        wrong.write_text("print('WRONGANSWER')")
+        _, _, fb = run.run_tests([run.sys.executable, "-I", str(wrong)], task)
+        self.assertIn(t.stem, fb)
+        self.assertIn("WRONGANSWER", fb)
+        for line in want:
+            if line.strip() and line != "WRONGANSWER":
+                self.assertNotIn(line, fb)
 
 
 if __name__ == "__main__":

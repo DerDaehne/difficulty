@@ -1,0 +1,31 @@
+{
+  "lang": "python",
+  "model": "sonnet",
+  "task": "vending",
+  "repeat": 1,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 1327,
+    "cache_read": 0,
+    "output": 959
+  },
+  "codes": {},
+  "prompt_chars": [
+    2036
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 6.8,
+      "output_tokens": 959,
+      "code": "import sys\n\ndef main():\n    credit = 0\n    strikes = 0\n    locked = False\n    prices = {\"A\": 60, \"B\": 120, \"C\": 150}\n    out = []\n    for line in sys.stdin.read().split(\"\\n\"):\n        line = line.strip()\n        if not line:\n            continue\n        p = line.split(\" \")\n        cmd = p[0]\n        n = len(p)\n        if cmd == \"coin\" and n == 2:\n            if locked:\n                out.append(\"error: locked\")\n            elif p[1] in (\"10\", \"20\", \"50\", \"100\"):\n                credit += int(p[1])\n                out.append(\"credit %d\" % credit)\n            else:\n                out.append(\"rejected\")\n                strikes += 1\n                if strikes >= 3:\n                    out.append(\"locked\")\n                    locked = True\n        elif cmd == \"select\" and n == 2:\n            if locked:\n                out.append(\"error: locked\")\n            elif p[1] not in prices:\n                out.append(\"error: unknown item %s\" % p[1])\n            else:\n                price = prices[p[1]]\n                if credit < price:\n                    out.append(\"error: need %d more\" % (price - credit))\n                else:\n                    out.append(\"vend %s change %d\" % (p[1], credit - price))\n                    credit = 0\n        elif cmd == \"refund\" and n == 1:\n            if locked:\n                out.append(\"error: locked\")\n            else:\n                out.append(\"refund %d\" % credit)\n                credit = 0\n        elif cmd == \"unlock\" and n == 1:\n            if locked:\n                locked = False\n                strikes = 0\n                out.append(\"unlocked\")\n            else:\n                out.append(\"error: not locked\")\n        elif cmd == \"status\" and n == 1:\n            if locked:\n                s = \"locked\"\n            elif credit > 0:\n                s = \"active\"\n            else:\n                s = \"idle\"\n            out.append(\"state %s credit %d\" % (s, credit))\n        else:\n            out.append(\"error: bad command\")\n    if out:\n        sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\nmain()\n"
+    }
+  ]
+}

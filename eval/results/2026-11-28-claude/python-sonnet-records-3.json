@@ -1,0 +1,31 @@
+{
+  "lang": "python",
+  "model": "sonnet",
+  "task": "records",
+  "repeat": 3,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 311,
+    "cache_read": 935,
+    "output": 1354
+  },
+  "codes": {},
+  "prompt_chars": [
+    1643
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 9.8,
+      "output_tokens": 1354,
+      "code": "import sys\nimport re\n\ndef main():\n    data = sys.stdin.buffer.read().decode(\"utf-8\", errors=\"replace\")\n    lines = data.split(\"\\n\")\n    ws = \" \\t\\r\"\n    id_re = re.compile(r\"[0-9]{1,9}\")\n    amt_re = re.compile(r\"(-?)([0-9]+)(?:\\.([0-9]{1,2}))?\")\n    seen = set()\n    out = []\n    ok = 0\n    bad = 0\n    total = 0\n    for i, line in enumerate(lines, 1):\n        if line.strip(ws) == \"\":\n            continue\n        if line[0] == \"#\":\n            continue\n        parts = line.split(\",\")\n        if len(parts) != 3:\n            out.append(\"line %d: expected 3 fields\" % i)\n            bad += 1\n            continue\n        f_id, f_name, f_amt = [p.strip(ws) for p in parts]\n        if not id_re.fullmatch(f_id) or int(f_id) < 1:\n            out.append(\"line %d: bad id\" % i)\n            bad += 1\n            continue\n        if f_name == \"\":\n            out.append(\"line %d: empty name\" % i)\n            bad += 1\n            continue\n        m = amt_re.fullmatch(f_amt)\n        if not m:\n            out.append(\"line %d: bad amount\" % i)\n            bad += 1\n            continue\n        v = int(f_id)\n        if v in seen:\n            out.append(\"line %d: duplicate id\" % i)\n            bad += 1\n            continue\n        seen.add(v)\n        ok += 1\n        frac = (m.group(3) or \"\").ljust(2, \"0\")\n        cents = int(m.group(2)) * 100 + int(frac)\n        if m.group(1) == \"-\":\n            cents = -cents\n        total += cents\n    sign = \"-\" if total < 0 else \"\"\n    a = abs(total)\n    out.append(\"ok %d, bad %d, total %s%d.%02d\" % (ok, bad, sign, a // 100, a % 100))\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\nmain()\n"
+    }
+  ]
+}

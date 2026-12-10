@@ -1,0 +1,38 @@
+[
+ {
+  "label": "default",
+  "seconds": 450.1,
+  "usage": {
+   "completion_tokens": 16384,
+   "prompt_tokens": 8263,
+   "total_tokens": 24647,
+   "prompt_tokens_details": {
+    "cached_tokens": 0
+   }
+  },
+  "prompt_tok_s": 331.4,
+  "gen_tok_s": 38.5,
+  "reasoning_chars": 60151,
+  "has_code": false,
+  "code": null,
+  "finish": "length"
+ },
+ {
+  "label": "reasoning low",
+  "seconds": 335.2,
+  "usage": {
+   "completion_tokens": 11696,
+   "prompt_tokens": 8258,
+   "total_tokens": 19954,
+   "prompt_tokens_details": {
+    "cached_tokens": 0
+   }
+  },
+  "prompt_tok_s": 338.8,
+  "gen_tok_s": 37.6,
+  "reasoning_chars": 42519,
+  "has_code": true,
+  "code": "use std.io\n\nstruct Word {\n    str word\n    int count\n}\n\n[]str words_from(str s) {\n    []str result = []\n    str current = \"\"\n    for rune r in s.runes() {\n        if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {\n            current = current + str(r)\n        } else {\n            if current != \"\" {\n                result.push(current.lower())\n                current = \"\"\n            }\n        }\n    }\n    if current != \"\" {\n        result.push(current.lower())\n    }\n    return result\n}\n\nvoid main() {\n    map[str]int counts = {}\n    for str line in try io.lines() {\n        for str w in words_from(line) {\n            counts.add(w, 1)\n        }\n    }\n    []Word entries = []\n    int total = 0\n    for str word, int count in counts {\n        entries.push(Word{word: word, count: count})\n        total = total + count\n    }\n    int distinct = entries.len()\n    entries.sort_by(bool(Word a, Word b) { return a.count > b.count || (a.count == b.count && a.word < b.word) })\n    int i = 0\n    for Word w in entries {\n        if i >= 10 {\n            break\n        }\n        str w_word = w.word\n        int w_count = w.count\n        print(\"{w_word} {w_count}\")\n        i = i + 1\n    }\n    print(\"total {total} distinct {distinct}\")\n}\n",
+  "finish": "stop"
+ }
+]

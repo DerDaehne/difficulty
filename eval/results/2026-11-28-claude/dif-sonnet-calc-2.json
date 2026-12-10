@@ -1,0 +1,31 @@
+{
+  "lang": "dif",
+  "model": "sonnet",
+  "task": "calc",
+  "repeat": 2,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 311,
+    "cache_read": 11376,
+    "output": 3054
+  },
+  "codes": {},
+  "prompt_chars": [
+    25488
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 22.2,
+      "output_tokens": 3054,
+      "code": "use std.io\n\nstruct P {\n    []rune cs\n    int pos = 0\n    int bad = 0\n    bool dz = false\n}\n\nvoid P.skip(mut self) {\n    while self.pos < self.cs.len() && self.cs[self.pos] == ' ' {\n        self.pos += 1\n    }\n}\n\nvoid P.fail(mut self) {\n    if self.bad == 0 {\n        self.bad = self.pos + 1\n    }\n}\n\nbool P.at(rune c) {\n    return self.pos < self.cs.len() && self.cs[self.pos] == c\n}\n\nbool P.at_digit() {\n    return self.pos < self.cs.len() && self.cs[self.pos].is_digit()\n}\n\nint P.unary(mut self) {\n    self.skip()\n    if self.bad != 0 {\n        return 0\n    }\n    if self.at('-') {\n        self.pos += 1\n        int neg = self.unary()\n        return 0 -% neg\n    }\n    if self.at('(') {\n        self.pos += 1\n        int inner = self.expr()\n        if self.bad != 0 {\n            return 0\n        }\n        self.skip()\n        if self.at(')') {\n            self.pos += 1\n            return inner\n        }\n        self.fail()\n        return 0\n    }\n    if self.at_digit() {\n        int n = 0\n        while self.at_digit() {\n            n = n *% 10 +% (self.cs[self.pos].to_digit() ?? 0)\n            self.pos += 1\n        }\n        return n\n    }\n    self.fail()\n    return 0\n}\n\nint P.term(mut self) {\n    int v = self.unary()\n    while true {\n        self.skip()\n        if self.bad != 0 {\n            return 0\n        }\n        if self.at('*') {\n            self.pos += 1\n            int r = self.unary()\n            v = v *% r\n        } else if self.at('/') {\n            self.pos += 1\n            int d = self.unary()\n            if self.bad == 0 {\n                if d == 0 {\n                    self.dz = true\n                } else if d == -1 {\n                    v = 0 -% v\n                } else {\n                    v = v / d\n                }\n            }\n        } else if self.at('%') {\n            self.pos += 1\n            int m = self.unary()\n            if self.bad == 0 {\n                if m == 0 {\n                    self.dz = true\n                } else if m == -1 {\n                    v = 0\n                } else {\n                    v = v % m\n                }\n            }\n        } else {\n            break\n        }\n    }\n    return v\n}\n\nint P.expr(mut self) {\n    int v = self.term()\n    while true {\n        self.skip()\n        if self.bad != 0 {\n            return 0\n        }\n        if self.at('+') {\n            self.pos += 1\n            int r = self.term()\n            v = v +% r\n        } else if self.at('-') {\n            self.pos += 1\n            int s = self.term()\n            v = v -% s\n        } else {\n            break\n        }\n    }\n    return v\n}\n\nvoid!io.IoErr main() {\n    for str line in try io.lines() {\n        if line.trim().is_empty() {\n            continue\n        }\n        P p = P{cs: line.runes()}\n        int v = p.expr()\n        p.skip()\n        if p.bad == 0 && p.pos < p.cs.len() {\n            p.fail()\n        }\n        if p.bad != 0 {\n            print(\"error: syntax at {p.bad}\")\n        } else if p.dz {\n            print(\"error: division by zero\")\n        } else {\n            print(v)\n        }\n    }\n}\n"
+    }
+  ]
+}

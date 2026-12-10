@@ -1,0 +1,31 @@
+{
+  "lang": "dif",
+  "model": "sonnet",
+  "task": "calc",
+  "repeat": 1,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 11687,
+    "cache_read": 0,
+    "output": 3305
+  },
+  "codes": {},
+  "prompt_chars": [
+    25488
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 24.4,
+      "output_tokens": 3305,
+      "code": "use std.io\n\nstruct Calc {\n    []rune cs\n    int pos = 0\n    bool bad = false\n    bool dz = false\n    int errcol = 0\n}\n\nvoid Calc.fail(mut self) {\n    self.bad = true\n    self.errcol = self.pos + 1\n}\n\nstr Calc.peek(mut self) {\n    while self.pos < self.cs.len() && self.cs[self.pos] == ' ' {\n        self.pos += 1\n    }\n    if self.pos >= self.cs.len() {\n        return \"\"\n    }\n    return str(self.cs[self.pos])\n}\n\nint Calc.unary(mut self) {\n    str p = self.peek()\n    if p == \"-\" {\n        self.pos += 1\n        int inner = self.unary()\n        return 0 -% inner\n    }\n    if p == \"(\" {\n        self.pos += 1\n        int val = self.expr()\n        if self.bad {\n            return 0\n        }\n        str q = self.peek()\n        if q != \")\" {\n            self.fail()\n            return 0\n        }\n        self.pos += 1\n        return val\n    }\n    if self.pos < self.cs.len() {\n        int d = self.cs[self.pos].to_digit() ?? -1\n        if d >= 0 {\n            int n = 0\n            while self.pos < self.cs.len() {\n                int e = self.cs[self.pos].to_digit() ?? -1\n                if e < 0 {\n                    break\n                }\n                n = n *% 10 +% e\n                self.pos += 1\n            }\n            return n\n        }\n    }\n    self.fail()\n    return 0\n}\n\nint Calc.term(mut self) {\n    int v = self.unary()\n    while !self.bad {\n        str p = self.peek()\n        if p == \"*\" {\n            self.pos += 1\n            int r = self.unary()\n            v = v *% r\n        } else if p == \"/\" {\n            self.pos += 1\n            int r = self.unary()\n            if r == 0 {\n                self.dz = true\n                v = 0\n            } else if r == -1 {\n                v = 0 -% v\n            } else {\n                v = v / r\n            }\n        } else if p == \"%\" {\n            self.pos += 1\n            int r = self.unary()\n            if r == 0 {\n                self.dz = true\n                v = 0\n            } else if r == -1 {\n                v = 0\n            } else {\n                v = v % r\n            }\n        } else {\n            break\n        }\n    }\n    return v\n}\n\nint Calc.expr(mut self) {\n    int v = self.term()\n    while !self.bad {\n        str p = self.peek()\n        if p == \"+\" {\n            self.pos += 1\n            int r = self.term()\n            v = v +% r\n        } else if p == \"-\" {\n            self.pos += 1\n            int r = self.term()\n            v = v -% r\n        } else {\n            break\n        }\n    }\n    return v\n}\n\nvoid!io.IoErr main() {\n    for str line in try io.lines() {\n        if line.trim().is_empty() {\n            continue\n        }\n        Calc c = Calc{cs: line.runes()}\n        int v = c.expr()\n        if !c.bad {\n            str rest = c.peek()\n            if rest != \"\" {\n                c.fail()\n            }\n        }\n        if c.bad {\n            print(\"error: syntax at {c.errcol}\")\n        } else if c.dz {\n            print(\"error: division by zero\")\n        } else {\n            print(v)\n        }\n    }\n}\n"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "lang": "python",
+  "model": "sonnet",
+  "task": "wordcount",
+  "repeat": 2,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 311,
+    "cache_read": 606,
+    "output": 258
+  },
+  "codes": {},
+  "prompt_chars": [
+    970
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 3.1,
+      "output_tokens": 258,
+      "code": "import sys\nimport re\nfrom collections import Counter\n\ndef main():\n    data = sys.stdin.buffer.read()\n    words = re.findall(rb\"[A-Za-z]+\", data)\n    counts = Counter(w.lower() for w in words)\n    items = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:10]\n    out = []\n    for w, c in items:\n        out.append(\"%s %d\" % (w.decode(\"ascii\"), c))\n    out.append(\"total %d distinct %d\" % (len(words), len(counts)))\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\nmain()\n"
+    }
+  ]
+}

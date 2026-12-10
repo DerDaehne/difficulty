@@ -1,0 +1,31 @@
+{
+  "lang": "dif",
+  "model": "sonnet",
+  "task": "records",
+  "repeat": 1,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 11766,
+    "cache_read": 0,
+    "output": 2699
+  },
+  "codes": {},
+  "prompt_chars": [
+    25535
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 19.3,
+      "output_tokens": 2699,
+      "code": "use std.io\n\nbool all_digits(str s) {\n    if s.is_empty() {\n        return false\n    }\n    for rune r in s.runes() {\n        if !r.is_digit() {\n            return false\n        }\n    }\n    return true\n}\n\nint digits_val(str s) {\n    int v = 0\n    for rune r in s.runes() {\n        v = v * 10 + (r.to_digit() ?? 0)\n    }\n    return v\n}\n\n?int parse_cents(str a) {\n    bool neg = a.starts_with(\"-\")\n    str body = if neg { a.slice(1, a.len()) } else { a }\n    []str parts = body.split(\".\")\n    if parts.len() > 2 {\n        return none\n    }\n    if !all_digits(parts[0]) {\n        return none\n    }\n    int cents = digits_val(parts[0]) * 100\n    if parts.len() == 2 {\n        str fr = parts[1]\n        if !all_digits(fr) || fr.len() > 2 {\n            return none\n        }\n        int fv = digits_val(fr)\n        if fr.len() == 1 {\n            fv *= 10\n        }\n        cents += fv\n    }\n    if neg {\n        cents = -cents\n    }\n    return cents\n}\n\nvoid!io.IoErr main() {\n    int n = 0\n    int good = 0\n    int bad = 0\n    int total = 0\n    map[int]bool seen = {}\n    for str line in try io.lines() {\n        n += 1\n        str t = line.trim()\n        if t.is_empty() || line.starts_with(\"#\") {\n            continue\n        }\n        []str f = line.split(\",\")\n        str reason = \"\"\n        int id = 0\n        int cents = 0\n        if f.len() != 3 {\n            reason = \"expected 3 fields\"\n        } else {\n            str ids = f[0].trim()\n            if !all_digits(ids) || ids.len() > 9 || digits_val(ids) < 1 {\n                reason = \"bad id\"\n            } else if f[1].trim().is_empty() {\n                id = digits_val(ids)\n                reason = \"empty name\"\n            } else {\n                id = digits_val(ids)\n                ?int c = parse_cents(f[2].trim())\n                if c == none {\n                    reason = \"bad amount\"\n                } else {\n                    cents = c ?? 0\n                    if seen.has(id) {\n                        reason = \"duplicate id\"\n                    }\n                }\n            }\n        }\n        if reason.is_empty() {\n            seen[id] = true\n            good += 1\n            total += cents\n        } else {\n            bad += 1\n            print(\"line {n}: {reason}\")\n        }\n    }\n    str sign = if total < 0 { \"-\" } else { \"\" }\n    int absv = if total < 0 { -total } else { total }\n    int whole = absv / 100\n    int frac = absv % 100\n    print(\"ok {good}, bad {bad}, total {sign}{whole}.{frac:02}\")\n}\n"
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "lang": "dif",
+  "model": "local:devstral-small-2",
+  "task": "vending",
+  "repeat": 1,
+  "dry_run": false,
+  "rounds": 2,
+  "pass1": false,
+  "pass5": true,
+  "tokens": {
+    "input": 1401,
+    "cache_creation": 0,
+    "cache_read": 16520,
+    "output": 1353
+  },
+  "codes": {
+    "R12": 1,
+    "R31": 1
+  },
+  "prompt_chars": [
+    25928,
+    29717
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": false,
+      "codes": [
+        "R12",
+        "R31"
+      ],
+      "feedback": "dif check:\n{\"v\":1,\"code\":\"R12\",\"id\":\"R12.try_needs_result_fn\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":12,\"col\":21,\"offset\":182,\"message\":\"`try` needs a function that returns T!E or ?T\",\"hint\":\"change the return type to void!io.IoErr, or use ?? or switch\"}\n{\"v\":1,\"code\":\"R31\",\"id\":\"R31.convert\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":53,\"col\":33,\"offset\":1552,\"message\":\"cannot convert ?int to int\"}\n",
+      "seconds": 148.8,
+      "output_tokens": 672,
+      "code": "use std.io\n\nconst int A_PRICE = 60\nconst int B_PRICE = 120\nconst int C_PRICE = 150\n\nvoid main() {\n    int credit = 0\n    int strikes = 0\n    bool locked = false\n\n    for str line in try io.lines() {\n        str cmd = line.trim()\n        if cmd.is_empty() {\n            continue\n        }\n\n        []str parts = cmd.split(\" \")\n        if parts.len() == 0 {\n            print(\"error: bad command\")\n            continue\n        }\n\n        str command = parts[0]\n        if parts.len() == 1 {\n            if command == \"refund\" {\n                if locked {\n                    print(\"error: locked\")\n                } else {\n                    print(\"refund {credit}\")\n                    credit = 0\n                }\n            } else if command == \"unlock\" {\n                if locked {\n                    print(\"unlocked\")\n                    locked = false\n                    strikes = 0\n                } else {\n                    print(\"error: not locked\")\n                }\n            } else if command == \"status\" {\n                str state = if locked { \"locked\" } else if credit > 0 { \"active\" } else { \"idle\" }\n                print(\"state {state} credit {credit}\")\n            } else {\n                print(\"error: bad command\")\n            }\n        } else if parts.len() == 2 {\n            str arg = parts[1]\n            if command == \"coin\" {\n                if locked {\n                    print(\"error: locked\")\n                } else if arg == \"10\" || arg == \"20\" || arg == \"50\" || arg == \"100\" {\n                    int value = int(arg.parse_int())\n                    credit += value\n                    print(\"credit {credit}\")\n                } else {\n                    print(\"rejected\")\n                    if !locked {\n                        strikes += 1\n                        if strikes >= 3 {\n                            print(\"locked\")\n                            locked = true\n                        }\n                    }\n                }\n            } else if command == \"select\" {\n                if locked {\n                    print(\"error: locked\")\n                } else if arg == \"A\" {\n                    if credit < A_PRICE {\n                        print(\"error: need {A_PRICE - credit} more\")\n                    } else {\n                        print(\"vend A change {credit - A_PRICE}\")\n                        credit = 0\n                    }\n                } else if arg == \"B\" {\n                    if credit < B_PRICE {\n                        print(\"error: need {B_PRICE - credit} more\")\n                    } else {\n                        print(\"vend B change {credit - B_PRICE}\")\n                        credit = 0\n                    }\n                } else if arg == \"C\" {\n                    if credit < C_PRICE {\n                        print(\"error: need {C_PRICE - credit} more\")\n                    } else {\n                        print(\"vend C change {credit - C_PRICE}\")\n                        credit = 0\n                    }\n                } else {\n                    print(\"error: unknown item {arg}\")\n                }\n            } else {\n                print(\"error: bad command\")\n            }\n        } else {\n            print(\"error: bad command\")\n        }\n    }\n}\n"
+    },
+    {
+      "round": 2,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 157.5,
+      "output_tokens": 681,
+      "code": "use std.io\n\nconst int A_PRICE = 60\nconst int B_PRICE = 120\nconst int C_PRICE = 150\n\nvoid!io.IoErr main() {\n    int credit = 0\n    int strikes = 0\n    bool locked = false\n\n    for str line in try io.lines() {\n        str cmd = line.trim()\n        if cmd.is_empty() {\n            continue\n        }\n\n        []str parts = cmd.split(\" \")\n        if parts.len() == 0 {\n            print(\"error: bad command\")\n            continue\n        }\n\n        str command = parts[0]\n        if parts.len() == 1 {\n            if command == \"refund\" {\n                if locked {\n                    print(\"error: locked\")\n                } else {\n                    print(\"refund {credit}\")\n                    credit = 0\n                }\n            } else if command == \"unlock\" {\n                if locked {\n                    print(\"unlocked\")\n                    locked = false\n                    strikes = 0\n                } else {\n                    print(\"error: not locked\")\n                }\n            } else if command == \"status\" {\n                str state = if locked { \"locked\" } else if credit > 0 { \"active\" } else { \"idle\" }\n                print(\"state {state} credit {credit}\")\n            } else {\n                print(\"error: bad command\")\n            }\n        } else if parts.len() == 2 {\n            str arg = parts[1]\n            if command == \"coin\" {\n                if locked {\n                    print(\"error: locked\")\n                } else if arg == \"10\" || arg == \"20\" || arg == \"50\" || arg == \"100\" {\n                    int value = int(arg.parse_int() ?? 0)\n                    credit += value\n                    print(\"credit {credit}\")\n                } else {\n                    print(\"rejected\")\n                    if !locked {\n                        strikes += 1\n                        if strikes >= 3 {\n                            print(\"locked\")\n                            locked = true\n                        }\n                    }\n                }\n            } else if command == \"select\" {\n                if locked {\n                    print(\"error: locked\")\n                } else if arg == \"A\" {\n                    if credit < A_PRICE {\n                        print(\"error: need {A_PRICE - credit} more\")\n                    } else {\n                        print(\"vend A change {credit - A_PRICE}\")\n                        credit = 0\n                    }\n                } else if arg == \"B\" {\n                    if credit < B_PRICE {\n                        print(\"error: need {B_PRICE - credit} more\")\n                    } else {\n                        print(\"vend B change {credit - B_PRICE}\")\n                        credit = 0\n                    }\n                } else if arg == \"C\" {\n                    if credit < C_PRICE {\n                        print(\"error: need {C_PRICE - credit} more\")\n                    } else {\n                        print(\"vend C change {credit - C_PRICE}\")\n                        credit = 0\n                    }\n                } else {\n                    print(\"error: unknown item {arg}\")\n                }\n            } else {\n                print(\"error: bad command\")\n            }\n        } else {\n            print(\"error: bad command\")\n        }\n    }\n}\n"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "lang": "dif",
+  "model": "sonnet",
+  "task": "cinema",
+  "repeat": 2,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 312,
+    "cache_read": 11650,
+    "output": 3076
+  },
+  "codes": {},
+  "prompt_chars": [
+    26118
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 23.6,
+      "output_tokens": 3076,
+      "code": "use std.io\n\nint need(str cmd) {\n    switch cmd {\n    case \"b\", \"s\":\n        return 2\n    case \"g\":\n        return 1\n    case \"p\", \"t\", \"q\":\n        return 0\n    default:\n        return -1\n    }\n}\n\nvoid!io.IoErr main() {\n    []bool seats = repeat(false, 40)\n    bool done = false\n    for str raw in try io.lines() {\n        str line = raw.trim()\n        if line.is_empty() {\n            continue\n        }\n        []str parts = line.split(\" \")\n        str cmd = parts[0]\n        bool args_ok = true\n        for int pi in range(1, parts.len()) {\n            if parts[pi].parse_int() == none {\n                args_ok = false\n            }\n        }\n        int want = need(cmd)\n        int given = parts.len() - 1\n        if want < 0 || given != want || !args_ok {\n            print(\"error: bad command\")\n            continue\n        }\n        int a = 0\n        int c = 0\n        if want >= 1 {\n            a = parts[1].parse_int() ?? 0\n        }\n        if want >= 2 {\n            c = parts[2].parse_int() ?? 0\n        }\n        switch cmd {\n        case \"b\":\n            if a < 1 || a > 5 || c < 1 || c > 8 {\n                print(\"error: no such seat {a} {c}\")\n            } else {\n                int idx = (a - 1) * 8 + (c - 1)\n                if seats[idx] {\n                    print(\"error: seat {a} {c} is taken\")\n                } else {\n                    seats[idx] = true\n                    print(\"booked {a} {c}\")\n                }\n            }\n        case \"s\":\n            if a < 1 || a > 5 || c < 1 || c > 8 {\n                print(\"error: no such seat {a} {c}\")\n            } else {\n                int idx2 = (a - 1) * 8 + (c - 1)\n                if !seats[idx2] {\n                    print(\"error: seat {a} {c} is not booked\")\n                } else {\n                    seats[idx2] = false\n                    print(\"cancelled {a} {c}\")\n                }\n            }\n        case \"g\":\n            if a < 1 || a > 8 {\n                print(\"error: bad group size {a}\")\n            } else {\n                bool found = false\n                for int row in range(5) {\n                    for int st in range(0, 9 - a) {\n                        if !found {\n                            bool allfree = true\n                            for int k in range(a) {\n                                if seats[row * 8 + st + k] {\n                                    allfree = false\n                                }\n                            }\n                            if allfree {\n                                for int k2 in range(a) {\n                                    seats[row * 8 + st + k2] = true\n                                }\n                                found = true\n                                int rownum = row + 1\n                                int first = st + 1\n                                int last = st + a\n                                print(\"group {a} booked: row {rownum}, seats {first} to {last}\")\n                            }\n                        }\n                    }\n                }\n                if !found {\n                    print(\"error: no block of {a} free seats\")\n                }\n            }\n        case \"p\":\n            print(\"  12345678\")\n            for int prow in range(5) {\n                str cells = \"\"\n                for int pcol in range(8) {\n                    if seats[prow * 8 + pcol] {\n                        cells = cells + \"X\"\n                    } else {\n                        cells = cells + \".\"\n                    }\n                }\n                int pnum = prow + 1\n                print(\"{pnum} {cells}\")\n            }\n        case \"t\":\n            int sold = 0\n            for bool taken in seats {\n                if taken {\n                    sold += 1\n                }\n            }\n            f64 occ = f64(sold) * 100.0 / 40.0\n            print(\"sold {sold} of 40, occupancy {occ:.1f}%\")\n        case \"q\":\n            done = true\n        default:\n            print(\"error: bad command\")\n        }\n        if done {\n            break\n        }\n    }\n}\n"
+    }
+  ]
+}

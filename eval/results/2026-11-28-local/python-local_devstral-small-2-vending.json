@@ -1,0 +1,31 @@
+{
+  "lang": "python",
+  "model": "local:devstral-small-2",
+  "task": "vending",
+  "repeat": 1,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 582,
+    "cache_creation": 0,
+    "cache_read": 0,
+    "output": 479
+  },
+  "codes": {},
+  "prompt_chars": [
+    2036
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 109.4,
+      "output_tokens": 479,
+      "code": "import sys\n\ncredit = 0\nstrikes = 0\nlocked = False\n\nvalid_coins = {'10', '20', '50', '100'}\nitems = {'A': 60, 'B': 120, 'C': 150}\n\nfor line in sys.stdin:\n    parts = line.strip().split()\n    if not parts:\n        continue\n    cmd = parts[0]\n    args = parts[1:]\n\n    if cmd == 'coin':\n        if locked:\n            print('error: locked')\n            continue\n        if len(args) != 1:\n            print('error: bad command')\n            continue\n        v = args[0]\n        if v in valid_coins:\n            credit += int(v)\n            print(f'credit {credit}')\n        else:\n            print('rejected')\n            if not locked:\n                strikes += 1\n                if strikes >= 3:\n                    locked = True\n                    print('locked')\n\n    elif cmd == 'select':\n        if locked:\n            print('error: locked')\n            continue\n        if len(args) != 1:\n            print('error: bad command')\n            continue\n        x = args[0]\n        if x not in items:\n            print(f'error: unknown item {x}')\n            continue\n        price = items[x]\n        if credit < price:\n            print(f'error: need {price - credit} more')\n            continue\n        change = credit - price\n        credit = 0\n        print(f'vend {x} change {change}')\n\n    elif cmd == 'refund':\n        if locked:\n            print('error: locked')\n            continue\n        print(f'refund {credit}')\n        credit = 0\n\n    elif cmd == 'unlock':\n        if locked:\n            locked = False\n            strikes = 0\n            print('unlocked')\n        else:\n            print('error: not locked')\n\n    elif cmd == 'status':\n        if locked:\n            state = 'locked'\n        elif credit > 0:\n            state = 'active'\n        else:\n            state = 'idle'\n        print(f'state {state} credit {credit}')\n\n    else:\n        print('error: bad command')\n"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "lang": "python",
+  "model": "haiku",
+  "task": "calc",
+  "repeat": 1,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 1190,
+    "cache_read": 0,
+    "output": 2945
+  },
+  "codes": {},
+  "prompt_chars": [
+    1596
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 13.8,
+      "output_tokens": 2945,
+      "code": "import sys\n\nDIG = set(\"0123456789\")\n\n\nclass SyntaxErr(Exception):\n    def __init__(self, pos):\n        super().__init__(pos)\n        self.pos = pos\n\n\ndef solve(s):\n    n = len(s)\n    p = 0\n    dz = False\n\n    def skip():\n        nonlocal p\n        while p < n and s[p] == ' ':\n            p += 1\n\n    def expr():\n        nonlocal p\n        v = term()\n        while True:\n            skip()\n            if p < n and s[p] in \"+-\":\n                op = s[p]\n                p += 1\n                r = term()\n                v = v + r if op == '+' else v - r\n            else:\n                return v\n\n    def term():\n        nonlocal p, dz\n        v = unary()\n        while True:\n            skip()\n            if p < n and s[p] in \"*/%\":\n                op = s[p]\n                p += 1\n                r = unary()\n                if op == '*':\n                    v = v * r\n                else:\n                    if r == 0:\n                        dz = True\n                        v = 0\n                    else:\n                        q = abs(v) // abs(r)\n                        if (v < 0) != (r < 0):\n                            q = -q\n                        if op == '/':\n                            v = q\n                        else:\n                            v = v - r * q\n            else:\n                return v\n\n    def unary():\n        nonlocal p\n        skip()\n        if p >= n:\n            raise SyntaxErr(p)\n        c = s[p]\n        if c == '-':\n            p += 1\n            return -unary()\n        if c == '(':\n            p += 1\n            v = expr()\n            skip()\n            if p >= n or s[p] != ')':\n                raise SyntaxErr(p)\n            p += 1\n            return v\n        if c in DIG:\n            start = p\n            while p < n and s[p] in DIG:\n                p += 1\n            return int(s[start:p])\n        raise SyntaxErr(p)\n\n    try:\n        v = expr()\n        skip()\n        if p < n:\n            raise SyntaxErr(p)\n    except SyntaxErr as e:\n        return f\"error: syntax at {e.pos + 1}\"\n    if dz:\n        return \"error: division by zero\"\n    return str(v)\n\n\ndef main():\n    sys.setrecursionlimit(100000)\n    out = []\n    for line in sys.stdin.read().split('\\n'):\n        line = line.rstrip('\\r')\n        if line.strip(' ') == '':\n            continue\n        out.append(solve(line))\n    if out:\n        sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n"
+    }
+  ]
+}

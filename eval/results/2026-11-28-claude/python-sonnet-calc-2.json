@@ -1,0 +1,31 @@
+{
+  "lang": "python",
+  "model": "sonnet",
+  "task": "calc",
+  "repeat": 2,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 312,
+    "cache_read": 858,
+    "output": 1749
+  },
+  "codes": {},
+  "prompt_chars": [
+    1596
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 15.0,
+      "output_tokens": 1749,
+      "code": "import sys, threading\n\nclass SynErr(Exception):\n    pass\n\ndef run():\n    out = []\n    for raw in sys.stdin.read().split(\"\\n\"):\n        s = raw[:-1] if raw.endswith(\"\\r\") else raw\n        if s.strip(\" \") == \"\":\n            continue\n        n = len(s)\n        st = {\"pos\": 0, \"dz\": False}\n\n        def skip():\n            p = st[\"pos\"]\n            while p < n and s[p] == \" \":\n                p += 1\n            st[\"pos\"] = p\n\n        def peek():\n            skip()\n            p = st[\"pos\"]\n            return s[p] if p < n else None\n\n        def unary():\n            c = peek()\n            if c == \"-\":\n                st[\"pos\"] += 1\n                return -unary()\n            if c == \"(\":\n                st[\"pos\"] += 1\n                v = expr()\n                if peek() != \")\":\n                    raise SynErr(st[\"pos\"] + 1)\n                st[\"pos\"] += 1\n                return v\n            if c is not None and c in \"0123456789\":\n                p = st[\"pos\"]\n                q = p\n                while q < n and s[q] in \"0123456789\":\n                    q += 1\n                st[\"pos\"] = q\n                return int(s[p:q])\n            raise SynErr(st[\"pos\"] + 1)\n\n        def term():\n            v = unary()\n            while True:\n                c = peek()\n                if c in (\"*\", \"/\", \"%\"):\n                    st[\"pos\"] += 1\n                    w = unary()\n                    if c == \"*\":\n                        v = v * w\n                    else:\n                        if w == 0:\n                            st[\"dz\"] = True\n                            v = 0\n                        else:\n                            q = abs(v) // abs(w)\n                            if (v < 0) != (w < 0):\n                                q = -q\n                            v = q if c == \"/\" else v - w * q\n                else:\n                    return v\n\n        def expr():\n            v = term()\n            while True:\n                c = peek()\n                if c == \"+\" or c == \"-\":\n                    st[\"pos\"] += 1\n                    w = term()\n                    v = v + w if c == \"+\" else v - w\n                else:\n                    return v\n\n        try:\n            v = expr()\n            if peek() is not None:\n                raise SynErr(st[\"pos\"] + 1)\n        except SynErr as e:\n            out.append(\"error: syntax at %d\" % e.args[0])\n            continue\n        if st[\"dz\"]:\n            out.append(\"error: division by zero\")\n        else:\n            out.append(str(v))\n    sys.stdout.write(\"\\n\".join(out) + (\"\\n\" if out else \"\"))\n\nsys.setrecursionlimit(1000000)\nthreading.stack_size(512 * 1024 * 1024)\nt = threading.Thread(target=run)\nt.start()\nt.join()\n"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "lang": "python",
+  "model": "local:qwen3.6-35b-a3b:nothink",
+  "task": "wordcount",
+  "repeat": 1,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 285,
+    "cache_creation": 0,
+    "cache_read": 0,
+    "output": 372
+  },
+  "codes": {},
+  "prompt_chars": [
+    970
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 12.7,
+      "output_tokens": 372,
+      "code": "import sys\nfrom collections import Counter\n\ndef main():\n    # Read all input as text\n    text = sys.stdin.read()\n    \n    # Extract words: maximal runs of ASCII letters a-z, A-Z\n    words = []\n    current_word = []\n    for char in text:\n        if 'a' <= char <= 'z' or 'A' <= char <= 'Z':\n            current_word.append(char.lower())\n        else:\n            if current_word:\n                words.append(''.join(current_word))\n                current_word = []\n    # Don't forget the last word\n    if current_word:\n        words.append(''.join(current_word))\n    \n    # Count word frequencies\n    word_counts = Counter(words)\n    \n    # Total number of words\n    total = len(words)\n    \n    # Number of distinct words\n    distinct = len(word_counts)\n    \n    # Output empty input case\n    if total == 0:\n        print(f\"total {total} distinct {distinct}\")\n        return\n    \n    # Sort by count descending, then by word ascending (byte order)\n    # Since words are all lowercase ASCII, byte order is same as lexicographic order\n    sorted_words = sorted(word_counts.items(), key=lambda x: (-x[1], x[0]))\n    \n    # Take top 10\n    top_10 = sorted_words[:10]\n    \n    # Print top 10\n    for word, count in top_10:\n        print(f\"{word} {count}\")\n    \n    # Print final line\n    print(f\"total {total} distinct {distinct}\")\n\nif __name__ == \"__main__\":\n    main()\n"
+    }
+  ]
+}

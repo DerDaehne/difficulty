@@ -1,0 +1,31 @@
+{
+  "lang": "python",
+  "model": "sonnet",
+  "task": "records",
+  "repeat": 1,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 1246,
+    "cache_read": 0,
+    "output": 1351
+  },
+  "codes": {},
+  "prompt_chars": [
+    1643
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 10.2,
+      "output_tokens": 1351,
+      "code": "import sys\nimport re\n\ndef main():\n    data = sys.stdin.read().split('\\n')\n    seen = set()\n    out = []\n    ok = 0\n    bad = 0\n    total = 0\n    amt_re = re.compile(r'-?[0-9]+(\\.[0-9]{1,2})?')\n    id_re = re.compile(r'[0-9]{1,9}')\n    ws = ' \\t\\r'\n    for i, line in enumerate(data, 1):\n        if line.strip(ws) == '' or line[0] == '#':\n            continue\n        parts = line.split(',')\n        reason = None\n        if len(parts) != 3:\n            reason = 'expected 3 fields'\n        else:\n            a, b, c = (p.strip(ws) for p in parts)\n            if not id_re.fullmatch(a) or int(a) < 1:\n                reason = 'bad id'\n            elif b == '':\n                reason = 'empty name'\n            elif not amt_re.fullmatch(c):\n                reason = 'bad amount'\n            elif int(a) in seen:\n                reason = 'duplicate id'\n        if reason:\n            bad += 1\n            out.append(\"line %d: %s\" % (i, reason))\n        else:\n            seen.add(int(a))\n            ok += 1\n            neg = c.startswith('-')\n            if neg:\n                c = c[1:]\n            if '.' in c:\n                ip, fp = c.split('.')\n                fp = (fp + '0')[:2]\n            else:\n                ip, fp = c, '00'\n            cents = int(ip) * 100 + int(fp)\n            total += -cents if neg else cents\n    sign = '-' if total < 0 else ''\n    t = abs(total)\n    out.append(\"ok %d, bad %d, total %s%d.%02d\" % (ok, bad, sign, t // 100, t % 100))\n    print('\\n'.join(out))\n\nmain()\n"
+    }
+  ]
+}

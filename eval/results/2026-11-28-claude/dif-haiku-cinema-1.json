@@ -1,0 +1,31 @@
+{
+  "lang": "dif",
+  "model": "haiku",
+  "task": "cinema",
+  "repeat": 1,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 11981,
+    "cache_read": 0,
+    "output": 11017
+  },
+  "codes": {},
+  "prompt_chars": [
+    26118
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 46.0,
+      "output_tokens": 11017,
+      "code": "use std.io\n\nint idx(int r, int s) {\n    return (r - 1) * 8 + s - 1\n}\n\nbool seat_ok(int r, int s) {\n    return r >= 1 && r <= 5 && s >= 1 && s <= 8\n}\n\nbool is_num(str t) {\n    return t.parse_int() != none\n}\n\nint num(str t) {\n    return t.parse_int() ?? 0\n}\n\nint find_block([]bool seats, int row, int n) {\n    int run = 0\n    for int s in range(1, 9) {\n        if seats[idx(row, s)] {\n            run = 0\n        } else {\n            run = run + 1\n            if run == n {\n                return s - n + 1\n            }\n        }\n    }\n    return 0\n}\n\nvoid!io.IoErr main() {\n    []bool seats = repeat(false, 40)\n    int sold = 0\n    for str raw in try io.lines() {\n        str line = raw.trim()\n        if line.is_empty() {\n            continue\n        }\n        []str p = line.split(\" \")\n        str cmd = p[0]\n\n        if cmd == \"q\" {\n            if p.len() != 1 {\n                print(\"error: bad command\")\n                continue\n            }\n            break\n        }\n\n        if cmd == \"b\" {\n            if p.len() != 3 || !is_num(p[1]) || !is_num(p[2]) {\n                print(\"error: bad command\")\n                continue\n            }\n            int r = num(p[1])\n            int s = num(p[2])\n            if !seat_ok(r, s) {\n                print(\"error: no such seat {r} {s}\")\n                continue\n            }\n            int i = idx(r, s)\n            if seats[i] {\n                print(\"error: seat {r} {s} is taken\")\n                continue\n            }\n            seats[i] = true\n            sold = sold + 1\n            print(\"booked {r} {s}\")\n            continue\n        }\n\n        if cmd == \"s\" {\n            if p.len() != 3 || !is_num(p[1]) || !is_num(p[2]) {\n                print(\"error: bad command\")\n                continue\n            }\n            int r = num(p[1])\n            int s = num(p[2])\n            if !seat_ok(r, s) {\n                print(\"error: no such seat {r} {s}\")\n                continue\n            }\n            int i = idx(r, s)\n            if !seats[i] {\n                print(\"error: seat {r} {s} is not booked\")\n                continue\n            }\n            seats[i] = false\n            sold = sold - 1\n            print(\"cancelled {r} {s}\")\n            continue\n        }\n\n        if cmd == \"g\" {\n            if p.len() != 2 || !is_num(p[1]) {\n                print(\"error: bad command\")\n                continue\n            }\n            int n = num(p[1])\n            if n < 1 || n > 8 {\n                print(\"error: bad group size {n}\")\n                continue\n            }\n            int found_row = 0\n            int found_start = 0\n            for int r in range(1, 6) {\n                int st = find_block(seats, r, n)\n                if st > 0 {\n                    found_row = r\n                    found_start = st\n                    break\n                }\n            }\n            if found_row == 0 {\n                print(\"error: no block of {n} free seats\")\n                continue\n            }\n            for int k in range(n) {\n                seats[idx(found_row, found_start + k)] = true\n            }\n            sold = sold + n\n            int last = found_start + n - 1\n            print(\"group {n} booked: row {found_row}, seats {found_start} to {last}\")\n            continue\n        }\n\n        if cmd == \"p\" {\n            if p.len() != 1 {\n                print(\"error: bad command\")\n                continue\n            }\n            print(\"  12345678\")\n            for int r in range(1, 6) {\n                str row_text = \"{r} \"\n                for int s in range(1, 9) {\n                    int i = idx(r, s)\n                    str c = if seats[i] { \"X\" } else { \".\" }\n                    row_text = row_text + c\n                }\n                print(row_text)\n            }\n            continue\n        }\n\n        if cmd == \"t\" {\n            if p.len() != 1 {\n                print(\"error: bad command\")\n                continue\n            }\n            f64 pct = f64(sold) * 2.5\n            print(\"sold {sold} of 40, occupancy {pct:.1f}%\")\n            continue\n        }\n\n        print(\"error: bad command\")\n    }\n}\n"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "lang": "python",
+  "model": "local:devstral-small-2",
+  "task": "wordcount",
+  "repeat": 1,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 262,
+    "cache_creation": 0,
+    "cache_read": 0,
+    "output": 175
+  },
+  "codes": {},
+  "prompt_chars": [
+    970
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 39.5,
+      "output_tokens": 175,
+      "code": "import sys\nimport re\nfrom collections import defaultdict\n\ndef main():\n    word_counts = defaultdict(int)\n    total_words = 0\n    distinct_words = set()\n\n    for line in sys.stdin:\n        words = re.findall(r'[a-zA-Z]+', line)\n        for word in words:\n            lower_word = word.lower()\n            word_counts[lower_word] += 1\n            total_words += 1\n            distinct_words.add(lower_word)\n\n    sorted_words = sorted(word_counts.items(), key=lambda item: (-item[1], item[0]))\n    for word, count in sorted_words[:10]:\n        print(f\"{word} {count}\")\n\n    print(f\"total {total_words} distinct {len(distinct_words)}\")\n\nif __name__ == \"__main__\":\n    main()\n"
+    }
+  ]
+}

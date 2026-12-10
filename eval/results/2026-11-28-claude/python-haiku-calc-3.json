@@ -1,0 +1,31 @@
+{
+  "lang": "python",
+  "model": "haiku",
+  "task": "calc",
+  "repeat": 3,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 333,
+    "cache_read": 858,
+    "output": 3767
+  },
+  "codes": {},
+  "prompt_chars": [
+    1596
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 16.9,
+      "output_tokens": 3767,
+      "code": "import sys\n\nsys.setrecursionlimit(100000)\n\n\nclass SyntaxErr(Exception):\n    def __init__(self, idx):\n        super().__init__(idx)\n        self.idx = idx\n\n\nclass Parser:\n    def __init__(self, s):\n        self.s = s\n        self.n = len(s)\n        self.i = 0\n        self.dz = False  # division by zero seen (reported only if syntax is valid)\n\n    def ws(self):\n        while self.i < self.n and self.s[self.i] == ' ':\n            self.i += 1\n\n    def expr(self):\n        v = self.term()\n        while True:\n            self.ws()\n            if self.i < self.n and self.s[self.i] in '+-':\n                op = self.s[self.i]\n                self.i += 1\n                r = self.term()\n                v = v + r if op == '+' else v - r\n            else:\n                return v\n\n    def term(self):\n        v = self.unary()\n        while True:\n            self.ws()\n            if self.i < self.n and self.s[self.i] in '*/%':\n                op = self.s[self.i]\n                self.i += 1\n                r = self.unary()\n                if op == '*':\n                    v = v * r\n                else:\n                    if r == 0:\n                        self.dz = True\n                        v = 0\n                    elif op == '/':\n                        q = abs(v) // abs(r)\n                        if (v < 0) != (r < 0):\n                            q = -q\n                        v = q\n                    else:\n                        rem = abs(v) % abs(r)\n                        if v < 0:\n                            rem = -rem\n                        v = rem\n            else:\n                return v\n\n    def unary(self):\n        self.ws()\n        if self.i >= self.n:\n            raise SyntaxErr(self.n)\n        c = self.s[self.i]\n        if c == '-':\n            self.i += 1\n            return -self.unary()\n        if c == '(':\n            self.i += 1\n            v = self.expr()\n            self.ws()\n            if self.i < self.n and self.s[self.i] == ')':\n                self.i += 1\n                return v\n            raise SyntaxErr(self.i)\n        if '0' <= c <= '9':\n            j = self.i\n            while j < self.n and '0' <= self.s[j] <= '9':\n                j += 1\n            v = int(self.s[self.i:j])\n            self.i = j\n            return v\n        raise SyntaxErr(self.i)\n\n\ndef main():\n    data = sys.stdin.read().split('\\n')\n    out = []\n    for raw in data:\n        line = raw.rstrip('\\r')\n        if line.strip(' \\t') == '':\n            continue\n        p = Parser(line)\n        try:\n            v = p.expr()\n            p.ws()\n            if p.i < p.n:\n                raise SyntaxErr(p.i)\n        except SyntaxErr as e:\n            out.append('error: syntax at %d' % (e.idx + 1))\n            continue\n        if p.dz:\n            out.append('error: division by zero')\n        else:\n            out.append(str(v))\n    if out:\n        sys.stdout.write('\\n'.join(out) + '\\n')\n\n\nif __name__ == '__main__':\n    main()\n"
+    }
+  ]
+}

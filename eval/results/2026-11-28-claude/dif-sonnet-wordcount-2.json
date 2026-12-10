@@ -1,0 +1,31 @@
+{
+  "lang": "dif",
+  "model": "sonnet",
+  "task": "wordcount",
+  "repeat": 2,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 312,
+    "cache_read": 11124,
+    "output": 1280
+  },
+  "codes": {},
+  "prompt_chars": [
+    24862
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 10.1,
+      "output_tokens": 1280,
+      "code": "use std.io\n\nstruct Entry {\n    str word\n    int n\n}\n\nvoid!io.IoErr main() {\n    map[str]int counts = {}\n    int total = 0\n    for str line in try io.lines() {\n        str cur = \"\"\n        for rune r in line.runes() {\n            if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {\n                cur = cur + str(r)\n            } else {\n                if cur != \"\" {\n                    str w = cur.lower()\n                    counts[w] = (counts[w] ?? 0) + 1\n                    total += 1\n                    cur = \"\"\n                }\n            }\n        }\n        if cur != \"\" {\n            str w2 = cur.lower()\n            counts[w2] = (counts[w2] ?? 0) + 1\n            total += 1\n        }\n    }\n    []Entry entries = []\n    for str k, int v in counts {\n        entries.push(Entry{word: k, n: v})\n    }\n    entries.sort_by(bool(Entry a, Entry b) {\n        return a.n > b.n || (a.n == b.n && a.word < b.word)\n    })\n    for int i, Entry e in entries {\n        if i >= 10 {\n            break\n        }\n        print(\"{e.word} {e.n}\")\n    }\n    int distinct = counts.len()\n    print(\"total {total} distinct {distinct}\")\n}\n"
+    }
+  ]
+}

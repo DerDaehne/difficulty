@@ -1,0 +1,31 @@
+{
+  "lang": "dif",
+  "model": "sonnet",
+  "task": "records",
+  "repeat": 2,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 311,
+    "cache_read": 11453,
+    "output": 2528
+  },
+  "codes": {},
+  "prompt_chars": [
+    25535
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 18.1,
+      "output_tokens": 2528,
+      "code": "use std.io\n\nint parse_id(str s) {\n    if s.len() < 1 || s.len() > 9 {\n        return 0\n    }\n    int v = 0\n    for rune r in s.runes() {\n        int d = r.to_digit() ?? -1\n        if d < 0 {\n            return 0\n        }\n        v = v * 10 + d\n    }\n    return v\n}\n\n?int parse_amount(str s) {\n    []rune cs = s.runes()\n    int n = cs.len()\n    int i = 0\n    bool neg = false\n    if n > 0 {\n        if cs[0] == '-' {\n            neg = true\n            i = 1\n        }\n    }\n    int whole = 0\n    int nd = 0\n    while i < n {\n        int d = cs[i].to_digit() ?? -1\n        if d < 0 {\n            break\n        }\n        whole = whole * 10 + d\n        nd += 1\n        i += 1\n        if nd > 17 {\n            return none\n        }\n    }\n    if nd == 0 {\n        return none\n    }\n    int frac = 0\n    if i < n {\n        if cs[i] != '.' {\n            return none\n        }\n        i += 1\n        int fd = 0\n        while i < n {\n            int e = cs[i].to_digit() ?? -1\n            if e < 0 {\n                return none\n            }\n            frac = frac * 10 + e\n            fd += 1\n            i += 1\n            if fd > 2 {\n                return none\n            }\n        }\n        if fd < 1 {\n            return none\n        }\n        if fd == 1 {\n            frac = frac * 10\n        }\n    }\n    int cents = whole * 100 + frac\n    if neg {\n        cents = -cents\n    }\n    return cents\n}\n\nvoid!io.IoErr main() {\n    map[int]bool seen = {}\n    int lineno = 0\n    int good = 0\n    int bad = 0\n    int sum = 0\n    for str line in try io.lines() {\n        lineno += 1\n        if line.trim().is_empty() {\n            continue\n        }\n        if line.starts_with(\"#\") {\n            continue\n        }\n        []str parts = line.split(\",\")\n        if parts.len() != 3 {\n            print(\"line {lineno}: expected 3 fields\")\n            bad += 1\n            continue\n        }\n        int id = parse_id(parts[0].trim())\n        if id < 1 {\n            print(\"line {lineno}: bad id\")\n            bad += 1\n            continue\n        }\n        if parts[1].trim().is_empty() {\n            print(\"line {lineno}: empty name\")\n            bad += 1\n            continue\n        }\n        ?int amt = parse_amount(parts[2].trim())\n        switch amt {\n        case none:\n            print(\"line {lineno}: bad amount\")\n            bad += 1\n        case some(int cents):\n            if seen.has(id) {\n                print(\"line {lineno}: duplicate id\")\n                bad += 1\n            } else {\n                seen[id] = true\n                good += 1\n                sum += cents\n            }\n        }\n    }\n    str sign = if sum < 0 { \"-\" } else { \"\" }\n    int mag = if sum < 0 { -sum } else { sum }\n    int whole_part = mag / 100\n    int frac_part = mag % 100\n    print(\"ok {good}, bad {bad}, total {sign}{whole_part}.{frac_part:02}\")\n}\n"
+    }
+  ]
+}

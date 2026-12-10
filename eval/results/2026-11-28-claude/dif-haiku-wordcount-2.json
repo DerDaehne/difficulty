@@ -1,0 +1,31 @@
+{
+  "lang": "dif",
+  "model": "haiku",
+  "task": "wordcount",
+  "repeat": 2,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 332,
+    "cache_read": 11124,
+    "output": 5216
+  },
+  "codes": {},
+  "prompt_chars": [
+    24862
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 24.0,
+      "output_tokens": 5216,
+      "code": "use std.io\n\nvoid!io.IoErr main() {\n    map[str]int counts = {}\n    int total = 0\n    for str line in try io.lines() {\n        str padded = line + \" \"\n        str word = \"\"\n        for rune r in padded.runes() {\n            bool upper_c = r >= 'A' && r <= 'Z'\n            bool lower_c = r >= 'a' && r <= 'z'\n            bool letter = lower_c || upper_c\n            if letter {\n                word = word + str(r).lower()\n            } else if word != \"\" {\n                counts[word] = (counts[word] ?? 0) + 1\n                total += 1\n                word = \"\"\n            }\n        }\n    }\n    []str ks = counts.keys()\n    ks.sort_by(bool(str a, str b) {\n        int ca = counts[a] ?? 0\n        int cb = counts[b] ?? 0\n        if ca != cb {\n            return ca > cb\n        }\n        return a < b\n    })\n    int top = ks.len()\n    if top > 10 {\n        top = 10\n    }\n    for int i in range(top) {\n        str w = ks[i]\n        int c = counts[w] ?? 0\n        print(\"{w} {c}\")\n    }\n    int distinct = ks.len()\n    print(\"total {total} distinct {distinct}\")\n}\n"
+    }
+  ]
+}

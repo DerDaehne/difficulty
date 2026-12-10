@@ -1,0 +1,31 @@
+{
+  "lang": "python",
+  "model": "haiku",
+  "task": "cinema",
+  "repeat": 2,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 333,
+    "cache_read": 1132,
+    "output": 2263
+  },
+  "codes": {},
+  "prompt_chars": [
+    2226
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 10.9,
+      "output_tokens": 2263,
+      "code": "import sys\nimport re\n\nINT_RE = re.compile(r'^[+-]?[0-9]+$')\nARG_COUNTS = {'b': 2, 's': 2, 'g': 1, 'p': 0, 't': 0, 'q': 0}\nROWS = 5\nSEATS = 8\n\n\ndef plan_lines(taken):\n    lines = [\"  12345678\"]\n    for r in range(1, ROWS + 1):\n        row = \"\".join('X' if taken[r][s] else '.' for s in range(1, SEATS + 1))\n        lines.append(f\"{r} {row}\")\n    return lines\n\n\ndef main():\n    taken = [[False] * (SEATS + 1) for _ in range(ROWS + 1)]\n    out = []\n\n    for raw in sys.stdin:\n        line = raw.strip()\n        if not line:\n            continue\n        parts = line.split()\n        cmd = parts[0]\n        args = parts[1:]\n\n        if cmd not in ARG_COUNTS or len(args) != ARG_COUNTS[cmd] \\\n                or not all(INT_RE.match(a) for a in args):\n            out.append(\"error: bad command\")\n            continue\n\n        nums = [int(a) for a in args]\n\n        if cmd == 'q':\n            break\n\n        if cmd == 'p':\n            out.extend(plan_lines(taken))\n\n        elif cmd == 't':\n            sold = sum(1 for r in range(1, ROWS + 1)\n                       for s in range(1, SEATS + 1) if taken[r][s])\n            pct = sold * 100.0 / (ROWS * SEATS)\n            out.append(f\"sold {sold} of {ROWS * SEATS}, occupancy {pct:.1f}%\")\n\n        elif cmd in ('b', 's'):\n            r, s = nums\n            if not (1 <= r <= ROWS and 1 <= s <= SEATS):\n                out.append(f\"error: no such seat {r} {s}\")\n                continue\n            if cmd == 'b':\n                if taken[r][s]:\n                    out.append(f\"error: seat {r} {s} is taken\")\n                else:\n                    taken[r][s] = True\n                    out.append(f\"booked {r} {s}\")\n            else:\n                if not taken[r][s]:\n                    out.append(f\"error: seat {r} {s} is not booked\")\n                else:\n                    taken[r][s] = False\n                    out.append(f\"cancelled {r} {s}\")\n\n        elif cmd == 'g':\n            n = nums[0]\n            if not (1 <= n <= SEATS):\n                out.append(f\"error: bad group size {n}\")\n                continue\n            found = None\n            for r in range(1, ROWS + 1):\n                run = 0\n                for s in range(1, SEATS + 1):\n                    if not taken[r][s]:\n                        run += 1\n                        if run == n:\n                            found = (r, s - n + 1, s)\n                            break\n                    else:\n                        run = 0\n                if found:\n                    break\n            if found is None:\n                out.append(\"error: no block of N free seats\".replace(\"N\", str(n)))\n            else:\n                r, a, b = found\n                for s in range(a, b + 1):\n                    taken[r][s] = True\n                out.append(f\"group {n} booked: row {r}, seats {a} to {b}\")\n\n    if out:\n        sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n"
+    }
+  ]
+}

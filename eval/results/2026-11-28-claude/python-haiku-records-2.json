@@ -1,0 +1,31 @@
+{
+  "lang": "python",
+  "model": "haiku",
+  "task": "records",
+  "repeat": 2,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 333,
+    "cache_read": 935,
+    "output": 3011
+  },
+  "codes": {},
+  "prompt_chars": [
+    1643
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 13.7,
+      "output_tokens": 3011,
+      "code": "import re\nimport sys\n\nID_RE = re.compile(r'[0-9]{1,9}')\nAMT_RE = re.compile(r'-?[0-9]+(?:\\.[0-9]{1,2})?')\nWS = ' \\t\\r'\n\n\ndef amount_to_cents(s):\n    neg = s.startswith('-')\n    body = s[1:] if neg else s\n    if '.' in body:\n        ip, fp = body.split('.', 1)\n        fp = fp.ljust(2, '0')\n    else:\n        ip, fp = body, '00'\n    cents = int(ip) * 100 + int(fp)\n    return -cents if neg else cents\n\n\ndef main():\n    # Read bytes and decode one-to-one so that lone '\\r' characters do not\n    # create extra line breaks and line numbering stays exact.\n    data = sys.stdin.buffer.read().decode('latin-1')\n    out = []\n    seen = set()\n    valid = 0\n    broken = 0\n    total_cents = 0\n\n    for num, raw in enumerate(data.split('\\n'), 1):\n        if raw.strip(WS) == '':\n            continue\n        if raw[0] == '#':\n            continue\n\n        parts = raw.split(',')\n        if len(parts) != 3:\n            out.append(f\"line {num}: expected 3 fields\")\n            broken += 1\n            continue\n\n        id_s = parts[0].strip(WS)\n        name_s = parts[1].strip(WS)\n        amt_s = parts[2].strip(WS)\n\n        if not ID_RE.fullmatch(id_s) or int(id_s) < 1:\n            out.append(f\"line {num}: bad id\")\n            broken += 1\n            continue\n\n        if name_s == '':\n            out.append(f\"line {num}: empty name\")\n            broken += 1\n            continue\n\n        if not AMT_RE.fullmatch(amt_s):\n            out.append(f\"line {num}: bad amount\")\n            broken += 1\n            continue\n\n        id_val = int(id_s)\n        if id_val in seen:\n            out.append(f\"line {num}: duplicate id\")\n            broken += 1\n            continue\n\n        seen.add(id_val)\n        valid += 1\n        total_cents += amount_to_cents(amt_s)\n\n    neg = total_cents < 0\n    a = abs(total_cents)\n    total_str = f\"{'-' if neg else ''}{a // 100}.{a % 100:02d}\"\n    out.append(f\"ok {valid}, bad {broken}, total {total_str}\")\n\n    sys.stdout.write('\\n'.join(out) + '\\n')\n\n\nif __name__ == '__main__':\n    main()\n"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "lang": "python",
+  "model": "haiku",
+  "task": "records",
+  "repeat": 3,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 333,
+    "cache_read": 935,
+    "output": 5097
+  },
+  "codes": {},
+  "prompt_chars": [
+    1643
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 22.5,
+      "output_tokens": 5097,
+      "code": "import re\nimport sys\n\nWS = ' \\t\\r'\nDIGITS = set('0123456789')\nAMOUNT_RE = re.compile(r'-?[0-9]+(\\.[0-9]{1,2})?')\n\n\ndef to_cents(amount):\n    neg = amount.startswith('-')\n    body = amount[1:] if neg else amount\n    int_part, _, frac = body.partition('.')\n    frac = frac.ljust(2, '0')\n    cents = int(int_part) * 100 + int(frac)\n    return -cents if neg else cents\n\n\ndef format_cents(value):\n    sign = '-' if value < 0 else ''\n    a = abs(value)\n    return f'{sign}{a // 100}.{a % 100:02d}'\n\n\ndef main():\n    data = sys.stdin.buffer.read().decode('latin-1')\n    lines = data.split('\\n')\n    if lines and lines[-1] == '':\n        lines.pop()\n\n    seen = set()\n    out = []\n    valid_count = 0\n    bad_count = 0\n    total = 0\n\n    for number, raw in enumerate(lines, 1):\n        if raw.strip(WS) == '':\n            continue\n        if raw.startswith('#'):\n            continue\n\n        parts = raw.split(',')\n        reason = None\n        if len(parts) != 3:\n            reason = 'expected 3 fields'\n        else:\n            id_text, name, amount = (p.strip(WS) for p in parts)\n            if not (1 <= len(id_text) <= 9\n                    and all(c in DIGITS for c in id_text)\n                    and int(id_text) >= 1):\n                reason = 'bad id'\n            elif name == '':\n                reason = 'empty name'\n            elif not AMOUNT_RE.fullmatch(amount):\n                reason = 'bad amount'\n            elif int(id_text) in seen:\n                reason = 'duplicate id'\n\n        if reason is None:\n            seen.add(int(id_text))\n            valid_count += 1\n            total += to_cents(amount)\n        else:\n            bad_count += 1\n            out.append(f'line {number}: {reason}')\n\n    out.append(f'ok {valid_count}, bad {bad_count}, total {format_cents(total)}')\n    sys.stdout.write('\\n'.join(out) + '\\n')\n\n\nif __name__ == '__main__':\n    main()\n"
+    }
+  ]
+}

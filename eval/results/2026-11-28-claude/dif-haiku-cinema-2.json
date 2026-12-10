@@ -1,0 +1,31 @@
+{
+  "lang": "dif",
+  "model": "haiku",
+  "task": "cinema",
+  "repeat": 2,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 334,
+    "cache_read": 11650,
+    "output": 9050
+  },
+  "codes": {},
+  "prompt_chars": [
+    26118
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 39.7,
+      "output_tokens": 9050,
+      "code": "use std.io\n\nconst int BAD = -9999999999\n\nint num(str s) {\n    return s.parse_int() ?? BAD\n}\n\nvoid!io.IoErr main() {\n    []bool seats = repeat(false, 40)\n    for str line in try io.lines() {\n        str t = line.trim()\n        if t.is_empty() {\n            continue\n        }\n        []str parts = t.split(\" \")\n        str cmd = parts[0]\n        if cmd == \"b\" {\n            if parts.len() != 3 {\n                print(\"error: bad command\")\n                continue\n            }\n            int r = num(parts[1])\n            int s = num(parts[2])\n            if r == BAD || s == BAD {\n                print(\"error: bad command\")\n                continue\n            }\n            if r < 1 || r > 5 || s < 1 || s > 8 {\n                print(\"error: no such seat {r} {s}\")\n                continue\n            }\n            int i = (r - 1) * 8 + (s - 1)\n            bool taken_now = seats[i]\n            if taken_now {\n                print(\"error: seat {r} {s} is taken\")\n                continue\n            }\n            seats[i] = true\n            print(\"booked {r} {s}\")\n        } else if cmd == \"s\" {\n            if parts.len() != 3 {\n                print(\"error: bad command\")\n                continue\n            }\n            int r = num(parts[1])\n            int s = num(parts[2])\n            if r == BAD || s == BAD {\n                print(\"error: bad command\")\n                continue\n            }\n            if r < 1 || r > 5 || s < 1 || s > 8 {\n                print(\"error: no such seat {r} {s}\")\n                continue\n            }\n            int i = (r - 1) * 8 + (s - 1)\n            bool taken_now = seats[i]\n            if !taken_now {\n                print(\"error: seat {r} {s} is not booked\")\n                continue\n            }\n            seats[i] = false\n            print(\"cancelled {r} {s}\")\n        } else if cmd == \"g\" {\n            if parts.len() != 2 {\n                print(\"error: bad command\")\n                continue\n            }\n            int n = num(parts[1])\n            if n == BAD {\n                print(\"error: bad command\")\n                continue\n            }\n            if n < 1 || n > 8 {\n                print(\"error: bad group size {n}\")\n                continue\n            }\n            int first_row = 0\n            int first_seat = 0\n            for int row in range(1, 6) {\n                if first_row != 0 {\n                    break\n                }\n                int run = 0\n                for int col in range(1, 9) {\n                    int idx = (row - 1) * 8 + (col - 1)\n                    bool v = seats[idx]\n                    if v {\n                        run = 0\n                    } else {\n                        run += 1\n                    }\n                    if run == n && first_row == 0 {\n                        first_row = row\n                        first_seat = col - n + 1\n                    }\n                }\n            }\n            if first_row == 0 {\n                print(\"error: no block of {n} free seats\")\n                continue\n            }\n            for int k in range(first_seat, first_seat + n) {\n                seats[(first_row - 1) * 8 + (k - 1)] = true\n            }\n            print(\"group {n} booked: row {first_row}, seats {first_seat} to {first_seat + n - 1}\")\n        } else if cmd == \"p\" {\n            if parts.len() != 1 {\n                print(\"error: bad command\")\n                continue\n            }\n            print(\"  12345678\")\n            for int row in range(1, 6) {\n                str row_text = \"\"\n                for int col in range(1, 9) {\n                    int idx = (row - 1) * 8 + (col - 1)\n                    bool v = seats[idx]\n                    if v {\n                        row_text = row_text + \"X\"\n                    } else {\n                        row_text = row_text + \".\"\n                    }\n                }\n                print(\"{row} {row_text}\")\n            }\n        } else if cmd == \"t\" {\n            if parts.len() != 1 {\n                print(\"error: bad command\")\n                continue\n            }\n            int sold = 0\n            for bool taken in seats {\n                if taken {\n                    sold += 1\n                }\n            }\n            f64 occ = f64(sold) * 100.0 / 40.0\n            print(\"sold {sold} of 40, occupancy {occ:.1f}%\")\n        } else if cmd == \"q\" {\n            if parts.len() != 1 {\n                print(\"error: bad command\")\n                continue\n            }\n            break\n        } else {\n            print(\"error: bad command\")\n        }\n    }\n}\n"
+    }
+  ]
+}

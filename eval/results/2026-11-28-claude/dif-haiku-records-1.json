@@ -1,0 +1,31 @@
+{
+  "lang": "dif",
+  "model": "haiku",
+  "task": "records",
+  "repeat": 1,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 11786,
+    "cache_read": 0,
+    "output": 14377
+  },
+  "codes": {},
+  "prompt_chars": [
+    25535
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 60.4,
+      "output_tokens": 14377,
+      "code": "use std.io\n\nbool all_digits(str s) {\n    if s.is_empty() {\n        return false\n    }\n    for rune c in s.runes() {\n        if c < '0' || c > '9' {\n            return false\n        }\n    }\n    return true\n}\n\nint digits_value(str s) {\n    int v = 0\n    for rune c in s.runes() {\n        v = v * 10 + (c.to_digit() ?? 0)\n    }\n    return v\n}\n\nbool valid_id(str s) {\n    if s.len() > 9 || !all_digits(s) {\n        return false\n    }\n    return digits_value(s) >= 1\n}\n\nbool valid_amount(str s) {\n    str body = s\n    if s.starts_with(\"-\") {\n        body = s.slice(1, s.len())\n    }\n    []str parts = body.split(\".\")\n    if parts.len() == 1 {\n        return all_digits(parts[0])\n    }\n    if parts.len() == 2 {\n        return all_digits(parts[0]) && parts[1].len() <= 2 && all_digits(parts[1])\n    }\n    return false\n}\n\nint amount_cents(str s) {\n    bool neg = s.starts_with(\"-\")\n    str body = s\n    if neg {\n        body = s.slice(1, s.len())\n    }\n    []str parts = body.split(\".\")\n    int whole = digits_value(parts[0])\n    int frac = 0\n    if parts.len() == 2 {\n        frac = digits_value(parts[1])\n        if parts[1].len() == 1 {\n            frac = frac * 10\n        }\n    }\n    int cents = whole * 100 + frac\n    if neg {\n        return -cents\n    }\n    return cents\n}\n\nstr money(int cents) {\n    int a = cents\n    bool neg = cents < 0\n    if neg {\n        a = -cents\n    }\n    int whole = a / 100\n    int frac = a % 100\n    str f = \"{frac}\"\n    if frac < 10 {\n        f = \"0{frac}\"\n    }\n    str sign = \"\"\n    if neg {\n        sign = \"-\"\n    }\n    return \"{sign}{whole}.{f}\"\n}\n\nvoid!io.IoErr main() {\n    []int ids = []\n    int line_no = 0\n    int good = 0\n    int bad = 0\n    int total = 0\n    for str raw in try io.lines() {\n        line_no += 1\n        if raw.trim().is_empty() || raw.starts_with(\"#\") {\n            continue\n        }\n        []str fields = raw.split(\",\")\n        str reason = \"\"\n        if fields.len() != 3 {\n            reason = \"expected 3 fields\"\n        } else if !valid_id(fields[0].trim()) {\n            reason = \"bad id\"\n        } else if fields[1].trim().is_empty() {\n            reason = \"empty name\"\n        } else if !valid_amount(fields[2].trim()) {\n            reason = \"bad amount\"\n        } else if ids.contains(digits_value(fields[0].trim())) {\n            reason = \"duplicate id\"\n        }\n        if reason != \"\" {\n            print(\"line {line_no}: {reason}\")\n            bad += 1\n            continue\n        }\n        ids.push(digits_value(fields[0].trim()))\n        good += 1\n        total += amount_cents(fields[2].trim())\n    }\n    print(\"ok {good}, bad {bad}, total {money(total)}\")\n}\n"
+    }
+  ]
+}

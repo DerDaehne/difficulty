@@ -1,0 +1,45 @@
+{
+  "lang": "dif",
+  "model": "sonnet",
+  "task": "wordcount",
+  "repeat": 3,
+  "dry_run": false,
+  "rounds": 2,
+  "pass1": false,
+  "pass5": true,
+  "tokens": {
+    "input": 4,
+    "cache_creation": 12347,
+    "cache_read": 11124,
+    "output": 1755
+  },
+  "codes": {
+    "R4": 1
+  },
+  "prompt_chars": [
+    24862,
+    26360
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": false,
+      "codes": [
+        "R4"
+      ],
+      "feedback": "dif check:\n{\"v\":1,\"code\":\"R4\",\"id\":\"R4.unknown_name\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":36,\"col\":17,\"offset\":927,\"message\":\"unknown name `min`\",\"hint\":\"`min` is a method: (10).min(distinct)\",\"fix\":{\"offset\":927,\"end\":944,\"text\":\"(10).min(distinct)\"}}\n",
+      "seconds": 9.9,
+      "output_tokens": 1307,
+      "code": "use std.io\n\nvoid!io.IoErr main() {\n    map[str]int counts = {}\n    int total = 0\n    for str line in try io.lines() {\n        str cur = \"\"\n        for rune r in line.runes() {\n            bool lower_ch = r >= 'a' && r <= 'z'\n            bool upper_ch = r >= 'A' && r <= 'Z'\n            if lower_ch || upper_ch {\n                cur = cur + str(r)\n            } else {\n                if !cur.is_empty() {\n                    counts.add(cur.lower(), 1)\n                    total += 1\n                    cur = \"\"\n                }\n            }\n        }\n        if !cur.is_empty() {\n            counts.add(cur.lower(), 1)\n            total += 1\n        }\n    }\n    []str keys = counts.keys()\n    keys.sort_by(bool(str a, str b) {\n        int ca = counts[a] ?? 0\n        int cb = counts[b] ?? 0\n        if ca != cb {\n            return ca > cb\n        }\n        return a < b\n    })\n    int distinct = keys.len()\n    int shown = min(10, distinct)\n    for int i in range(shown) {\n        str w = keys[i]\n        int c = counts[w] ?? 0\n        print(\"{w} {c}\")\n    }\n    print(\"total {total} distinct {distinct}\")\n}\n"
+    },
+    {
+      "round": 2,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 3.7,
+      "output_tokens": 448,
+      "code": "use std.io\n\nvoid!io.IoErr main() {\n    map[str]int counts = {}\n    int total = 0\n    for str line in try io.lines() {\n        str cur = \"\"\n        for rune r in line.runes() {\n            bool lower_ch = r >= 'a' && r <= 'z'\n            bool upper_ch = r >= 'A' && r <= 'Z'\n            if lower_ch || upper_ch {\n                cur = cur + str(r)\n            } else {\n                if !cur.is_empty() {\n                    counts.add(cur.lower(), 1)\n                    total += 1\n                    cur = \"\"\n                }\n            }\n        }\n        if !cur.is_empty() {\n            counts.add(cur.lower(), 1)\n            total += 1\n        }\n    }\n    []str keys = counts.keys()\n    keys.sort_by(bool(str a, str b) {\n        int ca = counts[a] ?? 0\n        int cb = counts[b] ?? 0\n        if ca != cb {\n            return ca > cb\n        }\n        return a < b\n    })\n    int distinct = keys.len()\n    int shown = (10).min(distinct)\n    for int i in range(shown) {\n        str w = keys[i]\n        int c = counts[w] ?? 0\n        print(\"{w} {c}\")\n    }\n    print(\"total {total} distinct {distinct}\")\n}\n"
+    }
+  ]
+}

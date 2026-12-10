@@ -1,0 +1,31 @@
+{
+  "lang": "python",
+  "model": "haiku",
+  "task": "records",
+  "repeat": 1,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 1269,
+    "cache_read": 0,
+    "output": 3036
+  },
+  "codes": {},
+  "prompt_chars": [
+    1643
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 13.9,
+      "output_tokens": 3036,
+      "code": "import re\nimport sys\n\n\ndef main():\n    data = sys.stdin.buffer.read().decode(\"utf-8\", errors=\"surrogateescape\")\n\n    id_re = re.compile(r\"[0-9]{1,9}\")\n    amt_re = re.compile(r\"(-?)([0-9]+)(?:\\.([0-9]{1,2}))?\")\n\n    out = []\n    seen = set()\n    good = 0\n    bad = 0\n    total_cents = 0\n\n    for lineno, raw in enumerate(data.split(\"\\n\"), 1):\n        if raw.strip(\" \\t\\r\") == \"\":\n            continue\n        if raw.startswith(\"#\"):\n            continue\n\n        fields = raw.split(\",\")\n        if len(fields) != 3:\n            out.append(f\"line {lineno}: expected 3 fields\")\n            bad += 1\n            continue\n\n        id_s, name, amt_s = (f.strip(\" \\t\\r\") for f in fields)\n\n        if not id_re.fullmatch(id_s) or int(id_s) < 1:\n            out.append(f\"line {lineno}: bad id\")\n            bad += 1\n            continue\n\n        if name == \"\":\n            out.append(f\"line {lineno}: empty name\")\n            bad += 1\n            continue\n\n        m = amt_re.fullmatch(amt_s)\n        if not m:\n            out.append(f\"line {lineno}: bad amount\")\n            bad += 1\n            continue\n\n        id_val = int(id_s)\n        if id_val in seen:\n            out.append(f\"line {lineno}: duplicate id\")\n            bad += 1\n            continue\n\n        seen.add(id_val)\n        good += 1\n\n        sign, int_part, frac_part = m.group(1), m.group(2), m.group(3) or \"\"\n        cents = int(int_part) * 100 + int(frac_part.ljust(2, \"0\"))\n        if sign == \"-\":\n            cents = -cents\n        total_cents += cents\n\n    abs_total = abs(total_cents)\n    total_str = f\"{abs_total // 100}.{abs_total % 100:02d}\"\n    if total_cents < 0:\n        total_str = \"-\" + total_str\n\n    out.append(f\"ok {good}, bad {bad}, total {total_str}\")\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n"
+    }
+  ]
+}

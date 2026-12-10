@@ -1,0 +1,31 @@
+{
+  "lang": "dif",
+  "model": "sonnet",
+  "task": "calc",
+  "repeat": 3,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 313,
+    "cache_read": 11376,
+    "output": 3025
+  },
+  "codes": {},
+  "prompt_chars": [
+    25488
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 21.9,
+      "output_tokens": 3025,
+      "code": "use std.io\n\nstruct P {\n    []rune cs\n    int pos = 0\n    bool bad = false\n    bool dz = false\n}\n\nvoid P.skip(mut self) {\n    while self.pos < self.cs.len() && self.cs[self.pos] == ' ' {\n        self.pos += 1\n    }\n}\n\nvoid P.fail(mut self) {\n    self.bad = true\n}\n\nint P.number(mut self) {\n    int n = 0\n    while self.pos < self.cs.len() && self.cs[self.pos].is_digit() {\n        int d = self.cs[self.pos].to_digit() ?? 0\n        n = n * 10 + d\n        self.pos += 1\n    }\n    return n\n}\n\nint P.unary(mut self) {\n    self.skip()\n    if self.bad {\n        return 0\n    }\n    if self.pos >= self.cs.len() {\n        self.fail()\n        return 0\n    }\n    rune c = self.cs[self.pos]\n    if c == '-' {\n        self.pos += 1\n        int v = self.unary()\n        return -v\n    } else if c == '(' {\n        self.pos += 1\n        int v = self.expr()\n        if self.bad {\n            return 0\n        }\n        self.skip()\n        if self.pos < self.cs.len() && self.cs[self.pos] == ')' {\n            self.pos += 1\n            return v\n        }\n        self.fail()\n        return 0\n    } else if c.is_digit() {\n        return self.number()\n    }\n    self.fail()\n    return 0\n}\n\nint P.term(mut self) {\n    int v = self.unary()\n    while !self.bad {\n        self.skip()\n        if self.pos >= self.cs.len() {\n            break\n        }\n        rune c = self.cs[self.pos]\n        if c == '*' {\n            self.pos += 1\n            int r = self.unary()\n            v = v * r\n        } else if c == '/' {\n            self.pos += 1\n            int r = self.unary()\n            if r == 0 {\n                self.dz = true\n                v = 0\n            } else {\n                v = v / r\n            }\n        } else if c == '%' {\n            self.pos += 1\n            int r = self.unary()\n            if r == 0 {\n                self.dz = true\n                v = 0\n            } else {\n                v = v % r\n            }\n        } else {\n            break\n        }\n    }\n    return v\n}\n\nint P.expr(mut self) {\n    int v = self.term()\n    while !self.bad {\n        self.skip()\n        if self.pos >= self.cs.len() {\n            break\n        }\n        rune c = self.cs[self.pos]\n        if c == '+' {\n            self.pos += 1\n            int r = self.term()\n            v = v + r\n        } else if c == '-' {\n            self.pos += 1\n            int r = self.term()\n            v = v - r\n        } else {\n            break\n        }\n    }\n    return v\n}\n\nvoid!io.IoErr main() {\n    for str line in try io.lines() {\n        if line.trim().is_empty() {\n            continue\n        }\n        P p = P{cs: line.runes()}\n        int v = p.expr()\n        if !p.bad {\n            p.skip()\n            if p.pos < p.cs.len() {\n                p.fail()\n            }\n        }\n        if p.bad {\n            int col = p.pos + 1\n            print(\"error: syntax at {col}\")\n        } else if p.dz {\n            print(\"error: division by zero\")\n        } else {\n            print(v)\n        }\n    }\n}\n"
+    }
+  ]
+}

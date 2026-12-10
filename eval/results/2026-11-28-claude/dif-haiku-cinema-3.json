@@ -1,0 +1,31 @@
+{
+  "lang": "dif",
+  "model": "haiku",
+  "task": "cinema",
+  "repeat": 3,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 333,
+    "cache_read": 11650,
+    "output": 10678
+  },
+  "codes": {},
+  "prompt_chars": [
+    26118
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 46.2,
+      "output_tokens": 10678,
+      "code": "use std.io\n\nstr row_text([]bool taken, int r) {\n    str line = \"{r} \"\n    for int c in range(1, 9) {\n        str ch = if taken[(r - 1) * 8 + c - 1] { \"X\" } else { \".\" }\n        line = line + ch\n    }\n    return line\n}\n\nint sold_count([]bool taken) {\n    int n = 0\n    for bool t in taken {\n        if t {\n            n += 1\n        }\n    }\n    return n\n}\n\nint find_block([]bool taken, int n) {\n    for int r in range(1, 6) {\n        for int s in range(1, 10 - n) {\n            bool clear = true\n            for int k in range(n) {\n                if taken[(r - 1) * 8 + (s - 1) + k] {\n                    clear = false\n                }\n            }\n            if clear {\n                return r * 100 + s\n            }\n        }\n    }\n    return 0\n}\n\nvoid!io.IoErr main() {\n    []bool taken = repeat(false, 40)\n    for str raw in try io.lines() {\n        str line = raw.trim()\n        if line.is_empty() {\n            continue\n        }\n        []str parts = line.split(\" \")\n        str cmd = parts[0]\n        int argc = parts.len() - 1\n        if cmd == \"p\" && argc == 0 {\n            print(\"  12345678\")\n            for int r in range(1, 6) {\n                print(row_text(taken, r))\n            }\n        } else if cmd == \"t\" && argc == 0 {\n            int sold = sold_count(taken)\n            f64 pct = f64(sold) * 100.0 / 40.0\n            print(\"sold {sold} of 40, occupancy {pct:.1f}%\")\n        } else if cmd == \"q\" && argc == 0 {\n            break\n        } else if (cmd == \"b\" || cmd == \"s\") && argc == 2 {\n            ?int rp = parts[1].parse_int()\n            ?int sp = parts[2].parse_int()\n            if rp == none || sp == none {\n                print(\"error: bad command\")\n                continue\n            }\n            int r = rp ?? 0\n            int s = sp ?? 0\n            if r < 1 || r > 5 || s < 1 || s > 8 {\n                print(\"error: no such seat {r} {s}\")\n            } else {\n                int idx = (r - 1) * 8 + (s - 1)\n                if cmd == \"b\" {\n                    if taken[idx] {\n                        print(\"error: seat {r} {s} is taken\")\n                    } else {\n                        taken[idx] = true\n                        print(\"booked {r} {s}\")\n                    }\n                } else {\n                    if taken[idx] {\n                        taken[idx] = false\n                        print(\"cancelled {r} {s}\")\n                    } else {\n                        print(\"error: seat {r} {s} is not booked\")\n                    }\n                }\n            }\n        } else if cmd == \"g\" && argc == 1 {\n            ?int np = parts[1].parse_int()\n            if np == none {\n                print(\"error: bad command\")\n                continue\n            }\n            int n = np ?? 0\n            if n < 1 || n > 8 {\n                print(\"error: bad group size {n}\")\n            } else {\n                int code = find_block(taken, n)\n                if code == 0 {\n                    print(\"error: no block of {n} free seats\")\n                } else {\n                    int row = code / 100\n                    int start = code % 100\n                    int last = start + n - 1\n                    for int k in range(n) {\n                        taken[(row - 1) * 8 + (start - 1) + k] = true\n                    }\n                    print(\"group {n} booked: row {row}, seats {start} to {last}\")\n                }\n            }\n        } else {\n            print(\"error: bad command\")\n        }\n    }\n}\n"
+    }
+  ]
+}

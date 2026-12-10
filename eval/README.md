@@ -50,6 +50,13 @@ Local models: a model named `local:<id>` is called through an OpenAI-compatible 
 python3 eval/run.py --model local:devstral-small-2 --repeat 3
 ```
 
+Analysis of result directories (both print JSON to standard output and write nothing; JSON files that are not runs are skipped):
+
+```sh
+python3 eval/analyze.py eval/results/2026-11-28-local eval/results/2026-11-28-claude    # pass rates, failure kinds, tokens, time
+python3 eval/examples.py eval/results/2026-11-28-local eval/results/2026-11-28-claude   # diagnostics with code, errors per round
+```
+
 `--dry-run` lets the Python reference answer. For difficulty it answers with `ref.dif` if present, otherwise (a new task) with the empty program `void main() {}`, which compiles and fails the tests, so `check`, `build`, the test loop and the 5 rounds are all exercised.
 
 Reference check: `for t in eval/tasks/*/; do for i in $t/tests/*.in; do python3 $t/ref.py < $i | cmp - ${i%.in}.out; done; done`

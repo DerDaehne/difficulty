@@ -1,0 +1,31 @@
+{
+  "lang": "dif",
+  "model": "sonnet",
+  "task": "cinema",
+  "repeat": 1,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 11962,
+    "cache_read": 0,
+    "output": 2535
+  },
+  "codes": {},
+  "prompt_chars": [
+    26118
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 18.2,
+      "output_tokens": 2535,
+      "code": "use std.io\n\nconst int BAD = -1_000_000_000_000\n\nint num(str s) {\n    return s.parse_int() ?? BAD\n}\n\nstr plan([]bool seats) {\n    str out = \"  12345678\"\n    for int r in range(5) {\n        str row = \"\"\n        for int c in range(8) {\n            if seats[r * 8 + c] {\n                row = row + \"X\"\n            } else {\n                row = row + \".\"\n            }\n        }\n        out = out + \"\\n{r + 1} {row}\"\n    }\n    return out\n}\n\nint sold([]bool seats) {\n    int cnt = 0\n    for bool x in seats {\n        if x {\n            cnt += 1\n        }\n    }\n    return cnt\n}\n\nstr process([]str parts, mut []bool seats) {\n    str bad = \"error: bad command\"\n    str cmd = parts[0]\n    int n = parts.len()\n    if cmd == \"p\" {\n        if n != 1 {\n            return bad\n        }\n        return plan(seats)\n    }\n    if cmd == \"t\" {\n        if n != 1 {\n            return bad\n        }\n        int s = sold(seats)\n        f64 pct = f64(s) * 100.0 / 40.0\n        return \"sold {s} of 40, occupancy {pct:.1f}%\"\n    }\n    if cmd == \"b\" || cmd == \"s\" {\n        if n != 3 {\n            return bad\n        }\n        int r = num(parts[1])\n        int c = num(parts[2])\n        if r == BAD || c == BAD {\n            return bad\n        }\n        if r < 1 || r > 5 || c < 1 || c > 8 {\n            return \"error: no such seat {r} {c}\"\n        }\n        int idx = (r - 1) * 8 + (c - 1)\n        if cmd == \"b\" {\n            if seats[idx] {\n                return \"error: seat {r} {c} is taken\"\n            }\n            seats[idx] = true\n            return \"booked {r} {c}\"\n        }\n        if !seats[idx] {\n            return \"error: seat {r} {c} is not booked\"\n        }\n        seats[idx] = false\n        return \"cancelled {r} {c}\"\n    }\n    if cmd == \"g\" {\n        if n != 2 {\n            return bad\n        }\n        int g = num(parts[1])\n        if g == BAD {\n            return bad\n        }\n        if g < 1 || g > 8 {\n            return \"error: bad group size {g}\"\n        }\n        for int r in range(5) {\n            for int a in range(0, 9 - g) {\n                bool free = true\n                for int k in range(g) {\n                    if seats[r * 8 + a + k] {\n                        free = false\n                    }\n                }\n                if free {\n                    for int k in range(g) {\n                        seats[r * 8 + a + k] = true\n                    }\n                    int last = a + g\n                    return \"group {g} booked: row {r + 1}, seats {a + 1} to {last}\"\n                }\n            }\n        }\n        return \"error: no block of {g} free seats\"\n    }\n    return bad\n}\n\nvoid!io.IoErr main() {\n    []bool seats = repeat(false, 40)\n    for str raw in try io.lines() {\n        str line = raw.trim()\n        if line.is_empty() {\n            continue\n        }\n        []str parts = line.split(\" \")\n        if parts[0] == \"q\" && parts.len() == 1 {\n            break\n        }\n        print(process(parts, mut seats))\n    }\n}\n"
+    }
+  ]
+}

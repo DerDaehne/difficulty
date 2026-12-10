@@ -1,0 +1,31 @@
+{
+  "lang": "python",
+  "model": "sonnet",
+  "task": "cinema",
+  "repeat": 2,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 313,
+    "cache_read": 1132,
+    "output": 1404
+  },
+  "codes": {},
+  "prompt_chars": [
+    2226
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 10.3,
+      "output_tokens": 1404,
+      "code": "import sys\nimport re\n\ndef main():\n    rows, cols = 5, 8\n    grid = [[False] * cols for _ in range(rows)]\n    num = re.compile(r'[+-]?[0-9]+\\Z')\n    out = []\n    for raw in sys.stdin:\n        line = raw.strip(' \\r\\n')\n        if not line:\n            continue\n        parts = line.split(' ')\n        cmd = parts[0]\n        args = parts[1:]\n        spec = {'b': 2, 's': 2, 'g': 1, 'p': 0, 't': 0, 'q': 0}\n        if cmd not in spec or len(args) != spec[cmd] or not all(num.match(a) for a in args):\n            out.append(\"error: bad command\")\n            continue\n        v = [int(a) for a in args]\n        if cmd == 'q':\n            break\n        if cmd == 'p':\n            out.append(\"  12345678\")\n            for i in range(rows):\n                out.append(str(i + 1) + \" \" + \"\".join('X' if x else '.' for x in grid[i]))\n        elif cmd == 't':\n            sold = sum(sum(1 for x in r if x) for r in grid)\n            out.append(\"sold %d of 40, occupancy %.1f%%\" % (sold, sold * 100 / 40))\n        elif cmd in 'bs':\n            r, s = v\n            if not (1 <= r <= rows and 1 <= s <= cols):\n                out.append(\"error: no such seat %d %d\" % (r, s))\n            elif cmd == 'b':\n                if grid[r-1][s-1]:\n                    out.append(\"error: seat %d %d is taken\" % (r, s))\n                else:\n                    grid[r-1][s-1] = True\n                    out.append(\"booked %d %d\" % (r, s))\n            else:\n                if not grid[r-1][s-1]:\n                    out.append(\"error: seat %d %d is not booked\" % (r, s))\n                else:\n                    grid[r-1][s-1] = False\n                    out.append(\"cancelled %d %d\" % (r, s))\n        else:\n            n = v[0]\n            if n < 1 or n > cols:\n                out.append(\"error: bad group size %d\" % n)\n                continue\n            done = False\n            for i in range(rows):\n                for a in range(cols - n + 1):\n                    if not any(grid[i][a:a+n]):\n                        for k in range(a, a + n):\n                            grid[i][k] = True\n                        out.append(\"group %d booked: row %d, seats %d to %d\" % (n, i + 1, a + 1, a + n))\n                        done = True\n                        break\n                if done:\n                    break\n            if not done:\n                out.append(\"error: no block of %d free seats\" % n)\n    if out:\n        sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\nmain()\n"
+    }
+  ]
+}

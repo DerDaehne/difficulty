@@ -1,0 +1,31 @@
+{
+  "lang": "python",
+  "model": "sonnet",
+  "task": "calc",
+  "repeat": 1,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 1171,
+    "cache_read": 0,
+    "output": 1710
+  },
+  "codes": {},
+  "prompt_chars": [
+    1596
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 12.7,
+      "output_tokens": 1710,
+      "code": "import sys\nimport threading\n\n\nclass Syn(Exception):\n    def __init__(self, col):\n        self.col = col\n\n\ndef evaluate(s):\n    n = len(s)\n    pos = [0]\n    dz = [False]\n\n    def skip():\n        i = pos[0]\n        while i < n and s[i] == ' ':\n            i += 1\n        pos[0] = i\n\n    def unary():\n        skip()\n        i = pos[0]\n        if i >= n:\n            raise Syn(i + 1)\n        c = s[i]\n        if c == '-':\n            pos[0] = i + 1\n            return -unary()\n        if c == '(':\n            pos[0] = i + 1\n            v = expr()\n            skip()\n            i = pos[0]\n            if i >= n or s[i] != ')':\n                raise Syn(i + 1)\n            pos[0] = i + 1\n            return v\n        if '0' <= c <= '9' and c.isascii():\n            j = i\n            while j < n and s[j] in '0123456789':\n                j += 1\n            pos[0] = j\n            return int(s[i:j])\n        raise Syn(i + 1)\n\n    def term():\n        v = unary()\n        while True:\n            skip()\n            i = pos[0]\n            if i < n and s[i] in '*/%':\n                op = s[i]\n                pos[0] = i + 1\n                w = unary()\n                if op == '*':\n                    v = v * w\n                else:\n                    if w == 0:\n                        dz[0] = True\n                        v = 0\n                    else:\n                        q = abs(v) // abs(w)\n                        if (v < 0) != (w < 0):\n                            q = -q\n                        if op == '/':\n                            v = q\n                        else:\n                            v = v - w * q\n            else:\n                return v\n\n    def expr():\n        v = term()\n        while True:\n            skip()\n            i = pos[0]\n            if i < n and s[i] in '+-':\n                op = s[i]\n                pos[0] = i + 1\n                w = term()\n                v = v + w if op == '+' else v - w\n            else:\n                return v\n\n    v = expr()\n    skip()\n    if pos[0] < n:\n        raise Syn(pos[0] + 1)\n    if dz[0]:\n        return \"error: division by zero\"\n    return str(v)\n\n\ndef main():\n    out = []\n    for line in sys.stdin.read().split('\\n'):\n        line = line.rstrip('\\r')\n        if line.strip(' ') == '':\n            continue\n        try:\n            out.append(evaluate(line))\n        except Syn as e:\n            out.append(\"error: syntax at %d\" % e.col)\n    if out:\n        sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nsys.setrecursionlimit(1000000)\nthreading.stack_size(512 * 1024 * 1024)\nt = threading.Thread(target=main)\nt.start()\nt.join()\n"
+    }
+  ]
+}

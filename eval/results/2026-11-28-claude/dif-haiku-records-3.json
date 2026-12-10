@@ -1,0 +1,31 @@
+{
+  "lang": "dif",
+  "model": "haiku",
+  "task": "records",
+  "repeat": 3,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 331,
+    "cache_read": 11453,
+    "output": 17928
+  },
+  "codes": {},
+  "prompt_chars": [
+    25535
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 77.0,
+      "output_tokens": 17928,
+      "code": "use std.io\n\nbool is_blank(rune r) {\n    return r == ' ' || r == '\\t' || r == '\\r'\n}\n\nbool digit_ch(rune r) {\n    return r >= '0' && r <= '9'\n}\n\n[]rune trimmed(str s) {\n    []rune rs = s.runes()\n    int a = 0\n    int b = rs.len()\n    while a < b {\n        if !is_blank(rs[a]) {\n            break\n        }\n        a += 1\n    }\n    while b > a {\n        if !is_blank(rs[b - 1]) {\n            break\n        }\n        b -= 1\n    }\n    []rune res = []\n    for int i in range(a, b) {\n        res.push(rs[i])\n    }\n    return res\n}\n\nbool is_skipped(str line) {\n    if trimmed(line).len() == 0 {\n        return true\n    }\n    []rune rs = line.runes()\n    return rs[0] == '#'\n}\n\nbool has_text(str s) {\n    return trimmed(s).len() > 0\n}\n\nint parse_id(str s) {\n    []rune cs = trimmed(s)\n    if cs.len() < 1 || cs.len() > 9 {\n        return 0\n    }\n    int v = 0\n    for rune r in cs {\n        if !digit_ch(r) {\n            return 0\n        }\n        v = v * 10 + (r.to_digit() ?? 0)\n    }\n    return v\n}\n\n?int parse_amount(str s) {\n    []rune cs = trimmed(s)\n    int n = cs.len()\n    int pos = 0\n    int sign = 1\n    if n > 0 && cs[0] == '-' {\n        sign = -1\n        pos = 1\n    }\n    int whole = 0\n    int wd = 0\n    while pos < n && digit_ch(cs[pos]) {\n        whole = whole * 10 + (cs[pos].to_digit() ?? 0)\n        wd += 1\n        pos += 1\n    }\n    if wd == 0 {\n        return none\n    }\n    int frac = 0\n    if pos < n && cs[pos] == '.' {\n        pos += 1\n        int fd = 0\n        while pos < n && digit_ch(cs[pos]) {\n            frac = frac * 10 + (cs[pos].to_digit() ?? 0)\n            fd += 1\n            pos += 1\n        }\n        if fd < 1 || fd > 2 {\n            return none\n        }\n        if fd == 1 {\n            frac = frac * 10\n        }\n    }\n    if pos != n {\n        return none\n    }\n    return sign * (whole * 100 + frac)\n}\n\nstr money(int cents) {\n    str sign = \"\"\n    int a = cents\n    if cents < 0 {\n        sign = \"-\"\n        a = -cents\n    }\n    int whole = a / 100\n    int frac = a % 100\n    return \"{sign}{whole}.{frac:02}\"\n}\n\nvoid!io.IoErr main() {\n    map[int]bool seen = {}\n    int lineno = 0\n    int ok_count = 0\n    int bad_count = 0\n    int total = 0\n    for str line in try io.lines() {\n        lineno += 1\n        if is_skipped(line) {\n            continue\n        }\n        []str parts = line.split(\",\")\n        if parts.len() != 3 {\n            bad_count += 1\n            print(\"line {lineno}: expected 3 fields\")\n            continue\n        }\n        int rec_id = parse_id(parts[0])\n        if rec_id == 0 {\n            bad_count += 1\n            print(\"line {lineno}: bad id\")\n            continue\n        }\n        if !has_text(parts[1]) {\n            bad_count += 1\n            print(\"line {lineno}: empty name\")\n            continue\n        }\n        ?int cents = parse_amount(parts[2])\n        if cents == none {\n            bad_count += 1\n            print(\"line {lineno}: bad amount\")\n            continue\n        }\n        int amount = cents ?? 0\n        if seen.has(rec_id) {\n            bad_count += 1\n            print(\"line {lineno}: duplicate id\")\n            continue\n        }\n        seen[rec_id] = true\n        ok_count += 1\n        total += amount\n    }\n    str total_text = money(total)\n    print(\"ok {ok_count}, bad {bad_count}, total {total_text}\")\n}\n"
+    }
+  ]
+}

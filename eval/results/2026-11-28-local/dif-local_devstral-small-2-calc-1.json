@@ -1,0 +1,111 @@
+{
+  "lang": "dif",
+  "model": "local:devstral-small-2",
+  "task": "calc",
+  "repeat": 1,
+  "dry_run": false,
+  "rounds": 5,
+  "pass1": false,
+  "pass5": false,
+  "tokens": {
+    "input": 12127,
+    "cache_creation": 0,
+    "cache_read": 34738,
+    "output": 3966
+  },
+  "codes": {
+    "R8": 27,
+    "R10": 1,
+    "S1": 3
+  },
+  "prompt_chars": [
+    25488,
+    30893,
+    30224,
+    28536,
+    28536
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": false,
+      "codes": [
+        "R8",
+        "R8",
+        "R8",
+        "R8",
+        "R8",
+        "R8",
+        "R8",
+        "R8",
+        "R8",
+        "R8",
+        "R8",
+        "R8",
+        "R8",
+        "R10",
+        "R8",
+        "R8"
+      ],
+      "feedback": "dif check:\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.type_mismatch\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":12,\"col\":16,\"offset\":195,\"message\":\"expected ?int, found err(\u2026)\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.binary_types\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":27,\"col\":25,\"offset\":579,\"message\":\"cannot apply `+` to ?int and ?int\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.binary_types\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":29,\"col\":25,\"offset\":628,\"message\":\"cannot apply `-` to ?int and ?int\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.binary_types\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":45,\"col\":25,\"offset\":1008,\"message\":\"cannot apply `*` to ?int and ?int\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.binary_types\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":47,\"col\":22,\"offset\":1067,\"message\":\"cannot apply `==` to ?int and int\",\"hint\":\"right == some(0)\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.type_mismatch\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":48,\"col\":24,\"offset\":1097,\"message\":\"expected ?int, found err(\u2026)\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.binary_types\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":50,\"col\":25,\"offset\":1158,\"message\":\"cannot apply `/` to ?int and ?int\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.binary_types\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":52,\"col\":22,\"offset\":1204,\"message\":\"cannot apply `==` to ?int and int\",\"hint\":\"right == some(0)\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.type_mismatch\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":53,\"col\":24,\"offset\":1234,\"message\":\"expected ?int, found err(\u2026)\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.binary_types\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":55,\"col\":25,\"offset\":1295,\"message\":\"cannot apply `%` to ?int and ?int\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.unary_type\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":65,\"col\":16,\"offset\":1511,\"message\":\"cannot apply `-` to ?int\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.type_mismatch\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":73,\"col\":20,\"offset\":1788,\"message\":\"expected ?int, found err(\u2026)\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.type_mismatch\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":86,\"col\":16,\"offset\":2068,\"message\":\"expected ?int, found err(\u2026)\"}\n{\"v\":1,\"code\":\"R10\",\"id\":\"R10.switch_missing\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":97,\"col\":9,\"offset\":2313,\"message\":\"switch does not handle some, none\",\"hint\":\"add case some: \u2026, or default:\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.switch_wrong_type\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":98,\"col\":14,\"offset\":2352,\"message\":\"`ok` needs a switch over T!E, found ?int\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.switch_wrong_type\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":100,\"col\":14,\"offset\":2397,\"message\":\"`err` needs a switch over T!E, found ?int\"}\n",
+      "seconds": 95.3,
+      "output_tokens": 734,
+      "code": "use std.io\n\nenum CalcErr {\n    Syntax(int col)\n    DivByZero\n}\n\n?int parse_expr(str s) {\n    int pos = 0\n    ?int result = try parse_expr_inner(s, mut pos)\n    if pos != s.len() {\n        return err(CalcErr.Syntax(pos + 1))\n    }\n    return result\n}\n\n?int parse_expr_inner(str s, mut int pos) {\n    ?int left = try parse_term(s, mut pos)\n    while pos < s.len() {\n        str op = s.slice(pos, pos + 1)\n        if op != \"+\" && op != \"-\" {\n            break\n        }\n        pos += 1\n        ?int right = try parse_term(s, mut pos)\n        if op == \"+\" {\n            left = left + right\n        } else {\n            left = left - right\n        }\n    }\n    return left\n}\n\n?int parse_term(str s, mut int pos) {\n    ?int left = try parse_unary(s, mut pos)\n    while pos < s.len() {\n        str op = s.slice(pos, pos + 1)\n        if op != \"*\" && op != \"/\" && op != \"%\" {\n            break\n        }\n        pos += 1\n        ?int right = try parse_unary(s, mut pos)\n        if op == \"*\" {\n            left = left * right\n        } else if op == \"/\" {\n            if right == 0 {\n                return err(CalcErr.DivByZero)\n            }\n            left = left / right\n        } else {\n            if right == 0 {\n                return err(CalcErr.DivByZero)\n            }\n            left = left % right\n        }\n    }\n    return left\n}\n\n?int parse_unary(str s, mut int pos) {\n    if pos < s.len() && s.slice(pos, pos + 1) == \"-\" {\n        pos += 1\n        ?int num = try parse_unary(s, mut pos)\n        return -num\n    } else if pos < s.len() && s.slice(pos, pos + 1) == \"(\" {\n        pos += 1\n        ?int expr = try parse_expr_inner(s, mut pos)\n        if pos < s.len() && s.slice(pos, pos + 1) == \")\" {\n            pos += 1\n            return expr\n        } else {\n            return err(CalcErr.Syntax(pos + 1))\n        }\n    } else {\n        return try parse_number(s, mut pos)\n    }\n}\n\n?int parse_number(str s, mut int pos) {\n    int start = pos\n    while pos < s.len() && s.runes()[pos].is_digit() {\n        pos += 1\n    }\n    if pos == start {\n        return err(CalcErr.Syntax(pos + 1))\n    }\n    return try str(s.slice(start, pos)).parse_int()\n}\n\nvoid!io.IoErr main() {\n    for str line in try io.lines() {\n        line = line.trim()\n        if line.is_empty() {\n            continue\n        }\n        switch parse_expr(line) {\n        case ok(int n):\n            print(n)\n        case err(CalcErr e):\n            switch e {\n            case CalcErr.Syntax(int col):\n                print(\"error: syntax at {col}\")\n            case CalcErr.DivByZero:\n                print(\"error: division by zero\")\n            }\n        }\n    }\n}\n"
+    },
+    {
+      "round": 2,
+      "ok": false,
+      "codes": [
+        "R8",
+        "R8",
+        "R8",
+        "R8",
+        "R8",
+        "R8",
+        "R8",
+        "R8",
+        "R8",
+        "R8",
+        "R8",
+        "R8"
+      ],
+      "feedback": "dif check:\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.type_mismatch\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":12,\"col\":16,\"offset\":195,\"message\":\"expected ?int, found err(\u2026)\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.binary_types\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":27,\"col\":25,\"offset\":579,\"message\":\"cannot apply `+` to ?int and ?int\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.binary_types\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":29,\"col\":25,\"offset\":628,\"message\":\"cannot apply `-` to ?int and ?int\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.binary_types\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":45,\"col\":25,\"offset\":1008,\"message\":\"cannot apply `*` to ?int and ?int\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.type_mismatch\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":48,\"col\":24,\"offset\":1103,\"message\":\"expected ?int, found err(\u2026)\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.binary_types\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":50,\"col\":25,\"offset\":1164,\"message\":\"cannot apply `/` to ?int and ?int\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.type_mismatch\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":53,\"col\":24,\"offset\":1246,\"message\":\"expected ?int, found err(\u2026)\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.binary_types\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":55,\"col\":25,\"offset\":1307,\"message\":\"cannot apply `%` to ?int and ?int\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.unary_type\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":65,\"col\":16,\"offset\":1523,\"message\":\"cannot apply `-` to ?int\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.type_mismatch\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":73,\"col\":20,\"offset\":1800,\"message\":\"expected ?int, found err(\u2026)\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.type_mismatch\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":86,\"col\":16,\"offset\":2080,\"message\":\"expected ?int, found err(\u2026)\"}\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.switch_wrong_type\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":102,\"col\":14,\"offset\":2470,\"message\":\"`err` needs a switch over T!E, found ?int\"}\n",
+      "seconds": 93.8,
+      "output_tokens": 749,
+      "code": "use std.io\n\nenum CalcErr {\n    Syntax(int col)\n    DivByZero\n}\n\n?int parse_expr(str s) {\n    int pos = 0\n    ?int result = try parse_expr_inner(s, mut pos)\n    if pos != s.len() {\n        return err(CalcErr.Syntax(pos + 1))\n    }\n    return result\n}\n\n?int parse_expr_inner(str s, mut int pos) {\n    ?int left = try parse_term(s, mut pos)\n    while pos < s.len() {\n        str op = s.slice(pos, pos + 1)\n        if op != \"+\" && op != \"-\" {\n            break\n        }\n        pos += 1\n        ?int right = try parse_term(s, mut pos)\n        if op == \"+\" {\n            left = left + right\n        } else {\n            left = left - right\n        }\n    }\n    return left\n}\n\n?int parse_term(str s, mut int pos) {\n    ?int left = try parse_unary(s, mut pos)\n    while pos < s.len() {\n        str op = s.slice(pos, pos + 1)\n        if op != \"*\" && op != \"/\" && op != \"%\" {\n            break\n        }\n        pos += 1\n        ?int right = try parse_unary(s, mut pos)\n        if op == \"*\" {\n            left = left * right\n        } else if op == \"/\" {\n            if right == some(0) {\n                return err(CalcErr.DivByZero)\n            }\n            left = left / right\n        } else {\n            if right == some(0) {\n                return err(CalcErr.DivByZero)\n            }\n            left = left % right\n        }\n    }\n    return left\n}\n\n?int parse_unary(str s, mut int pos) {\n    if pos < s.len() && s.slice(pos, pos + 1) == \"-\" {\n        pos += 1\n        ?int num = try parse_unary(s, mut pos)\n        return -num\n    } else if pos < s.len() && s.slice(pos, pos + 1) == \"(\" {\n        pos += 1\n        ?int expr = try parse_expr_inner(s, mut pos)\n        if pos < s.len() && s.slice(pos, pos + 1) == \")\" {\n            pos += 1\n            return expr\n        } else {\n            return err(CalcErr.Syntax(pos + 1))\n        }\n    } else {\n        return try parse_number(s, mut pos)\n    }\n}\n\n?int parse_number(str s, mut int pos) {\n    int start = pos\n    while pos < s.len() && s.runes()[pos].is_digit() {\n        pos += 1\n    }\n    if pos == start {\n        return err(CalcErr.Syntax(pos + 1))\n    }\n    return try str(s.slice(start, pos)).parse_int()\n}\n\nvoid!io.IoErr main() {\n    for str line in try io.lines() {\n        line = line.trim()\n        if line.is_empty() {\n            continue\n        }\n        switch parse_expr(line) {\n        case some(int n):\n            print(n)\n        case none:\n            print(\"error: syntax at 1\")\n        case err(CalcErr e):\n            switch e {\n            case CalcErr.Syntax(int col):\n                print(\"error: syntax at {col}\")\n            case CalcErr.DivByZero:\n                print(\"error: division by zero\")\n            }\n        }\n    }\n}\n"
+    },
+    {
+      "round": 3,
+      "ok": false,
+      "codes": [
+        "S1"
+      ],
+      "feedback": "dif check:\n{\"v\":1,\"code\":\"S1\",\"id\":\"S1.expected_expr\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":65,\"col\":20,\"offset\":1605,\"message\":\"expected an expression, found `-`\"}\n",
+      "seconds": 92.3,
+      "output_tokens": 764,
+      "code": "use std.io\n\nenum CalcErr {\n    Syntax(int col)\n    DivByZero\n}\n\nint!CalcErr parse_expr(str s) {\n    int pos = 0\n    int!CalcErr result = try parse_expr_inner(s, mut pos)\n    if pos != s.len() {\n        return err(CalcErr.Syntax(pos + 1))\n    }\n    return result\n}\n\nint!CalcErr parse_expr_inner(str s, mut int pos) {\n    int!CalcErr left = try parse_term(s, mut pos)\n    while pos < s.len() {\n        str op = s.slice(pos, pos + 1)\n        if op != \"+\" && op != \"-\" {\n            break\n        }\n        pos += 1\n        int!CalcErr right = try parse_term(s, mut pos)\n        if op == \"+\" {\n            left = try left + right\n        } else {\n            left = try left - right\n        }\n    }\n    return left\n}\n\nint!CalcErr parse_term(str s, mut int pos) {\n    int!CalcErr left = try parse_unary(s, mut pos)\n    while pos < s.len() {\n        str op = s.slice(pos, pos + 1)\n        if op != \"*\" && op != \"/\" && op != \"%\" {\n            break\n        }\n        pos += 1\n        int!CalcErr right = try parse_unary(s, mut pos)\n        if op == \"*\" {\n            left = try left * right\n        } else if op == \"/\" {\n            if right == 0 {\n                return err(CalcErr.DivByZero)\n            }\n            left = try left / right\n        } else {\n            if right == 0 {\n                return err(CalcErr.DivByZero)\n            }\n            left = try left % right\n        }\n    }\n    return left\n}\n\nint!CalcErr parse_unary(str s, mut int pos) {\n    if pos < s.len() && s.slice(pos, pos + 1) == \"-\" {\n        pos += 1\n        int!CalcErr num = try parse_unary(s, mut pos)\n        return try -num\n    } else if pos < s.len() && s.slice(pos, pos + 1) == \"(\" {\n        pos += 1\n        int!CalcErr expr = try parse_expr_inner(s, mut pos)\n        if pos < s.len() && s.slice(pos, pos + 1) == \")\" {\n            pos += 1\n            return expr\n        } else {\n            return err(CalcErr.Syntax(pos + 1))\n        }\n    } else {\n        return try parse_number(s, mut pos)\n    }\n}\n\nint!CalcErr parse_number(str s, mut int pos) {\n    int start = pos\n    while pos < s.len() && s.runes()[pos].is_digit() {\n        pos += 1\n    }\n    if pos == start {\n        return err(CalcErr.Syntax(pos + 1))\n    }\n    return try str(s.slice(start, pos)).parse_int()\n}\n\nvoid!io.IoErr main() {\n    for str line in try io.lines() {\n        line = line.trim()\n        if line.is_empty() {\n            continue\n        }\n        switch parse_expr(line) {\n        case ok(int n):\n            print(n)\n        case err(CalcErr e):\n            switch e {\n            case CalcErr.Syntax(int col):\n                print(\"error: syntax at {col}\")\n            case CalcErr.DivByZero:\n                print(\"error: division by zero\")\n            }\n        }\n    }\n}\n"
+    },
+    {
+      "round": 4,
+      "ok": false,
+      "codes": [
+        "S1"
+      ],
+      "feedback": "dif check:\n{\"v\":1,\"code\":\"S1\",\"id\":\"S1.expected_expr\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":65,\"col\":20,\"offset\":1605,\"message\":\"expected an expression, found `-`\"}\n",
+      "seconds": 112.2,
+      "output_tokens": 955,
+      "code": "use std.io\n\nenum CalcErr {\n    Syntax(int col)\n    DivByZero\n}\n\nint!CalcErr parse_expr(str s) {\n    int pos = 0\n    int!CalcErr result = try parse_expr_inner(s, mut pos)\n    if pos != s.len() {\n        return err(CalcErr.Syntax(pos + 1))\n    }\n    return result\n}\n\nint!CalcErr parse_expr_inner(str s, mut int pos) {\n    int!CalcErr left = try parse_term(s, mut pos)\n    while pos < s.len() {\n        str op = s.slice(pos, pos + 1)\n        if op != \"+\" && op != \"-\" {\n            break\n        }\n        pos += 1\n        int!CalcErr right = try parse_term(s, mut pos)\n        if op == \"+\" {\n            left = try left + right\n        } else {\n            left = try left - right\n        }\n    }\n    return left\n}\n\nint!CalcErr parse_term(str s, mut int pos) {\n    int!CalcErr left = try parse_unary(s, mut pos)\n    while pos < s.len() {\n        str op = s.slice(pos, pos + 1)\n        if op != \"*\" && op != \"/\" && op != \"%\" {\n            break\n        }\n        pos += 1\n        int!CalcErr right = try parse_unary(s, mut pos)\n        if op == \"*\" {\n            left = try left * right\n        } else if op == \"/\" {\n            if right == 0 {\n                return err(CalcErr.DivByZero)\n            }\n            left = try left / right\n        } else {\n            if right == 0 {\n                return err(CalcErr.DivByZero)\n            }\n            left = try left % right\n        }\n    }\n    return left\n}\n\nint!CalcErr parse_unary(str s, mut int pos) {\n    if pos < s.len() && s.slice(pos, pos + 1) == \"-\" {\n        pos += 1\n        int!CalcErr num = try parse_unary(s, mut pos)\n        return try -num\n    } else if pos < s.len() && s.slice(pos, pos + 1) == \"(\" {\n        pos += 1\n        int!CalcErr expr = try parse_expr_inner(s, mut pos)\n        if pos < s.len() && s.slice(pos, pos + 1) == \")\" {\n            pos += 1\n            return expr\n        } else {\n            return err(CalcErr.Syntax(pos + 1))\n        }\n    } else {\n        return try parse_number(s, mut pos)\n    }\n}\n\nint!CalcErr parse_number(str s, mut int pos) {\n    int start = pos\n    while pos < s.len() && s.runes()[pos].is_digit() {\n        pos += 1\n    }\n    if pos == start {\n        return err(CalcErr.Syntax(pos + 1))\n    }\n    return try str(s.slice(start, pos)).parse_int()\n}\n\nvoid!io.IoErr main() {\n    for str line in try io.lines() {\n        line = line.trim()\n        if line.is_empty() {\n            continue\n        }\n        switch parse_expr(line) {\n        case ok(int n):\n            print(n)\n        case err(CalcErr e):\n            switch e {\n            case CalcErr.Syntax(int col):\n                print(\"error: syntax at {col}\")\n            case CalcErr.DivByZero:\n                print(\"error: division by zero\")\n            }\n        }\n    }\n}\n"
+    },
+    {
+      "round": 5,
+      "ok": false,
+      "codes": [
+        "S1"
+      ],
+      "feedback": "dif check:\n{\"v\":1,\"code\":\"S1\",\"id\":\"S1.expected_expr\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":65,\"col\":20,\"offset\":1605,\"message\":\"expected an expression, found `-`\"}\n",
+      "seconds": 93.5,
+      "output_tokens": 764,
+      "code": "use std.io\n\nenum CalcErr {\n    Syntax(int col)\n    DivByZero\n}\n\nint!CalcErr parse_expr(str s) {\n    int pos = 0\n    int!CalcErr result = try parse_expr_inner(s, mut pos)\n    if pos != s.len() {\n        return err(CalcErr.Syntax(pos + 1))\n    }\n    return result\n}\n\nint!CalcErr parse_expr_inner(str s, mut int pos) {\n    int!CalcErr left = try parse_term(s, mut pos)\n    while pos < s.len() {\n        str op = s.slice(pos, pos + 1)\n        if op != \"+\" && op != \"-\" {\n            break\n        }\n        pos += 1\n        int!CalcErr right = try parse_term(s, mut pos)\n        if op == \"+\" {\n            left = try left + right\n        } else {\n            left = try left - right\n        }\n    }\n    return left\n}\n\nint!CalcErr parse_term(str s, mut int pos) {\n    int!CalcErr left = try parse_unary(s, mut pos)\n    while pos < s.len() {\n        str op = s.slice(pos, pos + 1)\n        if op != \"*\" && op != \"/\" && op != \"%\" {\n            break\n        }\n        pos += 1\n        int!CalcErr right = try parse_unary(s, mut pos)\n        if op == \"*\" {\n            left = try left * right\n        } else if op == \"/\" {\n            if right == 0 {\n                return err(CalcErr.DivByZero)\n            }\n            left = try left / right\n        } else {\n            if right == 0 {\n                return err(CalcErr.DivByZero)\n            }\n            left = try left % right\n        }\n    }\n    return left\n}\n\nint!CalcErr parse_unary(str s, mut int pos) {\n    if pos < s.len() && s.slice(pos, pos + 1) == \"-\" {\n        pos += 1\n        int!CalcErr num = try parse_unary(s, mut pos)\n        return try -num\n    } else if pos < s.len() && s.slice(pos, pos + 1) == \"(\" {\n        pos += 1\n        int!CalcErr expr = try parse_expr_inner(s, mut pos)\n        if pos < s.len() && s.slice(pos, pos + 1) == \")\" {\n            pos += 1\n            return expr\n        } else {\n            return err(CalcErr.Syntax(pos + 1))\n        }\n    } else {\n        return try parse_number(s, mut pos)\n    }\n}\n\nint!CalcErr parse_number(str s, mut int pos) {\n    int start = pos\n    while pos < s.len() && s.runes()[pos].is_digit() {\n        pos += 1\n    }\n    if pos == start {\n        return err(CalcErr.Syntax(pos + 1))\n    }\n    return try str(s.slice(start, pos)).parse_int()\n}\n\nvoid!io.IoErr main() {\n    for str line in try io.lines() {\n        line = line.trim()\n        if line.is_empty() {\n            continue\n        }\n        switch parse_expr(line) {\n        case ok(int n):\n            print(n)\n        case err(CalcErr e):\n            switch e {\n            case CalcErr.Syntax(int col):\n                print(\"error: syntax at {col}\")\n            case CalcErr.DivByZero:\n                print(\"error: division by zero\")\n            }\n        }\n    }\n}\n"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "lang": "python",
+  "model": "sonnet",
+  "task": "calc",
+  "repeat": 3,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 311,
+    "cache_read": 858,
+    "output": 1606
+  },
+  "codes": {},
+  "prompt_chars": [
+    1596
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 12.3,
+      "output_tokens": 1606,
+      "code": "import sys\nimport threading\n\n\nclass Err(Exception):\n    def __init__(self, col):\n        self.col = col\n\n\ndef evaluate(s):\n    n = len(s)\n    pos = 0\n    zero = False\n\n    def skip():\n        nonlocal pos\n        while pos < n and s[pos] == ' ':\n            pos += 1\n\n    def peek():\n        skip()\n        return s[pos] if pos < n else ''\n\n    def fail():\n        skip()\n        raise Err(pos + 1)\n\n    def expr():\n        v = term()\n        while True:\n            c = peek()\n            if c == '+':\n                nxt()\n                v = v + term()\n            elif c == '-':\n                nxt()\n                v = v - term()\n            else:\n                return v\n\n    def nxt():\n        nonlocal pos\n        pos += 1\n\n    def term():\n        nonlocal zero\n        v = unary()\n        while True:\n            c = peek()\n            if c in ('*', '/', '%'):\n                nxt()\n                r = unary()\n                if c == '*':\n                    v = v * r\n                elif r == 0:\n                    zero = True\n                    v = 0\n                else:\n                    q = abs(v) // abs(r)\n                    if (v < 0) != (r < 0):\n                        q = -q\n                    if c == '/':\n                        v = q\n                    else:\n                        v = v - q * r\n            else:\n                return v\n\n    def unary():\n        c = peek()\n        if c == '-':\n            nxt()\n            return -unary()\n        if c == '(':\n            nxt()\n            v = expr()\n            if peek() != ')':\n                fail()\n            nxt()\n            return v\n        if c != '' and '0' <= c <= '9' and c.isascii():\n            nonlocal pos\n            st = pos\n            while pos < n and s[pos] in '0123456789':\n                pos += 1\n            return int(s[st:pos])\n        fail()\n\n    v = expr()\n    if peek() != '':\n        fail()\n    if zero:\n        return \"error: division by zero\"\n    return str(v)\n\n\ndef main():\n    data = sys.stdin.read().split('\\n')\n    out = []\n    for line in data:\n        if line.endswith('\\r'):\n            line = line[:-1]\n        if line.strip(' ') == '':\n            continue\n        try:\n            out.append(evaluate(line))\n        except Err as e:\n            out.append(\"error: syntax at %d\" % e.col)\n    if out:\n        sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nsys.setrecursionlimit(1000000)\nthreading.stack_size(512 * 1024 * 1024)\nt = threading.Thread(target=main)\nt.start()\nt.join()\n"
+    }
+  ]
+}

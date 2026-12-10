@@ -1,0 +1,31 @@
+{
+  "lang": "dif",
+  "model": "haiku",
+  "task": "calc",
+  "repeat": 3,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 333,
+    "cache_read": 11376,
+    "output": 11230
+  },
+  "codes": {},
+  "prompt_chars": [
+    25488
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 47.8,
+      "output_tokens": 11230,
+      "code": "use std.io\n\nstruct Res {\n    int val\n    int pos\n    int bad\n    bool dz\n}\n\n// Index of the first non-space rune at or after p (or the length).\nint skip([]rune rs, int p) {\n    int q = p\n    while q < rs.len() {\n        if rs[q] != ' ' {\n            return q\n        }\n        q += 1\n    }\n    return q\n}\n\n// True if index i holds rune c (false past the end).\nbool is_at([]rune rs, int i, rune c) {\n    if i >= rs.len() {\n        return false\n    }\n    return rs[i] == c\n}\n\n// True if index i holds an ASCII digit (false past the end).\nbool is_digit_at([]rune rs, int i) {\n    if i >= rs.len() {\n        return false\n    }\n    rune c = rs[i]\n    return c >= '0' && c <= '9'\n}\n\n// Syntax error: bad holds the 1-based column of index i.\nRes fail(int i) {\n    return Res{val: 0, pos: i, bad: i + 1, dz: false}\n}\n\nRes parse_number([]rune rs, int p) {\n    if !is_digit_at(rs, p) {\n        return fail(p)\n    }\n    int v = 0\n    int i = p\n    while is_digit_at(rs, i) {\n        v = v * 10 + (rs[i].to_digit() ?? 0)\n        i += 1\n    }\n    return Res{val: v, pos: i, bad: 0, dz: false}\n}\n\nRes parse_unary([]rune rs, int p) {\n    int i = skip(rs, p)\n    if is_at(rs, i, '-') {\n        Res inner = parse_unary(rs, i + 1)\n        if inner.bad > 0 {\n            return inner\n        }\n        return Res{val: 0 - inner.val, pos: inner.pos, bad: 0, dz: inner.dz}\n    }\n    if is_at(rs, i, '(') {\n        Res inner = parse_expr(rs, i + 1)\n        if inner.bad > 0 {\n            return inner\n        }\n        int j = skip(rs, inner.pos)\n        if !is_at(rs, j, ')') {\n            return fail(j)\n        }\n        return Res{val: inner.val, pos: j + 1, bad: 0, dz: inner.dz}\n    }\n    return parse_number(rs, i)\n}\n\nRes parse_term([]rune rs, int p) {\n    Res first = parse_unary(rs, p)\n    if first.bad > 0 {\n        return first\n    }\n    int v = first.val\n    int i = first.pos\n    bool dz = first.dz\n    while true {\n        i = skip(rs, i)\n        bool is_mul = is_at(rs, i, '*')\n        bool is_div = is_at(rs, i, '/')\n        bool is_rem = is_at(rs, i, '%')\n        if !is_mul && !is_div && !is_rem {\n            break\n        }\n        Res right = parse_unary(rs, i + 1)\n        if right.bad > 0 {\n            return right\n        }\n        dz = dz || right.dz\n        if is_mul {\n            v = v * right.val\n        } else if right.val == 0 {\n            dz = true\n            v = 0\n        } else if is_div {\n            v = v / right.val\n        } else {\n            v = v % right.val\n        }\n        i = right.pos\n    }\n    return Res{val: v, pos: i, bad: 0, dz: dz}\n}\n\nRes parse_expr([]rune rs, int p) {\n    Res first = parse_term(rs, p)\n    if first.bad > 0 {\n        return first\n    }\n    int v = first.val\n    int i = first.pos\n    bool dz = first.dz\n    while true {\n        i = skip(rs, i)\n        bool is_plus = is_at(rs, i, '+')\n        bool is_minus = is_at(rs, i, '-')\n        if !is_plus && !is_minus {\n            break\n        }\n        Res right = parse_term(rs, i + 1)\n        if right.bad > 0 {\n            return right\n        }\n        dz = dz || right.dz\n        if is_plus {\n            v = v + right.val\n        } else {\n            v = v - right.val\n        }\n        i = right.pos\n    }\n    return Res{val: v, pos: i, bad: 0, dz: dz}\n}\n\nvoid!io.IoErr main() {\n    for str line in try io.lines() {\n        []rune rs = line.runes()\n        if skip(rs, 0) == rs.len() {\n            continue\n        }\n        Res r = parse_expr(rs, 0)\n        if r.bad == 0 {\n            int stop = skip(rs, r.pos)\n            if stop < rs.len() {\n                r = fail(stop)\n            }\n        }\n        if r.bad > 0 {\n            print(\"error: syntax at {r.bad}\")\n        } else if r.dz {\n            print(\"error: division by zero\")\n        } else {\n            print(r.val)\n        }\n    }\n}\n"
+    }
+  ]
+}

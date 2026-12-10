@@ -1,0 +1,31 @@
+{
+  "lang": "dif",
+  "model": "haiku",
+  "task": "records",
+  "repeat": 2,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 331,
+    "cache_read": 11453,
+    "output": 14490
+  },
+  "codes": {},
+  "prompt_chars": [
+    25535
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 61.1,
+      "output_tokens": 14490,
+      "code": "use std.io\n\nint parse_id(str s) {\n    int v = 0\n    int n = 0\n    for rune c in s.runes() {\n        int d = c.to_digit() ?? -1\n        if d < 0 {\n            return -1\n        }\n        n += 1\n        if n > 9 {\n            return -1\n        }\n        v = v * 10 + d\n    }\n    if n == 0 || v < 1 {\n        return -1\n    }\n    return v\n}\n\n?int parse_cents(str s) {\n    []rune cs = s.runes()\n    int i = 0\n    bool neg = false\n    if cs.len() > 0 && cs[0] == '-' {\n        neg = true\n        i = 1\n    }\n    int whole = 0\n    int whole_digits = 0\n    while i < cs.len() && cs[i] != '.' {\n        int d = cs[i].to_digit() ?? -1\n        if d < 0 {\n            return none\n        }\n        whole = whole * 10 + d\n        whole_digits += 1\n        i += 1\n    }\n    if whole_digits == 0 {\n        return none\n    }\n    int frac = 0\n    int frac_digits = 0\n    if i < cs.len() {\n        i += 1\n        while i < cs.len() {\n            int d = cs[i].to_digit() ?? -1\n            if d < 0 {\n                return none\n            }\n            frac_digits += 1\n            if frac_digits > 2 {\n                return none\n            }\n            frac = frac * 10 + d\n            i += 1\n        }\n        if frac_digits == 0 {\n            return none\n        }\n    }\n    if frac_digits == 1 {\n        frac = frac * 10\n    }\n    int cents = whole * 100 + frac\n    if neg {\n        cents = -cents\n    }\n    return cents\n}\n\nvoid!io.IoErr main() {\n    map[int]bool seen = {}\n    int lineno = 0\n    int ok_count = 0\n    int bad_count = 0\n    int total = 0\n    for str line in try io.lines() {\n        lineno += 1\n        if line.starts_with(\"#\") || line.trim().is_empty() {\n            continue\n        }\n        []str parts = line.split(\",\")\n        if parts.len() != 3 {\n            print(\"line {lineno}: expected 3 fields\")\n            bad_count += 1\n            continue\n        }\n        str id_text = parts[0].trim()\n        str name = parts[1].trim()\n        str amount_text = parts[2].trim()\n        int id = parse_id(id_text)\n        if id < 0 {\n            print(\"line {lineno}: bad id\")\n            bad_count += 1\n            continue\n        }\n        if name.is_empty() {\n            print(\"line {lineno}: empty name\")\n            bad_count += 1\n            continue\n        }\n        ?int cents = parse_cents(amount_text)\n        if cents == none {\n            print(\"line {lineno}: bad amount\")\n            bad_count += 1\n            continue\n        }\n        if seen.has(id) {\n            print(\"line {lineno}: duplicate id\")\n            bad_count += 1\n            continue\n        }\n        seen[id] = true\n        ok_count += 1\n        int value = cents ?? 0\n        total += value\n    }\n    str sign = \"\"\n    int mag = total\n    if total < 0 {\n        sign = \"-\"\n        mag = -total\n    }\n    int whole = mag / 100\n    int frac = mag % 100\n    print(\"ok {ok_count}, bad {bad_count}, total {sign}{whole}.{frac:02}\")\n}\n"
+    }
+  ]
+}

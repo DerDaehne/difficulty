@@ -1,0 +1,45 @@
+{
+  "lang": "dif",
+  "model": "sonnet",
+  "task": "records",
+  "repeat": 3,
+  "dry_run": false,
+  "rounds": 2,
+  "pass1": false,
+  "pass5": true,
+  "tokens": {
+    "input": 4,
+    "cache_creation": 13211,
+    "cache_read": 11453,
+    "output": 3629
+  },
+  "codes": {
+    "R8": 1
+  },
+  "prompt_chars": [
+    25535,
+    28616
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": false,
+      "codes": [
+        "R8"
+      ],
+      "feedback": "dif check:\n{\"v\":1,\"code\":\"R8\",\"id\":\"R8.add_needs_number\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":107,\"col\":13,\"offset\":2360,\"message\":\"`add` needs number values, found bool\",\"hint\":\"use seen[id] = true\"}\n",
+      "seconds": 16.8,
+      "output_tokens": 2349,
+      "code": "use std.io\n\n?int parse_id(str s) {\n    int n = s.len()\n    if n < 1 || n > 9 {\n        return none\n    }\n    for rune r in s.runes() {\n        if !r.is_digit() {\n            return none\n        }\n    }\n    int v = s.parse_int() ?? 0\n    if v < 1 {\n        return none\n    }\n    return v\n}\n\n?int parse_amount(str s) {\n    bool neg = false\n    bool dot = false\n    int whole = 0\n    int frac = 0\n    int fdigits = 0\n    int wdigits = 0\n    for int i, rune r in s.runes() {\n        if i == 0 && r == '-' {\n            neg = true\n            continue\n        }\n        if r == '.' {\n            if dot {\n                return none\n            }\n            dot = true\n            continue\n        }\n        if !r.is_digit() {\n            return none\n        }\n        int d = r.to_digit() ?? 0\n        if dot {\n            fdigits += 1\n            if fdigits > 2 {\n                return none\n            }\n            frac = frac * 10 + d\n        } else {\n            wdigits += 1\n            whole = whole *% 10 +% d\n        }\n    }\n    if wdigits == 0 {\n        return none\n    }\n    if dot && fdigits == 0 {\n        return none\n    }\n    if fdigits == 1 {\n        frac = frac * 10\n    }\n    int cents = whole *% 100 +% frac\n    if neg {\n        return 0 -% cents\n    }\n    return cents\n}\n\nvoid!io.IoErr main() {\n    map[int]bool seen = {}\n    int n = 0\n    int good = 0\n    int bad = 0\n    int total = 0\n    for str line in try io.lines() {\n        n += 1\n        if line.starts_with(\"#\") || line.trim().is_empty() {\n            continue\n        }\n        []str parts = line.split(\",\")\n        str reason = \"\"\n        int id = 0\n        int cents = 0\n        if parts.len() != 3 {\n            reason = \"expected 3 fields\"\n        } else {\n            int idv = parse_id(parts[0].trim()) ?? 0\n            id = idv\n            if idv == 0 {\n                reason = \"bad id\"\n            } else if parts[1].trim().is_empty() {\n                reason = \"empty name\"\n            } else {\n                switch parse_amount(parts[2].trim()) {\n                case some(int c):\n                    cents = c\n                    if seen.has(id) {\n                        reason = \"duplicate id\"\n                    }\n                case none:\n                    reason = \"bad amount\"\n                }\n            }\n        }\n        if reason == \"\" {\n            seen.add(id, true)\n            good += 1\n            total = total +% cents\n        } else {\n            bad += 1\n            print(\"line {n}: {reason}\")\n        }\n    }\n    str sign = \"\"\n    int a = total\n    if total < 0 {\n        sign = \"-\"\n        a = 0 -% total\n    }\n    int whole = a / 100\n    int part = a % 100\n    print(\"ok {good}, bad {bad}, total {sign}{whole}.{part:02}\")\n}\n"
+    },
+    {
+      "round": 2,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 7.9,
+      "output_tokens": 1280,
+      "code": "use std.io\n\n?int parse_id(str s) {\n    int n = s.len()\n    if n < 1 || n > 9 {\n        return none\n    }\n    for rune r in s.runes() {\n        if !r.is_digit() {\n            return none\n        }\n    }\n    int v = s.parse_int() ?? 0\n    if v < 1 {\n        return none\n    }\n    return v\n}\n\n?int parse_amount(str s) {\n    bool neg = false\n    bool dot = false\n    int whole = 0\n    int frac = 0\n    int fdigits = 0\n    int wdigits = 0\n    for int i, rune r in s.runes() {\n        if i == 0 && r == '-' {\n            neg = true\n            continue\n        }\n        if r == '.' {\n            if dot {\n                return none\n            }\n            dot = true\n            continue\n        }\n        if !r.is_digit() {\n            return none\n        }\n        int d = r.to_digit() ?? 0\n        if dot {\n            fdigits += 1\n            if fdigits > 2 {\n                return none\n            }\n            frac = frac * 10 + d\n        } else {\n            wdigits += 1\n            whole = whole *% 10 +% d\n        }\n    }\n    if wdigits == 0 {\n        return none\n    }\n    if dot && fdigits == 0 {\n        return none\n    }\n    if fdigits == 1 {\n        frac = frac * 10\n    }\n    int cents = whole *% 100 +% frac\n    if neg {\n        return 0 -% cents\n    }\n    return cents\n}\n\nvoid!io.IoErr main() {\n    map[int]bool seen = {}\n    int n = 0\n    int good = 0\n    int bad = 0\n    int total = 0\n    for str line in try io.lines() {\n        n += 1\n        if line.starts_with(\"#\") || line.trim().is_empty() {\n            continue\n        }\n        []str parts = line.split(\",\")\n        str reason = \"\"\n        int id = 0\n        int cents = 0\n        if parts.len() != 3 {\n            reason = \"expected 3 fields\"\n        } else {\n            int idv = parse_id(parts[0].trim()) ?? 0\n            id = idv\n            if idv == 0 {\n                reason = \"bad id\"\n            } else if parts[1].trim().is_empty() {\n                reason = \"empty name\"\n            } else {\n                switch parse_amount(parts[2].trim()) {\n                case some(int c):\n                    cents = c\n                    if seen.has(id) {\n                        reason = \"duplicate id\"\n                    }\n                case none:\n                    reason = \"bad amount\"\n                }\n            }\n        }\n        if reason == \"\" {\n            seen[id] = true\n            good += 1\n            total = total +% cents\n        } else {\n            bad += 1\n            print(\"line {n}: {reason}\")\n        }\n    }\n    str sign = \"\"\n    int a = total\n    if total < 0 {\n        sign = \"-\"\n        a = 0 -% total\n    }\n    int whole = a / 100\n    int part = a % 100\n    print(\"ok {good}, bad {bad}, total {sign}{whole}.{part:02}\")\n}\n"
+    }
+  ]
+}

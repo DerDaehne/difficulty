@@ -1,0 +1,31 @@
+{
+  "lang": "python",
+  "model": "haiku",
+  "task": "wordcount",
+  "repeat": 2,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 332,
+    "cache_read": 606,
+    "output": 461
+  },
+  "codes": {},
+  "prompt_chars": [
+    970
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 5.6,
+      "output_tokens": 461,
+      "code": "import re\nimport sys\nfrom collections import Counter\n\n\ndef main():\n    data = sys.stdin.buffer.read()\n    words = [w.lower().decode(\"ascii\") for w in re.findall(rb\"[A-Za-z]+\", data)]\n    counts = Counter(words)\n    ordered = sorted(counts.items(), key=lambda item: (-item[1], item[0]))\n    out = []\n    for word, count in ordered[:10]:\n        out.append(f\"{word} {count}\")\n    out.append(f\"total {len(words)} distinct {len(counts)}\")\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n"
+    }
+  ]
+}

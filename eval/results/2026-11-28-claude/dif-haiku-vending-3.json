@@ -1,0 +1,31 @@
+{
+  "lang": "dif",
+  "model": "haiku",
+  "task": "vending",
+  "repeat": 3,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 334,
+    "cache_read": 11533,
+    "output": 5145
+  },
+  "codes": {},
+  "prompt_chars": [
+    25928
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 21.8,
+      "output_tokens": 5145,
+      "code": "use std.io\n\nvoid!io.IoErr main() {\n    int credit = 0\n    int strikes = 0\n    bool locked = false\n    for str raw in try io.lines() {\n        str line = raw.trim()\n        if line.is_empty() {\n            continue\n        }\n        []str parts = line.split(\" \")\n        str cmd = parts[0]\n        int n = parts.len()\n        if cmd == \"coin\" && n == 2 {\n            str v = parts[1]\n            if locked {\n                print(\"error: locked\")\n            } else if v == \"10\" || v == \"20\" || v == \"50\" || v == \"100\" {\n                int amount = 0\n                if v == \"10\" {\n                    amount = 10\n                } else if v == \"20\" {\n                    amount = 20\n                } else if v == \"50\" {\n                    amount = 50\n                } else {\n                    amount = 100\n                }\n                credit += amount\n                print(\"credit {credit}\")\n            } else {\n                print(\"rejected\")\n                strikes += 1\n                if strikes == 3 {\n                    print(\"locked\")\n                    locked = true\n                }\n            }\n        } else if cmd == \"select\" && n == 2 {\n            if locked {\n                print(\"error: locked\")\n            } else {\n                str item = parts[1]\n                int price = 0\n                if item == \"A\" {\n                    price = 60\n                } else if item == \"B\" {\n                    price = 120\n                } else if item == \"C\" {\n                    price = 150\n                }\n                if price == 0 {\n                    print(\"error: unknown item {item}\")\n                } else if credit < price {\n                    int missing = price - credit\n                    print(\"error: need {missing} more\")\n                } else {\n                    int give = credit - price\n                    print(\"vend {item} change {give}\")\n                    credit = 0\n                }\n            }\n        } else if cmd == \"refund\" && n == 1 {\n            if locked {\n                print(\"error: locked\")\n            } else {\n                print(\"refund {credit}\")\n                credit = 0\n            }\n        } else if cmd == \"unlock\" && n == 1 {\n            if locked {\n                print(\"unlocked\")\n                locked = false\n                strikes = 0\n            } else {\n                print(\"error: not locked\")\n            }\n        } else if cmd == \"status\" && n == 1 {\n            str state = \"idle\"\n            if locked {\n                state = \"locked\"\n            } else if credit > 0 {\n                state = \"active\"\n            }\n            print(\"state {state} credit {credit}\")\n        } else {\n            print(\"error: bad command\")\n        }\n    }\n}\n"
+    }
+  ]
+}

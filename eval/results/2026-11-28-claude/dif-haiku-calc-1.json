@@ -1,0 +1,45 @@
+{
+  "lang": "dif",
+  "model": "haiku",
+  "task": "calc",
+  "repeat": 1,
+  "dry_run": false,
+  "rounds": 2,
+  "pass1": false,
+  "pass5": true,
+  "tokens": {
+    "input": 4,
+    "cache_creation": 25058,
+    "cache_read": 0,
+    "output": 15662
+  },
+  "codes": {
+    "R3": 1
+  },
+  "prompt_chars": [
+    25488,
+    29375
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": false,
+      "codes": [
+        "R3"
+      ],
+      "feedback": "dif check:\n{\"v\":1,\"code\":\"R3\",\"id\":\"R3.body_expected_brace\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":40,\"col\":35,\"offset\":703,\"message\":\"expected `{` to start the body of `function`, found end of line\",\"hint\":\"put the body in braces: Res parse_expr([]rune cs, int pos) { \u2026 }\"}\n",
+      "seconds": 55.1,
+      "output_tokens": 12333,
+      "code": "use std.io\n\nstruct Res {\n    int val\n    int pos\n    bool good\n    bool dz\n}\n\nRes bad(int pos) {\n    return Res{val: 0, pos: pos, good: false, dz: false}\n}\n\nint skip([]rune cs, int pos) {\n    int p = pos\n    while p < cs.len() && cs[p] == ' ' {\n        p += 1\n    }\n    return p\n}\n\nbool digit_at([]rune cs, int p) {\n    return p < cs.len() && cs[p] >= '0' && cs[p] <= '9'\n}\n\nRes parse_number([]rune cs, int pos) {\n    if !digit_at(cs, pos) {\n        return bad(pos)\n    }\n    int v = 0\n    int p = pos\n    while digit_at(cs, p) {\n        int d = cs[p].to_digit() ?? 0\n        v = v * 10 + d\n        p += 1\n    }\n    return Res{val: v, pos: p, good: true, dz: false}\n}\n\nRes parse_expr([]rune cs, int pos)\n\nRes parse_unary([]rune cs, int pos) {\n    int p = skip(cs, pos)\n    if p < cs.len() && cs[p] == '-' {\n        Res u = parse_unary(cs, p + 1)\n        if !u.good {\n            return u\n        }\n        return Res{val: -u.val, pos: u.pos, good: true, dz: u.dz}\n    }\n    if p < cs.len() && cs[p] == '(' {\n        Res e = parse_expr(cs, p + 1)\n        if !e.good {\n            return e\n        }\n        int q = skip(cs, e.pos)\n        if q >= cs.len() || cs[q] != ')' {\n            return bad(q)\n        }\n        return Res{val: e.val, pos: q + 1, good: true, dz: e.dz}\n    }\n    return parse_number(cs, p)\n}\n\nRes parse_term([]rune cs, int pos) {\n    Res first = parse_unary(cs, pos)\n    if !first.good {\n        return first\n    }\n    int acc = first.val\n    int p = first.pos\n    bool dz = first.dz\n    while true {\n        int q = skip(cs, p)\n        if q >= cs.len() {\n            break\n        }\n        rune op = cs[q]\n        if op != '*' && op != '/' && op != '%' {\n            break\n        }\n        Res right = parse_unary(cs, q + 1)\n        if !right.good {\n            return right\n        }\n        dz = dz || right.dz\n        if op == '*' {\n            acc = acc * right.val\n        } else if right.val == 0 {\n            dz = true\n            acc = 0\n        } else if op == '/' {\n            acc = acc / right.val\n        } else {\n            acc = acc % right.val\n        }\n        p = right.pos\n    }\n    return Res{val: acc, pos: p, good: true, dz: dz}\n}\n\nRes parse_expr([]rune cs, int pos) {\n    Res first = parse_term(cs, pos)\n    if !first.good {\n        return first\n    }\n    int acc = first.val\n    int p = first.pos\n    bool dz = first.dz\n    while true {\n        int q = skip(cs, p)\n        if q >= cs.len() {\n            break\n        }\n        rune op = cs[q]\n        if op != '+' && op != '-' {\n            break\n        }\n        Res right = parse_term(cs, q + 1)\n        if !right.good {\n            return right\n        }\n        dz = dz || right.dz\n        if op == '+' {\n            acc = acc + right.val\n        } else {\n            acc = acc - right.val\n        }\n        p = right.pos\n    }\n    return Res{val: acc, pos: p, good: true, dz: dz}\n}\n\nstr answer([]rune cs) {\n    int n = cs.len()\n    Res r = parse_expr(cs, 0)\n    if !r.good {\n        int bad_col = r.pos + 1\n        return \"error: syntax at {bad_col}\"\n    }\n    int stop = skip(cs, r.pos)\n    if stop != n {\n        int col = stop + 1\n        return \"error: syntax at {col}\"\n    }\n    if r.dz {\n        return \"error: division by zero\"\n    }\n    int v = r.val\n    return \"{v}\"\n}\n\nvoid!io.IoErr main() {\n    for str line in try io.lines() {\n        []rune cs = line.runes()\n        if skip(cs, 0) == cs.len() {\n            continue\n        }\n        print(answer(cs))\n    }\n}\n"
+    },
+    {
+      "round": 2,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 13.7,
+      "output_tokens": 3329,
+      "code": "use std.io\n\nstruct Res {\n    int val\n    int pos\n    bool good\n    bool dz\n}\n\nRes bad(int pos) {\n    return Res{val: 0, pos: pos, good: false, dz: false}\n}\n\nint skip([]rune cs, int pos) {\n    int p = pos\n    while p < cs.len() && cs[p] == ' ' {\n        p += 1\n    }\n    return p\n}\n\nbool digit_at([]rune cs, int p) {\n    return p < cs.len() && cs[p] >= '0' && cs[p] <= '9'\n}\n\nRes parse_number([]rune cs, int pos) {\n    if !digit_at(cs, pos) {\n        return bad(pos)\n    }\n    int v = 0\n    int p = pos\n    while digit_at(cs, p) {\n        int d = cs[p].to_digit() ?? 0\n        v = v * 10 + d\n        p += 1\n    }\n    return Res{val: v, pos: p, good: true, dz: false}\n}\n\nRes parse_unary([]rune cs, int pos) {\n    int p = skip(cs, pos)\n    if p < cs.len() && cs[p] == '-' {\n        Res u = parse_unary(cs, p + 1)\n        if !u.good {\n            return u\n        }\n        return Res{val: -u.val, pos: u.pos, good: true, dz: u.dz}\n    }\n    if p < cs.len() && cs[p] == '(' {\n        Res e = parse_expr(cs, p + 1)\n        if !e.good {\n            return e\n        }\n        int q = skip(cs, e.pos)\n        if q >= cs.len() || cs[q] != ')' {\n            return bad(q)\n        }\n        return Res{val: e.val, pos: q + 1, good: true, dz: e.dz}\n    }\n    return parse_number(cs, p)\n}\n\nRes parse_term([]rune cs, int pos) {\n    Res first = parse_unary(cs, pos)\n    if !first.good {\n        return first\n    }\n    int acc = first.val\n    int p = first.pos\n    bool dz = first.dz\n    while true {\n        int q = skip(cs, p)\n        if q >= cs.len() {\n            break\n        }\n        rune op = cs[q]\n        if op != '*' && op != '/' && op != '%' {\n            break\n        }\n        Res right = parse_unary(cs, q + 1)\n        if !right.good {\n            return right\n        }\n        dz = dz || right.dz\n        if op == '*' {\n            acc = acc * right.val\n        } else if right.val == 0 {\n            dz = true\n            acc = 0\n        } else if op == '/' {\n            acc = acc / right.val\n        } else {\n            acc = acc % right.val\n        }\n        p = right.pos\n    }\n    return Res{val: acc, pos: p, good: true, dz: dz}\n}\n\nRes parse_expr([]rune cs, int pos) {\n    Res first = parse_term(cs, pos)\n    if !first.good {\n        return first\n    }\n    int acc = first.val\n    int p = first.pos\n    bool dz = first.dz\n    while true {\n        int q = skip(cs, p)\n        if q >= cs.len() {\n            break\n        }\n        rune op = cs[q]\n        if op != '+' && op != '-' {\n            break\n        }\n        Res right = parse_term(cs, q + 1)\n        if !right.good {\n            return right\n        }\n        dz = dz || right.dz\n        if op == '+' {\n            acc = acc + right.val\n        } else {\n            acc = acc - right.val\n        }\n        p = right.pos\n    }\n    return Res{val: acc, pos: p, good: true, dz: dz}\n}\n\nstr answer([]rune cs) {\n    int n = cs.len()\n    Res r = parse_expr(cs, 0)\n    if !r.good {\n        int bad_col = r.pos + 1\n        return \"error: syntax at {bad_col}\"\n    }\n    int stop = skip(cs, r.pos)\n    if stop != n {\n        int col = stop + 1\n        return \"error: syntax at {col}\"\n    }\n    if r.dz {\n        return \"error: division by zero\"\n    }\n    int v = r.val\n    return \"{v}\"\n}\n\nvoid!io.IoErr main() {\n    for str line in try io.lines() {\n        []rune cs = line.runes()\n        if skip(cs, 0) == cs.len() {\n            continue\n        }\n        print(answer(cs))\n    }\n}\n"
+    }
+  ]
+}

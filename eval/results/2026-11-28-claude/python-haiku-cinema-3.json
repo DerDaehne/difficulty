@@ -1,0 +1,31 @@
+{
+  "lang": "python",
+  "model": "haiku",
+  "task": "cinema",
+  "repeat": 3,
+  "dry_run": false,
+  "rounds": 1,
+  "pass1": true,
+  "pass5": true,
+  "tokens": {
+    "input": 2,
+    "cache_creation": 334,
+    "cache_read": 1132,
+    "output": 2308
+  },
+  "codes": {},
+  "prompt_chars": [
+    2226
+  ],
+  "history": [
+    {
+      "round": 1,
+      "ok": true,
+      "codes": [],
+      "feedback": null,
+      "seconds": 10.4,
+      "output_tokens": 2308,
+      "code": "import sys\nimport re\n\nINT_RE = re.compile(r'[+-]?[0-9]+')\nARG_COUNTS = {'b': 2, 's': 2, 'g': 1, 'p': 0, 't': 0, 'q': 0}\n\n\ndef main():\n    seats = [[False] * 8 for _ in range(5)]  # True means taken\n    out = []\n\n    for raw in sys.stdin:\n        line = raw.strip()\n        if not line:\n            continue\n        parts = line.split()\n        cmd = parts[0]\n        args = parts[1:]\n\n        if cmd not in ARG_COUNTS or len(args) != ARG_COUNTS[cmd] \\\n                or not all(INT_RE.fullmatch(a) for a in args):\n            out.append(\"error: bad command\")\n            continue\n\n        nums = [int(a) for a in args]\n\n        if cmd == 'q':\n            break\n\n        if cmd in ('b', 's'):\n            r, s = nums\n            if not (1 <= r <= 5 and 1 <= s <= 8):\n                out.append(\"error: no such seat %d %d\" % (r, s))\n                continue\n            taken = seats[r - 1][s - 1]\n            if cmd == 'b':\n                if taken:\n                    out.append(\"error: seat %d %d is taken\" % (r, s))\n                else:\n                    seats[r - 1][s - 1] = True\n                    out.append(\"booked %d %d\" % (r, s))\n            else:\n                if not taken:\n                    out.append(\"error: seat %d %d is not booked\" % (r, s))\n                else:\n                    seats[r - 1][s - 1] = False\n                    out.append(\"cancelled %d %d\" % (r, s))\n\n        elif cmd == 'g':\n            n = nums[0]\n            if n < 1 or n > 8:\n                out.append(\"error: bad group size %d\" % n)\n                continue\n            found = False\n            for r in range(5):\n                run = 0\n                for c in range(8):\n                    if seats[r][c]:\n                        run = 0\n                    else:\n                        run += 1\n                        if run == n:\n                            start = c - n + 1\n                            for k in range(start, c + 1):\n                                seats[r][k] = True\n                            out.append(\"group %d booked: row %d, seats %d to %d\"\n                                       % (n, r + 1, start + 1, start + n))\n                            found = True\n                            break\n                if found:\n                    break\n            if not found:\n                out.append(\"error: no block of %d free seats\" % n)\n\n        elif cmd == 'p':\n            out.append(\"  12345678\")\n            for r in range(5):\n                row = \"\".join('X' if seats[r][c] else '.' for c in range(8))\n                out.append(\"%d %s\" % (r + 1, row))\n\n        elif cmd == 't':\n            sold = sum(1 for r in range(5) for c in range(8) if seats[r][c])\n            occ = sold * 100.0 / 40\n            out.append(\"sold %d of 40, occupancy %.1f%%\" % (sold, occ))\n\n    if out:\n        sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n"
+    }
+  ]
+}
