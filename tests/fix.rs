@@ -454,3 +454,30 @@ fn command_rewrites_expect_panic_with_a_block_and_a_second_run_changes_nothing()
     assert_eq!(d.read("main.dif"), new.as_bytes());
     assert_eq!(d.dif(&["test", "main.dif"]).2, 0);
 }
+
+/// `dif fix` turns the wrapping operators into methods, the result runs like the old program
+/// (the new form of the example is `tests/ok/06_wrap.dif`).
+#[test]
+fn wrapping_operators_become_methods() {
+    let old = "void main() {\n\tint big = 9223372036854775807\n\tprint(big +% 1)\n\tprint(big *% 2)\n\tprint(0 -% 1)\n}\n";
+    let (out, diags, n) = dif::fix_source("main.dif", old, false);
+    assert_eq!(out, include_str!("ok/06_wrap.dif"));
+    assert_eq!((n, diags.len()), (3, 0));
+
+    // nested operations: one message per statement and round, innermost first
+    let cases = [
+        ("a +% b *% c", "a.wrap_add(b.wrap_mul(c))", 2),
+        ("a +% b +% c", "a.wrap_add(b).wrap_add(c)", 2),
+        ("a * 2 -% b", "(a * 2).wrap_sub(b)", 1),
+        ("250 *% a", "(250).wrap_mul(a)", 1),
+        ("(a +% 1) *% 2", "(a.wrap_add(1)).wrap_mul(2)", 2),
+        ("a +% (b -% c)", "a.wrap_add((b.wrap_sub(c)))", 2),
+    ];
+    for (expr, want, rounds) in cases {
+        let wrap = |e: &str| {
+            format!("void main() {{\n\tu8 a = 1\n\tu8 b = 2\n\tu8 c = 3\n\tprint({e})\n}}\n")
+        };
+        let (out, diags, n) = dif::fix_source("main.dif", &wrap(expr), false);
+        assert_eq!((out, n, diags.len()), (wrap(want), rounds, 0), "{expr}");
+    }
+}

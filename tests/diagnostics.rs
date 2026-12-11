@@ -298,3 +298,34 @@ fn declaration_cut_off_by_end_of_file_is_one_message() {
         assert_eq!(one(src).code, "S1", "{src:?}");
     }
 }
+
+/// `+% -% *%` are gone (L7): one message at the operator, the method form as hint and fix.
+#[test]
+fn wrapping_operators_are_an_error() {
+    // (expression, operator, hint and fix, column of the operator in line 4)
+    let cases = [
+        ("a +% 10", "+%", "a.wrap_add(10)", 13),
+        ("a -% b", "-%", "a.wrap_sub(b)", 13),
+        ("a *% b", "*%", "a.wrap_mul(b)", 13),
+        // a left operand that is not a name, call, field, index or parenthesis gets parentheses
+        ("250 +% 10", "+%", "(250).wrap_add(10)", 15),
+        ("a * 2 -% b", "-%", "(a * 2).wrap_sub(b)", 17),
+        ("-a *% b", "*%", "(-a).wrap_mul(b)", 14),
+        ("a.min(b) +% 1", "+%", "a.min(b).wrap_add(1)", 20),
+        ("(a + 1) *% b", "*%", "(a + 1).wrap_mul(b)", 19),
+    ];
+    for (expr, op, want, col) in cases {
+        let src = in_main(&format!("u8 a = 250\nu8 b = 3\nprint({expr})"));
+        let d = one(&src);
+        let msg = format!("`{op}` does not exist");
+        assert_eq!(
+            (d.id, d.pos.line, d.pos.col, d.msg.as_str(), hint(&d)),
+            ("L7.wrap_operator", 4, col, msg.as_str(), want),
+            "{expr}"
+        );
+        // the fix replaces the whole expression with the hint
+        let f = d.fix.expect("a fix");
+        assert_eq!(&src[f.offset as usize..f.end as usize], expr);
+        assert_eq!(f.text, want);
+    }
+}

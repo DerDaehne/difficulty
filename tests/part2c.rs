@@ -197,7 +197,15 @@ fn numbers_per_width() {
     );
     bad(
         "u8 a = 1\nprint(-a)",
-        "3:11 R8 cannot apply `-` to u8 | use 0 -% a for wrapping, or a signed type",
+        "3:11 R8 cannot apply `-` to u8 | use (0).wrap_sub(a) for wrapping, or a signed type",
+    );
+    bad(
+        "u8 a = 1\ni8 b = 1\nprint(a.wrap_add(b))",
+        "4:13 R8 cannot apply `wrap_add` to u8 and i8 | a.wrap_add(u8(b))",
+    );
+    bad(
+        "u8 a = 1\nprint(a.wrap_mul(2, 3))",
+        "3:11 R8 `wrap_mul` takes 1 argument, found 2",
     );
     bad(
         "f64 a = 1.5\nprint(a & a)",
@@ -219,7 +227,7 @@ fn numbers_per_width() {
         "str s = \"a\"\nrune r = 'a'\nprint(s + r)",
         "4:13 R8 cannot apply `+` to str and rune | build text with interpolation: \"{s}{r}\"",
     );
-    ok(&in_main("u8 a = 200\nu8 b = a +% 100\nu8 c = a + 5\nf64 x = 1.5\nf64 y = x % 2 + -x\ni8 d = -128\nprint(\"{b}{c}{y}{d}\")\nprint(a >> 1)\nprint(~a)\nprint('a' < 'b')"));
+    ok(&in_main("u8 a = 200\nu8 b = a.wrap_add(100)\nu8 c = a + 5\nf64 x = 1.5\nf64 y = x % 2 + -x\ni8 d = -128\nprint(\"{b}{c}{y}{d}\")\nprint(a >> 1)\nprint(~a)\nprint('a' < 'b')"));
     // constants: a certain abort is R14, the exact result must fit
     bad("print(1 / 0)", "2:13 R14 division by zero");
     ok(&in_main("u8 a = 1\nprint(a / 0)")); // aborts at run time
@@ -406,6 +414,10 @@ fn builtin_methods() {
     assert_eq!(
         diags(&in_main("f64 x = 1.5\nprint(x.rond())")),
         ["3:11 R4 `f64` has no method `rond` | did you mean round?"]
+    );
+    assert_eq!(
+        diags(&in_main("u8 x = 1\nprint(x.wrap_ad(2))")),
+        ["3:11 R4 `u8` has no method `wrap_ad` | did you mean wrap_add?"]
     );
     assert_eq!(
         diags(&in_main("u8 x = 1\nprint(x.abs())")),

@@ -262,6 +262,10 @@ impl<'a> Emitter<'a> {
         let (pre, v) = self.ordered(&items);
         let ct = self.c_ty(t);
         let body = match m {
+            "wrap_add" | "wrap_sub" | "wrap_mul" => {
+                let f = format!("w{}", &m[5..]);
+                format!("{}({}, {})", self.arith(&f, t), v[0], v[1])
+            }
             "abs" => {
                 let min = match int_kind(t) {
                     Some((64, _)) => "INT64_MIN".to_string(),

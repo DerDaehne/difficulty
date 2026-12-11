@@ -186,11 +186,11 @@ void main() {
 ### Rechnen ohne Überraschung
 
 Ein Überlauf hält das Programm an und nennt die Stelle. Wer modulo 2⁶⁴ rechnen will, schreibt
-es hin: `+%`, `-%`, `*%`. Ausgewertet wird immer von links nach rechts.
+es hin: `a.wrap_add(b)`, `a.wrap_sub(b)`, `a.wrap_mul(b)`. Ausgewertet wird immer von links nach rechts.
 
 ```dif panic "integer overflow in +"
 int big = 9223372036854775807
-print(big +% 1)
+print(big.wrap_add(1))
 print(big + 1)
 ```
 

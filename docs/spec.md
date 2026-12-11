@@ -22,7 +22,7 @@ Ein Verstoß gegen eine Regel trägt deren Nummer: `error[R13]`. Schreibfehler, 
 | `L4` | Ganzzahl-Literal größer als 2⁶⁴ − 1 |
 | `L5` | String reicht über das Zeilenende |
 | `L6` | unbekannte Escape-Sequenz, `\u{…}` ohne gültigen Unicode-Codepoint, einzelnes `}` oder nicht geschlossenes `{` im String |
-| `L7` | `++` oder `--` |
+| `L7` | `++`, `--`, `+%`, `-%` oder `*%` |
 | `L8` | Zahl-Literal in falscher Form: führende Null (`010`), Präfix `0X`/`0B`, `_` direkt nach dem Präfix oder im Exponenten, fehlende oder falsche Ziffern (`0x`, `0b12`, `1e`), Buchstaben direkt nach der Zahl |
 | `L9` | rune-Literal in falscher Form: leer (`''`), mehr als ein Zeichen (`'ab'`) oder nicht geschlossen |
 | `L10` | Raw-String in Backticks in falscher Form: einzeilig, nicht geschlossen, zu geringe Einrückung |
@@ -127,6 +127,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `L6.single_rbrace` | ja | single `}` in a string |
 | `L6.unknown_escape` |  | unknown escape sequence |
 | `L7.incdec` | ja | `++` / `--` does not exist |
+| `L7.wrap_operator` | ja | `+%` / `-%` / `*%` does not exist |
 | `L8.bad_digit` |  | `…` is not a hex digit (binary digit) |
 | `L8.exponent_digits` |  | exponent without digits |
 | `L8.exponent_underscore` |  | `_` is not allowed in an exponent |
@@ -543,13 +544,13 @@ try or mut use pub test extern unsafe void self defer
 ### 1.6 Operatoren und Satzzeichen
 
 ```
-+   -   *   /   %   +%  -%  *%  &   |   ^   ~   <<  >>
++   -   *   /   %   &   |   ^   ~   <<  >>
 ==  !=  <   <=  >   >=  &&  ||  !   ??
 =   +=  -=  *=  /=  %=  &=  |=  ^=  <<= >>=
 (   )   [   ]   {   }   ,   .   :
 ```
 
-`;` (`L3`), `++` und `--` (`L7`, Hinweis `use x += 1`) gibt es nicht.
+`;` (`L3`), `++` und `--` (`L7`, Hinweis `use x += 1`) sowie `+%`, `-%` und `*%` (`L7`, Hinweis `a.wrap_add(b)`, `a.wrap_sub(b)`, `a.wrap_mul(b)`, R29) gibt es nicht. Der Lexer liefert die drei letzten als Token, der Parser meldet sie.
 
 ---
 
@@ -567,8 +568,8 @@ Von schwach nach stark bindend:
 | 6 | `^` | links |
 | 7 | `&` | links |
 | 8 | `<<` `>>` | links |
-| 9 | `+` `-` `+%` `-%` | links |
-| 10 | `*` `/` `%` `*%` | links |
+| 9 | `+` `-` | links |
+| 10 | `*` `/` `%` | links |
 | 11 | Vorzeichen `-` `!` `~` `try` | rechts |
 | 12 | Aufruf `f(…)`, Index `x[i]`, Feld/Methode `x.y` | links |
 
@@ -1317,7 +1318,7 @@ Teil 1 legt fest:
 
 | Operator | Operanden | Ergebnis |
 |---|---|---|
-| `+ - * / %`, `+% -% *%` | `int, int` | `int` |
+| `+ - * / %` | `int, int` | `int` |
 | `& \| ^ << >>` | `int, int` | `int` |
 | `~`, Vorzeichen `-` | `int` | `int` |
 | `+` (Verkettung) | `str, str` | `str` |
@@ -1369,7 +1370,8 @@ Ein *Ganzzahltyp* ist `int`, `i8 … u64`; *Zahlentyp* ist ein Ganzzahltyp oder 
 | Operator | Operanden | Ergebnis |
 |---|---|---|
 | `+ - * / %` | zwei gleiche Ganzzahltypen, oder zwei `f64` (`%` ist dort `fmod`) | derselbe Typ |
-| `+% -% *%`, `& \| ^ << >>` | zwei gleiche Ganzzahltypen (bei `<<`/`>>` hat auch die Weite diesen Typ) | derselbe Typ |
+| `& \| ^ << >>` | zwei gleiche Ganzzahltypen (bei `<<`/`>>` hat auch die Weite diesen Typ) | derselbe Typ |
+| `a.wrap_add(b)`, `a.wrap_sub(b)`, `a.wrap_mul(b)` | zwei gleiche Ganzzahltypen, wie bei `+` (§4.3) | derselbe Typ |
 | `~` | Ganzzahltyp | derselbe Typ |
 | Vorzeichen `-` | `int`, `i8`, `i16`, `i32`, `f64` | derselbe Typ |
 | `== !=` | zwei gleiche Typen, die `equal` sind (R28) | `bool` |
@@ -1380,7 +1382,7 @@ Ein *Ganzzahltyp* ist `int`, `i8 … u64`; *Zahlentyp* ist ein Ganzzahltyp oder 
 - **Passt der Wert?** Ein Ganzzahl-Ausdruck aus Literalen und `const`, dessen Ergebnis nicht in den Typ der Stelle passt, ist `R8` am Ausdruck, Meldung `` expected u8, found 256 ``, Hinweis `the value does not fit in u8`. Das gilt auch für negative Werte an unsigned-Stellen (`u8 x = -1`). Ausdrücke aus Ganzzahl-Literalen rechnet der Compiler exakt (Teil 1).
 - **`f64`-Literale** werden einzeln auf den nächsten `f64` gerundet. Ein Literal, das sich nicht darstellen lässt, ist `R8` am Literal, Meldung `` expected f64, found 1e400 ``, Hinweis `the value does not fit in f64`: das gilt, wenn es dabei `inf` würde (`1e400`) und wenn ein Literal ungleich 0 dabei 0 würde (`1e-400`, `0.0` ist erlaubt); es gibt keinen stillen Überlauf und keinen stillen Unterlauf. **Ausdrücke** aus `f64`-Werten rechnen dagegen Operation für Operation in IEEE 754, auch beim Kompilieren, und liefern genau das Ergebnis der Laufzeit: `0.1 + 0.2` ist `0.30000000000000004`, `1.0 / 0.0` ist `inf` und `1e300 * 1e300` ist `inf`, kein Fehler (R29).
 - **Keine Mischung.** Zwei verschiedene Zahlentypen an einem Operator sind `R8` am Operator, Meldung `` cannot apply `+` to int and i32 ``, Hinweis: der rechte Operand in den Typ des linken umgewandelt (`a + int(b)`). Ebenso eine Zahl an der Stelle eines anderen Zahlentyps (`f64 x = n`, Argument, `return`): `` expected f64, found int ``, Hinweis `f64(n)`. Es gibt keine Erweiterung `u8` → `int` und keine von `int` → `f64`.
-- **Nicht erlaubt.** `-x` an `u8 … u64` ist `R8`, Meldung `` cannot apply `-` to u8 ``, Hinweis `use 0 -% x for wrapping, or a signed type`. `& | ^ << >> ~ +% -% *%` an `f64` sind `R8` mit derselben Meldung; Hinweis `use ints for bit operations`. `< <= > >=` an `bool`, Structs und Listen sind `R8`.
+- **Nicht erlaubt.** `-x` an `u8 … u64` ist `R8`, Meldung `` cannot apply `-` to u8 ``, Hinweis `use (0).wrap_sub(x) for wrapping, or a signed type`. `& | ^ << >> ~` an `f64` sind `R8` mit derselben Meldung; Hinweis `use ints for bit operations`. `wrap_add`, `wrap_sub` und `wrap_mul` an `f64` gibt es nicht (`R4.no_method`); mit zwei verschiedenen Ganzzahltypen sind sie `R8` am Methodennamen, Meldung `` cannot apply `wrap_add` to u8 and i8 ``, Hinweis `a.wrap_add(u8(b))`. `< <= > >=` an `bool`, Structs und Listen sind `R8`.
 - **`rune`** hat keine Arithmetik und keine Verknüpfung mit Zahlen: `r + 1` ist `R8`, Meldung `` cannot apply `+` to rune and int ``, Hinweis `rune(int(r) + 1)`; `str + rune` ebenso, Hinweis `build text with interpolation: "{s}{r}"`. `==`, `!=` und `<` … vergleichen Codepoints. Umwandlungen R31, Methoden §4.2.
 - **`switch`** geht auch über jeden Ganzzahltyp und über `rune` (R10); die `case`-Werte sind Literale oder `const` dieses Typs.
 
@@ -2146,7 +2148,7 @@ Teil 1 legt fest (alle für `int`, siehe R29):
 
 - Die Position ist die des Operators. Der Abbruch läuft ohne `defer` (R23) und endet mit Exit-Code 2.
 - Eine zu tiefe Rekursion des Programms (eigene Funktionen) bricht mit `panic: stack overflow` ohne Position ab, Exit-Code 2; stdout wird vorher geleert. Die Grenze ist der Stapel des Betriebssystems (meist 8 MB, rund 100 000 bis 200 000 Aufrufe), sie ist nicht Teil der Sprache. Das Auffangen setzt ein POSIX-System voraus (sigaltstack).
-- `+% -% *%` rechnen bewusst modulo 2⁶⁴ und brechen nie ab.
+- `wrap_add`, `wrap_sub` und `wrap_mul` (§4.3) rechnen bewusst modulo 2⁶⁴ und brechen nie ab.
 - Steht der Abbruch schon beim Kompilieren fest (nur Literale und `const`, z. B. `1 / 0`, `1 << 64`), meldet ihn der Compiler als `error[R14]`. Ein Überlauf ist dort kein Abbruch: Konstanten rechnen exakt, und ein Ergebnis, das nicht in `int` passt (auch `INT_MIN / -1`), ist `R8` (siehe R8).
 
 Teil 2c ergänzt (alle Meldungen auf englisch, wie in Teil 1; `<…>` sind die tatsächlichen Werte):
@@ -2176,7 +2178,7 @@ Die Position ist die des Operators, bei einem Index die des `[`, bei einem Aufru
 
 ```dif snippet
 int big = 9223372036854775807
-print(big +% 1)
+print(big.wrap_add(1))
 ```
 
 Ausgabe: `-9223372036854775808`.
@@ -3332,7 +3334,7 @@ Teil 1 legt den Ganzzahl-Teil fest:
 - `int` ist immer 64 Bit mit Zweierkomplement, Bereich `-9223372036854775808 … 9223372036854775807`.
 - `a / b` rundet Richtung 0, `a % b` hat das Vorzeichen von `a`, es gilt `(a / b) * b + a % b == a`. `INT_MIN % -1` ist `0`.
 - `<<` und `>>` verschieben um `0 … 63` Stellen; `>>` ist arithmetisch (füllt mit dem Vorzeichen). `<<` rechnet auf den 64 Bits: was über Bit 63 hinausgeschoben wird, geht verloren, ohne Abbruch, beim Kompilieren wie zur Laufzeit. Andere Weiten brechen ab (R14).
-- `+% -% *%` rechnen modulo 2⁶⁴.
+- `wrap_add`, `wrap_sub`, `wrap_mul` rechnen modulo 2⁶⁴ (§4.3).
 - Auswertungsreihenfolge: Operanden von links nach rechts, Argumente von links nach rechts, bei einer Zuweisung erst der Ort, dann der Wert. Bei `xs[f()] = g()` heißt das: zuerst die Teilausdrücke des Ortes von links nach rechts (`f()`, auch verschachtelte Indizes und Felder), dann der Wert (`g()`), erst danach die Indexprüfung (R14) und das Schreiben; ändert `g()` die Liste, gilt die Prüfung für die Liste nach `g()`. Dasselbe gilt für `+=` und die anderen Zuweisungsoperatoren (der alte Wert wird erst nach `g()` gelesen) und für `m[k] = v` (erst `k`, dann `v`).
 
 ```dif snippet
@@ -3360,14 +3362,14 @@ panic: shift by 64 out of range 0..63 (main.dif:3:13)
 
 Teil 2c legt fest:
 
-- **`i8 … u64`** rechnen wie `int` auf ihrer Breite: `+ - *` und Vorzeichen `-` brechen ab, wenn das Ergebnis nicht in den Typ passt (`integer overflow in +`); `/` rundet Richtung 0, `%` hat das Vorzeichen des Dividenden, Division und `%` durch 0 brechen ab, ebenso `MIN / -1` (`-128 / -1` bei `i8`; `MIN % -1` ist `0`). `+% -% *%` rechnen modulo 2^Bits des Typs. `~` kehrt die Bits des Typs um. `<<` und `>>` verschieben um `0 … Bits-1` Stellen, andere Weiten brechen ab (`shift by 8 out of range 0..7` bei `u8`); `<<` verliert Bits über der Breite ohne Abbruch, `>>` füllt bei Typen mit Vorzeichen mit dem Vorzeichen, bei `u8 … u64` mit 0. Die Weite hat den Typ des Operanden (R8).
+- **`i8 … u64`** rechnen wie `int` auf ihrer Breite: `+ - *` und Vorzeichen `-` brechen ab, wenn das Ergebnis nicht in den Typ passt (`integer overflow in +`); `/` rundet Richtung 0, `%` hat das Vorzeichen des Dividenden, Division und `%` durch 0 brechen ab, ebenso `MIN / -1` (`-128 / -1` bei `i8`; `MIN % -1` ist `0`). `wrap_add`, `wrap_sub`, `wrap_mul` rechnen modulo 2^Bits des Typs. `~` kehrt die Bits des Typs um. `<<` und `>>` verschieben um `0 … Bits-1` Stellen, andere Weiten brechen ab (`shift by 8 out of range 0..7` bei `u8`); `<<` verliert Bits über der Breite ohne Abbruch, `>>` füllt bei Typen mit Vorzeichen mit dem Vorzeichen, bei `u8 … u64` mit 0. Die Weite hat den Typ des Operanden (R8).
 - **`f64`** ist IEEE 754 binary64 mit Rundung zum nächsten Wert, bei Gleichstand zum geraden. `+ - * /`, `%` (wie C `fmod`, Vorzeichen des Dividenden) und das Vorzeichen `-` brechen nie ab: ein Überlauf ist `inf` (ein Literal, das `inf` oder fälschlich 0 würde, ist dagegen `R8`, siehe dort), `1.0 / 0.0` ist `inf`, auch beim Kompilieren, `0.0 / 0.0` und `x % 0.0` sind `NaN`. Jede Operation rundet für sich auf `f64`: der Compiler fasst `a * b + c` nicht zusammen (kein FMA) und rechnet nie mit größerer Breite. Vergleiche mit `NaN` sind `false`, außer `!=`.
 - **Textform von `f64`:** die kürzeste Dezimalfolge, die beim Zurücklesen (Literal, `parse_f64`) denselben Wert ergibt. Hat der Wert die wissenschaftliche Schreibweise `d.ddd × 10^e`, steht er ohne Exponenten, wenn `-6 ≤ e ≤ 20` (`5`, `22.5`, `0.000001`, `100000000000000000000`), sonst als `d.ddde<e>` ohne `+` und führende Nullen (`1e21`, `1.5e-7`). Ein ganzer Wert hat keinen Dezimalpunkt. `0`, `-0`, `inf`, `-inf` und `NaN` stehen so da.
 - **`g` und `.Nf`** (§1.4) gelten nur für `f64`; an einem anderen Typ ist die Angabe `R8` am Ausdruck, Meldung `` the format .2f needs f64, found int ``, Hinweis `f64(n)`. `{x:.Nf}` schreibt `N` Nachkommastellen genau wie C `printf("%.Nf")` (der exakte Wert wird gerundet, bei genauer Mitte zur geraden Ziffer: `{2.5:.0f}` ist `2`); `{x:g}` schreibt wie C `%g` (sechs gültige Ziffern, ohne überflüssige Nullen, Exponent als `e+21`). `inf`, `-inf` und `NaN` schreiben beide wie die Textform.
 
 ```dif snippet
 u8 b = 200
-print(b +% 100)
+print(b.wrap_add(100))
 f64 x = 22.5
 print(x)
 print(0.1 + 0.2)
@@ -3699,6 +3701,7 @@ Für jeden Ganzzahltyp `I` (`int`, `i8 … u64`):
 |---|---|---|
 | `I I.abs()` | Betrag; nur für `int`, `i8`, `i16`, `i32`; der kleinste Wert bricht ab | |
 | `I I.min(I b)`, `I I.max(I b)` | der kleinere bzw. größere von `self` und `b` | |
+| `I I.wrap_add(I b)`, `I I.wrap_sub(I b)`, `I I.wrap_mul(I b)` | `self + b`, `self - b`, `self * b` modulo 2^Bits von `I`; kein Abbruch. Ein Literal nimmt den Typ der anderen Seite, zwei Literale den Typ der Stelle, sonst `int` (R8); was nur aus Literalen und `const` besteht, rechnet der Compiler beim Übersetzen | |
 | `?T I.to_T()` | `T` ist `int`, `i8`, `i16`, `i32`, `u8`, `u16`, `u32` oder `u64` (`to_int()`, `to_u8()`, …): `some(T(self))`, wenn der Wert hineinpasst, sonst `none` | |
 
 Für `f64`:

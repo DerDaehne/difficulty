@@ -1,0 +1,78 @@
+const u8 LIMIT = 250
+
+int fnv(str s) {
+	int h = 7
+	for rune r in s.runes() {
+		h = h.wrap_mul(31).wrap_add(int(r))
+	}
+	return h
+}
+
+u8 noisy(str tag, u8 v) {
+	print(tag)
+	return v
+}
+
+int step(mut int v) {
+	v += 1
+	return 1
+}
+
+int bump(int v) {
+	return v.wrap_add(1)
+}
+
+// a function that only wraps has no effect: it may be a field default
+struct Counter {
+	int n = bump(41)
+}
+
+void main() {
+	u8 a = 250
+	print(a.wrap_add(10))
+	int h = 9223372036854775807
+	print(h.wrap_mul(31).wrap_add(7))
+
+	// every width wraps at its own size
+	i8 b = -128
+	print(b.wrap_sub(1))
+	print(b.wrap_add(-1))
+	i16 c = 32767
+	print(c.wrap_add(1))
+	print(c.wrap_mul(2))
+	i32 d = -2147483648
+	print(d.wrap_sub(1))
+	u16 e = 65535
+	print(e.wrap_mul(65535))
+	u32 f = 4000000000
+	print(f.wrap_add(f))
+	u64 g = 18446744073709551615
+	print(g.wrap_add(2))
+	print(g.wrap_mul(g))
+	print(g.wrap_sub(g).wrap_sub(1))
+
+	// a literal takes the type of the other side, two literals the type of the place
+	print((0).wrap_sub(a))
+	print((200).wrap_mul(a))
+	u8 z = (250).wrap_add(10)
+	print(z)
+	print((250).wrap_add(10))
+	print(a.wrap_add(10) == 4)
+
+	// constants are computed while compiling
+	print(LIMIT.wrap_add(10))
+	print(LIMIT.wrap_mul(LIMIT))
+
+	// operands from left to right, then the whole chain
+	print(noisy("l", 200).wrap_add(noisy("r", 100)))
+	print(fnv("difficulty"))
+	print(a.wrap_add(10).wrap_mul(100).wrap_sub(1))
+
+	Counter k = Counter{}
+	print(k.n)
+
+	// a call in the argument runs after the operand to its left was read
+	int p = 10
+	print(p + (5).wrap_add(step(mut p)))
+	print(p)
+}

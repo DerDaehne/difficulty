@@ -2651,7 +2651,7 @@ impl<'a> Checker<'a> {
             let msg = format!("cannot apply `{op}` to {}", self.tn(t));
             let hint = match (op, t) {
                 ("-", t) if t.is_int() => Some(format!(
-                    "use 0 -% {} for wrapping, or a signed type",
+                    "use (0).wrap_sub({}) for wrapping, or a signed type",
                     self.text(x)
                 )),
                 (_, t) if t.is_float() => Some("use ints for bit operations".to_string()),
@@ -2748,7 +2748,10 @@ impl<'a> Checker<'a> {
             return (Ty::Err, Val::Runtime);
         }
         let same = lt == rt;
-        let int_op = matches!(op, "+%" | "-%" | "*%" | "&" | "|" | "^" | "<<" | ">>");
+        let int_op = matches!(
+            op,
+            "wrap_add" | "wrap_sub" | "wrap_mul" | "&" | "|" | "^" | "<<" | ">>"
+        );
         let ty = match op {
             "+" if same && lt == Ty::Str => Some(Ty::Str),
             "+" | "-" | "*" | "/" | "%" if same && lt.is_number() => Some(lt),
@@ -2783,6 +2786,8 @@ impl<'a> Checker<'a> {
                 Some("use ints for bit operations".to_string())
             } else if lt == Ty::Rune && rt.is_int() && arithmetic {
                 Some(format!("rune(int({ltext}) {op} {rtext})"))
+            } else if lt.is_number() && rt.is_number() && op.starts_with("wrap_") {
+                Some(format!("{ltext}.{op}({}({rtext}))", self.tn(lt)))
             } else if lt.is_number() && rt.is_number() {
                 Some(format!("{ltext} {shown} {}({rtext})", self.tn(lt)))
             } else {
@@ -2835,7 +2840,10 @@ impl<'a> Checker<'a> {
     ) -> Option<i128> {
         let (lo, hi) = ty.range().unwrap_or((i64::MIN as i128, i64::MAX as i128));
         let (bits, signed) = (ty.bits(), ty.signed());
-        let bitwise = matches!(op, "+%" | "-%" | "*%" | "&" | "|" | "^" | "<<" | ">>");
+        let bitwise = matches!(
+            op,
+            "wrap_add" | "wrap_sub" | "wrap_mul" | "&" | "|" | "^" | "<<" | ">>"
+        );
         if bitwise {
             for (n, e) in [(a, l), (b, r)] {
                 if n < lo || n > hi {
@@ -2864,9 +2872,9 @@ impl<'a> Checker<'a> {
             }
             "/" => Some(a / b),
             "%" => Some(a % b),
-            "+%" => Some(wrap(a + b)),
-            "-%" => Some(wrap(a - b)),
-            "*%" => Some(wrap(a.wrapping_mul(b))),
+            "wrap_add" => Some(wrap(a + b)),
+            "wrap_sub" => Some(wrap(a - b)),
+            "wrap_mul" => Some(wrap(a.wrapping_mul(b))),
             "&" => Some(a & b),
             "|" => Some(a | b),
             "^" => Some(a ^ b),
@@ -3213,7 +3221,7 @@ impl<'a> Checker<'a> {
                     self.last_effect = Some(false);
                     return r;
                 }
-                self.method_call(e, f, base, m, args)
+                self.method_call(e, f, base, m, args, place)
             }
             ExprKind::Ident(name) => {
                 let r = self.fn_call(e, f, name, args, place);
@@ -3402,8 +3410,13 @@ impl<'a> Checker<'a> {
         base: &'a Expr,
         m: &'a str,
         args: &'a [Expr],
+        place: Ty,
     ) -> (Ty, Val) {
-        let (bt, _) = self.rvalue(base);
+        let (bt, bv) = self.expr(base);
+        if matches!(m, "wrap_add" | "wrap_sub" | "wrap_mul") && bt.is_int() {
+            return self.wrap_call(e, base, (bt, bv), m, args, place);
+        }
+        let (bt, _) = self.finish(bt, bv, base, None);
         if let Ty::Named(id) = bt {
             if let Kind::Struct(fs) = &self.types[id as usize].kind {
                 if let Some(Ty::Func(fi)) = fs.iter().find(|x| x.name == m).map(|x| x.ty) {
@@ -3501,6 +3514,41 @@ impl<'a> Checker<'a> {
         self.effect_in_default(e, Some(id));
         self.last_callee = Some(id);
         (ret, Val::Runtime)
+    }
+
+    /// `a.wrap_add(b)`, `wrap_sub`, `wrap_mul` on an integer: modulo 2^width, operands typed as
+    /// for `+` (R8, R29). Two literals take the type of the place, else `int`.
+    fn wrap_call(
+        &mut self,
+        e: &'a Expr,
+        base: &'a Expr,
+        (lt, lv): (Ty, Val),
+        m: &'a str,
+        args: &'a [Expr],
+        place: Ty,
+    ) -> (Ty, Val) {
+        let [arg] = args else {
+            for a in args {
+                self.rvalue(a);
+            }
+            let msg = format!("`{m}` takes 1 argument, found {}", args.len());
+            self.err("R8.arg_count", e.pos, msg, None);
+            return (Ty::Err, Val::Runtime);
+        };
+        let (rt, rv) = self.expr(arg);
+        let (mut l, mut r) = ((lt, lv), (rt, rv));
+        if lt == Ty::IntLit && rt == Ty::IntLit {
+            let want = self.peeled(place);
+            let want = if want.is_int() { want } else { Ty::Int };
+            l = self.adopt(want, lt, lv, base);
+            r = self.adopt(want, rt, rv, arg);
+        }
+        let at = base.end + self.src[self.off(base.end)..].find(m).unwrap_or(0) as u32;
+        let opos = self.pos_at(at);
+        let res = self.arith(m, m, (base, l.0, l.1), (arg, r.0, r.1), opos);
+        self.last_callee = None;
+        self.last_effect = Some(false);
+        res
     }
 
     /// A field default calls only functions without effect (R5).

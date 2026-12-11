@@ -194,7 +194,7 @@ void main() {
 - Präzedenz wie C, mit drei Korrekturen: Bit-Operatoren binden stärker als Vergleiche (C-Falle `x & 1 == 0`), `a < b < c` ist ein Fehler, `&&` und `||` gemischt nur mit Klammern. `try` bindet wie ein Vorzeichen (`try a + try b`), `or` gehört zum `try` davor, `??` bindet am schwächsten.
 - Eine Anweisung läuft in der nächsten Zeile weiter, wenn die Zeile mit einem Operator oder `,` endet, die nächste mit `.` beginnt oder man innerhalb von `( … )` bzw. `[ … ]` ist. `\{` schreibt eine wörtliche Klammer in einen String. Genaue Regeln: docs/spec.md §1.
 - In Typen bindet `!E` am schwächsten: `[]Task!FileErr` ist eine Liste oder ein Fehler; `?[]T` ist eine optionale Liste, `[]?T` eine Liste von Optionalen.
-- Kein `++`/`--`: `x += 1`. Wrapping-Arithmetik bewusst mit `+%`, `-%`, `*%`.
+- Kein `++`/`--`: `x += 1`. Wrapping-Arithmetik bewusst mit den Methoden `a.wrap_add(b)`, `a.wrap_sub(b)`, `a.wrap_mul(b)` (ADR 017).
 
 ### 4.2 Typen
 
@@ -1483,7 +1483,7 @@ Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate)
 | Komfort-Features in v0 | nur `??` und `if` als Ausdruck (keine `is`-Muster, keine Textmuster) |
 | Compiler-Meldungen | Englisch, `--lang de` umschaltbar |
 | Plattformen | v0 Linux x86_64 + arm64, dann macOS, später Windows/WASM |
-| `int` | immer 64 Bit, Überlauf = Panic, `+%` für Wrapping |
+| `int` | immer 64 Bit, Überlauf = Panic, `wrap_add` & Co. für Wrapping |
 | Float-Ausgabe | kürzeste Form, die beim Zurücklesen denselben Wert ergibt; `{x:g}` für %g |
 | C-Anbindung v0 | Header-Import `use c`, Laufzeit-Laden, C-Quellen mitbauen, `dif bindgen` (plus `extern`, Linken per Name/Pfad/pkg-config) |
 | Export als `.so`/`.dll` | nach v0 |

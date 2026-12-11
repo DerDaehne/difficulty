@@ -455,40 +455,55 @@ fn c_int(v: i64) -> String {
     }
 }
 
-/// Can evaluating `e` have an effect that order matters for (R29)? A call can change a
-/// place; `try` can leave the function, so it must happen before whatever follows it.
-fn has_call(e: &Expr) -> bool {
-    match &e.kind {
-        ExprKind::Call(..) | ExprKind::IfExpr(..) | ExprKind::Try(..) | ExprKind::FuncLit(_) => {
-            true
+impl Emitter<'_> {
+    /// Can evaluating `e` have an effect that order matters for (R29)? A call can change a
+    /// place; `try` can leave the function, so it must happen before whatever follows it.
+    /// `wrap_add` and its kin on integers change nothing: only their operands count.
+    fn has_call(&self, e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::Call(f, args) => match &f.kind {
+                ExprKind::Field(base, m)
+                    if matches!(m.as_str(), "wrap_add" | "wrap_sub" | "wrap_mul")
+                        && (self.ty(base) == Ty::Int
+                            || matches!(self.ty(base), Ty::Num(n) if n != Num::F64)) =>
+                {
+                    self.has_call(base) || args.iter().any(|a| self.has_call(a))
+                }
+                _ => true,
+            },
+            ExprKind::IfExpr(..) | ExprKind::Try(..) | ExprKind::FuncLit(_) => true,
+            ExprKind::Named(_, x)
+            | ExprKind::Unary(_, x)
+            | ExprKind::Paren(x)
+            | ExprKind::Mut(x)
+            | ExprKind::Field(x, _)
+            | ExprKind::SomeVal(x)
+            | ExprKind::ErrVal(x)
+            | ExprKind::OkVal(Some(x)) => self.has_call(x),
+            ExprKind::Binary(_, l, r, _) | ExprKind::Index(l, r, _) => {
+                self.has_call(l) || self.has_call(r)
+            }
+            ExprKind::ListLit(items) => items.iter().any(|x| self.has_call(x)),
+            ExprKind::MapLit(entries) => entries
+                .iter()
+                .any(|(k, v)| self.has_call(k) || self.has_call(v)),
+            ExprKind::StructLit(_, inits) => inits.iter().any(|i| self.has_call(&i.value)),
+            ExprKind::Str(segs) => segs
+                .iter()
+                .any(|s| matches!(s, StrSeg::Expr(x) | StrSeg::Fmt(x, _) if self.has_call(x))),
+            // no `_` arm: a new expression kind must be classified here (R29)
+            ExprKind::Int(_)
+            | ExprKind::Float(_)
+            | ExprKind::Rune(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Ident(_)
+            | ExprKind::SelfRef
+            | ExprKind::NoneVal
+            | ExprKind::OkVal(None)
+            | ExprKind::TypeApp(..)
+            | ExprKind::Missing
+            | ExprKind::BlockAfterCall => false,
         }
-        ExprKind::Named(_, x)
-        | ExprKind::Unary(_, x)
-        | ExprKind::Paren(x)
-        | ExprKind::Mut(x)
-        | ExprKind::Field(x, _)
-        | ExprKind::SomeVal(x)
-        | ExprKind::ErrVal(x)
-        | ExprKind::OkVal(Some(x)) => has_call(x),
-        ExprKind::Binary(_, l, r, _) | ExprKind::Index(l, r, _) => has_call(l) || has_call(r),
-        ExprKind::ListLit(items) => items.iter().any(has_call),
-        ExprKind::MapLit(entries) => entries.iter().any(|(k, v)| has_call(k) || has_call(v)),
-        ExprKind::StructLit(_, inits) => inits.iter().any(|i| has_call(&i.value)),
-        ExprKind::Str(segs) => segs
-            .iter()
-            .any(|s| matches!(s, StrSeg::Expr(x) | StrSeg::Fmt(x, _) if has_call(x))),
-        // no `_` arm: a new expression kind must be classified here (R29)
-        ExprKind::Int(_)
-        | ExprKind::Float(_)
-        | ExprKind::Rune(_)
-        | ExprKind::Bool(_)
-        | ExprKind::Ident(_)
-        | ExprKind::SelfRef
-        | ExprKind::NoneVal
-        | ExprKind::OkVal(None)
-        | ExprKind::TypeApp(..)
-        | ExprKind::Missing
-        | ExprKind::BlockAfterCall => false,
     }
 }
 
@@ -2279,7 +2294,7 @@ impl<'a> Emitter<'a> {
     fn ordered(&mut self, items: &[Arg<'a>]) -> (String, Vec<String>) {
         let calls = items
             .iter()
-            .any(|a| matches!(a, Arg::Val(e, _) | Arg::Ref(e) if has_call(e)));
+            .any(|a| matches!(a, Arg::Val(e, _) | Arg::Ref(e) if self.has_call(e)));
         let mut pre = String::new();
         let mut vals = Vec::new();
         for a in items {
@@ -2375,9 +2390,6 @@ impl<'a> Emitter<'a> {
             ("%", t) if number => format!("{}({a}, {b}, {at})", self.arith("mod", t)),
             ("<<", t) if number => format!("{}({a}, {b}, {at})", self.arith("shl", t)),
             (">>", t) if number => format!("{}({a}, {b}, {at})", self.arith("shr", t)),
-            ("+%", t) => format!("{}({a}, {b})", self.arith("wadd", t)),
-            ("-%", t) => format!("{}({a}, {b})", self.arith("wsub", t)),
-            ("*%", t) => format!("{}({a}, {b})", self.arith("wmul", t)),
             ("&" | "|" | "^", Ty::Num(_)) => format!("(({ct})({a} {op} {b}))"),
             _ => format!("({a} {op} {b})"),
         }

@@ -111,6 +111,16 @@ fn level(op: &str) -> Option<u8> {
     })
 }
 
+/// The method that replaced a wrapping operator (L7).
+fn wrap_method(op: &str) -> Option<&'static str> {
+    Some(match op {
+        "+%" => "wrap_add",
+        "-%" => "wrap_sub",
+        "*%" => "wrap_mul",
+        _ => return None,
+    })
+}
+
 fn is_binary(e: &Expr, ops: &[&str]) -> bool {
     matches!(&e.kind, ExprKind::Binary(op, _, _, _) if ops.contains(op))
 }
@@ -1618,6 +1628,9 @@ impl<'a> Parser<'a> {
             }
             self.bump();
             let rhs = self.binary(if op == "??" { lvl } else { lvl + 1 });
+            if let Some(method) = wrap_method(op) {
+                self.wrap_operator(op, method, &lhs, &rhs, opos);
+            }
             if lvl == 4 && is_binary(&lhs, COMPARISONS) {
                 lhs = self.chain(lhs, op, rhs, opos);
                 continue;
@@ -1644,6 +1657,24 @@ impl<'a> Parser<'a> {
         }
         self.leave();
         lhs
+    }
+
+    /// `a +% b` (L7): the method form is the hint and the fix.
+    fn wrap_operator(&mut self, op: &str, method: &str, lhs: &Expr, rhs: &Expr, opos: Pos) {
+        let recv = self.expr_text(lhs);
+        let recv = match lhs.kind {
+            ExprKind::Ident(_)
+            | ExprKind::SelfRef
+            | ExprKind::Call(..)
+            | ExprKind::Field(..)
+            | ExprKind::Index(..)
+            | ExprKind::Paren(_) => recv.to_string(),
+            _ => format!("({recv})"),
+        };
+        let text = format!("{recv}.{method}({})", self.expr_text(rhs));
+        let mut d = Diag::new("L7.wrap_operator", opos, format!("`{op}` does not exist"));
+        d.hint = Some(text.clone());
+        self.report(d.fix(lhs.pos.offset, rhs.end, text));
     }
 
     /// `a < b < c …`: one S2 for the whole chain, with every pair joined by `&&`.

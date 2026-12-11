@@ -11,9 +11,9 @@ f64 half(f64 x) {
 void main() {
 	// widths
 	u8 a = 200
-	print(a +% 100)
-	print(a -% 201)
-	print(a *% 2)
+	print(a.wrap_add(100))
+	print(a.wrap_sub(201))
+	print(a.wrap_mul(2))
 	print(a / 7)
 	print(a % 7)
 	print(a & 15)
@@ -23,11 +23,11 @@ void main() {
 	print(a >> 3)
 	print(a << 1)
 	i8 b = -128
-	print(b +% -1)
+	print(b.wrap_add(-1))
 	print(b >> 2)
 	print(b % -1)
 	print(~b)
-	print((b +% 1).abs())
+	print(b.wrap_add(1).abs())
 	i16 c = -300
 	i32 d = -70000
 	u16 e = 65535
@@ -36,10 +36,10 @@ void main() {
 	print("{c} {d} {e} {f} {g}")
 	print(g / 3)
 	print(g >> 60)
-	print(g +% 2)
+	print(g.wrap_add(2))
 	print(f * 1)
 	int big = 9223372036854775807
-	print(big +% 1)
+	print(big.wrap_add(1))
 	print(-big - 1)
 	print((-7).abs())
 	print((3).min(9))

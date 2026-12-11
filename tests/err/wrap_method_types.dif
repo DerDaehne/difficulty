@@ -1,0 +1,6 @@
+// expect: error[R8] 5:10
+void main() {
+	u8 a = 250
+	i8 b = 1
+	print(a.wrap_add(b))
+}

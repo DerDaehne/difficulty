@@ -80,7 +80,7 @@ const int L = 21
 
 void main() {
     int big = 9223372036854775807
-    print(big +% 1)
+    print(big.wrap_add(1))
     print(-7 / 2)
     print(-7 % 3)
     print(1 << 62)
@@ -332,4 +332,20 @@ void main() {
     let (out, err, code) = run("rangemut", src);
     assert_eq!((out.as_str(), code), ("", 2));
     assert_eq!(err, "panic: integer overflow in - (main.dif:10:14)\n");
+}
+
+/// `h.wrap_mul(31).wrap_add(i)` is a call that changes nothing: the C is the nested runtime
+/// call, without temporaries for the operands.
+#[test]
+fn wrap_methods_need_no_temporaries() {
+    let src = "void main() {\n\tint h = 7\n\tfor int i in range(10) {\n\t\th = h.wrap_mul(31).wrap_add(i)\n\t}\n\tprint(h)\n}\n";
+    let c = dif::compile("main.dif", src.as_bytes()).unwrap_or_else(|d| panic!("{d:#?}"));
+    let lines: Vec<&str> = c
+        .lines()
+        .filter(|l| l.trim().starts_with("d_h = "))
+        .collect();
+    assert_eq!(
+        lines.iter().map(|l| l.trim()).collect::<Vec<_>>(),
+        ["d_h = dif_wadd(dif_wmul(d_h, INT64_C(31)), d_i);"]
+    );
 }

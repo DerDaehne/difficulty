@@ -156,6 +156,7 @@ fn fix_examples() {
         ("L3.semicolon", "void main() {\n    print(\"a\");\n}\n", "void main() {\n    print(\"a\")\n}\n"),
         ("L6.single_rbrace", "void main() {\n    print(\"a}\")\n}\n", "void main() {\n    print(\"a\\}\")\n}\n"),
         ("L7.incdec", "void main() {\n    int i = 0\n    i++\n    print(i)\n}\n", "void main() {\n    int i = 0\n    i += 1\n    print(i)\n}\n"),
+        ("L7.wrap_operator", "void main() {\n    u8 a = 250\n    print(a +% 10)\n}\n", "void main() {\n    u8 a = 250\n    print(a.wrap_add(10))\n}\n"),
         ("L8.prefix_case", "void main() {\n    print(0X1F)\n}\n", "void main() {\n    print(0x1f)\n}\n"),
         ("R2.decl_needs_type", "void main() {\n    var x = 5\n    print(x)\n}\n", "void main() {\n    int x = 5\n    print(x)\n}\n"),
         ("R3.body_next_line", "void main() {\n    if true\n    {\n        print(1)\n    }\n}\n", "void main() {\n    if true {\n        print(1)\n    }\n}\n"),

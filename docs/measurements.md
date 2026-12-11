@@ -302,3 +302,29 @@ Die beiden Fehlversuche von Sonnet waren Compiler-Meldungen, beide in der zweite
 (`=` an einer Stelle, an der ein Ausdruck stehen muss). Haiku löste alle fünf Aufgaben im ersten
 Versuch. Bei fünf Aufgaben und einem Lauf je Modell sind das Schwankungen, keine Tendenz; Python
 wurde in diesem Lauf nicht wiederholt (Lauf 1: Haiku 4/5, Sonnet 5/5).
+
+## Umlaufendes Rechnen: Operatoren gegen Methoden
+
+Gemessen wird dieselbe Schleife, ein Hash über 10^8 Schritte, vor (`h = h *% 31 +% i`,
+Stand vor dem Umstellen) und nach dem Umstellen (`h = h.wrap_mul(31).wrap_add(i)`). Rechner
+und Compiler wie oben (gcc 16.2.0, `dif build`, also `-O2`), Wanduhr in ms, sieben Läufe,
+sortiert:
+
+| Fassung | Läufe (ms) | Median |
+|---|---|---|
+| Operatoren `*%` `+%` | 66 66 66 66 66 67 68 | 66 |
+| Methoden `wrap_mul` `wrap_add` | 65 66 66 66 66 67 67 | 66 |
+
+Beide Programme geben `-8935165015759581049` aus. Der Unterschied liegt unter 1 %, innerhalb
+von ±5 %. Der Grund: das erzeugte C ist dasselbe (`dif_wadd(dif_wmul(d_h, INT64_C(31)), d_i)`),
+`diff` der beiden C-Dateien zeigt nur den Dateinamen und die `#line`-Zeilen. Dafür darf eine
+Ganzzahl-Methode `wrap_*` im Backend nicht als Aufruf mit Wirkung gelten (sonst legte die
+Reihenfolgeregel R29 die Operanden in Temporäre; ein erster Entwurf tat das, der Test
+`wrap_methods_need_no_temporaries` hält es fest).
+
+```sh
+dif build old.dif -o old_bin && dif build new.dif -o new_bin   # alter und neuer Compiler
+CC=./cc.sh KEEP=new.c dif build new.dif -o new_bin             # cc.sh: C-Datei merken, dann gcc
+diff old.c new.c
+for i in 1 2 3 4 5 6 7; do s=$(date +%s%N); ./new_bin > /dev/null; e=$(date +%s%N); echo $(( (e - s) / 1000000 )); done
+```

@@ -46,8 +46,8 @@ const STR_METHODS: &[&str] = &[
 ];
 const RUNE_METHODS: &[&str] = &["is_digit", "is_letter", "is_space", "to_digit"];
 const INT_METHODS: &[&str] = &[
-    "abs", "min", "max", "to_int", "to_i8", "to_i16", "to_i32", "to_u8", "to_u16", "to_u32",
-    "to_u64",
+    "abs", "min", "max", "wrap_add", "wrap_sub", "wrap_mul", "to_int", "to_i8", "to_i16", "to_i32",
+    "to_u8", "to_u16", "to_u32", "to_u64",
 ];
 const F64_METHODS: &[&str] = &[
     "round", "trunc", "floor", "ceil", "sqrt", "abs", "min", "max",
