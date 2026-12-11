@@ -603,7 +603,8 @@ impl<'e> Walk<'e> {
             | ExprKind::Ident(_)
             | ExprKind::SelfRef
             | ExprKind::NoneVal
-            | ExprKind::Missing => {}
+            | ExprKind::Missing
+            | ExprKind::BlockAfterCall => {}
             ExprKind::Str(segs) => {
                 for s in segs {
                     match s {

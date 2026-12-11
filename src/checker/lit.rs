@@ -175,17 +175,25 @@ impl<'a> Checker<'a> {
             || Num::from_name(n).is_some()
     }
 
-    /// A literal that is not an argument: a value of its function type. `Name() { … }` of a
-    /// function is a call with a block, which is no argument (R26).
-    pub(super) fn func_lit_value(&mut self, e: &'a Expr, l: &'a FuncLit) -> (Ty, Val) {
-        if let Some(alt) = &l.alt {
-            if !self.is_type_name(&l.ret.name) {
-                return self.expr(alt);
-            }
+    /// `Name() { … }` of a function, not a type, is the call `Name()` with a block after it,
+    /// which is no argument (R26); any other expression is itself.
+    pub(super) fn call_of(&self, e: &'a Expr) -> &'a Expr {
+        match &e.kind {
+            ExprKind::FuncLit(l) => match &l.alt {
+                Some(alt) if !self.is_type_name(&l.ret.name) => alt,
+                _ => e,
+            },
+            _ => e,
         }
-        if l.block {
-            self.block_argument(e.pos, e.end, None);
-            return (Ty::Err, Val::Runtime);
+    }
+
+    /// A literal that is not an argument: a value of its function type; or the call it is
+    /// (`call_of`), at `place`.
+    pub(super) fn func_lit_value(&mut self, e: &'a Expr, l: &'a FuncLit, place: Ty) -> (Ty, Val) {
+        let call = self.call_of(e);
+        if !std::ptr::eq(call, e) {
+            self.place_ty = place;
+            return self.expr(call);
         }
         if self.names_generic_fn(l) {
             self.block_argument(l.body.pos, e.end, None);
@@ -202,37 +210,24 @@ impl<'a> Checker<'a> {
         base.is_some_and(|b| self.gen_funcs.contains_key(b))
     }
 
-    /// The offset of the `)` that a block at `at` follows on its line, after spaces.
-    fn close_before(&self, at: u32) -> u32 {
-        let gap = (self.src.as_bytes()[..self.off(at)].iter().rev())
-            .take_while(|b| matches!(b, b' ' | b'\t'))
-            .count() as u32;
-        at - gap - 1
-    }
-
-    /// The end of the call `e` without the block that ends its arguments.
-    pub(super) fn call_end(&self, e: &Expr, args: &[Expr]) -> u32 {
-        match args.last().filter(|a| is_block(a)) {
-            Some(b) => self.close_before(b.pos.offset) + 1,
-            None => e.end,
-        }
-    }
-
-    /// A block after a call is not an argument (R26). Every path of a call may report it; the
-    /// same message at the same place counts once, the first one (the one with the fix). With
-    /// the call it follows and the type of the parameter it would fill, the fix is the function
-    /// literal that does the same.
-    pub(super) fn block_argument(&mut self, at: Pos, end: u32, call: Option<(&Expr, &str, Ty)>) {
+    /// A block after a call is not an argument (R26). With the call it follows, the call's
+    /// arguments and the type of the parameter it stands for (`block_fills`), the fix is the
+    /// function literal that does the same, when that type has no parameters and the literal
+    /// can go last: not after a named argument.
+    pub(super) fn block_argument(&mut self, at: Pos, end: u32, call: Option<(&Expr, &[Expr], Ty)>) {
         let msg = "a block after a call is not an argument";
         let mut d = Diag::new("R26.block_argument", at, msg);
         let mut hint = "pass a function literal: R(T x) { … }".to_string();
-        if let Some((call, callee, pt)) = call {
+        if let Some((call, args, pt)) = call {
             let parameterless = matches!(pt, Ty::Func(i) if self.ftys[i as usize].1.is_empty());
-            if let (true, ExprKind::Call(_, args)) = (parameterless, &call.kind) {
-                let close = self.close_before(at.offset);
+            let named = args
+                .last()
+                .is_some_and(|a| matches!(a.kind, ExprKind::Named(..)));
+            if let (true, false, ExprKind::Call(f, _)) = (parameterless, named, &call.kind) {
+                let close = call.end - 1;
                 let before = self.span(call.pos.offset, close);
                 // after a trailing comma the literal follows the white space that is there
-                let sep = match (args.len() > 1, before.trim_end().ends_with(',')) {
+                let sep = match (!args.is_empty(), before.trim_end().ends_with(',')) {
                     (false, _) => "",
                     (true, true) if before.ends_with([' ', '\t']) => "",
                     (true, true) => " ",
@@ -240,10 +235,8 @@ impl<'a> Checker<'a> {
                 };
                 let ty = self.tn(pt);
                 let (head, shown) = if before.contains('\n') {
-                    (
-                        format!("{callee}(…"),
-                        if args.len() > 1 { ", " } else { "" },
-                    )
+                    let comma = if args.is_empty() { "" } else { ", " };
+                    (format!("{}(…", self.text(f)), comma)
                 } else {
                     (before.to_string(), sep)
                 };
@@ -252,25 +245,20 @@ impl<'a> Checker<'a> {
                 d = d.fix(close, end, text);
             }
         }
-        self.diags.push(d.hint(hint));
+        self.block_diags.push(d.hint(hint));
     }
 
     /// An argument for a parameter of type `pt`: a literal, a block, the name of a function,
     /// a variant constructor or a function parameter when `pt` is a function type; anything
     /// else is an ordinary argument.
-    pub(super) fn arg_value(&mut self, call: &'a Expr, callee: &str, pt: Ty, a: &'a Expr) {
+    pub(super) fn arg_value(&mut self, call: &'a Expr, pt: Ty, a: &'a Expr) {
         self.last_lit_effect = false;
         let mut effect = false;
         match &a.kind {
             ExprKind::FuncLit(l) => {
-                if let Some(alt) = &l.alt {
-                    if !self.is_type_name(&l.ret.name) {
-                        self.at_place(pt, alt, None);
-                        return;
-                    }
-                }
-                if l.block {
-                    self.block_argument(a.pos, a.end, Some((call, callee, pt)));
+                let call = self.call_of(a);
+                if !std::ptr::eq(call, a) {
+                    self.at_place(pt, call, None);
                     return;
                 }
                 if self.names_generic_fn(l) {
@@ -396,42 +384,21 @@ impl<'a> Checker<'a> {
 }
 
 impl<'a> Checker<'a> {
-    /// Whether a block after a call could stand for a parameter of type `last`, the one it
-    /// would fill: a function type, for which a function literal is the argument (R26).
-    pub(super) fn block_fits(&self, last: Option<Ty>) -> bool {
-        matches!(last, Some(Ty::Func(_) | Ty::Err))
+    /// The one difference between a call with a block after it and the same call without the
+    /// block (R26): the call lacks just its last parameter, `given` of `n` arguments, and that
+    /// parameter has a function type (`func`). A function literal stands there, so the count
+    /// is right, and neither the count nor a type the literal would tell is reported.
+    pub(super) fn block_stands_for(&self, given: usize, n: usize, func: bool) -> bool {
+        self.block_slot.is_some() && func && given + 1 == n
     }
 
-    /// The call has the wrong number of arguments for `n` parameters, the last of type `last`
-    /// (R8): a block after the call is no argument, so it fills no slot unless a function
-    /// literal could take its place (`times(3) { … }`).
-    pub(super) fn count_wrong(&self, args: &[Expr], n: usize, last: Option<Ty>) -> bool {
-        let block = args.last().is_some_and(is_block);
-        args.len() != n || (block && !self.block_fits(last))
-    }
-
-    /// A call with the wrong number of arguments (R8), counted without a block after the call
-    /// (R26). When the count is right without the block, the block is the one message.
-    pub(super) fn arg_count_error(&mut self, e: &Expr, name: &str, n: usize, args: &[Expr]) {
-        if args.last().is_some_and(is_block) && args.len() - 1 == n {
-            return;
+    /// `block_stands_for` a last parameter of type `last`, which the fix of the block writes;
+    /// an unknown type is no function type.
+    pub(super) fn block_fills(&mut self, given: usize, n: usize, last: Option<Ty>) -> bool {
+        let fills = self.block_stands_for(given, n, matches!(last, Some(Ty::Func(_))));
+        if fills {
+            self.block_slot = Some(last);
         }
-        self.arg_count_r8(e, name, n, args);
-    }
-
-    /// `R8.arg_count`: `name` takes `n` arguments; a block after the call is none of them.
-    pub(super) fn arg_count_r8(&mut self, e: &Expr, name: &str, n: usize, args: &[Expr]) {
-        let found = args.len() - usize::from(args.last().is_some_and(is_block));
-        let s = if n == 1 { "" } else { "s" };
-        let msg = format!("`{name}` takes {n} argument{s}, found {found}");
-        self.err("R8.arg_count", e.pos, msg, None);
-    }
-
-    /// Reports the block that ends `args`, which no parameter can take; whether there was one.
-    pub(super) fn stray_block(&mut self, args: &[Expr]) -> bool {
-        let block = args.last().filter(|a| is_block(a));
-        block
-            .map(|b| self.block_argument(b.pos, b.end, None))
-            .is_some()
+        fills
     }
 }

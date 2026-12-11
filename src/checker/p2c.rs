@@ -782,11 +782,12 @@ impl<'a> Checker<'a> {
             n => Num::from_name(n).map_or(Ty::Err, Ty::Num),
         };
         let user = target == Ty::Err;
-        if self.count_wrong(args, 1, None) {
+        if args.len() != 1 {
+            let msg = format!("`{name}` takes 1 argument, found {}", args.len());
             for a in args {
                 self.rvalue(a);
             }
-            self.arg_count_error(e, name, 1, args);
+            self.err("R8.arg_count", e.pos, msg, None);
             return (Ty::Err, Val::Runtime);
         }
         let a = &args[0];
@@ -1108,16 +1109,21 @@ impl<'a> Checker<'a> {
                 }
             }
         }
-        if self.count_wrong(args, s.params.len(), s.params.last().copied()) {
+        if args.len() != s.params.len()
+            && !self.block_fills(args.len(), s.params.len(), s.params.last().copied())
+        {
             for a in args {
                 self.rvalue(a);
             }
-            self.arg_count_error(e, m, s.params.len(), args);
+            let n = s.params.len();
+            let plural = if n == 1 { "" } else { "s" };
+            let msg = format!("`{m}` takes {n} argument{plural}, found {}", args.len());
+            self.err("R8.arg_count", e.pos, msg, None);
             return (Ty::Err, Val::Runtime);
         }
         for (a, p) in args.iter().zip(&s.params) {
             if matches!(p, Ty::Func(_)) {
-                self.arg_value(e, m, *p, a);
+                self.arg_value(e, *p, a);
             } else {
                 self.at_place(*p, a, None);
             }
@@ -1169,7 +1175,7 @@ impl<'a> Checker<'a> {
     /// a literal, a named function, a function parameter or a variant constructor.
     fn literal_ret(&mut self, a: &'a Expr) -> Option<Ty> {
         match &a.kind {
-            ExprKind::FuncLit(l) if !l.block && l.alt.is_none() => {
+            ExprKind::FuncLit(l) if l.alt.is_none() => {
                 let r = self.ty(&l.ret, true);
                 self.preset_ret = Some(r);
                 Some(r)
@@ -1257,8 +1263,9 @@ impl<'a> Checker<'a> {
         };
         let full = format!("{module}.{name}");
         if name == "eprint" {
-            if self.count_wrong(args, 1, None) {
-                self.arg_count_error(e, &full, 1, args);
+            if args.len() != 1 {
+                let msg = format!("`{full}` takes 1 argument, found {}", args.len());
+                self.err("R8.arg_count", e.pos, msg, None);
                 return (Ty::Void, Val::Runtime);
             }
             let (t, _) = self.rvalue(&args[0]);
@@ -1267,11 +1274,14 @@ impl<'a> Checker<'a> {
                 self.err("R28.no_print_value", args[0].pos, msg, None);
             }
         } else if let Some((params, ret, effect)) = spec {
-            if self.count_wrong(args, params.len(), params.last().copied()) {
+            if args.len() != params.len() {
                 for a in args {
                     self.rvalue(a);
                 }
-                self.arg_count_error(e, &full, params.len(), args);
+                let n = params.len();
+                let plural = if n == 1 { "" } else { "s" };
+                let msg = format!("`{full}` takes {n} argument{plural}, found {}", args.len());
+                self.err("R8.arg_count", e.pos, msg, None);
                 return (Ty::Err, Val::Runtime);
             }
             for (a, p) in args.iter().zip(&params) {

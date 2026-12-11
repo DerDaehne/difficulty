@@ -81,27 +81,6 @@ fn a_method_takes_the_literal_too() {
 }
 
 #[test]
-fn no_fix_when_the_type_is_unknown() {
-    // the last parameter is not a function without parameters
-    let src = "void show(int n, int m) {\n\tprint(n + m)\n}\n\nvoid main() {\n\tshow(1) {\n\t\tprint(2)\n\t}\n}\n";
-    // the block fills no slot: the second argument is missing
-    block_and_count(src, "R8.arg_count", "`show` takes 2 arguments, found 1");
-    let d = dif::check_source(src)
-        .into_iter()
-        .find(|d| d.id == "R26.block_argument")
-        .unwrap();
-    assert_eq!((d.pos.line, d.pos.col), (6, 10));
-    assert!(d.fix.is_none());
-    assert!(d.hint.is_some());
-    // the callee does not exist: its own error comes with it, the block gets no fix
-    let src = "void main() {\n\tnothing(1) {\n\t\tprint(2)\n\t}\n}\n";
-    let ds = dif::check_source(src);
-    let block: Vec<_> = ds.iter().filter(|d| d.id == "R26.block_argument").collect();
-    assert_eq!(block.len(), 1, "{ds:#?}");
-    assert!(block[0].fix.is_none());
-}
-
-#[test]
 fn name_of_a_type_is_a_literal_name_of_a_function_is_not() {
     let ok = "struct P {\n\tint x\n}\n\nP make(P() f) {\n\treturn f()\n}\n\nvoid main() {\n\tP p = make(P() { return P{x: 1} })\n\tprint(p.x)\n}\n";
     assert_eq!(dif::check_source(ok), vec![]);
@@ -157,201 +136,207 @@ fn trailing_comma_gets_no_second_comma() {
     );
 }
 
-// ---- every way to call something reports the block once ----
+// ---- a call with a block gives the messages of the same call without it, and R26 once ----
 
 const BODY: &str = "{\n\t\tprint(777)\n\t}";
 
-/// Messages that only exist because the block is counted as an argument.
-const FOLLOW_UPS: [&str; 6] = [
-    "R8.arg_count",
-    "R8.variant_arity",
-    "R8.variant_no_values",
-    "R25.positional_default",
-    "R25.name_after_position",
-    "R27.type_arg_missing",
+const NO_FIX: &str = "pass a function literal: R(T x) { … }";
+
+/// What a block after a call changes besides the one `R26.block_argument` (spec R26).
+#[derive(Clone, Copy)]
+enum Block {
+    /// Nothing: the other messages are exactly those of the call without the block, and the
+    /// block has no fix.
+    Same,
+    /// The call lacks just its last parameter, which has a function type: the literal for the
+    /// block fills it. The other messages have these ids; the hint of the fix, if there is one.
+    Fills(&'static [&'static str], Option<&'static str>),
+    /// `Name() { … }` of a type is a function literal, not a call: no `R26`.
+    Literal,
+}
+use Block::*;
+
+/// A kind of callee: declarations (`\tGO` marks where the call goes if not in `main`), lines in
+/// `main` before the call, the call with `{A}` for its arguments, then the arguments for the
+/// right count, too many and too few, the last with what the block changes there.
+type Row = (
+    &'static str,
+    &'static str,
+    Option<&'static str>,
+    &'static str,
+    Option<&'static str>,
+    Option<&'static str>,
+    Option<(&'static str, Block)>,
+);
+
+const SHOW: &str = "void show(int n) {\n\tprint(n)\n}\n\n";
+const GET: &str = "struct P {\n\tint x\n}\n\nint P.get(int k) {\n\treturn self.x + k\n}\n\n";
+const P: &str = "struct P {\n\tint x\n}\n\n";
+const E: &str = "enum E {\n\tA(int n)\n\tB\n}\n\n";
+const PICK: &str = "T pick[T](T a) {\n\treturn a\n}\n\n";
+const PICK2: &str = "T pick[T](T a, T b) {\n\treturn a\n}\n\n";
+const DEFAULT: &str = "void f(int a, int b = 2) {\n\tprint(a + b)\n}\n\n";
+const TIMES: &str = "void times(int n, void() body) {\n\tbody()\n}\n\n";
+const APPLY: &str = "T apply[T](T() f) {\n\treturn f()\n}\n\n";
+const XS: &str = "\t[]int xs = []\n";
+const FN_DEFAULT: &str = "void f(int a, void() g, int b = 2) {\n\tg()\n}\n\n";
+
+#[rustfmt::skip]
+const ROWS: &[Row] = &[
+    // callee kinds
+    ("user function", SHOW, Some(""), "show({A})", Some("1"), Some("1, 2"), Some(("", Same))),
+    ("method", GET, Some("\tP p = P{x: 1}\n"), "int r = p.get({A})", Some("1"), Some("1, 2"), Some(("", Same))),
+    ("print", "", Some(""), "print({A})", Some("1"), Some("1, 2"), Some(("", Same))),
+    ("assert", "", Some(""), "assert({A})", Some("true"), Some("true, true"), Some(("", Same))),
+    ("expect", "test \"t\" {\n\tGO\n}\n\n", None, "expect({A})", Some("true"), Some("true, true"), Some(("", Same))),
+    ("repeat", "", Some(""), "[]int xs = repeat({A})", Some("0, 3"), Some("0, 3, 4"), Some(("0", Same))),
+    ("conversion", "", Some(""), "int r = int({A})", Some("\"3\""), Some("\"3\", \"4\""), Some(("", Literal))),
+    ("conversion to str", "", Some(""), "str r = str({A})", Some("3"), Some("3, 4"), Some(("", Literal))),
+    ("struct constructor", P, Some(""), "P r = P({A})", Some("1"), Some("1, 2"), Some(("", Literal))),
+    ("variant with values", E, Some(""), "E r = E.A({A})", Some("1"), Some("1, 2"), Some(("", Same))),
+    ("variant without values", E, Some(""), "E r = E.B({A})", None, Some("1"), Some(("", Same))),
+    ("builtin method", "", Some(XS), "bool b = xs.contains({A})", Some("1"), Some("1, 2"), Some(("", Same))),
+    ("builtin method that changes", "", Some(XS), "xs.push({A})", Some("1"), Some("1, 2"), Some(("", Same))),
+    ("function without effect", "void nop() {\n}\n\n", Some(""), "nop({A})", Some(""), Some("1"), None),
+    ("builtin method of a str", "", Some(""), "int r = \"ab\".len({A})", Some(""), Some("1"), None),
+    ("builtin method with a function", "", Some(XS), "bool b = xs.any({A})", Some("bool(int x) { return x > 0 }"), Some("bool(int x) { return x > 0 }, 1"), Some(("", Fills(&[], None)))),
+    // the type of the function `map` takes comes from the literal, which a block is not
+    ("builtin map", "", Some(XS), "[]int ys = xs.map({A})", Some("int(int x) { return x }"), Some("int(int x) { return x }, 1"), Some(("", Same))),
+    ("module function os.exit", "use std.os\n\n", Some(""), "os.exit({A})", Some("1"), Some("1, 2"), Some(("", Same))),
+    ("module function os.args", "use std.os\n\n", Some(""), "[]str a = os.args({A})", Some(""), Some("1"), None),
+    ("module function io.eprint", "use std.io\n\n", Some(""), "io.eprint({A})", Some("\"a\""), Some("\"a\", \"b\""), Some(("", Same))),
+    ("module function io.read_file", "use std.io\n\n", Some(""), "str s = try io.read_file({A})", Some("\"a\""), Some("\"a\", \"b\""), Some(("", Same))),
+    ("module function io.write_lines", "use std.io\n\n", Some("\t[]str ls = []\n"), "try io.write_lines({A})", Some("\"a\", ls"), Some("\"a\", ls, ls"), Some(("\"a\"", Same))),
+    ("function parameter", "void run(void(int) f) {\n\tGO\n}\n\n", None, "f({A})", Some("1"), Some("1, 2"), Some(("", Same))),
+    ("function field", "struct S {\n\tvoid(int) f\n}\n\n", Some("\tS s = S{f: void(int k) { print(k) }}\n"), "s.f({A})", Some("1"), Some("1, 2"), Some(("", Same))),
+    ("function value", "", Some("\tvoid(int) f = void(int k) { print(k) }\n"), "f({A})", Some("1"), Some("1, 2"), Some(("", Same))),
+    ("function value with a function type last", "void run(void(int, void()) f) {\n\tGO\n}\n\n", None, "f({A})", Some("1, void() {}"), Some("1, void() {}, 2"), Some(("1", Fills(&[], Some("pass a function literal: f(1, void() { … })"))))),
+    ("generic function", PICK, Some(""), "int r = pick({A})", Some("1"), Some("1, 2"), Some(("", Same))),
+    ("generic function with type arguments", PICK, Some(""), "int r = pick[int]({A})", Some("1"), Some("1, 2"), Some(("", Same))),
+    ("generic function of two", PICK2, Some(""), "int r = pick({A})", Some("1, 2"), Some("1, 2, 3"), Some(("1", Same))),
+    ("generic function of two with type arguments", PICK2, Some(""), "int r = pick[int]({A})", Some("1, 2"), Some("1, 2, 3"), Some(("1", Same))),
+    ("generic function with a list of functions last", "void g[T](T x, [](void()) fs) {\n\tprint(1)\n}\n\n", Some("\t[](void()) fs = []\n"), "g({A})", Some("1, fs"), Some("1, fs, 2"), Some(("1", Same))),
+    ("generic function with an optional function last", "void g[T](T x, ?(void()) f) {\n\tprint(1)\n}\n\n", Some(""), "g({A})", Some("1, none"), Some("1, none, 2"), Some(("1", Same))),
+    ("function with a default", DEFAULT, Some(""), "f({A})", Some("1"), Some("1, 2, 3"), Some(("", Same))),
+    ("unknown name", "", Some(""), "nothing({A})", Some("1"), Some("1, 2"), Some(("", Same))),
+    ("function written as a method", "", Some(""), "int r = len({A})", Some("\"ab\""), Some("\"ab\", 1"), Some(("", Same))),
+    ("constant", "const int K = 1\n\n", Some(""), "K({A})", None, Some("1"), Some(("", Same))),
+    ("variable", "", Some("\tint k = 1\n"), "k({A})", None, Some("1"), Some(("", Same))),
+    ("unknown method", P, Some("\tP p = P{x: 1}\n"), "p.zap({A})", Some("1"), None, Some(("", Same))),
+    ("parameter of an unknown type", "void show(Foo f) {\n}\n\n", Some(""), "show({A})", Some("1"), Some("1, 2"), Some(("", Same))),
+    // a last parameter of a function type
+    ("function type last", TIMES, Some(""), "times({A})", Some("2, void() {}"), Some("2, void() {}, 3"), Some(("2", Fills(&[], Some("pass a function literal: times(2, void() { … })"))))),
+    ("function type last, two missing", TIMES, Some(""), "times({A})", None, None, Some(("", Same))),
+    ("function type with parameters last", "void each(int n, void(int) body) {\n\tbody(n)\n}\n\n", Some(""), "each({A})", Some("2, void(int k) {}"), Some("2, void(int k) {}, 3"), Some(("2", Fills(&[], None)))),
+    ("function type only", "void run(void() body) {\n\tbody()\n}\n\n", Some(""), "run({A})", Some("void() {}"), Some("void() {}, 1"), Some(("", Fills(&[], Some("pass a function literal: run(void() { … })"))))),
+    ("method with a function type last", "struct S {\n\tint n\n}\n\nvoid S.each(void() f) {\n\tf()\n}\n\n", Some("\tS s = S{n: 1}\n"), "s.each({A})", Some("void() {}"), Some("void() {}, 1"), Some(("", Fills(&[], Some("pass a function literal: s.each(void() { … })"))))),
+    ("variant with a function value", "enum V {\n\tA(void() f)\n}\n\n", Some(""), "V r = V.A({A})", Some("void() {}"), Some("void() {}, 1"), Some(("", Fills(&[], Some("pass a function literal: V.A(void() { … })"))))),
+    ("generic function of a function type", APPLY, Some(""), "int r = apply({A})", Some("int() { return 1 }"), Some("int() { return 1 }, 2"), Some(("", Fills(&[], None)))),
+    ("generic function of a function type with type arguments", APPLY, Some(""), "int r = apply[int]({A})", Some("int() { return 1 }"), None, Some(("", Fills(&[], Some("pass a function literal: apply[int](int() { … })"))))),
+    ("generic function told by a first argument", "T apply[T](T x, T() f) {\n\treturn f()\n}\n\n", Some(""), "int r = apply({A})", Some("1, int() { return 1 }"), None, Some(("1", Fills(&[], Some("pass a function literal: apply(1, int() { … })"))))),
+    ("function type before a default", FN_DEFAULT, Some(""), "f({A})", Some("1, void() {}"), Some("1, void() {}, 3, 4"), Some(("1", Fills(&[], Some("pass a function literal: f(1, void() { … })"))))),
+    ("generic variant with a function value", "enum G[T] {\n\tA(T() f)\n}\n\n", Some(""), "G[int] r = G.A({A})", Some("int() { return 1 }"), Some("int() { return 1 }, 2"), Some(("", Fills(&[], None)))),
+    // the block belongs to the outer call: the inner one lacks its function all the same
+    ("call in the arguments of the call", TIMES, Some(""), "print(times({A}))", None, None, Some(("2", Same))),
+    // the literal goes before the named arguments: no fix writes it there
+    ("function type before a named argument", FN_DEFAULT, Some(""), "f({A})", Some("1, void() {}, b: 3"), None, Some(("1, b: 3", Fills(&[], None)))),
+    // errors in the arguments
+    ("unknown name as argument", SHOW, Some(""), "show({A})", Some("nope"), Some("nope, 2"), None),
+    ("unknown name as argument of print", "", Some(""), "print({A})", Some("nope"), None, None),
+    ("unknown name as value of a variant", E, Some(""), "E r = E.A({A})", Some("nope"), None, None),
+    ("unknown name next to a function type", TIMES, Some(""), "times({A})", Some("nope, void() {}"), None, Some(("nope", Fills(&["R4.unknown_name"], Some("pass a function literal: times(nope, void() { … })"))))),
+    ("wrong type", SHOW, Some(""), "show({A})", Some("\"x\""), None, None),
+    ("wrong type for a method", GET, Some("\tP p = P{x: 1}\n"), "int r = p.get({A})", Some("\"x\""), None, None),
+    ("wrong type for a variant", E, Some(""), "E r = E.A({A})", Some("\"x\""), None, None),
+    ("wrong type for a module function", "use std.os\n\n", Some(""), "os.exit({A})", Some("\"x\""), None, None),
+    ("conflicting type arguments", PICK2, Some(""), "int r = pick({A})", Some("1, \"x\""), None, None),
+    ("inexact conversion", "", Some(""), "int r = int({A})", Some("3.5"), None, None),
+    ("default passed by position", DEFAULT, Some(""), "f({A})", Some("1, 2"), None, None),
+    ("default passed by name", DEFAULT, Some(""), "f({A})", Some("1, b: 3"), Some("1, 2, b: 3"), None),
+    ("mut missing", "void inc(mut int n) {\n\tn += 1\n}\n\n", Some("\tint k = 1\n"), "inc({A})", Some("k"), None, None),
 ];
 
-/// The diagnostics of `src`: exactly one `R26.block_argument`, and no message that is about the
-/// argument count or the type arguments the block spoils, or that shows the block as argument.
-fn block_once(src: &str) -> Vec<Diag> {
-    let ds = dif::check_source(src);
-    let blocks = ds.iter().filter(|d| d.id == "R26.block_argument").count();
-    assert_eq!(blocks, 1, "{src}\n{ds:#?}");
-    for d in &ds {
-        assert!(!FOLLOW_UPS.contains(&d.id), "{ds:#?}");
-        let shown = format!("{:?}{:?}", d.hint, d.fix.as_ref().map(|f| &f.text));
-        let own_fix = d.id == "R26.block_argument";
-        assert!(own_fix || !shown.contains("777"), "{ds:#?}");
-        assert!(!shown.contains("({"), "{ds:#?}");
+fn program(decls: &str, pre: Option<&str>, call: &str, args: &str, block: bool) -> String {
+    let after = if block {
+        format!(" {BODY}")
+    } else {
+        String::new()
+    };
+    let call = format!("\t{}{after}", call.replace("{A}", args));
+    match pre {
+        None => format!("{}void main() {{\n}}\n", decls.replace("\tGO", &call)),
+        Some(pre) => format!("{decls}void main() {{\n{pre}{call}\n}}\n"),
     }
-    ds
 }
 
-fn alone(src: &str) -> Diag {
-    let ds = block_once(src);
-    assert_eq!(ds.len(), 1, "{src}\n{ds:#?}");
-    let d = ds.into_iter().next().unwrap();
-    assert_eq!(d.msg, "a block after a call is not an argument");
-    assert_eq!(
-        d.hint.as_deref(),
-        Some("pass a function literal: R(T x) { … }")
-    );
-    assert!(d.fix.is_none());
-    d
-}
-
-#[test]
-fn builtin_print() {
-    let src = format!("void main() {{\n\tprint(\"x\") {BODY}\n}}\n");
-    assert_eq!((alone(&src).pos.line, alone(&src).pos.col), (2, 13));
-}
-
-#[test]
-fn builtin_assert_and_expect() {
-    alone(&format!("void main() {{\n\tassert(true) {BODY}\n}}\n"));
-    alone(&format!(
-        "test \"t\" {{\n\texpect(true) {BODY}\n}}\n\nvoid main() {{\n}}\n"
-    ));
+/// Checks one cell of the table; the reason why it does not hold.
+fn cell(row: &Row, args: &str, block: Block) -> Option<String> {
+    let (_, decls, pre, call, ..) = *row;
+    let without = dif::check_source(&program(decls, pre, call, args, false));
+    let src = program(decls, pre, call, args, true);
+    let with = dif::check_source(&src);
+    let (r26, rest): (Vec<_>, Vec<_>) = with.iter().partition(|d| d.id == "R26.block_argument");
+    let at = src.find(BODY).unwrap() as u32;
+    let wrong = match block {
+        Literal if r26.is_empty() => return None,
+        Literal => "a literal reports no R26",
+        _ if r26.len() != 1 => "not exactly one R26",
+        _ if r26[0].pos.offset != at => "R26 not at the block",
+        Same if rest != without.iter().collect::<Vec<_>>() => "not the messages without the block",
+        Same if r26[0].hint.as_deref() != Some(NO_FIX) || r26[0].fix.is_some() => "R26 with a fix",
+        Fills(ids, _) if rest.iter().map(|d| d.id).ne(ids.iter().copied()) => "other messages",
+        Fills(_, hint) if r26[0].hint.as_deref() != Some(hint.unwrap_or(NO_FIX)) => "R26 hint",
+        Fills(_, hint) if r26[0].fix.is_some() != hint.is_some() => "R26 fix",
+        _ => return None,
+    };
+    Some(format!(
+        "{wrong}\n{src}\nwithout: {without:#?}\nwith: {with:#?}"
+    ))
 }
 
 #[test]
-fn builtin_repeat() {
-    alone(&format!(
-        "void main() {{\n\t[]int xs = repeat(0, 3) {BODY}\n}}\n"
-    ));
-}
-
-#[test]
-fn conversion() {
-    alone(&format!(
-        "void main() {{\n\tint n = int(\"3\") {BODY}\n}}\n"
-    ));
-}
-
-#[test]
-fn struct_constructor() {
-    let src = format!("struct P {{\n\tint x\n}}\n\nvoid main() {{\n\tP p = P(1) {BODY}\n}}\n");
-    alone(&src);
-}
-
-#[test]
-fn enum_variant() {
-    let e = "enum E {\n\tA(int x)\n\tB\n}\n\n";
-    alone(&format!("{e}void main() {{\n\tE v = E.A(1) {BODY}\n}}\n"));
-}
-
-#[test]
-fn builtin_method() {
-    alone(&format!(
-        "void main() {{\n\tint n = \"ab\".len() {BODY}\n}}\n"
-    ));
-    alone(&format!(
-        "void main() {{\n\t[]int xs = []\n\txs.push(1) {BODY}\n}}\n"
-    ));
-}
-
-#[test]
-fn function_written_as_a_method() {
-    let src = format!("void main() {{\n\tint n = len(\"ab\") {BODY}\n}}\n");
-    let ds = block_once(&src);
-    assert_eq!(ds.len(), 2, "{ds:#?}");
-    let hint = ds[0].hint.as_deref().unwrap();
-    assert_eq!(hint, "`len` is a method: (\"ab\").len()");
-    assert!(ds[0].fix.is_none(), "{ds:#?}");
-}
-
-#[test]
-fn generic_function() {
-    let g = "T apply[T](T() f) {\n\treturn f()\n}\n\n";
-    alone(&format!(
-        "{g}void main() {{\n\tint n = apply() {BODY}\n}}\n"
-    ));
-}
-
-#[test]
-fn generic_function_with_type_arguments_that_the_arguments_tell() {
-    // the type argument is a message of its own; its hint does not carry the block over
-    let p = "T pick[T](T a, T b) {\n\treturn a\n}\n\n";
-    let ds = block_once(&format!(
-        "{p}void main() {{\n\tint n = pick[int](1, 2) {BODY}\n}}\n"
-    ));
-    let ids: Vec<_> = ds.iter().map(|d| d.id).collect();
-    assert_eq!(ids, ["R27.type_arg_inferred", "R26.block_argument"]);
-    assert_eq!(ds[0].hint.as_deref(), Some("pick(1, 2)"));
-}
-
-#[test]
-fn generic_function_with_the_literal_it_wants() {
-    let src = format!(
-        "T apply[T](T x, T() f) {{\n\treturn f()\n}}\n\nvoid main() {{\n\tint n = apply(1) {BODY}\n}}\n"
-    );
-    let d = one(&src);
-    assert_eq!(
-        d.hint.as_deref(),
-        Some("pass a function literal: apply(1, int() { … })")
-    );
-}
-
-#[test]
-fn module_function() {
-    alone(&format!(
-        "use std.io\n\nvoid main() {{\n\tstr s = try io.read_file(\"a\") {BODY}\n}}\n"
-    ));
-    alone(&format!(
-        "use std.io\n\nvoid main() {{\n\tio.eprint(\"a\") {BODY}\n}}\n"
-    ));
-    alone(&format!(
-        "use std.os\n\nvoid main() {{\n\tos.exit(1) {BODY}\n}}\n"
-    ));
-}
-
-#[test]
-fn function_with_a_default() {
-    let src = format!(
-        "void f(int a, int b = 2) {{\n\tprint(a + b)\n}}\n\nvoid main() {{\n\tf(1) {BODY}\n}}\n"
-    );
-    let ds = block_once(&src);
+fn block_changes_nothing_but_its_own_message() {
+    let mut cells = 0;
+    let mut failed = Vec::new();
+    for row in ROWS {
+        let (name, .., right, many, few) = *row;
+        let counts = [
+            ("right", right.map(|a| (a, Same))),
+            ("too many", many.map(|a| (a, Same))),
+            ("too few", few),
+        ];
+        for (count, args) in counts {
+            let Some((args, block)) = args else { continue };
+            cells += 1;
+            if let Some(why) = cell(row, args, block) {
+                failed.push(format!("{name}, {count}: {why}"));
+            }
+        }
+    }
     assert!(
-        ds.iter().all(|d| d.id != "R25.positional_default"),
-        "{ds:#?}"
+        failed.is_empty(),
+        "{} of {cells} cells:\n{}",
+        failed.len(),
+        failed.join("\n\n")
     );
-}
-
-#[test]
-fn function_value_and_field() {
-    alone(&format!(
-        "void run(void(int) f) {{\n\tf(1) {BODY}\n}}\n\nvoid main() {{\n}}\n"
-    ));
-    alone(&format!(
-        "struct S {{\n\tvoid() f\n}}\n\nvoid main() {{\n\tS s = S{{f: void() {{ print(1) }}}}\n\ts.f() {BODY}\n}}\n"
-    ));
-}
-
-#[test]
-fn callee_that_is_no_function() {
-    let ds = block_once(&format!(
-        "const int K = 1\n\nvoid main() {{\n\tK() {BODY}\n}}\n"
-    ));
-    assert_eq!(ds.len(), 2, "{ds:#?}");
-    let ds = block_once(&format!("void main() {{\n\tint k = 1\n\tk() {BODY}\n}}\n"));
-    assert_eq!(ds.len(), 2, "{ds:#?}");
-    let ds = block_once(&format!(
-        "struct S {{\n\tint n\n}}\n\nvoid main() {{\n\tS s = S{{n: 1}}\n\ts.zap() {BODY}\n}}\n"
-    ));
-    assert_eq!(ds.len(), 2, "{ds:#?}");
 }
 
 #[test]
 fn name_of_a_generic_function_with_type_arguments() {
-    let src = format!(
-        "T apply[T](T() f) {{\n\treturn f()\n}}\n\nvoid main() {{\n\tint n = apply[int]() {BODY}\n}}\n"
-    );
+    let src = format!("{APPLY}void main() {{\n\tint n = apply[int]() {BODY}\n}}\n");
     // the block is the last argument: the fix writes the literal after the type arguments
-    let d = alone_fix(&src);
+    let d = one(&src);
     assert_eq!((d.pos.line, d.pos.col), (6, 23));
-    assert_eq!(
-        d.hint.as_deref(),
-        Some("pass a function literal: apply[int](int() { … })")
+    assert!(d.fix.is_some());
+}
+
+#[test]
+fn module_type_with_a_body_is_still_a_literal() {
+    let src = "use std.io\n\nvoid main() {\n\tio.IoErr() f = io.IoErr() {\n\t\treturn io.IoErr.NotFound(\"x\")\n\t}\n\tprint(\"a\")\n}\n";
+    let ds = dif::check_source(src);
+    assert!(
+        ds.iter().all(|d| !d.id.starts_with("R26")),
+        "{src}\n{ds:#?}"
     );
 }
 
@@ -415,20 +400,12 @@ fn trailing_comma_and_a_space_before_the_parenthesis() {
 }
 
 #[test]
-fn block_after_a_named_argument() {
-    let src = format!(
-        "void f(int a, void() g, int b = 2) {{\n\tg()\n}}\n\nvoid main() {{\n\tf(1, b: 3) {BODY}\n}}\n"
-    );
-    alone(&src);
-}
-
-#[test]
 fn name_of_a_generic_function_with_type_arguments_as_an_argument() {
     let src = format!(
         "T apply[T](T() f) {{\n\treturn f()\n}}\n\nvoid show(int() f) {{\n\tprint(f())\n}}\n\nvoid main() {{\n\tshow(apply[int]() {BODY})\n}}\n"
     );
     // the call has the type `int`, which `show` does not take: its own message
-    let ds = block_once(&src);
+    let ds = dif::check_source(&src);
     let ids: Vec<_> = ds.iter().map(|d| d.id).collect();
     assert_eq!(ids, ["R8.type_mismatch", "R26.block_argument"]);
     let d = &ds[1];
@@ -445,328 +422,8 @@ fn name_of_a_generic_type_with_type_arguments_is_a_literal() {
 #[test]
 fn the_body_of_a_block_is_not_checked() {
     let body = "{\n\t\tnothing_here()\n\t}";
-    alone(&format!(
-        "void main() {{\n\t[]int xs = repeat(0, 3) {body}\n}}\n"
-    ));
+    let src = format!("void main() {{\n\t[]int xs = repeat(0, 3) {body}\n}}\n");
+    assert_eq!(one(&src).id, "R26.block_argument");
     let src = format!("{HEAD}void main() {{\n\ttimes(2) {body}\n}}\n");
     assert_eq!(one(&src).id, "R26.block_argument");
-}
-
-// ---- a block hides only the messages it causes: a wrong count without it is reported too ----
-
-/// `src` gives exactly one `R26.block_argument` and the one count message `(id, msg)`, which
-/// counts the arguments without the block.
-fn block_and_count(src: &str, id: &str, msg: &str) {
-    let ds = dif::check_source(src);
-    let ids: Vec<_> = ds.iter().map(|d| d.id).collect();
-    assert_eq!(ds.len(), 2, "{src}\n{ds:#?}");
-    assert_eq!(ids.iter().filter(|i| **i == id).count(), 1, "{ids:?}");
-    assert_eq!(ids.iter().filter(|i| i.starts_with("R26")).count(), 1);
-    let d = ds.iter().find(|d| d.id == id).unwrap();
-    assert_eq!(d.msg, msg, "{src}");
-    let shown = format!("{:?}{:?}", d.hint, d.fix.as_ref().map(|f| &f.text));
-    assert!(!shown.contains("777"), "{ds:#?}");
-}
-
-#[test]
-fn user_function_with_a_wrong_count_and_a_block() {
-    let f = "void show(int n) {\n\tprint(n)\n}\n\n";
-    let call = |args| format!("{f}void main() {{\n\tshow({args}) {BODY}\n}}\n");
-    block_and_count(
-        &call("1, 2"),
-        "R8.arg_count",
-        "`show` takes 1 argument, found 2",
-    );
-    // the block is no argument, so the slot it would fill stays empty
-    block_and_count(
-        &call("1, 2, 3"),
-        "R8.arg_count",
-        "`show` takes 1 argument, found 3",
-    );
-    // a right count without the block: the block is the one message
-    alone(&call("1"));
-}
-
-#[test]
-fn builtin_with_a_wrong_count_and_a_block() {
-    let m = |body| format!("void main() {{\n\t{body} {BODY}\n}}\n");
-    block_and_count(
-        &m("print(\"x\", \"y\")"),
-        "R8.arg_count",
-        "`print` takes 1 argument, found 2",
-    );
-    block_and_count(
-        &m("assert(true, true)"),
-        "R8.arg_count",
-        "`assert` takes 1 argument, found 2",
-    );
-    block_and_count(
-        &m("[]int xs = repeat(0, 3, 4)"),
-        "R8.arg_count",
-        "`repeat` takes 2 arguments, found 3",
-    );
-    block_and_count(
-        &m("int n = int(\"1\", \"2\")"),
-        "R8.arg_count",
-        "`int` takes 1 argument, found 2",
-    );
-    let e = "test \"t\" {\n\texpect(true, true) ";
-    block_and_count(
-        &format!("{e}{BODY}\n}}\n\nvoid main() {{\n}}\n"),
-        "R8.arg_count",
-        "`expect` takes 1 argument, found 2",
-    );
-}
-
-#[test]
-fn method_and_module_function_with_a_wrong_count_and_a_block() {
-    block_and_count(
-        &format!("void main() {{\n\t[]int xs = []\n\txs.push(1, 2) {BODY}\n}}\n"),
-        "R8.arg_count",
-        "`push` takes 1 argument, found 2",
-    );
-    block_and_count(
-        &format!("use std.os\n\nvoid main() {{\n\tos.exit(1, 2) {BODY}\n}}\n"),
-        "R8.arg_count",
-        "`os.exit` takes 1 argument, found 2",
-    );
-    block_and_count(
-        &format!("use std.io\n\nvoid main() {{\n\tio.eprint(\"a\", \"b\") {BODY}\n}}\n"),
-        "R8.arg_count",
-        "`io.eprint` takes 1 argument, found 2",
-    );
-}
-
-#[test]
-fn function_value_with_a_wrong_count_and_a_block() {
-    block_and_count(
-        &format!("void run(void(int) f) {{\n\tf(1, 2) {BODY}\n}}\n\nvoid main() {{\n}}\n"),
-        "R8.arg_count",
-        "`f` takes 1 argument, found 2",
-    );
-}
-
-#[test]
-fn function_with_a_default_with_a_wrong_count_and_a_block() {
-    let f = "void f(int a, int b = 2) {\n\tprint(a + b)\n}\n\n";
-    block_and_count(
-        &format!("{f}void main() {{\n\tf(1, 2, 3) {BODY}\n}}\n"),
-        "R8.arg_count",
-        "`f` takes 1 argument, found 3",
-    );
-    alone(&format!("{f}void main() {{\n\tf(1, 2) {BODY}\n}}\n"));
-}
-
-#[test]
-fn variant_with_a_wrong_count_and_a_block() {
-    let e = "enum E {\n\tA(int n)\n\tB\n}\n\n";
-    let call = |c| format!("{e}void main() {{\n\tE v = {c} {BODY}\n}}\n");
-    // `E.B()` is wrong with or without the block
-    block_and_count(
-        &call("E.B()"),
-        "R8.variant_no_values",
-        "`E.B` has no values; write E.B",
-    );
-    block_and_count(
-        &call("E.B(1)"),
-        "R8.variant_no_values",
-        "`E.B` has no values; write E.B",
-    );
-    block_and_count(
-        &call("E.A(1, 2)"),
-        "R8.variant_arity",
-        "`E.A` takes 1 values, found 2",
-    );
-}
-
-#[test]
-fn constructor_generic_function_and_method_with_a_wrong_count_and_a_block() {
-    block_and_count(
-        &format!("struct P {{\n\tint x\n}}\n\nvoid main() {{\n\tP p = P(1, 2) {BODY}\n}}\n"),
-        "R8.arg_count",
-        "`P` takes 1 argument, found 2",
-    );
-    block_and_count(
-        &format!(
-            "T pick[T](T a) {{\n\treturn a\n}}\n\nvoid main() {{\n\tint n = pick(1, 2) {BODY}\n}}\n"
-        ),
-        "R8.arg_count",
-        "`pick` takes 1 argument, found 2",
-    );
-    block_and_count(
-        &format!(
-            "struct P {{\n\tint x\n}}\n\nint P.get(int k) {{\n\treturn self.x + k\n}}\n\nvoid main() {{\n\tP p = P{{x: 1}}\n\tint n = p.get(1, 2) {BODY}\n}}\n"
-        ),
-        "R8.arg_count",
-        "`P.get` takes 1 argument, found 2",
-    );
-}
-
-// ---- a block does not fill the slot of a missing argument ----
-
-#[test]
-fn block_in_the_place_of_the_only_argument() {
-    let f = "void show(int n) {\n\tprint(n)\n}\n\n";
-    block_and_count(
-        &format!("{f}void main() {{\n\tshow() {BODY}\n}}\n"),
-        "R8.arg_count",
-        "`show` takes 1 argument, found 0",
-    );
-    let m = |body| format!("void main() {{\n\t{body} {BODY}\n}}\n");
-    block_and_count(
-        &m("print()"),
-        "R8.arg_count",
-        "`print` takes 1 argument, found 0",
-    );
-    block_and_count(
-        &m("assert()"),
-        "R8.arg_count",
-        "`assert` takes 1 argument, found 0",
-    );
-    block_and_count(
-        &m("[]int xs = repeat(0)"),
-        "R8.arg_count",
-        "`repeat` takes 2 arguments, found 1",
-    );
-    let e = "test \"t\" {\n\texpect() ";
-    block_and_count(
-        &format!("{e}{BODY}\n}}\n\nvoid main() {{\n}}\n"),
-        "R8.arg_count",
-        "`expect` takes 1 argument, found 0",
-    );
-}
-
-#[test]
-fn block_in_the_place_of_a_missing_argument_on_every_call_path() {
-    block_and_count(
-        &format!("void main() {{\n\t[]int xs = []\n\txs.push() {BODY}\n}}\n"),
-        "R8.arg_count",
-        "`push` takes 1 argument, found 0",
-    );
-    block_and_count(
-        &format!("use std.io\n\nvoid main() {{\n\tio.write_lines(\"a\") {BODY}\n}}\n"),
-        "R8.arg_count",
-        "`io.write_lines` takes 2 arguments, found 1",
-    );
-    block_and_count(
-        &format!("void run(void(int) f) {{\n\tf() {BODY}\n}}\n\nvoid main() {{\n}}\n"),
-        "R8.arg_count",
-        "`f` takes 1 argument, found 0",
-    );
-    block_and_count(
-        &format!(
-            "T pick[T](T a) {{\n\treturn a\n}}\n\nvoid main() {{\n\tint n = pick() {BODY}\n}}\n"
-        ),
-        "R8.arg_count",
-        "`pick` takes 1 argument, found 0",
-    );
-    block_and_count(
-        &format!(
-            "struct P {{\n\tint x\n}}\n\nint P.get(int k) {{\n\treturn self.x + k\n}}\n\nvoid main() {{\n\tP p = P{{x: 1}}\n\tint n = p.get() {BODY}\n}}\n"
-        ),
-        "R8.arg_count",
-        "`P.get` takes 1 argument, found 0",
-    );
-    let f = "void f(int a, int b = 2) {\n\tprint(a + b)\n}\n\n";
-    block_and_count(
-        &format!("{f}void main() {{\n\tf() {BODY}\n}}\n"),
-        "R8.arg_count",
-        "`f` takes 1 argument, found 0",
-    );
-}
-
-#[test]
-fn variant_with_a_block_in_the_place_of_its_value() {
-    let e = "enum E {\n\tA(int n)\n\tB\n}\n\n";
-    block_and_count(
-        &format!("{e}void main() {{\n\tE v = E.A() {BODY}\n}}\n"),
-        "R8.variant_arity",
-        "`E.A` takes 1 values, found 0",
-    );
-}
-
-#[test]
-fn block_that_fits_the_last_parameter_is_the_one_message_with_its_fix() {
-    // a function type without parameters: the literal the fix writes makes the count right
-    let src = format!("{HEAD}void main() {{\n\ttimes(2) {BODY}\n}}\n");
-    let d = alone_fix(&src);
-    assert_eq!(
-        d.hint.as_deref(),
-        Some("pass a function literal: times(2, void() { … })")
-    );
-    // the count is still wrong without the literal
-    block_and_count(
-        &format!("{HEAD}void main() {{\n\ttimes() {BODY}\n}}\n"),
-        "R8.arg_count",
-        "`times` takes 2 arguments, found 0",
-    );
-    // a function type with parameters takes a literal too, but the fix cannot write it
-    let src = format!(
-        "void each(int n, void(int) body) {{\n\tbody(n)\n}}\n\nvoid main() {{\n\teach(2) {BODY}\n}}\n"
-    );
-    assert!(alone(&src).fix.is_none());
-}
-
-fn alone_fix(src: &str) -> Diag {
-    let ds = block_once(src);
-    assert_eq!(ds.len(), 1, "{src}\n{ds:#?}");
-    let d = ds.into_iter().next().unwrap();
-    assert!(d.fix.is_some(), "{d:#?}");
-    d
-}
-
-#[test]
-fn generic_function_with_a_block_in_the_place_of_a_missing_argument() {
-    block_and_count(
-        &format!(
-            "T pick[T](T a, T b) {{\n\treturn a\n}}\n\nvoid main() {{\n\tint n = pick(1) {BODY}\n}}\n"
-        ),
-        "R8.arg_count",
-        "`pick` takes 2 arguments, found 1",
-    );
-}
-
-// ---- `Name() {` is a literal or a call with a block: plain, dotted and generic names ----
-
-#[test]
-fn module_function_without_arguments_and_a_block() {
-    block_and_count(
-        &format!("use std.os\n\nvoid main() {{\n\tos.exit() {BODY}\n}}\n"),
-        "R8.arg_count",
-        "`os.exit` takes 1 argument, found 0",
-    );
-    block_and_count(
-        &format!("use std.io\n\nvoid main() {{\n\tio.eprint() {BODY}\n}}\n"),
-        "R8.arg_count",
-        "`io.eprint` takes 1 argument, found 0",
-    );
-    block_and_count(
-        &format!("use std.io\n\nvoid main() {{\n\tstr s = try io.read_file() {BODY}\n}}\n"),
-        "R8.arg_count",
-        "`io.read_file` takes 1 argument, found 0",
-    );
-    // the count is right without the block: the block is the one message
-    alone(&format!(
-        "use std.os\n\nvoid main() {{\n\t[]str a = os.args() {BODY}\n}}\n"
-    ));
-}
-
-#[test]
-fn module_type_with_a_body_is_still_a_literal() {
-    let src = "use std.io\n\nvoid main() {\n\tio.IoErr() f = io.IoErr() {\n\t\treturn io.IoErr.NotFound(\"x\")\n\t}\n\tprint(\"a\")\n}\n";
-    let ds = dif::check_source(src);
-    assert!(
-        ds.iter().all(|d| !d.id.starts_with("R26")),
-        "{src}\n{ds:#?}"
-    );
-}
-
-#[test]
-fn generic_function_with_type_arguments_and_a_wrong_count() {
-    let p = "T pick[T](T a) {\n\treturn a\n}\n\n";
-    block_and_count(
-        &format!("{p}void main() {{\n\tint n = pick[int]() {BODY}\n}}\n"),
-        "R8.arg_count",
-        "`pick` takes 1 argument, found 0",
-    );
 }

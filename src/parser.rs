@@ -1764,10 +1764,17 @@ impl<'a> Parser<'a> {
                         self.bump(); // a trailing comma is allowed
                     }
                     let closed = self.close(open, ")");
+                    // the call ends at its `)`: a block after it is no part of it (R26)
+                    let end = self.last_end;
                     if closed {
                         self.block_arg(&mut args);
                     }
-                    ExprKind::Call(Box::new(e), args)
+                    e = Expr {
+                        kind: ExprKind::Call(Box::new(e), args),
+                        pos: start,
+                        end,
+                    };
+                    continue;
                 }
                 Tok::Op("[")
                     if matches!(&e.kind, ExprKind::Ident(n) if self.generics.contains(n))
@@ -3008,7 +3015,8 @@ fn c_for_hint(inner: &[&Tok]) -> String {
 impl<'a> Parser<'a> {
     /// A block on the line of the `)` of a call is read as a last argument, so that the checker
     /// can name the function literal that replaces it (`R26.block_argument`). Not in a header
-    /// outside parentheses: there the `{` starts the body.
+    /// outside parentheses: there the `{` starts the body. The block itself is parsed and
+    /// dropped: only its span is kept.
     fn block_arg(&mut self, args: &mut Vec<Expr>) {
         if self.header || self.i == 0 || !self.is_op("{") {
             return;
@@ -3017,18 +3025,9 @@ impl<'a> Parser<'a> {
             return;
         }
         let p = self.pos();
-        let body = self.block();
+        self.block();
         args.push(Expr {
-            kind: ExprKind::FuncLit(Box::new(FuncLit {
-                ret: TypeRef {
-                    name: "void".into(),
-                    pos: p,
-                },
-                params: Vec::new(),
-                body,
-                block: true,
-                alt: None,
-            })),
+            kind: ExprKind::BlockAfterCall,
             pos: p,
             end: self.last_end,
         });
@@ -3182,21 +3181,13 @@ impl<'a> Parser<'a> {
             self.bump();
         }
         self.close(open, ")");
+        let close_end = self.last_end;
         let bp = self.pos();
         let body = self.block();
         let block_end = self.last_end;
         let alt = name_only.then(|| {
             let blk = Expr {
-                kind: ExprKind::FuncLit(Box::new(FuncLit {
-                    ret: TypeRef {
-                        name: "void".into(),
-                        pos: bp,
-                    },
-                    params: Vec::new(),
-                    body: body.clone(),
-                    block: true,
-                    alt: None,
-                })),
+                kind: ExprKind::BlockAfterCall,
                 pos: bp,
                 end: block_end,
             };
@@ -3204,7 +3195,7 @@ impl<'a> Parser<'a> {
             Box::new(Expr {
                 kind: ExprKind::Call(Box::new(callee), vec![blk]),
                 pos: p,
-                end: block_end,
+                end: close_end,
             })
         });
         Expr {
@@ -3212,7 +3203,6 @@ impl<'a> Parser<'a> {
                 ret,
                 params,
                 body,
-                block: false,
                 alt,
             })),
             pos: p,

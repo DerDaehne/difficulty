@@ -427,7 +427,8 @@ print(xs[i])
   `return`). It starts `X (`, then `)`, `mut` or `T name`, and `{` on the line of the `)`:
   `times(3, void() { print("hi") })`. `Name() { … }` is a literal returning the type `Name`.
 - **No block after a call.** `times(3) { … }` is R26 (`R26.block_argument`); `dif fix` writes the
-  literal. In a header a literal stays inside the call's parentheses.
+  literal. The call is checked as without the block. In a header a literal stays inside the
+  call's parentheses.
 - **Named function or variant constructor** is a value too: `mapped(xs, triple)`, `bool(int) f = is_even`,
   `Shape(int) mk = Shape.Box`; the type must match exactly (R8). A method is no value (R26).
 - **Values, not places.** A literal copies each outside name it uses when its call evaluates its

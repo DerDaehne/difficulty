@@ -774,12 +774,6 @@ impl<'a> Checker<'a> {
         let Some(&g) = self.gen_funcs.get(name) else {
             return (Ty::Err, Val::Runtime);
         };
-        // a block after the call fills no slot unless the parameter is a function type
-        let last_is_fn = g.params.last().is_some_and(|p| p.ty.name.contains('('));
-        if args.len() == g.params.len() && args.last().is_some_and(is_block) && !last_is_fn {
-            self.arg_count_r8(e, name, g.params.len(), args);
-            return (Ty::Err, Val::Runtime);
-        }
         let names: Vec<&str> = g.tparams.iter().map(|p| p.name.as_str()).collect();
         let pnames: Vec<&str> = g.params.iter().map(|p| p.name.as_str()).collect();
         let pats: Vec<Pat> = g.params.iter().map(|p| pat(&p.ty.name, &names)).collect();
@@ -819,7 +813,7 @@ impl<'a> Checker<'a> {
                         })
                         .collect();
                     let callee = self.span(f.pos.offset, base.end);
-                    let tail = self.span(f.end, self.call_end(e, args));
+                    let tail = self.span(f.end, e.end);
                     let list = if rest.is_empty() {
                         String::new()
                     } else {
@@ -854,8 +848,9 @@ impl<'a> Checker<'a> {
             if !generics::mentioned(&Decl::Func(g.clone())).contains(&names[i].to_string()) {
                 return (Ty::Err, Val::Runtime);
             }
-            // a block that is no argument is why the type is not told: it is the one message
-            if self.stray_block(args) {
+            // the function literal for the block would tell it
+            let func = matches!(pats.last(), Some(Pat::Func(..)));
+            if self.block_stands_for(args.len(), pats.len(), func) {
                 return (Ty::Err, Val::Runtime);
             }
             // a place can tell the type; the message shows it
@@ -1016,6 +1011,12 @@ impl<'a> Checker<'a> {
                 }
             }
             if let Some(i) = binds.iter().position(|b| b.is_none()) {
+                // the function literal for a block after the call would tell it
+                let func = matches!(pats.last(), Some(Pat::Func(..)));
+                let given = args.map_or(0, |a| a.len());
+                if self.block_stands_for(given, pats.len(), func) {
+                    return Some((Ty::Err, Val::Runtime));
+                }
                 let mut hint_binds: Binds = vec![None; names.len()];
                 if let Ty::Named(id) = self.peeled(place) {
                     if generics::base_of(self.types[id as usize].key) == ename {

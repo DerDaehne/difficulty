@@ -297,7 +297,9 @@ pub fn check(
         hidden,
         stride,
     };
-    (c.diags, info, c.requests)
+    let mut diags = c.diags;
+    diags.extend(c.block_diags);
+    (diags, info, c.requests)
 }
 
 /// `void main()` for `dif run`/`dif build` (R1); `dif check` of a library does not need it.
@@ -544,6 +546,12 @@ struct Checker<'a> {
     lits: HashMap<(u32, u32), LitInfo>,
     /// Calls (by span) that pass a literal or a function with an effect (R13).
     call_lit: HashSet<(u32, u32)>,
+    /// `Some` while a call with a block after it is checked (R26); inside, the type of the
+    /// parameter the block stands for once a count check found one (`block_fills`).
+    block_slot: Option<Option<Ty>>,
+    /// `R26.block_argument`, kept apart from `diags` until the end: the block says nothing
+    /// about the call, so no check that asks for earlier errors counts it (R13, R6).
+    block_diags: Vec<Diag>,
     /// Effect of the literal checked last.
     last_lit_effect: bool,
     /// The return type of the literal that `map` is about to check (its result type, §4.7).
@@ -642,6 +650,8 @@ impl<'a> Checker<'a> {
             frames: Vec::new(),
             lits: HashMap::new(),
             call_lit: HashSet::new(),
+            block_slot: None,
+            block_diags: Vec::new(),
             last_lit_effect: false,
             preset_ret: None,
             name_pos: HashMap::new(),
@@ -1670,19 +1680,14 @@ impl<'a> Checker<'a> {
         } else {
             format!("({recv})")
         };
-        // a block after the call is no argument: it is reported on its own and not carried over
-        let block = args.last().is_some_and(is_block);
-        let args = if block { &args[..args.len() - 1] } else { args };
         let rest = args
             .get(1)
             .zip(args.last())
             .map_or("", |(f, l)| self.span(f.pos.offset, l.end));
         let call = format!("{recv}.{name}({rest})");
-        let mut d = Diag::new("R4.unknown_name", e.pos, format!("unknown name `{name}`"))
-            .hint(format!("`{name}` is a method: {call}"));
-        if !block {
-            d = d.fix(e.pos.offset, e.end, &call);
-        }
+        let d = Diag::new("R4.unknown_name", e.pos, format!("unknown name `{name}`"))
+            .hint(format!("`{name}` is a method: {call}"))
+            .fix(e.pos.offset, e.end, &call);
         self.diags.push(d);
         true
     }
@@ -1858,6 +1863,7 @@ impl<'a> Checker<'a> {
             }
             Stmt::Return(value, p) => self.ret(value.as_ref(), *p),
             Stmt::Call(e) => {
+                let e = self.call_of(e);
                 let before = self.diags.len();
                 self.last_callee = None;
                 self.last_effect = None;
@@ -2486,9 +2492,9 @@ impl<'a> Checker<'a> {
 
     fn expr_kind(&mut self, e: &'a Expr, place: Ty) -> (Ty, Val) {
         match &e.kind {
-            ExprKind::Missing => (Ty::Err, Val::Runtime),
+            ExprKind::Missing | ExprKind::BlockAfterCall => (Ty::Err, Val::Runtime),
             ExprKind::TypeApp(b, targs) => self.type_app_value(e, b, targs),
-            ExprKind::FuncLit(l) => self.func_lit_value(e, l),
+            ExprKind::FuncLit(l) => self.func_lit_value(e, l, place),
             ExprKind::Int(v) if self.lit_float => (Ty::FloatLit, Val::Float(*v as f64)),
             ExprKind::Int(v) => (Ty::IntLit, Val::Int(*v as i128)),
             ExprKind::Float(text) => self.float_lit(e, text),
@@ -2988,13 +2994,16 @@ impl<'a> Checker<'a> {
                 self.err("R8.variant_no_values", e.pos, msg, None);
                 (Ty::Err, Val::Runtime)
             }
-            Some(args) if self.count_wrong(args, fields.len(), fields.last().map(|f| f.0)) => {
-                // a block after the call is no value; a right count without it is its message alone
-                let found = args.len() - usize::from(args.last().is_some_and(is_block));
-                if found != fields.len() {
-                    let msg = format!("`{full}` takes {} values, found {found}", fields.len());
-                    self.err("R8.variant_arity", e.pos, msg, None);
-                }
+            Some(args)
+                if args.len() != fields.len()
+                    && !self.block_fills(args.len(), fields.len(), fields.last().map(|f| f.0)) =>
+            {
+                let msg = format!(
+                    "`{full}` takes {} values, found {}",
+                    fields.len(),
+                    args.len()
+                );
+                self.err("R8.variant_arity", e.pos, msg, None);
                 (Ty::Err, Val::Runtime)
             }
             Some(args) => {
@@ -3166,10 +3175,24 @@ impl<'a> Checker<'a> {
 
     // ---- calls (R6, R7, R13) ----
 
+    /// A call. A block after it is no argument (R26): the call is checked as written without
+    /// the block, and the block is reported once, with the function literal that replaces it
+    /// when it stands for the parameter the call lacks (`block_fills`).
     fn call(&mut self, e: &'a Expr, f: &'a Expr, args: &'a [Expr], place: Ty) -> (Ty, Val) {
+        let (block, args) = match args.split_last() {
+            Some((b, rest)) if is_block(b) => (Some(b), rest),
+            _ => (None, args),
+        };
+        let outer = std::mem::replace(&mut self.block_slot, block.map(|_| None));
         let r = self.call_path(e, f, args, place);
-        // a block after the call is reported whichever path the call took
-        self.stray_block(args);
+        let slot = std::mem::replace(&mut self.block_slot, outer).flatten();
+        if slot.is_some() {
+            // the literal that stands for the block may have an effect (R13)
+            self.call_lit.insert((e.pos.offset, e.end));
+        }
+        if let Some(b) = block {
+            self.block_argument(b.pos, b.end, slot.map(|t| (e, args, t)));
+        }
         r
     }
 
@@ -3255,8 +3278,9 @@ impl<'a> Checker<'a> {
         }
         match name {
             "print" => {
-                if self.count_wrong(args, 1, None) {
-                    self.arg_count_error(e, "print", 1, args);
+                if args.len() != 1 {
+                    let msg = format!("`print` takes 1 argument, found {}", args.len());
+                    self.err("R8.arg_count", e.pos, msg, None);
                     return (Ty::Void, Val::Runtime);
                 }
                 for a in args {
@@ -3294,8 +3318,9 @@ impl<'a> Checker<'a> {
                     self.diags.push(d);
                     return (Ty::Err, Val::Runtime);
                 }
-                if self.count_wrong(args, 1, None) {
-                    self.arg_count_error(e, "expect", 1, args);
+                if args.len() != 1 {
+                    let msg = format!("`expect` takes 1 argument, found {}", args.len());
+                    self.err("R8.arg_count", e.pos, msg, None);
                     return (Ty::Void, Val::Runtime);
                 }
                 for a in args {
@@ -3306,8 +3331,9 @@ impl<'a> Checker<'a> {
             "expect_panic" => return self.expect_panic(e, f, args),
             "assert" => {
                 self.uses_2c = true;
-                if self.count_wrong(args, 1, None) {
-                    self.arg_count_error(e, "assert", 1, args);
+                if args.len() != 1 {
+                    let msg = format!("`assert` takes 1 argument, found {}", args.len());
+                    self.err("R8.arg_count", e.pos, msg, None);
                     return (Ty::Void, Val::Runtime);
                 }
                 self.cond(&args[0], "assert");
@@ -3321,11 +3347,12 @@ impl<'a> Checker<'a> {
             }
             "repeat" => {
                 self.uses_2c = true;
-                if self.count_wrong(args, 2, None) {
+                if args.len() != 2 {
                     for a in args {
                         self.rvalue(a);
                     }
-                    self.arg_count_error(e, "repeat", 2, args);
+                    let msg = format!("`repeat` takes 2 arguments, found {}", args.len());
+                    self.err("R8.arg_count", e.pos, msg, None);
                     return (Ty::Err, Val::Runtime);
                 }
                 let want = match self.peeled(place) {
@@ -3532,10 +3559,8 @@ impl<'a> Checker<'a> {
         let mut order: Option<(Pos, String, String)> = None;
         for a in &args[npos..] {
             let ExprKind::Named(n, v) = &a.kind else {
-                if !is_block(a) {
-                    let msg = "a positional argument cannot follow a named one";
-                    self.err("R25.name_after_position", a.pos, msg, None);
-                }
+                let msg = "a positional argument cannot follow a named one";
+                self.err("R25.name_after_position", a.pos, msg, None);
                 bad = true;
                 continue;
             };
@@ -3616,25 +3641,23 @@ impl<'a> Checker<'a> {
         if bad {
             return None;
         }
+        if npos < req && self.block_fills(npos, req, tys.get(npos).map(|t| t.0)) {
+            return Some(out);
+        }
         if npos < req && args.len() > npos {
             let msg = format!("`{name}` is missing argument `{}`", ps[npos].name);
             let hint = "pass it by position, before the named arguments".to_string();
             self.err("R8.arg_count", e.pos, msg, Some(hint));
             return None;
         }
-        // a block after the call is no argument: the positional ones count without it
-        let block = args.last().is_some_and(is_block) && npos == args.len();
-        let given = npos - usize::from(block);
-        // it fills the last required slot only when a function literal would (R26)
-        let misfit = block && npos == req && !self.block_fits(Some(tys[given].0));
-        if npos > ps.len() || npos < req || misfit {
-            if !block || given > ps.len() || given < req {
-                self.arg_count_r8(e, name, req, args);
-            }
+        if npos > ps.len() || npos < req {
+            let s = if req == 1 { "" } else { "s" };
+            let msg = format!("`{name}` takes {req} argument{s}, found {}", args.len());
+            self.err("R8.arg_count", e.pos, msg, None);
             return None;
         }
         if npos > req {
-            for (k, a) in out.iter().skip(req).filter(|(_, a)| !is_block(a)) {
+            for (k, a) in out.iter().skip(req) {
                 let n = &ps[*k].name;
                 let msg = format!("`{n}` has a default and is passed by name");
                 let d = Diag::new("R25.positional_default", a.pos, msg)
@@ -3664,8 +3687,10 @@ impl<'a> Checker<'a> {
             return false;
         }
         let n = params.len();
-        if self.count_wrong(args, n, params.last().map(|p| p.0)) {
-            self.arg_count_error(e, name, n, args);
+        if args.len() != n && !self.block_fills(args.len(), n, params.last().map(|p| p.0)) {
+            let s = if n == 1 { "" } else { "s" };
+            let msg = format!("`{name}` takes {n} argument{s}, found {}", args.len());
+            self.err("R8.arg_count", e.pos, msg, None);
             return false;
         }
         let map = args.iter().enumerate().collect();
@@ -3777,7 +3802,7 @@ impl<'a> Checker<'a> {
                     self.at_place(pt, a, None);
                 }
                 (_, false) => {
-                    self.arg_value(e, name, pt, a);
+                    self.arg_value(e, pt, a);
                 }
             }
         }
@@ -4263,7 +4288,7 @@ impl<'a> Checker<'a> {
 
 /// The block after a call, which the parser reads as a last argument.
 fn is_block(e: &Expr) -> bool {
-    matches!(&e.kind, ExprKind::FuncLit(l) if l.block)
+    matches!(e.kind, ExprKind::BlockAfterCall)
 }
 
 fn is_place(e: &Expr) -> bool {

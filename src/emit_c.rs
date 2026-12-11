@@ -72,7 +72,8 @@ fn is_literal(e: &Expr) -> bool {
         | ExprKind::MapLit(_)
         | ExprKind::FuncLit(_)
         | ExprKind::TypeApp(..)
-        | ExprKind::Missing => false,
+        | ExprKind::Missing
+        | ExprKind::BlockAfterCall => false,
     }
 }
 
@@ -423,7 +424,8 @@ fn sets(e: &Expr, n: &str) -> bool {
         | ExprKind::OkVal(None)
         | ExprKind::FuncLit(_)
         | ExprKind::TypeApp(..)
-        | ExprKind::Missing => false,
+        | ExprKind::Missing
+        | ExprKind::BlockAfterCall => false,
     }
 }
 
@@ -485,7 +487,8 @@ fn has_call(e: &Expr) -> bool {
         | ExprKind::NoneVal
         | ExprKind::OkVal(None)
         | ExprKind::TypeApp(..)
-        | ExprKind::Missing => false,
+        | ExprKind::Missing
+        | ExprKind::BlockAfterCall => false,
     }
 }
 
@@ -1686,7 +1689,8 @@ impl<'a> Emitter<'a> {
             | ExprKind::MapLit(_)
             | ExprKind::FuncLit(_)
             | ExprKind::TypeApp(..)
-            | ExprKind::Missing => None,
+            | ExprKind::Missing
+            | ExprKind::BlockAfterCall => None,
         }
     }
 
@@ -1753,7 +1757,8 @@ impl<'a> Emitter<'a> {
             | ExprKind::MapLit(_)
             | ExprKind::FuncLit(_)
             | ExprKind::TypeApp(..)
-            | ExprKind::Missing => unreachable!("the checker lets only places be written"),
+            | ExprKind::Missing
+            | ExprKind::BlockAfterCall => unreachable!("the checker lets only places be written"),
         }
     }
 
@@ -1862,7 +1867,7 @@ impl<'a> Emitter<'a> {
             ExprKind::Mut(x) => format!("(&({}))", self.lvalue(x)),
             ExprKind::Named(_, x) => self.expr(x),
             ExprKind::FuncLit(l) => self.func_lit(e, l),
-            ExprKind::TypeApp(..) | ExprKind::Missing => "0".into(),
+            ExprKind::TypeApp(..) | ExprKind::Missing | ExprKind::BlockAfterCall => "0".into(),
             ExprKind::ListLit(items) => self.list_lit(e, items),
             ExprKind::MapLit(entries) => self.map_lit(e, entries),
             ExprKind::Index(base, idx, bp) => self.map_get(e, base, idx, *bp),
@@ -2645,7 +2650,8 @@ impl<'a> Emitter<'a> {
             | ExprKind::MapLit(_)
             | ExprKind::FuncLit(_)
             | ExprKind::TypeApp(..)
-            | ExprKind::Missing => None,
+            | ExprKind::Missing
+            | ExprKind::BlockAfterCall => None,
         }
     }
 
