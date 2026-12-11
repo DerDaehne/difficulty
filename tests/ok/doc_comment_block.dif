@@ -1,0 +1,14 @@
+// Sums two numbers.
+// The // lines directly above a declaration are its documentation.
+int add(int a, int b) {
+	return a + b
+}
+
+void main() {
+	str one = "\{\"n\": {add(1, 2)}\}"
+	str page = `
+		<h1>{no placeholder}</h1>
+		`
+	print(one)
+	print(page.trim())
+}

@@ -1,5 +1,7 @@
 void main() {
-	str a = `\n "q" {x} ??/ ??= é 😀 \\`
+	str a = `
+		\n "q" {x} ??/ ??= é 😀 \\
+		`.trim()
 	print(a)
 	print(a.len())
 	str b = `

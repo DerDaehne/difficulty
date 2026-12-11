@@ -17,7 +17,7 @@ Ein Verstoß gegen eine Regel trägt deren Nummer: `error[R13]`. Schreibfehler, 
 | Code | Bedeutung |
 |---|---|
 | `L1` | ungültiges UTF-8 oder ein Zeichen, das außerhalb von Strings und Kommentaren nicht vorkommen darf |
-| `L2` | Blockkommentar `/* … */` |
+| `L2` | Blockkommentar `/* … */` oder Doku-Kommentar `///` |
 | `L3` | `;` |
 | `L4` | Ganzzahl-Literal größer als 2⁶⁴ − 1 |
 | `L5` | String reicht über das Zeilenende |
@@ -25,7 +25,7 @@ Ein Verstoß gegen eine Regel trägt deren Nummer: `error[R13]`. Schreibfehler, 
 | `L7` | `++` oder `--` |
 | `L8` | Zahl-Literal in falscher Form: führende Null (`010`), Präfix `0X`/`0B`, `_` direkt nach dem Präfix oder im Exponenten, fehlende oder falsche Ziffern (`0x`, `0b12`, `1e`), Buchstaben direkt nach der Zahl |
 | `L9` | rune-Literal in falscher Form: leer (`''`), mehr als ein Zeichen (`'ab'`) oder nicht geschlossen |
-| `L10` | Raw-String in Backticks in falscher Form: nicht geschlossen, zu geringe Einrückung, unnötig |
+| `L10` | Raw-String in Backticks in falscher Form: einzeilig, nicht geschlossen, zu geringe Einrückung |
 | `S1` | unerwartetes Token |
 | `S2` | Vergleichskette `a < b < c` |
 | `S3` | `&&` und `\|\|` gemischt ohne Klammern |
@@ -113,9 +113,10 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `L1.non_ascii` |  | `…` is only allowed in strings and comments |
 | `L1.unexpected_char` |  | unexpected character `…` |
 | `L10.raw_indent` |  | this line does not begin with the indentation of the closing backtick (expected `2 tabs`, found `8 spaces`) |
-| `L10.raw_needless` | ja | this raw string needs no raw form |
+| `L10.raw_single_line` | ja | a raw string spans several lines |
 | `L10.raw_unclosed` |  | raw string is not closed (on this line) |
 | `L2.block_comment` |  | block comments `/* … */` do not exist |
+| `L2.doc_comment` | ja | `///` does not exist |
 | `L3.semicolon` | ja | `;` is not used in difficulty |
 | `L4.int_too_big` |  | integer literal is larger than 2^64 - 1 |
 | `L5.string_unclosed` |  | string is not closed on this line |
@@ -384,7 +385,23 @@ Ein Bezeichner, der ein Schlüsselwort oder ein reserviertes Wort ist (§1.5), i
 
 ### 1.2 Kommentare
 
-`//` bis Zeilenende. `///` ist ein Doku-Kommentar und gehört zur folgenden Deklaration (`dif doc`, Doc-Tests). `/* … */` gibt es nicht: `L2`, Hinweis `use // for comments`. Ein `/* …` ohne `*/` endet mit seiner Zeile; ein `/* … */` über mehrere Zeilen beendet die Zeile wie ein Zeilenumbruch.
+`//` bis Zeilenende. Die Dokumentation einer Deklaration ist der Block aus `//`-Zeilen direkt über ihr (`dif doc` und Doc-Tests lesen ihn ab M6). `///` gibt es nicht: `L2` am ersten Schrägstrich, Meldung `` `///` does not exist ``, Hinweis `documentation is the // block directly above the declaration`, mit `fix` (`///` wird `//`). Gemeint sind genau drei Schrägstriche, auf die kein weiterer folgt; `////…` ist ein gewöhnlicher Kommentar. Jede Zeile mit `///` ist eine eigene Meldung. In einem String, einem Raw-String und einem Blockkommentar ist `///` Text. `/* … */` gibt es nicht: `L2`, Hinweis `use // for comments`. Ein `/* …` ohne `*/` endet mit seiner Zeile; ein `/* … */` über mehrere Zeilen beendet die Zeile wie ein Zeilenumbruch.
+
+```dif error L2
+/// Sums two numbers.
+int add(int a, int b) {
+	return a + b
+}
+
+void main() {
+	print(add(1, 2))
+}
+```
+
+```
+main.dif:1:1: error[L2]: `///` does not exist
+  hint: documentation is the // block directly above the declaration
+```
 
 ### 1.3 Zeilenende und Fortsetzung
 
@@ -420,29 +437,34 @@ rchar    = (* jedes Zeichen außer "'", "\" und dem Zeilenende *) ;
 - Jede andere Form außerhalb der Grammatik ist ebenfalls `L8` und bleibt ein Token: `0X10`, `0x_ff`, `0x`, `0b102`, `1e`, `1e1_0`, `12ab`.
 - Ein String reicht nicht über das Zeilenende hinaus (`L5`). Eine unbekannte Escape-Sequenz ist `L6`. `\{` und `\}` schreiben eine wörtliche Klammer; ein einzelnes `}` ohne `\` ist `L6`.
 - `{expr}` setzt den Wert von `expr` als Text ein; `expr` muss `text` sein (R28). Im Ausdruck einer Interpolation stehen keine Strings und keine geschweiften Klammern (`S1`).
-- **Raw-String.** `` `…` `` ist ein String ohne Escapes und ohne Interpolation, Typ `str`: `\`, `"`, `{` und `}` stehen so da, wie sie geschrieben sind. Einzeilig steht er ganz auf einer Zeile; endet die Zeile vor dem schließenden Backtick, ist das `L10`, Meldung `` raw string is not closed on this line ``. Mehrzeilig ist er, wenn unmittelbar nach dem öffnenden Backtick das Zeilenende folgt; der schließende Backtick steht allein auf seiner Zeile, davor nur Tabs oder Leerzeichen, die Einrückung. Auf den schließenden Backtick darf `.`, `)` oder `,` folgen (`` `….len() ``). Diese Einrückung wird von jeder Inhaltszeile abgezogen; eine Zeile, die nicht genau mit dieser Zeichenfolge beginnt, ist `L10` an dieser Zeile, Meldung `` this line does not begin with the indentation of the closing backtick (expected 2 tabs, found 8 spaces) ``. Es zählen die Zeichen, nicht die Breite: Tabs und Leerzeichen sind nicht austauschbar, auch wenn sie gleich weit einrücken (`found none`, wenn die Zeile gar nicht einrückt). Ausgenommen sind Zeilen, die nur aus Tabs und Leerzeichen bestehen: sie gelten als leer, auch wenn sie nicht mit der Einrückung beginnen, und ergeben im Wert eine leere Zeile. Der Wert endet mit dem Zeilenende der letzten Inhaltszeile, ein `\n` am Ende ist also enthalten. Zeilenende ist `\n` oder `\r\n`. In einer Interpolation `{…}` steht kein Raw-String (`S1`, wie jeder String). Ein Backtick im Inhalt ist nicht möglich; dafür gilt der normale String. Ein einzeiliger Raw-String ist nur erlaubt, wenn sein Inhalt `\`, `"`, `{` oder `}` enthält; sonst ist er `L10` (kanonisch ist der normale String, §0), Meldung `` this raw string needs no raw form ``, Hinweis `write "abc"; a raw string only pays off with \ " { } or line breaks`, mit `fix`. Mehrzeilige Raw-Strings sind immer erlaubt.
+- **Raw-String.** `` `…` `` ist ein String ohne Escapes und ohne Interpolation, Typ `str`: `\`, `"`, `{` und `}` stehen so da, wie sie geschrieben sind. Ihn gibt es nur mehrzeilig, und er ist dann immer erlaubt, auch ohne eines dieser Zeichen im Inhalt. Mehrzeilig ist er, wenn unmittelbar nach dem öffnenden Backtick das Zeilenende folgt; der schließende Backtick steht allein auf seiner Zeile, davor nur Tabs oder Leerzeichen, die Einrückung. Auf den schließenden Backtick darf `.`, `)` oder `,` folgen (`` `….len() ``). Diese Einrückung wird von jeder Inhaltszeile abgezogen; eine Zeile, die nicht genau mit dieser Zeichenfolge beginnt, ist `L10` an dieser Zeile, Meldung `` this line does not begin with the indentation of the closing backtick (expected 2 tabs, found 8 spaces) ``. Es zählen die Zeichen, nicht die Breite: Tabs und Leerzeichen sind nicht austauschbar, auch wenn sie gleich weit einrücken (`found none`, wenn die Zeile gar nicht einrückt). Ausgenommen sind Zeilen, die nur aus Tabs und Leerzeichen bestehen: sie gelten als leer, auch wenn sie nicht mit der Einrückung beginnen, und ergeben im Wert eine leere Zeile. Der Wert endet mit dem Zeilenende der letzten Inhaltszeile, ein `\n` am Ende ist also enthalten. Zeilenende ist `\n` oder `\r\n`. Ein Backtick im Inhalt ist nicht möglich; dafür gilt der normale String. In einer Interpolation `{…}` steht kein Raw-String (`S1`, wie jeder String).
+- **Einzeiliger Raw-String.** Folgt auf den öffnenden Backtick nicht das Zeilenende und steht der schließende Backtick auf derselben Zeile, ist das `L10` am öffnenden Backtick, Meldung `` a raw string spans several lines ``, Hinweis der gewöhnliche String mit den Escapes `\\`, `\"`, `\{` und `\}` (`` "\{\"n\": 3\}" `` für `` `{"n": 3}` ``), mit `fix` (der gewöhnliche String ersetzt das Literal; die Ersetzung ist für jeden Inhalt eindeutig). Fehlt der schließende Backtick auf der Zeile, ist es `L10`, Meldung `` raw string is not closed on this line ``, ohne `fix`.
 
 ```dif snippet
-str body = `{"name": "x", "n": 3}`
+str body = `
+	{"name": "x", "n": 3}
+	`.trim()
 str page = `
 	<h1>Kino</h1>
 	<p>{kein Platzhalter}</p>
 	`
 assert(body == "\{\"name\": \"x\", \"n\": 3\}")
 assert(page == "<h1>Kino</h1>\n<p>\{kein Platzhalter\}</p>\n")
-print(`C:\temp`)
+print(`
+	C:\temp
+	`.trim())
 ```
 
 ```dif error L10
 void main() {
-	str a = `abc`
+	str a = `{"n": 3}`
 	print(a)
 }
 ```
 
 ```
-main.dif:2:10: error[L10]: this raw string needs no raw form
-  hint: write "abc"; a raw string only pays off with \ " { } or line breaks
+main.dif:2:10: error[L10]: a raw string spans several lines
+  hint: "\{\"n\": 3\}"
 ```
 
 ```dif error L10
@@ -2279,7 +2301,7 @@ Teil 2c legt fest (nur die Standardbibliothek; eigene Module, `as` und `pub` fol
 
 ### R18 — Tests
 
-**Regel.** Tests stehen neben dem Code: `test "name" { }`, geprüft mit `expect(cond)`. `dif test` führt sie aus, ab v0.2 auch die Codebeispiele in `///`-Kommentaren.
+**Regel.** Tests stehen neben dem Code: `test "name" { }`, geprüft mit `expect(cond)`. `dif test` führt sie aus, ab v0.2 auch die Codebeispiele im `//`-Block über einer Deklaration.
 
 ```ebnf
 test_decl = "test" STRING [ "panics" STRING ] block ;

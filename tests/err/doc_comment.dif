@@ -1,0 +1,9 @@
+// expect: error[L2] 2:1
+/// Sums two numbers.
+int add(int a, int b) {
+	return a + b
+}
+
+void main() {
+	print(add(1, 2))
+}

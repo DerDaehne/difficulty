@@ -1,0 +1,14 @@
+// A raw block and a string keep `///` and one-line raw look-alikes as text;
+//// and more slashes are plain comments.
+void main() {
+	str a = `
+		/// not a comment
+		`one line`
+		C:\temp {x} "q"
+		`
+	print(a)
+	print("a /// b")
+	print("http:///x") //// plain
+	print(`
+		`.len())
+}

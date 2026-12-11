@@ -278,6 +278,20 @@ impl<'a> Lexer<'a> {
                 '\n' => self.newline(),
                 ' ' | '\t' | '\r' => self.adv(),
                 '/' if self.peek_at(1) == Some('/') => {
+                    // exactly three slashes; `////` is an ordinary comment
+                    if !self.fragment
+                        && self.peek_at(2) == Some('/')
+                        && self.peek_at(3) != Some('/')
+                    {
+                        let p = self.pos();
+                        self.err(
+                            "L2.doc_comment",
+                            p,
+                            "`///` does not exist",
+                            Some("documentation is the // block directly above the declaration"),
+                        );
+                        self.fix_last(p.offset, p.offset + 3, "//");
+                    }
                     while !matches!(self.peek(), None | Some('\n')) {
                         self.adv();
                     }
@@ -645,7 +659,8 @@ impl<'a> Lexer<'a> {
 
     /// A raw string `` `…` `` (§1.4): no escapes, no interpolation. A line break right
     /// after the opening backtick makes it a block; its closing backtick stands alone
-    /// and its indentation is cut from every line.
+    /// and its indentation is cut from every line. One that closes on its line is `L10`
+    /// with the plain string as fix.
     fn raw_string(&mut self) {
         let p = self.pos();
         self.adv();
@@ -684,18 +699,23 @@ impl<'a> Lexer<'a> {
                 while matches!(self.brackets.last(), Some('(' | '[')) {
                     self.brackets.pop();
                 }
-            } else if !text.contains(['\\', '"', '{', '}']) {
-                let hint = format!(
-                    "write \"{text}\"; a raw string only pays off with \\ \" {{ }} or line breaks"
-                );
+            } else {
+                let mut plain = String::from('"');
+                for c in text.chars() {
+                    if matches!(c, '\\' | '"' | '{' | '}') {
+                        plain.push('\\');
+                    }
+                    plain.push(c);
+                }
+                plain.push('"');
                 self.err(
-                    "L10.raw_needless",
+                    "L10.raw_single_line",
                     p,
-                    "this raw string needs no raw form",
-                    Some(&hint),
+                    "a raw string spans several lines",
+                    Some(&plain),
                 );
                 let end = self.byte();
-                self.fix_last(p.offset, end, format!("\"{text}\""));
+                self.fix_last(p.offset, end, plain);
             }
         }
         let parts = if text.is_empty() {

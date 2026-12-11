@@ -97,7 +97,7 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 | R15 | `if` mit `else` liefert einen Wert, wenn jeder Zweig mit einem Ausdruck endet. | `str s = if ok { "ja" } else { "nein" }` |
 | R16 | Eine Datei ist ein Modul. `use name` lädt `name.dif` neben der Datei, `use std.x` die Standardbibliothek, `use c "x.h"` einen C-Header; `as` gibt jedem Modul einen anderen Namen; zyklische `use` sind ein Fehler. `pub` vor Typen, Funktionen, Feldern und Methoden macht sie sichtbar. Funktionen ohne `self` gehören in ein Modul, nicht an einen Typ (`c.to_str(p)`, `chan.new[int](64)`). | `use geo` · `use rekta as ui` · `use c "math.h" link "m"` |
 | R17 | Pointer gibt es nur in `unsafe { }` und in C-Deklarationen; dort gelten C-Regeln, ein roher Pointer `*T` darf wie in C NULL sein (`p.is_null()`). Strings und Griffe, die C zurückgibt, sind `?T`; Parameter an C sind nicht optional, außer eine `extern`-Deklaration erlaubt `?`. Pointer auf opake C-Typen sind Griffe; nennt der Import einen Freigeber (`release T with f`), werden sie gezählt und `f` läuft genau einmal. Strings an C gelten nur für die Dauer des Aufrufs, ein NUL-Byte darin bricht ab. Nicht genannte Felder eines C-structs sind 0. | `unsafe { *void p = malloc(64) }` · `?rk.window w = rk.view_window(v)` |
-| R18 | Tests stehen neben dem Code: `test "name" { }`, geprüft mit `expect(cond)`. `dif test` führt sie aus, auch die Codebeispiele in `///`-Kommentaren. | `test "add" { expect(add(2, 3) == 5) }` |
+| R18 | Tests stehen neben dem Code: `test "name" { }`, geprüft mit `expect(cond)`. `dif test` führt sie aus, auch die Codebeispiele im `//`-Block über einer Deklaration. | `test "add" { expect(add(2, 3) == 5) }` |
 | R19 | *(nach v0)* `spawn f(args)` startet `f` parallel und liefert `task[T]`; `t.wait()` holt das Ergebnis. Argumente gehen ohne `mut` hinein. Ein Task lebt nur in der Funktion, die ihn gestartet hat: verlässt sie ihren Rumpf, werden ihre noch laufenden Tasks erst abgebrochen, dann abgewartet. Ein Abbruch im Task kommt beim Warten an. Nach `t.cancel()` kehrt jeder blockierende std-Aufruf im Task mit Fehler zurück. `main` läuft immer im Hauptthread des Betriebssystems, Tasks nie. | `task[int] a = spawn fib(40)` · `a.wait()` |
 | R20 | *(nach v0)* Tasks tauschen Werte nur über Kanäle aus: `chan[T]`, `ch.send(v)`, `for T x in ch` (endet nach `ch.close()`). Ein Kanal ist ein Griff: Kopien zeigen auf denselben Kanal. Gesendete Werte gehören danach dem Empfänger. Griffe zählen atomar; ein C-Griff darf nur in einen Task, wenn sein Import `send T` sagt. | `chan[int] ch = chan.new[int](64)` |
 | R21 | *(nach v0)* `parallel for T x in xs { … yield v }` verteilt die Durchläufe auf alle Kerne und liefert die `yield`-Werte als Liste in Eingabereihenfolge. Der Rumpf liest Variablen von außen nur. | `[]int sq = parallel for int x in xs { yield x * x }` |
@@ -190,7 +190,7 @@ void main() {
 
 - Anweisungen enden am Zeilenende, keine Semikolons. `{}` ist immer Pflicht, Klammern um Bedingungen nicht (`if (x > 0)` kompiliert trotzdem, `dif fmt` entfernt sie).
 - Explizites `return`. Kein Top-Level-Code: ein Programm besteht aus Deklarationen und `void main()`.
-- Kommentare nur `//`, Doku-Kommentare `///` (werden von `dif doc` gelesen und als Doc-Tests ausgeführt).
+- Kommentare nur `//`; der `//`-Block direkt über einer Deklaration ist ihre Dokumentation (wird von `dif doc` gelesen und als Doc-Tests ausgeführt).
 - Präzedenz wie C, mit drei Korrekturen: Bit-Operatoren binden stärker als Vergleiche (C-Falle `x & 1 == 0`), `a < b < c` ist ein Fehler, `&&` und `||` gemischt nur mit Klammern. `try` bindet wie ein Vorzeichen (`try a + try b`), `or` gehört zum `try` davor, `??` bindet am schwächsten.
 - Eine Anweisung läuft in der nächsten Zeile weiter, wenn die Zeile mit einem Operator oder `,` endet, die nächste mit `.` beginnt oder man innerhalb von `( … )` bzw. `[ … ]` ist. `\{` schreibt eine wörtliche Klammer in einen String. Genaue Regeln: docs/spec.md §1.
 - In Typen bindet `!E` am schwächsten: `[]Task!FileErr` ist eine Liste oder ein Fehler; `?[]T` ist eine optionale Liste, `[]?T` eine Liste von Optionalen.
@@ -391,10 +391,10 @@ panic: index 40 out of bounds for []Seat of length 40
 Tests gehören zur Sprache; `dif test` ist das Werkzeug drumherum.
 
 ```dif
-/// Addiert zwei Zahlen.
-/// ```dif
-/// expect(add(2, 3) == 5)
-/// ```
+// Addiert zwei Zahlen.
+// ```dif
+// expect(add(2, 3) == 5)
+// ```
 int add(int a, int b) {
 	return a + b
 }
@@ -428,7 +428,7 @@ ok   math.dif:3  doc-test add
 | `dif test [pfad] [filter] [--json]` | jeder Test in eigenem Kindprozess: Panics, Segfaults in C-Code und Timeouts treffen nur diesen Test; parallel per Default (keine veränderlichen Globalen → nichts geteilt) |
 | `dif test --coverage` | nicht getestete Zeilen und Zweige, auf `.dif`-Zeilen abgebildet (gcov über `#line`) |
 | `dif test --sanitize` | AddressSanitizer + UBSan, wichtig für C- und `unsafe`-Code, Fundstellen als `.dif`-Position |
-| Doc-Tests | Codeblöcke in `///`-Kommentaren und Markdown (`llms.txt`, `docs/`) laufen als Tests, in drei Arten: ` ```dif ` ist ein ganzes Modul, ` ```dif snippet ` wird in `void main()` eingebettet, ` ```dif error R13 ` erwartet genau diese Diagnose. Doku kann nicht veralten |
+| Doc-Tests | Codeblöcke im `//`-Block über einer Deklaration und in Markdown (`llms.txt`, `docs/`) laufen als Tests, in drei Arten: ` ```dif ` ist ein ganzes Modul, ` ```dif snippet ` wird in `void main()` eingebettet, ` ```dif error R13 ` erwartet genau diese Diagnose. Doku kann nicht veralten |
 
 Nach v0: Benchmarks (`bench "push" { }`, `dif bench`), Property-Tests/Fuzzing.
 
@@ -1358,7 +1358,7 @@ Diagnosen für typisches Vorwissen greifen vor dem generischen Parserfehler, vie
 | Stille Kürzung bei Konvertierungen | verlustbehaftete Konvertierung nur über benannte Funktionen |
 | Shadowing-Verwechslungen | kein Shadowing |
 | Folgefehler-Lawinen | höchstens ein Folgefehler pro Ursache |
-| Doku driftet von der Implementierung weg | Doc-Tests für `///`, `llms.txt` und Spec |
+| Doku driftet von der Implementierung weg | Doc-Tests für den `//`-Block, `llms.txt` und Spec |
 | Doku passt nicht zur installierten Version | `dif llms`, `dif version` nennt die Spec-Version |
 | Lifetime-/Borrow-Checker-Schleifen (Rust) | Wertsemantik statt Referenzen |
 | C-Bibliothek nutzen heißt Prototypen abtippen | `use c "x.h"` |

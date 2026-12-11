@@ -31,7 +31,6 @@ syn region difString start=+`+ end=+`+
 " Comments
 syn keyword difTodo contained TODO FIXME XXX
 syn match difComment "//.*$" contains=difTodo
-syn match difDocComment "///.*$" contains=difTodo
 
 hi def link difKeyword Keyword
 hi def link difReserved Keyword
@@ -47,7 +46,6 @@ hi def link difString String
 hi def link difEscape SpecialChar
 hi def link difInterpDelim Special
 hi def link difComment Comment
-hi def link difDocComment SpecialComment
 hi def link difTodo Todo
 
 let b:current_syntax = "dif"
