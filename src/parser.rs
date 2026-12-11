@@ -3035,8 +3035,9 @@ impl<'a> Parser<'a> {
     }
 
     /// Is a function literal written here: a type, `(`, nothing or `mut` or `T name`, the
-    /// matching `)` and a `{` on the same line? `Some(true)` for `Name() {`, which is also a
-    /// call of `Name` with a block (the checker decides by the name).
+    /// matching `)` and a `{` on the same line? `Some(true)` for `Name() {`, `m.f() {` and
+    /// `Name[T]() {`, which are also a call of `Name` with a block (the checker decides by the
+    /// name).
     fn lit_ahead(&self) -> Option<bool> {
         if self.header {
             return None;
@@ -3095,11 +3096,64 @@ impl<'a> Parser<'a> {
                     | "f32"
             )
         };
-        Some(k == 1 && empty && matches!(self.peek(), Tok::Ident(n) if !builtin(n)))
+        // a plain, a module-qualified (`os.exit`) or a generic (`apply[int]`) name
+        let name = match self.peek() {
+            Tok::Ident(n) if !builtin(n) => {
+                k == 1 || (k == 3 && MODULES.contains(&n.as_str())) || self.generics.contains(n)
+            }
+            _ => false,
+        };
+        Some(empty && name)
+    }
+
+    /// The callee that the name at token `start` writes: `f`, `os.exit` or `apply[int]`.
+    fn callee_at(&mut self, start: usize) -> Expr {
+        let (back, last) = (self.i, self.last_end);
+        self.i = start;
+        let p = self.pos();
+        let n = self.name().map_or(String::new(), |(n, _)| n);
+        let mut e = Expr {
+            kind: ExprKind::Ident(n),
+            pos: p,
+            end: self.last_end,
+        };
+        loop {
+            let kind = match self.peek() {
+                Tok::Op(".") => {
+                    self.bump();
+                    let Some((name, _)) = self.name() else { break };
+                    ExprKind::Field(Box::new(e.clone()), name)
+                }
+                Tok::Op("[") if matches!(&e.kind, ExprKind::Ident(n) if self.generics.contains(n)) =>
+                {
+                    self.bump();
+                    let mut targs = Vec::new();
+                    while !self.is_op("]") && *self.peek() != Tok::Eof {
+                        targs.push(self.type_ref());
+                        if !self.is_op(",") {
+                            break;
+                        }
+                        self.bump();
+                    }
+                    self.bump(); // ]
+                    ExprKind::TypeApp(Box::new(e.clone()), targs)
+                }
+                _ => break,
+            };
+            e = Expr {
+                kind,
+                pos: p,
+                end: self.last_end,
+            };
+        }
+        self.i = back;
+        self.last_end = last;
+        e
     }
 
     fn func_lit(&mut self, name_only: bool) -> Expr {
         let p = self.pos();
+        let start = self.i;
         self.no_fn = true;
         let ret = self.type_ref();
         self.no_fn = false;
@@ -3146,11 +3200,7 @@ impl<'a> Parser<'a> {
                 pos: bp,
                 end: block_end,
             };
-            let callee = Expr {
-                kind: ExprKind::Ident(ret.name.clone()),
-                pos: p,
-                end: p.offset + ret.name.len() as u32,
-            };
+            let callee = self.callee_at(start);
             Box::new(Expr {
                 kind: ExprKind::Call(Box::new(callee), vec![blk]),
                 pos: p,

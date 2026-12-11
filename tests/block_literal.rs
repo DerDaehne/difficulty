@@ -346,8 +346,13 @@ fn name_of_a_generic_function_with_type_arguments() {
     let src = format!(
         "T apply[T](T() f) {{\n\treturn f()\n}}\n\nvoid main() {{\n\tint n = apply[int]() {BODY}\n}}\n"
     );
-    let d = alone(&src);
+    // the block is the last argument: the fix writes the literal after the type arguments
+    let d = alone_fix(&src);
     assert_eq!((d.pos.line, d.pos.col), (6, 23));
+    assert_eq!(
+        d.hint.as_deref(),
+        Some("pass a function literal: apply[int](int() { … })")
+    );
 }
 
 // ---- details of the fix and of what is no block ----
@@ -422,8 +427,13 @@ fn name_of_a_generic_function_with_type_arguments_as_an_argument() {
     let src = format!(
         "T apply[T](T() f) {{\n\treturn f()\n}}\n\nvoid show(int() f) {{\n\tprint(f())\n}}\n\nvoid main() {{\n\tshow(apply[int]() {BODY})\n}}\n"
     );
-    let d = alone(&src);
+    // the call has the type `int`, which `show` does not take: its own message
+    let ds = block_once(&src);
+    let ids: Vec<_> = ds.iter().map(|d| d.id).collect();
+    assert_eq!(ids, ["R8.type_mismatch", "R26.block_argument"]);
+    let d = &ds[1];
     assert_eq!((d.pos.line, d.pos.col), (10, 20));
+    assert!(d.fix.is_some());
 }
 
 #[test]
@@ -713,5 +723,50 @@ fn generic_function_with_a_block_in_the_place_of_a_missing_argument() {
         ),
         "R8.arg_count",
         "`pick` takes 2 arguments, found 1",
+    );
+}
+
+// ---- `Name() {` is a literal or a call with a block: plain, dotted and generic names ----
+
+#[test]
+fn module_function_without_arguments_and_a_block() {
+    block_and_count(
+        &format!("use std.os\n\nvoid main() {{\n\tos.exit() {BODY}\n}}\n"),
+        "R8.arg_count",
+        "`os.exit` takes 1 argument, found 0",
+    );
+    block_and_count(
+        &format!("use std.io\n\nvoid main() {{\n\tio.eprint() {BODY}\n}}\n"),
+        "R8.arg_count",
+        "`io.eprint` takes 1 argument, found 0",
+    );
+    block_and_count(
+        &format!("use std.io\n\nvoid main() {{\n\tstr s = try io.read_file() {BODY}\n}}\n"),
+        "R8.arg_count",
+        "`io.read_file` takes 1 argument, found 0",
+    );
+    // the count is right without the block: the block is the one message
+    alone(&format!(
+        "use std.os\n\nvoid main() {{\n\t[]str a = os.args() {BODY}\n}}\n"
+    ));
+}
+
+#[test]
+fn module_type_with_a_body_is_still_a_literal() {
+    let src = "use std.io\n\nvoid main() {\n\tio.IoErr() f = io.IoErr() {\n\t\treturn io.IoErr.NotFound(\"x\")\n\t}\n\tprint(\"a\")\n}\n";
+    let ds = dif::check_source(src);
+    assert!(
+        ds.iter().all(|d| !d.id.starts_with("R26")),
+        "{src}\n{ds:#?}"
+    );
+}
+
+#[test]
+fn generic_function_with_type_arguments_and_a_wrong_count() {
+    let p = "T pick[T](T a) {\n\treturn a\n}\n\n";
+    block_and_count(
+        &format!("{p}void main() {{\n\tint n = pick[int]() {BODY}\n}}\n"),
+        "R8.arg_count",
+        "`pick` takes 1 argument, found 0",
     );
 }
