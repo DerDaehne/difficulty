@@ -1048,6 +1048,18 @@ impl<'a> Lexer<'a> {
     }
 }
 
+/// The indentation in words: `1 tab`, `2 tabs`, `4 spaces`, `1 tab and 2 spaces`.
+fn describe_indent(ind: &str) -> String {
+    let plural = |n: usize, w: &str| format!("{n} {w}{}", if n == 1 { "" } else { "s" });
+    let tabs = ind.chars().filter(|&c| c == '\t').count();
+    let spaces = ind.chars().count() - tabs;
+    match (tabs, spaces) {
+        (0, s) => plural(s, "space"),
+        (t, 0) => plural(t, "tab"),
+        (t, s) => format!("{} and {}", plural(t, "tab"), plural(s, "space")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1188,17 +1200,5 @@ mod tests {
     fn positions_count_characters() {
         let (toks, _) = lex("\"ä\" x");
         assert_eq!((toks[1].pos.line, toks[1].pos.col), (1, 5));
-    }
-}
-
-/// The indentation in words: `1 tab`, `2 tabs`, `4 spaces`, `1 tab and 2 spaces`.
-fn describe_indent(ind: &str) -> String {
-    let plural = |n: usize, w: &str| format!("{n} {w}{}", if n == 1 { "" } else { "s" });
-    let tabs = ind.chars().filter(|&c| c == '\t').count();
-    let spaces = ind.chars().count() - tabs;
-    match (tabs, spaces) {
-        (0, s) => plural(s, "space"),
-        (t, 0) => plural(t, "tab"),
-        (t, s) => format!("{} and {}", plural(t, "tab"), plural(s, "space")),
     }
 }
