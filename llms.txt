@@ -94,11 +94,12 @@ statement, is an error; use the value or discard it explicitly: `_ = f(x)`.
 `print(x)` returns nothing and is a statement.
 
 **Numbers (R29, R14).** Overflow of `+ - *` and unary `-` aborts; `a.wrap_add(b)`
-`wrap_sub` `wrap_mul` wrap modulo 2^64 (`(0).wrap_sub(x)`). `/` rounds toward 0, `%` has the sign of the dividend (`-7 / 2 == -3`,
-`-7 % 3 == -1`). Division by 0 and `INT_MIN / -1` abort. Shifts take 0 … 63 places, `>>`
-keeps the sign. Operands and arguments are evaluated left to right. Literals: `1_000`,
-`0xff`, `0b1010`, no leading zeros. Literals and `const` are computed exactly at compile
-time; only the result must fit; a certain abort there (`1 / 0`) is R14.
+`wrap_sub` `wrap_mul` wrap modulo 2^bits of the type (`(0).wrap_sub(x)`). `/` rounds toward 0,
+`%` has the sign of the dividend (`-7 / 2 == -3`, `-7 % 3 == -1`). Division by 0 and
+`INT_MIN / -1` abort. Shifts take 0 … 63 places, `>>` keeps the sign. Operands and
+arguments are evaluated left to right. Literals: `1_000`, `0xff`, `0b1010`, no leading zeros.
+Literals and `const` are computed exactly at compile time; only the result must fit; a
+certain abort there (`1 / 0`) is R14.
 
 **Text.** `"…"` on one line. Escapes `\n \t \r \\ \" \{ \} \0 \u{1F600}`.
 `{expr}` inserts any int, bool or str; no strings or braces inside `{ }`, no comments (L2.interp_comment);
@@ -377,11 +378,11 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
 
 - **Numbers (R8, R29).** `int i8 i16 i32 u8 u16 u32 u64 f64 rune`; they never mix, also not
   `int` and `i32`. A literal takes the type of its place (`u8 b = 200`, `f64 x = 3`); a float
-  literal only `f64`. Each width aborts on overflow; `f64` is IEEE (`1.0 / 0.0`
-  is `inf`, `NaN != NaN`, `%` is fmod); text is the shortest digits that read back (`22.5`,
-  `1e21`). Formats `{x:[<|>][0][width][.Nf|g]}`: `{n:03}` `007`, `{-5:04}` `-005`, `{s:>8}`,
-  `{x:8.2f}`; width counts codepoints, never cuts; numbers right, else left; `0` only for numbers;
-  `.Nf`, `g` only for `f64`.
+  literal only `f64`. Each width aborts on overflow; `wrap_add` `wrap_sub` `wrap_mul` wrap at
+  its own width. `f64` is IEEE (`1.0 / 0.0` is `inf`, `NaN != NaN`, `%` is fmod); text is the
+  shortest digits that read back (`22.5`, `1e21`). Formats `{x:[<|>][0][width][.Nf|g]}`:
+  `{n:03}` `007`, `{-5:04}` `-005`, `{s:>8}`, `{x:8.2f}`; width counts codepoints, never cuts;
+  numbers right, else left; `0` only for numbers; `.Nf`, `g` only for `f64`.
 - **Conversions (R31).** `T(x)` is exact or aborts (`u8(300)`: `300 does not fit in u8`;
   `int(2.5)`: `2.5 is not an exact int`): between ints, `f64(n)`, `int(x.round())`, `rune(n)`,
   `str(r)`. `n.to_u8()` gives `?u8`. Nothing converts by itself, `str` and numbers never.
