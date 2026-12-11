@@ -29,13 +29,12 @@ pub struct UseDecl {
     pub pos: Pos,
 }
 
-/// `test "name" [panics "text"] { … }` (R18).
+/// `test "name" { … }` (R18).
 #[derive(Debug, Clone)]
 pub struct TestDecl {
     pub name: String,
     /// Position of the name string.
     pub name_pos: Pos,
-    pub panics: Option<(String, Pos)>,
     pub body: Block,
     /// Position of the word `test`.
     pub pos: Pos,

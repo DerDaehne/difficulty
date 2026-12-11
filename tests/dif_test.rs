@@ -143,9 +143,11 @@ test \"spins\" {
     print(spin())
 }
 
-test \"overflow\" panics \"integer overflow\" {
+test \"overflow\" {
     int big = 9223372036854775807
-    print(big + 1)
+    expect_panic(\"integer overflow\", void() {
+        print(big + 1)
+    })
 }
 ",
     );
@@ -199,13 +201,17 @@ test \"expect inside a loop\" {
     }
 }
 
-test \"wrong panic\" panics \"zzz\" {
+test \"wrong panic\" {
     int z = 0
-    print(1 / z)
+    expect_panic(\"zzz\", void() {
+        print(1 / z)
+    })
 }
 
-test \"no panic\" panics \"zzz\" {
-    expect(true)
+test \"no panic\" {
+    expect_panic(\"zzz\", void() {
+        expect(true)
+    })
 }
 ",
     );
@@ -220,9 +226,9 @@ FAIL v.dif:21 test \"expect inside a loop\"
     v.dif:23:9: expect failed: i < 2
         i = 2
 FAIL v.dif:27 test \"wrong panic\"
-    expected a panic containing \"zzz\", got \"division by zero\"
-FAIL v.dif:32 test \"no panic\"
-    expected a panic containing \"zzz\", but the test finished
+    v.dif:29:5: expected a panic containing \"zzz\", got \"division by zero\"
+FAIL v.dif:34 test \"no panic\"
+    v.dif:35:5: expected a panic containing \"zzz\", but the block finished
 test result: 0 passed, 5 failed
 ";
     assert_eq!((out.as_str(), code), (want, 1));
@@ -331,4 +337,264 @@ fn wordcount_and_textparser_examples_test() {
         );
         assert_eq!(code, 0);
     }
+}
+
+/// `expect_panic` (R18): lines are counted by the tests below.
+const EXPECT_PANIC: &str = "int div(int a, int b) {
+\treturn a / b
+}
+
+int deep(int n) {
+\tif n == 0 {
+\t\treturn div(1, n)
+\t}
+\treturn deep(n - 1) + 1
+}
+
+test \"contains\" {
+\tint big = 9223372036854775807
+\texpect_panic(\"integer overflow\", void() {
+\t\tprint(big + 1)
+\t})
+\texpect(big > 0)
+\texpect_panic(\"overflow in +\", void() {
+\t\tprint(big + 1)
+\t})
+\texpect(big == 9223372036854775807)
+}
+
+test \"nested call\" {
+\texpect_panic(\"division by zero\", void() {
+\t\tprint(deep(3))
+\t})
+}
+
+test \"wrong panic\" {
+\texpect_panic(\"zzz\", void() {
+\t\tprint(\"before\")
+\t\tprint(deep(1))
+\t})
+\tprint(\"not reached\")
+}
+
+test \"no panic\" {
+\texpect_panic(\"zzz\", void() {
+\t\tprint(\"fine\")
+\t})
+\texpect(true)
+}
+
+test \"expect inside\" {
+\texpect_panic(\"zzz\", void() {
+\t\texpect(1 == 2)
+\t})
+}
+
+test \"panic after\" {
+\texpect_panic(\"division by zero\", void() {
+\t\tprint(deep(0))
+\t})
+\tprint(deep(0))
+}
+";
+
+/// Line and byte offset of the first `needle` in `src`.
+fn at(src: &str, needle: &str) -> (usize, usize) {
+    let off = src.find(needle).unwrap();
+    (src[..off].matches('\n').count() + 1, off)
+}
+
+#[test]
+fn expect_panic_checks_the_message_and_the_test_goes_on() {
+    let d = Dir::new("expect-panic");
+    d.file("p.dif", EXPECT_PANIC);
+    let (out, err, code) = d.dif(&["test", "p.dif"]);
+    let want = "ok   p.dif:12 test \"contains\"
+ok   p.dif:24 test \"nested call\"
+FAIL p.dif:30 test \"wrong panic\"
+    p.dif:31:2: expected a panic containing \"zzz\", got \"division by zero\"
+    output:
+        before
+FAIL p.dif:38 test \"no panic\"
+    p.dif:39:2: expected a panic containing \"zzz\", but the block finished
+    output:
+        fine
+FAIL p.dif:45 test \"expect inside\"
+    p.dif:47:3: expect failed: 1 == 2
+FAIL p.dif:51 test \"panic after\"
+    p.dif:2:11: panic: division by zero
+test result: 2 passed, 4 failed
+";
+    assert_eq!((out.as_str(), err.as_str(), code), (want, "", 1));
+}
+
+#[test]
+fn expect_panic_failures_in_json() {
+    let d = Dir::new("expect-panic-json");
+    d.file("p.dif", EXPECT_PANIC);
+    let (json, _, _) = d.dif(&["test", "p.dif", "--json"]);
+    let at = |needle: &str| at(EXPECT_PANIC, needle);
+    // a wrong panic and a block without panic fail with kind `panics` at the call
+    let (l, o) = at("expect_panic(\"zzz\", void() {\n\t\tprint(\"before\")");
+    let want = format!("\"failure\":{{\"kind\":\"panics\",\"line\":{l},\"column\":2,\"offset\":{o},\"message\":\"expected a panic containing \\\"zzz\\\", got \\\"division by zero\\\"\",\"values\":[],\"output\":\"before\\n\"}}");
+    assert!(json.contains(&want), "{json}");
+    let (l, o) = at("expect_panic(\"zzz\", void() {\n\t\tprint(\"fine\")");
+    let want = format!("\"failure\":{{\"kind\":\"panics\",\"line\":{l},\"column\":2,\"offset\":{o},\"message\":\"expected a panic containing \\\"zzz\\\", but the block finished\",\"values\":[],\"output\":\"fine\\n\"}}");
+    assert!(json.contains(&want), "{json}");
+    // an `expect` that fails inside the block is a failure of the test, not a panic
+    let (l, o) = at("expect(1 == 2)");
+    let want =
+        format!("\"failure\":{{\"kind\":\"expect\",\"line\":{l},\"column\":3,\"offset\":{o},");
+    assert!(json.contains(&want), "{json}");
+    assert!(json.ends_with("\"passed\":2,\"failed\":4}\n"), "{json}");
+}
+
+/// The test binary of `src`, built as the gate builds programs (`DIF_SAN=1`: with AddressSanitizer
+/// and UBSan, leaks included); runs test `k` and returns (stdout, stderr, exit code).
+fn run_test_binary(name: &str, src: &str) -> Vec<(String, String, i32)> {
+    let (c, tests) = dif::compile_tests("main.dif", src.as_bytes()).unwrap();
+    let dir = Dir::new(name);
+    dir.file("t.c", &c);
+    let san: &[&str] = if std::env::var_os("DIF_SAN").is_some() {
+        &[
+            "-fno-wrapv",
+            "-fsanitize=address,undefined",
+            "-fno-sanitize-recover=undefined",
+            "-g",
+        ]
+    } else {
+        &["-Werror"]
+    };
+    let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
+    let out = Command::new(cc)
+        .args(["-std=c11", "-O2", "-ffp-contract=off", "-Wall", "-Wextra"])
+        .args(san)
+        .arg("-o")
+        .arg(dir.0.join("t"))
+        .arg(dir.0.join("t.c"))
+        .arg("-lm")
+        .output()
+        .expect("a C compiler (cc) is needed for these tests");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    (0..tests.len())
+        .map(|k| {
+            let r = Command::new(dir.0.join("t"))
+                .arg(k.to_string())
+                .output()
+                .unwrap();
+            let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+            (
+                text(&r.stdout),
+                text(&r.stderr),
+                r.status.code().unwrap_or(-1),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn expect_panic_leaks_nothing_and_reports_through_the_binary() {
+    let src = "int div(int a, int b) {
+\treturn a / b
+}
+
+test \"heap values in the block\" {
+\t[]int xs = [1, 2, 3]
+\tstr s = \"abc\" + \"def\"
+\texpect_panic(\"division by zero\", void() {
+\t\tstr t = s + \"x\"
+\t\t[]int ys = [1, 2]
+\t\tys.push(xs[1])
+\t\tprint(t.len() + ys.len())
+\t\tprint(div(xs[0], xs[0] - 1))
+\t})
+\texpect(xs.len() == 3)
+\texpect_panic(\"division\", void() {
+\t\tprint(div(1, 0))
+\t})
+\texpect(s == \"abcdef\")
+}
+
+test \"wrong text\" {
+\texpect_panic(\"zzz\", void() {
+\t\tprint(div(1, 0))
+\t})
+}
+
+test \"no panic\" {
+\t[]int xs = [1]
+\texpect_panic(\"zzz\", void() {
+\t\tprint(xs.len())
+\t})
+}
+
+test \"expect fails in the block\" {
+\texpect_panic(\"zzz\", void() {
+\t\tint z = 1
+\t\texpect(z == 2)
+\t})
+}
+
+test \"panic after\" {
+\texpect_panic(\"division\", void() {
+\t\tprint(div(1, 0))
+\t})
+\tprint(div(1, 0))
+}
+";
+    let r = run_test_binary("expect-panic-bin", src);
+    let (l1, o1) = at(src, "expect_panic(\"zzz\", void() {\n\t\tprint(div(1, 0))");
+    let (l2, o2) = at(src, "expect_panic(\"zzz\", void() {\n\t\tprint(xs.len())");
+    let (l3, o3) = at(src, "expect(z == 2)");
+    let want = [
+        ("10\n".to_string(), String::new(), 0),
+        (
+            String::new(),
+            format!("dif-test-fail\tpanics\t{l1}\t2\t{o1}\tzzz\tdivision by zero\n"),
+            3,
+        ),
+        (
+            "1\n".to_string(),
+            format!("dif-test-fail\tpanics\t{l2}\t2\t{o2}\tzzz\n"),
+            3,
+        ),
+        (
+            String::new(),
+            format!("dif-test-fail\texpect\t{l3}\t3\t{o3}\tz == 2\tz\t1\n"),
+            3,
+        ),
+        (
+            String::new(),
+            "panic: division by zero (main.dif:2:11)\n".to_string(),
+            2,
+        ),
+    ];
+    assert_eq!(r, want);
+}
+
+#[test]
+fn a_block_that_never_ends_times_out_and_leaves_no_process() {
+    let d = Dir::new("expect-panic-spin");
+    d.file(
+        "s.dif",
+        "test \"spins\" {
+\texpect_panic(\"never\", void() {
+\t\twhile true {
+\t\t}
+\t})
+}
+",
+    );
+    // the block's process shares the pipes of the test: `dif test` would wait for it
+    // forever if it outlived the test
+    let start = std::time::Instant::now();
+    let (out, _, code) = d.dif(&["test", "s.dif"]);
+    let want =
+        "FAIL s.dif:1 test \"spins\"\n    timed out after 10 s\ntest result: 0 passed, 1 failed\n";
+    assert_eq!((out.as_str(), code), (want, 1));
+    assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
 }

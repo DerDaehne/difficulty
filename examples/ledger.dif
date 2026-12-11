@@ -77,7 +77,9 @@ test "try gives the value" {
 	expect(n == 100)
 }
 
-test "division by zero" panics "division by zero" {
-	int zero = 0
-	print(1 / zero)
+test "division by zero" {
+	expect_panic("division by zero", void() {
+		int zero = 0
+		print(1 / zero)
+	})
 }

@@ -9,7 +9,7 @@ syn keyword difReserved spawn parallel yield
 syn keyword difBoolean true false
 syn keyword difConstant none some ok err
 syn keyword difType int i8 i16 i32 u8 u16 u32 u64 f32 f64 bool str rune
-syn keyword difBuiltin print range repeat expect assert
+syn keyword difBuiltin print range repeat expect expect_panic assert
 
 " Type.Variant, T!E, ?T
 syn match difVariant "\<\u\w*\.\u\w*\>"

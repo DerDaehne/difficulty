@@ -79,6 +79,10 @@ fn is_literal(e: &Expr) -> bool {
 /// Test binary only. A failure is one line on stderr, `dif-test-fail`, tab-separated
 /// (`\`, tab, newline escaped), and exit code 3; `dif test` reads it (R18).
 const TEST_RUNTIME: &str = r#"
+#include <sys/wait.h>
+#ifdef __linux__
+#include <sys/prctl.h>
+#endif
 static inline void dif_esc(dif_buf *b, const char *p, int64_t n) {
     for (int64_t i = 0; i < n; i++) {
         switch (p[i]) {
@@ -94,7 +98,7 @@ static _Noreturn void dif_fail(dif_buf *b) {
     dif_put(b, "\n", 1);
     fflush(stdout);
     fwrite(b->p, 1, (size_t)b->n, stderr);
-    exit(3);
+    DIF_EXIT(3);
 }
 static void dif_fail_head(dif_buf *b, const char *kind, int line, int col, int64_t off) {
     char t[96];
@@ -124,6 +128,91 @@ static _Noreturn void dif_expect_fail(int line, int col, int64_t off, const char
         dif_esc(&b, vals[i].p, vals[i].n);
     }
     dif_fail(&b);
+}
+// `expect_panic(text, f)`: `f` runs in a child process, as `dif_panic` ends the process and a
+// jump out of `f` would leave counts and temporaries behind. The child's stderr is a pipe; the
+// child ends with `_Exit`, so a sanitizer checks the leaks of this process only.
+static bool dif_has_text(const char *p, int64_t n, const char *t, int64_t m) {
+    for (int64_t i = 0; i + m <= n; i++) {
+        if (memcmp(p + i, t, (size_t)m) == 0) return true;
+    }
+    return false;
+}
+static void dif_expect_panic(int line, int col, int64_t off, const char *text, int64_t tn,
+                             void (*fn)(void *), void *env) {
+    fflush(stdout);
+    fflush(stderr);
+    int fd[2];
+    pid_t pid = pipe(fd) == 0 ? fork() : -1;
+    if (pid < 0) {
+        fputs("cannot start the block of expect_panic\n", stderr);
+        DIF_EXIT(1);
+    }
+    if (pid == 0) {
+#ifdef __linux__
+        prctl(PR_SET_PDEATHSIG, SIGKILL); // the block does not outlive a test that timed out
+#endif
+        close(fd[0]);
+        dup2(fd[1], 2);
+        close(fd[1]);
+        fn(env);
+        fflush(stdout);
+        DIF_EXIT(0);
+    }
+    close(fd[1]);
+    dif_buf b = dif_buf_new();
+    char chunk[4096];
+    for (;;) {
+        ssize_t r = read(fd[0], chunk, sizeof chunk);
+        if (r > 0) dif_put(&b, chunk, r);
+        else if (r < 0 && errno == EINTR) continue;
+        else break;
+    }
+    close(fd[0]);
+    int st = 0;
+    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    if (WIFSIGNALED(st)) { // a crash: the test dies the same way
+        fwrite(b.p, 1, (size_t)b.n, stderr);
+        signal(WTERMSIG(st), SIG_DFL);
+        raise(WTERMSIG(st));
+        DIF_EXIT(1);
+    }
+    int code = WEXITSTATUS(st);
+    const char *msg = NULL; // the last line `panic: …` without its position
+    int64_t mn = 0;
+    for (int64_t i = 0; i < b.n;) {
+        int64_t j = i;
+        while (j < b.n && b.p[j] != '\n') j++;
+        if (j - i >= 7 && memcmp(b.p + i, "panic: ", 7) == 0) {
+            msg = b.p + i + 7;
+            mn = j - i - 7;
+        }
+        i = j + 1;
+    }
+    if (code != 0 && !(code == 2 && msg)) { // a failed `expect`, `os.exit`, …: passed on
+        fwrite(b.p, 1, (size_t)b.n, stderr);
+        DIF_EXIT(code);
+    }
+    if (msg && mn > 0 && msg[mn - 1] == ')') {
+        for (int64_t i = mn - 2; i > 0; i--) {
+            if (msg[i] == '(' && msg[i - 1] == ' ') {
+                mn = i - 1;
+                break;
+            }
+        }
+    }
+    if (msg && dif_has_text(msg, mn, text, tn)) {
+        dif_buf_free(&b);
+        return;
+    }
+    dif_buf r = dif_buf_new();
+    dif_fail_head(&r, "panics", line, col, off);
+    dif_esc(&r, text, tn);
+    if (msg) {
+        dif_put(&r, "\t", 1);
+        dif_esc(&r, msg, mn);
+    }
+    dif_fail(&r);
 }
 "#;
 
@@ -1913,6 +2002,34 @@ impl<'a> Emitter<'a> {
         )
     }
 
+    /// `expect_panic("text", f)` (R18): the block runs in a child process (`dif_expect_panic`
+    /// in `TEST_RUNTIME`); the value `f` is released here like any argument.
+    fn expect_panic(&mut self, e: &'a Expr, args: &'a [Expr]) -> String {
+        let id = self.uid;
+        self.uid += 1;
+        let ExprKind::Str(segs) = &args[0].kind else {
+            unreachable!("the checker needs a literal text")
+        };
+        let text: String = (segs.iter())
+            .filter_map(|s| match s {
+                StrSeg::Lit(t) => Some(t.as_str()),
+                _ => None,
+            })
+            .collect();
+        let fty = self.ty(&args[1]);
+        let (ct, f) = (self.c_ty(fty), self.expr(&args[1]));
+        let drop = self.drop_e(fty, &format!("xf{id}"));
+        let p = e.pos;
+        format!(
+            "({{ {ct} xf{id} = {f}; dif_expect_panic({}, {}, {}, {}, {}, xf{id}.fn, xf{id}.env); {drop}; }})",
+            p.line,
+            p.col,
+            p.offset % self.info.stride,
+            c_string(text.as_bytes()),
+            text.len()
+        )
+    }
+
     /// `expect(cond)` (R18): the condition is read as a tree; every operand that is not a
     /// literal is evaluated once and its text recorded, so a failure can show it.
     fn expect(&mut self, e: &'a Expr, cond: &'a Expr) -> String {
@@ -2275,6 +2392,9 @@ impl<'a> Emitter<'a> {
             ExprKind::Ident(name) if name == "assert" => self.assert(e, &args[0]),
             ExprKind::Ident(name) if name == "repeat" => self.repeat(e, args),
             ExprKind::Ident(name) if name == "expect" && self.in_test => self.expect(e, &args[0]),
+            ExprKind::Ident(name) if name == "expect_panic" && self.in_test => {
+                self.expect_panic(e, args)
+            }
             ExprKind::Ident(_) | ExprKind::TypeApp(..)
                 if self.info.callees.contains_key(&(e.pos.offset, e.end)) =>
             {

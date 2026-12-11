@@ -246,7 +246,7 @@ fn doc_examples(doc: &str, tag: &str, san: bool) -> usize {
             assert_eq!((out, code), (want + "\n", 1), "{doc} example {n}");
             let json = lines[k..]
                 .iter()
-                .take(12)
+                .take_while(|l| !l.starts_with("```dif"))
                 .find(|l| l.starts_with("{\"tests\":"));
             if let Some(json) = json {
                 let (out, code) = dif_test(&format!("{tag}{n}j"), &src, true);

@@ -152,7 +152,7 @@ Zwei einfache Bilder genügen: Ein Funktionsaufruf `f(x)` liest `x`, `f(mut x)` 
 - Regelnummern sind stabil, weil sie Fehlercodes sind; neue Regeln hängen hinten an.
 
 Schlüsselwörter (25): `const struct enum if else while for in break continue return switch case default try or mut use pub test extern void self defer typedef`; Nebenläufigkeit kommt ohne eigene Wörter aus (ADR 017). Bis M3b gebaut ist, gilt noch die alte Liste mit `unsafe` statt `typedef`. Genaue Einteilung (reservierte Literale, Kontextwörter, vordefinierte Namen): docs/spec.md §1.5
-Kontextwörter: `as` in `use`-Zeilen (Build-Angaben stehen nach ADR 017 in `dif.build`, nicht im Quelltext; `panics` im Testkopf entfällt mit M3b)
+Kontextwörter: `as` in `use`-Zeilen (Build-Angaben stehen nach ADR 017 in `dif.build`, nicht im Quelltext)
 Literale/Konstruktoren: `true false none some ok err` · eingebaute Funktionen: `print range repeat expect assert`
 
 ---
@@ -404,9 +404,11 @@ test "addition" {
 	expect(add(-1, 1) == 0)
 }
 
-test "index außerhalb" panics "out of bounds" {
+test "index außerhalb" {
 	[]int xs = [1, 2, 3]
-	print(xs[5])
+	expect_panic("out of bounds", void() {
+		print(xs[5])
+	})
 }
 ```
 
@@ -424,7 +426,7 @@ ok   math.dif:3  doc-test add
 |---|---|
 | `test "name" { }` | Testblock neben dem Code; `try` im Test lässt ihn bei Fehler mit Position scheitern |
 | `expect(cond)` | zeigt bei Fehlschlag die Werte der Teilausdrücke |
-| `test "…" panics "text" { }` | besteht nur, wenn die Panic-**Meldung** den Text enthält (nie gegen den Quelltext) |
+| `expect_panic("text", void() { … })` | besteht nur, wenn die Panic-**Meldung** des Blocks den Text enthält (nie gegen den Quelltext); der Block läuft in einem Kindprozess, der Test danach weiter |
 | `dif test [pfad] [filter] [--json]` | jeder Test in eigenem Kindprozess: Panics, Segfaults in C-Code und Timeouts treffen nur diesen Test; parallel per Default (keine veränderlichen Globalen → nichts geteilt) |
 | `dif test --coverage` | nicht getestete Zeilen und Zweige, auf `.dif`-Zeilen abgebildet (gcov über `#line`) |
 | `dif test --sanitize` | AddressSanitizer + UBSan, wichtig für C- und `unsafe`-Code, Fundstellen als `.dif`-Position |
@@ -1350,7 +1352,7 @@ Diagnosen für typisches Vorwissen greifen vor dem generischen Parserfehler, vie
 | Liste neu bauen, um ein Element zu ändern | `xs[i] = v`, Copy-on-Write |
 | Ergebnis still verworfen | unbenutztes Ergebnis = Compilerfehler |
 | Fehler erst beim Ausführen | `dif check`, statische Typen |
-| Tests, die nie scheitern | `expect` vergleicht Werte; `panics` prüft nur die Meldung |
+| Tests, die nie scheitern | `expect` vergleicht Werte; `expect_panic` prüft nur die Meldung |
 | API-Namen raten | `dif doc` (auch für C-Header), einheitliches Benennungsschema, Did-you-mean mit Alias-Tabelle |
 | Typ einer Variable erraten | jede Deklaration nennt ihren Typ |
 | Unklare Präzedenz | Bit-Ops über Vergleichen, keine Vergleichsketten, `&&`/`||`-Mischung nur mit Klammern |
@@ -1485,7 +1487,7 @@ Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate)
 | Float-Ausgabe | kürzeste Form, die beim Zurücklesen denselben Wert ergibt; `{x:g}` für %g |
 | C-Anbindung v0 | Header-Import `use c`, Laufzeit-Laden, C-Quellen mitbauen, `dif bindgen` (plus `extern`, Linken per Name/Pfad/pkg-config) |
 | Export als `.so`/`.dll` | nach v0 |
-| Test-Werkzeuge v0 | Coverage, Sanitizer, Doc-Tests (plus Prozess-Isolation, `panics`-Tests); Benchmarks nach v0 |
+| Test-Werkzeuge v0 | Coverage, Sanitizer, Doc-Tests (plus Prozess-Isolation, `expect_panic`-Tests); Benchmarks nach v0 |
 | Nebenläufigkeit | nach v0: `spawn`/`task[T]`/`wait`, Funktion wartet auf ihre Tasks; `chan[T]`; `parallel for … yield`; Timeouts und kooperativer Abbruch; Deadlock-Erkennung; reproduzierbare Tests; kein `async`/`await` |
 | Nebenläufigkeits-Runtime | erst OS-Threads, später leichte Tasks (M:N) mit gleichem Code |
 | Mehrere Quellen | Inbox-Muster (`enum` + ein Kanal), kein `select`; dazu `time.every`, `time.after`, `try_recv` |

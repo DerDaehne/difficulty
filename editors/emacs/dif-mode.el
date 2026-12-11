@@ -16,7 +16,7 @@
 (defconst dif-types
   '("int" "i8" "i16" "i32" "u8" "u16" "u32" "u64" "f32" "f64" "bool" "str" "rune"))
 
-(defconst dif-builtins '("print" "range" "repeat" "expect" "assert"))
+(defconst dif-builtins '("print" "range" "repeat" "expect" "expect_panic" "assert"))
 
 (defconst dif-font-lock-keywords
   `((,(regexp-opt dif-keywords 'symbols) . font-lock-keyword-face)

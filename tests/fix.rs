@@ -413,3 +413,23 @@ mod unix {
         }
     }
 }
+
+#[test]
+fn command_rewrites_the_old_test_head_and_a_second_run_changes_nothing() {
+    let d = Dir::new("panics-head");
+    let old = "test \"overflow\" panics \"integer overflow\" {\n\tint big = 9223372036854775807\n\tprint(big + 1)\n}\n";
+    let new = "test \"overflow\" {\n\texpect_panic(\"integer overflow\", void() {\n\t\tint big = 9223372036854775807\n\t\tprint(big + 1)\n\t})\n}\n";
+    d.file("main.dif", old.as_bytes());
+    assert_eq!(
+        d.dif(&["fix", "main.dif"]),
+        ("fixed 1 in main.dif\n".into(), String::new(), 0)
+    );
+    assert_eq!(d.read("main.dif"), new.as_bytes());
+    assert_eq!(
+        d.dif(&["fix", "main.dif"]),
+        (String::new(), String::new(), 0)
+    );
+    assert_eq!(d.read("main.dif"), new.as_bytes());
+    // the rewritten test passes
+    assert_eq!(d.dif(&["test", "main.dif"]).2, 0);
+}

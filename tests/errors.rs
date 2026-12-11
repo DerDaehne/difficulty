@@ -535,13 +535,6 @@ fn tests_r18() {
         "remove the { }",
     );
     bad(
-        "test \"x\" panics \"\" {\n}\n",
-        "R18",
-        "1:17",
-        "panics needs a message text",
-        "give the part of the panic message to look for",
-    );
-    bad(
         "test \"x\" {\n    expect(1)\n}\n",
         "R9",
         "2:12",
@@ -563,7 +556,7 @@ fn tests_r18() {
         "",
     );
     // a test sees every declaration; `try` needs no error type there; `return` ends it
-    let ok = "enum E { Bad }\nint!E get() {\n    return 1\n}\n\ntest \"a\" {\n    int n = try get()\n    if n == 1 {\n        return\n    }\n    expect(n == 2)\n}\n\ntest \"b\" panics \"overflow\" {\n    print(1)\n}\n";
+    let ok = "enum E { Bad }\nint!E get() {\n    return 1\n}\n\ntest \"a\" {\n    int n = try get()\n    if n == 1 {\n        return\n    }\n    expect(n == 2)\n}\n\ntest \"b\" {\n    expect_panic(\"overflow\", void() {\n        print(1)\n    })\n}\n";
     assert_eq!(check_source(ok), vec![]);
     // inside a test a lost change is reported like in a function (R6)
     bad(
@@ -722,4 +715,170 @@ fn method_called_as_function_gets_the_method_form() {
     assert_eq!(hint, "`abs` is a method: (a - 5).abs()");
     assert_eq!(r4(&main("pritn(\"x\")")).0, "did you mean print?");
     assert_eq!(r4(&main("min(\"a\", \"b\")")).0, "");
+}
+
+fn ids(src: &str) -> Vec<&'static str> {
+    check_source(src).iter().map(|d| d.id).collect()
+}
+
+/// `body` (lines at one level) as the block of `test "x"`.
+fn in_test(body: &str) -> String {
+    let lines: Vec<String> = body.lines().map(|l| format!("    {l}")).collect();
+    format!("{PRE}test \"x\" {{\n{}\n}}\n", lines.join("\n"))
+}
+
+#[test]
+fn expect_panic_r18() {
+    // valid: several calls, a plain literal, a named function, and `panics` is a name again
+    let ok = in_test("expect_panic(\"a\", void() {\n    print(1)\n})\nexpect(true)\nexpect_panic(\"b\", noop)\nint panics = 1\nexpect(panics == 1)");
+    let ok = format!("{ok}\nvoid noop() {{\n    print(2)\n}}\n");
+    assert_eq!(check_source(&ok), vec![], "{ok}");
+    // outside a test: in a function and in a literal inside one
+    let src = in_main("expect_panic(\"x\", void() {\n    print(1)\n})");
+    bad(
+        &src,
+        "R18",
+        "13:5",
+        "`expect_panic` belongs in a test",
+        "in a program assert(cond) aborts",
+    );
+    assert_eq!(ids(&src), ["R18.expect_panic_outside_test"]);
+    // empty text, not a plain literal (a name, an interpolation, a concatenation)
+    let src = in_test("expect_panic(\"\", void() {\n    print(1)\n})");
+    bad(
+        &src,
+        "R18",
+        "13:18",
+        "expect_panic needs a message text",
+        "give the part of the panic message to look for",
+    );
+    assert_eq!(ids(&src), ["R18.panics_needs_text"]);
+    for text in ["m", "\"a{1}\"", "\"a\" + \"b\""] {
+        let src = in_test(&format!(
+            "str m = \"a\"\nexpect_panic({text}, void() {{\n    print(m)\n}})"
+        ));
+        bad(
+            &src,
+            "R18",
+            "14:18",
+            "the message of expect_panic is a plain string literal",
+            "",
+        );
+        assert_eq!(ids(&src), ["R18.expect_panic_text"], "{text}");
+    }
+    // the block: no parameters, no result; `try` needs a result type, a failing `expect` is no panic
+    for lit in ["void(int n) {\n    print(n)\n}", "int() {\n    return 1\n}"] {
+        let src = in_test(&format!("expect_panic(\"m\", {lit})"));
+        assert_eq!(check_source(&src).len(), 1, "{src}");
+        assert_eq!(check_source(&src)[0].code, "R8", "{src}");
+    }
+    let src = in_test("expect_panic(\"m\", void() {\n    int n = try get()\n    print(n)\n})");
+    assert_eq!(ids(&src), ["R12.try_needs_result_fn"], "{src}");
+    assert_eq!(
+        check_source(&in_test(
+            "expect_panic(\"m\", void() {\n    expect(1 == 1)\n})"
+        )),
+        vec![]
+    );
+    // count, predefined name, not a value
+    bad(
+        &in_test("expect_panic(\"m\")"),
+        "R8",
+        "13:5",
+        "`expect_panic` takes 2 arguments, found 1",
+        "",
+    );
+    bad(
+        &in_test("int expect_panic = 1\nprint(expect_panic)"),
+        "R4",
+        "13:9",
+        "`expect_panic` is a predefined name",
+        "choose another name",
+    );
+    bad(
+        &in_test("print(expect_panic)"),
+        "R8",
+        "13:11",
+        "`expect_panic` is a function; call it: expect_panic(…)",
+        "",
+    );
+}
+
+#[test]
+fn old_panics_head_r18() {
+    let src = "test \"overflow\" panics \"integer overflow\" {\n\tint big = 9223372036854775807\n\tprint(big + 1)\n}\n";
+    let ds = check_source(src);
+    assert_eq!(ds.len(), 1, "{ds:#?}");
+    let d = &ds[0];
+    assert_eq!(
+        (d.id, (d.pos.line, d.pos.col)),
+        ("R18.panics_head", (1, 17))
+    );
+    assert_eq!(d.msg, "`panics` in the test head does not exist");
+    assert_eq!(
+        d.hint.as_deref(),
+        Some("expect_panic(\"integer overflow\", void() { … })")
+    );
+    let fix = d.fix.as_ref().expect("a fix");
+    assert_eq!((fix.offset as usize, fix.end as usize), (16, src.len() - 1));
+    let want = "test \"overflow\" {\n\texpect_panic(\"integer overflow\", void() {\n\t\tint big = 9223372036854775807\n\t\tprint(big + 1)\n\t})\n}\n";
+    let (out, diags, n) = dif::fix_source("main.dif", src, false);
+    assert_eq!((out.as_str(), n, diags.len()), (want, 1, 0));
+    // a second run changes nothing
+    assert_eq!(
+        dif::fix_source("main.dif", &out, false),
+        (out.clone(), vec![], 0)
+    );
+    // the result is a passing test: it checks without a message
+    assert_eq!(check_source(&out), vec![]);
+}
+
+#[test]
+fn old_panics_head_variants_r18() {
+    // blank lines stay blank, a comment moves with its line; two old tests in one file
+    let src = "test \"a\" panics \"x\" {\n\t// why\n\n\tprint(1)\n}\n\ntest \"b\" panics \"y\" {\n\tprint(2)\n}\n";
+    let want = "test \"a\" {\n\texpect_panic(\"x\", void() {\n\t\t// why\n\n\t\tprint(1)\n\t})\n}\n\ntest \"b\" {\n\texpect_panic(\"y\", void() {\n\t\tprint(2)\n\t})\n}\n";
+    let (out, diags, n) = dif::fix_source("main.dif", src, false);
+    assert_eq!((out.as_str(), n, diags.len()), (want, 2, 0));
+    // escapes in the text are copied as written
+    let src = "test \"a\" panics \"q\\\"\\n\" {\n\tprint(1)\n}\n";
+    let (out, _, _) = dif::fix_source("main.dif", src, false);
+    assert!(out.contains("expect_panic(\"q\\\"\\n\", void() {"), "{out}");
+    // `try` in the body, a text that is not plain, an empty text: a note, no fix
+    let bodies = [
+        ("panics \"x\"", "\tint n = try get()\n\tprint(n)\n"),
+        ("panics \"a{1}\"", "\tprint(1)\n"),
+        ("panics \"\"", "\tprint(1)\n"),
+    ];
+    for (head, body) in bodies {
+        let src = format!(
+            "enum E {{ Bad }}\nint!E get() {{\n\treturn 1\n}}\n\ntest \"a\" {head} {{\n{body}}}\n"
+        );
+        let ds = check_source(&src);
+        assert_eq!(ds.len(), 1, "{src}\n{ds:#?}");
+        assert_eq!(
+            (ds[0].id, ds[0].pos.line, ds[0].pos.col),
+            ("R18.panics_head", 6, 10),
+            "{src}"
+        );
+        assert!(ds[0].fix.is_none(), "{src}");
+        let (out, _, n) = dif::fix_source("main.dif", &src, false);
+        assert_eq!((out.as_str(), n), (src.as_str(), 0));
+    }
+    // without a text after `panics` there is one message as well
+    let ds = check_source("test \"a\" panics {\n\tprint(1)\n}\n");
+    assert_eq!(
+        ds.iter().map(|d| d.id).collect::<Vec<_>>(),
+        ["R18.panics_head"]
+    );
+}
+
+#[test]
+fn old_panics_head_keeps_a_raw_string_r18() {
+    // every line moves one level, the closing backtick too: the value stays the same
+    let src = "test \"a\" panics \"x\" {\n\tprint(`\n\t\ta\n\t`)\n}\n";
+    let want =
+        "test \"a\" {\n\texpect_panic(\"x\", void() {\n\t\tprint(`\n\t\t\ta\n\t\t`)\n\t})\n}\n";
+    let (out, diags, n) = dif::fix_source("main.dif", src, false);
+    assert_eq!((out.as_str(), n, diags.len()), (want, 1, 0));
 }

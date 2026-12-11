@@ -1,0 +1,5 @@
+// expect: error[R18] 2:17
+test "overflow" panics "integer overflow" {
+	int big = 9223372036854775807
+	print(big + 1)
+}

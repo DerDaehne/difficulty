@@ -183,7 +183,6 @@ pub struct TestMeta {
     pub name: String,
     /// Line of the word `test`.
     pub line: u32,
-    pub panics: Option<String>,
 }
 
 /// C source of the test binary of a module and its tests. Unlike `compile` it does not
@@ -204,7 +203,6 @@ pub fn compile_tests(file: &str, bytes: &[u8]) -> Result<(String, Vec<TestMeta>)
                 ast::Decl::Test(t) => Some(TestMeta {
                     name: t.name.clone(),
                     line: t.pos.line,
-                    panics: t.panics.as_ref().map(|p| p.0.clone()),
                 }),
                 _ => None,
             })

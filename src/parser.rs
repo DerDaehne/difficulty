@@ -2719,7 +2719,8 @@ impl<'a> Parser<'a> {
         (text, plain)
     }
 
-    /// `test "name" [panics "text"] { … }` (R18).
+    /// `test "name" { … }` (R18). The old head `panics "text"` is read as a whole and reported
+    /// once, with the rewrite to `expect_panic` when that is mechanical.
     fn test_decl(&mut self) -> Option<TestDecl> {
         let pos = self.pos();
         self.bump(); // test
@@ -2747,41 +2748,71 @@ impl<'a> Parser<'a> {
         } else if name.is_empty() {
             self.err("R18.test_needs_name", name_pos, "a test needs a name", None);
         }
-        let mut panics = None;
-        if self.word_at(0, &["panics"]) {
-            self.bump();
-            let at = self.pos();
-            let Tok::Str(parts) = self.peek() else {
-                let msg = format!("expected the panic text, found {}", describe(self.peek()));
-                self.err(
-                    "S1.expected_panic_text",
-                    at,
-                    msg,
-                    Some("panics \"text\"".into()),
-                );
-                return None;
-            };
-            let (text, plain) = self.plain_string(parts);
-            self.bump();
-            if !plain || text.is_empty() {
-                let hint = "give the part of the panic message to look for".to_string();
-                self.err(
-                    "R18.panics_needs_text",
-                    at,
-                    "panics needs a message text",
-                    Some(hint),
-                );
-            }
-            panics = Some((text, at));
-        }
+        let old = self.panics_head();
         let body = self.body("test", pos.offset)?;
+        if let Some((at, text)) = old {
+            let d = self.panics_diag(at, &text, Some(&body));
+            self.report(d);
+        }
         Some(TestDecl {
             name,
             name_pos,
-            panics,
             body,
             pos,
         })
+    }
+
+    /// The old head `panics "text"` after the name of a test. With a plain text, its position
+    /// and the text as written come back, and the report waits for the body (the fix needs it);
+    /// without one the head is reported here, as the body is not read after it.
+    fn panics_head(&mut self) -> Option<(Pos, String)> {
+        if !self.word_at(0, &["panics"]) {
+            return None;
+        }
+        let at = self.pos();
+        self.bump();
+        let Tok::Str(parts) = self.peek() else {
+            let d = self.panics_diag(at, "\"part of the message\"", None);
+            self.report(d);
+            return None;
+        };
+        let (text, plain) = self.plain_string(parts);
+        let written = self.text(self.pos().offset, self.tok(0).end).to_string();
+        self.bump();
+        if plain && !text.is_empty() {
+            return Some((at, written));
+        }
+        let d = self.panics_diag(at, "\"part of the message\"", None);
+        self.report(d);
+        None
+    }
+
+    /// `R18.panics_head` at `panics`. With the `body` just read, it carries the fix that
+    /// replaces everything from `panics` to the closing brace: `{`, the body one level deeper
+    /// inside `expect_panic`, `}`. No fix when the body has a `try` (the block would need a
+    /// result type) or does not start and end on lines of its own.
+    fn panics_diag(&self, at: Pos, text: &str, body: Option<&Block>) -> Diag {
+        let msg = "`panics` in the test head does not exist";
+        let d = Diag::new("R18.panics_head", at, msg)
+            .hint(format!("expect_panic({text}, void() {{ … }})"));
+        let Some(body) = body else { return d };
+        let (open, close) = (body.pos.offset, self.last_end);
+        let inner = self.text(open + 1, close.saturating_sub(1));
+        let closed = !self.unclosed && self.text(close.saturating_sub(1), close) == "}";
+        let has_try = (self.t.iter())
+            .any(|t| t.pos.offset > open && t.end < close && t.tok == Tok::Kw("try"));
+        if has_try || !closed || !inner.starts_with('\n') || !inner.ends_with('\n') {
+            return d;
+        }
+        let mut to = format!("{{\n\texpect_panic({text}, void() {{\n");
+        for l in inner[1..].split_inclusive('\n') {
+            if !l.trim().is_empty() {
+                to.push('\t');
+            }
+            to.push_str(l);
+        }
+        to.push_str("\t})\n}");
+        d.fix(at.offset, close, to)
     }
 
     /// `ok`, `err`, `some`, `none`, each with an optional `(T name)` or `(_)`.

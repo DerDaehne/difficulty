@@ -152,7 +152,6 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `S1.expected_in` |  | expected `in`, found … |
 | `S1.expected_name` |  | expected a name, found … |
 | `S1.expected_op` |  | expected `…`, found … |
-| `S1.expected_panic_text` |  | expected the panic text, found … |
 | `S1.expected_type` |  | expected a type, found … |
 | `S1.expected_use` |  | expected `std.name` after `use`, found … |
 | `S1.f32_unavailable` |  | `f32` is not available in v0 |
@@ -328,7 +327,10 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R16.use_order` |  | `use` comes before all other declarations |
 | `R16.use_twice` |  | `std.…` is already used |
 | `R18.expect_outside_test` | ja | `expect` is only for tests |
-| `R18.panics_needs_text` |  | panics needs a message text |
+| `R18.expect_panic_outside_test` |  | `expect_panic` belongs in a test |
+| `R18.expect_panic_text` |  | the message of expect_panic is a plain string literal |
+| `R18.panics_head` | ja | `panics` in the test head does not exist |
+| `R18.panics_needs_text` |  | expect_panic needs a message text |
 | `R18.test_name_plain` |  | a test name is plain text |
 | `R18.test_needs_name` |  | a test needs a name |
 | `R18.test_nested` |  | tests are declared at the top level |
@@ -533,9 +535,9 @@ try or mut use pub test extern unsafe void self defer
 
 **Reservierte Literale und Formen**, nie als Namen nutzbar: `true false` (Werte von `bool`), `none some ok err` (Formen von `?T` und `T!E`, R10).
 
-**Kontextwörter** haben nur an einer Stelle eine Bedeutung und sind sonst gewöhnliche Namen: `as` in `use`-Zeilen; `c link pkg source impl load strip release with send` in `use c`- und `extern`-Zeilen; `panics` im Kopf eines `test`.
+**Kontextwörter** haben nur an einer Stelle eine Bedeutung und sind sonst gewöhnliche Namen: `as` in `use`-Zeilen; `c link pkg source impl load strip release with send` in `use c`- und `extern`-Zeilen.
 
-**Vordefinierte Namen** sind keine Schlüsselwörter, dürfen aber nicht neu deklariert werden (R4): die Typen `int i8 i16 i32 u8 u16 u32 u64 f64 bool str rune map` und die eingebauten Funktionen `print range repeat expect assert`. Die Namen `io` und `os` gelten, sobald ein `use std.io` bzw. `use std.os` sie einführt (R16).
+**Vordefinierte Namen** sind keine Schlüsselwörter, dürfen aber nicht neu deklariert werden (R4): die Typen `int i8 i16 i32 u8 u16 u32 u64 f64 bool str rune map` und die eingebauten Funktionen `print range repeat expect expect_panic assert`. Die Namen `io` und `os` gelten, sobald ein `use std.io` bzw. `use std.os` sie einführt (R16).
 
 ### 1.6 Operatoren und Satzzeichen
 
@@ -2041,7 +2043,7 @@ Teil 1 und Teil 2a legen fest:
 - **Wirkung (Teil 2a).** Eine Funktion oder Methode hat eine Wirkung, wenn sie einen `mut`-Parameter oder `self` ändert, `print` aufruft oder eine Funktion mit Wirkung aufruft; der Compiler leitet das über alle Aufrufe hinweg ab (auch rekursiv). Ein Aufruf mit Wirkung darf als Anweisung stehen, auch wenn er einen Wert liefert. Ergebnisse vom Typ `T!E` und `?T` werden trotzdem immer verwendet (Teil 2b).
 - `_ = f()` verwirft ein Ergebnis bewusst.
 - Ein Aufruf einer `void`-Funktion als Anweisung braucht ebenfalls eine Wirkung: sonst `R13`, Meldung `` call of `f(1)` has no effect ``, Hinweis `remove the call, or return a result and use it`, an der Stelle des Aufrufs. Das gilt auch für eine Methode ohne `mut self`, die nur ihre Kopie von `self` ändert (R7). `try f()` zählt als Verwendung des Ergebnisses, weil der Fehler weitergegeben wird.
-- Was keine Wirkung ist: ein möglicher Abbruch (`R14`, `assert` ist dagegen eine Ein-/Ausgabe wie `print`) und die bloße Berechnung. Eine Funktion, die nur sich selbst aufruft, hat keine Wirkung. Ein `test`-Block ist kein Aufruf und braucht keine Wirkung; `expect` ist im Test eine Wirkung.
+- Was keine Wirkung ist: ein möglicher Abbruch (`R14`, `assert` ist dagegen eine Ein-/Ausgabe wie `print`) und die bloße Berechnung. Eine Funktion, die nur sich selbst aufruft, hat keine Wirkung. Ein `test`-Block ist kein Aufruf und braucht keine Wirkung; `expect` und `expect_panic` sind im Test eine Wirkung.
 
 Teil 2b legt fest:
 
@@ -2304,7 +2306,7 @@ Teil 2c legt fest (nur die Standardbibliothek; eigene Module, `as` und `pub` fol
 **Regel.** Tests stehen neben dem Code: `test "name" { }`, geprüft mit `expect(cond)`. `dif test` führt sie aus, ab v0.2 auch die Codebeispiele im `//`-Block über einer Deklaration.
 
 ```ebnf
-test_decl = "test" STRING [ "panics" STRING ] block ;
+test_decl = "test" STRING block ;
 ```
 
 Teil 2b legt fest:
@@ -2314,14 +2316,14 @@ Teil 2b legt fest:
 - **`expect(cond)`** ist eine eingebaute Funktion (§4) mit einer `bool`-Bedingung (R9). Sie steht nur direkt in einem `test`-Block, auch in `if`, `while`, `for` und `switch` darin; sonst `R18`, Meldung `` `expect` is only for tests ``, Hinweis `use assert(n > 0) in functions` (mit der Bedingung). Ist die Bedingung `false`, scheitert der Test an dieser Stelle; die übrigen Anweisungen laufen nicht mehr.
 - **Teilausdrücke.** Die Bedingung wird als Baum gelesen: `&&`, `||`, `!` und Klammern bilden das Gerüst, jeder Vergleich (`==`, `!=`, `<`, `<=`, `>`, `>=`) hat zwei Operanden, jeder andere Ausdruck am Blatt zählt für sich. Zu jedem Operanden und Blatt, das kein Literal und weder `true` noch `false` ist, zeigt der Fehlschlag die Zeile `<Quelltext> = <Wert>`; Werte stehen in der Textform von R28, ein `str` in Anführungszeichen. Jeder Quelltext erscheint einmal, in der Reihenfolge des Quelltexts; was wegen `&&`/`||` nicht ausgewertet wurde, fehlt. Jeder Teilausdruck wird nur einmal ausgewertet.
 - **`try` im Test** gilt für jedes `T!E` und `?T`, ohne dass der Test einen Fehlertyp hat (R12). Scheitert es, scheitert der Test an der Stelle des `try` mit `try failed: ` und der Textform des Fehlers bzw. `none`.
-- **`test "…" panics "text" { }`** besteht nur, wenn der Test mit einem Panic (R14) abbricht und dessen Meldung (ohne `panic: ` und ohne Position) `text` enthält; nie wird gegen den Quelltext verglichen. Ein leerer Text ist `R18`, Meldung `` panics needs a message text ``, Hinweis `give the part of the panic message to look for`. Ein `expect`, das scheitert, ist kein Panic, sondern ein Fehlschlag des Tests.
+- **`expect_panic("text", void() { … })`** ist eine eingebaute Funktion (§4) und steht wie `expect` nur in einem `test`-Block (auch in einem Funktionsliteral darin); sonst `R18`, Meldung `` `expect_panic` belongs in a test ``, Hinweis `in a program assert(cond) aborts`. `text` ist ein String-Literal ohne `{ }` und nicht leer: ein leerer Text ist `R18`, Meldung `` expect_panic needs a message text ``, Hinweis `give the part of the panic message to look for`; ist er kein reines Literal (ein Name, eine Interpolation, eine Verkettung), ist es `R18`, Meldung `` the message of expect_panic is a plain string literal ``. Das zweite Argument ist ein Wert vom Typ `void()`, meist ein Literal; für `try` darin gilt R12 (ein `void()` hat keinen Ergebnistyp). Der Aufruf führt es in einem eigenen Prozess aus (Unix; Windows gehört nicht zu v0) und besteht, wenn es mit einem Panic (R14) abbricht, dessen Meldung (ohne `panic: ` und ohne Position) `text` enthält; nie wird gegen den Quelltext verglichen. Danach läuft der Test weiter, und es darf mehrere Aufrufe je Test geben. Die Ausgabe des Literals vor dem Panic erscheint wie jede Ausgabe des Tests. Bricht es nicht ab, oder mit einem anderen Panic, scheitert der Test an dem Aufruf. Ein `expect` darin, das scheitert, ist kein Panic, sondern ein Fehlschlag des Tests an dieser Stelle. `expect_panic` zählt für R13 als Wirkung. Der Kopf `test "x" panics "text" { }` der früheren Fassung ist `R18`, Meldung `` `panics` in the test head does not exist ``, Hinweis `expect_panic("text", void() { … })`, an `panics`; das `fix` setzt den Rumpf in ein Literal und fehlt, wenn der Rumpf ein `try` enthält oder der Text kein nicht leeres Literal ist.
 - **`dif test [pfad] [filter] [--json]`** übersetzt alle `.dif`-Dateien unter `pfad` (eine Datei oder ein Ordner, rekursiv; Standard `.`) und führt die Tests aus, deren Name `filter` enthält (Groß- und Kleinschreibung zählt; ohne `filter` alle). Der Filter braucht also einen Pfad: `dif test . addition`. **Jeder Test läuft in einem eigenen Prozess**; ein Panic, ein Absturz in C-Code oder eine Zeitüberschreitung (10 Sekunden) trifft nur diesen Test. Die Tests laufen parallel, die Ausgabe steht in der Reihenfolge der Dateien (nach Pfad) und darin der Deklaration. Was ein Test mit `print` ausgibt, wird aufgefangen und nur bei einem Fehlschlag gezeigt. Doc-Tests, `--coverage` und `--sanitize` folgen mit v0.2.
 - **Text.** Je Test eine Zeile `ok   <datei>:<zeile> test "<name>"` (der Name wie im Quelltext, maskiert wie ein `str` in einer Textform, R28) bzw. `FAIL <datei>:<zeile> test "<name>"` (`<zeile>` ist die des Worts `test`, der Pfad so, wie ihn `dif test` gefunden hat). Nach einer `FAIL`-Zeile stehen, um 4 Leerzeichen eingerückt: der Grund `<datei>:<zeile>:<spalte>: <Meldung>` (ohne Position nur die Meldung), darunter um 8 eingerückt die Zeilen der Teilausdrücke, und, wenn der Test etwas ausgegeben hat, die Zeile `    output:` mit den Zeilen der Ausgabe, um 8 eingerückt. Zuletzt `test result: <n> passed, <m> failed`. Alles geht auf stdout.
 - **Gründe** (Meldung, Position):
   - `expect failed: <Bedingung>`, an `expect`; die Bedingung wie im Quelltext, jeder Zeilenumbruch samt Einrückung durch ein Leerzeichen ersetzt.
   - `try failed: <Fehler>`, an `try`; `none` bei `?T`.
   - `panic: <Meldung>`, an der Position des Panics (R14).
-  - `` expected a panic containing "text", but the test finished `` bzw. `` expected a panic containing "text", got "<Meldung>" ``, ohne Position.
+  - `` expected a panic containing "text", but the block finished `` bzw. `` expected a panic containing "text", got "<Meldung>" ``, an `expect_panic`.
   - `stack overflow` (R14), `killed by signal <n>` und `timed out after 10 s`, ohne Position.
 - **Exit-Code von `dif test`:** 0, wenn alle gewählten Tests bestehen; 1, wenn einer scheitert oder keiner gewählt ist (Meldung `error: no tests found` bzw. `` error: no test matches "text" `` auf stderr); 2, wenn die Dateien nicht übersetzbar sind (die Diagnosen wie bei `dif check`, kein Test läuft) oder der Aufruf falsch ist.
 - **`--json`** schreibt statt des Texts genau ein JSON-Objekt in einer Zeile auf stdout (Meldungen auf stderr und Exit-Codes bleiben). Es hat `"tests"` (Liste in Textreihenfolge), `"passed"` und `"failed"`. Jeder Test hat `"file"`, `"line"`, `"name"` und `"status"` (`"ok"` oder `"fail"`); ein gescheiterter außerdem `"failure"` mit `"kind"` (`expect`, `try`, `panic`, `panics`, `crash`, `timeout`), `"line"`, `"column"` und `"offset"` (Byte-Offset ab 0; ohne Position `null`), `"message"` (wie im Text, ohne Position), `"values"` (Liste von `{"expr", "value"}`, bei `expect`, sonst leer) und `"output"` (aufgefangenes stdout).
@@ -2356,9 +2358,18 @@ test "first of zero" {
 	expect(m == 0)
 }
 
-test "overflow" panics "integer overflow" {
+test "overflow" {
 	int big = 9223372036854775807
-	print(big + 1)
+	expect_panic("integer overflow", void() {
+		print(big + 1)
+	})
+	expect(big > 0)
+}
+
+test "no panic" {
+	expect_panic("overflow", void() {
+		print("fine")
+	})
 }
 
 test "wrong sum" {
@@ -2373,19 +2384,35 @@ ok   main.dif:16 test "addition"
 FAIL main.dif:21 test "first of zero"
     main.dif:24:10: try failed: ParseErr.Empty
 ok   main.dif:28 test "overflow"
-FAIL main.dif:33 test "wrong sum"
-    main.dif:36:2: expect failed: a + 2 == 5 || a == 0
+FAIL main.dif:36 test "no panic"
+    main.dif:37:2: expected a panic containing "overflow", but the block finished
+    output:
+        fine
+FAIL main.dif:42 test "wrong sum"
+    main.dif:45:2: expect failed: a + 2 == 5 || a == 0
         a + 2 = 4
         a = 2
     output:
         checking
-test result: 2 passed, 2 failed
+test result: 2 passed, 3 failed
 ```
 
 Mit `--json` (eine Zeile, Exit-Code 1):
 
 ```
-{"tests":[{"file":"main.dif","line":16,"name":"addition","status":"ok"},{"file":"main.dif","line":21,"name":"first of zero","status":"fail","failure":{"kind":"try","line":24,"column":13,"offset":329,"message":"try failed: ParseErr.Empty","values":[],"output":""}},{"file":"main.dif","line":28,"name":"overflow","status":"ok"},{"file":"main.dif","line":33,"name":"wrong sum","status":"fail","failure":{"kind":"expect","line":36,"column":5,"offset":523,"message":"expect failed: a + 2 == 5 || a == 0","values":[{"expr":"a + 2","value":"4"},{"expr":"a","value":"2"}],"output":"checking\n"}}],"passed":2,"failed":2}
+{"tests":[{"file":"main.dif","line":16,"name":"addition","status":"ok"},{"file":"main.dif","line":21,"name":"first of zero","status":"fail","failure":{"kind":"try","line":24,"column":10,"offset":293,"message":"try failed: ParseErr.Empty","values":[],"output":""}},{"file":"main.dif","line":28,"name":"overflow","status":"ok"},{"file":"main.dif","line":36,"name":"no panic","status":"fail","failure":{"kind":"panics","line":37,"column":2,"offset":477,"message":"expected a panic containing \"overflow\", but the block finished","values":[],"output":"fine\n"}},{"file":"main.dif","line":42,"name":"wrong sum","status":"fail","failure":{"kind":"expect","line":45,"column":2,"offset":584,"message":"expect failed: a + 2 == 5 || a == 0","values":[{"expr":"a + 2","value":"4"},{"expr":"a","value":"2"}],"output":"checking\n"}}],"passed":2,"failed":3}
+```
+
+```dif error R18
+test "overflow" panics "integer overflow" {
+	int big = 9223372036854775807
+	print(big + 1)
+}
+```
+
+```
+main.dif:1:17: error[R18]: `panics` in the test head does not exist
+  hint: expect_panic("integer overflow", void() { … })
 ```
 
 ```dif error R18
@@ -3593,11 +3620,12 @@ Signaturen stehen wie Deklarationen (R7): `R T.name(params)`; `T` ist der Elemen
 | `void print(text T x)` | schreibt `"{x}"` und einen Zeilenumbruch auf stdout |
 | `range(int n)`, `range(int a, int b)` | Ganzzahlen `0 … n-1` bzw. `a … b-1`; nur als Quelle einer `for`-Schleife |
 | `void expect(bool cond)` | prüft in einem `test`-Block `cond` (R18) |
+| `void expect_panic(str text, void() f)` | ruft `f` in einem eigenen Prozess auf und besteht, wenn `f` mit einem Panic abbricht, dessen Meldung `text` enthält; nur in einem `test`-Block (R18) |
 | `void assert(bool cond)` | bricht ab, wenn `cond` falsch ist: `assertion failed: <Bedingung>` (R14); `assert` prüft im Programm, `expect` im `test`-Block (R18) |
 | `[]T repeat(T x, int n)` | eine Liste aus `n` Kopien von `x`; `n` darf 0 sein, negativ bricht ab; `T` ist der Elementtyp der Stelle (R8), sonst der von `x` |
 | `T(x)` | Umwandlung in `T`, exakt oder Abbruch (R31) |
 
-`print` ist ein Aufruf mit Ein-/Ausgabe und erfüllt damit R13, ebenso `assert`. `expect` gilt nur in `test`-Blöcken und ist dort eine Wirkung. stdout wird beim Programmende, vor jedem Lesen von stdin (§4.6), vor jedem `io.eprint` und vor der Meldung eines Abbruchs geschrieben, damit Eingabeaufforderungen und die Reihenfolge der Ausgabe stimmen.
+`print` ist ein Aufruf mit Ein-/Ausgabe und erfüllt damit R13, ebenso `assert`. `expect` und `expect_panic` gelten nur in `test`-Blöcken und sind dort eine Wirkung. stdout wird beim Programmende, vor jedem Lesen von stdin (§4.6), vor jedem `io.eprint` und vor der Meldung eines Abbruchs geschrieben, damit Eingabeaufforderungen und die Reihenfolge der Ausgabe stimmen.
 
 ### 4.2 `str` und `rune`
 

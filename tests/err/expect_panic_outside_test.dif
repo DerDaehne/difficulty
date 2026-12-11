@@ -1,0 +1,6 @@
+// expect: error[R18] 3:2
+void check(int n) {
+	expect_panic("bad", void() {
+		assert(n > 0)
+	})
+}

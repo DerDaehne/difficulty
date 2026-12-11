@@ -4,7 +4,14 @@ use dif::lexer::KEYWORDS;
 const TYPES: &[&str] = &[
     "int", "i8", "i16", "i32", "u8", "u16", "u32", "u64", "f32", "f64", "bool", "str", "rune",
 ];
-const BUILTINS: &[&str] = &["print", "range", "repeat", "expect", "assert"];
+const BUILTINS: &[&str] = &[
+    "print",
+    "range",
+    "repeat",
+    "expect",
+    "expect_panic",
+    "assert",
+];
 
 #[test]
 fn editor_files_know_every_word() {

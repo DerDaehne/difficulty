@@ -1,0 +1,7 @@
+// expect: error[R18] 4:15
+test "text" {
+	str why = "overflow"
+	expect_panic(why, void() {
+		print(1)
+	})
+}

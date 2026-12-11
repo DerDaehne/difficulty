@@ -126,7 +126,7 @@ pub fn run(
         .collect();
     let results = par_map(jobs.len(), |j| {
         let (i, k) = jobs[j];
-        run_test(&exes[i], k, &units[i], &units[i].tests[k])
+        run_test(&exes[i], k, &units[i])
     });
     let _ = std::fs::remove_dir_all(&dir);
 
@@ -292,7 +292,7 @@ fn build(cc: &str, dir: &Path, i: usize, c: &str) -> Result<PathBuf, String> {
     }
 }
 
-fn run_test(exe: &Path, k: usize, u: &Unit, t: &TestMeta) -> Outcome {
+fn run_test(exe: &Path, k: usize, u: &Unit) -> Outcome {
     let spawned = Command::new(exe)
         .arg(k.to_string())
         .stdin(Stdio::null())
@@ -347,23 +347,13 @@ fn run_test(exe: &Path, k: usize, u: &Unit, t: &TestMeta) -> Outcome {
             None => Err(crash("the test failed without a report".into(), &output)),
         },
         2 => match line("panic: ").and_then(parse_panic) {
-            Some((msg, l, c)) => match &t.panics {
-                Some(want) if msg.contains(want.as_str()) => Ok(()),
-                Some(want) => Err(Failure {
-                    kind: "panics",
-                    place: None,
-                    message: format!("expected a panic containing \"{want}\", got \"{msg}\""),
-                    values: Vec::new(),
-                    output,
-                }),
-                None => Err(Failure {
-                    kind: "panic",
-                    place: Some((l, c, offset(&u.src, l, c))),
-                    message: format!("panic: {msg}"),
-                    values: Vec::new(),
-                    output,
-                }),
-            },
+            Some((msg, l, c)) => Err(Failure {
+                kind: "panic",
+                place: Some((l, c, offset(&u.src, l, c))),
+                message: format!("panic: {msg}"),
+                values: Vec::new(),
+                output,
+            }),
             None if line("panic: ") == Some("stack overflow") => {
                 Err(crash("stack overflow".into(), &output))
             }
@@ -372,16 +362,7 @@ fn run_test(exe: &Path, k: usize, u: &Unit, t: &TestMeta) -> Outcome {
                 &output,
             )),
         },
-        0 => match &t.panics {
-            Some(want) => Err(Failure {
-                kind: "panics",
-                place: None,
-                message: format!("expected a panic containing \"{want}\", but the test finished"),
-                values: Vec::new(),
-                output,
-            }),
-            None => Ok(()),
-        },
+        0 => Ok(()),
         n => Err(crash(format!("exited with code {n}"), &output)),
     }
 }
@@ -447,12 +428,24 @@ fn record(rec: &str, output: &str) -> Failure {
     let f: Vec<&str> = rec.split('\t').collect();
     let num = |i: usize| f.get(i).and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
     let payload = |i: usize| f.get(i).map(|s| unescape(s)).unwrap_or_default();
-    let (kind, place) = (
-        if f[0] == "try" { "try" } else { "expect" },
-        (num(1), num(2), num(3)),
-    );
+    let kind = match f[0] {
+        "try" => "try",
+        "panics" => "panics",
+        _ => "expect",
+    };
+    let place = (num(1), num(2), num(3));
     let (message, values) = if kind == "try" {
         (format!("try failed: {}", payload(4)), Vec::new())
+    } else if kind == "panics" {
+        let want = payload(4);
+        let message = match f.get(5) {
+            Some(got) => format!(
+                "expected a panic containing \"{want}\", got \"{}\"",
+                unescape(got)
+            ),
+            None => format!("expected a panic containing \"{want}\", but the block finished"),
+        };
+        (message, Vec::new())
     } else {
         let values = (f.iter().skip(5).collect::<Vec<_>>())
             .chunks(2)

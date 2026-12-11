@@ -163,7 +163,14 @@ enum Val {
 }
 
 const LATER_TYPES: &[&str] = &["f32"];
-const BUILTINS: &[&str] = &["print", "range", "repeat", "expect", "assert"];
+const BUILTINS: &[&str] = &[
+    "print",
+    "range",
+    "repeat",
+    "expect",
+    "expect_panic",
+    "assert",
+];
 
 /// Longest chain of global consts that use each other.
 const MAX_CONST_DEPTH: u32 = 256;
@@ -3180,7 +3187,10 @@ impl<'a> Checker<'a> {
             }
             ExprKind::Ident(name) => {
                 let r = self.fn_call(e, f, name, args, place);
-                if matches!(name.as_str(), "print" | "assert" | "expect") {
+                if matches!(
+                    name.as_str(),
+                    "print" | "assert" | "expect" | "expect_panic"
+                ) {
                     // an effect of its own, whatever its arguments called
                     self.last_callee = None;
                     self.last_effect = None;
@@ -3288,6 +3298,7 @@ impl<'a> Checker<'a> {
                 }
                 return (Ty::Void, Val::Runtime);
             }
+            "expect_panic" => return self.expect_panic(e, f, args),
             "assert" => {
                 self.uses_2c = true;
                 if args.len() != 1 {
@@ -4166,6 +4177,45 @@ impl<'a> Checker<'a> {
             }
         }
         (value, Val::Runtime)
+    }
+
+    /// `expect_panic("text", void() { … })`: only in a test; the text is a plain, non-empty
+    /// literal and the second argument a function without parameters and result (R18).
+    fn expect_panic(&mut self, e: &'a Expr, f: &'a Expr, args: &'a [Expr]) -> (Ty, Val) {
+        if !self.in_test {
+            let hint = "in a program assert(cond) aborts".to_string();
+            let msg = "`expect_panic` belongs in a test";
+            self.err("R18.expect_panic_outside_test", f.pos, msg, Some(hint));
+            return (Ty::Err, Val::Runtime);
+        }
+        if args.len() != 2 {
+            let msg = format!("`expect_panic` takes 2 arguments, found {}", args.len());
+            self.err("R8.arg_count", e.pos, msg, None);
+            return (Ty::Void, Val::Runtime);
+        }
+        // `Some(true)`: a literal without text; `None`: not a plain literal
+        let empty = match &args[0].kind {
+            ExprKind::Str(segs) => segs.iter().try_fold(true, |all, s| match s {
+                StrSeg::Lit(t) => Some(all && t.is_empty()),
+                _ => None,
+            }),
+            _ => None,
+        };
+        match empty {
+            Some(false) => {}
+            Some(true) => {
+                let hint = "give the part of the panic message to look for".to_string();
+                let msg = "expect_panic needs a message text";
+                self.err("R18.panics_needs_text", args[0].pos, msg, Some(hint));
+            }
+            None => {
+                let msg = "the message of expect_panic is a plain string literal";
+                self.err("R18.expect_panic_text", args[0].pos, msg, None);
+            }
+        }
+        let block = self.func_ty(Ty::Void, Vec::new());
+        self.arg_value(e, "expect_panic", block, &args[1]);
+        (Ty::Void, Val::Runtime)
     }
 
     /// A `test` block (R18).

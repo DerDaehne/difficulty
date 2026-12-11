@@ -85,7 +85,9 @@ test "first" {
 	expect(half(4) == some(2) && n > 0)
 }
 
-test "boom" panics "integer overflow" {
+test "boom" {
 	int big = 9223372036854775807
-	print(big + 1)
+	expect_panic("integer overflow", void() {
+		print(big + 1)
+	})
 }

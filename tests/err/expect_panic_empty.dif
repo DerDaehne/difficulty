@@ -1,0 +1,6 @@
+// expect: error[R18] 3:15
+test "empty" {
+	expect_panic("", void() {
+		print(1)
+	})
+}
