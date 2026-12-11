@@ -26,6 +26,7 @@ fn run_in(name: &str, src: &str, san: bool) -> (String, String, i32) {
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
     let san: &[&str] = if san {
         &[
+            "-fno-wrapv",
             "-fsanitize=address,undefined",
             "-fno-sanitize-recover=undefined",
             "-g",

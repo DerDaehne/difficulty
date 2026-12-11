@@ -23,6 +23,7 @@ fn build(name: &str, src: &str) -> (PathBuf, PathBuf) {
     std::fs::write(&c_file, c).unwrap();
     let san: &[&str] = if std::env::var_os("DIF_SAN").is_some() {
         &[
+            "-fno-wrapv",
             "-fsanitize=address,undefined",
             "-fno-sanitize-recover=undefined",
             "-g",

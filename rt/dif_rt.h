@@ -159,7 +159,7 @@ DIF_FN int64_t dif_wmul(int64_t a, int64_t b) { return (int64_t)((uint64_t)a * (
         return ((T)-1 < 0 && b == (T)-1) ? (T)0 : (T)(a % b);                                       \
     }                                                                                               \
     DIF_FN void dif_shift_##S(T b, int l, int c) {                                                 \
-        if (((T)-1 < 0 && (b & ((T)1 << (BITS - 1))) != 0) || b > (T)(BITS - 1)) {                 \
+        if ((uint64_t)b > (uint64_t)(BITS - 1)) { /* a negative b wraps to a huge value */         \
             if ((T)-1 < 0) dif_panicf(l, c, "shift by %lld out of range 0..%d", (long long)b, BITS - 1); \
             dif_panicf(l, c, "shift by %llu out of range 0..%d", (unsigned long long)b, BITS - 1); \
         }                                                                                           \

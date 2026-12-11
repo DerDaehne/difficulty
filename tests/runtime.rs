@@ -119,7 +119,9 @@ fn strict_clang() {
     }
 }
 
-/// The runtime itself must be leak free: LSan stays on.
+/// The runtime itself must be leak free: LSan stays on. `-fno-wrapv` is needed because the gcc
+/// wrapper of `nix develop` adds `-fno-strict-overflow` (hardening `strictoverflow`), which
+/// implies `-fwrapv`, and gcc then skips the UBSan check of left shifts (shift-base).
 #[test]
 fn sanitizers() {
     run_all(
@@ -127,6 +129,7 @@ fn sanitizers() {
         &default_cc(),
         &[
             "-O1",
+            "-fno-wrapv",
             "-fsanitize=address,undefined",
             "-fno-sanitize-recover=all",
         ],
@@ -142,6 +145,7 @@ fn sanitizers_clang() {
             "clang",
             &[
                 "-O1",
+                "-fno-wrapv",
                 "-fsanitize=address,undefined",
                 "-fno-sanitize-recover=all",
             ],

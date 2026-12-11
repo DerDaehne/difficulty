@@ -75,6 +75,63 @@ static void test_widths(void) {
     EXPECT_PANIC("shift by -1 out of range 0..15 (main.dif:1:1)", dif_shl_i16(1, -1, 1, 1));
 }
 
+// Shifts at the edges of every width: 0, BITS-1 and BITS. `top` is 1 << (BITS-1) in the type and
+// `shr_top` its right shift by BITS-1 (-1 signed, 1 unsigned). `huge` is a count far past the
+// range: the minimum (sign bit only) for signed types, the all-ones pattern for unsigned ones.
+#define SHIFT_EDGES(S, T, BITS, top, shr_top, bits_s, last_s, huge, huge_s)                       \
+    do {                                                                                          \
+        CHECK(dif_shl_##S(1, 0, 0, 0) == 1);                                                      \
+        CHECK(dif_shr_##S(1, 0, 0, 0) == 1);                                                      \
+        CHECK(dif_shl_##S(1, BITS - 1, 0, 0) == (T)(top));                                        \
+        CHECK(dif_shl_##S(3, BITS - 1, 0, 0) == (T)(top));                                        \
+        CHECK(dif_shr_##S((T)(top), BITS - 1, 0, 0) == (T)(shr_top));                             \
+        EXPECT_PANIC("shift by " bits_s " out of range 0.." last_s " (main.dif:1:1)",             \
+                     dif_shl_##S(1, BITS, 1, 1));                                                 \
+        EXPECT_PANIC("shift by " bits_s " out of range 0.." last_s " (main.dif:1:1)",             \
+                     dif_shr_##S(1, BITS, 1, 1));                                                 \
+        EXPECT_PANIC("shift by " huge_s " out of range 0.." last_s " (main.dif:1:1)",             \
+                     dif_shl_##S(1, huge, 1, 1));                                                 \
+    } while (0)
+
+// The signed types also reject a negative count.
+#define SHIFT_NEGATIVE(S, last_s)                                                                 \
+    do {                                                                                          \
+        EXPECT_PANIC("shift by -1 out of range 0.." last_s " (main.dif:1:1)",                     \
+                     dif_shl_##S(1, -1, 1, 1));                                                   \
+        EXPECT_PANIC("shift by -1 out of range 0.." last_s " (main.dif:1:1)",                     \
+                     dif_shr_##S(1, -1, 1, 1));                                                   \
+    } while (0)
+
+// The signed minimum meets -1: negation, division and remainder.
+#define SIGNED_MIN(S, T, MIN)                                                                     \
+    do {                                                                                          \
+        EXPECT_PANIC("integer overflow in - (main.dif:1:1)", dif_neg_##S(MIN, 1, 1));            \
+        EXPECT_PANIC("integer overflow in / (main.dif:1:1)", dif_div_##S(MIN, (T)-1, 1, 1));     \
+        CHECK(dif_mod_##S(MIN, (T)-1, 0, 0) == 0);                                                \
+        CHECK(dif_neg_##S((T)(MIN + 1), 0, 0) == (T)-(MIN + 1));                                  \
+    } while (0)
+
+static void test_shift_edges(void) {
+    SHIFT_EDGES(i8, int8_t, 8, INT8_MIN, -1, "8", "7", INT8_MIN, "-128");
+    SHIFT_EDGES(i16, int16_t, 16, INT16_MIN, -1, "16", "15", INT16_MIN, "-32768");
+    SHIFT_EDGES(i32, int32_t, 32, INT32_MIN, -1, "32", "31", INT32_MIN, "-2147483648");
+    SHIFT_EDGES(u8, uint8_t, 8, 128, 1, "8", "7", UINT8_MAX, "255");
+    SHIFT_EDGES(u16, uint16_t, 16, 32768, 1, "16", "15", UINT16_MAX, "65535");
+    SHIFT_EDGES(u32, uint32_t, 32, 2147483648u, 1, "32", "31", UINT32_MAX, "4294967295");
+    SHIFT_EDGES(u64, uint64_t, 64, 9223372036854775808u, 1, "64", "63", UINT64_MAX,
+                "18446744073709551615");
+    SHIFT_NEGATIVE(i8, "7");
+    SHIFT_NEGATIVE(i16, "15");
+    SHIFT_NEGATIVE(i32, "31");
+    SIGNED_MIN(i8, int8_t, INT8_MIN);
+    SIGNED_MIN(i16, int16_t, INT16_MIN);
+    SIGNED_MIN(i32, int32_t, INT32_MIN);
+    // the i64 path has its own check
+    CHECK(dif_shl(1, 63, 0, 0) == INT64_MIN);
+    CHECK(dif_shr(INT64_MIN, 63, 0, 0) == -1);
+    EXPECT_PANIC("shift by -1 out of range 0..63 (main.dif:1:1)", dif_shl(1, -1, 1, 1));
+}
+
 static void test_str_rc(void) {
     dif_str a = dif_str_new("hello", 5);
     CHECK(*a.rc == 1);
@@ -260,6 +317,7 @@ static void test_print(void) {
 int main(void) {
     test_alloc();
     test_int64();
+    test_shift_edges();
     test_assert_overlap();
     test_widths();
     test_str_rc();
