@@ -279,7 +279,18 @@ impl<'a> Lexer<'a> {
                 ' ' | '\t' | '\r' => self.adv(),
                 '/' if self.peek_at(1) == Some('/') => {
                     // exactly three slashes; `////` is an ordinary comment
-                    if self.peek_at(2) == Some('/') && self.peek_at(3) != Some('/') {
+                    let doc = self.peek_at(2) == Some('/') && self.peek_at(3) != Some('/');
+                    if self.fragment && !doc {
+                        // the comment would swallow the rest of the expression
+                        let p = self.pos();
+                        self.err(
+                            "L2.interp_comment",
+                            p,
+                            "comments are not allowed in an interpolation",
+                            Some("remove the comment; write it on its own line outside the string"),
+                        );
+                    }
+                    if doc {
                         let p = self.pos();
                         // inside an interpolation `//` would swallow the rest of the
                         // expression, so there the slashes go and nothing is fixed
@@ -367,7 +378,11 @@ impl<'a> Lexer<'a> {
             "L2.block_comment",
             p,
             "block comments `/* … */` do not exist",
-            Some("use // for comments"),
+            Some(if self.fragment {
+                "comments are not allowed in an interpolation; remove the comment"
+            } else {
+                "use // for comments"
+            }),
         );
         if !self.src[self.chars[self.i].0..].contains("*/") {
             // never closed: it ends with its line instead of swallowing the file
@@ -941,6 +956,18 @@ impl<'a> Lexer<'a> {
         let b = self.chars[self.i].0;
         let mut text = &self.src[a..b];
         self.adv();
+        // the earliest of `//`, `/*` and `:` wins: a comment start before any colon makes the
+        // whole text an expression with a comment, not an expression with a format
+        let comment = [text.find("//"), text.find("/*")]
+            .into_iter()
+            .flatten()
+            .min();
+        if comment.is_some_and(|c| text.find(':').is_none_or(|k| c < k)) {
+            let mut sub = Lexer::new(text, start, true);
+            sub.run();
+            self.diags.extend(sub.diags);
+            return None;
+        }
         let mut fmt = None;
         if let Some(k) = text.find(':') {
             let q = Pos {
