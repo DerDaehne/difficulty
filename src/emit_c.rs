@@ -143,6 +143,9 @@ static void dif_expect_panic(int line, int col, int64_t off, const char *text, i
     fflush(stdout);
     fflush(stderr);
     int fd[2];
+#ifdef __linux__
+    pid_t parent = getpid();
+#endif
     pid_t pid = pipe(fd) == 0 ? fork() : -1;
     if (pid < 0) {
         fputs("cannot start the block of expect_panic\n", stderr);
@@ -151,6 +154,7 @@ static void dif_expect_panic(int line, int col, int64_t off, const char *text, i
     if (pid == 0) {
 #ifdef __linux__
         prctl(PR_SET_PDEATHSIG, SIGKILL); // the block does not outlive a test that timed out
+        if (getppid() != parent) DIF_EXIT(1); // the test ended before the signal was set
 #endif
         close(fd[0]);
         dup2(fd[1], 2);
@@ -178,9 +182,9 @@ static void dif_expect_panic(int line, int col, int64_t off, const char *text, i
         DIF_EXIT(1);
     }
     int code = WEXITSTATUS(st);
-    const char *msg = NULL; // the last line `panic: …` without its position
+    const char *msg = NULL; // the last line `panic: …` without its position; only exit 2 has one
     int64_t mn = 0;
-    for (int64_t i = 0; i < b.n;) {
+    for (int64_t i = 0; code == 2 && i < b.n;) {
         int64_t j = i;
         while (j < b.n && b.p[j] != '\n') j++;
         if (j - i >= 7 && memcmp(b.p + i, "panic: ", 7) == 0) {

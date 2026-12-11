@@ -577,7 +577,44 @@ test \"panic after\" {
 }
 
 #[test]
+fn a_panic_line_on_stderr_is_no_panic_unless_the_block_panics() {
+    let d = Dir::new("expect-panic-forged");
+    // the block ends normally after it wrote a line that looks like a panic; and a block that
+    // panics after such a line is judged by its own panic
+    d.file(
+        "f.dif",
+        "use std.io
+
+test \"fake panic line\" {
+\texpect_panic(\"overflow\", void() {
+\t\tio.eprint(\"panic: overflow\")
+\t})
+}
+
+test \"fake line, real panic\" {
+\texpect_panic(\"overflow\", void() {
+\t\tio.eprint(\"panic: overflow\")
+\t\tint zero = 0
+\t\tprint(1 / zero)
+\t})
+}
+",
+    );
+    let (out, err, code) = d.dif(&["test", "f.dif"]);
+    let want = "FAIL f.dif:3 test \"fake panic line\"
+    f.dif:4:2: expected a panic containing \"overflow\", but the block finished
+FAIL f.dif:9 test \"fake line, real panic\"
+    f.dif:10:2: expected a panic containing \"overflow\", got \"division by zero\"
+test result: 0 passed, 2 failed
+";
+    assert_eq!((out.as_str(), err.as_str(), code), (want, "", 1));
+}
+
+#[test]
 fn a_block_that_never_ends_times_out_and_leaves_no_process() {
+    use std::os::unix::process::CommandExt;
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
     let d = Dir::new("expect-panic-spin");
     d.file(
         "s.dif",
@@ -589,12 +626,37 @@ fn a_block_that_never_ends_times_out_and_leaves_no_process() {
 }
 ",
     );
-    // the block's process shares the pipes of the test: `dif test` would wait for it
-    // forever if it outlived the test
-    let start = std::time::Instant::now();
-    let (out, _, code) = d.dif(&["test", "s.dif"]);
+    // The block's process shares the pipes of the test: `dif test` waits for it forever if it
+    // outlives the test. So the run has a deadline; at its end the whole process group goes.
+    let mut child = Command::new(env!("CARGO_BIN_EXE_dif"))
+        .current_dir(&d.0)
+        .args(["test", "s.dif"])
+        .stdout(std::fs::File::create(d.0.join("out")).unwrap())
+        .stderr(Stdio::null())
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let start = Instant::now();
+    let status = loop {
+        if let Some(s) = child.try_wait().unwrap() {
+            break Some(s);
+        }
+        if start.elapsed() > Duration::from_secs(30) {
+            let group = child.id().to_string();
+            let _ = Command::new("sh")
+                .args(["-c", "kill -KILL -- -$0", &group])
+                .status();
+            let _ = child.wait();
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert!(
+        status.is_some(),
+        "`dif test` still ran after 30 s: a process of the block outlived the test"
+    );
+    let out = std::fs::read_to_string(d.0.join("out")).unwrap();
     let want =
         "FAIL s.dif:1 test \"spins\"\n    timed out after 10 s\ntest result: 0 passed, 1 failed\n";
-    assert_eq!((out.as_str(), code), (want, 1));
-    assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
+    assert_eq!((out.as_str(), status.unwrap().code()), (want, Some(1)));
 }
