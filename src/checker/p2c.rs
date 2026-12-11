@@ -1047,6 +1047,10 @@ impl<'a> Checker<'a> {
             };
             let f = match r {
                 Some(r) => self.func_ty(r, vec![(el, false)]),
+                // no literal yet: the parameter is a function, a block after the call stands for it
+                None if args.is_empty() && self.block_slot.is_some() => {
+                    self.func_ty(Ty::Void, vec![(el, false)])
+                }
                 None => Ty::Err,
             };
             s.params = vec![f];

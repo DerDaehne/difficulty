@@ -433,3 +433,24 @@ fn command_rewrites_the_old_test_head_and_a_second_run_changes_nothing() {
     // the rewritten test passes
     assert_eq!(d.dif(&["test", "main.dif"]).2, 0);
 }
+
+#[test]
+fn command_rewrites_expect_panic_with_a_block_and_a_second_run_changes_nothing() {
+    let d = Dir::new("expect-panic-block");
+    let old = "test \"overflow\" {\n\texpect_panic(\"integer overflow\") {\n\t\tint big = 9223372036854775807\n\t\tprint(big + 1)\n\t}\n}\n";
+    let new = "test \"overflow\" {\n\texpect_panic(\"integer overflow\", void() {\n\t\tint big = 9223372036854775807\n\t\tprint(big + 1)\n\t})\n}\n";
+    // the block is the only message: the call lacks just the function
+    assert_eq!(ids(&dif::check_source(old)), ["R26.block_argument"]);
+    d.file("main.dif", old.as_bytes());
+    assert_eq!(
+        d.dif(&["fix", "main.dif"]),
+        ("fixed 1 in main.dif\n".into(), String::new(), 0)
+    );
+    assert_eq!(d.read("main.dif"), new.as_bytes());
+    assert_eq!(
+        d.dif(&["fix", "main.dif"]),
+        (String::new(), String::new(), 0)
+    );
+    assert_eq!(d.read("main.dif"), new.as_bytes());
+    assert_eq!(d.dif(&["test", "main.dif"]).2, 0);
+}

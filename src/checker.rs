@@ -4219,7 +4219,8 @@ impl<'a> Checker<'a> {
             self.err("R18.expect_panic_outside_test", f.pos, msg, Some(hint));
             return (Ty::Err, Val::Runtime);
         }
-        if args.len() != 2 {
+        let block = self.func_ty(Ty::Void, Vec::new());
+        if args.len() != 2 && !self.block_fills(args.len(), 2, Some(block)) {
             let msg = format!("`expect_panic` takes 2 arguments, found {}", args.len());
             self.err("R8.arg_count", e.pos, msg, None);
             return (Ty::Void, Val::Runtime);
@@ -4244,8 +4245,9 @@ impl<'a> Checker<'a> {
                 self.err("R18.expect_panic_text", args[0].pos, msg, None);
             }
         }
-        let block = self.func_ty(Ty::Void, Vec::new());
-        self.arg_value(e, "expect_panic", block, &args[1]);
+        if let Some(lit) = args.get(1) {
+            self.arg_value(e, block, lit);
+        }
         (Ty::Void, Val::Runtime)
     }
 
