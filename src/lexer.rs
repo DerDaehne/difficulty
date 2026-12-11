@@ -279,10 +279,7 @@ impl<'a> Lexer<'a> {
                 ' ' | '\t' | '\r' => self.adv(),
                 '/' if self.peek_at(1) == Some('/') => {
                     // exactly three slashes; `////` is an ordinary comment
-                    if !self.fragment
-                        && self.peek_at(2) == Some('/')
-                        && self.peek_at(3) != Some('/')
-                    {
+                    if self.peek_at(2) == Some('/') && self.peek_at(3) != Some('/') {
                         let p = self.pos();
                         self.err(
                             "L2.doc_comment",
@@ -711,7 +708,7 @@ impl<'a> Lexer<'a> {
                 self.err(
                     "L10.raw_single_line",
                     p,
-                    "a raw string spans several lines",
+                    "a raw string must span several lines",
                     Some(&plain),
                 );
                 let end = self.byte();

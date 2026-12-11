@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 const RAW: &str = "L10.raw_single_line";
-const RAW_MSG: &str = "a raw string spans several lines";
+const RAW_MSG: &str = "a raw string must span several lines";
 const DOC: &str = "L2.doc_comment";
 const DOC_MSG: &str = "`///` does not exist";
 const DOC_HINT: &str = "documentation is the // block directly above the declaration";
@@ -338,9 +338,13 @@ fn slashes_inside_strings_are_text() {
 }
 
 #[test]
-fn slashes_inside_an_interpolation_are_not_a_doc_comment() {
-    // `//` there already ends the expression, and no declaration follows inside a string
-    clean("void main() {\n\tint x = 1\n\tprint(\"a{x /// 2}b\")\n}\n");
+fn slashes_inside_an_interpolation_are_a_doc_comment() {
+    // the expression of an interpolation is code, so `///` is reported there too
+    case(
+        "void main() {\n\tint x = 1\n\tprint(\"a{x /// 2}b\")\n}\n",
+        &[(DOC, "3:13", DOC_MSG, DOC_HINT)],
+        "void main() {\n\tint x = 1\n\tprint(\"a{x // 2}b\")\n}\n",
+    );
 }
 
 #[test]
