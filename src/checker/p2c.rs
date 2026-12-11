@@ -782,7 +782,7 @@ impl<'a> Checker<'a> {
             n => Num::from_name(n).map_or(Ty::Err, Ty::Num),
         };
         let user = target == Ty::Err;
-        if args.len() != 1 {
+        if self.count_wrong(args, 1, None) {
             for a in args {
                 self.rvalue(a);
             }
@@ -1108,7 +1108,7 @@ impl<'a> Checker<'a> {
                 }
             }
         }
-        if args.len() != s.params.len() {
+        if self.count_wrong(args, s.params.len(), s.params.last().copied()) {
             for a in args {
                 self.rvalue(a);
             }
@@ -1257,7 +1257,7 @@ impl<'a> Checker<'a> {
         };
         let full = format!("{module}.{name}");
         if name == "eprint" {
-            if args.len() != 1 {
+            if self.count_wrong(args, 1, None) {
                 self.arg_count_error(e, &full, 1, args);
                 return (Ty::Void, Val::Runtime);
             }
@@ -1267,7 +1267,7 @@ impl<'a> Checker<'a> {
                 self.err("R28.no_print_value", args[0].pos, msg, None);
             }
         } else if let Some((params, ret, effect)) = spec {
-            if args.len() != params.len() {
+            if self.count_wrong(args, params.len(), params.last().copied()) {
                 for a in args {
                     self.rvalue(a);
                 }

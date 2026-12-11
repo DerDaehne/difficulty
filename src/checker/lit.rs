@@ -396,6 +396,20 @@ impl<'a> Checker<'a> {
 }
 
 impl<'a> Checker<'a> {
+    /// Whether a block after a call could stand for a parameter of type `last`, the one it
+    /// would fill: a function type, for which a function literal is the argument (R26).
+    pub(super) fn block_fits(&self, last: Option<Ty>) -> bool {
+        matches!(last, Some(Ty::Func(_) | Ty::Err))
+    }
+
+    /// The call has the wrong number of arguments for `n` parameters, the last of type `last`
+    /// (R8): a block after the call is no argument, so it fills no slot unless a function
+    /// literal could take its place (`times(3) { … }`).
+    pub(super) fn count_wrong(&self, args: &[Expr], n: usize, last: Option<Ty>) -> bool {
+        let block = args.last().is_some_and(is_block);
+        args.len() != n || (block && !self.block_fits(last))
+    }
+
     /// A call with the wrong number of arguments (R8), counted without a block after the call
     /// (R26). When the count is right without the block, the block is the one message.
     pub(super) fn arg_count_error(&mut self, e: &Expr, name: &str, n: usize, args: &[Expr]) {

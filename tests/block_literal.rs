@@ -84,8 +84,13 @@ fn a_method_takes_the_literal_too() {
 fn no_fix_when_the_type_is_unknown() {
     // the last parameter is not a function without parameters
     let src = "void show(int n, int m) {\n\tprint(n + m)\n}\n\nvoid main() {\n\tshow(1) {\n\t\tprint(2)\n\t}\n}\n";
-    let d = one(src);
-    assert_eq!((d.id, d.pos.line, d.pos.col), ("R26.block_argument", 6, 10));
+    // the block fills no slot: the second argument is missing
+    block_and_count(src, "R8.arg_count", "`show` takes 2 arguments, found 1");
+    let d = dif::check_source(src)
+        .into_iter()
+        .find(|d| d.id == "R26.block_argument")
+        .unwrap();
+    assert_eq!((d.pos.line, d.pos.col), (6, 10));
     assert!(d.fix.is_none());
     assert!(d.hint.is_some());
     // the callee does not exist: its own error comes with it, the block gets no fix
@@ -584,5 +589,129 @@ fn constructor_generic_function_and_method_with_a_wrong_count_and_a_block() {
         ),
         "R8.arg_count",
         "`P.get` takes 1 argument, found 2",
+    );
+}
+
+// ---- a block does not fill the slot of a missing argument ----
+
+#[test]
+fn block_in_the_place_of_the_only_argument() {
+    let f = "void show(int n) {\n\tprint(n)\n}\n\n";
+    block_and_count(
+        &format!("{f}void main() {{\n\tshow() {BODY}\n}}\n"),
+        "R8.arg_count",
+        "`show` takes 1 argument, found 0",
+    );
+    let m = |body| format!("void main() {{\n\t{body} {BODY}\n}}\n");
+    block_and_count(
+        &m("print()"),
+        "R8.arg_count",
+        "`print` takes 1 argument, found 0",
+    );
+    block_and_count(
+        &m("assert()"),
+        "R8.arg_count",
+        "`assert` takes 1 argument, found 0",
+    );
+    block_and_count(
+        &m("[]int xs = repeat(0)"),
+        "R8.arg_count",
+        "`repeat` takes 2 arguments, found 1",
+    );
+    let e = "test \"t\" {\n\texpect() ";
+    block_and_count(
+        &format!("{e}{BODY}\n}}\n\nvoid main() {{\n}}\n"),
+        "R8.arg_count",
+        "`expect` takes 1 argument, found 0",
+    );
+}
+
+#[test]
+fn block_in_the_place_of_a_missing_argument_on_every_call_path() {
+    block_and_count(
+        &format!("void main() {{\n\t[]int xs = []\n\txs.push() {BODY}\n}}\n"),
+        "R8.arg_count",
+        "`push` takes 1 argument, found 0",
+    );
+    block_and_count(
+        &format!("use std.io\n\nvoid main() {{\n\tio.write_lines(\"a\") {BODY}\n}}\n"),
+        "R8.arg_count",
+        "`io.write_lines` takes 2 arguments, found 1",
+    );
+    block_and_count(
+        &format!("void run(void(int) f) {{\n\tf() {BODY}\n}}\n\nvoid main() {{\n}}\n"),
+        "R8.arg_count",
+        "`f` takes 1 argument, found 0",
+    );
+    block_and_count(
+        &format!(
+            "T pick[T](T a) {{\n\treturn a\n}}\n\nvoid main() {{\n\tint n = pick() {BODY}\n}}\n"
+        ),
+        "R8.arg_count",
+        "`pick` takes 1 argument, found 0",
+    );
+    block_and_count(
+        &format!(
+            "struct P {{\n\tint x\n}}\n\nint P.get(int k) {{\n\treturn self.x + k\n}}\n\nvoid main() {{\n\tP p = P{{x: 1}}\n\tint n = p.get() {BODY}\n}}\n"
+        ),
+        "R8.arg_count",
+        "`P.get` takes 1 argument, found 0",
+    );
+    let f = "void f(int a, int b = 2) {\n\tprint(a + b)\n}\n\n";
+    block_and_count(
+        &format!("{f}void main() {{\n\tf() {BODY}\n}}\n"),
+        "R8.arg_count",
+        "`f` takes 1 argument, found 0",
+    );
+}
+
+#[test]
+fn variant_with_a_block_in_the_place_of_its_value() {
+    let e = "enum E {\n\tA(int n)\n\tB\n}\n\n";
+    block_and_count(
+        &format!("{e}void main() {{\n\tE v = E.A() {BODY}\n}}\n"),
+        "R8.variant_arity",
+        "`E.A` takes 1 values, found 0",
+    );
+}
+
+#[test]
+fn block_that_fits_the_last_parameter_is_the_one_message_with_its_fix() {
+    // a function type without parameters: the literal the fix writes makes the count right
+    let src = format!("{HEAD}void main() {{\n\ttimes(2) {BODY}\n}}\n");
+    let d = alone_fix(&src);
+    assert_eq!(
+        d.hint.as_deref(),
+        Some("pass a function literal: times(2, void() { … })")
+    );
+    // the count is still wrong without the literal
+    block_and_count(
+        &format!("{HEAD}void main() {{\n\ttimes() {BODY}\n}}\n"),
+        "R8.arg_count",
+        "`times` takes 2 arguments, found 0",
+    );
+    // a function type with parameters takes a literal too, but the fix cannot write it
+    let src = format!(
+        "void each(int n, void(int) body) {{\n\tbody(n)\n}}\n\nvoid main() {{\n\teach(2) {BODY}\n}}\n"
+    );
+    assert!(alone(&src).fix.is_none());
+}
+
+fn alone_fix(src: &str) -> Diag {
+    let ds = block_once(src);
+    assert_eq!(ds.len(), 1, "{src}\n{ds:#?}");
+    let d = ds.into_iter().next().unwrap();
+    assert!(d.fix.is_some(), "{d:#?}");
+    d
+}
+
+#[test]
+fn generic_function_with_a_block_in_the_place_of_a_missing_argument() {
+    block_and_count(
+        &format!(
+            "T pick[T](T a, T b) {{\n\treturn a\n}}\n\nvoid main() {{\n\tint n = pick(1) {BODY}\n}}\n"
+        ),
+        "R8.arg_count",
+        "`pick` takes 2 arguments, found 1",
     );
 }

@@ -774,6 +774,12 @@ impl<'a> Checker<'a> {
         let Some(&g) = self.gen_funcs.get(name) else {
             return (Ty::Err, Val::Runtime);
         };
+        // a block after the call fills no slot unless the parameter is a function type
+        let last_is_fn = g.params.last().is_some_and(|p| p.ty.name.contains('('));
+        if args.len() == g.params.len() && args.last().is_some_and(is_block) && !last_is_fn {
+            self.arg_count_r8(e, name, g.params.len(), args);
+            return (Ty::Err, Val::Runtime);
+        }
         let names: Vec<&str> = g.tparams.iter().map(|p| p.name.as_str()).collect();
         let pnames: Vec<&str> = g.params.iter().map(|p| p.name.as_str()).collect();
         let pats: Vec<Pat> = g.params.iter().map(|p| pat(&p.ty.name, &names)).collect();

@@ -2988,7 +2988,7 @@ impl<'a> Checker<'a> {
                 self.err("R8.variant_no_values", e.pos, msg, None);
                 (Ty::Err, Val::Runtime)
             }
-            Some(args) if args.len() != fields.len() => {
+            Some(args) if self.count_wrong(args, fields.len(), fields.last().map(|f| f.0)) => {
                 // a block after the call is no value; a right count without it is its message alone
                 let found = args.len() - usize::from(args.last().is_some_and(is_block));
                 if found != fields.len() {
@@ -3255,7 +3255,7 @@ impl<'a> Checker<'a> {
         }
         match name {
             "print" => {
-                if args.len() != 1 {
+                if self.count_wrong(args, 1, None) {
                     self.arg_count_error(e, "print", 1, args);
                     return (Ty::Void, Val::Runtime);
                 }
@@ -3294,7 +3294,7 @@ impl<'a> Checker<'a> {
                     self.diags.push(d);
                     return (Ty::Err, Val::Runtime);
                 }
-                if args.len() != 1 {
+                if self.count_wrong(args, 1, None) {
                     self.arg_count_error(e, "expect", 1, args);
                     return (Ty::Void, Val::Runtime);
                 }
@@ -3306,7 +3306,7 @@ impl<'a> Checker<'a> {
             "expect_panic" => return self.expect_panic(e, f, args),
             "assert" => {
                 self.uses_2c = true;
-                if args.len() != 1 {
+                if self.count_wrong(args, 1, None) {
                     self.arg_count_error(e, "assert", 1, args);
                     return (Ty::Void, Val::Runtime);
                 }
@@ -3321,7 +3321,7 @@ impl<'a> Checker<'a> {
             }
             "repeat" => {
                 self.uses_2c = true;
-                if args.len() != 2 {
+                if self.count_wrong(args, 2, None) {
                     for a in args {
                         self.rvalue(a);
                     }
@@ -3505,7 +3505,7 @@ impl<'a> Checker<'a> {
         let ps = self.fns[id].params.iter();
         let ps: Vec<_> = ps.map(|p| (p.ty, p.is_mut, p.name.to_string())).collect();
         let decl = self.fns[id].decl;
-        let Some(map) = self.named_args(e, &name, decl, args) else {
+        let Some(map) = self.named_args(e, &name, decl, args, &ps) else {
             return false;
         };
         self.args_map(e, &name, ps, Some(id), map, changeable)
@@ -3520,6 +3520,7 @@ impl<'a> Checker<'a> {
         name: &str,
         f: &'a Func,
         args: &'a [Expr],
+        tys: &[(Ty, bool, String)],
     ) -> Option<Vec<(usize, &'a Expr)>> {
         let ps = &f.params;
         let req = ps.iter().filter(|p| p.default.is_none()).count();
@@ -3621,10 +3622,12 @@ impl<'a> Checker<'a> {
             self.err("R8.arg_count", e.pos, msg, Some(hint));
             return None;
         }
-        if npos > ps.len() || npos < req {
-            // a block after the call is no argument: the positional ones count without it
-            let block = args.last().is_some_and(is_block) && npos == args.len();
-            let given = npos - usize::from(block);
+        // a block after the call is no argument: the positional ones count without it
+        let block = args.last().is_some_and(is_block) && npos == args.len();
+        let given = npos - usize::from(block);
+        // it fills the last required slot only when a function literal would (R26)
+        let misfit = block && npos == req && !self.block_fits(Some(tys[given].0));
+        if npos > ps.len() || npos < req || misfit {
             if !block || given > ps.len() || given < req {
                 self.arg_count_r8(e, name, req, args);
             }
@@ -3661,7 +3664,7 @@ impl<'a> Checker<'a> {
             return false;
         }
         let n = params.len();
-        if args.len() != n {
+        if self.count_wrong(args, n, params.last().map(|p| p.0)) {
             self.arg_count_error(e, name, n, args);
             return false;
         }
