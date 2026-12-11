@@ -22,6 +22,16 @@ int bump(int v) {
 	return v.wrap_add(1)
 }
 
+struct Acc {
+	int x
+}
+
+// a method of a struct that happens to be called wrap_add has an effect
+int Acc.wrap_add(mut self, int k) {
+	self.x += k
+	return self.x
+}
+
 // a function that only wraps has no effect: it may be a field default
 struct Counter {
 	int n = bump(41)
@@ -75,4 +85,14 @@ void main() {
 	int p = 10
 	print(p + (5).wrap_add(step(mut p)))
 	print(p)
+
+	// the receiver is evaluated left to right as well
+	int q = 10
+	print(q + step(mut q).wrap_add(1))
+	print(q)
+
+	// only integers wrap for free: another type's wrap_add is a call
+	Acc acc = Acc{x: 1}
+	print(acc.x + acc.wrap_add(5))
+	print(acc.x)
 }
