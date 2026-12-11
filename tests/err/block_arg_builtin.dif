@@ -1,0 +1,6 @@
+// expect: error[R26] 3:14
+void main() {
+	print("hi") {
+		print("again")
+	}
+}

@@ -184,44 +184,72 @@ impl<'a> Checker<'a> {
             }
         }
         if l.block {
-            self.block_argument(e, None);
+            self.block_argument(e.pos, e.end, None);
+            return (Ty::Err, Val::Runtime);
+        }
+        if self.names_generic_fn(l) {
+            self.block_argument(l.body.pos, e.end, None);
             return (Ty::Err, Val::Runtime);
         }
         let t = self.lit_body(e, l);
         (t, Val::Runtime)
     }
 
-    /// A block after a call is not an argument (R26). With the call it follows and the type of
-    /// the parameter it would fill, the fix is the function literal that does the same.
-    fn block_argument(&mut self, block: &Expr, call: Option<(&Expr, &str, Ty)>) {
+    /// `Name[T]() { … }` where `Name` is a generic function: a call with a block, not a literal
+    /// of a type.
+    fn names_generic_fn(&self, l: &FuncLit) -> bool {
+        let base = l.ret.name.split_once('[').map(|(b, _)| b);
+        base.is_some_and(|b| self.gen_funcs.contains_key(b))
+    }
+
+    /// The offset of the `)` that a block at `at` follows on its line, after spaces.
+    fn close_before(&self, at: u32) -> u32 {
+        let gap = (self.src.as_bytes()[..self.off(at)].iter().rev())
+            .take_while(|b| matches!(b, b' ' | b'\t'))
+            .count() as u32;
+        at - gap - 1
+    }
+
+    /// The end of the call `e` without the block that ends its arguments.
+    pub(super) fn call_end(&self, e: &Expr, args: &[Expr]) -> u32 {
+        match args.last().filter(|a| is_block(a)) {
+            Some(b) => self.close_before(b.pos.offset) + 1,
+            None => e.end,
+        }
+    }
+
+    /// A block after a call is not an argument (R26). Every path of a call may report it; the
+    /// same message at the same place counts once, the first one (the one with the fix). With
+    /// the call it follows and the type of the parameter it would fill, the fix is the function
+    /// literal that does the same.
+    pub(super) fn block_argument(&mut self, at: Pos, end: u32, call: Option<(&Expr, &str, Ty)>) {
         let msg = "a block after a call is not an argument";
-        let mut d = Diag::new("R26.block_argument", block.pos, msg);
+        let mut d = Diag::new("R26.block_argument", at, msg);
         let mut hint = "pass a function literal: R(T x) { … }".to_string();
         if let Some((call, callee, pt)) = call {
             let parameterless = matches!(pt, Ty::Func(i) if self.ftys[i as usize].1.is_empty());
             if let (true, ExprKind::Call(_, args)) = (parameterless, &call.kind) {
-                // the `)` of the call: the block starts on its line, after spaces
-                let gap = (self.src.as_bytes()[..self.off(block.pos.offset)]
-                    .iter()
-                    .rev())
-                .take_while(|b| matches!(b, b' ' | b'\t'))
-                .count() as u32;
-                let close = block.pos.offset - gap - 1;
+                let close = self.close_before(at.offset);
                 let before = self.span(call.pos.offset, close);
+                // after a trailing comma the literal follows the white space that is there
                 let sep = match (args.len() > 1, before.trim_end().ends_with(',')) {
                     (false, _) => "",
+                    (true, true) if before.ends_with([' ', '\t']) => "",
                     (true, true) => " ",
                     (true, false) => ", ",
                 };
                 let ty = self.tn(pt);
-                let head = if before.contains('\n') {
-                    format!("{callee}(…")
+                let (head, shown) = if before.contains('\n') {
+                    (
+                        format!("{callee}(…"),
+                        if args.len() > 1 { ", " } else { "" },
+                    )
                 } else {
-                    before.to_string()
+                    (before.to_string(), sep)
                 };
-                hint = format!("pass a function literal: {head}{sep}{ty} {{ … }})");
-                let text = format!("{sep}{ty} {})", self.span(block.pos.offset, block.end));
-                d = d.fix(close, block.end, text);
+                hint = format!("pass a function literal: {head}{shown}{ty} {{ … }})");
+                let text = format!("{sep}{ty} {})", self.span(at.offset, end));
+                d = d.fix(close, end, text);
             }
         }
         self.diags.push(d.hint(hint));
@@ -242,7 +270,11 @@ impl<'a> Checker<'a> {
                     }
                 }
                 if l.block {
-                    self.block_argument(a, Some((call, callee, pt)));
+                    self.block_argument(a.pos, a.end, Some((call, callee, pt)));
+                    return;
+                }
+                if self.names_generic_fn(l) {
+                    self.block_argument(l.body.pos, a.end, None);
                     return;
                 }
                 let t = self.lit_body(a, l);
@@ -377,9 +409,9 @@ impl<'a> Checker<'a> {
 
     /// Reports the block that ends `args`, which no parameter can take; whether there was one.
     pub(super) fn stray_block(&mut self, args: &[Expr]) -> bool {
-        let block = args
-            .last()
-            .filter(|a| matches!(&a.kind, ExprKind::FuncLit(l) if l.block));
-        block.map(|b| self.block_argument(b, None)).is_some()
+        let block = args.last().filter(|a| is_block(a));
+        block
+            .map(|b| self.block_argument(b.pos, b.end, None))
+            .is_some()
     }
 }

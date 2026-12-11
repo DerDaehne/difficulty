@@ -151,3 +151,289 @@ fn trailing_comma_gets_no_second_comma() {
         "{out}"
     );
 }
+
+// ---- every way to call something reports the block once ----
+
+const BODY: &str = "{\n\t\tprint(777)\n\t}";
+
+/// Messages that only exist because the block is counted as an argument.
+const FOLLOW_UPS: [&str; 6] = [
+    "R8.arg_count",
+    "R8.variant_arity",
+    "R8.variant_no_values",
+    "R25.positional_default",
+    "R25.name_after_position",
+    "R27.type_arg_missing",
+];
+
+/// The diagnostics of `src`: exactly one `R26.block_argument`, and no message that is about the
+/// argument count or the type arguments the block spoils, or that shows the block as argument.
+fn block_once(src: &str) -> Vec<Diag> {
+    let ds = dif::check_source(src);
+    let blocks = ds.iter().filter(|d| d.id == "R26.block_argument").count();
+    assert_eq!(blocks, 1, "{src}\n{ds:#?}");
+    for d in &ds {
+        assert!(!FOLLOW_UPS.contains(&d.id), "{ds:#?}");
+        let shown = format!("{:?}{:?}", d.hint, d.fix.as_ref().map(|f| &f.text));
+        let own_fix = d.id == "R26.block_argument";
+        assert!(own_fix || !shown.contains("777"), "{ds:#?}");
+        assert!(!shown.contains("({"), "{ds:#?}");
+    }
+    ds
+}
+
+fn alone(src: &str) -> Diag {
+    let ds = block_once(src);
+    assert_eq!(ds.len(), 1, "{src}\n{ds:#?}");
+    let d = ds.into_iter().next().unwrap();
+    assert_eq!(d.msg, "a block after a call is not an argument");
+    assert_eq!(
+        d.hint.as_deref(),
+        Some("pass a function literal: R(T x) { … }")
+    );
+    assert!(d.fix.is_none());
+    d
+}
+
+#[test]
+fn builtin_print() {
+    let src = format!("void main() {{\n\tprint(\"x\") {BODY}\n}}\n");
+    assert_eq!((alone(&src).pos.line, alone(&src).pos.col), (2, 13));
+}
+
+#[test]
+fn builtin_assert_and_expect() {
+    alone(&format!("void main() {{\n\tassert(true) {BODY}\n}}\n"));
+    alone(&format!(
+        "test \"t\" {{\n\texpect(true) {BODY}\n}}\n\nvoid main() {{\n}}\n"
+    ));
+}
+
+#[test]
+fn builtin_repeat() {
+    alone(&format!(
+        "void main() {{\n\t[]int xs = repeat(0, 3) {BODY}\n}}\n"
+    ));
+}
+
+#[test]
+fn conversion() {
+    alone(&format!(
+        "void main() {{\n\tint n = int(\"3\") {BODY}\n}}\n"
+    ));
+}
+
+#[test]
+fn struct_constructor() {
+    let src = format!("struct P {{\n\tint x\n}}\n\nvoid main() {{\n\tP p = P(1) {BODY}\n}}\n");
+    alone(&src);
+}
+
+#[test]
+fn enum_variant() {
+    let e = "enum E {\n\tA(int x)\n\tB\n}\n\n";
+    alone(&format!("{e}void main() {{\n\tE v = E.A(1) {BODY}\n}}\n"));
+    alone(&format!("{e}void main() {{\n\tE v = E.B() {BODY}\n}}\n"));
+}
+
+#[test]
+fn builtin_method() {
+    alone(&format!(
+        "void main() {{\n\tint n = \"ab\".len() {BODY}\n}}\n"
+    ));
+    alone(&format!(
+        "void main() {{\n\t[]int xs = []\n\txs.push(1) {BODY}\n}}\n"
+    ));
+}
+
+#[test]
+fn function_written_as_a_method() {
+    let src = format!("void main() {{\n\tint n = len(\"ab\") {BODY}\n}}\n");
+    let ds = block_once(&src);
+    assert_eq!(ds.len(), 2, "{ds:#?}");
+    let hint = ds[0].hint.as_deref().unwrap();
+    assert_eq!(hint, "`len` is a method: (\"ab\").len()");
+    assert!(ds[0].fix.is_none(), "{ds:#?}");
+}
+
+#[test]
+fn generic_function() {
+    let g = "T apply[T](T() f) {\n\treturn f()\n}\n\n";
+    alone(&format!(
+        "{g}void main() {{\n\tint n = apply() {BODY}\n}}\n"
+    ));
+}
+
+#[test]
+fn generic_function_with_type_arguments_that_the_arguments_tell() {
+    // the type argument is a message of its own; its hint does not carry the block over
+    let p = "T pick[T](T a, T b) {\n\treturn a\n}\n\n";
+    let ds = block_once(&format!(
+        "{p}void main() {{\n\tint n = pick[int](1, 2) {BODY}\n}}\n"
+    ));
+    let ids: Vec<_> = ds.iter().map(|d| d.id).collect();
+    assert_eq!(ids, ["R27.type_arg_inferred", "R26.block_argument"]);
+    assert_eq!(ds[0].hint.as_deref(), Some("pick(1, 2)"));
+}
+
+#[test]
+fn generic_function_with_the_literal_it_wants() {
+    let src = format!(
+        "T apply[T](T x, T() f) {{\n\treturn f()\n}}\n\nvoid main() {{\n\tint n = apply(1) {BODY}\n}}\n"
+    );
+    let d = one(&src);
+    assert_eq!(
+        d.hint.as_deref(),
+        Some("pass a function literal: apply(1, int() { … })")
+    );
+}
+
+#[test]
+fn module_function() {
+    alone(&format!(
+        "use std.io\n\nvoid main() {{\n\tstr s = try io.read_file(\"a\") {BODY}\n}}\n"
+    ));
+    alone(&format!(
+        "use std.io\n\nvoid main() {{\n\tio.eprint(\"a\") {BODY}\n}}\n"
+    ));
+    alone(&format!(
+        "use std.os\n\nvoid main() {{\n\tos.exit(1) {BODY}\n}}\n"
+    ));
+}
+
+#[test]
+fn function_with_a_default() {
+    let src = format!(
+        "void f(int a, int b = 2) {{\n\tprint(a + b)\n}}\n\nvoid main() {{\n\tf(1) {BODY}\n}}\n"
+    );
+    let ds = block_once(&src);
+    assert!(
+        ds.iter().all(|d| d.id != "R25.positional_default"),
+        "{ds:#?}"
+    );
+}
+
+#[test]
+fn function_value_and_field() {
+    alone(&format!(
+        "void run(void(int) f) {{\n\tf(1) {BODY}\n}}\n\nvoid main() {{\n}}\n"
+    ));
+    alone(&format!(
+        "struct S {{\n\tvoid() f\n}}\n\nvoid main() {{\n\tS s = S{{f: void() {{ print(1) }}}}\n\ts.f() {BODY}\n}}\n"
+    ));
+}
+
+#[test]
+fn callee_that_is_no_function() {
+    let ds = block_once(&format!(
+        "const int K = 1\n\nvoid main() {{\n\tK() {BODY}\n}}\n"
+    ));
+    assert_eq!(ds.len(), 2, "{ds:#?}");
+    let ds = block_once(&format!("void main() {{\n\tint k = 1\n\tk() {BODY}\n}}\n"));
+    assert_eq!(ds.len(), 2, "{ds:#?}");
+    let ds = block_once(&format!(
+        "struct S {{\n\tint n\n}}\n\nvoid main() {{\n\tS s = S{{n: 1}}\n\ts.zap() {BODY}\n}}\n"
+    ));
+    assert_eq!(ds.len(), 2, "{ds:#?}");
+}
+
+#[test]
+fn name_of_a_generic_function_with_type_arguments() {
+    let src = format!(
+        "T apply[T](T() f) {{\n\treturn f()\n}}\n\nvoid main() {{\n\tint n = apply[int]() {BODY}\n}}\n"
+    );
+    let d = alone(&src);
+    assert_eq!((d.pos.line, d.pos.col), (6, 23));
+}
+
+// ---- details of the fix and of what is no block ----
+
+#[test]
+fn name_of_a_type_is_a_literal_in_a_value_position_too() {
+    let src = "struct P {\n\tint x\n}\n\nvoid main() {\n\tP() f = P() {\n\t\treturn P{x: 1}\n\t}\n\tprint(f().x)\n}\n";
+    assert_eq!(dif::check_source(src), vec![]);
+}
+
+#[test]
+fn a_tab_between_the_parenthesis_and_the_block_goes_away() {
+    let src = format!("{HEAD}void main() {{\n\ttimes(2)\t{{\n\t\tprint(1)\n\t}}\n}}\n");
+    let want = format!("{HEAD}void main() {{\n\ttimes(2, void() {{\n\t\tprint(1)\n\t}})\n}}\n");
+    assert_eq!(fixed(&src), want);
+}
+
+#[test]
+fn hint_of_a_call_over_several_lines_names_the_callee() {
+    let src = format!("{HEAD}void main() {{\n\ttimes(\n\t\t2\n\t) {{\n\t\tprint(1)\n\t}}\n}}\n");
+    assert_eq!(
+        one(&src).hint.as_deref(),
+        Some("pass a function literal: times(…, void() { … })")
+    );
+    fixed(&src);
+}
+
+#[test]
+fn a_brace_on_the_next_line_is_no_argument() {
+    // inside parentheses there is no line end between the `)` and the `{`
+    for call in ["times(2)", "print(len(\"ab\")"] {
+        let src = format!("{HEAD}void main() {{\n\t{call}\n\t{{\n\t\tprint(1)\n\t}})\n}}\n");
+        let ds = dif::check_source(&src);
+        assert!(ds.iter().all(|d| d.id != "R26.block_argument"), "{ds:#?}");
+        assert!(ds[0].id.starts_with("S1."), "{ds:#?}");
+    }
+}
+
+#[test]
+fn closing_parenthesis_on_its_own_line_after_a_trailing_comma() {
+    let src = format!("{HEAD}void main() {{\n\ttimes(\n\t\t2,\n\t) {{\n\t\tprint(1)\n\t}}\n}}\n");
+    assert_eq!(
+        one(&src).hint.as_deref(),
+        Some("pass a function literal: times(…, void() { … })")
+    );
+    let want =
+        format!("{HEAD}void main() {{\n\ttimes(\n\t\t2,\n\tvoid() {{\n\t\tprint(1)\n\t}})\n}}\n");
+    assert_eq!(fixed(&src), want);
+}
+
+#[test]
+fn trailing_comma_and_a_space_before_the_parenthesis() {
+    let src = format!("{HEAD}void main() {{\n\ttimes(2, ) {{\n\t\tprint(1)\n\t}}\n}}\n");
+    assert_eq!(
+        one(&src).hint.as_deref(),
+        Some("pass a function literal: times(2, void() { … })")
+    );
+    let want = format!("{HEAD}void main() {{\n\ttimes(2, void() {{\n\t\tprint(1)\n\t}})\n}}\n");
+    assert_eq!(fixed(&src), want);
+}
+
+#[test]
+fn block_after_a_named_argument() {
+    let src = format!(
+        "void f(int a, void() g, int b = 2) {{\n\tg()\n}}\n\nvoid main() {{\n\tf(1, b: 3) {BODY}\n}}\n"
+    );
+    alone(&src);
+}
+
+#[test]
+fn name_of_a_generic_function_with_type_arguments_as_an_argument() {
+    let src = format!(
+        "T apply[T](T() f) {{\n\treturn f()\n}}\n\nvoid show(int() f) {{\n\tprint(f())\n}}\n\nvoid main() {{\n\tshow(apply[int]() {BODY})\n}}\n"
+    );
+    let d = alone(&src);
+    assert_eq!((d.pos.line, d.pos.col), (10, 20));
+}
+
+#[test]
+fn name_of_a_generic_type_with_type_arguments_is_a_literal() {
+    let src = "struct Box[T] {\n\tT v\n}\n\nvoid main() {\n\tBox[int]() f = Box[int]() {\n\t\treturn Box{v: 1}\n\t}\n\tprint(f().v)\n}\n";
+    assert_eq!(dif::check_source(src), vec![]);
+}
+
+#[test]
+fn the_body_of_a_block_is_not_checked() {
+    let body = "{\n\t\tnothing_here()\n\t}";
+    alone(&format!(
+        "void main() {{\n\t[]int xs = repeat(0, 3) {body}\n}}\n"
+    ));
+    let src = format!("{HEAD}void main() {{\n\ttimes(2) {body}\n}}\n");
+    assert_eq!(one(&src).id, "R26.block_argument");
+}

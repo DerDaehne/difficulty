@@ -783,11 +783,10 @@ impl<'a> Checker<'a> {
         };
         let user = target == Ty::Err;
         if args.len() != 1 {
-            let msg = format!("`{name}` takes 1 argument, found {}", args.len());
             for a in args {
                 self.rvalue(a);
             }
-            self.err("R8.arg_count", e.pos, msg, None);
+            self.arg_count_error(e, name, 1, args);
             return (Ty::Err, Val::Runtime);
         }
         let a = &args[0];
@@ -1113,10 +1112,7 @@ impl<'a> Checker<'a> {
             for a in args {
                 self.rvalue(a);
             }
-            let n = s.params.len();
-            let plural = if n == 1 { "" } else { "s" };
-            let msg = format!("`{m}` takes {n} argument{plural}, found {}", args.len());
-            self.err("R8.arg_count", e.pos, msg, None);
+            self.arg_count_error(e, m, s.params.len(), args);
             return (Ty::Err, Val::Runtime);
         }
         for (a, p) in args.iter().zip(&s.params) {
@@ -1262,8 +1258,7 @@ impl<'a> Checker<'a> {
         let full = format!("{module}.{name}");
         if name == "eprint" {
             if args.len() != 1 {
-                let msg = format!("`{full}` takes 1 argument, found {}", args.len());
-                self.err("R8.arg_count", e.pos, msg, None);
+                self.arg_count_error(e, &full, 1, args);
                 return (Ty::Void, Val::Runtime);
             }
             let (t, _) = self.rvalue(&args[0]);
@@ -1276,10 +1271,7 @@ impl<'a> Checker<'a> {
                 for a in args {
                     self.rvalue(a);
                 }
-                let n = params.len();
-                let plural = if n == 1 { "" } else { "s" };
-                let msg = format!("`{full}` takes {n} argument{plural}, found {}", args.len());
-                self.err("R8.arg_count", e.pos, msg, None);
+                self.arg_count_error(e, &full, params.len(), args);
                 return (Ty::Err, Val::Runtime);
             }
             for (a, p) in args.iter().zip(&params) {

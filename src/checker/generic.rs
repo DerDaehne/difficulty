@@ -813,7 +813,7 @@ impl<'a> Checker<'a> {
                         })
                         .collect();
                     let callee = self.span(f.pos.offset, base.end);
-                    let tail = self.span(f.end, e.end);
+                    let tail = self.span(f.end, self.call_end(e, args));
                     let list = if rest.is_empty() {
                         String::new()
                     } else {
@@ -846,6 +846,10 @@ impl<'a> Checker<'a> {
         if let Some(i) = binds.iter().position(|b| b.is_none()) {
             // a parameter that is never used has its own message already
             if !generics::mentioned(&Decl::Func(g.clone())).contains(&names[i].to_string()) {
+                return (Ty::Err, Val::Runtime);
+            }
+            // a block that is no argument is why the type is not told: it is the one message
+            if self.stray_block(args) {
                 return (Ty::Err, Val::Runtime);
             }
             // a place can tell the type; the message shows it
