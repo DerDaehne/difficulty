@@ -12,6 +12,7 @@ const RAW_MSG: &str = "a raw string must span several lines";
 const DOC: &str = "L2.doc_comment";
 const DOC_MSG: &str = "`///` does not exist";
 const DOC_HINT: &str = "documentation is the // block directly above the declaration";
+const DOC_HINT_INTERP: &str = "comments are not allowed in an interpolation; remove the slashes";
 
 /// (id, line:col, message, hint) of every diagnostic.
 fn got(src: &str) -> Vec<(String, String, String, String)> {
@@ -338,13 +339,16 @@ fn slashes_inside_strings_are_text() {
 }
 
 #[test]
-fn slashes_inside_an_interpolation_are_a_doc_comment() {
-    // the expression of an interpolation is code, so `///` is reported there too
-    case(
-        "void main() {\n\tint x = 1\n\tprint(\"a{x /// 2}b\")\n}\n",
-        &[(DOC, "3:13", DOC_MSG, DOC_HINT)],
-        "void main() {\n\tint x = 1\n\tprint(\"a{x // 2}b\")\n}\n",
-    );
+fn slashes_inside_an_interpolation_are_reported_without_a_fix() {
+    // the expression of an interpolation is code, so `///` is reported there too; `//` would
+    // swallow the rest of the expression, so there is no fix
+    let src = "void main() {\n\tint x = 1\n\tprint(\"a{x /// 2}b\")\n}\n";
+    no_fix(src, &[(DOC, "3:13", DOC_MSG, DOC_HINT_INTERP)]);
+    let d = Dir::new();
+    let file = d.0.join("main.dif");
+    std::fs::write(&file, src).unwrap();
+    assert_eq!(d.dif(&["fix", "main.dif"]).2, 1);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), src);
 }
 
 #[test]
@@ -405,7 +409,9 @@ struct Dir(PathBuf);
 
 impl Dir {
     fn new() -> Dir {
-        let d = std::env::temp_dir().join(format!("dif-rawdoc-{}", std::process::id()));
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let d = std::env::temp_dir().join(format!("dif-rawdoc-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         Dir(d)

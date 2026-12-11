@@ -281,13 +281,17 @@ impl<'a> Lexer<'a> {
                     // exactly three slashes; `////` is an ordinary comment
                     if self.peek_at(2) == Some('/') && self.peek_at(3) != Some('/') {
                         let p = self.pos();
-                        self.err(
-                            "L2.doc_comment",
-                            p,
-                            "`///` does not exist",
-                            Some("documentation is the // block directly above the declaration"),
-                        );
-                        self.fix_last(p.offset, p.offset + 3, "//");
+                        // inside an interpolation `//` would swallow the rest of the
+                        // expression, so there the slashes go and nothing is fixed
+                        let hint = if self.fragment {
+                            "comments are not allowed in an interpolation; remove the slashes"
+                        } else {
+                            "documentation is the // block directly above the declaration"
+                        };
+                        self.err("L2.doc_comment", p, "`///` does not exist", Some(hint));
+                        if !self.fragment {
+                            self.fix_last(p.offset, p.offset + 3, "//");
+                        }
                     }
                     while !matches!(self.peek(), None | Some('\n')) {
                         self.adv();
