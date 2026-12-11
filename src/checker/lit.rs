@@ -396,14 +396,20 @@ impl<'a> Checker<'a> {
 }
 
 impl<'a> Checker<'a> {
-    /// A call with the wrong number of arguments (R8). A block after the call is the cause when
-    /// there is one: it is no argument (R26).
+    /// A call with the wrong number of arguments (R8), counted without a block after the call
+    /// (R26). When the count is right without the block, the block is the one message.
     pub(super) fn arg_count_error(&mut self, e: &Expr, name: &str, n: usize, args: &[Expr]) {
-        if self.stray_block(args) {
+        if args.last().is_some_and(is_block) && args.len() - 1 == n {
             return;
         }
+        self.arg_count_r8(e, name, n, args);
+    }
+
+    /// `R8.arg_count`: `name` takes `n` arguments; a block after the call is none of them.
+    pub(super) fn arg_count_r8(&mut self, e: &Expr, name: &str, n: usize, args: &[Expr]) {
+        let found = args.len() - usize::from(args.last().is_some_and(is_block));
         let s = if n == 1 { "" } else { "s" };
-        let msg = format!("`{name}` takes {n} argument{s}, found {}", args.len());
+        let msg = format!("`{name}` takes {n} argument{s}, found {found}");
         self.err("R8.arg_count", e.pos, msg, None);
     }
 

@@ -2983,20 +2983,16 @@ impl<'a> Checker<'a> {
                 (Ty::Err, Val::Runtime)
             }
             None => (Ty::Named(eid), Val::Known),
-            Some(args) if fields.is_empty() => {
-                if !self.stray_block(args) {
-                    let msg = format!("`{full}` has no values; write {full}");
-                    self.err("R8.variant_no_values", e.pos, msg, None);
-                }
+            Some(_) if fields.is_empty() => {
+                let msg = format!("`{full}` has no values; write {full}");
+                self.err("R8.variant_no_values", e.pos, msg, None);
                 (Ty::Err, Val::Runtime)
             }
             Some(args) if args.len() != fields.len() => {
-                if !self.stray_block(args) {
-                    let msg = format!(
-                        "`{full}` takes {} values, found {}",
-                        fields.len(),
-                        args.len()
-                    );
+                // a block after the call is no value; a right count without it is its message alone
+                let found = args.len() - usize::from(args.last().is_some_and(is_block));
+                if found != fields.len() {
+                    let msg = format!("`{full}` takes {} values, found {found}", fields.len());
                     self.err("R8.variant_arity", e.pos, msg, None);
                 }
                 (Ty::Err, Val::Runtime)
@@ -3626,7 +3622,12 @@ impl<'a> Checker<'a> {
             return None;
         }
         if npos > ps.len() || npos < req {
-            self.arg_count_error(e, name, req, args);
+            // a block after the call is no argument: the positional ones count without it
+            let block = args.last().is_some_and(is_block) && npos == args.len();
+            let given = npos - usize::from(block);
+            if !block || given > ps.len() || given < req {
+                self.arg_count_r8(e, name, req, args);
+            }
             return None;
         }
         if npos > req {

@@ -233,7 +233,6 @@ fn struct_constructor() {
 fn enum_variant() {
     let e = "enum E {\n\tA(int x)\n\tB\n}\n\n";
     alone(&format!("{e}void main() {{\n\tE v = E.A(1) {BODY}\n}}\n"));
-    alone(&format!("{e}void main() {{\n\tE v = E.B() {BODY}\n}}\n"));
 }
 
 #[test]
@@ -436,4 +435,154 @@ fn the_body_of_a_block_is_not_checked() {
     ));
     let src = format!("{HEAD}void main() {{\n\ttimes(2) {body}\n}}\n");
     assert_eq!(one(&src).id, "R26.block_argument");
+}
+
+// ---- a block hides only the messages it causes: a wrong count without it is reported too ----
+
+/// `src` gives exactly one `R26.block_argument` and the one count message `(id, msg)`, which
+/// counts the arguments without the block.
+fn block_and_count(src: &str, id: &str, msg: &str) {
+    let ds = dif::check_source(src);
+    let ids: Vec<_> = ds.iter().map(|d| d.id).collect();
+    assert_eq!(ds.len(), 2, "{src}\n{ds:#?}");
+    assert_eq!(ids.iter().filter(|i| **i == id).count(), 1, "{ids:?}");
+    assert_eq!(ids.iter().filter(|i| i.starts_with("R26")).count(), 1);
+    let d = ds.iter().find(|d| d.id == id).unwrap();
+    assert_eq!(d.msg, msg, "{src}");
+    let shown = format!("{:?}{:?}", d.hint, d.fix.as_ref().map(|f| &f.text));
+    assert!(!shown.contains("777"), "{ds:#?}");
+}
+
+#[test]
+fn user_function_with_a_wrong_count_and_a_block() {
+    let f = "void show(int n) {\n\tprint(n)\n}\n\n";
+    let call = |args| format!("{f}void main() {{\n\tshow({args}) {BODY}\n}}\n");
+    block_and_count(
+        &call("1, 2"),
+        "R8.arg_count",
+        "`show` takes 1 argument, found 2",
+    );
+    // the block is no argument, so the slot it would fill stays empty
+    block_and_count(
+        &call("1, 2, 3"),
+        "R8.arg_count",
+        "`show` takes 1 argument, found 3",
+    );
+    // a right count without the block: the block is the one message
+    alone(&call("1"));
+}
+
+#[test]
+fn builtin_with_a_wrong_count_and_a_block() {
+    let m = |body| format!("void main() {{\n\t{body} {BODY}\n}}\n");
+    block_and_count(
+        &m("print(\"x\", \"y\")"),
+        "R8.arg_count",
+        "`print` takes 1 argument, found 2",
+    );
+    block_and_count(
+        &m("assert(true, true)"),
+        "R8.arg_count",
+        "`assert` takes 1 argument, found 2",
+    );
+    block_and_count(
+        &m("[]int xs = repeat(0, 3, 4)"),
+        "R8.arg_count",
+        "`repeat` takes 2 arguments, found 3",
+    );
+    block_and_count(
+        &m("int n = int(\"1\", \"2\")"),
+        "R8.arg_count",
+        "`int` takes 1 argument, found 2",
+    );
+    let e = "test \"t\" {\n\texpect(true, true) ";
+    block_and_count(
+        &format!("{e}{BODY}\n}}\n\nvoid main() {{\n}}\n"),
+        "R8.arg_count",
+        "`expect` takes 1 argument, found 2",
+    );
+}
+
+#[test]
+fn method_and_module_function_with_a_wrong_count_and_a_block() {
+    block_and_count(
+        &format!("void main() {{\n\t[]int xs = []\n\txs.push(1, 2) {BODY}\n}}\n"),
+        "R8.arg_count",
+        "`push` takes 1 argument, found 2",
+    );
+    block_and_count(
+        &format!("use std.os\n\nvoid main() {{\n\tos.exit(1, 2) {BODY}\n}}\n"),
+        "R8.arg_count",
+        "`os.exit` takes 1 argument, found 2",
+    );
+    block_and_count(
+        &format!("use std.io\n\nvoid main() {{\n\tio.eprint(\"a\", \"b\") {BODY}\n}}\n"),
+        "R8.arg_count",
+        "`io.eprint` takes 1 argument, found 2",
+    );
+}
+
+#[test]
+fn function_value_with_a_wrong_count_and_a_block() {
+    block_and_count(
+        &format!("void run(void(int) f) {{\n\tf(1, 2) {BODY}\n}}\n\nvoid main() {{\n}}\n"),
+        "R8.arg_count",
+        "`f` takes 1 argument, found 2",
+    );
+}
+
+#[test]
+fn function_with_a_default_with_a_wrong_count_and_a_block() {
+    let f = "void f(int a, int b = 2) {\n\tprint(a + b)\n}\n\n";
+    block_and_count(
+        &format!("{f}void main() {{\n\tf(1, 2, 3) {BODY}\n}}\n"),
+        "R8.arg_count",
+        "`f` takes 1 argument, found 3",
+    );
+    alone(&format!("{f}void main() {{\n\tf(1, 2) {BODY}\n}}\n"));
+}
+
+#[test]
+fn variant_with_a_wrong_count_and_a_block() {
+    let e = "enum E {\n\tA(int n)\n\tB\n}\n\n";
+    let call = |c| format!("{e}void main() {{\n\tE v = {c} {BODY}\n}}\n");
+    // `E.B()` is wrong with or without the block
+    block_and_count(
+        &call("E.B()"),
+        "R8.variant_no_values",
+        "`E.B` has no values; write E.B",
+    );
+    block_and_count(
+        &call("E.B(1)"),
+        "R8.variant_no_values",
+        "`E.B` has no values; write E.B",
+    );
+    block_and_count(
+        &call("E.A(1, 2)"),
+        "R8.variant_arity",
+        "`E.A` takes 1 values, found 2",
+    );
+}
+
+#[test]
+fn constructor_generic_function_and_method_with_a_wrong_count_and_a_block() {
+    block_and_count(
+        &format!("struct P {{\n\tint x\n}}\n\nvoid main() {{\n\tP p = P(1, 2) {BODY}\n}}\n"),
+        "R8.arg_count",
+        "`P` takes 1 argument, found 2",
+    );
+    block_and_count(
+        &format!(
+            "T pick[T](T a) {{\n\treturn a\n}}\n\nvoid main() {{\n\tint n = pick(1, 2) {BODY}\n}}\n"
+        ),
+        "R8.arg_count",
+        "`pick` takes 1 argument, found 2",
+    );
+    block_and_count(
+        &format!(
+            "struct P {{\n\tint x\n}}\n\nint P.get(int k) {{\n\treturn self.x + k\n}}\n\nvoid main() {{\n\tP p = P{{x: 1}}\n\tint n = p.get(1, 2) {BODY}\n}}\n"
+        ),
+        "R8.arg_count",
+        "`P.get` takes 1 argument, found 2",
+    );
 }
