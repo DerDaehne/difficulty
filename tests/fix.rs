@@ -647,3 +647,14 @@ fn pattern_types_note_and_fix() {
         )
     );
 }
+
+/// The same holds for a generic function, whose body is checked as copies at other offsets:
+/// a call over several lines still needs the default, so the declaration keeps it (R25).
+#[test]
+fn generic_defaults_stay_while_a_call_needs_them() {
+    let src = "T pick[T](T a, T b, bool first = true) {\n\tif first {\n\t\treturn a\n\t}\n\treturn b\n}\n\nvoid main() {\n\tprint(pick(1,\n\t\t2))\n}\n";
+    let ds = dif::check_source(src);
+    assert_eq!(ids(&ds), ["R25.default_param", "R25.named_argument"]);
+    assert!(ds.iter().all(|d| d.fix.is_none()), "{ds:?}");
+    assert_eq!(dif::fix_source("main.dif", src, false).0, src);
+}
