@@ -349,3 +349,24 @@ fn wrap_methods_need_no_temporaries() {
         ["d_h = dif_wadd(dif_wmul(d_h, INT64_C(31)), d_i);"]
     );
 }
+
+/// A `typedef` name is the type it stands for (R2): with the typedefs at the end (order does not
+/// matter) the program gives the same C as with the types written out.
+#[test]
+fn typedef_gives_the_same_c() {
+    let body = "struct Pair[A, B] {\n\tA left\n\tB right\n}\n\nint twice(int x) {\n\treturn 2 * x\n}\n\nOPS all(OP f) {\n\treturn [f, f]\n}\n\nvoid main() {\n\tmap[str]OP m = {}\n\tm[\"t\"] = twice\n\tPair[OP, OPS] p = Pair{left: twice, right: all(twice)}\n\tprint(p.right.len() + m.len())\n}\n";
+    let named = body.replace("OPS", "Ops").replace("OP", "Op")
+        + "\ntypedef int(int) Op\ntypedef []Op Ops\n";
+    let written = body
+        .replace("map[str]OP", "map[str](int(int))")
+        .replace("OPS", "[](int(int))")
+        .replace("OP", "int(int)");
+    let c = |src: &str| {
+        let c = dif::compile("main.dif", src.as_bytes()).unwrap_or_else(|d| panic!("{d:#?}"));
+        c.lines()
+            .filter(|l| !l.starts_with("#line"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert_eq!(c(&named), c(&written));
+}

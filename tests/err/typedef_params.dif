@@ -1,0 +1,6 @@
+// expect: error[S1] 2:17
+typedef []T List[T]
+
+void main() {
+	print(1)
+}

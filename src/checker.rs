@@ -225,6 +225,8 @@ pub struct Info {
     pub enum_bases: HashMap<(u32, u32), u32>,
     /// A type written with type arguments by the key of the instance it means.
     pub aliases: HashMap<String, String>,
+    /// `typedef` names by the type they stand for (R2).
+    pub typedefs: HashMap<String, Ty>,
     /// Types that only exist for the check of generic text; they get no code.
     pub hidden: HashSet<Ty>,
     /// The distance of the byte offsets of two copies of generic text: `offset % stride` is the
@@ -289,6 +291,10 @@ pub fn check(
         callees: c.callees,
         enum_bases: c.enum_bases,
         aliases: c.aliases,
+        typedefs: (c.typedef_tys.iter())
+            .filter(|(_, t)| **t != Ty::Err)
+            .map(|(n, t)| (n.to_string(), *t))
+            .collect(),
         hidden,
         stride,
     };
@@ -516,6 +522,11 @@ struct Checker<'a> {
     /// declarations a call still passes by name: their defaults must stay (R25).
     default_fixes: Vec<(u32, usize)>,
     named_calls: HashSet<u32>,
+    /// `typedef T Name` (R2): the declarations, the types they stand for once resolved, and
+    /// the names being resolved (a name met again there is a cycle).
+    typedefs: HashMap<&'a str, &'a TypedefDecl>,
+    typedef_tys: HashMap<&'a str, Ty>,
+    typedef_busy: Vec<&'a str>,
     folded: Folded,
     exprs: HashMap<(u32, u32), Ty>,
     opts: Vec<Ty>,
@@ -632,6 +643,9 @@ impl<'a> Checker<'a> {
             diags: Vec::new(),
             default_fixes: Vec::new(),
             named_calls: HashSet::new(),
+            typedefs: HashMap::new(),
+            typedef_tys: HashMap::new(),
+            typedef_busy: Vec::new(),
             folded: HashMap::new(),
             exprs: HashMap::new(),
             opts: Vec::new(),
@@ -923,6 +937,21 @@ impl<'a> Checker<'a> {
                     methods: HashMap::new(),
                 });
                 first[k] = true;
+            }
+        }
+        // 1b. typedef names, then what each stands for (R2): in any order, a cycle reported once
+        for d in &m.decls {
+            if let Decl::Typedef(t) = d {
+                if self.new_module_name(&t.name, t.pos) {
+                    self.typedefs.insert(&t.name, t);
+                }
+            }
+        }
+        for d in &m.decls {
+            if let Decl::Typedef(t) = d {
+                if self.typedefs.contains_key(t.name.as_str()) {
+                    self.typedef_ty(&t.name);
+                }
             }
         }
         // 2. fields and variants

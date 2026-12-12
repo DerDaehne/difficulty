@@ -1,0 +1,58 @@
+// typedef gives a type a second name, in any order (R2)
+typedef int(int, int) Op
+typedef map[str]Op Ops
+
+int add(int a, int b) {
+	return a + b
+}
+
+int mul(int a, int b) {
+	return a * b
+}
+
+void main() {
+	Ops ops = {"add": add, "mul": mul}
+	Op f = ops["mul"] ?? add
+	print(f(3, 4))
+	more()
+}
+
+struct Pair[A, B] {
+	A left
+	B right
+}
+
+struct Calc {
+	List ops
+	?Fn last
+}
+
+typedef []Fn List
+typedef Unary Fn
+typedef int(int) Unary
+
+int twice(int x) {
+	return 2 * x
+}
+
+Fn pick(List fs, int k) {
+	return fs[k]
+}
+
+void more() {
+	int(int) raw = twice
+	Fn g = raw
+	int(int) back = g
+	Calc c = Calc{ops: [twice, back], last: none}
+	print(pick(c.ops, 1)(5))
+	Pair[Fn, Fn] p = Pair{left: twice, right: g}
+	print(p.left(2) + p.right(3))
+	[]Fn copy = c.ops
+	print(copy.len())
+	print(c.last == none)
+	int unsafe = 1
+	int spawn = 2
+	int parallel = 3
+	int yield = 4
+	print(unsafe + spawn + parallel + yield)
+}

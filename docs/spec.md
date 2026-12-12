@@ -171,6 +171,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `S1.too_deep` |  | nesting is deeper than … levels |
 | `S1.too_many_ops` |  | an expression has more than … operators |
 | `S1.type_nested` |  | this type is nested too far |
+| `S1.typedef_params` |  | a typedef has no type parameters |
 | `S1.unclosed_bracket` |  | `(` (`[`) is never closed |
 | `S1.unexpected_token` |  | unexpected … |
 | `S2.chained_cmp` |  | comparisons cannot be chained |
@@ -187,6 +188,8 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R2.not_declared` |  | `…` is not declared |
 | `R2.return_first` |  | the return type comes first |
 | `R2.type_first` |  | the type comes before the name |
+| `R2.typedef_cycle` |  | `…` is defined by itself |
+| `R2.typedef_form` | ja | a type gets a second name with typedef |
 | `R3.body_expected_brace` |  | expected `{` to start the body of `…`, found … |
 | `R3.body_next_line` | ja | the body of `…` must start on the same line |
 | `R3.branch_expected_brace` |  | expected `{` to start a branch, found … |
@@ -512,14 +515,14 @@ main.dif:2:11: error[L9]: a rune literal holds exactly one character
 
 ```
 const struct enum if else while for in break continue return switch case default
-try or mut use pub test extern unsafe void self defer
+try or mut use pub test extern void self defer typedef
 ```
 
-**Reserviert für nach v0:** `spawn parallel yield f32`. `f32` als Typ ist `S1`, Meldung `` `f32` is not available in v0 ``, Hinweis `use f64`.
+**Reserviert für nach v0:** `f32`. `f32` als Typ ist `S1`, Meldung `` `f32` is not available in v0 ``, Hinweis `use f64`.
 
 **Reservierte Literale und Formen**, nie als Namen nutzbar: `true false` (Werte von `bool`), `none some ok err` (Formen von `?T` und `T!E`, R10).
 
-**Kontextwörter** haben nur an einer Stelle eine Bedeutung und sind sonst gewöhnliche Namen: `as` in `use`-Zeilen; `c link pkg source impl load strip release with send` in `use c`- und `extern`-Zeilen.
+**Kontextwörter** haben nur an einer Stelle eine Bedeutung und sind sonst gewöhnliche Namen: `as` in `use`-Zeilen. `unsafe`, `spawn`, `parallel` und `yield` sind gewöhnliche Namen (ADR 017).
 
 **Vordefinierte Namen** sind keine Schlüsselwörter, dürfen aber nicht neu deklariert werden (R4): die Typen `int i8 i16 i32 u8 u16 u32 u64 f64 bool str rune map` und die eingebauten Funktionen `print range repeat expect expect_panic assert`. Die Namen `io` und `os` gelten, sobald ein `use std.io` bzw. `use std.os` sie einführt (R16).
 
@@ -589,7 +592,7 @@ Ausdrücke und Argumente werden **von links nach rechts** ausgewertet (R29).
 
 ```ebnf
 module   = { NL } [ decl { NL { NL } decl } { NL } ] ;
-decl     = use_decl | const_decl | func_decl | struct_decl | enum_decl | method_decl | test_decl ;   (* extern folgt; use_decl: R16 *)
+decl     = use_decl | const_decl | func_decl | struct_decl | enum_decl | method_decl | test_decl | typedef_decl ;   (* extern folgt; use_decl: R16; typedef_decl: R2 *)
 ```
 
 - Eine Anweisung auf oberster Ebene ist `R1`, Hinweis `move it into a function, e.g. void main() { … }`.
@@ -619,7 +622,7 @@ main.dif:1:1: error[R1]: statement outside a function
 type       = [ "?" ] base_type [ "!" base_type ] ;         (* ?T und T!E: R12 *)
 base_type  = prim_type | list_type | map_type | named_type ;
 prim_type  = "int" | "i8" | "i16" | "i32" | "u8" | "u16" | "u32" | "u64" | "f64" | "bool" | "str" | "rune" | "void" ;
-named_type = IDENT [ "." IDENT ] ;                      (* struct oder enum; mit Modul: io.IoErr (R16) *)
+named_type = IDENT [ "." IDENT ] ;                      (* struct, enum oder typedef; mit Modul: io.IoErr (R16) *)
 list_type  = "[" "]" elem_type ;                        (* R5 *)
 map_type   = "map" "[" elem_type "]" elem_type ;        (* R30 *)
 elem_type  = [ "?" ] base_type | "(" type ")" ;         (* []?int: Liste von ?int; ?[]int: ?Liste; [](int!E): Liste von Ergebnissen *)
@@ -628,6 +631,7 @@ func_decl  = type IDENT "(" [ params ] ")" block ;
 params     = param { "," param } [ "," ] ;
 param      = [ "mut" ] type IDENT | func_type IDENT ;   (* mut: R6; func_type: R26 *)
 var_decl   = [ "const" ] type IDENT "=" expr ;
+typedef_decl = "typedef" type IDENT ;                 (* zweiter Name für einen Typ *)
 ```
 
 - `void` und `void!E` stehen nur als Rückgabetyp.
@@ -636,6 +640,8 @@ var_decl   = [ "const" ] type IDENT "=" expr ;
 - `name: T` in einer Parameterliste und `-> T` nach ihr sind `R2`, Hinweis mit der ganzen Kopfzeile in Typ-vorn-Schreibweise (`int add(int a, int b) {`). `void main(void)` ist `S1`, Hinweis `void main() {`.
 - Schleifenvariablen ohne Typ (`for i in range(10)`) sind `R2`, Hinweis `for int i in range(10)`.
 - Eine Zuweisung an einen unbekannten Namen ist `R2`, Hinweis `declare it with a type: int x = …`.
+- **`typedef T Name`** gibt einem Typ einen zweiten Namen, wie in C: `typedef int(int, int) Op`, dann `map[str]Op`. Es ist eine Deklaration auf oberster Ebene (R1), in beliebiger Reihenfolge zu ihren Benutzungen, auch auf einen anderen typedef. `Name` ist kein neuer Typ: Werte beider Schreibweisen sind ohne Umwandlung zuweisbar (R8), Meldungen und Textformen zeigen den Typ ausgeschrieben. Erlaubt ist jeder Typ, der an einer Variablen stehen darf (`void` ist `R8` wie dort); ein typedef hat keine Typparameter (`typedef []T List[T]` ist `S1` an der `[`, Meldung `a typedef has no type parameters`). Für Funktionstypen als Elementtyp ist er der lesbare Ausweg zu `map[str](int(int, int))`. Der Name folgt R4 (schon vergeben: `R4.already_declared`, vordefiniert: `R4.predefined_name`).
+- `type Op = int(int, int)` (Go, Rust) ist `R2` am `type`, Meldung `a type gets a second name with typedef`, Hinweis und Fix `typedef int(int, int) Op`. Ein Kreis (`typedef []B A` und `typedef A B`) ist `R2` am Namen der späteren Deklaration im Kreis, Meldung `` `B` is defined by itself ``.
 
 ```dif
 int add(int a, int b) {
@@ -658,6 +664,40 @@ void main() {
 ```
 main.dif:2:2: error[R2]: declarations name their type
   hint: int x = 5
+```
+
+```dif
+typedef int(int, int) Op
+typedef map[str]Op Ops
+
+int add(int a, int b) {
+	return a + b
+}
+
+int mul(int a, int b) {
+	return a * b
+}
+
+void main() {
+	Ops ops = {"add": add, "mul": mul}
+	Op f = ops["mul"] ?? add
+	print(f(3, 4))
+}
+```
+
+Ausgabe: `12`.
+
+```dif error R2
+type Op = int(int, int)
+
+void main() {
+	print(1)
+}
+```
+
+```
+main.dif:1:1: error[R2]: a type gets a second name with typedef
+  hint: typedef int(int, int) Op
 ```
 
 ### R3 — Zeilen, Blöcke, Kopfzeilen
@@ -2249,6 +2289,8 @@ Teil 2c legt fest (nur die Standardbibliothek; eigene Module, `as` und `pub` fol
 
 ### R17 — C, Pointer, `unsafe`
 
+*Wortlaut folgt ADR 017 mit M5: `unsafe` ist kein Schlüsselwort mehr, C-Anbindung über `use "x.h"` und `dif.build`.*
+
 **Regel.** Pointer gibt es nur in `unsafe { }` und in C-Deklarationen; dort gelten C-Regeln, ein roher Pointer `*T` darf wie in C NULL sein (`p.is_null()`). Strings und Griffe, die C zurückgibt, sind `?T`; Parameter an C sind nicht optional, außer eine `extern`-Deklaration erlaubt `?`. Pointer auf opake C-Typen sind Griffe; nennt der Import einen Freigeber (`release T with f`), werden sie gezählt und `f` läuft genau einmal. Strings an C gelten nur für die Dauer des Aufrufs, ein NUL-Byte darin bricht ab. Nicht genannte Felder eines C-structs sind 0.
 
 *Ausarbeitung mit M4 (`extern`) und v0.1 (`use c`).*
@@ -2395,17 +2437,23 @@ main.dif:5:6: error[R18]: test "sum" is declared twice
 
 ### R19 — Tasks *(nach v0)*
 
+*Wortlaut folgt ADR 017 mit v1.x: Nebenläufigkeit ohne eigene Schlüsselwörter.*
+
 **Regel.** `spawn f(args)` startet `f` parallel und liefert `task[T]`; `t.wait()` holt das Ergebnis. Argumente gehen ohne `mut` hinein. Ein Task lebt nur in der Funktion, die ihn gestartet hat: verlässt sie ihren Rumpf, werden ihre noch laufenden Tasks erst abgebrochen, dann abgewartet. Ein Abbruch im Task kommt beim Warten an. Nach `t.cancel()` kehrt jeder blockierende std-Aufruf im Task mit Fehler zurück. `main` läuft immer im Hauptthread des Betriebssystems, Tasks nie.
 
 *Ausarbeitung nach v0; `spawn` ist reserviert.*
 
 ### R20 — Kanäle *(nach v0)*
 
+*Wortlaut folgt ADR 017 mit v1.x: Nebenläufigkeit ohne eigene Schlüsselwörter.*
+
 **Regel.** Tasks tauschen Werte nur über Kanäle aus: `chan[T]`, `ch.send(v)`, `for T x in ch` (endet nach `ch.close()`). Ein Kanal ist ein Griff: Kopien zeigen auf denselben Kanal. Gesendete Werte gehören danach dem Empfänger. Griffe zählen atomar; ein C-Griff darf nur in einen Task, wenn sein Import `send T` sagt.
 
 *Ausarbeitung nach v0.*
 
 ### R21 — Parallele Schleife *(nach v0)*
+
+*Wortlaut folgt ADR 017 mit v1.x: Nebenläufigkeit ohne eigene Schlüsselwörter.*
 
 **Regel.** `parallel for T x in xs { … yield v }` verteilt die Durchläufe auf alle Kerne und liefert die `yield`-Werte als Liste in Eingabereihenfolge. Der Rumpf liest Variablen von außen nur.
 
@@ -2553,7 +2601,7 @@ func_type = type "(" [ ftype_param { "," ftype_param } [ "," ] ] ")" ;
 elem_type = [ "?" ] base_type | "(" type ")" ;   (* Klammern auch, wenn der Elementtyp ein `func_type` ist: [](int(int)) *)
 ```
 
-- **Wo.** Ein Funktionswert darf in einer Variable, einem Feld, einem Element einer Liste oder einer Map (auch als Schlüssel), als Wert von `?T` und `T!E`, als Rückgabewert und als Argument stehen. `int(int)` ohne Klammern in einem Elementtyp wäre die Funktion mit dem Rückgabetyp `[]int`; darum steht eine Liste von Funktionen als `[](int(int))` und eine Map als `map[str](int(int))` (dieselbe Klammerregel wie bei `!E`, R2). Ein `?` vor `R(…)` gehört zum Rückgabetyp; ein optionaler Funktionswert steht darum als `?(void())`, und `?void()` ist die Funktion mit dem Rückgabetyp `?void` (`R12`). Ein Funktionstyp ist `R(T1, mut T2)` wie in Teil 2d, ohne Namen und ohne Defaults (R25).
+- **Wo.** Ein Funktionswert darf in einer Variable, einem Feld, einem Element einer Liste oder einer Map (auch als Schlüssel), als Wert von `?T` und `T!E`, als Rückgabewert und als Argument stehen. `int(int)` ohne Klammern in einem Elementtyp wäre die Funktion mit dem Rückgabetyp `[]int`; darum steht eine Liste von Funktionen als `[](int(int))` und eine Map als `map[str](int(int))` (dieselbe Klammerregel wie bei `!E`, R2). Lesbarer ist ein zweiter Name: `typedef int(int) Fn`, dann `[]Fn` und `map[str]Fn` (R2). Ein `?` vor `R(…)` gehört zum Rückgabetyp; ein optionaler Funktionswert steht darum als `?(void())`, und `?void()` ist die Funktion mit dem Rückgabetyp `?void` (`R12`). Ein Funktionstyp ist `R(T1, mut T2)` wie in Teil 2d, ohne Namen und ohne Defaults (R25).
 - **Wert.** Ein Literal wird ausgewertet, wo es steht, und ist dann ein Wert aus Funktion und den eingefangenen Kopien (Teil 2d, „Umgebung“). Wer es ablegt, legt diese Kopien ab; später geänderte Variablen ringsum ändern den gespeicherten Wert nie. Eine Kopie eines Griffs ist derselbe Griff (R5): eine Wirkung auf einen Griff sieht, wer den Griff hält. Der Wert eines Funktionstyps wird kopiert wie jeder Wert (Zähler, Copy-on-Write); es gibt keinen Wert „keine Funktion“ ohne `?` (`?(void()) cb = none`).
 - **Aufruf.** `f(x)` ruft den Wert, den `f` benennt; ebenso `h.on_press(x)` (Feld) und `ops[0](3)` (Element). Ein Feld und eine Methode eines Typs heißen nie gleich (R4). `mut` am Argument genau dort, wo der Funktionstyp es verlangt. Zuweisen, Vergleichen und Ausgeben folgen R28, Teil 2d.
 - **Methoden** sind keine Werte: `Point.moved` oder `p.moved` ohne Aufruf ist `R26` am Ausdruck, Meldung `` `Point.moved` is a function and can only be called or passed as an argument `` (bei `p.moved` nur mit dem Namen der Methode), ohne Hinweis (Vorschlag, offen: wer eine Methode ablegen will, schreibt ein Literal `Point(int dx) { … }`).

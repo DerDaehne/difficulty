@@ -686,6 +686,16 @@ impl<'a> Parser<'a> {
         if self.is_kw("enum") {
             return self.enum_decl().map(Decl::Enum);
         }
+        if self.is_kw("typedef") {
+            return self.typedef_decl().map(Decl::Typedef);
+        }
+        if matches!(self.peek(), Tok::Ident(w) if w == "type")
+            && self.name_at(1)
+            && *self.peek_n(2) == Tok::Op("=")
+        {
+            self.type_alias(start);
+            return None;
+        }
         // `R T.name(` is a method
         let k = self.type_len();
         if k > 0 && matches!(self.peek_n(k), Tok::Ident(_)) {
@@ -719,6 +729,41 @@ impl<'a> Parser<'a> {
             *f = Some((d, start.offset));
         }
         None
+    }
+
+    /// `typedef T Name` (R2): a second name for any type; it has no type parameters.
+    fn typedef_decl(&mut self) -> Option<TypedefDecl> {
+        self.bump(); // typedef
+        let ty = self.type_ref();
+        let (name, pos) = self.name()?;
+        if self.is_op("[") {
+            let msg = "a typedef has no type parameters";
+            let hint = "name a type with its arguments written out: typedef []int Ints";
+            self.err("S1.typedef_params", self.pos(), msg, Some(hint.into()));
+            while !matches!(self.peek(), Tok::Nl | Tok::Eof) {
+                self.bump();
+            }
+            return None;
+        }
+        Some(TypedefDecl { ty, name, pos })
+    }
+
+    /// `type Name = T` from Go or Rust (R2): one message with `typedef T Name` as fix.
+    fn type_alias(&mut self, start: Pos) {
+        self.bump(); // type
+        let (name, _) = self.name().unwrap_or_default();
+        self.bump(); // =
+        let from = self.pos().offset;
+        self.type_ref();
+        let text = format!("typedef {} {name}", self.text(from, self.last_end));
+        let d = Diag::new(
+            "R2.typedef_form",
+            start,
+            "a type gets a second name with typedef",
+        )
+        .hint(text.clone())
+        .fix(start.offset, self.last_end, text);
+        self.report(d);
     }
 
     /// `def/fn/function/func name …`: one R2; the header and its body are skipped,

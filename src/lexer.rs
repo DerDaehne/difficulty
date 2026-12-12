@@ -52,9 +52,8 @@ pub struct Token {
 /// Keywords, reserved words and reserved literals (spec §1.5): never names.
 pub const KEYWORDS: &[&str] = &[
     "const", "struct", "enum", "if", "else", "while", "for", "in", "break", "continue", "return",
-    "switch", "case", "default", "try", "or", "mut", "use", "pub", "test", "extern", "unsafe",
-    "void", "self", "defer", "spawn", "parallel", "yield", "true", "false", "none", "some", "ok",
-    "err",
+    "switch", "case", "default", "try", "or", "mut", "use", "pub", "test", "extern", "void",
+    "self", "defer", "typedef", "true", "false", "none", "some", "ok", "err",
 ];
 
 /// Operators and punctuation, longest first.

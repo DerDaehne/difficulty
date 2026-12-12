@@ -1,0 +1,8 @@
+// expect: error[R2] 3:11
+typedef []B A
+typedef A B
+
+void main() {
+	A a = []
+	print(a)
+}

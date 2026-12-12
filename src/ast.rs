@@ -16,6 +16,15 @@ pub enum Decl {
     Enum(EnumDecl),
     Test(TestDecl),
     Use(UseDecl),
+    Typedef(TypedefDecl),
+}
+
+/// `typedef T Name` (R2): a second name for the type `T`, not a new type.
+#[derive(Debug, Clone)]
+pub struct TypedefDecl {
+    pub ty: TypeRef,
+    pub name: String,
+    pub pos: Pos,
 }
 
 /// `use std.io` (R16).

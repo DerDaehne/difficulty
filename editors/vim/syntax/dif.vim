@@ -4,8 +4,7 @@ if exists("b:current_syntax")
 endif
 
 syn keyword difKeyword const struct enum if else while for in break continue return
-syn keyword difKeyword switch case default try or mut use pub test extern unsafe void self defer
-syn keyword difReserved spawn parallel yield
+syn keyword difKeyword switch case default try or mut use pub test extern void self defer typedef
 syn keyword difBoolean true false
 syn keyword difConstant none some ok err
 syn keyword difType int i8 i16 i32 u8 u16 u32 u64 f32 f64 bool str rune
@@ -33,7 +32,6 @@ syn keyword difTodo contained TODO FIXME XXX
 syn match difComment "//.*$" contains=difTodo
 
 hi def link difKeyword Keyword
-hi def link difReserved Keyword
 hi def link difBoolean Boolean
 hi def link difConstant Constant
 hi def link difType Type

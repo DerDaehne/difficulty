@@ -1,0 +1,11 @@
+// expect: error[R2] 2:1
+type Op = int(int, int)
+
+int add(int a, int b) {
+	return a + b
+}
+
+void main() {
+	Op f = add
+	print(f(1, 2))
+}

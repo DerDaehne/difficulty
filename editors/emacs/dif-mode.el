@@ -9,7 +9,7 @@
 (defconst dif-keywords
   '("const" "struct" "enum" "if" "else" "while" "for" "in" "break" "continue"
     "return" "switch" "case" "default" "try" "or" "mut" "use" "pub" "test"
-    "extern" "unsafe" "void" "self" "defer" "spawn" "parallel" "yield"))
+    "extern" "void" "self" "defer" "typedef"))
 
 (defconst dif-constants '("true" "false" "none" "some" "ok" "err"))
 

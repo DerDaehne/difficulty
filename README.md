@@ -271,7 +271,7 @@ Ausdruck, `?T`, `T!E`, `try`, `??`, Tests, dazu Listen und Maps als Werte
 (Copy-on-Write), Zahlen von `i8` bis `u64` und `f64`, Text mit Unicode, Dateien und
 Standardeingabe, mehrzeilige Raw-Strings in Backticks, Formatieren mit `n.pad(2, '0')` und `s.pad_right(10)`,
 Funktionswerte (als Argument und gespeichert in Variablen, Feldern, Listen), Optionen als
-struct mit Feld-Defaults und eigene Generics für Funktionen, `struct`, `enum` und Methoden
+struct mit Feld-Defaults, `typedef` für zweite Typnamen und eigene Generics für Funktionen, `struct`, `enum` und Methoden
 (`T max[ordered T](T a, T b)`). Als Nächstes folgen die Standardbibliothek in difficulty selbst
 und danach das direkte Einbinden von C-Bibliotheken. Der Fahrplan steht in [PLAN.md](PLAN.md).
 

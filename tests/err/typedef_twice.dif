@@ -1,0 +1,10 @@
+// expect: error[R4] 6:13
+struct P {
+	int x
+}
+
+typedef int P
+
+void main() {
+	print(1)
+}

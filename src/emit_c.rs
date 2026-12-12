@@ -631,6 +631,9 @@ impl<'a> Emitter<'a> {
         };
         *s = rest;
         let n = self.info.aliases.get(n).map_or(n, |k| k.as_str());
+        if let Some(&t) = self.info.typedefs.get(n) {
+            return t;
+        }
         match n {
             "int" => Ty::Int,
             "bool" => Ty::Bool,
@@ -877,7 +880,7 @@ impl<'a> Emitter<'a> {
                         self.funcs.insert(&f.name, f);
                     }
                 },
-                Decl::Const(_) => {}
+                Decl::Const(_) | Decl::Typedef(_) => {}
                 Decl::Struct(s) => {
                     self.structs.insert(&s.name, s);
                 }

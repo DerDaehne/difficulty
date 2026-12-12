@@ -151,7 +151,7 @@ Zwei einfache Bilder genügen: Ein Funktionsaufruf `f(x)` liest `x`, `f(mut x)` 
 - Ein neues Schlüsselwort kommt nur, wenn keine Bibliotheksfunktion reicht.
 - Regelnummern sind stabil, weil sie Fehlercodes sind; neue Regeln hängen hinten an.
 
-Schlüsselwörter (25): `const struct enum if else while for in break continue return switch case default try or mut use pub test extern void self defer typedef`; Nebenläufigkeit kommt ohne eigene Wörter aus (ADR 017). Bis M3b gebaut ist, gilt noch die alte Liste mit `unsafe` statt `typedef`. Genaue Einteilung (reservierte Literale, Kontextwörter, vordefinierte Namen): docs/spec.md §1.5
+Schlüsselwörter (25): `const struct enum if else while for in break continue return switch case default try or mut use pub test extern void self defer typedef`; Nebenläufigkeit kommt ohne eigene Wörter aus (ADR 017). Genaue Einteilung (reservierte Literale, Kontextwörter, vordefinierte Namen): docs/spec.md §1.5
 Kontextwörter: `as` in `use`-Zeilen (Build-Angaben stehen nach ADR 017 in `dif.build`, nicht im Quelltext)
 Literale/Konstruktoren: `true false none some ok err` · eingebaute Funktionen: `print range repeat expect assert`
 

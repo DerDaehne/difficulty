@@ -63,7 +63,7 @@ Loop variables too: `for int i in range(n)`.
 **Names (R4).** A name lives until the end of its block, including inner blocks, and is
 never declared again there (no shadowing, also not as parameter or loop variable).
 Sibling blocks may reuse a name. `const` is never assigned. Predefined names and keywords cannot
-be names; `ok err none some test` are reserved. Names use ASCII letters, digits and `_`.
+be names (keyword `typedef` included); `ok err none some test` are reserved. Names use ASCII letters, digits and `_`.
 
 **Types (R8).** `int` (64 bit), `bool`, `str`, `void`; more in part 2c. Types never mix:
 `"a" + 1` is an error; build text with interpolation `"{a}{b}"`.
@@ -421,8 +421,9 @@ print(xs[i])
 
 - **Function type** `R(T1, mut T2)`: a type like any other (parameter, variable, field, element,
   return type). A `?` or `!E` before `(` belongs to `R`: an optional function is `?(void())`, a list
-  `[](int(int))`, a map `map[str](int(int))`. Call it with `f(x)`, `h.on_press(x)`, `ops[0](x)`;
-  `mut` where the type says.
+  `[](int(int))`, a map `map[str](int(int))`; or name it: `typedef int(int) Fn`, then `[]Fn`
+  (`typedef T Name` at the top level, any type, a second name, not a new type). Call it with
+  `f(x)`, `h.on_press(x)`, `ops[0](x)`; `mut` where the type says.
 - **Literal** `R(T x) { … }`: a value wherever a value stands (argument, variable, field, list,
   `return`). It starts `X (`, then `)`, `mut` or `T name`, and `{` on the line of the `)`:
   `times(3, void() { print("hi") })`. `Name() { … }` is a literal returning the type `Name`.
