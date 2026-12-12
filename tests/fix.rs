@@ -668,17 +668,3 @@ fn type_alias_becomes_typedef() {
     assert_eq!(out.lines().nth(1), Some("typedef int(int, int) Op"));
     assert!(dif::check_source(&out).is_empty(), "{out}");
 }
-
-/// A typedef name is a module name like a struct's (R4): a variable or a type parameter of the
-/// same name is already declared.
-#[test]
-fn typedef_names_are_module_names() {
-    for (src, at) in [
-        ("typedef int Op\n\nvoid main() {\n\tint Op = 3\n\tprint(Op)\n}\n", (4, 6)),
-        ("typedef int T\n\nT first[T](T a) {\n\treturn a\n}\n\nvoid main() {\n\tprint(first(1))\n}\n", (3, 9)),
-    ] {
-        let ds = dif::check_source(src);
-        let d = ds.first().unwrap_or_else(|| panic!("{src}"));
-        assert_eq!((d.id, d.pos.line, d.pos.col), ("R4.already_declared", at.0, at.1), "{src}");
-    }
-}

@@ -406,6 +406,7 @@ weiter, statt die Liste zu bauen (ADR 017 Punkt 8). Alter Compiler = Stand direk
 
 Die Ausgaben sind gleich. Das erzeugte C unterscheidet sich nur um die (ungenutzte)
 Runtime-Funktion `dif_range` und einen Typdeskriptor für `[]int`; der Programmteil ist gleich,
-die Unterschiede der Laufzeit (fib −6 %, push −5 %) sind Streuung, keines der Programme ist langsamer. Dass eine Schleife über `range(…)`
-keine Liste baut, prüft `tests/run2c.rs` (`range_loop_builds_no_list`: kein Aufruf von
+die Unterschiede der Laufzeit (fib −6 %, push −5 %) sind Streuung, keines der Programme
+ist langsamer. Dass eine Schleife über `range(…)` keine Liste baut, prüft `tests/run2c.rs`
+(`range_loop_builds_no_list`: kein Aufruf von
 `dif_range` im C, 10^9 Schritte unter einer Grenze von 64 MB Adressraum).
