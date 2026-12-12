@@ -1969,35 +1969,27 @@ impl<'a> Emitter<'a> {
         match (self.ret, or) {
             (Ty::Res(i), Some(o)) => {
                 let et = self.info.ress[i as usize].1;
-                let short = match (&o.bind, &o.alt.kind) {
-                    (None, ExprKind::Field(base, name)) => self
+                let short = match &o.alt.kind {
+                    ExprKind::Field(base, name) => self
                         .enum_of(base)
                         .filter(|&eid| Ty::Named(eid) == et)
                         .map(|eid| (eid, name.as_str())),
                     _ => None,
                 };
-                let (decl, alt, spent) = match (&o.bind, short) {
+                let (alt, spent) = match short {
                     // `F.V`: the cause moves into the variant, nothing is left to release
-                    (None, Some((eid, name))) => {
+                    Some((eid, name)) => {
                         let k = self.variant_index(eid, name);
                         (
-                            String::new(),
                             self.variant_of(eid, k, vec![format!("{y}.e")]),
                             String::new(),
                         )
                     }
-                    (Some(p), _) => {
-                        // the name borrows the cause; `spent` releases it afterwards
-                        let ct = self.ty_of(&p.ty);
-                        let decl =
-                            format!("{} d_{n} = {y}.e; (void)d_{n}; ", self.c_ty(ct), n = p.name);
-                        (decl, self.at(et, &o.alt), spent)
-                    }
-                    _ => (String::new(), self.at(et, &o.alt), spent),
+                    None => (self.at(et, &o.alt), spent),
                 };
                 let rel = self.release_from(0, true, None);
                 format!(
-                    "{{ {decl}{} a_ = {alt}; {spent}{rel}return (({r}){{.e = a_}}); }}",
+                    "{{ {} a_ = {alt}; {spent}{rel}return (({r}){{.e = a_}}); }}",
                     self.c_ty(et)
                 )
             }

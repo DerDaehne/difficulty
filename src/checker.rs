@@ -4055,46 +4055,13 @@ impl<'a> Checker<'a> {
     }
 
     /// The `or` part of `try x or …` for a function whose error type is `f` (R12): a
-    /// value of type `f`, `err(E e): value` binding the cause `e` of a `T!E`, or the
-    /// short form `F.V` of a variant that holds exactly the cause.
+    /// value of type `f`, or the short form `F.V` of a variant that holds exactly the
+    /// cause of a `T!E`.
     fn try_or(&mut self, o: &'a TryOr, xt: Ty, f: Ty) {
         let cause = match xt {
             Ty::Res(i) => Some(self.ress[i as usize].1),
             _ => None,
         };
-        if let Some(p) = &o.bind {
-            let bt = self.ty(&p.ty, false);
-            let mut have = Ty::Err;
-            match cause {
-                None => {
-                    let msg = format!("`try` on {} has no error to bind", self.tn(xt));
-                    self.err(
-                        "R12.try_no_error_bind",
-                        p.ty.pos,
-                        msg,
-                        Some("remove err(…):".into()),
-                    );
-                }
-                Some(c) if bt == c || bt == Ty::Err || c == Ty::Err => have = c,
-                Some(c) => {
-                    let tn = self.tn(c);
-                    let art = if tn.starts_with(['a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U'])
-                    {
-                        "an"
-                    } else {
-                        "a"
-                    };
-                    let hint = format!("or err({tn} {}): …", p.name);
-                    let msg = format!("`err` holds {art} {tn}");
-                    self.err("R8.bind_type", p.ty.pos, msg, Some(hint));
-                }
-            }
-            self.scopes.push(Vec::new());
-            self.declare(&p.name, p.pos, have, false, Val::Runtime, None);
-            self.at_place(f, &o.alt, None);
-            self.scopes.pop();
-            return;
-        }
         if let (Some(c), Some((eid, name))) = (cause, self.short_variant(&o.alt)) {
             if Ty::Named(eid) == f {
                 let Kind::Enum(vs) = &self.types[eid as usize].kind else {
@@ -4125,8 +4092,8 @@ impl<'a> Checker<'a> {
                             ),
                         ),
                     };
-                    let hint = format!("write it out: or err({} e): {full}(…)", self.tn(c));
-                    self.err(id, o.alt.pos, msg, Some(hint));
+                    let hint = "handle the error with switch: case ok(…): … case err(…): …";
+                    self.err(id, o.alt.pos, msg, Some(hint.into()));
                     return;
                 }
             }

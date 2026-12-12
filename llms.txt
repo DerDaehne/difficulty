@@ -270,9 +270,9 @@ Output: `some(4)`, `-1`, `err(AgeErr.Negative)`, `ok 8`
   exists only as a pattern.
 - **`try x`** (functions and tests only): the value of `x`, or the function returns at
   once with the same error or `none`. `try x or e` runs `e` only on failure and turns the
-  error into the function's own type: `e` is such a value, `err(E e): F.V(e)` binds the
-  cause (`E` = error type of `x`), or `F.V` alone when that variant holds exactly the
-  cause (`try read() or AppErr.Io`); not for `?T`. Another error type without `or` is R12.
+  error into the function's own type: `e` is such a value, or `F.V` alone when that variant
+  holds exactly the cause (`try read() or AppErr.Io`; not for `?T`). Anything else with
+  the error: `switch`. Another error type without `or` is R12.
   `try` binds like a sign: `try f(a) + try f(b)`; as a statement `try f()`.
 - **`a ?? b`**: `a` if it has a value, else `b` (evaluated only then); `a` is `?T` or `T!E`.
 - **`switch` (R10)** over `T!E`: `case ok(int n):` and `case err(E e):`; over `?T`:

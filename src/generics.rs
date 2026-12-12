@@ -658,9 +658,6 @@ impl<'e> Walk<'e> {
                 self.expr(x);
                 if let Some(o) = or {
                     self.pos(&mut o.pos);
-                    if let Some(b) = &mut o.bind {
-                        self.param(b);
-                    }
                     self.expr(&mut o.alt);
                 }
             }

@@ -135,12 +135,10 @@ pub struct Case {
     pub pos: Pos,
 }
 
-/// The `or` part of `try`: the position of `or`, the cause binding `err(E e):` if
-/// written, and the value (R12).
+/// The `or` part of `try`: the position of `or` and the value (R12).
 #[derive(Debug, Clone)]
 pub struct TryOr {
     pub pos: Pos,
-    pub bind: Option<Param>,
     pub alt: Box<Expr>,
 }
 
@@ -280,7 +278,7 @@ pub enum ExprKind {
     ErrVal(Box<Expr>),
     /// `ok(x)` or `ok`: only a pattern (R12), kept so the checker can report it.
     OkVal(Option<Box<Expr>>),
-    /// `try x`, or `try x or e` / `try x or err(E e): e2`.
+    /// `try x`, or `try x or e`.
     Try(Box<Expr>, Option<TryOr>),
     /// `[a, b]`
     ListLit(Vec<Expr>),

@@ -2650,10 +2650,13 @@ impl<'a> Parser<'a> {
             let at = self.pos();
             self.bump();
             let bind = self.or_bind();
+            let mut alt = self.postfix();
+            if let Some((err, name)) = bind {
+                alt = self.or_err_bind(err, &name, alt);
+            }
             or = Some(TryOr {
                 pos: at,
-                bind,
-                alt: Box::new(self.postfix()),
+                alt: Box::new(alt),
             });
         }
         self.leave();
@@ -2664,8 +2667,9 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// `err(E e):` after `or`: told from the value `err(x)` by the `:` after `)`.
-    fn or_bind(&mut self) -> Option<Param> {
+    /// `err(E e):` after `or`, the removed binding of the cause (R12): told from the value
+    /// `err(x)` by the `:` after `)`. Gives the position of `err` and the bound name.
+    fn or_bind(&mut self) -> Option<(Pos, String)> {
         if !self.is_kw("err") || *self.peek_n(1) != Tok::Op("(") {
             return None;
         }
@@ -2688,20 +2692,38 @@ impl<'a> Parser<'a> {
         if *self.peek_n(n + 1) != Tok::Op(":") {
             return None;
         }
+        let at = self.pos();
         self.bump();
         let open = self.pos();
         self.bump();
-        let ty = self.type_ref();
-        let (name, pos) = self.name()?;
+        self.type_ref();
+        let (name, _) = self.name()?;
         self.close(open, ")");
         self.bump(); // :
-        Some(Param {
-            ty,
-            name,
-            pos,
-            mut_pos: None,
-            default: None,
-        })
+        Some((at, name))
+    }
+
+    /// Reports `or err(E e): w` (R12). `w` = `F.V(e)` is the short form `F.V`: the fix, and
+    /// what is checked further. Anything else needs `switch` and is not checked further.
+    fn or_err_bind(&mut self, at: Pos, name: &str, alt: Expr) -> Expr {
+        let d = Diag::new("R12.or_err_bind", at, "`or err(…): …` does not exist");
+        let short = match &alt.kind {
+            ExprKind::Call(f, args)
+                if matches!(f.kind, ExprKind::Field(..))
+                    && matches!(&args[..], [Expr { kind: ExprKind::Ident(n), .. }] if n == name) =>
+            {
+                Some(f.as_ref().clone())
+            }
+            _ => None,
+        };
+        let Some(f) = short else {
+            let hint = "handle the error with switch: case ok(…): … case err(…): …";
+            self.report(d.hint(hint));
+            return self.missing(alt.pos);
+        };
+        let text = self.expr_text(&f);
+        self.report(d.hint(format!("or {text}")).fix(at.offset, alt.end, text));
+        f
     }
 
     /// `some(x)`, `err(e)`, `ok(x)` and a bare `ok`.

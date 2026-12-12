@@ -28,7 +28,7 @@ str!str shout(str s) {
 }
 
 int!OrderErr amount(str raw) {
-	int n = try parse(raw) or err(ParseErr e): OrderErr.BadAmount(e)
+	int n = try parse(raw) or OrderErr.BadAmount
 	return n * 10
 }
 
@@ -38,8 +38,12 @@ int!OrderErr short(str raw) {
 }
 
 str!OrderErr loud(str s) {
-	str t = try shout(s) or err(str m): OrderErr.Text("loud: {m}")
-	return "{t}!"
+	switch shout(s) {
+	case ok(str t):
+		return "{t}!"
+	case err(str m):
+		return err(OrderErr.Text("loud: {m}"))
+	}
 }
 
 int!OrderErr maybe(?int o) {

@@ -1,0 +1,24 @@
+// expect: error[R12] 15:26
+enum ParseErr { Bad(str s) }
+enum AgeErr { Invalid(str text), Negative }
+
+int!ParseErr parse(str s) {
+	switch s.parse_int() {
+	case some(int n):
+		return n
+	case none:
+		return err(ParseErr.Bad(s))
+	}
+}
+
+int!AgeErr age(str s) {
+	int n = try parse(s) or err(ParseErr e): AgeErr.Invalid("{e}")
+	if n < 0 {
+		return err(AgeErr.Negative)
+	}
+	return n
+}
+
+void main() {
+	print(age("x"))
+}

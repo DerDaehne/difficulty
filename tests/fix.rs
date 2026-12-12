@@ -65,6 +65,29 @@ fn notes_only_with_hints() {
     assert_eq!(ids(&diags), ["H1.param_copy"]);
 }
 
+/// The removed `or err(E e): F.V(e)` (R12) becomes the golden test's `or F.V`, whose output
+/// tests/ok holds; any other expression after `err(E e):` keeps its message and gets no fix.
+#[test]
+fn or_err_bind_becomes_the_short_form() {
+    let short =
+        std::fs::read_to_string(Path::new(ROOT).join("tests/ok/30_try_or_variant.dif")).unwrap();
+    let long = short.replace(
+        "or OrderErr.BadAmount\n",
+        "or err(ParseErr e): OrderErr.BadAmount(e)\n",
+    );
+    assert_ne!(long, short);
+    let (out, diags, n) = dif::fix_source("main.dif", &long, false);
+    assert_eq!((out.as_str(), n), (short.as_str(), 1));
+    assert!(diags.is_empty(), "{diags:?}");
+    let other = short.replace(
+        "or OrderErr.BadAmount\n",
+        "or err(ParseErr e): OrderErr.Wrapped(ParseErr.Empty)\n",
+    );
+    let (out, diags, n) = dif::fix_source("main.dif", &other, false);
+    assert_eq!((out, n), (other, 0));
+    assert_eq!(ids(&diags), ["R12.or_err_bind"]);
+}
+
 #[test]
 fn same_result_for_every_error_example() {
     // `fix_source` never makes a file worse: what it returns is a fixed point

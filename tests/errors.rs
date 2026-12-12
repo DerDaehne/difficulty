@@ -281,42 +281,51 @@ fn try_r12() {
         "expected F, found E",
         "",
     );
-    // R12 `or err(E e): …` and the short form `or F.V`
+    // R12 the removed `or err(E e): …` and the short form `or F.V`
     let g = "enum G {\n    Wrap(E e)\n    Pair(E e, int n)\n    Text(str s)\n}\n";
+    let switch = "handle the error with switch: case ok(…): … case err(…): …";
     bad(
         &format!("{PRE}{g}int!G f() {{\n    return try get() or err(F x): G.Wrap(E.Bad)\n}}\n"),
-        "R8",
-        "18:29",
-        "`err` holds an E",
-        "or err(E x): …",
+        "R12",
+        "18:25",
+        "`or err(…): …` does not exist",
+        switch,
     );
+    // the check is syntactic: `F.V(e)` is the short form even where it does not fit
     bad(
         &format!("{PRE}{g}int!G f() {{\n    return try opt() or err(E x): G.Wrap(x)\n}}\n"),
         "R12",
-        "18:29",
-        "`try` on ?int has no error to bind",
-        "remove err(…):",
+        "18:25",
+        "`or err(…): …` does not exist",
+        "or G.Wrap",
+    );
+    bad(
+        &format!("{PRE}{g}int!G f() {{\n    return try get() or err(E x): G.Pair(x, 1)\n}}\n"),
+        "R12",
+        "18:25",
+        "`or err(…): …` does not exist",
+        switch,
+    );
+    bad(
+        &format!("{PRE}{g}int!G f(E y) {{\n    return try get() or err(E x): G.Wrap(y)\n}}\n"),
+        "R12",
+        "18:25",
+        "`or err(…): …` does not exist",
+        switch,
     );
     bad(
         &format!("{PRE}{g}int!G f() {{\n    return try get() or G.Text\n}}\n"),
         "R8",
         "18:25",
         "`G.Text` holds str, but the cause is E",
-        "write it out: or err(E e): G.Text(…)",
+        switch,
     );
     bad(
         &format!("{PRE}{g}int!G f() {{\n    return try get() or G.Pair\n}}\n"),
         "R8",
         "18:25",
         "`G.Pair` has 2 values, but the cause is one",
-        "write it out: or err(E e): G.Pair(…)",
-    );
-    bad(
-        &format!("{PRE}{g}int!G f() {{\n    int n = try get() or err(E x): G.Wrap(x)\n    return n + x\n}}\n"),
-        "R4",
-        "19:16",
-        "unknown name `x`",
-        "did you mean f?",
+        switch,
     );
     bad(
         "void main() {\n    int x = 1 or 2\n}\n",
