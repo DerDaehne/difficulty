@@ -36,8 +36,8 @@ fn bad(body: &str, want: &str) {
 
 #[test]
 fn types_of_part_2c() {
-    ok(&in_main("[]int a = []\n[3]int b = [1, 2, 3]\nmap[str]int c = {}\n[]?int d = [1, none]\n?[]int e = none\n[](int!str) f = []\n[2][2]u8 g = [[1, 2], [3, 4]]\nmap[str][]rune h = {}\nprint(\"{a}{b}{c}{d}{e}{f}{g}{h}\")"));
-    ok("const int N = 4\nstruct G {\n    [N]i8 cells = [0, 0, 0, 0]\n}\n\nvoid main() {\n    print(G{})\n}\n");
+    ok(&in_main("[]int a = []\n[]int b = [1, 2, 3]\nmap[str]int c = {}\n[]?int d = [1, none]\n?[]int e = none\n[](int!str) f = []\n[][]u8 g = [[1, 2], [3, 4]]\nmap[str][]rune h = {}\nprint(\"{a}{b}{c}{d}{e}{f}{g}{h}\")"));
+    ok("struct G {\n    []i8 cells = [0, 0, 0, 0]\n}\n\nvoid main() {\n    print(G{})\n}\n");
     ok(&in_main("i8 a = -128\ni16 b = 1\ni32 c = 2\nu8 d = 255\nu16 e = 3\nu32 f = 4\nu64 g = 18446744073709551615\nf64 h = 1\nrune i = 'x'\nprint(\"{a}{b}{c}{d}{e}{f}{g}{h}{i}\")"));
     // a type cannot be written with a second `?` or `!E`
     assert_eq!(diags("[]??int f() {\n    return []\n}\n").len(), 1);
@@ -45,23 +45,39 @@ fn types_of_part_2c() {
     ok("[]int!str f() {\n    return [1]\n}\n\nvoid main() {\n    _ = f()\n}\n");
     assert_eq!(
         diags("void f([0]int a) {\n    print(a)\n}\n"),
-        ["1:8 R5 the length of an array is a constant of at least 1"]
+        ["1:8 R5 fixed-size arrays `[N]T` do not exist | use a list: []int"]
     );
     assert_eq!(
         diags("void f(f32 a) {\n    print(a)\n}\n"),
         ["1:8 S1 `f32` is not available in v0 | use f64"]
     );
-    // a type containing itself through an array, not through a list or map
+    // the removed `[N]T` (R5): one message at its `[` with `[]` as fix, at every type place
+    let arr = |line_col: &str, list: &str| {
+        format!("{line_col} R5 fixed-size arrays `[N]T` do not exist | use a list: {list}")
+    };
     assert_eq!(
         diags("struct Node {\n    [2]Node kids\n}\n"),
-        ["1:8 R5 `Node` contains itself | a value has a fixed size; keep linked values in a list"]
+        [arr("2:5", "[]Node")]
     );
+    assert_eq!(
+        diags("void f([2]int a) {\n    print(a)\n}\n"),
+        [arr("1:8", "[]int")]
+    );
+    assert_eq!(
+        diags("[3]int f() {\n    return [1, 2, 3]\n}\n"),
+        [arr("1:1", "[]int")]
+    );
+    assert_eq!(diags(&in_main("[][3]int g = []")), [arr("2:7", "[]int")]);
+    assert_eq!(diags(&in_main("[N]int a = []")), [arr("2:5", "[]int")]);
+    let d = check_source(&in_main("[3]int row = [0, 0, 0]")).remove(0);
+    let f = d.fix.unwrap();
+    assert_eq!((f.offset, f.end, f.text.as_str()), (18, 21, "[]"));
     ok("struct Node {\n    []Node kids = []\n    map[str]Node named = {}\n}\n");
 }
 
 #[test]
 fn redundant_parens_in_types() {
-    ok(&in_main("[](?int) a = []\n[]?int b = a\na = b\nmap[str](?int) c = {}\nmap[(str)]([]int) d = {}\n[3]([]int) e = [[1], [2], [3]]\nprint(\"{a}{b}{c}{d}{e}\")"));
+    ok(&in_main("[](?int) a = []\n[]?int b = a\na = b\nmap[str](?int) c = {}\nmap[(str)]([]int) d = {}\n[]([]int) e = [[1], [2], [3]]\nprint(\"{a}{b}{c}{d}{e}\")"));
     // nested optionals stay S1, parenthesized or not
     assert_eq!(diags("void f(?(?int) a) {\n}\n").len(), 1);
 }
@@ -367,15 +383,7 @@ fn conversions() {
 
 #[test]
 fn index_and_places() {
-    ok(&in_main("[]int xs = [1, 2, 3]\nxs[0] = 5\nxs[1] += 2\n[2][2]int g = [[1, 2], [3, 4]]\ng[1][0] = 7\nprint(\"{xs[2]}{g}\")"));
-    bad(
-        "[3]int a = [1, 2, 3]\nprint(a[3])",
-        "3:12 R14 index 3 out of bounds for length 3",
-    );
-    bad(
-        "[3]int a = [1, 2, 3]\nprint(a[-1])",
-        "3:12 R14 index -1 out of bounds for length 3",
-    );
+    ok(&in_main("[]int xs = [1, 2, 3]\nxs[0] = 5\nxs[1] += 2\n[][]int g = [[1, 2], [3, 4]]\ng[1][0] = 7\nprint(\"{xs[2]}{g}\")"));
     ok(&in_main(
         "[]int a = [1, 2, 3]\nint i = 5\nprint(a[3])\nprint(a[i])",
     )); // aborts at run time
@@ -451,10 +459,6 @@ fn list_and_map_literals() {
     bad("print([1, \"a\"])", "2:12 R8 expected str, found int");
     bad("print([])", "2:11 R8 `[]` needs a place of type []T");
     bad("print({})", "2:11 R8 `{}` needs a place of type map[K]V");
-    bad(
-        "[3]int a = [1, 2]",
-        "2:16 R8 [3]int needs 3 elements, found 2 | use []int for a list that can have any length",
-    );
     bad("[]int a = [1, \"x\"]", "2:19 R8 expected int, found str");
     bad(
         "map[str]int m = {\"a\": 1, \"b\": \"c\"}",
@@ -498,10 +502,6 @@ fn builtin_methods() {
     assert_eq!(
         diags(&in_main("u8 x = 1\nprint(x.abs())")),
         ["3:11 R4 `u8` has no method `abs`"]
-    );
-    assert_eq!(
-        diags(&in_main("[3]int a = [1, 2, 3]\na.push(4)")),
-        ["3:5 R4 `[3]int` has no method `push` | use a list: []int"]
     );
     assert_eq!(
         diags(&in_main("[]int a = [1]\nprint(a.join(\",\"))")),
@@ -592,7 +592,7 @@ fn std_modules() {
 
 #[test]
 fn loops_over_collections() {
-    ok(&in_main("[]int xs = [1, 2]\nfor int x in xs {\n    print(x)\n}\nfor int i, int x in xs {\n    print(i + x)\n}\nmap[str]int m = {\"a\": 1}\nfor str k, int v in m {\n    print(\"{k}{v}\")\n}\n[2]str a = [\"a\", \"b\"]\nfor str s in a {\n    print(s)\n}"));
+    ok(&in_main("[]int xs = [1, 2]\nfor int x in xs {\n    print(x)\n}\nfor int i, int x in xs {\n    print(i + x)\n}\nmap[str]int m = {\"a\": 1}\nfor str k, int v in m {\n    print(\"{k}{v}\")\n}\n[]str a = [\"a\", \"b\"]\nfor str s in a {\n    print(s)\n}"));
     bad(
         "int n = 3\nfor int x in n {\n    print(x)\n}",
         "3:18 R11 cannot loop over int | for int i in range(n)",
@@ -721,10 +721,10 @@ fn pop_and_remove_are_changes_like_any_other() {
 }
 
 #[test]
-fn negative_array_length_is_r5() {
+fn negative_array_length_is_the_removed_array() {
     bad(
         "[-1]int a = [1]",
-        "2:5 R5 the length of an array is a constant of at least 1",
+        "2:5 R5 fixed-size arrays `[N]T` do not exist | use a list: []int",
     );
 }
 
@@ -761,7 +761,7 @@ fn nested_optional_in_parens_is_s1() {
 
 #[test]
 fn small_std_extensions_check() {
-    ok(&in_main("[]int xs = [1, 2]\nxs.swap(0, 1)\n[2]str a = [\"a\", \"b\"]\na.swap(0, 1)\nmap[str]f64 m = {}\nm.add(\"k\", 1.5)\nprint(\"{xs}{a}{m}\")"));
+    ok(&in_main("[]int xs = [1, 2]\nxs.swap(0, 1)\n[]str a = [\"a\", \"b\"]\na.swap(0, 1)\nmap[str]f64 m = {}\nm.add(\"k\", 1.5)\nprint(\"{xs}{a}{m}\")"));
     ok("use std.io\n\nvoid!io.IoErr main() {\n    try io.write_lines(\"f\", [\"a\"])\n    []str ls = try io.read_lines(\"f\")\n    print(ls)\n}\n");
     bad(
         "[]int xs = [1, 2]\nxs.swap(0)\nprint(xs)",

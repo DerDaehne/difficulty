@@ -92,8 +92,6 @@ pub enum Ty {
     Res(u32),
     /// `[]T`: index of `T` in `Info::lists`.
     List(u32),
-    /// `[N]T`: index of `(T, N)` in `Info::arrs`.
-    Arr(u32),
     /// `map[K]V`: index of `(K, V)` in `Info::maps`.
     Map(u32),
     /// `R(T1, mut T2)`: index in `Info::ftys`. Only the type of a parameter, a literal or a block.
@@ -207,8 +205,6 @@ pub struct Info {
     pub part2b: bool,
     /// `Ty::List(i)` is `[]lists[i]`.
     pub lists: Vec<Ty>,
-    /// `Ty::Arr(i)` is `[arrs[i].1]arrs[i].0`.
-    pub arrs: Vec<(Ty, u64)>,
     /// `Ty::Map(i)` is `map[maps[i].0]maps[i].1`.
     pub maps: Vec<(Ty, Ty)>,
     /// The program uses a form of part 2c (collections, number widths, f64, rune, std
@@ -284,7 +280,6 @@ pub fn check(
         ress: c.ress,
         part2b: c.uses_2b,
         lists: c.lists,
-        arrs: c.arrs,
         maps: c.maps,
         part2c: c.uses_2c,
         ftys: c.ftys,
@@ -516,7 +511,6 @@ struct Checker<'a> {
     opts: Vec<Ty>,
     ress: Vec<(Ty, Ty)>,
     lists: Vec<Ty>,
-    arrs: Vec<(Ty, u64)>,
     maps: Vec<(Ty, Ty)>,
     uses_2c: bool,
     /// Standard modules brought in by `use` (R16).
@@ -631,7 +625,6 @@ impl<'a> Checker<'a> {
             opts: Vec::new(),
             ress: Vec::new(),
             lists: Vec::new(),
-            arrs: Vec::new(),
             maps: Vec::new(),
             uses_2c: false,
             imports: Vec::new(),
@@ -709,10 +702,6 @@ impl<'a> Checker<'a> {
                 format!("{}!{}", self.tn(t), self.tn(e))
             }
             Ty::List(i) => format!("[]{}", self.tn_elem(self.lists[i as usize])),
-            Ty::Arr(i) => {
-                let (t, n) = self.arrs[i as usize];
-                format!("[{n}]{}", self.tn_elem(t))
-            }
             Ty::Map(i) => {
                 let (k, v) = self.maps[i as usize];
                 format!("map[{}]{}", self.tn_elem(k), self.tn_elem(v))
@@ -756,7 +745,7 @@ impl<'a> Checker<'a> {
     /// Does the type use a form of part 2c?
     fn is_2c(&self, t: Ty) -> bool {
         match t {
-            Ty::Num(_) | Ty::Rune | Ty::FloatLit | Ty::List(_) | Ty::Arr(_) | Ty::Map(_) => true,
+            Ty::Num(_) | Ty::Rune | Ty::FloatLit | Ty::List(_) | Ty::Map(_) => true,
             Ty::Opt(i) => self.is_2c(self.opts[i as usize]),
             Ty::Res(i) => {
                 let (a, b) = self.ress[i as usize];
@@ -823,23 +812,6 @@ impl<'a> Checker<'a> {
         Ty::Func(i as u32)
     }
 
-    /// `[n]t`.
-    fn arr(&mut self, t: Ty, n: u64) -> Ty {
-        if t == Ty::Err {
-            return t;
-        }
-        self.uses_2c = true;
-        let i = self
-            .arrs
-            .iter()
-            .position(|&x| x == (t, n))
-            .unwrap_or_else(|| {
-                self.arrs.push((t, n));
-                self.arrs.len() - 1
-            });
-        Ty::Arr(i as u32)
-    }
-
     /// `map[k]v`.
     fn map(&mut self, k: Ty, v: Ty) -> Ty {
         if k == Ty::Err || v == Ty::Err {
@@ -889,7 +861,6 @@ impl<'a> Checker<'a> {
                 self.named_in(a, out);
                 self.named_in(b, out);
             }
-            Ty::Arr(i) => self.named_in(self.arrs[i as usize].0, out),
             _ => {}
         }
     }
@@ -1359,7 +1330,6 @@ impl<'a> Checker<'a> {
                 let (v, e) = self.ress[i as usize];
                 self.counted(v, depth + 1) || self.counted(e, depth + 1)
             }
-            Ty::Arr(i) => self.counted(self.arrs[i as usize].0, depth + 1),
             Ty::Named(i) => match &self.types[i as usize].kind {
                 Kind::Struct(fs) => fs.iter().any(|f| self.counted(f.ty, depth + 1)),
                 Kind::Enum(vs) => vs
@@ -1931,7 +1901,7 @@ impl<'a> Checker<'a> {
         // `m[k] = v` sets an entry of a map; the entry itself is no place (R30)
         let mut want = Ty::Err;
         let mut known_want = false;
-        if let ExprKind::Index(b, idx, bp) = &place.kind {
+        if let ExprKind::Index(b, idx, _) = &place.kind {
             let (bt, _) = self.rvalue(b);
             if let Ty::Map(i) = bt {
                 self.uses_2c = true;
@@ -1964,7 +1934,7 @@ impl<'a> Checker<'a> {
                 }
                 return;
             }
-            (want, _) = self.index_of(place, bt, idx, *bp);
+            (want, _) = self.index_of(place, bt, idx);
             self.exprs.insert((place.pos.offset, place.end), want);
             known_want = true;
         }
@@ -2605,9 +2575,9 @@ impl<'a> Checker<'a> {
                 (Ty::Err, Val::Runtime)
             }
             ExprKind::Try(x, or) => self.try_expr(e, x, or.as_ref()),
-            ExprKind::Index(base, idx, bp) => {
+            ExprKind::Index(base, idx, _) => {
                 let (bt, _) = self.rvalue(base);
-                self.index_of(e, bt, idx, *bp)
+                self.index_of(e, bt, idx)
             }
         }
     }
@@ -3423,7 +3393,7 @@ impl<'a> Checker<'a> {
         }
         let tid = match bt {
             Ty::Named(tid) if self.types[tid as usize].opaque.is_none() => tid,
-            Ty::Str | Ty::Rune | Ty::List(_) | Ty::Arr(_) | Ty::Map(_) => {
+            Ty::Str | Ty::Rune | Ty::List(_) | Ty::Map(_) => {
                 return self.builtin_method(e, base, bt, m, args)
             }
             t if t.is_number() => return self.builtin_method(e, base, bt, m, args),

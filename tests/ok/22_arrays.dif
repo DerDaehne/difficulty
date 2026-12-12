@@ -1,15 +1,15 @@
 const int N = 3
 
 struct Grid {
-	[N][N]int cells
-	[2]str names = ["a", "b"]
+	[][]int cells
+	[]str names = ["a", "b"]
 }
 
 void bump(mut int x) {
 	x += 1
 }
 
-int total([N]int row) {
+int total([]int row) {
 	int t = 0
 	for int v in row {
 		t += v
@@ -18,8 +18,8 @@ int total([N]int row) {
 }
 
 void main() {
-	[3]int a = [3, 1, 2]
-	[3]int b = a
+	[]int a = [3, 1, 2]
+	[]int b = a
 	b[0] = 9
 	print(a)
 	print(b)
@@ -36,7 +36,7 @@ void main() {
 	print(a)
 	a.reverse()
 	print(a)
-	[2]str s = ["y", "x"]
+	[]str s = ["y", "x"]
 	s.sort()
 	print(s)
 	print(s.join("+"))
@@ -56,11 +56,11 @@ void main() {
 	print(g.cells[0])
 	print(h.cells[0])
 	print(g == h)
-	for int i, [N]int row in g.cells {
+	for int i, []int row in g.cells {
 		print("{i}: {total(row)}")
 	}
-	[2][2]int m = [[1, 2], [3, 4]]
-	for [2]int row in m {
+	[][]int m = [[1, 2], [3, 4]]
+	for []int row in m {
 		m[0][0] += 10
 		print(row)
 	}

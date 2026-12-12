@@ -62,7 +62,6 @@ impl<'a> Emitter<'a> {
             Ty::FloatLit => "double".into(),
             Ty::List(_) => "dif_list *".into(),
             Ty::Map(_) => "dif_map *".into(),
-            Ty::Arr(i) => format!("dif_a{i}"),
             Ty::Named(id) => format!("d_{}", self.tcid(id)),
             Ty::Opt(i) => format!("dif_o{i}"),
             Ty::Res(i) => format!("dif_r{i}"),
@@ -78,7 +77,6 @@ impl<'a> Emitter<'a> {
             Ty::Opt(i) => format!("__o{i}"),
             Ty::Res(i) => format!("__r{i}"),
             Ty::List(i) => format!("__l{i}"),
-            Ty::Arr(i) => format!("__a{i}"),
             Ty::Map(i) => format!("__m{i}"),
             Ty::Func(i) => format!("__f{i}"),
             _ => String::new(),
@@ -101,7 +99,6 @@ impl<'a> Emitter<'a> {
     pub(super) fn elem_of(&self, t: Ty) -> Ty {
         match t {
             Ty::List(i) => self.info.lists[i as usize],
-            Ty::Arr(i) => self.info.arrs[i as usize].0,
             _ => Ty::Err,
         }
     }
@@ -120,7 +117,6 @@ impl<'a> Emitter<'a> {
                 let (v, e) = self.info.ress[i as usize];
                 self.managed(v) || self.managed(e)
             }
-            Ty::Arr(i) => self.managed(self.info.arrs[i as usize].0),
             Ty::Named(id) => match &self.info.types[id as usize].body {
                 TypeBody::Struct(fs) => fs.iter().any(|f| self.managed(f.1)),
                 TypeBody::Enum(vs) => vs
@@ -150,7 +146,6 @@ impl<'a> Emitter<'a> {
                 let (v, e) = self.info.ress[i as usize];
                 self.holds(v, target, seen) || self.holds(e, target, seen)
             }
-            Ty::Arr(i) => self.holds(self.info.arrs[i as usize].0, target, seen),
             _ => false,
         }
     }
@@ -234,7 +229,7 @@ impl<'a> Emitter<'a> {
         let mut c = String::new();
         // a block pointer needs only the name of its type
         for t in self.universe() {
-            if matches!(t, Ty::Named(_) | Ty::Opt(_) | Ty::Res(_) | Ty::Arr(_)) {
+            if matches!(t, Ty::Named(_) | Ty::Opt(_) | Ty::Res(_)) {
                 let n = self.c_ty(t);
                 let _ = writeln!(c, "typedef struct {n} {n};");
             }
@@ -254,7 +249,6 @@ impl<'a> Emitter<'a> {
             .chain((0..n.opts.len() as u32).map(Ty::Opt))
             .chain((0..n.ress.len() as u32).map(Ty::Res))
             .chain((0..n.lists.len() as u32).map(Ty::List))
-            .chain((0..n.arrs.len() as u32).map(Ty::Arr))
             .chain((0..n.maps.len() as u32).map(Ty::Map))
             .chain((0..n.ftys.len() as u32).map(Ty::Func))
             .filter(|t| !n.hidden.contains(t))
@@ -262,17 +256,13 @@ impl<'a> Emitter<'a> {
     }
 
     fn type_def(&self, t: Ty, done: &mut HashSet<Ty>, c: &mut String) {
-        if !matches!(t, Ty::Named(_) | Ty::Opt(_) | Ty::Res(_) | Ty::Arr(_)) || !done.insert(t) {
+        if !matches!(t, Ty::Named(_) | Ty::Opt(_) | Ty::Res(_)) || !done.insert(t) {
             return;
         }
         let members = |fs: &mut dyn Iterator<Item = (Ty, String)>| -> Vec<String> {
             fs.map(|(t, n)| format!("{} {n};", self.c_ty(t))).collect()
         };
         let (contained, body): (Vec<Ty>, String) = match t {
-            Ty::Arr(i) => {
-                let (v, n) = self.info.arrs[i as usize];
-                (vec![v], format!("{} a[{n}];", self.c_ty(v)))
-            }
             Ty::Opt(i) => {
                 let v = self.info.opts[i as usize];
                 (vec![v], format!("bool some; {} v;", self.c_ty(v)))
@@ -383,14 +373,6 @@ impl<'a> Emitter<'a> {
                 let (k, v) = self.info.maps[i as usize];
                 format!("dif_map_eq(&{}, &{}, {a}, {b})", self.dty(k), self.dty(v))
             }
-            Ty::Arr(i) => {
-                let (e, n) = self.info.arrs[i as usize];
-                format!(
-                    "({{ {ct} x_ = ({a}); {ct} y_ = ({b}); dif_arr_eq(&{}, x_.a, {n}, y_.a, {n}); }})",
-                    self.dty(e),
-                    ct = self.c_ty(t)
-                )
-            }
             _ => format!("({a} == {b})"),
         }
     }
@@ -418,10 +400,6 @@ impl<'a> Emitter<'a> {
             Ty::Map(i) => {
                 let (k, e) = self.info.maps[i as usize];
                 format!("dif_map_put(&{}, &{}, {b}, {v});", self.dty(k), self.dty(e))
-            }
-            Ty::Arr(i) => {
-                let (e, n) = self.info.arrs[i as usize];
-                format!("dif_arr_put(&{}, {b}, ({v}).a, {n});", self.dty(e))
             }
             _ => format!("dif_put_c({b}, \"?\");"),
         }
@@ -761,15 +739,6 @@ impl<'a> Emitter<'a> {
                     let e = self.dty(self.info.lists[i as usize]);
                     let _ = writeln!(c, "DIF_CONST dif_ty {d} = DIF_LIST_TY(&{e});");
                 }
-                Ty::Arr(i) => {
-                    let (e, n) = self.info.arrs[i as usize];
-                    let _ = writeln!(
-                        c,
-                        "DIF_CONST dif_ty {d} = DIF_ARRAY_TY(&{}, {n}, sizeof({}));",
-                        self.dty(e),
-                        self.c_ty(t)
-                    );
-                }
                 Ty::Map(i) => {
                     let (k, v) = self.info.maps[i as usize];
                     let _ = writeln!(
@@ -788,7 +757,7 @@ impl<'a> Emitter<'a> {
                     };
                     let _ = writeln!(
                         c,
-                        "DIF_CONST dif_ty {d} = {{sizeof({}), NULL, NULL, 0, {inc}, {dec}, dg_eq_{n}, dg_put_{n}, NULL, dg_hash_{n}}};",
+                        "DIF_CONST dif_ty {d} = {{sizeof({}), NULL, NULL, {inc}, {dec}, dg_eq_{n}, dg_put_{n}, NULL, dg_hash_{n}}};",
                         self.c_ty(t)
                     );
                 }

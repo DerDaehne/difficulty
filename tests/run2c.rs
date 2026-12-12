@@ -118,7 +118,7 @@ fn aborts_of_part_2c() {
             "index -1 out of bounds for length 3 (main.dif:4:13)",
         ),
         (
-            "[3]int a = [1, 2, 3]\nint i = 3\nprint(a[i])",
+            "[]int a = [1, 2, 3]\nint i = 3\nprint(a[i])",
             "index 3 out of bounds for length 3 (main.dif:4:12)",
         ),
         (
@@ -142,8 +142,12 @@ fn aborts_of_part_2c() {
             "slice 2..1 out of bounds for length 2 (main.dif:3:14)",
         ),
         (
-            "[2]int a = [1, 2]\nint k = -1\nprint(a.slice(k, 1))",
+            "[]int a = [1, 2]\nint k = -1\nprint(a.slice(k, 1))",
             "slice -1..1 out of bounds for length 2 (main.dif:4:13)",
+        ),
+        (
+            "[]int a = [1, 2, 3]\nprint(a[3])",
+            "index 3 out of bounds for length 3 (main.dif:3:12)",
         ),
         (
             "print(\"ab\".slice(0, 3))",
@@ -294,8 +298,8 @@ fn out_of_memory_has_no_position() {
     if std::env::var_os("DIF_SAN").is_some() {
         return;
     }
-    // a list of 4 * 10^12 arrays of 64 bytes cannot be allocated (R14)
-    let src = in_main("[8]int z = [0, 0, 0, 0, 0, 0, 0, 0]\n[][8]int big = repeat(z, 4000000000000)\nprint(big.len())");
+    // a list of 4 * 10^12 lists cannot be allocated (R14)
+    let src = in_main("[]int z = [0, 0, 0, 0, 0, 0, 0, 0]\n[][]int big = repeat(z, 4000000000000)\nprint(big.len())");
     let r = run("oom", &src);
     assert_eq!(r.out, "");
     assert_eq!(r.err, "panic: out of memory (main.dif)\n");
@@ -580,7 +584,7 @@ void main() {
 fn swap_and_map_add() {
     let r = run(
         "swapadd",
-        &in_main("[]int xs = [1, 2, 3]\nxs.swap(0, 2)\nxs.swap(1, 1)\nprint(xs)\n[]int ys = xs\nys.swap(0, 1)\nprint(\"{xs} {ys}\")\n[2]str a = [\"a\", \"b\"]\na.swap(1, 0)\nprint(a)\nmap[str]int m = {}\nm.add(\"a\", 2)\nm.add(\"b\", -1)\nm.add(\"a\", 3)\nprint(m)\nmap[int]f64 f = {}\nf.add(1, 1.5)\nf.add(1, 1.5)\nprint(f)"),
+        &in_main("[]int xs = [1, 2, 3]\nxs.swap(0, 2)\nxs.swap(1, 1)\nprint(xs)\n[]int ys = xs\nys.swap(0, 1)\nprint(\"{xs} {ys}\")\n[]str a = [\"a\", \"b\"]\na.swap(1, 0)\nprint(a)\nmap[str]int m = {}\nm.add(\"a\", 2)\nm.add(\"b\", -1)\nm.add(\"a\", 3)\nprint(m)\nmap[int]f64 f = {}\nf.add(1, 1.5)\nf.add(1, 1.5)\nprint(f)"),
     );
     assert_eq!(r.err, "");
     assert_eq!(
@@ -597,7 +601,7 @@ fn swap_and_map_add() {
             "index 0 out of bounds for length 0 (main.dif:3:8)",
         ),
         (
-            "[2]int xs = [1, 2]\nint i = -1\nxs.swap(i, 1)\nprint(xs)",
+            "[]int xs = [1, 2]\nint i = -1\nxs.swap(i, 1)\nprint(xs)",
             "index -1 out of bounds for length 2 (main.dif:4:8)",
         ),
         (

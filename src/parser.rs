@@ -847,28 +847,33 @@ impl<'a> Parser<'a> {
     fn base_type(&mut self, name: &mut String, nested: &mut bool) -> bool {
         match self.peek() {
             Tok::Op("[") => {
+                // `[N]T` no longer exists (R5): read as `[]T`, with one message and `[]` as fix
+                let open = self.pos();
+                let from = name.len();
                 self.bump();
-                name.push('[');
                 if self.is_op("-") && matches!(self.peek_n(1), Tok::Int(_)) {
-                    name.push('-');
                     self.bump();
                 }
-                match self.peek() {
-                    Tok::Int(v) => {
-                        name.push_str(&v.to_string());
-                        self.bump();
-                    }
-                    Tok::Ident(n) => {
-                        name.push_str(n);
-                        self.bump();
-                    }
-                    _ => {}
+                let sized = matches!(self.peek(), Tok::Int(_) | Tok::Ident(_));
+                if sized {
+                    self.bump();
                 }
                 if !self.expect_op("]") {
                     return false;
                 }
-                name.push(']');
-                self.elem_type(name, nested)
+                let close = self.last_end;
+                name.push_str("[]");
+                if !self.elem_type(name, nested) {
+                    return false;
+                }
+                if sized {
+                    let msg = "fixed-size arrays `[N]T` do not exist";
+                    let d = Diag::new("R5.array_type", open, msg)
+                        .hint(format!("use a list: {}", &name[from..]))
+                        .fix(open.offset, close, "[]");
+                    self.report(d);
+                }
+                true
             }
             Tok::Ident(m) if m == "map" && *self.peek_n(1) == Tok::Op("[") => {
                 self.bump();

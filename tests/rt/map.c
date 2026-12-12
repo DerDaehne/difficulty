@@ -172,7 +172,7 @@ static void ck_dec(const dif_ty *t, void *p) { (void)t; dif_str_dec(((ckey *)p)-
 static bool ck_eq(const dif_ty *t, const void *a, const void *b) { (void)t; return ((const ckey *)a)->id == ((const ckey *)b)->id; }
 static void ck_put(const dif_ty *t, dif_buf *b, const void *p) { (void)t; dif_put_i64(b, ((const ckey *)p)->id); }
 static uint64_t ck_hash(const dif_ty *t, const void *p) { (void)t; (void)p; return 1; }
-DIF_CONST dif_ty ty_ck = {sizeof(ckey), NULL, NULL, 0, ck_inc, ck_dec, ck_eq, ck_put, NULL, ck_hash};
+DIF_CONST dif_ty ty_ck = {sizeof(ckey), NULL, NULL, ck_inc, ck_dec, ck_eq, ck_put, NULL, ck_hash};
 
 static void test_collisions_and_resources(void) {
     dif_map *m = NULL;

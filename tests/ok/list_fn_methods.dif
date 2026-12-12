@@ -47,7 +47,7 @@ void main() {
 	[]str names = ["bob", "al", "cy", "di", "ed"]
 	names.sort_by(bool(str a, str b) { return a.len() < b.len() })
 	print(names)
-	[4]int arr = [4, 3, 2, 1]
+	[]int arr = [4, 3, 2, 1]
 	arr.sort_by(bool(int a, int b) { return a < b })
 	print(arr)
 	print(arr.filter(is_even))

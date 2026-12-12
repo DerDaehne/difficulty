@@ -206,7 +206,6 @@ void main() {
 | `bool` | `true`/`false`; nur `bool` darf in `if`/`while` stehen |
 | `str` | UTF-8, unveränderlich; `s.len()` in Bytes, `s.runes()` zum Iterieren |
 | `rune` | Unicode-Codepoint, Literal `'ä'` |
-| `[N]T` | Array fester Länge, liegt inline |
 | `[]T` | Liste, wächst, Copy-on-Write |
 | `map[K]V` | Map in Einfügereihenfolge (deterministische Ausgabe) |
 | `?T` | Wert oder `none` |
@@ -1264,7 +1263,7 @@ Wann wir neu entscheiden: Wenn `dif run` bei typischen Programmen über 500 ms l
 
 ### 6.4 Speichermodell und Runtime
 
-- `str`, `[]T`, `map` sind referenzgezählt mit Copy-on-Write; `[N]T` und structs liegen inline; rekursive `enum`s werden automatisch geboxt.
+- `str`, `[]T`, `map` sind referenzgezählt mit Copy-on-Write; structs liegen inline (Typen fester Länge `[N]T` gibt es nicht, ADR 017); rekursive `enum`s werden automatisch geboxt.
 - Das Lowering entfernt unnötige Zähleroperationen (Move bei letzter Nutzung, nicht entweichende Locals), angelehnt an Perceus (Koka).
 - Zählung nicht atomar; Threads regelt die Nebenläufigkeit (nach v0).
 - Runtime ist ein einzelner Header `rt/dif_rt.h` (C, nur libc; ihr Maß sind die Binary-Ziele in §10, kein Zeilenziel): Allokation, RC, Panic, UTF-8-Prüfung, Float-Formatierung, geordnete Map, `dl`-Laden. Stapelüberlauf wird per Guard-Page und `sigaltstack` als Panic gemeldet, nicht als Segfault.

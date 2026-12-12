@@ -5,7 +5,7 @@ void main() {
 		return a < b
 	})
 	print(xs)
-	[3]str ws = ["b", "c", "a"]
+	[]str ws = ["b", "c", "a"]
 	ws.sort_by(bool(str a, str b) {
 		print("{a}{b}")
 		return a < b

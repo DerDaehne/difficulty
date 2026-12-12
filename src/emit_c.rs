@@ -273,7 +273,6 @@ fn emitter<'a>(file: &str, src: &'a str, info: &'a Info) -> Emitter<'a> {
         methods: HashMap::new(),
         structs: HashMap::new(),
         consts: HashMap::new(),
-        const_decls: HashMap::new(),
         imports: HashSet::new(),
         derefs: HashSet::new(),
         temps: Vec::new(),
@@ -314,7 +313,6 @@ struct Emitter<'a> {
     methods: HashMap<(&'a str, &'a str), &'a Func>,
     structs: HashMap<&'a str, &'a StructDecl>,
     consts: HashMap<&'a str, Ty>,
-    const_decls: HashMap<&'a str, &'a VarDecl>,
     /// The standard modules the program uses (`io`, `os`).
     imports: HashSet<&'a str>,
     /// Names of the current function that are pointers (`mut` parameters, `self`).
@@ -591,26 +589,11 @@ impl<'a> Emitter<'a> {
     }
 
     fn parse_base(&self, s: &mut &str) -> Ty {
-        if let Some(r) = s.strip_prefix('[') {
-            let end = r.find(']').unwrap_or(r.len());
-            let len = &r[..end];
-            *s = r.get(end + 1..).unwrap_or("");
+        if let Some(r) = s.strip_prefix("[]") {
+            *s = r;
             let el = self.parse_elem(s);
-            if len.is_empty() {
-                let i = self.info.lists.iter().position(|&x| x == el);
-                return i.map_or(Ty::Err, |i| Ty::List(i as u32));
-            }
-            let n = len
-                .parse::<u64>()
-                .ok()
-                .or_else(|| {
-                    let d = self.const_decls.get(len)?;
-                    let v = self.info.folded.get(&(d.value.pos.offset, d.value.end))?;
-                    Some(*v as u64)
-                })
-                .unwrap_or(0);
-            let i = self.info.arrs.iter().position(|&x| x == (el, n));
-            return i.map_or(Ty::Err, |i| Ty::Arr(i as u32));
+            let i = self.info.lists.iter().position(|&x| x == el);
+            return i.map_or(Ty::Err, |i| Ty::List(i as u32));
         }
         if let Some(r) = s.strip_prefix("map[") {
             *s = r;
@@ -894,9 +877,7 @@ impl<'a> Emitter<'a> {
                         self.funcs.insert(&f.name, f);
                     }
                 },
-                Decl::Const(v) => {
-                    self.const_decls.insert(&v.name, v);
-                }
+                Decl::Const(_) => {}
                 Decl::Struct(s) => {
                     self.structs.insert(&s.name, s);
                 }
@@ -1421,7 +1402,7 @@ impl<'a> Emitter<'a> {
             ExprKind::Paren(x) | ExprKind::Field(x, _) => self.hoist_indices(x, d),
             ExprKind::Index(b, i, _) => {
                 self.hoist_indices(b, d);
-                if matches!(self.ty(b), Ty::List(_) | Ty::Arr(_)) && !self.plain(i) {
+                if matches!(self.ty(b), Ty::List(_)) && !self.plain(i) {
                     let v = self.at(Ty::Int, i);
                     let t = self.temp("int64_t".into(), "t");
                     self.line(d, &format!("{t} = {v};"));
@@ -1677,12 +1658,6 @@ impl<'a> Emitter<'a> {
                             bp.col
                         ))
                     }
-                    Ty::Arr(i) => {
-                        let n = self.info.arrs[i as usize].1;
-                        let l = self.bor(base);
-                        let i = self.at(Ty::Int, idx);
-                        Some(format!("{l}.a[dif_idx({i}, {n}, {}, {})]", bp.line, bp.col))
-                    }
                     _ => None,
                 }
             }
@@ -1746,12 +1721,6 @@ impl<'a> Emitter<'a> {
                         bp.line,
                         bp.col
                     )
-                }
-                Ty::Arr(i) => {
-                    let n = self.info.arrs[i as usize].1;
-                    let l = self.lvalue(base);
-                    let i = self.index_value(idx);
-                    format!("{l}.a[dif_idx({i}, {n}, {}, {})]", bp.line, bp.col)
                 }
                 _ => unreachable!("an index that is not a place"),
             },

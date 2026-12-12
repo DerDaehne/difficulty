@@ -267,7 +267,7 @@ dif test                    # alle test-Blöcke unter .
 
 Früh, aber benutzbar. Gebaut sind die Teile 1 bis 2d der [Spezifikation](docs/spec.md):
 `int`, `bool`, `str`, `struct`, `enum` (auch rekursiv), Methoden, `mut`, `switch`, `if` als
-Ausdruck, `?T`, `T!E`, `try`, `??`, Tests, dazu Listen, Arrays und Maps als Werte
+Ausdruck, `?T`, `T!E`, `try`, `??`, Tests, dazu Listen und Maps als Werte
 (Copy-on-Write), Zahlen von `i8` bis `u64` und `f64`, Text mit Unicode, Dateien und
 Standardeingabe, mehrzeilige Raw-Strings in Backticks, Formatieren mit `n.pad(2, '0')` und `s.pad_right(10)`,
 Funktionswerte (als Argument und gespeichert in Variablen, Feldern, Listen), Optionen als

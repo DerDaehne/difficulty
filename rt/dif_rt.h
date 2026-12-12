@@ -435,16 +435,15 @@ DIF_FN dif_str dif_str_replace(dif_str s, dif_str from, dif_str to, int l, int c
 // 4. Type descriptors. The generic containers know their element type only through a
 //    `dif_ty`: size plus functions for the operations that depend on the type. The backend
 //    emits one `static const dif_ty` per element type; composite types need no code:
-//    `DIF_LIST_TY(&dif_ty_int)`, `DIF_MAP_TY(&dif_ty_str, &dif_ty_int)`, `DIF_ARRAY_TY(E, N)`.
+//    `DIF_LIST_TY(&dif_ty_int)`, `DIF_MAP_TY(&dif_ty_str, &dif_ty_int)`.
 //    Only struct and enum types need generated functions (inc/dec/eq/put/hash).
 //    A NULL inc/dec means "plain bytes". Each function gets the descriptor first, so one
 //    function serves all lists (`t->elem`).
 typedef struct dif_ty dif_ty;
 struct dif_ty {
     size_t size;
-    const dif_ty *elem; // list/array/map: element (map: value) type
+    const dif_ty *elem; // list/map: element (map: value) type
     const dif_ty *key;  // map: key type
-    int64_t len;        // array: N
     void (*inc)(const dif_ty *, const void *);
     void (*dec)(const dif_ty *, void *);
     bool (*eq)(const dif_ty *, const void *, const void *);
@@ -703,7 +702,7 @@ DIF_FN uint64_t dif_env_hash(const dif_env *e) {
         (void)t;                                                                                    \
         return dif_hash_u64((uint64_t) * (const T *)p);                                             \
     }                                                                                               \
-    DIF_CONST dif_ty dif_ty_##N = {sizeof(T), NULL, NULL, 0, NULL, NULL, dif_teq_##N, dif_tput_##N, \
+    DIF_CONST dif_ty dif_ty_##N = {sizeof(T), NULL, NULL, NULL, NULL, dif_teq_##N, dif_tput_##N, \
                                    dif_tcmp_##N, dif_thash_##N};
 DIF_NUM_TY(int, int64_t, int64_t, dif_put_i64)
 DIF_NUM_TY(i8, int8_t, int64_t, dif_put_i64)
@@ -731,12 +730,12 @@ DIF_FN uint64_t dif_str_hash_t(const dif_ty *t, const void *p) {
     (void)t;
     return dif_hash_bytes(((const dif_str *)p)->p, ((const dif_str *)p)->n);
 }
-DIF_CONST dif_ty dif_ty_str = {sizeof(dif_str), NULL, NULL, 0, dif_str_inc_t, dif_str_dec_t, dif_str_eq_t,
+DIF_CONST dif_ty dif_ty_str = {sizeof(dif_str), NULL, NULL, dif_str_inc_t, dif_str_dec_t, dif_str_eq_t,
                                dif_str_put_t, dif_str_cmp_t, dif_str_hash_t};
 
 // ---------------------------------------------------------------------------------------
-// 5. Arrays: `n` elements at `d`, of type `et`. [N]T lives inline in the generated C; the
-//    list functions below call these with the data of the list.
+// 5. Element ranges: `n` elements at `d`, of type `et`. The list functions below call these
+//    with the data of a list.
 DIF_FN void dif_arr_inc(const dif_ty *et, const void *d, int64_t n) {
     if (et->inc)
         for (int64_t i = 0; i < n; i++) et->inc(et, (const char *)d + (size_t)i * et->size);
@@ -746,7 +745,7 @@ DIF_FN void dif_arr_dec(const dif_ty *et, void *d, int64_t n) {
         for (int64_t i = 0; i < n; i++) et->dec(et, (char *)d + (size_t)i * et->size);
 }
 #define DIF_AT(et, d, i) ((char *)(d) + (size_t)(i) * (et)->size)
-// checked index (R14): `arr[dif_idx(i, N, l, c)]`
+// checked index (R14): `i` if it is below `n`, else an abort
 DIF_FN int64_t dif_idx(int64_t i, int64_t n, int l, int c) {
     if (i < 0 || i >= n) dif_panicf(l, c, "index %" PRId64 " out of bounds for length %" PRId64, i, n);
     return i;
@@ -1028,7 +1027,7 @@ DIF_FN dif_list *dif_list_slice(const dif_ty *et, const dif_list *l, int64_t a, 
 }
 DIF_FN dif_str dif_list_join(const dif_list *l, dif_str sep) { return dif_arr_join((const dif_str *)dif_list_data(l), dif_list_len(l), sep); }
 
-// Descriptors of list and array types: `DIF_LIST_TY(&elem)`, `DIF_ARRAY_TY(&elem, N)`.
+// Descriptors of list types: `DIF_LIST_TY(&elem)`.
 DIF_FN void dif_list_inc_t(const dif_ty *t, const void *p) { (void)t; dif_list_inc(*(dif_list *const *)p); }
 DIF_FN void dif_list_dec_t(const dif_ty *t, void *p) { dif_list_dec(t->elem, *(dif_list **)p); }
 DIF_FN bool dif_list_eq_t(const dif_ty *t, const void *a, const void *b) {
@@ -1046,15 +1045,8 @@ DIF_FN uint64_t dif_list_hash_t(const dif_ty *t, const void *p) {
     const dif_list *l = *(const dif_list *const *)p;
     return dif_arr_hash(t->elem, dif_list_data(l), dif_list_len(l));
 }
-#define DIF_LIST_TY(E) {sizeof(dif_list *), (E), NULL, 0, dif_list_inc_t, dif_list_dec_t, dif_list_eq_t, dif_list_put_t, NULL, dif_list_hash_t}
+#define DIF_LIST_TY(E) {sizeof(dif_list *), (E), NULL, dif_list_inc_t, dif_list_dec_t, dif_list_eq_t, dif_list_put_t, NULL, dif_list_hash_t}
 
-DIF_FN void dif_array_inc_t(const dif_ty *t, const void *p) { dif_arr_inc(t->elem, p, t->len); }
-DIF_FN void dif_array_dec_t(const dif_ty *t, void *p) { dif_arr_dec(t->elem, p, t->len); }
-DIF_FN bool dif_array_eq_t(const dif_ty *t, const void *a, const void *b) { return dif_arr_eq(t->elem, a, t->len, b, t->len); }
-DIF_FN void dif_array_put_t(const dif_ty *t, dif_buf *b, const void *p) { dif_arr_put(t->elem, b, p, t->len); }
-DIF_FN uint64_t dif_array_hash_t(const dif_ty *t, const void *p) { return dif_arr_hash(t->elem, p, t->len); }
-// the size of an array type is N times the element size, so the backend passes both
-#define DIF_ARRAY_TY(E, N, SIZE) {(SIZE), (E), NULL, (N), dif_array_inc_t, dif_array_dec_t, dif_array_eq_t, dif_array_put_t, NULL, dif_array_hash_t}
 
 // ---------------------------------------------------------------------------------------
 // 7. str methods that return lists
@@ -1313,7 +1305,7 @@ DIF_FN uint64_t dif_map_hash_t(const dif_ty *t, const void *p) {
                               t->elem->hash(t->elem, dif_map_val_at(t->key, t->elem, m, i)));
     return h;
 }
-#define DIF_MAP_TY(K, V) {sizeof(dif_map *), (V), (K), 0, dif_map_inc_t, dif_map_dec_t, dif_map_eq_t, dif_map_put_t, NULL, dif_map_hash_t}
+#define DIF_MAP_TY(K, V) {sizeof(dif_map *), (V), (K), dif_map_inc_t, dif_map_dec_t, dif_map_eq_t, dif_map_put_t, NULL, dif_map_hash_t}
 
 // ---------------------------------------------------------------------------------------
 // 9. UTF-8, rune, Unicode classes and simple case mapping (4.2). A str is always valid
@@ -1395,7 +1387,7 @@ DIF_FN void dif_str_append_rune(dif_str *s, uint32_t cp) {
 }
 DIF_FN void dif_rune_put_t(const dif_ty *t, dif_buf *b, const void *p) { (void)t; dif_put_rune_quoted(b, *(const uint32_t *)p); }
 DIF_NUM_TY(runeu, uint32_t, uint64_t, dif_put_u64) // eq, cmp, hash of rune; the text form is quoted
-DIF_CONST dif_ty dif_ty_rune = {4, NULL, NULL, 0, NULL, NULL, dif_teq_runeu, dif_rune_put_t, dif_tcmp_runeu, dif_thash_runeu};
+DIF_CONST dif_ty dif_ty_rune = {4, NULL, NULL, NULL, NULL, dif_teq_runeu, dif_rune_put_t, dif_tcmp_runeu, dif_thash_runeu};
 DIF_CONST dif_ty dif_ty_list_rune = DIF_LIST_TY(&dif_ty_rune);
 DIF_FN dif_list *dif_str_runes(dif_str s) {
     dif_list *r = dif_list_alloc(&dif_ty_rune, s.n);
@@ -1598,7 +1590,7 @@ DIF_FN uint64_t dif_thash_f64(const dif_ty *t, const void *p) {
     memcpy(&u, &x, 8);
     return dif_hash_u64(u);
 }
-DIF_CONST dif_ty dif_ty_f64 = {8, NULL, NULL, 0, NULL, NULL, dif_teq_f64, dif_tput_f64, dif_tcmp_f64, dif_thash_f64};
+DIF_CONST dif_ty dif_ty_f64 = {8, NULL, NULL, NULL, NULL, dif_teq_f64, dif_tput_f64, dif_tcmp_f64, dif_thash_f64};
 
 // ---------------------------------------------------------------------------------------
 // 11. Conversions T(x) (R31): exact or abort. An integer type is (bits, signed); `int` is

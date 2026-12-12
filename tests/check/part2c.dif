@@ -135,7 +135,7 @@ void methods() {
 	xs.reverse()
 	[]int sl = xs.slice(0, 1)
 	str joined = ["a", "b"].join("-")
-	[3]str arr = ["a", "b", "c"]
+	[]str arr = ["a", "b", "c"]
 	str aj = arr.join(",")
 	arr.sort()
 	arr.reverse()

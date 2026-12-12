@@ -236,7 +236,7 @@ fn recursive_enums_pass_r5() {
     ok("enum Tree {\n    Leaf\n    Node(Tree l, Tree r)\n}\n");
     ok("enum A {\n    X(B b)\n    Y\n}\n\nenum B {\n    P(A a)\n}\n");
     ok("struct S {\n    E e\n}\n\nenum E {\n    A(S s)\n    B\n}\n");
-    ok("enum E {\n    A([2]E xs)\n    B(?E e)\n    C\n}\n");
+    ok("enum E {\n    A([]E xs)\n    B(?E e)\n    C\n}\n");
     let (c, m) = one("struct S {\n    E e\n    S s\n}\n\nenum E {\n    A\n}\n");
     assert_eq!((c, m.as_str()), ("R5", "`S` contains itself"));
 }

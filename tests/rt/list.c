@@ -199,7 +199,7 @@ static void pair_put(const dif_ty *t, dif_buf *b, const void *p) {
     dif_put_quoted(b, ((const pair *)p)->name);
     dif_put_c(b, "}");
 }
-DIF_CONST dif_ty ty_pair = {sizeof(pair), NULL, NULL, 0, pair_inc, pair_dec, pair_eq, pair_put, pair_cmp, NULL};
+DIF_CONST dif_ty ty_pair = {sizeof(pair), NULL, NULL, pair_inc, pair_dec, pair_eq, pair_put, pair_cmp, NULL};
 
 static pair mk(int64_t k, const char *name) { return (pair){k, dif_cstr(name)}; }
 
@@ -274,25 +274,9 @@ static void test_arrays(void) {
     dif_buf b = dif_buf_new();
     dif_arr_put(&dif_ty_int, &b, a, 4);
     CHECK_BUF(b, "[3, 2, 1, 1]");
-    int64_t grid[2][2] = {{1, 2}, {3, 4}};
-    DIF_CONST dif_ty row = DIF_ARRAY_TY(&dif_ty_int, 2, 2 * sizeof(int64_t));
-    DIF_CONST dif_ty g = DIF_ARRAY_TY(&row, 2, sizeof grid);
-    g.put(&g, &b, grid);
-    CHECK_BUF(b, "[[1, 2], [3, 4]]");
-    int64_t grid2[2][2] = {{1, 2}, {3, 4}};
-    CHECK(g.eq(&g, grid, grid2));
-    grid2[1][0] = 7;
-    CHECK(!g.eq(&g, grid, grid2) && g.hash(&g, grid) != g.hash(&g, grid2));
     dif_list *s = dif_arr_slice(&dif_ty_int, a, 4, 1, 3, 1, 1);
     EXPECT_INTS(s, 2, 1);
     dif_list_dec(&dif_ty_int, s);
-    // an array of texts: inc/dec through the descriptor
-    dif_str texts[2] = {dif_cstr("x"), dif_cstr("y")};
-    DIF_CONST dif_ty at = DIF_ARRAY_TY(&dif_ty_str, 2, sizeof texts);
-    dif_array_inc_t(&at, texts);
-    CHECK(*texts[0].rc == 2);
-    dif_array_dec_t(&at, texts);
-    dif_array_dec_t(&at, texts);
     EXPECT_PANIC("slice 3..5 out of bounds for length 4 (main.dif:1:1)", dif_arr_slice(&dif_ty_int, a, 4, 3, 5, 1, 1));
 }
 

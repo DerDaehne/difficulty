@@ -66,7 +66,7 @@ void main() {
 	grid[1][0] = 30
 	grid[0].push(9)
 	print(grid)
-	[2][]str names = [["a"], []]
+	[][]str names = [["a"], []]
 	names[1].push("zz")
 	print(names)
 	map[str][]int m = {"a": [1], "b": []}

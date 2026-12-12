@@ -13,7 +13,6 @@ enum Pat {
     Param(usize),
     Name,
     List(Box<Pat>),
-    Arr(Box<Pat>),
     Map(Box<Pat>, Box<Pat>),
     Opt(Box<Pat>),
     Res(Box<Pat>, Box<Pat>),
@@ -85,16 +84,9 @@ impl PatParser<'_> {
     }
 
     fn base(&mut self) -> Pat {
-        if self.eat('[') {
-            let end = self.s.find(']').unwrap_or(self.s.len());
-            let len = &self.s[..end];
-            self.s = self.s.get(end + 1..).unwrap_or("");
-            let el = Box::new(self.elem());
-            return if len.is_empty() {
-                Pat::List(el)
-            } else {
-                Pat::Arr(el)
-            };
+        if let Some(r) = self.s.strip_prefix("[]") {
+            self.s = r;
+            return Pat::List(Box::new(self.elem()));
         }
         if let Some(r) = self.s.strip_prefix("map[") {
             self.s = r;
@@ -133,7 +125,7 @@ fn mentions(p: &Pat, i: usize) -> bool {
     match p {
         Pat::Param(j) => *j == i,
         Pat::Name => false,
-        Pat::List(a) | Pat::Arr(a) | Pat::Opt(a) => mentions(a, i),
+        Pat::List(a) | Pat::Opt(a) => mentions(a, i),
         Pat::Map(a, b) | Pat::Res(a, b) => mentions(a, i) || mentions(b, i),
         Pat::Func(r, ps) => mentions(r, i) || ps.iter().any(|q| mentions(q, i)),
         Pat::App(_, ps) => ps.iter().any(|q| mentions(q, i)),
@@ -381,7 +373,6 @@ impl<'a> Checker<'a> {
             .chain((0..self.opts.len() as u32).map(Ty::Opt))
             .chain((0..self.ress.len() as u32).map(Ty::Res))
             .chain((0..self.lists.len() as u32).map(Ty::List))
-            .chain((0..self.arrs.len() as u32).map(Ty::Arr))
             .chain((0..self.maps.len() as u32).map(Ty::Map))
             .chain((0..self.ftys.len() as u32).map(Ty::Func));
         for t in all {
@@ -405,7 +396,6 @@ impl<'a> Checker<'a> {
                 self.is_hidden(a, d) || self.is_hidden(b, d)
             }
             Ty::List(i) => self.is_hidden(self.lists[i as usize], d),
-            Ty::Arr(i) => self.is_hidden(self.arrs[i as usize].0, d),
             Ty::Map(i) => {
                 let (k, v) = self.maps[i as usize];
                 self.is_hidden(k, d) || self.is_hidden(v, d)
@@ -433,10 +423,6 @@ impl<'a> Checker<'a> {
                 format!("{}!{}", self.tk(v), self.tk(e))
             }
             Ty::List(i) => format!("[]{}", self.tk_elem(self.lists[i as usize])),
-            Ty::Arr(i) => {
-                let (v, n) = self.arrs[i as usize];
-                format!("[{n}]{}", self.tk_elem(v))
-            }
             Ty::Map(i) => {
                 let (k, v) = self.maps[i as usize];
                 format!("map[{}]{}", self.tk_elem(k), self.tk_elem(v))
@@ -657,10 +643,6 @@ impl<'a> Checker<'a> {
             Pat::Name => Ok(()),
             Pat::List(q) => match t {
                 Ty::List(i) => self.unify(q, self.lists[i as usize], from, binds),
-                _ => Ok(()),
-            },
-            Pat::Arr(q) => match t {
-                Ty::Arr(i) => self.unify(q, self.arrs[i as usize].0, from, binds),
                 _ => Ok(()),
             },
             Pat::Map(k, v) => match t {

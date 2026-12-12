@@ -64,7 +64,7 @@ void main() {
 	print(visited[Seat{row: 2}])
 	map[f64]str fm = {0.0: "zero", 1.5: "x"}
 	print(fm[-0.0])
-	map[[2]int]int arr = {[1, 2]: 3}
+	map[[]int]int arr = {[1, 2]: 3}
 	print(arr[[1, 2]])
 	map[str]map[str]int nested = {"o": {"i": 1}}
 	print(nested)

@@ -559,3 +559,17 @@ fn named_arguments_become_positional() {
         (new.to_string(), vec![], 4)
     );
 }
+
+/// The removed `[N]T` (R5) at every type place: `dif fix` makes each one a list `[]T`.
+#[test]
+fn arrays_become_lists() {
+    let old = "struct Row {\n\t[3]int cells\n}\n\n[2]int pair([2]int p) {\n\treturn p\n}\n\nvoid main() {\n\t[][2]int grid = [[1, 2]]\n\tRow r = Row{cells: [0, 7, 0]}\n\tprint(\"{pair([1, 2])} {grid} {r.cells}\")\n}\n";
+    let new = old.replace("[3]", "[]").replace("[2]", "[]");
+    let ids: Vec<_> = dif::check_source(old).iter().map(|d| d.id).collect();
+    assert!(
+        !ids.is_empty() && ids.iter().all(|&i| i == "R5.array_type"),
+        "{ids:?}"
+    );
+    let (out, diags, _) = dif::fix_source("main.dif", old, false);
+    assert_eq!((out.as_str(), diags), (new.as_str(), vec![]));
+}

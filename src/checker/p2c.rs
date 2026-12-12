@@ -58,10 +58,6 @@ const LIST_METHODS: &[&str] = &[
     "len", "is_empty", "push", "pop", "insert", "remove", "first", "last", "contains", "index_of",
     "count", "sort", "reverse", "swap", "slice", "join", "filter", "map", "sort_by", "any", "all",
 ];
-const ARRAY_METHODS: &[&str] = &[
-    "len", "is_empty", "first", "last", "contains", "index_of", "count", "sort", "reverse", "swap",
-    "slice", "join", "filter", "map", "sort_by", "any", "all",
-];
 const MAP_METHODS: &[&str] = &["len", "has", "remove", "add", "keys", "values"];
 /// Functions of `io` and `os`.
 const IO_FUNCS: &[&str] = &[
@@ -282,18 +278,11 @@ impl<'a> Checker<'a> {
     }
 
     fn ty_base(&mut self, s: &mut &str, pos: Pos, ret: bool) -> Ty {
-        if let Some(r) = s.strip_prefix('[') {
-            let end = r.find(']').unwrap_or(r.len());
-            let len = &r[..end];
-            *s = r.get(end + 1..).unwrap_or("");
+        // the parser writes the removed `[N]T` as `[]T` (R5)
+        if let Some(r) = s.strip_prefix("[]") {
+            *s = r;
             let el = self.ty_elem(s, pos);
-            if len.is_empty() {
-                return self.list(el);
-            }
-            return match self.array_len(len, pos) {
-                Some(n) => self.arr(el, n),
-                None => Ty::Err,
-            };
+            return self.list(el);
         }
         if let Some(r) = s.strip_prefix("map[") {
             *s = r;
@@ -351,61 +340,6 @@ impl<'a> Checker<'a> {
                     Ty::Err
                 }
             },
-        }
-    }
-
-    /// The length of `[N]T`: a literal or a `const int` of at least 1 (R5).
-    fn array_len(&mut self, text: &str, pos: Pos) -> Option<u64> {
-        let n = match text.parse::<u64>() {
-            Ok(n) => Some(n as i128),
-            Err(_) => match self.local(text) {
-                Some(l) if l.is_const && l.ty == Ty::Int => match l.val {
-                    Val::Int(n) => Some(n),
-                    _ => None,
-                },
-                _ => self.const_int(text, 0),
-            },
-        };
-        match n.filter(|&n| (1..=i64::MAX as i128).contains(&n)) {
-            Some(n) => Some(n as u64),
-            None => {
-                let msg = "the length of an array is a constant of at least 1";
-                self.err("R5.array_length", pos, msg, None);
-                None
-            }
-        }
-    }
-
-    /// The value of a global `const int` made of literals, for array lengths.
-    fn const_int(&self, name: &str, depth: u32) -> Option<i128> {
-        let v = self.m.decls.iter().find_map(|d| match d {
-            Decl::Const(v) if v.name == name && v.ty.name == "int" => Some(v),
-            _ => None,
-        })?;
-        self.lit_int(&v.value, depth)
-    }
-
-    fn lit_int(&self, e: &Expr, depth: u32) -> Option<i128> {
-        if depth > 16 {
-            return None;
-        }
-        match &e.kind {
-            ExprKind::Int(v) => Some(*v as i128),
-            ExprKind::Paren(x) => self.lit_int(x, depth + 1),
-            ExprKind::Unary("-", x) => self.lit_int(x, depth + 1).map(|v| -v),
-            ExprKind::Ident(n) => self.const_int(n, depth + 1),
-            ExprKind::Binary(op, l, r, _) => {
-                let (a, b) = (self.lit_int(l, depth + 1)?, self.lit_int(r, depth + 1)?);
-                match *op {
-                    "+" => a.checked_add(b),
-                    "-" => a.checked_sub(b),
-                    "*" => a.checked_mul(b),
-                    "/" if b != 0 => Some(a / b),
-                    "%" if b != 0 => Some(a % b),
-                    _ => None,
-                }
-            }
-            _ => None,
         }
     }
 
@@ -565,24 +499,6 @@ impl<'a> Checker<'a> {
                 let vs: Vec<_> = items.iter().map(|x| self.at_place(t, x, None)).collect();
                 (place, known(&vs))
             }
-            Ty::Arr(i) => {
-                let (t, n) = self.arrs[i as usize];
-                if items.len() as u64 != n {
-                    let msg = format!(
-                        "{} needs {n} elements, found {}",
-                        self.tn(place),
-                        items.len()
-                    );
-                    let hint = format!(
-                        "use []{} for a list that can have any length",
-                        self.tn_elem(t)
-                    );
-                    self.err("R8.array_length_mismatch", e.pos, msg, Some(hint));
-                    return (Ty::Err, Val::Runtime);
-                }
-                let vs: Vec<_> = items.iter().map(|x| self.at_place(t, x, None)).collect();
-                (place, known(&vs))
-            }
             _ if items.is_empty() => {
                 let msg = "`[]` needs a place of type []T";
                 self.err("R8.empty_list_place", e.pos, msg, None);
@@ -711,7 +627,7 @@ impl<'a> Checker<'a> {
     // ---- index (R5, R6, R30) ----
 
     /// `base[idx]` with the type of `base` known; `bp` is the position of `[`.
-    pub(super) fn index_of(&mut self, e: &'a Expr, bt: Ty, idx: &'a Expr, bp: Pos) -> (Ty, Val) {
+    pub(super) fn index_of(&mut self, e: &'a Expr, bt: Ty, idx: &'a Expr) -> (Ty, Val) {
         self.uses_2c = true;
         match bt {
             Ty::Err => {
@@ -721,18 +637,6 @@ impl<'a> Checker<'a> {
             Ty::List(i) => {
                 self.at_place(Ty::Int, idx, None);
                 (self.lists[i as usize], Val::Runtime)
-            }
-            Ty::Arr(i) => {
-                let (t, n) = self.arrs[i as usize];
-                let (it, iv) = self.at_place(Ty::Int, idx, None);
-                if let (Ty::Int, Val::Int(k)) = (it, iv) {
-                    if k < 0 || k >= n as i128 {
-                        let msg = format!("index {k} out of bounds for length {n}");
-                        self.err("R14.index_bounds", bp, msg, None);
-                        return (Ty::Err, Val::Runtime);
-                    }
-                }
-                (t, Val::Runtime)
             }
             Ty::Map(i) => {
                 let (k, v) = self.maps[i as usize];
@@ -901,7 +805,6 @@ impl<'a> Checker<'a> {
             Ty::Num(Num::F64) => F64_METHODS,
             t if t.is_int() => INT_METHODS,
             Ty::List(_) => LIST_METHODS,
-            Ty::Arr(_) => ARRAY_METHODS,
             Ty::Map(_) => MAP_METHODS,
             _ => &[],
         }
@@ -953,19 +856,15 @@ impl<'a> Checker<'a> {
                     _ => return None,
                 })
             }
-            Ty::List(_) | Ty::Arr(_) => {
-                let (el, list) = match bt {
-                    Ty::List(i) => (self.lists[i as usize], true),
-                    Ty::Arr(i) => (self.arrs[i as usize].0, false),
-                    _ => return None,
-                };
+            Ty::List(i) => {
+                let el = self.lists[i as usize];
                 Some(match m {
                     "len" => sig(&[], int, false),
                     "is_empty" => sig(&[], boolean, false),
-                    "push" if list => sig(&[el], Ty::Void, true),
-                    "pop" if list => sig(&[], self.opt(el), true),
-                    "insert" if list => sig(&[int, el], Ty::Void, true),
-                    "remove" if list => sig(&[int], el, true),
+                    "push" => sig(&[el], Ty::Void, true),
+                    "pop" => sig(&[], self.opt(el), true),
+                    "insert" => sig(&[int, el], Ty::Void, true),
+                    "remove" => sig(&[int], el, true),
                     "first" | "last" => sig(&[], self.opt(el), false),
                     "contains" => sig(&[el], boolean, false),
                     "index_of" => sig(&[el], self.opt(int), false),
@@ -1024,26 +923,13 @@ impl<'a> Checker<'a> {
             }
             let names = Self::method_names(bt);
             let msg = format!("`{}` has no method `{m}`", self.tn(bt));
-            let hint =
-                if matches!(bt, Ty::Arr(_)) && matches!(m, "push" | "pop" | "insert" | "remove") {
-                    let el = match bt {
-                        Ty::Arr(i) => self.arrs[i as usize].0,
-                        _ => Ty::Err,
-                    };
-                    Some(format!("use a list: []{}", self.tn_elem(el)))
-                } else {
-                    closest(m, names.iter().copied()).map(|c| format!("did you mean {c}?"))
-                };
+            let hint = closest(m, names.iter().copied()).map(|c| format!("did you mean {c}?"));
             self.err("R4.no_method", e.pos, msg, hint);
             return (Ty::Err, Val::Runtime);
         };
-        if m == "map" && matches!(bt, Ty::List(_) | Ty::Arr(_)) {
+        if let (Ty::List(i), "map") = (bt, m) {
             // no generics: the result type is the return type of the literal (§4.7)
-            let el = match bt {
-                Ty::List(i) => self.lists[i as usize],
-                Ty::Arr(i) => self.arrs[i as usize].0,
-                _ => Ty::Err,
-            };
+            let el = self.lists[i as usize];
             let r = if args.len() == 1 {
                 self.literal_ret(&args[0])
             } else {
@@ -1160,7 +1046,6 @@ impl<'a> Checker<'a> {
         if m == "sort" {
             let el = match bt {
                 Ty::List(i) => self.lists[i as usize],
-                Ty::Arr(i) => self.arrs[i as usize].0,
                 _ => Ty::Err,
             };
             if !self.is_ordered(el) {
@@ -1364,7 +1249,6 @@ impl<'a> Checker<'a> {
                 let (t, _) = self.rvalue(src);
                 match t {
                     Ty::List(i) => elem = Some(self.lists[i as usize]),
-                    Ty::Arr(i) => elem = Some(self.arrs[i as usize].0),
                     Ty::Map(i) => pair = Some(self.maps[i as usize]),
                     Ty::Err => {}
                     t => {

@@ -88,15 +88,6 @@ impl<'a> Emitter<'a> {
         }
         let ct = self.c_ty(el);
         let mut c = String::new();
-        if let Ty::Arr(_) = t {
-            let _ = write!(c, "({{ {} a_ = {{0}}; ", self.c_ty(t));
-            for (k, x) in items.iter().enumerate() {
-                let v = self.at(el, x);
-                let _ = write!(c, "a_.a[{k}] = {v}; ");
-            }
-            c.push_str("a_; })");
-            return c;
-        }
         let _ = write!(c, "({{ {ct} e_[{}]; ", items.len());
         for (k, x) in items.iter().enumerate() {
             let v = self.at(el, x);
@@ -246,7 +237,7 @@ impl<'a> Emitter<'a> {
                 };
                 Self::with_pre(pre, format!("{f}({})", v.join(", ")))
             }
-            Ty::List(_) | Ty::Arr(_) => self.seq_method(e, base, m, args, (l, c)),
+            Ty::List(_) => self.seq_method(e, base, m, args, (l, c)),
             Ty::Map(_) => self.map_method(base, m, args, (l, c)),
             t => self.int_method(e, base, t, m, args, (l, c)),
         }
@@ -397,10 +388,6 @@ impl<'a> Emitter<'a> {
         let bt = self.ty(base);
         let el = self.elem_of(bt);
         let (ect, d) = (self.c_ty(el), self.dty(el));
-        let arr_n = match bt {
-            Ty::Arr(i) => Some(self.info.arrs[i as usize].1),
-            _ => None,
-        };
         let (l, c) = at;
         let changes = matches!(
             m,
@@ -424,18 +411,9 @@ impl<'a> Emitter<'a> {
             _ => items.extend(args.iter().map(|a| Arg::Val(a, Ty::Int))),
         }
         let (pre, v) = self.ordered(&items);
-        // the list or array as the runtime takes it: (data, length) for an array
-        let data = |s: &str| match arr_n {
-            Some(n) => format!("({s}).a, {n}"),
-            None => s.to_string(),
-        };
-        let kind = if arr_n.is_some() { "arr" } else { "list" };
         let body = match m {
             "len" | "is_empty" => {
-                let n = match arr_n {
-                    Some(n) => format!("(({}, INT64_C({n})))", format_args!("(void)({})", v[0])),
-                    None => format!("dif_list_len({})", v[0]),
-                };
+                let n = format!("dif_list_len({})", v[0]);
                 if m == "len" {
                     n
                 } else {
@@ -460,70 +438,35 @@ impl<'a> Emitter<'a> {
             ),
             "first" | "last" => {
                 let opt = self.c_ty(self.ty(e));
-                let last = m == "last";
-                match arr_n {
-                    Some(n) => {
-                        let k = if last { n - 1 } else { 0 };
-                        let copy = self.copy(el, &format!("s_.a[{k}]"));
-                        format!(
-                            "({{ {} s_ = {}; {opt} o_ = {{0}}; o_.some = true; o_.v = {copy}; o_; }})",
-                            self.c_ty(bt),
-                            v[0]
-                        )
-                    }
-                    None => {
-                        let copy = self.copy(el, "*p_");
-                        format!(
-                            "({{ const {ect} *p_ = (const {ect} *)dif_list_{m}(&{d}, {}); {opt} o_ = {{0}}; if (p_) {{ o_.some = true; o_.v = {copy}; }} o_; }})",
-                            v[0]
-                        )
-                    }
-                }
+                let copy = self.copy(el, "*p_");
+                format!(
+                    "({{ const {ect} *p_ = (const {ect} *)dif_list_{m}(&{d}, {}); {opt} o_ = {{0}}; if (p_) {{ o_.some = true; o_.v = {copy}; }} o_; }})",
+                    v[0]
+                )
             }
             "contains" => format!(
-                "({{ {ect} x_ = {}; dif_{kind}_contains(&{d}, {}, &x_); }})",
-                v[1],
-                data(&v[0])
+                "({{ {ect} x_ = {}; dif_list_contains(&{d}, {}, &x_); }})",
+                v[1], v[0]
             ),
             "index_of" => {
                 let setup = format!(
-                    "{ect} x_ = {}; int64_t r_ = dif_{kind}_index_of(&{d}, {}, &x_);",
-                    v[1],
-                    data(&v[0])
+                    "{ect} x_ = {}; int64_t r_ = dif_list_index_of(&{d}, {}, &x_);",
+                    v[1], v[0]
                 );
                 self.some_if(self.ty(e), &setup, "r_ >= 0", "r_")
             }
             "count" => format!(
-                "({{ {ect} x_ = {}; dif_{kind}_count(&{d}, {}, &x_); }})",
-                v[1],
-                data(&v[0])
+                "({{ {ect} x_ = {}; dif_list_count(&{d}, {}, &x_); }})",
+                v[1], v[0]
             ),
-            "swap" => match arr_n {
-                Some(n) => format!("dif_arr_swap(&{d}, ({})->a, {n}, {}, {}, {l}, {c})", v[0], v[1], v[2]),
-                None => format!("dif_list_swap(&{d}, {}, {}, {}, {l}, {c})", v[0], v[1], v[2]),
-            },
-            "sort" | "reverse" => match arr_n {
-                Some(n) => format!("dif_arr_{m}(&{d}, ({})->a, {n})", v[0]),
-                None => format!("dif_list_{m}(&{d}, {})", v[0]),
-            },
-            "slice" => match arr_n {
-                Some(n) => format!(
-                    "dif_arr_slice(&{d}, ({}).a, {n}, {}, {}, {l}, {c})",
-                    v[0], v[1], v[2]
-                ),
-                None => format!("dif_list_slice(&{d}, {}, {}, {}, {l}, {c})", v[0], v[1], v[2]),
-            },
+            "swap" => format!("dif_list_swap(&{d}, {}, {}, {}, {l}, {c})", v[0], v[1], v[2]),
+            "sort" | "reverse" => format!("dif_list_{m}(&{d}, {})", v[0]),
+            "slice" => format!("dif_list_slice(&{d}, {}, {}, {}, {l}, {c})", v[0], v[1], v[2]),
             "filter" | "map" | "any" | "all" => {
                 // one loop over the elements; the function gets a copy of each (spec 4.7)
                 let fty = self.c_ty(self.ty(&args[0]));
-                let elem = match arr_n {
-                    Some(_) => format!("((const {ect} *)(s_.a))[i_]"),
-                    None => format!("((const {ect} *)dif_list_data(s_))[i_]"),
-                };
-                let n = match arr_n {
-                    Some(n) => format!("INT64_C({n})"),
-                    None => "dif_list_len(s_)".to_string(),
-                };
+                let elem = format!("((const {ect} *)dif_list_data(s_))[i_]");
+                let n = "dif_list_len(s_)";
                 let call = format!("f_.fn(f_.env, {})", self.copy(el, "p_[0]"));
                 let head = format!(
                     "{fty} f_ = {}; {} s_ = {}; (void)s_;",
@@ -562,21 +505,12 @@ impl<'a> Emitter<'a> {
                 };
                 let ad = self.less_adapter(fi, el);
                 let fty = self.c_ty(self.ty(&args[0]));
-                match arr_n {
-                    Some(n) => format!(
-                        "({{ {fty} f_ = {}; dif_arr_sort_by(&{d}, ({})->a, {n}, {ad}, &f_); }})",
-                        v[1], v[0]
-                    ),
-                    None => format!(
-                        "({{ {fty} f_ = {}; dif_list_sort_by(&{d}, {}, {ad}, &f_); }})",
-                        v[1], v[0]
-                    ),
-                }
+                format!(
+                    "({{ {fty} f_ = {}; dif_list_sort_by(&{d}, {}, {ad}, &f_); }})",
+                    v[1], v[0]
+                )
             }
-            _ => match arr_n {
-                Some(n) => format!("dif_arr_join((const dif_str *)({}).a, {n}, {})", v[0], v[1]),
-                None => format!("dif_list_join({}, {})", v[0], v[1]),
-            },
+            _ => format!("dif_list_join({}, {})", v[0], v[1]),
         };
         Self::with_pre(pre, body)
     }
@@ -793,10 +727,6 @@ impl<'a> Emitter<'a> {
                 } else {
                     format!("dif_list_len({s})")
                 };
-                (kd, vd) = (String::new(), String::new());
-            }
-            Ty::Arr(a) => {
-                n = format!("INT64_C({})", self.info.arrs[a as usize].1);
                 (kd, vd) = (String::new(), String::new());
             }
             Ty::Map(m) => {

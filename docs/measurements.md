@@ -348,3 +348,29 @@ Die Ausgabe von `kino` ist bei gleicher Eingabe byte-gleich. Die neuen Laufzeitf
 dif build examples/hello.dif -o hello && strip -s hello && stat -c %s hello
 dif build examples/kino.dif -o kino && strip -s kino && stat -c %s kino
 ```
+
+## `[N]T` entfällt: Listen statt Arrays fester Länge
+
+Vor dem Umstellen lag `[N]T` inline im erzeugten C, danach ist jede Folge eine Liste `[]T`
+(ADR 017 Punkt 9). Rechner und Compiler wie oben (gcc 16.2.0, `dif build`), Wanduhr in ms,
+sieben Läufe, Median; Binary gestrippt. Der alte Compiler ist der Stand direkt davor.
+
+(a) 10^7 Lese- und Schreibzugriffe auf acht Elemente (`a[i % 8] = (a[(i + 3) % 8] + i) % 1000003`):
+
+| Fassung | Läufe (ms) | Median | Bytes |
+|---|---|---|---|
+| `[8]int`, alter Compiler | 29 30 31 35 36 40 43 | 35 | 14 528 |
+| `[]int`, neuer Compiler | 29 29 29 29 29 30 30 | 29 | 14 576 |
+
+Beide geben `999278` aus. Die Liste ist nicht langsamer (Schwelle: 1,5-mal).
+
+(b) Programme, je alter gegen neuen Compiler:
+
+| Programm | Median vorher | Median nachher | Bytes vorher | Bytes nachher |
+|---|---|---|---|---|
+| `bench/wc.dif` (10 000 019 Byte Text von `bench/gen.py`) | 56 | 57 | 55 688 | 55 688 |
+| `bench/push.dif` | 6 | 6 | 14 568 | 14 568 |
+| `examples/kino.dif` (Eingabe `1`, `2`, `q`) | 3 | 3 | 63 968 | 63 968 |
+
+Die Ausgaben sind je gleich (`md5sum`). Kein Programm ist mehr als 5 % langsamer (wc +1,8 %,
+innerhalb der Streuung); eine Inline-Ablage von Listen fester Länge ist darum nicht nötig.
