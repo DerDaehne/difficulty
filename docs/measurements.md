@@ -88,7 +88,8 @@ Prozesses (mit Start), Bestwert aus sieben Läufen.
 | dasselbe Programm als Binary | – | 14 504 B | – |
 | Binary mit Text-, Listen- und Map-Methoden (`tests/ok/24_text.dif`, `23_maps.dif`) | – | 63 816 B, 59 712 B | – |
 | `dif run examples/hello.dif` (gcc) | < 300 ms | 74 ms (vorher 46 ms: das C-File trägt jetzt die Runtime) | ja |
-| `rt/dif_rt.h` | ≤ 1500 Zeilen | 1497 Zeilen (plus `rt/dif_unicode.h`, erzeugt) | ja |
+
+Ein Zeilenziel für `rt/dif_rt.h` gibt es nicht mehr (Entscheidung vom 2026-11-30): maßgeblich sind die Binary-Ziele oben (PLAN §10).
 
 Die Runtime besteht nur aus `static inline`-Funktionen und `static const`-Tabellen; was
 ein Programm nicht aufruft, erzeugt der C-Compiler nicht (die Unicode-Tabellen und die

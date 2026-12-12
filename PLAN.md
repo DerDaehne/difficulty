@@ -1267,7 +1267,7 @@ Wann wir neu entscheiden: Wenn `dif run` bei typischen Programmen über 500 ms l
 - `str`, `[]T`, `map` sind referenzgezählt mit Copy-on-Write; `[N]T` und structs liegen inline; rekursive `enum`s werden automatisch geboxt.
 - Das Lowering entfernt unnötige Zähleroperationen (Move bei letzter Nutzung, nicht entweichende Locals), angelehnt an Perceus (Koka).
 - Zählung nicht atomar; Threads regelt die Nebenläufigkeit (nach v0).
-- Runtime ist ein einzelner Header `rt/dif_rt.h` (≤ 1500 Zeilen C, nur libc): Allokation, RC, Panic, UTF-8-Prüfung, Float-Formatierung, geordnete Map, `dl`-Laden. Stapelüberlauf wird per Guard-Page und `sigaltstack` als Panic gemeldet, nicht als Segfault.
+- Runtime ist ein einzelner Header `rt/dif_rt.h` (C, nur libc; ihr Maß sind die Binary-Ziele in §10, kein Zeilenziel): Allokation, RC, Panic, UTF-8-Prüfung, Float-Formatierung, geordnete Map, `dl`-Laden. Stapelüberlauf wird per Guard-Page und `sigaltstack` als Panic gemeldet, nicht als Segfault.
 
 ### 6.5 Fehlermodell
 
