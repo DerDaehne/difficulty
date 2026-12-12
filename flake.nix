@@ -11,7 +11,8 @@
     {
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
-          packages = with pkgs; [ cargo rustc clippy rustfmt gcc ];
+          # gcc first: it stays `cc`; clang is for the tests that check the C with both
+          packages = with pkgs; [ cargo rustc clippy rustfmt gcc clang ];
         };
       });
     };
