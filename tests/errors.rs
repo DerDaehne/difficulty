@@ -291,7 +291,7 @@ fn try_r12() {
         "`or err(…): …` does not exist",
         switch,
     );
-    // the check is syntactic: `F.V(e)` is the short form even where it does not fit
+    // a variant constructor `F.V(e)` is the short form, even where it does not fit
     bad(
         &format!("{PRE}{g}int!G f() {{\n    return try opt() or err(E x): G.Wrap(x)\n}}\n"),
         "R12",
@@ -299,6 +299,22 @@ fn try_r12() {
         "`or err(…): …` does not exist",
         "or G.Wrap",
     );
+    // a method or a function that takes the cause is no constructor: no short form, no fix
+    let calls = "struct W {\n    int n\n}\nG W.make(E e) {\n    return G.Wrap(e)\n}\nG wrap(E e) {\n    return G.Wrap(e)\n}\n";
+    for alt in ["w.make(x)", "wrap(x)"] {
+        let src = format!(
+            "{PRE}{g}int!G f(W w) {{\n    return try get() or err(E x): {alt}\n}}\n{calls}"
+        );
+        bad(
+            &src,
+            "R12",
+            "18:25",
+            "`or err(…): …` does not exist",
+            switch,
+        );
+        let d = dif::check_source(&src).remove(0);
+        assert!(d.fix.is_none(), "{alt}");
+    }
     bad(
         &format!("{PRE}{g}int!G f() {{\n    return try get() or err(E x): G.Pair(x, 1)\n}}\n"),
         "R12",

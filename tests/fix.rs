@@ -87,6 +87,17 @@ fn or_err_bind_becomes_the_short_form() {
     let (out, diags, n) = dif::fix_source("main.dif", &other, false);
     assert_eq!((out, n), (other, 0));
     assert_eq!(ids(&diags), ["R12.or_err_bind"]);
+    // a method or a function that takes the cause looks like `F.V(e)` but is no constructor
+    let calls = "\nstruct W {\n\tint n\n}\n\nOrderErr W.make(ParseErr p) {\n\treturn OrderErr.BadAmount(p)\n}\n\nOrderErr wrap(ParseErr p) {\n\treturn OrderErr.BadAmount(p)\n}\n";
+    for alt in ["W{n: 0}.make(e)", "wrap(e)"] {
+        let src = short.replace(
+            "or OrderErr.BadAmount\n",
+            &format!("or err(ParseErr e): {alt}\n"),
+        ) + calls;
+        let (out, diags, n) = dif::fix_source("main.dif", &src, false);
+        assert_eq!((out, n), (src, 0), "{alt}");
+        assert_eq!(ids(&diags), ["R12.or_err_bind"], "{alt}");
+    }
 }
 
 #[test]

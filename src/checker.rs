@@ -4012,6 +4012,10 @@ impl<'a> Checker<'a> {
             Ty::Res(i) => Some(self.ress[i as usize].1),
             _ => None,
         };
+        if let Some((at, name)) = &o.bind {
+            self.or_err_bind(*at, name, &o.alt);
+            return;
+        }
         if let (Some(c), Some((eid, name))) = (cause, self.short_variant(&o.alt)) {
             if Ty::Named(eid) == f {
                 let Kind::Enum(vs) = &self.types[eid as usize].kind else {
@@ -4049,6 +4053,32 @@ impl<'a> Checker<'a> {
             }
         }
         self.at_place(f, &o.alt, None);
+    }
+
+    /// The removed `or err(E e): w` (R12) at `err`. Only `w` = `F.V(e)`, a variant constructor
+    /// with the bound name as its one argument, is the short form `or F.V`: hint and fix. A
+    /// method or function call (`w.make(e)`, `wrap(e)`) is not; then the hint is `switch`.
+    /// `w` is not checked further: its names come from the removed binding.
+    fn or_err_bind(&mut self, at: Pos, name: &str, alt: &'a Expr) {
+        let d = Diag::new("R12.or_err_bind", at, "`or err(…): …` does not exist");
+        let ctor = match &alt.kind {
+            ExprKind::Call(f, args) if matches!(&args[..], [Expr { kind: ExprKind::Ident(n), .. }] if n == name) =>
+            {
+                let variant = self.short_variant(f).is_some_and(|(eid, v)| {
+                    matches!(&self.types[eid as usize].kind, Kind::Enum(vs) if vs.iter().any(|x| x.name == v))
+                });
+                variant.then_some(f)
+            }
+            _ => None,
+        };
+        let d = match ctor {
+            Some(f) => {
+                let text = self.text(f);
+                d.hint(format!("or {text}")).fix(at.offset, alt.end, text)
+            }
+            None => d.hint("handle the error with switch: case ok(…): … case err(…): …"),
+        };
+        self.diags.push(d);
     }
 
     /// `E.V` written without parentheses: the enum and the variant name.

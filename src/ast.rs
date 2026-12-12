@@ -144,11 +144,13 @@ pub struct Case {
     pub pos: Pos,
 }
 
-/// The `or` part of `try`: the position of `or` and the value (R12).
+/// The `or` part of `try`: the position of `or` and the value (R12). `bind` is the removed
+/// `err(E e):` before the value, kept for the checker's message: where `err` stands and the name.
 #[derive(Debug, Clone)]
 pub struct TryOr {
     pub pos: Pos,
     pub alt: Box<Expr>,
+    pub bind: Option<(Pos, String)>,
 }
 
 #[derive(Debug, Clone)]
