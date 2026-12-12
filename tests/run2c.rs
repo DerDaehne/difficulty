@@ -380,15 +380,15 @@ void!io.IoErr main() {
     str text = try io.read_file(path)
     print(text.lines())
     switch io.read_file("{path}.missing") {
-    case ok(str t):
+    case ok(t):
         print(t)
-    case err(io.IoErr e):
+    case err(e):
         print(e)
     }
     switch io.write_file("/nonexistent-dir/x", "a") {
     case ok:
         print("written")
-    case err(io.IoErr e):
+    case err(e):
         print(e)
     }
     print(args.len())
@@ -422,9 +422,9 @@ use std.os
 void main() {
     []str args = os.args()
     switch io.read_file(args[0]) {
-    case ok(str t):
+    case ok(t):
         print(t)
-    case err(io.IoErr e):
+    case err(e):
         print(e)
     }
 }
@@ -636,21 +636,21 @@ void!io.IoErr main() {
     print(try io.read_lines(a[0]))
     print(try io.read_lines(a[2]))
     switch io.read_lines(a[1]) {
-    case ok([]str ls):
+    case ok(ls):
         print(ls)
-    case err(io.IoErr e):
+    case err(e):
         print(e)
     }
     switch io.read_lines("{a[0]}.missing") {
-    case ok([]str ls):
+    case ok(ls):
         print(ls)
-    case err(io.IoErr e):
+    case err(e):
         print(e)
     }
     switch io.write_lines("/nonexistent-dir/x", ["a"]) {
     case ok:
         print("written")
-    case err(io.IoErr e):
+    case err(e):
         print(e)
     }
 }

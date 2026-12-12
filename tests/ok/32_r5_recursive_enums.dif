@@ -23,11 +23,11 @@ enum Cons {
 
 int eval(Expr e) {
 	switch e {
-	case Expr.Num(int n):
+	case Expr.Num(n):
 		return n
-	case Expr.Add(Expr a, Expr b):
+	case Expr.Add(a, b):
 		return eval(a) + eval(b)
-	case Expr.Neg(Expr x):
+	case Expr.Neg(x):
 		return -eval(x)
 	}
 }
@@ -39,7 +39,7 @@ int len(Cons c) {
 		switch cur {
 		case Cons.Nil:
 			return n
-		case Cons.Link(_, Cons t):
+		case Cons.Link(_, t):
 			n += 1
 			cur = t
 		}

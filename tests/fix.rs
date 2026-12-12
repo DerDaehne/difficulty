@@ -171,6 +171,26 @@ fn every_id_with_a_fix_is_fixed() {
             assert_ne!(out, src, "{name}: {} has a fix", d.id);
         }
     }
+    // notes with a fix (`H…`) come from the programs of tests/ok, checked with hints
+    for f in std::fs::read_dir(Path::new(ROOT).join("tests/ok")).unwrap() {
+        let f = f.unwrap().path();
+        if f.extension().is_none_or(|e| e != "dif") {
+            continue;
+        }
+        let src = std::fs::read_to_string(&f).unwrap();
+        let ds = dif::check_hints("main.dif", src.as_bytes());
+        let (out, left, _) = dif::fix_source("main.dif", &src, true);
+        for d in ds.iter().filter(|d| d.fix.is_some()) {
+            assert!(
+                !left.iter().any(|l| l.id == d.id),
+                "{}: {}",
+                f.display(),
+                d.id
+            );
+            assert!(dif::check_source(&out).is_empty(), "{}", f.display());
+            done.insert(d.id.to_string());
+        }
+    }
     let missing: Vec<_> = want.difference(&done).collect();
     assert!(missing.is_empty(), "no fixed example for {missing:?}");
     let extra: Vec<_> = done.difference(&want).collect();

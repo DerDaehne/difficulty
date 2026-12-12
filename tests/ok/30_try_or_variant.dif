@@ -39,9 +39,9 @@ int!OrderErr short(str raw) {
 
 str!OrderErr loud(str s) {
 	switch shout(s) {
-	case ok(str t):
+	case ok(t):
 		return "{t}!"
-	case err(str m):
+	case err(m):
 		return err(OrderErr.Text("loud: {m}"))
 	}
 }

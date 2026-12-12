@@ -61,9 +61,9 @@ test "unknown owner" {
 
 test "overdraw reports the missing amount" {
 	switch left_after("ada", 150) {
-	case ok(int n):
+	case ok(n):
 		expect(n < 0)
-	case err(TxErr e):
+	case err(e):
 		expect(e == TxErr.Insufficient(30))
 	}
 }

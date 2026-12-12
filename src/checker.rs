@@ -2261,12 +2261,14 @@ impl<'a> Checker<'a> {
                         return Some((key, *pos));
                     }
                     let fits = bs.len() == vfields.len()
-                        && bs.iter().zip(&vfields).all(|(b, (t, _))| match b {
-                            Some(p) => {
-                                let bt = self.ty(&p.ty, false);
-                                bt == *t || bt == Ty::Err || *t == Ty::Err
+                        && bs.iter().zip(&vfields).all(|(b, (t, _))| {
+                            match b.as_ref().and_then(|b| b.ty.as_ref()) {
+                                Some(ty) => {
+                                    let bt = self.ty(ty, false);
+                                    bt == *t || bt == Ty::Err || *t == Ty::Err
+                                }
+                                None => true,
                             }
-                            None => true,
                         });
                     if !fits {
                         let list: Vec<String> = vfields
@@ -2286,6 +2288,7 @@ impl<'a> Checker<'a> {
                             self.declare(&p.name, p.pos, *t, false, Val::Runtime, None);
                         }
                     }
+                    self.pattern_types(&key, bs);
                 }
                 Some((key, *pos))
             }
@@ -2295,18 +2298,42 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// `--hints`: a pattern whose bindings carry types (the old form, valid until M4) gets
+    /// `H2.pattern_type` at its first type; the fix removes every type (R10).
+    fn pattern_types(&mut self, key: &str, binds: &[Option<Bind>]) {
+        let typed: Vec<(Pos, u32)> = (binds.iter().flatten())
+            .filter_map(|b| b.ty.as_ref().map(|t| (t.pos, b.pos.offset)))
+            .collect();
+        let (Some(&(first, _)), Some(&(_, to))) = (typed.first(), typed.last()) else {
+            return;
+        };
+        let mut text = String::new();
+        let mut at = first.offset;
+        for (ty, name) in &typed {
+            text.push_str(self.span(at, ty.offset));
+            at = *name;
+        }
+        let names: Vec<&str> = (binds.iter())
+            .map(|b| b.as_ref().map_or("_", |b| b.name.as_str()))
+            .collect();
+        let d = Diag::new("H2.pattern_type", first, "the pattern needs no types")
+            .hint(format!("case {key}({}):", names.join(", ")))
+            .fix(first.offset, to, text);
+        self.hints.push(d);
+    }
+
     /// `ok`, `err`, `some`, `none` over `T!E` and `?T` (R10, R12).
     fn result_pattern(
         &mut self,
         kind: &'static str,
-        bind: &'a Option<Option<Param>>,
+        bind: &'a Option<Option<Bind>>,
         pos: Pos,
         over: Ty,
         values: usize,
     ) -> Option<(String, Pos)> {
         self.uses_2b = true;
         let key = (kind.to_string(), pos);
-        let names = |bind: &'a Option<Option<Param>>| bind.iter().flatten();
+        let names = |bind: &'a Option<Option<Bind>>| bind.iter().flatten();
         let skip = |c: &mut Self| {
             // the names still exist, so their uses add no second message
             for p in names(bind) {
@@ -2363,27 +2390,25 @@ impl<'a> Checker<'a> {
                 skip(self);
             }
             Some(t) => {
-                if let Some(p) = b {
-                    let bt = self.ty(&p.ty, false);
-                    if bt == t || bt == Ty::Err || t == Ty::Err {
-                        self.declare(&p.name, p.pos, t, false, Val::Runtime, None);
+                let Some(p) = b else { return Some(key) };
+                let bt = p.ty.as_ref().map_or(t, |ty| self.ty(ty, false));
+                if bt == t || bt == Ty::Err || t == Ty::Err {
+                    self.declare(&p.name, p.pos, t, false, Val::Runtime, None);
+                    self.pattern_types(kind, std::slice::from_ref(b));
+                } else if let Some(ty) = &p.ty {
+                    let tn = self.tn(t);
+                    let art = if tn.starts_with(['a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U'])
+                    {
+                        "an"
                     } else {
-                        let tn = self.tn(t);
-                        let art =
-                            if tn.starts_with(['a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U']) {
-                                "an"
-                            } else {
-                                "a"
-                            };
-                        let hint = format!("case {kind}({tn} {}):", p.name);
-                        self.err(
-                            "R8.bind_type",
-                            p.ty.pos,
-                            format!("`{kind}` holds {art} {tn}"),
-                            Some(hint),
-                        );
-                        skip(self);
-                    }
+                        "a"
+                    };
+                    let msg = format!("`{kind}` holds {art} {tn}");
+                    let d = Diag::new("R8.bind_type", ty.pos, msg)
+                        .hint(format!("case {kind}({}):", p.name))
+                        .fix(ty.pos.offset, p.pos.offset, "");
+                    self.diags.push(d);
+                    skip(self);
                 }
             }
         }

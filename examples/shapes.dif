@@ -17,9 +17,9 @@ struct Canvas {
 
 int Shape.area() {
 	switch self {
-	case Shape.Square(_, int side):
+	case Shape.Square(_, side):
 		return side * side
-	case Shape.Rect(_, int w, int h):
+	case Shape.Rect(_, w, h):
 		return w * h
 	case Shape.Dot:
 		return 0
@@ -40,9 +40,9 @@ void Canvas.draw(mut self, Shape s) {
 
 void grow(mut Shape s) {
 	switch s {
-	case Shape.Square(Point at, int side):
+	case Shape.Square(at, side):
 		s = Shape.Square(at, side + 1)
-	case Shape.Rect(Point at, int w, int h):
+	case Shape.Rect(at, w, h):
 		s = Shape.Rect(at, w + 1, h + 1)
 	default:
 	}

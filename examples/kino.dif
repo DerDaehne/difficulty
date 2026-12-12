@@ -88,26 +88,26 @@ str Hall.summary() {
 
 str BookErr.message() {
 	switch self {
-	case BookErr.NoSuchSeat(int r, int p):
+	case BookErr.NoSuchSeat(r, p):
 		return "Fehler: Reihe {r}, Platz {p} gibt es nicht."
-	case BookErr.AlreadyTaken(int r, int p):
+	case BookErr.AlreadyTaken(r, p):
 		return "Fehler: Reihe {r}, Platz {p} ist schon besetzt."
-	case BookErr.NotBooked(int r, int p):
+	case BookErr.NotBooked(r, p):
 		return "Fehler: Reihe {r}, Platz {p} ist gar nicht gebucht."
-	case BookErr.BadGroup(int n):
+	case BookErr.BadGroup(n):
 		return "Fehler: Gruppengröße muss 1 bis {SEATS} sein, nicht {n}."
-	case BookErr.NoBlock(int n):
+	case BookErr.NoBlock(n):
 		return "Kein Block mit {n} freien Plätzen nebeneinander mehr frei."
 	}
 }
 
 str CmdErr.message() {
 	switch self {
-	case CmdErr.Book(BookErr e):
+	case CmdErr.Book(e):
 		return e.message()
-	case CmdErr.BadNumber(str text):
+	case CmdErr.BadNumber(text):
 		return "Fehler: `{text}` ist keine Zahl."
-	case CmdErr.Missing(str cmd):
+	case CmdErr.Missing(cmd):
 		return "Fehler: `{cmd}` braucht mehr Zahlen."
 	}
 }
@@ -116,7 +116,7 @@ str CmdErr.message() {
 int!CmdErr number([]str words, int k) {
 	if k >= words.len() { return err(CmdErr.Missing(words[0])) }
 	switch words[k].parse_int() {
-	case some(int n):
+	case some(n):
 		return n
 	case none:
 		return err(CmdErr.BadNumber(words[k]))
@@ -156,9 +156,9 @@ void!io.IoErr main() {
 		str cmd = line.trim()
 		if cmd == "q" { break }
 		switch exec(mut hall, cmd) {
-		case ok(str msg):
+		case ok(msg):
 			print(msg)
-		case err(CmdErr e):
+		case err(e):
 			print(e.message())
 		}
 	}

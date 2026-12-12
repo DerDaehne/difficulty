@@ -1555,14 +1555,16 @@ impl<'a> Emitter<'a> {
                     binds: Some(binds),
                     ..
                 }] => {
+                    // a binding has the type of its field, written or not (R2)
                     let eid = self.enum_for(ty, st);
                     let k = self.variant_index(eid, name);
+                    let fields = self.variant_fields(eid, k);
                     (binds.iter().enumerate())
                         .filter_map(|(j, b)| b.as_ref().map(|b| (j, b)))
                         .map(|(j, b)| {
                             (
                                 b.name.clone(),
-                                self.ty_of(&b.ty),
+                                fields[j],
                                 self.fld(eid, k, j, format!("{s}.u.v{k}.f{j}")),
                             )
                         })
@@ -1573,8 +1575,13 @@ impl<'a> Emitter<'a> {
                     bind: Some(Some(b)),
                     ..
                 }] => {
-                    let member = if *kind == "err" { "e" } else { "v" };
-                    vec![(b.name.clone(), self.ty_of(&b.ty), format!("{s}.{member}"))]
+                    let (member, t) = match (st, *kind) {
+                        (Ty::Res(i), "err") => ("e", self.info.ress[i as usize].1),
+                        (Ty::Res(i), _) => ("v", self.info.ress[i as usize].0),
+                        (Ty::Opt(i), _) => ("v", self.info.opts[i as usize]),
+                        _ => unreachable!("a result pattern over {st:?}"),
+                    };
+                    vec![(b.name.clone(), t, format!("{s}.{member}"))]
                 }
                 _ => Vec::new(),
             };

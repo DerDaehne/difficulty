@@ -58,9 +58,9 @@ void!AgeErr main() {
 	Box b = Box{v: 3, r: "x"}
 	print(b)
 	switch twice(4) {
-	case ok(int n):
+	case ok(n):
 		print(n)
-	case err(AgeErr e2):
+	case err(e2):
 		print(e2)
 	}
 	switch book(1) {
@@ -70,7 +70,7 @@ void!AgeErr main() {
 		print("err")
 	}
 	switch half(2) {
-	case some(int h):
+	case some(h):
 		print(h)
 	default:
 		print("none")

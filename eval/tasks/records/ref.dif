@@ -52,7 +52,7 @@ Record!str parse_record(str line) {
 	}
 	int id = 0
 	switch id_of(f[0]) {
-	case some(int v):
+	case some(v):
 		id = v
 	case none:
 		return err("bad id")
@@ -61,7 +61,7 @@ Record!str parse_record(str line) {
 		return err("empty name")
 	}
 	switch cents_of(f[2]) {
-	case some(int cents):
+	case some(cents):
 		return Record{id: id, cents: cents}
 	case none:
 		return err("bad amount")
@@ -86,7 +86,7 @@ void!io.IoErr main() {
 			continue
 		}
 		switch parse_record(line) {
-		case ok(Record r):
+		case ok(r):
 			if seen.has(r.id) {
 				print("line {n}: duplicate id")
 				bad += 1
@@ -95,7 +95,7 @@ void!io.IoErr main() {
 				good += 1
 				total += r.cents
 			}
-		case err(str why):
+		case err(why):
 			print("line {n}: {why}")
 			bad += 1
 		}

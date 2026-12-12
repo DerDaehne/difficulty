@@ -30,7 +30,7 @@ void Cache[K, V].put(mut self, K key, V value) {
 	for K k in self.order {
 		?V v = self.data[k]
 		switch v {
-			case some(V x):
+			case some(x):
 				out.push(x)
 			case none:
 				print("missing")
@@ -74,9 +74,9 @@ Tree[T] build[T]([]T xs) {
 	switch t {
 		case Tree.Empty:
 			return []
-		case Tree.Leaf(T v):
+		case Tree.Leaf(v):
 			return [v]
-		case Tree.Node(Tree[T] l, Tree[T] r):
+		case Tree.Node(l, r):
 			[]T out = leaves(l)
 			for T x in leaves(r) {
 				out.push(x)

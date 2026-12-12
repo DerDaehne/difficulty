@@ -403,15 +403,23 @@ fn use_r13() {
 
 #[test]
 fn switch_r10() {
+    // a binding without a type has the type of the value, and its misuse names it
     bad(
-        &in_main("switch opt() {\ncase some(int h):\n    print(h)\n}"),
+        &in_main("switch opt() {\ncase some(h):\n    str s = h\ncase none:\n    print(0)\n}"),
+        "R8",
+        "15:17",
+        "expected str, found int",
+        "",
+    );
+    bad(
+        &in_main("switch opt() {\ncase some(h):\n    print(h)\n}"),
         "R10",
         "13:5",
         "switch does not handle none",
         "add case none: …, or default:",
     );
     bad(
-        &in_main("switch get() {\ncase ok(int h):\n    print(h)\n}"),
+        &in_main("switch get() {\ncase ok(h):\n    print(h)\n}"),
         "R10",
         "13:5",
         "switch does not handle err",
@@ -457,31 +465,31 @@ fn switch_r10() {
         "R8",
         "14:13",
         "`ok` holds an int",
-        "case ok(int s):",
+        "case ok(s):",
     );
     bad(
         &in_main("switch get() {\ncase ok:\n    print(1)\ncase err(int e):\n    print(0)\n}"),
         "R8",
         "16:14",
         "`err` holds an E",
-        "case err(E e):",
+        "case err(e):",
     );
     bad(
-        &in_main("switch act() {\ncase ok(int n):\n    print(n)\ncase err:\n    print(0)\n}"),
+        &in_main("switch act() {\ncase ok(n):\n    print(n)\ncase err:\n    print(0)\n}"),
         "R10",
         "14:10",
         "`ok` has no value in void!E",
         "case ok:",
     );
     bad(
-        &in_main("switch opt() {\ncase some:\n    print(1)\ncase none(int n):\n    print(n)\n}"),
+        &in_main("switch opt() {\ncase some:\n    print(1)\ncase none(n):\n    print(n)\n}"),
         "R10",
         "16:10",
         "`none` has no value",
         "case none:",
     );
     bad(
-        &in_main("switch opt() {\ncase some(int a), none:\n    print(1)\n}"),
+        &in_main("switch opt() {\ncase some(a), none:\n    print(1)\n}"),
         "R10",
         "14:10",
         "a case with several values cannot bind values",
@@ -489,7 +497,7 @@ fn switch_r10() {
     );
     // a binding is used in its block; `_` skips; no parentheses matches anything
     let ok = in_main(
-        "switch get() {\ncase ok(int n):\n    print(n)\ncase err(_):\n    print(0)\n}\nswitch act() {\ncase ok:\n    print(1)\ncase err(E e):\n    print(e)\n}\nswitch opt() {\ncase some:\n    print(1)\ndefault:\n    print(2)\n}",
+        "switch get() {\ncase ok(n):\n    print(n)\ncase err(_):\n    print(0)\n}\nswitch act() {\ncase ok:\n    print(1)\ncase err(e):\n    print(e)\n}\nswitch opt() {\ncase some:\n    print(1)\ndefault:\n    print(2)\n}",
     );
     assert_eq!(check_source(&ok), vec![]);
 }

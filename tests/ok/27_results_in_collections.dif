@@ -23,11 +23,11 @@ str fallback(int i) {
 
 str handle(int i) {
 	switch name(i) {
-	case ok(str s):
+	case ok(s):
 		return "ok {s}"
-	case err(E e):
+	case err(e):
 		switch e {
-		case E.Bad(str w):
+		case E.Bad(w):
 			return "err {w}"
 		}
 	}
@@ -66,9 +66,9 @@ void main() {
 	str acc = ""
 	for str!E r in rs {
 		switch r {
-		case ok(str s):
+		case ok(s):
 			acc += s
-		case err(E e):
+		case err(e):
 			acc += "!"
 		}
 	}

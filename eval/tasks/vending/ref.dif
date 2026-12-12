@@ -44,7 +44,7 @@ bool Machine.open() {
 
 void Machine.coin(mut self, str text) {
 	switch coin_value(text) {
-	case some(int value):
+	case some(value):
 		self.credit += value
 		print("credit {self.credit}")
 	case none:
@@ -59,7 +59,7 @@ void Machine.coin(mut self, str text) {
 
 void Machine.select(mut self, str item) {
 	switch price(item) {
-	case some(int cost):
+	case some(cost):
 		if self.credit < cost {
 			print("error: need {cost - self.credit} more")
 		} else {

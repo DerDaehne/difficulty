@@ -5,7 +5,7 @@ enum CmdErr {
 }
 str CmdErr.message() {
 	switch self {
-	case CmdErr.Missing(str cmd):
+	case CmdErr.Missing(cmd):
 		return "Fehler: `{cmd}` braucht mehr Zahlen. {HELP}"
 	case CmdErr.Other:
 		return "x"

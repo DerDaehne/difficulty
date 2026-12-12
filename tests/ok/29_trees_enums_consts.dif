@@ -42,9 +42,9 @@ str describe(Shape s) {
 	switch s {
 	case Shape.Dot:
 		return "dot"
-	case Shape.Poly([]int xs, str name):
+	case Shape.Poly(xs, name):
 		return "{name}:{xs.len()}"
-	case Shape.Named(?str n):
+	case Shape.Named(n):
 		return n ?? "anon"
 	}
 }

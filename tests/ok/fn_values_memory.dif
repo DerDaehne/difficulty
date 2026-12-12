@@ -42,9 +42,9 @@ void main() {
 	Msg m = Msg.Pair("a", [1, 2])
 	str() show = str() {
 		switch m {
-			case Msg.Text(str b):
+			case Msg.Text(b):
 				return b
-			case Msg.Pair(str a, []int b):
+			case Msg.Pair(a, b):
 				return "{a}{b.len()}"
 		}
 	}

@@ -38,7 +38,7 @@ void main() {
 	switch show() {
 	case ok:
 		print("ok")
-	case err(Err e):
+	case err(e):
 		print("stopped {e}")
 	}
 }

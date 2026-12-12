@@ -9,11 +9,11 @@ const int LIMIT = 10
 
 int area(Shape s) {
 	switch s {
-	case Shape.Square(int side):
+	case Shape.Square(side):
 		return side * side
-	case Shape.Rect(int w, int h):
+	case Shape.Rect(w, h):
 		return w * h
-	case Shape.Named(_, int n):
+	case Shape.Named(_, n):
 		return n
 	case Shape.Dot:
 		return 0

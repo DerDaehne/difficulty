@@ -145,9 +145,9 @@ void main() {
 	print(total(5, 7))
 	print(total(5, 0))
 	switch parse_amount(200) {
-	case ok(int n):
+	case ok(n):
 		print("ok {n}")
-	case err(ParseErr e):
+	case err(e):
 		print("Fehler: {e}")
 	}
 }
@@ -169,9 +169,9 @@ enum Shape {
 
 int area(Shape s) {
 	switch s {
-	case Shape.Square(int side):
+	case Shape.Square(side):
 		return side * side
-	case Shape.Rect(int w, int h):
+	case Shape.Rect(w, h):
 		return w * h
 	case Shape.Dot:
 		return 0

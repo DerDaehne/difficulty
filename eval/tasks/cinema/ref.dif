@@ -88,7 +88,7 @@ void Hall.book_group(mut self, int n) {
 	}
 	for int row in range(ROWS) {
 		switch self.free_block(row, n) {
-		case some(int start):
+		case some(start):
 			for int k in range(n) {
 				self.set(row, start + k, true)
 			}
@@ -135,7 +135,7 @@ void!io.IoErr main() {
 			break
 		}
 		switch numbers(words.slice(1, words.len())) {
-		case some([]int args):
+		case some(args):
 			hall.command(words[0], args)
 		case none:
 			print("error: bad command")

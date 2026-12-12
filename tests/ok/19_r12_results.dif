@@ -139,15 +139,15 @@ void main() {
 	print(p)
 	print(p ?? Point{x: 0, y: 0})
 	switch pos(-4) {
-	case ok(int n):
+	case ok(n):
 		print("ok {n}")
-	case err(Err e):
+	case err(e):
 		print("err {e}")
 	}
 	switch both(1) {
-	case ok(?int v):
+	case ok(v):
 		switch v {
-		case some(int w):
+		case some(w):
 			print("some {w}")
 		case none:
 			print("none inside")
@@ -158,11 +158,11 @@ void main() {
 	switch check(1) {
 	case ok:
 		print("fine")
-	case err(Err e):
+	case err(e):
 		print("{e}")
 	}
 	switch name_of(5) {
-	case some(str t):
+	case some(t):
 		print(t)
 	default:
 		print("default")

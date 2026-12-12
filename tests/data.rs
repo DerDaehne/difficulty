@@ -62,9 +62,9 @@ shift(mut b, 1,)
 Shape s = Shape.Rect(2, 3)
 int area = 0
 switch s {
-case Shape.Square(int side):
+case Shape.Square(side):
     area = side * side
-case Shape.Rect(int w, _):
+case Shape.Rect(w, _):
     area = w
 case Shape.Dot:
     area = 0
@@ -118,7 +118,7 @@ fn mistakes() {
         ("int n = 1\nswitch n {\ncase 1:\n    print(1)\ncase 1:\n    print(2)\ndefault:\n    print(3)\n}", "R10", "case 1 is already handled"),
         ("bool b = true\nswitch b {\ndefault:\n    print(1)\n}", "R10", "cannot switch over bool"),
         ("Shape s = Shape.Dot\nswitch s {\ncase Shape.Rect(_, _):\n    print(1)\ndefault:\n    print(2)\n}", "R10", "nothing is bound"),
-        ("Shape s = Shape.Dot\nswitch s {\ncase Shape.Rect(int w):\n    print(w)\ndefault:\n    print(2)\n}", "R8", "has the values int w, int h"),
+        ("Shape s = Shape.Dot\nswitch s {\ncase Shape.Rect(w):\n    print(w)\ndefault:\n    print(2)\n}", "R8", "has the values int w, int h"),
         ("Shape s = Shape.Dot\nswitch s {\ncase Seat.Free:\n    print(1)\ndefault:\n    print(2)\n}", "R8", "the switch is over Shape"),
         ("int n = 1\nswitch n {\ncase 0: print(0)\ndefault:\n    print(1)\n}", "R3", "the statements of a case start on the next line"),
         // R11

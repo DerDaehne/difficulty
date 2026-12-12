@@ -36,7 +36,7 @@ Expr!CalcErr Parser.number(mut self) {
 	int value = 0
 	while self.pos < self.chars.len() {
 		switch self.chars[self.pos].to_digit() {
-		case some(int d):
+		case some(d):
 			value = value * 10 + d
 			self.pos += 1
 		case none:
@@ -102,11 +102,11 @@ Expr!CalcErr parse(str line) {
 
 int!CalcErr eval(Expr e) {
 	switch e {
-	case Expr.Num(int value):
+	case Expr.Num(value):
 		return value
-	case Expr.Neg(Expr operand):
+	case Expr.Neg(operand):
 		return -(try eval(operand))
-	case Expr.Op(rune op, Expr left, Expr right):
+	case Expr.Op(op, left, right):
 		int a = try eval(left)
 		int b = try eval(right)
 		switch op {
@@ -131,7 +131,7 @@ int!CalcErr calc(str line) {
 
 str message(CalcErr e) {
 	switch e {
-	case CalcErr.Syntax(int col):
+	case CalcErr.Syntax(col):
 		return "error: syntax at {col}"
 	case CalcErr.DivByZero:
 		return "error: division by zero"
@@ -144,9 +144,9 @@ void!io.IoErr main() {
 			continue
 		}
 		switch calc(line) {
-		case ok(int value):
+		case ok(value):
 			print(value)
-		case err(CalcErr e):
+		case err(e):
 			print(message(e))
 		}
 	}

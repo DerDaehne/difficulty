@@ -411,6 +411,13 @@ impl<'e> Walk<'e> {
         }
     }
 
+    fn bind(&mut self, b: &mut Bind) {
+        if let Some(t) = &mut b.ty {
+            self.ty(t);
+        }
+        self.pos(&mut b.pos);
+    }
+
     fn tparam(&self, p: &mut TParam) {
         self.pos(&mut p.pos);
         if let Some((_, bp)) = &mut p.bound {
@@ -568,13 +575,13 @@ impl<'e> Walk<'e> {
             }
             Pattern::Variant { binds, pos, .. } => {
                 for b in binds.iter_mut().flatten().flatten() {
-                    self.param(b);
+                    self.bind(b);
                 }
                 self.pos(pos);
             }
             Pattern::Result { bind, pos, .. } => {
                 if let Some(Some(b)) = bind {
-                    self.param(b);
+                    self.bind(b);
                 }
                 self.pos(pos);
             }

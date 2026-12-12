@@ -62,9 +62,9 @@ int Tree[T].count() {
 	switch self {
 		case Tree.Empty:
 			return 0
-		case Tree.Leaf(T x):
+		case Tree.Leaf(x):
 			return 1
-		case Tree.Node(Tree[T] l, Tree[T] r):
+		case Tree.Node(l, r):
 			return l.count() + r.count()
 	}
 }
@@ -76,7 +76,7 @@ enum Maybe[T] {
 
 T Maybe[T].or_else(T other) {
 	switch self {
-		case Maybe.Just(T v):
+		case Maybe.Just(v):
 			return v
 		default:
 			return other

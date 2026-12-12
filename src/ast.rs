@@ -47,7 +47,7 @@ pub struct TypeRef {
     pub pos: Pos,
 }
 
-/// A parameter, a loop variable, a field of an enum variant or a case binding.
+/// A parameter, a loop variable or a field of an enum variant.
 #[derive(Debug, Clone)]
 pub struct Param {
     pub ty: TypeRef,
@@ -57,6 +57,15 @@ pub struct Param {
     pub mut_pos: Option<Pos>,
     /// `= value` after the name (function parameters only, R25).
     pub default: Option<Box<Expr>>,
+}
+
+/// A name bound by a `case` pattern (R10): `n`, or `int n` in the old form that still holds
+/// until M4. Its type is always that of the variant or of `T!E`/`?T` (R2).
+#[derive(Debug, Clone)]
+pub struct Bind {
+    pub ty: Option<TypeRef>,
+    pub name: String,
+    pub pos: Pos,
 }
 
 /// A type parameter `[ordered T]` (R27): the word before the name is its constraint.
@@ -154,14 +163,14 @@ pub enum Pattern {
     Variant {
         ty: String,
         name: String,
-        binds: Option<Vec<Option<Param>>>,
+        binds: Option<Vec<Option<Bind>>>,
         pos: Pos,
     },
     /// `ok`, `err`, `some`, `none` with an optional binding: the outer `None` means no
     /// parentheses, `Some(None)` means `(_)`.
     Result {
         kind: &'static str,
-        bind: Option<Option<Param>>,
+        bind: Option<Option<Bind>>,
         pos: Pos,
     },
 }

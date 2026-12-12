@@ -2588,20 +2588,7 @@ impl<'a> Parser<'a> {
                     self.bump();
                     let mut list = Vec::new();
                     while !self.is_op(")") {
-                        if matches!(self.peek(), Tok::Ident(w) if w == "_") {
-                            self.bump();
-                            list.push(None);
-                        } else {
-                            let t = self.type_ref();
-                            let (n, np) = self.name()?;
-                            list.push(Some(Param {
-                                ty: t,
-                                name: n,
-                                pos: np,
-                                mut_pos: None,
-                                default: None,
-                            }));
-                        }
+                        list.push(self.bind()?);
                         if !self.is_op(",") {
                             break;
                         }
@@ -2866,7 +2853,7 @@ impl<'a> Parser<'a> {
         d.fix(at.offset, close, to)
     }
 
-    /// `ok`, `err`, `some`, `none`, each with an optional `(T name)` or `(_)`.
+    /// `ok`, `err`, `some`, `none`, each with an optional `(name)`, `(T name)` or `(_)`.
     fn result_pattern(&mut self) -> Option<Pattern> {
         let pos = self.pos();
         let Tok::Kw(kind) = self.peek() else {
@@ -2877,25 +2864,26 @@ impl<'a> Parser<'a> {
         if self.is_op("(") {
             let open = self.pos();
             self.bump();
-            if matches!(self.peek(), Tok::Ident(w) if w == "_") {
-                self.bump();
-                bind = Some(None);
-            } else {
-                let ty = self.type_ref();
-                let (name, np) = self.name()?;
-                bind = Some(Some(Param {
-                    ty,
-                    name,
-                    pos: np,
-                    mut_pos: None,
-                    default: None,
-                }));
-            }
+            bind = Some(self.bind()?);
             if !self.close(open, ")") {
                 return None;
             }
         }
         Some(Pattern::Result { kind, bind, pos })
+    }
+
+    /// One binding of a pattern (R10): `_` (`None`), a name followed by `,` or `)`, or the old
+    /// form with a type before the name.
+    fn bind(&mut self) -> Option<Option<Bind>> {
+        if matches!(self.peek(), Tok::Ident(w) if w == "_") {
+            self.bump();
+            return Some(None);
+        }
+        let bare = matches!(self.peek(), Tok::Ident(_))
+            && matches!(self.peek_n(1), Tok::Op(",") | Tok::Op(")"));
+        let ty = if bare { None } else { Some(self.type_ref()) };
+        let (name, pos) = self.name()?;
+        Some(Some(Bind { ty, name, pos }))
     }
 }
 

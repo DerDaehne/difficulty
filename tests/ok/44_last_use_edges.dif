@@ -39,9 +39,9 @@ str join(str a, str b) {
 
 int sw(E e) {
 	switch e {
-		case E.A(int n):
+		case E.A(n):
 			return n
-		case E.B(str s):
+		case E.B(s):
 			return s.len()
 	}
 }

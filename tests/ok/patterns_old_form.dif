@@ -1,0 +1,56 @@
+// the old form with types and a mix of both stay valid until M4 (R10)
+enum Shape {
+	Rect(int w, int h)
+	Dot
+}
+
+enum Tree[T] {
+	Leaf
+	Node(T value, Tree[T] left, Tree[T] right)
+}
+
+int area(Shape s) {
+	switch s {
+	case Shape.Rect(int w, int h):
+		return w * h
+	case Shape.Dot:
+		return 0
+	}
+}
+
+int width(Shape s) {
+	switch s {
+	case Shape.Rect(int w, h):
+		return w + h - h
+	case Shape.Dot:
+		return 0
+	}
+}
+
+int sum(Tree[int] t) {
+	switch t {
+	case Tree.Leaf:
+		return 0
+	case Tree.Node(int v, l, Tree[int] r):
+		return v + sum(l) + sum(r)
+	}
+}
+
+void main() {
+	print(area(Shape.Rect(2, 3)))
+	print(width(Shape.Rect(4, 5)))
+	print(sum(Tree.Node(1, Tree.Node(2, Tree[int].Leaf, Tree[int].Leaf), Tree[int].Leaf)))
+	switch "42".parse_int() {
+	case some(int n):
+		print(n + 1)
+	case none:
+		print("no number")
+	}
+	int!str r = err("bad")
+	switch r {
+	case ok(int n):
+		print(n)
+	case err(str e):
+		print(e)
+	}
+}

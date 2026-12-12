@@ -89,7 +89,7 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 | R7 | Eine Methode ist eine Funktion an einem Typ: `R T.name(params)`. In ihr ist `self` der Ort, an dem sie aufgerufen wird. Ändert sie `self`, steht `mut self` als erster Parameter. Methoden ohne `mut self` gehen auch auf Ausdrücken. | `hall.book(3, 5)` · `(dx * dx + dy * dy).sqrt()` · `xs.push(4)` · `int Hall.free() { return self.seats.count(Seat.Free) }` |
 | R8 | Typen mischen sich nie von selbst. Operatoren verlangen gleiche Typen; `T(x)` wandelt exakt um oder bricht ab; absichtlich runden mit `round()`/`trunc()`; Text baut man mit `"{x}"`. Ausdrücke nur aus Literalen rechnen im Typ ihrer Stelle; ohne Stelle ist ein Literal ohne Punkt `int`, mit Punkt `f64`; Float-Literale werden auf den nächsten Wert gerundet. „Steht beim Kompilieren fest“ heißt: nur Literale und `const`. | `f64(n)` · `int(x.round())` · `f64 h = 7 / 2` ist `3.5` · `int k = 7 / 2` ist `3` · `print(7 / 2)` ist `3` |
 | R9 | Bedingungen sind `bool`, nichts anderes. | `if xs.len() > 0` statt `if xs` |
-| R10 | `switch` deckt jeden möglichen Wert ab: alle Varianten oder `default`. Jeder `case` ist ein eigener Block und endet von selbst. Varianten eines `enum` schreibt man mit ihrem Typ; `T!E` und `?T` sind keine `enum`s, sie haben die eingebauten Formen `ok`, `err`, `some`, `none`. | `case Seat.Taken:` · `case ok(int n):` |
+| R10 | `switch` deckt jeden möglichen Wert ab: alle Varianten oder `default`. Jeder `case` ist ein eigener Block und endet von selbst. Varianten eines `enum` schreibt man mit ihrem Typ; `T!E` und `?T` sind keine `enum`s, sie haben die eingebauten Formen `ok`, `err`, `some`, `none`. | `case Seat.Taken:` · `case ok(n):` |
 | R11 | Schleifen: `for T x in …` (über `range(n)`, `range(a, b)`, Listen, `io.lines()`, Kanäle), `for int i, T x in xs` (Index und Element), `for K k, V v in m` (Schlüssel und Wert) und `while cond`. `break` und `continue` gehören zur innersten Schleife; `break` steht nie direkt in einem `switch`, weil es dort in C und Go den `switch` verließe. | `for str line in io.lines() { … }` · `case Msg.Quit: return` |
 | R12 | Kann eine Funktion scheitern, steht es im Rückgabetyp: `T!E` heißt Wert oder `err(e)`, `?T` heißt Wert oder `none`. Erfolg gibt man einfach zurück. `try x` reicht einen Fehler gleichen Typs weiter; `try x or E.V(…)` übersetzt ihn vorher in einen eigenen. | `int!AgeErr parse_age(str s)` · `try s.parse_int() or AgeErr.NotANumber(s)` |
 | R13 | Ein Ergebnis vom Typ `T!E` oder `?T` wird immer verwendet: `try`, `??`, `switch` oder bewusst `_ =`. Jeder andere Aufruf braucht eine Wirkung: sein Ergebnis wird verwendet, oder er ändert etwas (`mut`, `self`), macht Ein-/Ausgabe, ruft C oder startet einen Task. Ein Aufruf ohne Wirkung ist ein Fehler. | `int a = parse_age(s) ?? 0` · `hall.book(3, 5)` allein → Fehler · `add(2, 3)` allein → Fehler |
@@ -361,9 +361,9 @@ int!AgeErr total_age(str a, str b) {
 void main() {
 	int age = parse_age("42") ?? 0                // Default ausdrücklich
 	switch parse_age("x") {
-	case ok(int n):
+	case ok(n):
 		print("Alter {n}")
-	case err(AgeErr e):
+	case err(e):
 		print("Fehler: {e}")                      // Fehler: NotANumber(text: "x")
 	}
 }
@@ -507,7 +507,7 @@ extern "stdlib.h" {
 
 void main() {
 	switch getenv("HOME") {
-	case some(c.str _):
+	case some(_):
 		print("HOME ist gesetzt")
 	case none:
 		print("HOME fehlt")
@@ -623,7 +623,7 @@ void main() {
 	str big = fs.read("big.txt") ?? ""
 	task[int] slow = spawn count_words(big)
 	switch slow.wait_for(time.sec(2)) {
-	case some(int n):
+	case some(n):
 		print("{n} Wörter")
 	case none:
 		slow.cancel()                      // kooperativ: der Task fragt task.cancelled() ab
@@ -688,9 +688,9 @@ void main() {
 	ui.watch_fd(inbox.fd())
 	for Msg m in inbox {
 		switch m {
-		case Msg.Page(int tab, str html):
+		case Msg.Page(tab, html):
 			b.open(tab, html)
-		case Msg.Input(ui.Event e):
+		case Msg.Input(e):
 			if e.is_close_tab() {
 				load.cancel()
 			}
@@ -862,9 +862,9 @@ enum FileErr {
 
 str message(FileErr e) {
 	switch e {
-	case FileErr.Io(str path):
+	case FileErr.Io(path):
 		return "{path} lässt sich nicht schreiben"
-	case FileErr.BadLine(int n):
+	case FileErr.BadLine(n):
 		return "Zeile {n} in {FILE} ist ungültig"
 	}
 }
@@ -903,14 +903,14 @@ void persist(mut App app) {
 	switch save(app.tasks) {
 	case ok:
 		app.status = "{app.tasks.len()} Aufgaben gespeichert"
-	case err(FileErr e):
+	case err(e):
 		app.status = message(e)
 	}
 }
 
 void update(mut App app, Msg m) {
 	switch m {
-	case Msg.Draft(str text):
+	case Msg.Draft(text):
 		app.draft = text
 	case Msg.Add:
 		str title = app.draft.trim()
@@ -920,7 +920,7 @@ void update(mut App app, Msg m) {
 		app.tasks.push(Task{title: title})
 		app.draft = ""
 		persist(mut app)
-	case Msg.Toggle(int i):
+	case Msg.Toggle(i):
 		app.tasks[i].done = !app.tasks[i].done
 		persist(mut app)
 	case Msg.ClearDone:
@@ -955,9 +955,9 @@ void view(App app, ui.Builder b) {
 void main() {
 	App app = App{}
 	switch parse(fs.read(FILE) ?? "") {
-	case ok([]Task tasks):
+	case ok(tasks):
 		app.tasks = tasks
-	case err(FileErr e):
+	case err(e):
 		app.status = message(e)
 	}
 	ui.run("Aufgaben", mut app, view, update)
@@ -1090,26 +1090,26 @@ str Hall.summary() {
 
 str BookErr.message() {
 	switch self {
-	case BookErr.NoSuchSeat(int r, int p):
+	case BookErr.NoSuchSeat(r, p):
 		return "Fehler: Reihe {r}, Platz {p} gibt es nicht."
-	case BookErr.AlreadyTaken(int r, int p):
+	case BookErr.AlreadyTaken(r, p):
 		return "Fehler: Reihe {r}, Platz {p} ist schon besetzt."
-	case BookErr.NotBooked(int r, int p):
+	case BookErr.NotBooked(r, p):
 		return "Fehler: Reihe {r}, Platz {p} ist gar nicht gebucht."
-	case BookErr.BadGroup(int n):
+	case BookErr.BadGroup(n):
 		return "Fehler: Gruppengröße muss 1 bis {SEATS} sein, nicht {n}."
-	case BookErr.NoBlock(int n):
+	case BookErr.NoBlock(n):
 		return "Kein Block mit {n} freien Plätzen nebeneinander mehr frei."
 	}
 }
 
 str CmdErr.message() {
 	switch self {
-	case CmdErr.Book(BookErr e):
+	case CmdErr.Book(e):
 		return e.message()
-	case CmdErr.BadNumber(str text):
+	case CmdErr.BadNumber(text):
 		return "Fehler: `{text}` ist keine Zahl."
-	case CmdErr.Missing(str cmd):
+	case CmdErr.Missing(cmd):
 		return "Fehler: `{cmd}` braucht mehr Zahlen."
 	}
 }
@@ -1118,7 +1118,7 @@ str CmdErr.message() {
 int!CmdErr number([]str words, int k) {
 	if k >= words.len() { return err(CmdErr.Missing(words[0])) }
 	switch words[k].parse_int() {
-	case some(int n):
+	case some(n):
 		return n
 	case none:
 		return err(CmdErr.BadNumber(words[k]))
@@ -1158,9 +1158,9 @@ void!io.IoErr main() {
 		str cmd = line.trim()
 		if cmd == "q" { break }
 		switch exec(mut hall, cmd) {
-		case ok(str msg):
+		case ok(msg):
 			print(msg)
-		case err(CmdErr e):
+		case err(e):
 			print(e.message())
 		}
 	}

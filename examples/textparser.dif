@@ -25,22 +25,22 @@ struct Entry {
 
 str Value.show() {
 	switch self {
-	case Value.Int(int n):
+	case Value.Int(n):
 		return "{n} (int)"
-	case Value.Flag(bool on):
+	case Value.Flag(on):
 		return "{on} (bool)"
-	case Value.Text(str s):
+	case Value.Text(s):
 		return "\"{s}\" (str)"
 	}
 }
 
 str ParseErr.show() {
 	switch self {
-	case ParseErr.NoEquals(int line):
+	case ParseErr.NoEquals(line):
 		return "line {line}: expected key = value"
-	case ParseErr.EmptyKey(int line):
+	case ParseErr.EmptyKey(line):
 		return "line {line}: the key is empty"
-	case ParseErr.BadValue(int line, str text):
+	case ParseErr.BadValue(line, text):
 		return "line {line}: cannot read `{text}` as int, bool or quoted text"
 	}
 }
@@ -85,9 +85,9 @@ void!io.IoErr main() {
 			continue
 		}
 		switch parse_entry(no, line) {
-		case ok(Entry e):
+		case ok(e):
 			entries.push(e)
-		case err(ParseErr e):
+		case err(e):
 			errors.push(e.show())
 		}
 	}
@@ -123,7 +123,7 @@ test "a bad value names its line" {
 	switch parse_entry(7, "debug = maybe") {
 	case ok:
 		expect(false)
-	case err(ParseErr e):
+	case err(e):
 		expect(e.show() == "line 7: cannot read `maybe` as int, bool or quoted text")
 	}
 }

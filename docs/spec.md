@@ -8,7 +8,7 @@ Diese Spezifikation ist nach den Regeln R1–R31 gegliedert. Ausgearbeitet sind 
 
 **Grammatik** steht in EBNF: `a b` Folge, `a | b` Auswahl, `[ a ]` optional, `{ a }` beliebig oft, `"x"` wörtlich, `NL` Zeilenende (siehe §1.3). Jede Produktion steht genau einmal; andere Abschnitte verweisen darauf.
 
-**Kanonische Form.** Wo der Compiler mehrere Schreibweisen annimmt (Feldreihenfolge im Struct-Literal, überflüssige Klammern um einen Elementtyp wie in `[](?int)`, abschließendes Komma in mehrzeiligen Listen, Trenner der `enum`-Varianten, `x` statt `some(x)` an einer `?T`-Stelle, die ein Ziel ist, R12), legt `dif fmt` die eine kanonische Form fest; der Compiler meldet dafür keinen Fehler. Ein Block aus genau einer Anweisung ohne eigenen Block (`if`, `else`, `while`, `for`, Rumpf eines Funktionsliterals, R26) steht einzeilig, wenn die Zeile dann höchstens 100 Zeichen lang ist (`if c { return e }`, `} else { x = 1 }`, `for int i in xs { total += i }`), sonst mehrzeilig; alles andere steht mehrzeilig. Die Fälle von `switch` sind keine Blöcke und bleiben davon unberührt. Der Compiler nimmt beide Formen an. Die Einrückung ist ein Tab je Ebene (wie `gofmt`); Leerzeichen stehen nur zum Ausrichten innerhalb einer Zeile. Der Compiler erzwingt die Einrückung nicht, das übernimmt `dif fmt`.
+**Kanonische Form.** Wo der Compiler mehrere Schreibweisen annimmt (Feldreihenfolge im Struct-Literal, überflüssige Klammern um einen Elementtyp wie in `[](?int)`, abschließendes Komma in mehrzeiligen Listen, Trenner der `enum`-Varianten, `x` statt `some(x)` an einer `?T`-Stelle, die ein Ziel ist, R12; Muster ohne Typen, `case ok(n):` statt `case ok(int n):`, R10, bis M4), legt `dif fmt` die eine kanonische Form fest; der Compiler meldet dafür keinen Fehler. Ein Block aus genau einer Anweisung ohne eigenen Block (`if`, `else`, `while`, `for`, Rumpf eines Funktionsliterals, R26) steht einzeilig, wenn die Zeile dann höchstens 100 Zeichen lang ist (`if c { return e }`, `} else { x = 1 }`, `for int i in xs { total += i }`), sonst mehrzeilig; alles andere steht mehrzeilig. Die Fälle von `switch` sind keine Blöcke und bleiben davon unberührt. Der Compiler nimmt beide Formen an. Die Einrückung ist ein Tab je Ebene (wie `gofmt`); Leerzeichen stehen nur zum Ausrichten innerhalb einer Zeile. Der Compiler erzwingt die Einrückung nicht, das übernimmt `dif fmt`.
 
 ### 0.1 Diagnosen
 
@@ -31,8 +31,9 @@ Ein Verstoß gegen eine Regel trägt deren Nummer: `error[R13]`. Schreibfehler, 
 | `S3` | `&&` und `\|\|` gemischt ohne Klammern |
 | `S4` | Ausdruck als Anweisung, der weder Aufruf noch Zuweisung ist |
 | `H1` | Hinweis (kein Fehler, §0.1 „Hinweise“): `H1.param_copy`; nur mit `dif check --hints`, Severity `note`, Exit-Code bleibt 0 |
+| `H2` | Hinweis wie `H1`: `H2.pattern_type`, die alte Form eines Musters mit Typen (R10, gilt bis M4) |
 
-**Hinweise.** Ein Hinweis ist eine Meldung, die kein Fehler ist: `dif check --hints` liefert sie zusätzlich, wenn die Datei fehlerfrei ist (ohne `--hints` gibt es keine). Ihr Code beginnt mit `H` (`H1`, `H2`, … je Art), sie hat dieselbe ID-Form wie ein Fehler, und die Zeile heißt `main.dif:1:18: note[H1]: …` statt `error[…]`; in `--json` ist `"severity"` `"note"`. Hinweise ändern den Exit-Code nicht (0, §0.4). Die Regeln des Programms ändern sie nie: ein Hinweis nennt nur, was das erzeugte Programm teurer macht als nötig.
+**Hinweise.** Ein Hinweis ist eine Meldung, die kein Fehler ist: `dif check --hints` liefert sie zusätzlich, wenn die Datei fehlerfrei ist (ohne `--hints` gibt es keine). Ihr Code beginnt mit `H` (`H1`, `H2`, … je Art), sie hat dieselbe ID-Form wie ein Fehler, und die Zeile heißt `main.dif:1:18: note[H1]: …` statt `error[…]`; in `--json` ist `"severity"` `"note"`. Hinweise ändern den Exit-Code nicht (0, §0.4). Die Regeln des Programms ändern sie nie: ein Hinweis nennt nur, was das erzeugte Programm teurer macht als nötig, oder eine alte Schreibweise, die bis zu ihrem angekündigten Ende noch gilt (`H2`).
 
 Jede Meldung nennt Datei, Zeile und Spalte (beide ab 1; Spalten zählen Zeichen, also Unicode-Codepoints), eine Ursache und, wo möglich, einen Hinweis, der den Fehler behebt. `--json` liefert zusätzlich den Byte-Offset. Bei Operatoren zeigt die Position auf den Operator. Meldungen sind englisch (`--lang de` für Deutsch).
 
@@ -108,6 +109,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | ID | Fix | Meldung |
 |---|---|---|
 | `H1.param_copy` |  | `…` is changed here but taken without mut: every call copies it unless the caller passes its last use |
+| `H2.pattern_type` | ja | the pattern needs no types |
 | `L1.invalid_utf8` |  | invalid UTF-8 in source file |
 | `L1.invisible` | ja | invisible character U+… is only allowed in strings and comments |
 | `L1.non_ascii` |  | `…` is only allowed in strings and comments |
@@ -235,7 +237,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R8.array_length_mismatch` |  | … needs … elements, found … |
 | `R8.assign_fn` |  | cannot assign to function `…` |
 | `R8.binary_types` |  | cannot apply `…` to … and … |
-| `R8.bind_type` |  | `…` holds … … |
+| `R8.bind_type` | ja | `…` holds … … |
 | `R8.branch_types` |  | the branches of if give … and … |
 | `R8.case_range` |  | case … does not fit in … |
 | `R8.case_type` |  | case … is …, the switch is over … |
@@ -624,7 +626,7 @@ main.dif:1:1: error[R1]: statement outside a function
 
 ### R2 — Jede Deklaration nennt ihren Typ
 
-**Regel.** Jede Deklaration nennt ihren Typ vorn: Variablen, Parameter, Felder, Schleifen- und `case`-Variablen.
+**Regel.** Jede Deklaration nennt ihren Typ vorn: Variablen, Parameter, Felder und Schleifenvariablen. Die eine Stelle ohne Typ sind Bindungen in `case`-Mustern: sie nehmen den Typ des Werts der Variante bzw. von `T!E` und `?T` (R10).
 
 ```ebnf
 type       = [ "?" ] base_type [ "!" base_type ] ;         (* ?T und T!E: R12 *)
@@ -826,9 +828,9 @@ enum Expr {
 
 int eval(Expr e) {
 	switch e {
-	case Expr.Num(int n):
+	case Expr.Num(n):
 		return n
-	case Expr.Add(Expr a, Expr b):
+	case Expr.Add(a, b):
 		return eval(a) + eval(b)
 	}
 }
@@ -1459,7 +1461,7 @@ default     = "default" ":" NL { stmt NL { NL } } ;
 pattern     = [ "-" ] INT | STRING | RUNE | IDENT | IDENT "." IDENT { "." IDENT } [ "(" binding { "," binding } ")" ]   (* E.V, mit Modul io.E.V *)
             | result_pat ;
 result_pat  = "ok" [ "(" binding ")" ] | "err" [ "(" binding ")" ] | "some" [ "(" binding ")" ] | "none" ;
-binding     = type IDENT | "_" ;
+binding     = [ type ] IDENT | "_" ;   (* ohne Typ kanonisch; mit Typ gilt bis M4 *)
 ```
 
 Teil 2a legt fest:
@@ -1469,7 +1471,7 @@ Teil 2a legt fest:
 - Ein `case` nennt einen oder mehrere Werte. Seine Anweisungen stehen in den folgenden Zeilen bis zum nächsten `case`, `default` oder `}`; sie bilden einen eigenen Block. Es gibt kein Durchfallen; ein `case` ohne Anweisungen tut nichts.
 - **Werte über Ganzzahltypen, `rune` und `str`:** Literale oder `const`-Namen dieses Typs (bei `rune` `'a'`). Ein Wert anderen Typs ist `R8`, ein unbekannter Name `R4`.
 - **Werte über einem `enum E`:** nur Varianten, immer qualifiziert (`E.V`). Eine unqualifizierte Variante (`case Free:`) ist `R10`, Meldung `variants are written with their type`, Hinweis `case Seat.Free:`. Ein Literal, ein `const` oder eine Variante eines anderen `enum` ist `R8`.
-- **Bindungen.** `case Shape.Rect:` passt auf jede `Rect`, gleich welche Werte sie trägt. Wer Werte braucht, bindet sie in Klammern, für jeden Wert der Variante einen Eintrag in Reihenfolge: Typ und Name, oder `_` zum Überspringen: `case Shape.Rect(int w, _):`. Falsche Anzahl oder falscher Typ ist `R8`, Meldung `` `Shape.Rect` has the values int w, int h ``. Klammern nur aus `_` sind `R10`, Hinweis `case Shape.Rect:`. Bindungen gibt es nur, wenn der `case` genau einen Wert nennt (`R10`). Gebundene Namen gelten im Block des `case` und folgen R4.
+- **Bindungen.** `case Shape.Rect:` passt auf jede `Rect`, gleich welche Werte sie trägt. Wer Werte braucht, bindet sie in Klammern, für jeden Wert der Variante einen Eintrag in Reihenfolge: einen Namen, oder `_` zum Überspringen: `case Shape.Rect(w, _):`. Der Name hat den Typ des Werts der Variante (R2). Bis M4 gilt auch die alte Form mit Typ vor dem Namen (`case Shape.Rect(int w, _):`), auch gemischt; ohne `--hints` meldet der Compiler sie nicht, mit `dif check --hints` ist sie `H2.pattern_type` am ersten Typ, Meldung `the pattern needs no types`, Hinweis das Muster ohne Typen (`case Shape.Rect(w, _):`), mit Fix. Mit M4 wird die alte Form ein Fehler mit diesem Fix. Falsche Anzahl oder ein falscher Typ in der alten Form ist `R8`, Meldung `` `Shape.Rect` has the values int w, int h ``. Klammern nur aus `_` sind `R10`, Hinweis `case Shape.Rect:`. Bindungen gibt es nur, wenn der `case` genau einen Wert nennt (`R10`). Gebundene Namen gelten im Block des `case` und folgen R4.
 - Über einem `enum` ist jede Variante behandelt oder es steht ein `default`; sonst `R10` am `switch`, Meldung `switch does not handle ` mit den fehlenden Varianten in Deklarationsreihenfolge, getrennt durch `, ` (`switch does not handle Seat.Taken, Seat.Reserved`), Hinweis `add case Seat.Taken: …, or default:` mit der ersten fehlenden. Über Zahlen, `rune` und `str` ist `default` Pflicht (`R10`). Ein `default`, der nie erreicht wird, weil alle Varianten behandelt sind, ist `R10`.
 - `default` steht als letzter Zweig. Ein Wert, der schon in einem früheren `case` steht, ist `R10` mit der Position des ersten.
 - `break` steht nie direkt in einem `switch` (R11); `continue` und `return` dürfen dort stehen.
@@ -1478,7 +1480,7 @@ Teil 2a legt fest:
 Teil 2b ergänzt `switch` über `T!E` und `?T` (Beispiele bei R12):
 
 - `switch` geht auch über `T!E` (Muster `ok`, `err`) und `?T` (Muster `some`, `none`). Ein Muster der falschen Art (`case some:` über `T!E`, `case ok:` über `int`) ist `R8`, Meldung `` `some` needs a switch over ?T, found int!AgeErr ``.
-- Mit Klammern bindet das Muster den Wert: `case ok(int n):`, `case err(AgeErr e):`, `case some(int x):`; Typ und Name wie bei Varianten, `_` überspringt. Ohne Klammern passt es auf jeden Wert (`case err:`). Ein falscher Typ ist `R8`, Meldung `` `ok` holds an int `` (bzw. `err` holds an AgeErr, `some` holds an int), Hinweis mit dem richtigen Muster (`case ok(int s):`), an dem Typ im Muster. `ok` bei `void!E` hat keinen Wert, `none` nie: Klammern dort sind `R10`, Meldung `` `ok` has no value in void!E `` (bzw. `` `none` has no value ``), Hinweis `case ok:` (bzw. `case none:`).
+- Mit Klammern bindet das Muster den Wert: `case ok(n):`, `case err(e):`, `case some(x):`; der Name hat den Typ des Werts von `T!E` bzw. `?T`, `_` überspringt, die alte Form mit Typ gilt bis M4 wie bei Varianten. Ohne Klammern passt es auf jeden Wert (`case err:`). Ein falscher Typ in der alten Form ist `R8`, Meldung `` `ok` holds an int `` (bzw. `err` holds an AgeErr, `some` holds an int), Hinweis das Muster ohne Typ (`case ok(s):`), an dem Typ im Muster, mit Fix (der Typ entfällt). `ok` bei `void!E` hat keinen Wert, `none` nie: Klammern dort sind `R10`, Meldung `` `ok` has no value in void!E `` (bzw. `` `none` has no value ``), Hinweis `case ok:` (bzw. `case none:`).
 - Vollständig ist ein `switch` über `T!E`, wenn `ok` und `err` behandelt sind, über `?T`, wenn `some` und `none` behandelt sind, sonst steht ein `default`. Sonst `R10` am `switch`, Meldung `switch does not handle none` (bzw. `err`; fehlen beide: `ok, err` bzw. `some, none`), Hinweis `add case none: …, or default:`. Doppelte Muster und ein überflüssiges `default` sind `R10` wie bei `enum`.
 
 ```dif
@@ -1490,9 +1492,9 @@ enum Shape {
 
 int area(Shape s) {
 	switch s {
-	case Shape.Square(int side):
+	case Shape.Square(side):
 		return side * side
-	case Shape.Rect(int w, int h):
+	case Shape.Rect(w, h):
 		return w * h
 	case Shape.Dot:
 		return 0
@@ -1592,7 +1594,7 @@ enum ParseErr { Bad(str s) }
 
 int!ParseErr parse(str s) {
 	switch s.parse_int() {
-	case some(int n):
+	case some(n):
 		return n
 	case none:
 		return err(ParseErr.Bad(s))
@@ -1724,15 +1726,15 @@ void main() {
 	print(half(7))
 	print(check_age(-1))
 	switch double_age(200) {
-	case ok(int n):
+	case ok(n):
 		print("ok {n}")
-	case err(AgeErr e):
+	case err(e):
 		print("error {e}")
 	}
 	switch form_age(200) {
-	case ok(int a):
+	case ok(a):
 		print("age {a}")
-	case err(FormErr e):
+	case err(e):
 		print("form error {e}")
 	}
 }
@@ -1954,7 +1956,7 @@ Weitere Beispiele:
 
 void main() {
 	switch half(8) {
-	case some(int h):
+	case some(h):
 		print(h)
 	}
 }
@@ -1976,7 +1978,7 @@ void main() {
 	switch get() {
 	case ok(str s):
 		print(s)
-	case err(E e):
+	case err(e):
 		print(e)
 	}
 }
@@ -1984,7 +1986,7 @@ void main() {
 
 ```
 main.dif:9:10: error[R8]: `ok` holds an int
-  hint: case ok(int s):
+  hint: case ok(s):
 ```
 
 ```dif error R13
@@ -3147,9 +3149,9 @@ int Tree[T].count() {
 	switch self {
 		case Tree.Empty:
 			return 0
-		case Tree.Leaf(T x):
+		case Tree.Leaf(x):
 			return 1
-		case Tree.Node(Tree[T] l, Tree[T] r):
+		case Tree.Node(l, r):
 			return l.count() + r.count()
 	}
 }
@@ -3883,22 +3885,22 @@ use std.os
 
 str describe(io.IoErr e) {
 	switch e {
-	case io.IoErr.NotFound(str path):
+	case io.IoErr.NotFound(path):
 		return "missing: {path}"
-	case io.IoErr.NoPermission(str path):
+	case io.IoErr.NoPermission(path):
 		return "no permission: {path}"
 	case io.IoErr.InvalidUtf8(str path):
 		return "not UTF-8: {path}"
-	case io.IoErr.Other(str path, str reason):
+	case io.IoErr.Other(path, reason):
 		return "{path}: {reason}"
 	}
 }
 
 void main() {
 	switch io.read_file("does-not-exist.txt") {
-	case ok(str text):
+	case ok(text):
 		print(text.len())
-	case err(io.IoErr e):
+	case err(e):
 		print(describe(e))
 	}
 	print(os.args().len())
@@ -3921,9 +3923,9 @@ void!io.IoErr main() {
 	try io.write_lines("lines.txt", ["one", "", "three"])
 	print(try io.read_lines("lines.txt"))
 	switch io.read_lines("no-such-dir/lines.txt") {
-	case ok([]str ls):
+	case ok(ls):
 		print(ls.len())
-	case err(io.IoErr e):
+	case err(e):
 		print(e)
 	}
 }

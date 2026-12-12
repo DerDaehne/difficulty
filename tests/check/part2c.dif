@@ -90,13 +90,13 @@ void!io.IoErr main() {
 
 str describe(io.IoErr e) {
 	switch e {
-	case io.IoErr.NotFound(str path):
+	case io.IoErr.NotFound(path):
 		return "missing: {path}"
-	case io.IoErr.NoPermission(str path):
+	case io.IoErr.NoPermission(path):
 		return "no permission: {path}"
-	case io.IoErr.InvalidUtf8(str path):
+	case io.IoErr.InvalidUtf8(path):
 		return "not UTF-8: {path}"
-	case io.IoErr.Other(str path, str reason):
+	case io.IoErr.Other(path, reason):
 		return "{path}: {reason}"
 	}
 }

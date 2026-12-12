@@ -156,9 +156,9 @@ void shift(mut Point p, int dx) {
 
 int area(Shape s) {
 	switch s {
-	case Shape.Square(int side):
+	case Shape.Square(side):
 		return side * side
-	case Shape.Rect(int w, _):
+	case Shape.Rect(w, _):
 		return w
 	case Shape.Dot:
 		return 0
@@ -195,7 +195,7 @@ Output: `Point{x: 1, y: 2} Point{x: 12, y: 4} Point{x: 13, y: 4} 9 Shape.Rect(3,
   (`int Point.sum() { … }`). `a.scale(2)` needs a variable or field then, no `mut`
   at the call; others work on any expression: `fresh().total()`.
 - **`switch` (R10).** Over numbers, `rune`, `str` or `enum`; values are literals, `const`
-  names or `E.V`; `case 1, 2:` lists values; bindings `case E.V(int w, _):` (`_` skips).
+  names or `E.V`; `case 1, 2:` lists values; bindings `case E.V(w, _):` take the types of the variant (`_` skips).
   No fall-through; `continue` and `return` work inside, `break` not directly. Every variant
   is handled or there is a `default`; over other types `default` is required.
 - **`if` as a value (R15).** `str s = if n < 0 { "neg" } else { "pos" }`; `else` is
@@ -252,9 +252,9 @@ void main() {
 	print(half(7) ?? -1)
 	print(double_age(-1))
 	switch double_age(4) {
-	case ok(int n):
+	case ok(n):
 		print("ok {n}")
-	case err(AgeErr e):
+	case err(e):
 		print("error {e}")
 	}
 }
@@ -275,8 +275,8 @@ Output: `some(4)`, `-1`, `err(AgeErr.Negative)`, `ok 8`
   the error: `switch`. Another error type without `or` is R12.
   `try` binds like a sign: `try f(a) + try f(b)`; as a statement `try f()`.
 - **`a ?? b`**: `a` if it has a value, else `b` (evaluated only then); `a` is `?T` or `T!E`.
-- **`switch` (R10)** over `T!E`: `case ok(int n):` and `case err(E e):`; over `?T`:
-  `case some(int n):` and `case none:`; `ok` without parentheses for `void!E`; `_` skips the
+- **`switch` (R10)** over `T!E`: `case ok(n):` and `case err(e):`; over `?T`:
+  `case some(n):` and `case none:`; `ok` without parentheses for `void!E`; `_` skips the
   value; both forms or a `default` are needed.
 - **Use (R13).** A `T!E` or `?T` is always used: `try`, `??`, `switch`, argument,
   `return`, or discarded with `_ = f()`; a bare `f()` statement is R13.
