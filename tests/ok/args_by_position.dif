@@ -1,0 +1,58 @@
+const int PORT = 80
+
+struct Point {
+	int x
+}
+
+enum Mode {
+	Fast
+	Slow
+}
+
+void Point.move(mut self, int dx, int step) {
+	self.x += dx * step
+}
+
+str connect(str host, int port, bool tls) {
+	return "{host}:{port} {tls}"
+}
+
+int total([]int items, int extra, ?int cap, Mode mode, Point p, []int more) {
+	int sum = extra + p.x + more.len()
+	for int i in items {
+		sum += i
+	}
+	if mode == Mode.Fast {
+		sum += 100
+	}
+	return sum
+}
+
+void bump(mut int n, int by) {
+	n += by
+}
+
+int apply(int(int) f, int v) {
+	return f(v)
+}
+
+int twice(int v, int k) {
+	return v * k
+}
+
+void main() {
+	print(connect("a.de", PORT, true))
+	print(connect("a.de", 8080, true))
+	print(connect("a.de", PORT, false))
+	Point p = Point{x: 1}
+	p.move(3, 2)
+	p.move(1, 1)
+	print(p.x)
+	print(total([1, 2], 1 + 2, none, Mode.Slow, Point{x: 4}, []))
+	print(total([1, 2], 1 + 2, none, Mode.Fast, Point{x: 0}, []))
+	int n = 5
+	bump(mut n, 1)
+	bump(mut n, 10)
+	print(n)
+	print(apply(int(int v) { return twice(v, 2) }, 4))
+}

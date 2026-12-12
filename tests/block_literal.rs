@@ -175,11 +175,10 @@ const P: &str = "struct P {\n\tint x\n}\n\n";
 const E: &str = "enum E {\n\tA(int n)\n\tB\n}\n\n";
 const PICK: &str = "T pick[T](T a) {\n\treturn a\n}\n\n";
 const PICK2: &str = "T pick[T](T a, T b) {\n\treturn a\n}\n\n";
-const DEFAULT: &str = "void f(int a, int b = 2) {\n\tprint(a + b)\n}\n\n";
+const TWO: &str = "void f(int a, int b) {\n\tprint(a + b)\n}\n\n";
 const TIMES: &str = "void times(int n, void() body) {\n\tbody()\n}\n\n";
 const APPLY: &str = "T apply[T](T() f) {\n\treturn f()\n}\n\n";
 const XS: &str = "\t[]int xs = []\n";
-const FN_DEFAULT: &str = "void f(int a, void() g, int b = 2) {\n\tg()\n}\n\n";
 
 #[rustfmt::skip]
 const ROWS: &[Row] = &[
@@ -221,7 +220,7 @@ const ROWS: &[Row] = &[
     ("generic function of two with type arguments", PICK2, Some(""), "int r = pick[int]({A})", Some("1, 2"), Some("1, 2, 3"), Some(("1", Same))),
     ("generic function with a list of functions last", "void g[T](T x, [](void()) fs) {\n\tprint(1)\n}\n\n", Some("\t[](void()) fs = []\n"), "g({A})", Some("1, fs"), Some("1, fs, 2"), Some(("1", Same))),
     ("generic function with an optional function last", "void g[T](T x, ?(void()) f) {\n\tprint(1)\n}\n\n", Some(""), "g({A})", Some("1, none"), Some("1, none, 2"), Some(("1", Same))),
-    ("function with a default", DEFAULT, Some(""), "f({A})", Some("1"), Some("1, 2, 3"), Some(("", Same))),
+    ("function with two parameters", TWO, Some(""), "f({A})", Some("1, 2"), Some("1, 2, 3"), Some(("1", Same))),
     ("unknown name", "", Some(""), "nothing({A})", Some("1"), Some("1, 2"), Some(("", Same))),
     ("function written as a method", "", Some(""), "int r = len({A})", Some("\"ab\""), Some("\"ab\", 1"), Some(("", Same))),
     ("constant", "const int K = 1\n\n", Some(""), "K({A})", None, Some("1"), Some(("", Same))),
@@ -238,12 +237,10 @@ const ROWS: &[Row] = &[
     ("generic function of a function type", APPLY, Some(""), "int r = apply({A})", Some("int() { return 1 }"), Some("int() { return 1 }, 2"), Some(("", Fills(&[], None)))),
     ("generic function of a function type with type arguments", APPLY, Some(""), "int r = apply[int]({A})", Some("int() { return 1 }"), None, Some(("", Fills(&[], Some("pass a function literal: apply[int](int() { … })"))))),
     ("generic function told by a first argument", "T apply[T](T x, T() f) {\n\treturn f()\n}\n\n", Some(""), "int r = apply({A})", Some("1, int() { return 1 }"), None, Some(("1", Fills(&[], Some("pass a function literal: apply(1, int() { … })"))))),
-    ("function type before a default", FN_DEFAULT, Some(""), "f({A})", Some("1, void() {}"), Some("1, void() {}, 3, 4"), Some(("1", Fills(&[], Some("pass a function literal: f(1, void() { … })"))))),
     ("generic variant with a function value", "enum G[T] {\n\tA(T() f)\n}\n\n", Some(""), "G[int] r = G.A({A})", Some("int() { return 1 }"), Some("int() { return 1 }, 2"), Some(("", Fills(&[], None)))),
     // the block belongs to the outer call: the inner one lacks its function all the same
     ("call in the arguments of the call", TIMES, Some(""), "print(times({A}))", None, None, Some(("2", Same))),
     // the literal goes before the named arguments: no fix writes it there
-    ("function type before a named argument", FN_DEFAULT, Some(""), "f({A})", Some("1, void() {}, b: 3"), None, Some(("1, b: 3", Fills(&[], None)))),
     // errors in the arguments
     ("unknown name as argument", SHOW, Some(""), "show({A})", Some("nope"), Some("nope, 2"), None),
     ("unknown name as argument of print", "", Some(""), "print({A})", Some("nope"), None, None),
@@ -255,8 +252,6 @@ const ROWS: &[Row] = &[
     ("wrong type for a module function", "use std.os\n\n", Some(""), "os.exit({A})", Some("\"x\""), None, None),
     ("conflicting type arguments", PICK2, Some(""), "int r = pick({A})", Some("1, \"x\""), None, None),
     ("inexact conversion", "", Some(""), "int r = int({A})", Some("3.5"), None, None),
-    ("default passed by position", DEFAULT, Some(""), "f({A})", Some("1, 2"), None, None),
-    ("default passed by name", DEFAULT, Some(""), "f({A})", Some("1, b: 3"), Some("1, 2, b: 3"), None),
     ("mut missing", "void inc(mut int n) {\n\tn += 1\n}\n\n", Some("\tint k = 1\n"), "inc({A})", Some("k"), None, None),
 ];
 

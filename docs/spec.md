@@ -334,16 +334,8 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R18.test_twice` |  | test "…" is declared twice |
 | `R28.no_print_value` |  | `…` has no value to print |
 | `R28.no_text_value` |  | `…` has no value to put into text |
-| `R25.default_constant` |  | default must be a constant |
-| `R25.default_last` |  | `…` has no default but follows `…`, which has one |
-| `R25.default_not_allowed` |  | a `mut` parameter has no default (also: a function parameter; a type with a type parameter) |
-| `R25.name_after_position` |  | a positional argument cannot follow a named one |
-| `R25.name_order` | ja | `…` comes before `…` in the declaration |
-| `R25.name_twice` |  | `…` is given twice, first at … |
-| `R25.name_unknown` |  | `…` has no parameter `…` |
-| `R25.name_on_value` |  | a function value has no parameter names |
-| `R25.name_without_default` | ja | `…` has no default and is passed by position |
-| `R25.positional_default` | ja | `…` has a default and is passed by name |
+| `R25.default_param` | ja | parameters have no defaults |
+| `R25.named_argument` | ja | arguments are passed by position |
 | `R26.block_argument` | ja | a block after a call is not an argument |
 | `R26.function_not_value` |  | `…` is a function and can only be called or passed as an argument |
 | `R27.constraint_every_type` | ja | `…` is not a constraint: every type has it |
@@ -2458,197 +2450,65 @@ main.dif:5:6: error[R18]: test "sum" is declared twice
 
 *Ausarbeitung mit v0.1.*
 
-### R25 — Benannte Parameter
+### R25 — Argumente der Reihe nach
 
-**Regel.** Parameter mit Default stehen hinten und werden beim Aufruf beim Namen genannt (`name: wert`), alle anderen der Reihe nach.
+**Regel.** Argumente stehen in der Reihenfolge der Parameter. Es gibt keine benannten Argumente und keine Defaults; Optionen sind ein struct mit Feld-Defaults (R5).
 
-**Teil 3 ergänzt:**
+**Grammatik:** `param` (R2) und `arg` (§2). Der Parser liest `name: wert` in einer Argumentliste und `= wert` hinter einem Parameter nur noch, damit der Checker sie melden kann.
 
-```ebnf
-param   = [ "mut" ] type IDENT [ "=" default ] | func_type IDENT ;   (* ersetzt `param` aus R2 *)
-default = expr ;                       (* Wert steht zur Übersetzungszeit fest: wie die rechte Seite einer globalen `const` (R4) *)
-arg     = [ "mut" ] expr | func_lit | IDENT ":" expr ;   (* ersetzt `arg` aus §2; `name: wert` ist ein benanntes Argument *)
-```
-
-- **Deklaration.** Ein Parameter mit Default (`str label = ""`) steht hinter allen ohne Default; sonst `R25` am ersten Parameter ohne Default dahinter, Meldung `` `n` has no default but follows `label`, which has one ``, Hinweis `put parameters with a default last`. Der Default ist ein Wert, der beim Kompilieren feststeht, wie die rechte Seite einer globalen `const` (R4): Literale, `const`-Namen, Operatoren darauf, Struct- und Varianten-Literale aus solchen Werten, `none`, `[]`, `{}`. Ein Aufruf, ein Parameter oder eine Variable darin ist `R25` am Ausdruck, Meldung `` default must be a constant ``, Hinweis `pass it at the call, or use a constant: const int SIZE = 4` (anders als der Vorgabewert eines Feldes, R5, der Aufrufe ohne Wirkung zulässt). Der Typ des Defaults muss genau der Typ des Parameters sein (`R8` wie bei einer Variable, R2). `mut`-Parameter und Funktionstypen haben keinen Default (`R25`, Meldung `` a `mut` parameter has no default ``; ein Funktionstyp: `` a function parameter has no default ``). Ein Parameter, dessen Typ einen Typparameter enthält (R27), hat keinen Default (`R25`, Meldung `` the type of `x` contains `T`: it has no default ``), weil es keinen Wert für jedes `T` gibt. Der Default ist ein Wert; jeder Aufruf, der den Parameter weglässt, bekommt eine Kopie (R5).
-- **Aufruf.** Ohne Default werden Argumente der Reihe nach übergeben, mit Default beim Namen: `ui.tile("0.3", label: "notes")`. Benannte Argumente stehen hinter allen übrigen, in der Reihenfolge der Deklaration; Weglassen ist erlaubt, ein weggelassener Parameter hat seinen Default. Eine Funktion mit Defaults ruft man also mit jedem Vorderstück der Namen auf: `tile("1", label: "a")`, `tile("1", status: Status.Ok)`, aber nicht `tile("1", status: Status.Ok, label: "a")`.
-- **Fehler.** Ein Default-Parameter positional übergeben (`tile("1", "a")`) ist `R25` am Argument, Meldung `` `label` has a default and is passed by name ``, Hinweis `label: "a"` (per `dif fix`). Ein Parameter ohne Default mit Namen übergeben (`add(a: 1, b: 2)`) ist `R25` am Namen, Meldung `` `a` has no default and is passed by position ``, Hinweis `1` (per `dif fix`). Falsche Reihenfolge ist `R25` am Argument, das zu früh steht, Meldung `` `label` comes before `status` in the declaration ``, Hinweis die geordnete Argumentliste (per `dif fix`). Ein unbekannter Name ist `R25`, Meldung `` `tile` has no parameter `lable` ``, Hinweis `did you mean label?` (ähnlichster Name, wie R4). Derselbe Name zweimal ist `R25`, Meldung `` `label` is given twice, first at … ``. Ein positionales Argument hinter einem benannten ist `R25`, Meldung `` a positional argument cannot follow a named one ``, ohne Hinweis. Die Zahl der positionalen Argumente prüft R8 (`arg_count`), mit der Zahl der Parameter ohne Default.
-- **Methoden.** Wie bei Funktionen; `self` zählt nicht (R7): `void Point.move(mut self, int dx, int step = 1)`, Aufruf `p.move(3, step: 2)`. Eingebaute Methoden (§4) haben keine Defaults.
-- **Funktionswerte (R26).** Ein Funktionstyp nennt weder Namen noch Defaults (`int(int, int)`); eine Funktion mit Defaults als Wert hat alle Parameter im Typ, der Aufruf über den Wert übergibt alle positional. Ein Name an einem Aufruf eines Funktionswerts ist `R25`, Meldung `` a function value has no parameter names ``, ohne Hinweis. (Vorschlag, offen: ein Default im Funktionstyp wäre eine zweite Stelle für denselben Wert.)
-- **Generics (R27).** Defaults und Typparameter vertragen sich nur so: ein Typparameter, der nur in Parametern ohne Default vorkommt, wird wie sonst abgeleitet; Default-Parameter sind nie Teil der Ableitung. Das Weglassen von Typargumenten richtet sich nur nach den Parametern ohne Default (R27).
+- **Optionen.** Wer einer Funktion viele Einstellungen mit sinnvollen Werten übergeben will, nimmt ein struct, dessen Felder Defaults haben, und nennt im Literal nur, was abweicht: `connect(Conn{host: "a.de", tls: true})`.
+- **Die entfallene Deklaration.** Ein Parameter mit Default ist `R25` am ersten `=`, ID `R25.default_param`, eine Meldung je Deklaration, Meldung `parameters have no defaults`, Hinweis `remove the defaults; for options take a struct with field defaults`. Fix: die Parameterliste ohne Defaults.
+- **Der entfallene Aufruf.** Ein Argument `name: wert` oder, solange die Deklaration noch Defaults trägt, ein Aufruf, der Parameter am Ende weglässt, ist `R25` am ersten Namen bzw. am Aufruf, ID `R25.named_argument`, eine Meldung je Aufruf, Meldung `arguments are passed by position`. Steht jeder Wert fest, ist der Hinweis der Aufruf mit der positionalen Liste in der Reihenfolge der Deklaration, für einen weggelassenen Parameter mit dem Text seines Defaults (`connect("a.de", tls: true)` → `connect("a.de", PORT, true)`; Defaults waren Konstanten, ihr Text gilt an der Aufrufstelle). Diese Liste ist auch der Fix, außer die Argumente stehen über mehrere Zeilen oder enthalten einen Kommentar, der verloren ginge. Ein unbekannter Name, ein Wert für denselben Parameter zweimal, ein fehlender Wert ohne Default und ein Name am Aufruf eines Funktionswerts (R26) haben dieselbe ID ohne Fix, Hinweis `for options take a struct with field defaults`.
+- Nach einer dieser Meldungen gilt die Deklaration bzw. der Aufruf als aufgelöst: es folgt keine weitere Meldung daraus. `dif fix` wendet beide Fixes in einer Runde an; das Ergebnis ist ein gültiges positionales Programm mit derselben Ausgabe. Das Options-struct entwirft ein Mensch oder Agent (Name, Felder); der Hinweis nennt es nur.
 
 ```dif
-void tile(str value, str label = "", int size = 1) {
-	print("{value}/{label}/{size}")
+struct Conn {
+	str host
+	int port = 80
+	bool tls = false
+}
+
+str connect(Conn c) {
+	return "{c.host}:{c.port} tls={c.tls}"
 }
 
 void main() {
-	tile("a")                       // a//1
-	tile("a", label: "x")           // a/x/1
-	tile("a", size: 2)              // a//2: label stays omitted
-	tile("a", label: "x", size: 2)  // a/x/2
+	print(connect(Conn{host: "a.de", tls: true}))
 }
+```
+
+Ausgabe: `a.de:80 tls=true`.
+
+```dif error R25
+str connect(str host, int port, bool tls) {
+	return "{host}:{port} {tls}"
+}
+
+void main() {
+	print(connect("a.de", port: 8080, tls: true))
+}
+```
+
+```
+main.dif:6:24: error[R25]: arguments are passed by position
+  hint: connect("a.de", 8080, true)
 ```
 
 ```dif error R25
-void tile(str value, str label = "", int size = 1) {
-	print("{value}/{label}/{size}")
-}
-
-void main() {
-	tile("a", "x")
-}
-```
-
-```
-main.dif:6:12: error[R25]: `label` has a default and is passed by name
-  hint: label: "x"
-```
-
-```dif error R25
-void tile(str value, str label = "", int size = 1) {
-	print("{value}/{label}/{size}")
-}
-
-void main() {
-	tile("a", size: 2, label: "x")
-}
-```
-
-```
-main.dif:6:21: error[R25]: `label` comes before `size` in the declaration
-  hint: "a", label: "x", size: 2
-```
-
-```dif error R25
-void tile(str value, str label = "", int size = 1) {
-	print("{value}/{label}/{size}")
-}
-
-void main() {
-	tile("a", lable: "x")
-}
-```
-
-```
-main.dif:6:12: error[R25]: `tile` has no parameter `lable`
-  hint: did you mean label?
-```
-
-```dif error R25
-int twice(int a) {
-	return a * 2
-}
-
-void main() {
-	print(twice(a: 1))
-}
-```
-
-```
-main.dif:6:14: error[R25]: `a` has no default and is passed by position
-  hint: 1
-```
-
-```dif error R25
-void tile(str value, int size = 1, str label = "") {
-	print("{value}/{label}/{size}")
-}
-
-void main() {
-	tile("a", size: 1, size: 2)
-}
-```
-
-```
-main.dif:6:21: error[R25]: `size` is given twice, first at main.dif:6:12
-```
-
-```dif error R25
-void tile(str value, str label = "", int size = 1) {
-	print("{value}/{label}/{size}")
-}
-
-void main() {
-	tile("a", size: 1, "x")
-}
-```
-
-```
-main.dif:6:21: error[R25]: a positional argument cannot follow a named one
-```
-
-```dif error R25
-int three() {
-	return 3
-}
-
-void tile(str value, int size = three()) {
-	print("{value}/{size}")
-}
-
-void main() {
-	tile("a")
-}
-```
-
-```
-main.dif:5:33: error[R25]: default must be a constant
-  hint: pass it at the call, or use a constant: const int SIZE = 4
-```
-
-```dif error R25
-void tile(str label = "", str value) {
-	print("{label}/{value}")
-}
-
-void main() {
-	tile("a")
-}
-```
-
-```
-main.dif:1:31: error[R25]: `value` has no default but follows `label`, which has one
-  hint: put parameters with a default last
-```
-
-```dif error R25
-void tile(mut int size = 1) {
-	size += 1
-}
-
-void main() {
-	tile()
-}
-```
-
-```
-main.dif:1:26: error[R25]: a `mut` parameter has no default
-  hint: remove the `= value`; pass it at the call
-```
-
-```dif
 const int PORT = 80
-
-struct Point {
-	int x
-}
-
-void Point.move(mut self, int dx, int step = 1) {
-	self.x += dx * step
-}
 
 str connect(str host, int port = PORT, bool tls = false) {
 	return "{host}:{port} {tls}"
 }
 
 void main() {
-	print(connect("a.de", tls: true))              // a.de:80 true
-	print(connect("a.de", port: 8080, tls: true))  // a.de:8080 true
-	Point p = Point{x: 1}
-	p.move(3, step: 2)
-	print(p.x)                                     // 7
+	print(connect("a.de", 8080, true))
 }
+```
+
+```
+main.dif:3:32: error[R25]: parameters have no defaults
+  hint: remove the defaults; for options take a struct with field defaults
 ```
 
 ### R26 — Funktionswerte
@@ -3094,7 +2954,7 @@ postfix     = … | IDENT targs "(" [ args ] ")" ;                  (* ergänzt 
 - **Struct-Literal.** Der Typ steht links: `Pair[int, str] p = Pair{first: 1, second: "a"}`; das Literal braucht einen Ort mit bekanntem Typ (Variable, Feld, `return`, Argument eines nicht generischen Parameters). Sonst `R27` am Literal, Meldung `` the type arguments of `Pair` come from the place on the left ``, Hinweis `store it in a variable first: Pair[int, str] p = Pair{…}`.
 - **Generische `enum`.** Varianten gehören zum Typ: `Tree.Leaf(3)` leitet `T` aus den Werten ab wie ein Aufruf; eine Variante ohne Werte oder ohne `T` in ihren Werten schreibt den Typ: `Tree[int].Empty`. `Tree[int].Leaf(3)` ist `R27` am `[`, Meldung `` `T` is inferred from the values; remove `[int]` ``, Hinweis `Tree.Leaf(3)` (per `dif fix`). In `case` stehen sie nie (der Typ ist der des `switch`, R10).
 - **Schreibweise.** Hinter dem Namen einer generischen Funktion, eines generischen `struct` oder `enum` öffnet `[` Typargumente (`Pair[int, str]`, `max[int]`, `Tree[int].Empty`), hinter jedem anderen Namen einen Index; kein Name verdeckt einen anderen (R4), also ist das eindeutig. Eine generische Funktion ohne Aufruf ist ein Funktionswert (R26) und schreibt alle Typargumente: `max[int]`; ohne `[…]` ist das `R27`, Meldung `` `max` takes 1 type argument, found 0 ``, Hinweis `write the types: max[…]`.
-- **Wirkung und Lebendigkeit.** R6 und R13 gelten im Rumpf einer generischen Funktion wie in jedem anderen; der Rumpf ist einmal geprüft, ein Aufruf hat die Wirkung dieses Rumpfs. Ein Parameter, dessen Typ einen Typparameter enthält, hat keinen Default (R25).
+- **Wirkung und Lebendigkeit.** R6 und R13 gelten im Rumpf einer generischen Funktion wie in jedem anderen; der Rumpf ist einmal geprüft, ein Aufruf hat die Wirkung dieses Rumpfs.
 
 ```dif
 T max[ordered T](T a, T b) {

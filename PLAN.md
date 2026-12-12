@@ -104,7 +104,7 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 | R22 | *(nach v0)* `share(x)` friert einen Wert ein und liefert `shared[T]`: nur lesbar, und ohne Kopie an beliebig viele Tasks übergebbar. Ändern heißt, eine neue Version zu bauen und erneut zu teilen. | `shared[Layout] snap = share(layout)` |
 | R23 | `defer X` führt X am Ende des umgebenden Blocks aus, als stünde es dort, auf jedem Weg hinaus (Ende, `return`, `try`, `break`); Argumente werden erst dann ausgewertet. Mehrere `defer` laufen in umgekehrter Reihenfolge. Ein Ergebnis vom Typ `T!E` braucht `_ =`. Ein Abbruch (R14) beendet das Programm ohne `defer`. | `defer rk.ui_close()` · `defer _ = f.close()` |
 | R24 | Erwartet C ein Paar aus Funktion und `void *user`, übergibt man eine dif-Funktion und, wenn sie Zustand braucht, eine Variable; die Funktion bekommt die Variable als ersten Parameter, mit `mut`, wenn sie sie ändert (R6). Keine Funktion: `none`. Der Kontext gilt, solange der Aufruf läuft, in den die Variable mit `mut` hineinging; ein Callback außerhalb dieses Aufrufs oder aus einem anderen Thread bricht mit Meldung ab. | `rk.app_main(rk.app_desc{…, launch: launch, user: mut app})` |
-| R25 | Parameter mit Default stehen hinten und werden beim Aufruf beim Namen genannt (`name: wert`), alle anderen der Reihe nach. | `ui.tile("0.3", label: "notes")` |
+| R25 | Argumente stehen in der Reihenfolge der Parameter; keine benannten Argumente, keine Defaults. Optionen sind ein struct mit Feld-Defaults. | `ui.tile(Tile{value: "0.3", label: "notes"})` |
 | R26 | Ein Funktionswert hat den Typ `R(T1, T2)` und wird geschrieben wie eine Funktion ohne Namen: `R(T1 a, T2 b) { … }`. Ein Literal steht nur direkt als Argument eines Aufrufs (nie in einer Variable, einem struct, einer Liste, in `spawn` oder als Typargument) und lebt nur während dieses Aufrufs: es nimmt beim Auswerten eine Momentaufnahme jedes Namens ringsum, den es benutzt, und ändert nie etwas ringsum (eine Änderung daran ist R6). `return` und `try` darin beenden das Literal. Benannte Funktionen und Varianten-Konstruktoren haben keine Umgebung und sind gewöhnliche Werte, die man speichern darf. Ändert ein Funktionswert einen Parameter, steht `mut` in seinem Typ. | `people.filter(bool(Person p) { return p.age >= 18 })` · `db.transaction(void() { … })` · `on_change: Msg.Draft` · `void(mut A, M) update` |
 | R27 | Typparameter stehen in eckigen Klammern hinter dem Namen und werden beim Aufruf meist abgeleitet; jede Instanz wird eigener Code. Die einzige Einschränkung ist `ordered`; sie steht vor dem Typparameter wie ein Typ vor dem Namen: `[ordered T]`; `==`, Text und Map-Schlüssel haben alle Typen (R28). | `[]B convert[A, B]([]A xs, B(A) f)` · `T max[ordered T](T a, T b)` · `struct Pair[A, B]` |
 | R28 | Jeder Typ ohne Funktionswert-Felder ist `equal` (`==`) und `text` (Ausgabe, `"{x}"`); `ordered` (`<`) sind Zahlen und `str`; `hashable` ist alles, was `equal` ist. Griffe vergleichen ihre Identität, Maps sind gleich, wenn ihre Einträge gleich sind. | `Point{x: 1, y: 2} == Point{x: 1, y: 2}` · `map[Point]str` |
@@ -707,18 +707,25 @@ void main() {
 
 Runtime: zuerst ein OS-Thread pro Task (pthreads, wenige hundert Zeilen C in `dif_rt.h`), später leichte Tasks (M:N-Scheduler) für sehr viele gleichzeitige Verbindungen, ohne dass sich Code ändert. Referenzzählung bleibt nicht atomar: Werte, die in einen Task oder Kanal gehen, werden übertragen (bei letzter Nutzung verschoben, sonst kopiert), `parallel for` liest äußere Variablen ohne Zähleroperationen, und nur `shared[T]` zählt atomar. Mehrere Prozesse (Site-Isolation wie in Chrome) gehen über `std.process` und Pipes, nicht über neue Sprachmittel.
 
-### 4.10 Benannte Parameter, Funktionswerte, Blöcke, Generics (v0)
+### 4.10 Optionen als struct, Funktionswerte, Generics (v0)
 
 Drei Sprachmittel machen Bibliotheken so angenehm wie SwiftUI, ohne Schnickschnack:
 
 ```dif
-void tile(str value, str label = "", Status status = Status.None, ?Msg on_press = none) { … }
+struct Tile {
+	str value
+	str label = ""
+	Status status = Status.None
+	?Msg on_press = none
+}
 
-ui.tile("{n}")
-ui.tile("0.3", label: "release notes", on_press: Msg.OpenNotes)
+void tile(Tile t) { … }
+
+ui.tile(Tile{value: "{n}"})
+ui.tile(Tile{value: "0.3", label: "release notes", on_press: Msg.OpenNotes})
 ```
 
-**Benannte Parameter mit Default (R25):** Parameter mit Default stehen hinten und werden beim Aufruf beim Namen genannt, alle anderen der Reihe nach.
+**Optionen als struct (R25):** Argumente stehen der Reihe nach; wer Einstellungen mit sinnvollen Werten will, übergibt ein struct mit Feld-Defaults und nennt nur, was abweicht. Benannte Argumente und Parameter-Defaults gibt es nicht (ADR 017 Punkt 2).
 
 ```dif
 []Person adults = people.filter(bool(Person p) { return p.age >= 18 })
@@ -1501,7 +1508,7 @@ Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate)
 | Fehler mischen | `try x or E.V(…)` übersetzt, kein Sammeltyp `error` (R12) |
 | Zahl-Literale | passen sich ihrer Stelle an, auch Ausdrücke nur aus Literalen (`f64 h = 7 / 2` ist 3.5) (R8) |
 | Aufräumen | `defer X`: Code wandert ans Blockende, Argumente werden dann ausgewertet; `T!E` braucht `_ =`; kein `defer` bei Abbruch (R23) |
-| Optionen an Funktionen | benannte Parameter mit Default, beim Aufruf per Name (R25) |
+| Optionen an Funktionen | struct mit Feld-Defaults als Argument (R25, ADR 017 Punkt 2) |
 | Funktionswerte | Literal `bool(Person p) { … }`, nur während des Aufrufs gültig, fängt Werte ein (Momentaufnahme) und ändert nie etwas ringsum (R26); keine impliziten Parameter wie `it` |
 | Blöcke | Kein Block hinter dem Aufruf, das Literal steht in den Klammern: `ui.tiles(void() { … })` (UI als Baum: M7); Kopfzeile von `if`/`while`/`for`/`switch` endet am ersten `{` (R3, R26) |
 | Generics | vollständig in v0: Typparameter `[A, B]`, Funktionstypen `R(T)`, einzige Einschränkung `ordered` vor dem Parameter (`[ordered T]`) (R27); Fähigkeiten automatisch nach fester Regel (R28) |

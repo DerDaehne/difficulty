@@ -2457,26 +2457,10 @@ impl<'a> Emitter<'a> {
         self.apply(&self.cname(func), &items, at)
     }
 
-    /// The operands of a call: `mut` parameters take the place after `mut`; a parameter the
-    /// call leaves out takes its default (R25).
+    /// The operands of a call, by position (R25): `mut` parameters take the place after `mut`.
     fn args_of(&self, func: &'a Func, args: &'a [Expr], recv: Option<Arg<'a>>) -> Vec<Arg<'a>> {
         let mut items: Vec<Arg<'a>> = recv.into_iter().collect();
-        for (k, p) in func.params.iter().enumerate() {
-            let named = args.iter().find_map(|a| match &a.kind {
-                ExprKind::Named(n, v) if *n == p.name => Some(&**v),
-                _ => None,
-            });
-            let a = match args
-                .get(k)
-                .filter(|a| !matches!(a.kind, ExprKind::Named(..)))
-            {
-                Some(a) => a,
-                None => match (named, &p.default) {
-                    (Some(v), _) => v,
-                    (None, Some(d)) => d,
-                    (None, None) => unreachable!("missing argument"),
-                },
-            };
+        for (p, a) in func.params.iter().zip(args) {
             items.push(match (&a.kind, p.mut_pos) {
                 (ExprKind::Mut(x), Some(_)) => Arg::Addr(x),
                 _ => Arg::Val(a, self.ty_of(&p.ty)),

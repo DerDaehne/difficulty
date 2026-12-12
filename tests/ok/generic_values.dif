@@ -16,7 +16,7 @@ void main() {
 	more()
 }
 
-str label[T](T x, str prefix = "v") {
+str label[T](T x, str prefix) {
 	return "{prefix}={x}"
 }
 
@@ -40,8 +40,8 @@ T Sorted[T].biggest() {
 }
 
 void more() {
-	print(label(3))
-	print(label("x", prefix: "s"))
+	print(label(3, "v"))
+	print(label("x", "s"))
 	Sorted[int] s = Sorted{}
 	s.add(3)
 	s.add(1)

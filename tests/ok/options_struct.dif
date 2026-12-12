@@ -1,0 +1,16 @@
+// options are a struct with field defaults (R25, R5)
+struct Conn {
+	str host
+	int port = 80
+	bool tls = false
+}
+
+str connect(Conn c) {
+	return "{c.host}:{c.port} tls={c.tls}"
+}
+
+void main() {
+	print(connect(Conn{host: "a.de", tls: true}))
+	print(connect(Conn{host: "b.de"}))
+	print(connect(Conn{port: 8080, host: "c.de"}))
+}

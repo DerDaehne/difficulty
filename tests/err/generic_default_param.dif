@@ -1,8 +1,8 @@
-// expect: error[R25] 2:29
+// expect: error[R25] 2:27
 T orElse[T](?T x, T other = 3) {
 	return x ?? other
 }
 
 void main() {
-	print(orElse(some(1)))
+	print(orElse(some(1), 3))
 }

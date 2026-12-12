@@ -1,5 +1,5 @@
 // expect: error[R25] 6:13
-int f(int a, int b = 2) {
+int f(int a, int b) {
 	return a + b
 }
 void main() {

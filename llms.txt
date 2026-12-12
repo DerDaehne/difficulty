@@ -482,21 +482,23 @@ void main() {
 }
 ```
 
-## Named parameters with defaults (R25)
+## Arguments by position (R25)
 
-A parameter may have a default, a value fixed at compile time (literal, `const`, `none`, `[]`,
-struct literal). Defaults come last. At the call, pass them by name, in declaration order, or leave them out; all others by position (R25).
+No named arguments, no parameter defaults: options are a struct with field defaults.
 
 ```dif
-const int PORT = 80
+struct Conn {
+	str host
+	int port = 80
+	bool tls = false
+}
 
-str connect(str host, int port = PORT, bool tls = false) {
-	return "{host}:{port} {tls}"
+str connect(Conn c) {
+	return "{c.host}:{c.port} {c.tls}"
 }
 
 void main() {
-	print(connect("a.de", tls: true))              // a.de:80 true
-	print(connect("a.de", port: 8080, tls: true))
+	print(connect(Conn{host: "a.de", tls: true}))   // a.de:80 true
 }
 ```
 

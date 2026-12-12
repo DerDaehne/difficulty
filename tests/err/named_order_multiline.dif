@@ -1,5 +1,5 @@
-// expect: error[R25] 9:3
-int f(int a, int b = 2, int d = 3) {
+// expect: error[R25] 8:3
+int f(int a, int b, int d) {
 	return a + b + d
 }
 void main() {

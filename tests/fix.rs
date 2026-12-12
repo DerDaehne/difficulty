@@ -12,7 +12,7 @@ const AFTER: &str = "void main() {\n\tint x = 5\n\tprint(x)\n}\n";
 /// Only a hint remains in this program (`H1.param_copy`): it has no fix.
 const HINT: &str = "[]int bump([]int xs) {\n\txs[0] = xs[0] + 1\n\treturn xs\n}\n\nvoid main() {\n\t[]int xs = [1]\n\txs = bump(xs)\n\tprint(xs[0])\n}\n";
 
-/// `bump(x)` needs `mut`, but the error is only found once the argument order is right.
+/// `bump(x)` needs `mut`, but the error is only found once the arguments are positional.
 const CHAIN: &str = "int bump(mut int n) {\n\tn += 1\n\treturn n\n}\n\nint f(int a, int b = 2, int d = 3) {\n\treturn a + b + d\n}\n\nvoid main() {\n\tint x = 0\n\tprint(f(1, d: bump(x), b: 5))\n\tprint(x)\n}\n";
 
 fn ids(diags: &[dif::diag::Diag]) -> Vec<&'static str> {
@@ -28,10 +28,11 @@ fn fixes_the_example_in_two_fixes() {
 
 #[test]
 fn rounds_until_stable() {
-    // round 1: argument order; round 2: the `mut` the first round had hidden
+    // round 1: no defaults, arguments by position; round 2: the `mut` round 1 had hidden
     let (out, diags, n) = dif::fix_source("main.dif", CHAIN, false);
-    assert_eq!(n, 2);
-    assert!(out.contains("print(f(1, b: 5, d: bump(mut x)))"), "{out}");
+    assert_eq!(n, 3);
+    assert!(out.contains("int f(int a, int b, int d) {"), "{out}");
+    assert!(out.contains("print(f(1, 5, bump(mut x)))"), "{out}");
     assert!(diags.is_empty(), "{diags:?}");
     // a fixed file is a fixed point
     assert_eq!(dif::fix_source("main.dif", &out, false), (out, vec![], 0));
@@ -523,4 +524,27 @@ fn wrapping_operators_become_methods() {
         let (out, diags, n) = dif::fix_source("main.dif", &wrap(expr), false);
         assert_eq!((out, n, diags.len()), (wrap(want), rounds, 0), "{expr}");
     }
+}
+
+/// A declaration with defaults and calls by name (R25): one round of fixes gives the
+/// positional program, defaults written out at the calls that left them out.
+#[test]
+fn named_arguments_become_positional() {
+    let old = "const int PORT = 80\n\nstr connect(str host, int port = PORT, bool tls = false) {\n\treturn \"{host}:{port} tls={tls}\"\n}\n\nvoid main() {\n\tprint(connect(\"a.de\", port: 8080, tls: true))\n\tprint(connect(\"a.de\", tls: true))\n\tprint(connect(\"b.de\"))\n}\n";
+    let new = "const int PORT = 80\n\nstr connect(str host, int port, bool tls) {\n\treturn \"{host}:{port} tls={tls}\"\n}\n\nvoid main() {\n\tprint(connect(\"a.de\", 8080, true))\n\tprint(connect(\"a.de\", PORT, true))\n\tprint(connect(\"b.de\", PORT, false))\n}\n";
+    let ds = dif::check_source(old);
+    assert_eq!(
+        ids(&ds),
+        [
+            "R25.default_param",
+            "R25.named_argument",
+            "R25.named_argument",
+            "R25.named_argument"
+        ]
+    );
+    assert!(ds.iter().all(|d| d.fix.is_some()), "{ds:?}");
+    assert_eq!(
+        dif::fix_source("main.dif", old, false),
+        (new.to_string(), vec![], 4)
+    );
 }
