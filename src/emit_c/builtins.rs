@@ -78,6 +78,19 @@ impl<'a> Emitter<'a> {
         Self::with_pre(pre, body)
     }
 
+    /// `range(n)`, `range(a, b)` as a value: the list of ints (§4.1). A loop directly over it
+    /// counts instead (`for_range`).
+    pub(super) fn range(&mut self, args: &'a [Expr]) -> String {
+        let items: Vec<Arg<'a>> = args.iter().map(|a| Arg::Val(a, Ty::Int)).collect();
+        let (pre, v) = self.ordered(&items);
+        let body = match &v[..] {
+            [n] => format!("dif_range(INT64_C(0), {n})"),
+            [a, b] => format!("dif_range({a}, {b})"),
+            _ => unreachable!("range takes 1 or 2 arguments (checker)"),
+        };
+        Self::with_pre(pre, body)
+    }
+
     // ---- literals and index ----
 
     pub(super) fn list_lit(&mut self, e: &'a Expr, items: &'a [Expr]) -> String {
@@ -872,8 +885,16 @@ impl<'a> Emitter<'a> {
         );
         self.line(d, &format!("{l} = {lo};"));
         self.line(d, &format!("{h} = {hi};"));
+        // a count, no list: one variable is the value, two are index and value
         self.line(d, &format!("for ({i} = {l}; {i} < {h}; {i}++) {{"));
-        let v = &vars[0];
+        let (index, v) = match vars {
+            [i, v] => (Some(i), v),
+            _ => (None, &vars[0]),
+        };
+        if let Some(x) = index {
+            self.line(d + 1, &format!("int64_t d_{} = {i} - {l};", x.name));
+            self.line(d + 1, &format!("(void)d_{};", x.name));
+        }
         self.line(d + 1, &format!("int64_t d_{} = {i};", v.name));
         self.line(d + 1, &format!("(void)d_{};", v.name));
         self.loops.push(self.scopes.len());

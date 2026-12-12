@@ -133,7 +133,10 @@ fn types_r8() {
     );
     assert_eq!(one("int f() {\n    return\n}\n").0, "R8");
     assert_eq!(one("void f() {\n    return 1\n}\n").0, "R8");
-    assert_eq!(one(&in_main("for int i, int x in range(3) {\n}")).0, "R8");
+    // range(…) is a list of int: two variables are index and value (R11)
+    clean(&in_main(
+        "for int i, int x in range(3) {\n    print(i + x)\n}",
+    ));
     assert_eq!(one(&in_main("for str s in range(3) {\n}")).0, "R8");
 }
 
@@ -162,7 +165,11 @@ fn conditions_r9() {
 #[test]
 fn loops_r11_and_results_r13() {
     assert_eq!(one(&in_main("break")).1, "`break` outside a loop");
-    assert_eq!(one(&in_main("int r = range(3)")).0, "R11");
+    // range(…) is an ordinary value of type []int
+    assert_eq!(
+        one(&in_main("int r = range(3)")).1,
+        "expected int, found []int"
+    );
     let (code, msg, hint) =
         one("int square(int n) {\n    return n * n\n}\n\nvoid main() {\n    square(3)\n}\n");
     assert_eq!(

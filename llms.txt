@@ -85,9 +85,9 @@ than comparisons: `x & 1 == 0` means `(x & 1) == 0`.
 Not allowed: chains `a < b < c` (S2, write `a < b && b < c`) and `&&` mixed with `||`
 without parentheses (S3).
 
-**Loops (R11).** `for int i in range(n)` (0 … n-1), `for int i in range(a, b)` (a … b-1),
-bounds evaluated once; `while cond`; `break`, `continue` only inside loops.
-`range` only appears as the source of a `for`.
+**Loops (R11).** `for T x in xs` and `for int i, T x in xs` (index and element; `K k, V v`
+over a map), `while cond`; `break`, `continue` only inside loops. `range(n)` (0 … n-1) and
+`range(a, b)` (a … b-1) are `[]int` values; a loop directly over one counts, building no list.
 
 **Results are used (R13).** A call of a function that returns a value, used as a
 statement, is an error; use the value or discard it explicitly: `_ = f(x)`.
@@ -548,7 +548,7 @@ Output: `Pair{first: 5, second: "a"}`, `Tree.Leaf(5)`
 
 Built into the compiler; no import except `use std.io` / `use std.os`. `f` is a function type.
 
-- **Functions:** `print(x)`, `range(a, b)` (only in `for`), `repeat(x, n)`, `expect(c)`, `expect_panic(text, f)` (tests),
+- **Functions:** `print(x)`, `range(a, b)` (`[]int`), `repeat(x, n)`, `expect(c)`, `expect_panic(text, f)` (tests),
   `assert(c)`, conversions `int(x) f64(x) str(r) u8(x) rune(n) …`.
 - **Numbers:** `abs min max pad wrap_add wrap_sub wrap_mul to_u8 to_i8 … to_u64` (`?T`); `f64`: `round trunc floor ceil sqrt abs min max fixed`.
 - **Methods of `str`, `rune`, lists, maps, `io`, `os`:** listed in part 2c. With a function: `filter(bool(T))

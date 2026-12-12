@@ -992,6 +992,16 @@ DIF_FN dif_list *dif_arr_slice(const dif_ty *et, const void *d, int64_t n, int64
     dif_arr_inc(et, DIF_LDATA(r), r->len);
     return r;
 }
+// range(a, b): the ints a … b-1, none when b is not above a (R11, §4.1)
+DIF_FN dif_list *dif_range(int64_t a, int64_t b) {
+    if (b <= a) return NULL;
+    int64_t n;
+    if (__builtin_sub_overflow(b, a, &n)) dif_oom(); // more ints than memory holds
+    dif_list *r = dif_list_alloc(&dif_ty_int, n);
+    for (int64_t i = 0; i < n; i++) ((int64_t *)DIF_LDATA(r))[i] = a + i;
+    r->len = n;
+    return r;
+}
 // repeat(x, n): x is borrowed
 DIF_FN dif_list *dif_list_repeat(const dif_ty *et, const void *x, int64_t n, int l, int c) {
     if (n < 0) dif_panicf(l, c, "repeat count %" PRId64 " is negative", n);

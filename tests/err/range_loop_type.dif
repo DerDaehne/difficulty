@@ -1,0 +1,6 @@
+// expect: error[R8] 3:10
+void main() {
+	for str s in range(3) {
+		print(s)
+	}
+}

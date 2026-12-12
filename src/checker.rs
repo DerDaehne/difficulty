@@ -3270,10 +3270,23 @@ impl<'a> Checker<'a> {
                 return (Ty::Void, Val::Runtime);
             }
             "range" => {
-                let hint = "for int i in range(n) { … }".to_string();
-                let msg = "`range` can only be the source of a for loop";
-                self.err("R11.range_outside_for", e.pos, msg, Some(hint));
-                return (Ty::Err, Val::Runtime);
+                // `range(n)`, `range(a, b)`: the ints n.. as a list (§4.1); a loop over it
+                // builds no list (backend)
+                if args.is_empty() || args.len() > 2 {
+                    for a in args {
+                        self.rvalue(a);
+                    }
+                    let msg = format!("`range` takes 1 or 2 arguments, found {}", args.len());
+                    self.err("R8.range_arity", e.pos, msg, None);
+                    return (Ty::Err, Val::Runtime);
+                }
+                for a in args {
+                    self.at_place(Ty::Int, a, None);
+                }
+                self.uses_2c = true;
+                self.last_callee = None;
+                self.last_effect = Some(false);
+                return (self.list(Ty::Int), Val::Runtime);
             }
             "expect" => {
                 if !self.in_test {

@@ -746,3 +746,34 @@ Tickets verkauft: 12 von 40, Auslastung: 30.0 %\nTickets verkauft: 12 von 40, Au
         (want.as_str(), "", 0)
     );
 }
+
+/// A loop directly over `range(…)` counts and builds no list: the C has no call of `dif_range`
+/// (only its definition in the runtime), and 10^9 steps run under a 64 MB address-space limit,
+/// where the list alone would need 8 GB. `range` as a value builds the list (R11, §4.1).
+#[test]
+fn range_loop_builds_no_list() {
+    let calls = |src: &str| {
+        let c = dif::compile("main.dif", src.as_bytes()).unwrap_or_else(|d| panic!("{d:#?}"));
+        c.matches("dif_range(").count()
+    };
+    let lp =
+        in_main("int s = 0\nfor int i in range(1000000000) {\n    s = s.wrap_add(i)\n}\nprint(s)");
+    assert_eq!(calls(&lp), 1);
+    assert_eq!(calls(&in_main("print(range(3))")), 2);
+    if std::env::var_os("DIF_SAN").is_some() {
+        return; // the sanitizers reserve a large address space
+    }
+    let (dir, exe) = build("rangeloop", &lp);
+    let r = Command::new("sh")
+        .arg("-c")
+        .arg("ulimit -v 65536 && exec \"$0\"")
+        .arg(&exe)
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+    let out = String::from_utf8_lossy(&r.stdout);
+    assert_eq!(
+        (out.trim(), r.status.code()),
+        ("499999999500000000", Some(0))
+    );
+}

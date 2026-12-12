@@ -1208,67 +1208,44 @@ impl<'a> Checker<'a> {
             ExprKind::Try(x, or) => (&**x, Some(or.as_ref())),
             _ => (iter, None),
         };
-        let range_args = match &src.kind {
-            ExprKind::Call(f, args) if matches!(&f.kind, ExprKind::Ident(n) if n == "range") => {
-                Some(args)
-            }
-            _ => None,
-        };
         let is_lines = matches!(&src.kind, ExprKind::Call(f, args)
             if args.is_empty() && matches!(&f.kind, ExprKind::Field(b, n)
                 if n == "lines" && self.module_name(b) == Some("io")));
         // the types of the loop variables as the source gives them
         let mut elem: Option<Ty> = None;
         let mut pair: Option<(Ty, Ty)> = None;
-        match range_args {
-            Some(args) => {
-                if args.is_empty() || args.len() > 2 {
-                    let msg = format!("`range` takes 1 or 2 arguments, found {}", args.len());
-                    self.err("R8.range_arity", src.pos, msg, None);
-                }
-                for a in args {
-                    self.at_place(Ty::Int, a, None);
-                }
-                if vars.len() == 2 {
-                    let msg = "`range` gives one value per step; use one loop variable";
-                    self.err("R8.range_vars", vars[1].pos, msg, None);
-                }
+        self.uses_2c = true;
+        if is_lines {
+            if let Some(id) = self.cur {
+                self.facts[id].prints = true;
             }
-            None if is_lines => {
-                self.uses_2c = true;
-                if let Some(id) = self.cur {
-                    self.facts[id].prints = true;
+            let io_err = self
+                .type_ids
+                .get("io.IoErr")
+                .map_or(Ty::Err, |&i| Ty::Named(i));
+            elem = Some(self.res(Ty::Str, io_err));
+        } else {
+            // a list, also `range(…)` (a list of int that the loop never builds), or a map
+            match self.rvalue(src).0 {
+                Ty::List(i) => elem = Some(self.lists[i as usize]),
+                Ty::Map(i) => pair = Some(self.maps[i as usize]),
+                Ty::Err => {}
+                t => {
+                    let hint = match t {
+                        Ty::Int => Some("for int i in range(n)".to_string()),
+                        Ty::Str => Some("for rune r in s.runes()".to_string()),
+                        _ => None,
+                    };
+                    let msg = format!("cannot loop over {}", self.tn(t));
+                    self.err("R11.not_iterable", src.pos, msg, hint);
                 }
-                let io_err = self
-                    .type_ids
-                    .get("io.IoErr")
-                    .map_or(Ty::Err, |&i| Ty::Named(i));
-                elem = Some(self.res(Ty::Str, io_err));
-            }
-            None => {
-                let (t, _) = self.rvalue(src);
-                match t {
-                    Ty::List(i) => elem = Some(self.lists[i as usize]),
-                    Ty::Map(i) => pair = Some(self.maps[i as usize]),
-                    Ty::Err => {}
-                    t => {
-                        let hint = match t {
-                            Ty::Int => Some("for int i in range(n)".to_string()),
-                            Ty::Str => Some("for rune r in s.runes()".to_string()),
-                            _ => None,
-                        };
-                        let msg = format!("cannot loop over {}", self.tn(t));
-                        self.err("R11.not_iterable", src.pos, msg, hint);
-                    }
-                }
-                self.uses_2c = true;
             }
         }
         // `for T x in try xs`: every element is unpacked like `try` (R12)
         if let (Some(el), Some(or)) = (elem, tried) {
             elem = Some(self.try_with(iter, el, None, or).0);
         }
-        let mut types: Vec<Ty> = vars.iter().map(|v| self.ty(&v.ty, false)).collect();
+        let types: Vec<Ty> = vars.iter().map(|v| self.ty(&v.ty, false)).collect();
         if let Some(el) = elem {
             let want: Vec<Ty> = if vars.len() == 2 {
                 vec![Ty::Int, el]
@@ -1295,14 +1272,6 @@ impl<'a> Checker<'a> {
                 for (k, v) in vars.iter().enumerate() {
                     let want = if k == 0 { kt } else { vt };
                     self.loop_var(v, types[k], Some(want), src, false);
-                }
-            }
-        }
-        if range_args.is_some() {
-            for (v, t) in vars.iter().zip(types.iter_mut()) {
-                if *t != Ty::Int && *t != Ty::Err {
-                    let msg = format!("the values of `range` are int, not {}", self.tn(*t));
-                    self.err("R8.range_value_type", v.ty.pos, msg, None);
                 }
             }
         }

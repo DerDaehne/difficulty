@@ -259,8 +259,6 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R8.no_method` |  | … has no method `…` |
 | `R8.not_callable` |  | `…` cannot be called |
 | `R8.range_arity` |  | `range` takes 1 or 2 arguments, found … |
-| `R8.range_value_type` |  | the values of `range` are int, not … |
-| `R8.range_vars` |  | `range` gives one value per step; use one loop variable |
 | `R8.return_needs_value` |  | `…` returns …; give `return` a value |
 | `R8.return_void_value` |  | `…` returns nothing; remove the value |
 | `R8.switch_wrong_type` |  | `…` needs a switch over … found … |
@@ -294,7 +292,6 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R11.io_lines_outside_for` |  | `io.lines()` can only be the source of a for loop |
 | `R11.map_loop_vars` |  | a loop over a map needs key and value |
 | `R11.not_iterable` |  | cannot loop over … |
-| `R11.range_outside_for` |  | `range` can only be the source of a for loop |
 | `R12.coalesce_left` |  | `??` needs a ?T or T!E on the left, found … |
 | `R12.err_place` |  | `err(…)` needs a place of type T!E |
 | `R12.none_place` |  | `none` needs a place of type ?T |
@@ -1517,7 +1514,7 @@ Ein unvollständiger `switch` meldet nur `R10`, nicht zusätzlich das fehlende `
 
 ### R11 — Schleifen
 
-**Regel.** Schleifen: `for T x in …` (über `range(n)`, `range(a, b)`, Listen, `io.lines()`, Kanäle), `for int i, T x in xs` (Index und Element), `for K k, V v in m` (Schlüssel und Wert) und `while cond`. `break` und `continue` gehören zur innersten Schleife; `break` steht nie direkt in einem `switch`, weil es dort in C und Go den `switch` verließe.
+**Regel.** Schleifen gibt es in zwei `for`-Formen: `for T x in …` (über eine Liste, auch `range(n)` und `range(a, b)`, `io.lines()`, Kanäle) und `for A a, B b in …` (Index und Element einer Liste, Schlüssel und Wert einer Map), dazu `while cond`. `range(…)` ist ein gewöhnlicher Ausdruck, keine Sonderform der Schleife. `break` und `continue` gehören zur innersten Schleife; `break` steht nie direkt in einem `switch`, weil es dort in C und Go den `switch` verließe.
 
 ```ebnf
 while_stmt = "while" expr block ;
@@ -1526,7 +1523,7 @@ for_stmt   = "for" type IDENT [ "," type IDENT ] "in" expr block ;
 
 Teil 1 legt fest:
 
-- `range(n)` liefert die Ganzzahlen `0 … n-1`, `range(a, b)` die Ganzzahlen `a … b-1`; ist das Ende nicht größer als der Anfang, läuft die Schleife nicht. Die Grenzen werden einmal vor der Schleife ausgewertet. In Teil 1 steht `range` nur als Quelle einer `for`-Schleife.
+- `range(n)` ist die Liste `[]int` der Ganzzahlen `0 … n-1`, `range(a, b)` die von `a … b-1`; ist das Ende nicht größer als der Anfang, ist sie leer (§4.1). Eine Schleife darüber ist eine Schleife über eine Liste: eine Variable ist das Element, zwei sind Index und Element; ein anderer Typ als `int` ist `R8` wie bei jeder Liste. Steht `range(…)` direkt als Quelle, baut das Programm keine Liste, sondern zählt; die Grenzen werden einmal vor der Schleife ausgewertet.
 - Die Schleifenvariable ist eine neue Variable im Schleifenblock (R4); ändert der Rumpf sie, wirkt das nur bis zum nächsten Durchlauf.
 - `break` verlässt die innerste Schleife, `continue` beginnt ihren nächsten Durchlauf. Außerhalb einer Schleife sind beide `R11`.
 - `break` direkt in einem `switch` (nicht in einer Schleife darin) ist `R11`, Meldung `` `break` directly inside switch ``, Hinweis `leave the loop after the switch, or return`.
@@ -1537,7 +1534,7 @@ Teil 2c legt fest:
 - **Quellen.** `for T x in xs` läuft über die Elemente einer Liste in Reihenfolge; `for int i, T x in xs` liefert zusätzlich den Index `i` ab 0 (sein Typ ist `int`); `for K k, V v in m` läuft über die Einträge einer Map in der Reihenfolge der Einfügung (R30); `for str line in try io.lines()` über die Zeilen von stdin, eine Folge von `str!io.IoErr` (§4.6, „Folgen von Ergebnissen“ unten). Eine Quelle anderen Typs ist `R11` an der Quelle, Meldung `` cannot loop over int ``, Hinweis bei `int`: `for int i in range(n)`, bei `str`: `for rune r in s.runes()`, sonst keiner. Ein `str` ist keine Quelle.
 - **Variablen.** Die Typen der Schleifenvariablen sind die der Elemente (bei `m` Schlüssel und Wert); ein anderer ist `R8`, Meldung `` expected str, found int `` an der Variablen. Die Form passt zur Quelle: eine Map mit einer Variablen ist `R11`, Meldung `` a loop over a map needs key and value ``, Hinweis `for str k, int v in counts` (mit den Typen und dem Namen der Quelle); `for int i, T x in m` ist `R8` wie oben. Die Variablen sind Kopien (R5); ihre Änderung wirkt nur bis zum nächsten Durchlauf.
 - **Schnappschuss.** Die Quelle wird einmal vor der Schleife ausgewertet und als Wert festgehalten (R5, Teil 2c). Schreibt der Rumpf in `xs` oder `m`, sieht diese Schleife davon nichts; `for int x in xs { xs.push(x) }` endet. **Ausgenommen ist `io.lines()`:** stdin ist ein Strom, kein Wert; die Schleife liest bei jedem Durchlauf die nächste Zeile (§4.6). Der Index von `for int i, T x in …` zählt auch dort die Elemente ab 0; `for int i, str line in try io.lines()` ist erlaubt.
-- `io.lines()` und `range` stehen nur als Quelle einer `for`-Schleife. Beispiele bei R30.
+- `io.lines()` steht nur als Quelle einer `for`-Schleife. Beispiele bei R30.
 - **Folgen von Ergebnissen.** Hat eine Quelle Elemente vom Typ `T!E` oder `?T` (eine Liste `[](int!E)`, `io.lines()`, später weitere), entpackt `for T x in try xs` jedes Element wie `try` (R12): `x` ist das `T`; ist ein Element ein Fehler, kehrt die Funktion sofort mit ihm zurück. `try` steht in der Schleifenform wie überall in `expr`, die Grammatik `for_stmt` bleibt; `or` ist erlaubt (`for int n in try rs or E.V(…)`). Ohne `try` ist die Schleifenvariable ein `T!E` (`for int!E r in rs`); `for int n in rs` mit solchen Elementen ist `R8`, Meldung `` expected int, found int!ParseErr `` an der Variablen, Hinweis `for int n in try rs`. Beispiele und Fehler in „R11, Teil 2c“ unten, Regeln für den Fehlertyp in R12.
 
 
@@ -3440,7 +3437,7 @@ Signaturen stehen wie Deklarationen (R7): `R T.name(params)`; `T` ist der Elemen
 | Funktion | Bedeutung |
 |---|---|
 | `void print(text T x)` | schreibt `"{x}"` und einen Zeilenumbruch auf stdout |
-| `range(int n)`, `range(int a, int b)` | Ganzzahlen `0 … n-1` bzw. `a … b-1`; nur als Quelle einer `for`-Schleife |
+| `[]int range(int n)`, `[]int range(int a, int b)` | die Liste der Ganzzahlen `0 … n-1` bzw. `a … b-1`, leer, wenn das Ende nicht größer als der Anfang ist; ein gewöhnlicher Wert (`[]int xs = range(3)`); eine `for`-Schleife direkt darüber baut keine Liste (R11) |
 | `void expect(bool cond)` | prüft in einem `test`-Block `cond` (R18) |
 | `void expect_panic(str text, void() f)` | ruft `f` in einem eigenen Prozess auf und besteht, wenn `f` mit einem Panic abbricht, dessen Meldung `text` enthält; nur in einem `test`-Block (R18) |
 | `void assert(bool cond)` | bricht ab, wenn `cond` falsch ist: `assertion failed: <Bedingung>` (R14); `assert` prüft im Programm, `expect` im `test`-Block (R18) |

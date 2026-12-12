@@ -2379,6 +2379,7 @@ impl<'a> Emitter<'a> {
             ExprKind::Ident(name) if name == "print" => self.print(&args[0], false),
             ExprKind::Ident(name) if name == "assert" => self.assert(e, &args[0]),
             ExprKind::Ident(name) if name == "repeat" => self.repeat(e, args),
+            ExprKind::Ident(name) if name == "range" => self.range(args),
             ExprKind::Ident(name) if name == "expect" && self.in_test => self.expect(e, &args[0]),
             ExprKind::Ident(name) if name == "expect_panic" && self.in_test => {
                 self.expect_panic(e, args)

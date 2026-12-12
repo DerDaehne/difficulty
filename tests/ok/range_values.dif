@@ -1,0 +1,23 @@
+// range is an ordinary function giving []int; a loop over it counts (R11, §4.1)
+int sum([]int xs) {
+	int s = 0
+	for int x in xs {
+		s += x
+	}
+	return s
+}
+
+void main() {
+	[]int xs = range(3)
+	print(xs)
+	print(range(2, 5).len())
+	for int i in range(3) {
+		print(i)
+	}
+	for int i, int x in range(10, 12) {
+		print("{i}: {x}")
+	}
+	print(sum(range(5)))
+	print(range(5, 2))
+	print(range(-2, 1).first())
+}

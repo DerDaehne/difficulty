@@ -392,3 +392,20 @@ dem Rechner, nicht das Programm. Eine unabhängige Nachmessung im Review (eine V
 
 Die Ausgaben sind je gleich (`md5sum`). Kein Programm ist mehr als 5 % langsamer (wc +1,8 %,
 innerhalb der Streuung); eine Inline-Ablage von Listen fester Länge ist darum nicht nötig.
+
+## `range` als gewöhnlicher Ausdruck
+
+`range(…)` ist eine Funktion mit dem Ergebnis `[]int`; eine Schleife direkt darüber zählt
+weiter, statt die Liste zu bauen (ADR 017 Punkt 8). Alter Compiler = Stand direkt davor, gcc
+16.2.0, `dif build`, 21 Läufe je Fassung abwechselnd, Median in ms, Binary gestrippt:
+
+| Programm | Median vorher | Median nachher | Bytes vorher | Bytes nachher |
+|---|---|---|---|---|
+| `examples/fib.dif` | 3,2 | 3,0 | 14 568 | 14 568 |
+| `bench/push.dif` | 6,5 | 6,2 | 14 568 | 14 568 |
+
+Die Ausgaben sind gleich. Das erzeugte C unterscheidet sich nur um die (ungenutzte)
+Runtime-Funktion `dif_range` und einen Typdeskriptor für `[]int`; der Programmteil ist gleich,
+die Abweichung der Laufzeit ist Streuung (innerhalb ±5 %). Dass eine Schleife über `range(…)`
+keine Liste baut, prüft `tests/run2c.rs` (`range_loop_builds_no_list`: kein Aufruf von
+`dif_range` im C, 10^9 Schritte unter einer Grenze von 64 MB Adressraum).
