@@ -4444,7 +4444,7 @@ fn format_methods(spec: &str, t: Ty) -> Option<String> {
         Some(w) => (true, w),
         None => (false, w),
     };
-    if (zero && w.is_empty()) || w.starts_with('0') {
+    if w.starts_with('0') {
         return None;
     }
     let width = if w.is_empty() {

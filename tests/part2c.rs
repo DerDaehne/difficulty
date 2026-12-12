@@ -155,6 +155,7 @@ fn format_specs_are_methods() {
         ("f64 x = 2.5", "x", ">.2f", ""),
         ("f64 x = 2.5", "x", "q", ""),
         ("f64 x = 2.5", "x", "^5", ""),
+        ("f64 x = 2.5", "x", ".+2f", ""),
         ("int n = 7", "n", "<5", ""),
         ("int n = 7", "n", "<05", ""),
         ("int n = 7", "n", ".2f", ""),
@@ -194,6 +195,15 @@ fn format_specs_are_methods() {
         assert!(out.contains(&format!("print(\"{{{fix}}}\")")), "{out}");
         ok(&out);
     }
+    // an empty value before the format is an empty interpolation, at the `{`
+    bad(
+        "print(\"a{:5}b\")",
+        "2:13 S1 empty interpolation `{}` | write \\{\\} for literal braces",
+    );
+    // a `:` in brackets or in a rune literal is no format
+    ok(&in_main(
+        "rune c = ':'\nprint(\"{c == ':'} {(c == ':')} {[c][0]}\")",
+    ));
     // a value with its own error is reported alone
     bad("print(\"{y:.2f}\")", "2:13 R4 unknown name `y`");
 }

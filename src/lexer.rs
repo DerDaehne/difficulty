@@ -890,7 +890,7 @@ impl<'a> Lexer<'a> {
             .into_iter()
             .flatten()
             .min();
-        if comment.is_some_and(|c| text.find(':').is_none_or(|k| c < k)) {
+        if comment.is_some_and(|c| format_colon(text).is_none_or(|k| c < k)) {
             let mut sub = Lexer::new(text, start, true);
             sub.run();
             self.diags.extend(sub.diags);
@@ -898,7 +898,7 @@ impl<'a> Lexer<'a> {
         }
         // a format after `:` no longer exists; it is kept for the checker's message
         let mut fmt = None;
-        if let Some(k) = text.find(':') {
+        if let Some(k) = format_colon(text) {
             fmt = Some(Fmt {
                 pos: Pos {
                     line: start.line,
@@ -1012,6 +1012,34 @@ fn describe_indent(ind: &str) -> String {
         (t, 0) => plural(t, "tab"),
         (t, s) => format!("{} and {}", plural(t, "tab"), plural(s, "space")),
     }
+}
+
+/// The `:` that starts the removed format of an interpolation (§1.4): the first one outside
+/// brackets and rune literals, so `{f(':')}` and `{xs[i]}` are plain expressions.
+fn format_colon(text: &str) -> Option<usize> {
+    let mut depth = 0i32;
+    let mut chars = text.char_indices();
+    while let Some((i, c)) = chars.next() {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth -= 1,
+            '\'' => {
+                // a rune literal: up to its closing quote, past an escaped one
+                while let Some((_, c)) = chars.next() {
+                    match c {
+                        '\\' => {
+                            chars.next();
+                        }
+                        '\'' => break,
+                        _ => {}
+                    }
+                }
+            }
+            ':' if depth == 0 => return Some(i),
+            _ => {}
+        }
+    }
+    None
 }
 
 #[cfg(test)]

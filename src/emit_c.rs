@@ -405,7 +405,7 @@ fn sets(e: &Expr, n: &str) -> bool {
         ExprKind::StructLit(_, inits) => inits.iter().any(|i| sets(&i.value, n)),
         ExprKind::Str(segs) => segs
             .iter()
-            .any(|s| matches!(s, StrSeg::Expr(x) | StrSeg::Fmt(x, _) if sets(x, n))),
+            .any(|s| matches!(s, StrSeg::Expr(x) if sets(x, n))),
         ExprKind::IfExpr(branches, last) => {
             let vb = |b: &ValueBlock| {
                 changes(&b.stmts, n) || b.value.as_ref().is_some_and(|v| sets(v, n))
@@ -489,7 +489,7 @@ impl Emitter<'_> {
             ExprKind::StructLit(_, inits) => inits.iter().any(|i| self.has_call(&i.value)),
             ExprKind::Str(segs) => segs
                 .iter()
-                .any(|s| matches!(s, StrSeg::Expr(x) | StrSeg::Fmt(x, _) if self.has_call(x))),
+                .any(|s| matches!(s, StrSeg::Expr(x) if self.has_call(x))),
             // no `_` arm: a new expression kind must be classified here (R29)
             ExprKind::Int(_)
             | ExprKind::Float(_)
