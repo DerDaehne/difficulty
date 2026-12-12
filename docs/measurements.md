@@ -353,16 +353,34 @@ dif build examples/kino.dif -o kino && strip -s kino && stat -c %s kino
 
 Vor dem Umstellen lag `[N]T` inline im erzeugten C, danach ist jede Folge eine Liste `[]T`
 (ADR 017 Punkt 9). Rechner und Compiler wie oben (gcc 16.2.0, `dif build`), Wanduhr in ms,
-sieben Läufe, Median; Binary gestrippt. Der alte Compiler ist der Stand direkt davor.
+Median aus sieben Läufen (bei (a) 21); Binary gestrippt. Der alte Compiler ist der Stand direkt davor.
 
-(a) 10^7 Lese- und Schreibzugriffe auf acht Elemente (`a[i % 8] = (a[(i + 3) % 8] + i) % 1000003`):
+(a) 10^7 Lese- und Schreibzugriffe auf acht Elemente; die alte Fassung ist dasselbe Programm
+mit `[8]int a` vom alten Compiler:
 
-| Fassung | Läufe (ms) | Median | Bytes |
+```dif
+void main() {
+	[]int a = [0, 0, 0, 0, 0, 0, 0, 0]
+	int s = 0
+	for int i in range(10000000) {
+		a[i % 8] = (a[(i + 3) % 8] + i) % 1000003
+		s = (s + a[i % 8]) % 1000003
+	}
+	print(s)
+}
+```
+
+21 Läufe je Fassung, abwechselnd (alt, neu, alt, …), Median:
+
+| Fassung | Median (ms) | Spanne (ms) | Bytes |
 |---|---|---|---|
-| `[8]int`, alter Compiler | 29 30 31 35 36 40 43 | 35 | 14 528 |
-| `[]int`, neuer Compiler | 29 29 29 29 29 30 30 | 29 | 14 576 |
+| `[8]int`, alter Compiler | 27,9 | 27,3–28,7 | 14 528 |
+| `[]int`, neuer Compiler | 28,4 | 27,9–29,8 | 14 576 |
 
-Beide geben `999278` aus. Die Liste ist nicht langsamer (Schwelle: 1,5-mal).
+Beide geben `999278` aus. Die Liste ist etwa 2 % langsamer, weit unter der Schwelle von 1,5-mal.
+Eine erste Reihe mit je sieben Läufen nacheinander zeigte 35 gegen 29 ms; das war Last auf
+dem Rechner, nicht das Programm. Eine unabhängige Nachmessung im Review (eine Variante, die
+`a[0]` ausgibt, zwei Reihen à sieben Läufe) ergab etwa 1,23-mal; auch das bleibt unter der Schwelle.
 
 (b) Programme, je alter gegen neuen Compiler:
 

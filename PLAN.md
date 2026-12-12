@@ -302,9 +302,9 @@ enum Shape {
 
 f64 area(Shape s) {
 	switch s {
-	case Shape.Circle(f64 r):
+	case Shape.Circle(r):
 		return 3.14159 * r * r
-	case Shape.Rect(f64 w, f64 h):
+	case Shape.Rect(w, h):
 		return w * h
 	case Shape.Dot:
 		return 0

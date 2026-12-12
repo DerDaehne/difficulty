@@ -299,9 +299,9 @@ fn try_r12() {
         "`or err(…): …` does not exist",
         "or G.Wrap",
     );
-    // a method or a function that takes the cause is no constructor: no short form, no fix
+    // a method, a function or an unknown variant is no constructor: no short form, no fix
     let calls = "struct W {\n    int n\n}\nG W.make(E e) {\n    return G.Wrap(e)\n}\nG wrap(E e) {\n    return G.Wrap(e)\n}\n";
-    for alt in ["w.make(x)", "wrap(x)"] {
+    for alt in ["w.make(x)", "wrap(x)", "G.Nope(x)"] {
         let src = format!(
             "{PRE}{g}int!G f(W w) {{\n    return try get() or err(E x): {alt}\n}}\n{calls}"
         );

@@ -537,7 +537,7 @@ fn wrapping_operators_become_methods() {
     }
 }
 
-/// A declaration with defaults and calls by name (R25): one round of fixes gives the
+/// A declaration with defaults and calls by name (R25): two rounds of fixes give the
 /// positional program, defaults written out at the calls that left them out.
 #[test]
 fn named_arguments_become_positional() {
@@ -553,7 +553,12 @@ fn named_arguments_become_positional() {
             "R25.named_argument"
         ]
     );
-    assert!(ds.iter().all(|d| d.fix.is_some()), "{ds:?}");
+    // the calls first; the declaration keeps its defaults until they are positional
+    assert!(
+        ds.iter()
+            .all(|d| d.fix.is_some() == (d.id == "R25.named_argument")),
+        "{ds:?}"
+    );
     assert_eq!(
         dif::fix_source("main.dif", old, false),
         (new.to_string(), vec![], 4)
@@ -572,4 +577,73 @@ fn arrays_become_lists() {
     );
     let (out, diags, _) = dif::fix_source("main.dif", old, false);
     assert_eq!((out.as_str(), diags), (new.as_str(), vec![]));
+}
+
+/// A declaration keeps its defaults while a call still passes names or leaves values out: a
+/// nested call is fixed in a later round, a call over several lines by hand (R25).
+#[test]
+fn defaults_stay_while_a_call_needs_them() {
+    let old = "const str DOT = \".\"\n\nstr tile(str s, int width = 3, str fill = DOT) {\n\treturn \"{s}/{width}/{fill}\"\n}\n\nvoid main() {\n\tprint(tile(\"a\", width: tile(\"b\", width: 1).len()))\n\tprint(tile(\"c\",\n\t\twidth: 2))\n}\n";
+    let (out, diags, _) = dif::fix_source("main.dif", old, false);
+    assert!(
+        out.contains("str tile(str s, int width = 3, str fill = DOT) {"),
+        "{out}"
+    );
+    assert!(
+        out.contains("print(tile(\"a\", tile(\"b\", 1, DOT).len(), DOT))"),
+        "{out}"
+    );
+    assert_eq!(ids(&diags), ["R25.default_param", "R25.named_argument"]);
+    assert!(diags.iter().all(|d| d.fix.is_none()), "{diags:?}");
+    // written out by hand, the last call frees the declaration: then its fix applies
+    let by_hand = out.replace("tile(\"c\",\n\t\twidth: 2)", "tile(\"c\", 2, DOT)");
+    let (done, diags, _) = dif::fix_source("main.dif", &by_hand, false);
+    assert!(diags.is_empty(), "{diags:?}");
+    assert!(
+        done.contains("str tile(str s, int width, str fill) {"),
+        "{done}"
+    );
+    // a positional value after a named one is not clear: no fix that would drop it
+    let src = "str connect(str host, int port = 80) {\n\treturn host\n}\n\nvoid main() {\n\tprint(connect(host: \"a.de\", 8080))\n}\n";
+    let ds = dif::check_source(src);
+    assert_eq!(ids(&ds), ["R25.default_param", "R25.named_argument"]);
+    assert!(ds.iter().all(|d| d.fix.is_none()), "{ds:?}");
+}
+
+/// A name at a builtin or at a function value: the hint shows the value by position (R25).
+#[test]
+fn names_at_builtins_and_function_values() {
+    let src =
+        "int apply(int(int, int) f) {\n\treturn f(1, b: 2)\n}\n\nvoid main() {\n\tprint(x: 1)\n}\n";
+    let ds = dif::check_source(src);
+    let hints: Vec<_> = ds.iter().map(|d| (d.id, d.hint.as_deref())).collect();
+    assert_eq!(
+        hints,
+        [
+            ("R25.named_argument", Some("f(1, 2)")),
+            ("R25.named_argument", Some("pass it by position: 1"))
+        ]
+    );
+}
+
+/// `--hints`: a pattern with types (the old form until M4) is one note `H2.pattern_type` at its
+/// first type; the fix removes the types and keeps the names and `_` (R10).
+#[test]
+fn pattern_types_note_and_fix() {
+    let src = "enum Tree[T] {\n\tLeaf\n\tNode(T value, Tree[T] left, Tree[T] right)\n}\n\nint sum(Tree[int] t) {\n\tswitch t {\n\tcase Tree.Leaf:\n\t\treturn 0\n\tcase Tree.Node(int v, l, Tree[int] r):\n\t\treturn v + sum(l) + sum(r)\n\t}\n}\n\nvoid main() {\n\tprint(sum(Tree[int].Leaf))\n}\n";
+    assert!(dif::check_source(src).is_empty());
+    let ds = dif::check_hints("main.dif", src.as_bytes());
+    let [d] = &ds[..] else { panic!("{ds:?}") };
+    assert_eq!((d.id, d.pos.line, d.pos.col), ("H2.pattern_type", 10, 17));
+    assert_eq!(d.msg, "the pattern needs no types");
+    assert_eq!(d.hint.as_deref(), Some("case Tree.Node(v, l, r):"));
+    let (out, left, n) = dif::fix_source("main.dif", src, true);
+    assert_eq!((n, left), (1, vec![]));
+    assert_eq!(
+        out,
+        src.replace(
+            "case Tree.Node(int v, l, Tree[int] r):",
+            "case Tree.Node(v, l, r):"
+        )
+    );
 }

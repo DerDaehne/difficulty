@@ -2442,8 +2442,8 @@ main.dif:5:6: error[R18]: test "sum" is declared twice
 
 - **Optionen.** Wer einer Funktion viele Einstellungen mit sinnvollen Werten übergeben will, nimmt ein struct, dessen Felder Defaults haben, und nennt im Literal nur, was abweicht: `connect(Conn{host: "a.de", tls: true})`.
 - **Die entfallene Deklaration.** Ein Parameter mit Default ist `R25` am ersten `=`, ID `R25.default_param`, eine Meldung je Deklaration, Meldung `parameters have no defaults`, Hinweis `remove the defaults; for options take a struct with field defaults`. Fix: die Parameterliste ohne Defaults.
-- **Der entfallene Aufruf.** Ein Argument `name: wert` oder, solange die Deklaration noch Defaults trägt, ein Aufruf, der Parameter am Ende weglässt, ist `R25` am ersten Namen bzw. am Aufruf, ID `R25.named_argument`, eine Meldung je Aufruf, Meldung `arguments are passed by position`. Steht jeder Wert fest, ist der Hinweis der Aufruf mit der positionalen Liste in der Reihenfolge der Deklaration, für einen weggelassenen Parameter mit dem Text seines Defaults (`connect("a.de", tls: true)` → `connect("a.de", PORT, true)`; Defaults waren Konstanten, ihr Text gilt an der Aufrufstelle). Diese Liste ist auch der Fix, außer die Argumente stehen über mehrere Zeilen oder enthalten einen Kommentar, der verloren ginge. Ein unbekannter Name, ein Wert für denselben Parameter zweimal, ein fehlender Wert ohne Default und ein Name am Aufruf eines Funktionswerts (R26) haben dieselbe ID ohne Fix, Hinweis `for options take a struct with field defaults`.
-- Nach einer dieser Meldungen gilt die Deklaration bzw. der Aufruf als aufgelöst: es folgt keine weitere Meldung daraus. `dif fix` wendet beide Fixes in einer Runde an; das Ergebnis ist ein gültiges positionales Programm mit derselben Ausgabe. Das Options-struct entwirft ein Mensch oder Agent (Name, Felder); der Hinweis nennt es nur.
+- **Der entfallene Aufruf.** Ein Argument `name: wert` oder, solange die Deklaration noch Defaults trägt, ein Aufruf, der Parameter am Ende weglässt, ist `R25` am ersten Namen bzw. am Aufruf, ID `R25.named_argument`, eine Meldung je Aufruf, Meldung `arguments are passed by position`. Steht jeder Wert fest, ist der Hinweis der Aufruf mit der positionalen Liste in der Reihenfolge der Deklaration, für einen weggelassenen Parameter mit dem Text seines Defaults (`connect("a.de", tls: true)` → `connect("a.de", PORT, true)`; Defaults waren Konstanten, ihr Text gilt an der Aufrufstelle). Diese Liste ist auch der Fix, außer die Argumente stehen über mehrere Zeilen oder enthalten einen Kommentar, der verloren ginge. Der Fix von `R25.default_param` gilt erst, wenn kein Aufruf der Funktion mehr `R25.named_argument` meldet; so gehen keine Defaults verloren, die ein Aufruf noch braucht (ein verschachtelter Aufruf folgt in der nächsten Runde von `dif fix`, ein Aufruf über mehrere Zeilen von Hand). Ein unbekannter Name, ein Wert für denselben Parameter zweimal, ein fehlender Wert ohne Default haben dieselbe ID ohne Fix, Hinweis `for options take a struct with field defaults`. Ein Name am Aufruf eines Funktionswerts (R26) oder einer eingebauten Funktion hat dieselbe ID ohne Fix; der Hinweis ist der Aufruf ohne Namen (`f(1, 2)`) bzw. der Wert (`pass it by position: 1`).
+- Nach einer dieser Meldungen gilt die Deklaration bzw. der Aufruf als aufgelöst: es folgt keine weitere Meldung daraus. `dif fix` wendet die Fixes in Runden an (erst die Aufrufe, dann die Deklaration); das Ergebnis ist ein gültiges positionales Programm mit derselben Ausgabe, außer ein Aufruf über mehrere Zeilen bleibt für die Hand stehen. Das Options-struct entwirft ein Mensch oder Agent (Name, Felder); der Hinweis nennt es nur.
 
 ```dif
 struct Conn {
@@ -3131,8 +3131,8 @@ Teil 2b ergänzt `?T` und `T!E`:
 
 Teil 2c ergänzt Zahlen, `rune`, Listen und Maps:
 
-- **Fähigkeiten.** Alle Zahlentypen und `rune` sind `equal`, `text`, `ordered` und `hashable` (auch `rune` ist `ordered`); `bool` und `str` bleiben, wie sie waren. `[]T`, `[N]T` und `map[K]V` sind `equal`, `text` und `hashable`, wenn ihre Elemente es sind, aber nie `ordered`.
-- **Gleichheit.** `==` an `f64` ist IEEE (`NaN != NaN`, `0.0 == -0.0`). Listen sind gleich bei gleicher Länge und gleichen Elementen in Reihenfolge, Maps bei gleichen Schlüsseln mit gleichen Werten, gleich in welcher Reihenfolge. Ein `[]T` und ein `[N]T` vergleicht man nicht (`R8`). Weil `NaN != NaN`, ist eine Liste mit `NaN` nie gleich zu sich selbst.
+- **Fähigkeiten.** Alle Zahlentypen und `rune` sind `equal`, `text`, `ordered` und `hashable` (auch `rune` ist `ordered`); `bool` und `str` bleiben, wie sie waren. `[]T` und `map[K]V` sind `equal`, `text` und `hashable`, wenn ihre Elemente es sind, aber nie `ordered`.
+- **Gleichheit.** `==` an `f64` ist IEEE (`NaN != NaN`, `0.0 == -0.0`). Listen sind gleich bei gleicher Länge und gleichen Elementen in Reihenfolge, Maps bei gleichen Schlüsseln mit gleichen Werten, gleich in welcher Reihenfolge. Weil `NaN != NaN`, ist eine Liste mit `NaN` nie gleich zu sich selbst.
 - **Text.** `int` und die anderen Ganzzahltypen dezimal. `f64`: R29. `rune` allein ausgegeben (`print(r)`, `"{r}"`) ist das Zeichen unverändert, in einer Textform (Liste, Struct, `some(…)`) steht es in `'`: `['a', 'b']`. Listen `[1, 2, 3]` (leer `[]`), Maps `{"a": 1, "b": 2}` in der Reihenfolge der Einfügung (leer `{}`), die Elemente jeweils in ihrer Textform. Ein `str` in einer Textform steht in `"`; maskiert werden `"`, `\`, Zeilenumbruch, Tabulator, Wagenrücklauf (`\"`, `\\`, `\n`, `\t`, `\r`), NUL (`\0`) und die übrigen Steuerzeichen unter 0x20 als `\u{…}`; Klammern bleiben unmaskiert. Ein `rune` in einer Textform maskiert dasselbe, statt `"` aber `'`.
 - **Schlüssel.** Zwei Schlüssel einer Map sind gleich, wenn `==` sie gleich nennt; `NaN` ist kein Schlüssel (R14).
 - **Sortieren.** `sort` braucht `ordered`; andere Typen sind `R28`, Meldung `` `sort` needs an ordered element type, found P ``, Hinweis `only numbers, rune and str can be sorted`. `contains`, `index_of` und `count` verlangen `equal`; das ist in Teil 2c jeder Typ; Funktionswerte (R26) sind es nach Teil 2d. Beispiel in §4.4.
@@ -3332,7 +3332,7 @@ main.dif:3:15: error[R11]: a loop over a map needs key and value
 
 Teil 2c legt fest:
 
-- **Von selbst** passt nur, was die Regel nennt: ein `T` an der Stelle eines `?T` oder `T!E` (R12), später `str` an `c.str` und eine benannte Funktion an einen C-Funktionszeiger (R17). Alles andere, auch `u8` → `int`, `int` → `f64`, `rune` → `int`, `[]T` → `[N]T`, ist `R8` an der Stelle, mit dem Hinweis auf `T(x)`, soweit es erlaubt ist.
+- **Von selbst** passt nur, was die Regel nennt: ein `T` an der Stelle eines `?T` oder `T!E` (R12), später `str` an `c.str` und eine benannte Funktion an einen C-Funktionszeiger (R17). Alles andere, auch `u8` → `int`, `int` → `f64`, `rune` → `int`, ist `R8` an der Stelle, mit dem Hinweis auf `T(x)`, soweit es erlaubt ist.
 - **`T(x)`** wandelt ausdrücklich um, in genau diesen Fällen, und immer **exakt oder mit Abbruch**:
 
   | Ziel | Argument | Ergebnis |
@@ -3733,7 +3733,7 @@ str describe(io.IoErr e) {
 		return "missing: {path}"
 	case io.IoErr.NoPermission(path):
 		return "no permission: {path}"
-	case io.IoErr.InvalidUtf8(str path):
+	case io.IoErr.InvalidUtf8(path):
 		return "not UTF-8: {path}"
 	case io.IoErr.Other(path, reason):
 		return "{path}: {reason}"

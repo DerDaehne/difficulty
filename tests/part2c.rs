@@ -789,3 +789,24 @@ fn small_std_extensions_check() {
         ["9:19 R6 `xs` goes into this call changeable twice | to swap two elements use xs.swap(i, j)"]
     );
 }
+
+/// The colon of a removed format counts only outside brackets and rune literals (§1.4).
+#[test]
+fn format_colon_outside_brackets_and_runes() {
+    let head =
+        "int f(int a) {\n    return a\n}\n\nvoid main() {\n    int n = 1\n    rune q = 'x'\n";
+    let prog = |line: &str| format!("{head}    {line}\n}}\n");
+    assert_eq!(
+        diags(&prog(r#"print("{f(a: n)}")"#)),
+        ["8:15 R25 arguments are passed by position | f(n)"]
+    );
+    let methods = "format with methods: x.fixed(2), n.pad(3, '0'), s.pad_left(8); \
+                   put other values in a str variable first";
+    assert_eq!(
+        diags(&prog(r#"print("{q == '\'':5}")"#)),
+        [format!(
+            "8:22 S1 format specs in a string do not exist | {methods}"
+        )]
+    );
+    ok(&prog(r#"print("{q == '\''} {f(n)}")"#));
+}

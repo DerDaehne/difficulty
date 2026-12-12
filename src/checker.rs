@@ -292,6 +292,12 @@ pub fn check(
         hidden,
         stride,
     };
+    // a declaration keeps its defaults while a call still needs them: the call is fixed first
+    for (key, i) in c.default_fixes {
+        if c.named_calls.contains(&key) {
+            c.diags[i].fix = None;
+        }
+    }
     let mut diags = c.diags;
     diags.extend(c.block_diags);
     (diags, info, c.requests)
@@ -506,6 +512,10 @@ struct Checker<'a> {
     /// Names declared in the function being checked (for lost changes, R6).
     fn_locals: HashSet<String>,
     diags: Vec<Diag>,
+    /// `R25.default_param` diagnostics with a fix, by declaration (offset of its name), and the
+    /// declarations a call still passes by name: their defaults must stay (R25).
+    default_fixes: Vec<(u32, usize)>,
+    named_calls: HashSet<u32>,
     folded: Folded,
     exprs: HashMap<(u32, u32), Ty>,
     opts: Vec<Ty>,
@@ -620,6 +630,8 @@ impl<'a> Checker<'a> {
             complete: HashSet::new(),
             fn_locals: HashSet::new(),
             diags: Vec::new(),
+            default_fixes: Vec::new(),
+            named_calls: HashSet::new(),
             folded: HashMap::new(),
             exprs: HashMap::new(),
             opts: Vec::new(),
@@ -1459,6 +1471,8 @@ impl<'a> Checker<'a> {
         )
         .hint(hint)
         .fix(from, to, text);
+        let key = self.off(f.pos.offset) as u32;
+        self.default_fixes.push((key, self.diags.len()));
         self.diags.push(d);
     }
 
@@ -2537,7 +2551,8 @@ impl<'a> Checker<'a> {
             ExprKind::StructLit(name, inits) => self.struct_lit(e, name, inits, place),
             ExprKind::IfExpr(branches, last) => self.if_expr(e, branches, last),
             ExprKind::Named(_, x) => {
-                let hint = "for options take a struct with field defaults".to_string();
+                // a builtin call: the value alone, where the name stood
+                let hint = format!("pass it by position: {}", self.text(x));
                 let msg = "arguments are passed by position";
                 self.err("R25.named_argument", e.pos, msg, Some(hint));
                 self.expr(x)
@@ -3633,6 +3648,7 @@ impl<'a> Checker<'a> {
             }
             None => d.hint("for options take a struct with field defaults"),
         };
+        self.named_calls.insert(self.off(f.pos.offset) as u32);
         self.diags.push(d);
         None
     }
@@ -3649,7 +3665,15 @@ impl<'a> Checker<'a> {
         changeable: Vec<&'a Expr>,
     ) -> bool {
         if let Some(a) = args.iter().find(|a| matches!(a.kind, ExprKind::Named(..))) {
-            let hint = "for options take a struct with field defaults".to_string();
+            // a function value has no parameter names: the call without them
+            let vals: Vec<&str> = (args.iter())
+                .map(|a| match &a.kind {
+                    ExprKind::Named(_, v) => self.text(v),
+                    _ => self.text(a),
+                })
+                .collect();
+            let head = self.span(e.pos.offset, args[0].pos.offset).trim_end();
+            let hint = format!("{head}{})", vals.join(", "));
             let msg = "arguments are passed by position";
             self.err("R25.named_argument", a.pos, msg, Some(hint));
             return false;
