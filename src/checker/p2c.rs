@@ -40,17 +40,19 @@ const STR_METHODS: &[&str] = &[
     "find",
     "replace",
     "repeat",
+    "pad_left",
+    "pad_right",
     "slice",
     "parse_int",
     "parse_f64",
 ];
 const RUNE_METHODS: &[&str] = &["is_digit", "is_letter", "is_space", "to_digit"];
 const INT_METHODS: &[&str] = &[
-    "abs", "min", "max", "wrap_add", "wrap_sub", "wrap_mul", "to_int", "to_i8", "to_i16", "to_i32",
-    "to_u8", "to_u16", "to_u32", "to_u64",
+    "abs", "min", "max", "pad", "wrap_add", "wrap_sub", "wrap_mul", "to_int", "to_i8", "to_i16",
+    "to_i32", "to_u8", "to_u16", "to_u32", "to_u64",
 ];
 const F64_METHODS: &[&str] = &[
-    "round", "trunc", "floor", "ceil", "sqrt", "abs", "min", "max",
+    "round", "trunc", "floor", "ceil", "sqrt", "abs", "min", "max", "fixed",
 ];
 const LIST_METHODS: &[&str] = &[
     "len", "is_empty", "push", "pop", "insert", "remove", "first", "last", "contains", "index_of",
@@ -918,7 +920,7 @@ impl<'a> Checker<'a> {
                 "contains" | "starts_with" | "ends_with" => sig(&[st], boolean, false),
                 "find" => sig(&[st], self.opt(int), false),
                 "replace" => sig(&[st, st], st, false),
-                "repeat" => sig(&[int], st, false),
+                "repeat" | "pad_left" | "pad_right" => sig(&[int], st, false),
                 "slice" => sig(&[int, int], st, false),
                 "parse_int" => sig(&[], self.opt(int), false),
                 "parse_f64" => sig(&[], self.opt(Ty::Num(Num::F64)), false),
@@ -932,6 +934,7 @@ impl<'a> Checker<'a> {
             Ty::Num(Num::F64) => Some(match m {
                 "round" | "trunc" | "floor" | "ceil" | "sqrt" | "abs" => sig(&[], bt, false),
                 "min" | "max" => sig(&[bt], bt, false),
+                "fixed" => sig(&[int], st, false),
                 _ => return None,
             }),
             t if t.is_int() => {
@@ -946,6 +949,7 @@ impl<'a> Checker<'a> {
                 Some(match m {
                     "abs" if t.signed() => sig(&[], bt, false),
                     "min" | "max" => sig(&[bt], bt, false),
+                    "pad" => sig(&[int, Ty::Rune], st, false),
                     _ => return None,
                 })
             }
@@ -1128,8 +1132,12 @@ impl<'a> Checker<'a> {
         for (a, p) in args.iter().zip(&s.params) {
             if matches!(p, Ty::Func(_)) {
                 self.arg_value(e, *p, a);
-            } else {
-                self.at_place(*p, a, None);
+            } else if let (Ty::Int, Val::Int(n)) = self.at_place(*p, a, None) {
+                if m == "fixed" && !(0..=20).contains(&n) {
+                    let bound = if n < 0 { "at least 0" } else { "at most 20" };
+                    let msg = format!("fixed: {n} digits, {bound}");
+                    self.err("R14.fixed_digits", a.pos, msg, None);
+                }
             }
         }
         self.preset_ret = None;

@@ -157,11 +157,10 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `S1.expected_use` |  | expected `std.name` after `use`, found … |
 | `S1.f32_unavailable` |  | `f32` is not available in v0 |
 | `S1.fn_needs_params` |  | function `…` needs a parameter list |
-| `S1.format_no_width` |  | `…` needs a width |
+| `S1.format_spec` | ja | format specs in a string do not exist |
 | `S1.interp_extra` |  | an interpolation holds one expression; found … after it |
 | `S1.interp_forbidden` |  | `…` inside an interpolation |
 | `S1.needs_value` |  | `…` needs a value: …(x) |
-| `S1.precision` |  | precision at most 20 |
 | `S1.rbrace_missing` |  | expected `}` to close `{`, found … |
 | `S1.reserved_name` |  | `…` is a reserved word and cannot be a name |
 | `S1.stray_rbrace` |  | unexpected `}` |
@@ -172,9 +171,6 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `S1.type_nested` |  | this type is nested too far |
 | `S1.unclosed_bracket` |  | `(` (`[`) is never closed |
 | `S1.unexpected_token` |  | unexpected … |
-| `S1.unknown_format` |  | unknown format `…` |
-| `S1.width` |  | width at most 1000 |
-| `S1.zero_left` |  | `0` cannot go with `<` |
 | `S2.chained_cmp` |  | comparisons cannot be chained |
 | `S3.mixed_and_or` |  | `&&` and `\|\|` are mixed without parentheses |
 | `S4.no_effect` |  | `…` does nothing as a statement |
@@ -251,8 +247,6 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R8.enum_as_struct` |  | `…` is an enum; write …Variant |
 | `R8.enum_values_switch` |  | the values of an enum are read with switch |
 | `R8.fn_as_value` |  | `…` is a function; call it: …(…) |
-| `R8.format_type` |  | the format … needs f64, found … |
-| `R8.format_zero` |  | the format with `0` needs a number, found … |
 | `R8.index_str` |  | cannot index str |
 | `R8.index_type` |  | cannot index … |
 | `R8.int_range` |  | integer constant out of range |
@@ -317,6 +311,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R14.conv_range` |  | … does not fit in … |
 | `R14.conv_rune` |  | … is not a valid rune |
 | `R14.div_zero` |  | division by zero |
+| `R14.fixed_digits` |  | fixed: … digits, … |
 | `R14.index_bounds` |  | index … out of bounds for length … |
 | `R14.shift_range` |  | shift by … out of range 0..… |
 | `R15.branch_no_value` |  | this branch of if gives no value |
@@ -389,7 +384,7 @@ Ein Bezeichner, der ein Schlüsselwort oder ein reserviertes Wort ist (§1.5), i
 
 `//` bis Zeilenende. Die Dokumentation einer Deklaration ist der Block aus `//`-Zeilen direkt über ihr (`dif doc` und Doc-Tests lesen ihn ab M6). `///` gibt es nicht: `L2` am ersten Schrägstrich, Meldung `` `///` does not exist ``, Hinweis `documentation is the // block directly above the declaration`, mit `fix` (`///` wird `//`). Gemeint sind genau drei Schrägstriche, auf die kein weiterer folgt; `////…` ist ein gewöhnlicher Kommentar. Jede Zeile mit `///` ist eine eigene Meldung. In einem String, einem Raw-String und einem Blockkommentar ist `///` Text; im Ausdruck einer Interpolation `{…}` ist es Code und wird gemeldet, ohne `fix` (ein `//` würde den Rest des Ausdrucks verschlucken), Hinweis `comments are not allowed in an interpolation; remove the slashes`. `/* … */` gibt es nicht: `L2`, Hinweis `use // for comments`. Ein `/* …` ohne `*/` endet mit seiner Zeile; ein `/* … */` über mehrere Zeilen beendet die Zeile wie ein Zeilenumbruch.
 
-**Kommentar in einer Interpolation.** Im Ausdruck einer Interpolation `{…}` ist jeder Kommentar ein Fehler ohne `fix`, denn `//` würde den Rest des Ausdrucks still verschlucken und jedes Löschen änderte das Programm oder verwürfe Text. `//` (auch `////…`) ist `L2.interp_comment` am ersten Schrägstrich, Meldung `comments are not allowed in an interpolation`, Hinweis `remove the comment; write it on its own line outside the string`. `/* … */` bleibt `L2.block_comment` mit dem Hinweis `comments are not allowed in an interpolation; remove the comment`; `///` bleibt wie oben. Der früheste von `//`, `/*` und `:` im Text der Interpolation gilt: steht ein Kommentaranfang vor dem Doppelpunkt, ist der Doppelpunkt Kommentartext und es gibt keine Formatangabe (`{x // note: hi}` meldet nur den Kommentar); steht der Doppelpunkt zuerst, ist der Rest die Formatangabe (`{x:5 // 2}` ist `S1` `unknown format`). Jeder Kommentar meldet genau einmal; ein `//` oder `/*` im Text eines früheren Kommentars zählt nicht. Danach entfällt die Interpolation, es folgt keine weitere Meldung aus ihrem Ausdruck, und der String läuft hinter der `}` normal weiter.
+**Kommentar in einer Interpolation.** Im Ausdruck einer Interpolation `{…}` ist jeder Kommentar ein Fehler ohne `fix`, denn `//` würde den Rest des Ausdrucks still verschlucken und jedes Löschen änderte das Programm oder verwürfe Text. `//` (auch `////…`) ist `L2.interp_comment` am ersten Schrägstrich, Meldung `comments are not allowed in an interpolation`, Hinweis `remove the comment; write it on its own line outside the string`. `/* … */` bleibt `L2.block_comment` mit dem Hinweis `comments are not allowed in an interpolation; remove the comment`; `///` bleibt wie oben. Der früheste von `//`, `/*` und `:` im Text der Interpolation gilt: steht ein Kommentaranfang vor dem Doppelpunkt, ist der Doppelpunkt Kommentartext (`{x // note: hi}` meldet nur den Kommentar); steht der Doppelpunkt zuerst, ist es die entfallene Formatangabe (`{x:5 // 2}` ist `S1.format_spec`, §1.4). Jeder Kommentar meldet genau einmal; ein `//` oder `/*` im Text eines früheren Kommentars zählt nicht. Danach entfällt die Interpolation, es folgt keine weitere Meldung aus ihrem Ausdruck, und der String läuft hinter der `}` normal weiter.
 
 ```dif error L2
 /// Sums two numbers.
@@ -429,9 +424,7 @@ RAW      = "`" { char2 } "`" | "`" NL { line NL } SPACES "`" ;
 char2    = (* jedes Zeichen außer "`" und dem Zeilenende *) ;
 char     = (* jedes Zeichen außer '"', "\", "{", "}" und dem Zeilenende *) ;
 escape   = "\" ( "n" | "t" | "r" | "\" | '"' | "'" | "{" | "}" | "0" ) | "\u{" hexdigit { hexdigit } "}" ;
-interp   = "{" expr [ ":" format ] "}" ;
-format   = [ "<" | ">" ] [ "0" ] [ width ] [ "g" | "." digit { digit } "f" ] ;
-width    = ( "1" … "9" ) { digit } ;
+interp   = "{" expr "}" ;
 RUNE     = "'" ( rchar | escape ) "'" ;
 rchar    = (* jedes Zeichen außer "'", "\" und dem Zeilenende *) ;
 ```
@@ -500,7 +493,7 @@ main.dif:2:10: error[L10]: raw string is not closed on this line
 
 - **Zahl-Literale.** `INT` und `FLOAT` stehen ohne Typ da; welchen Typ sie haben und ob sie passen, legt R8 fest. Ein Literal mit Punkt oder Exponenten ist ein Float-Literal, eines ohne beides ein Ganzzahl-Literal. Eine Methode auf einem Zahl-Literal steht in Klammern, `(5).abs()`; `5.abs()` ist `L8`, Hinweis `put the number in parentheses: (5).abs()`.
 - **rune-Literal.** `'a'` ist ein einzelner Unicode-Codepoint vom Typ `rune`; `'\n'`, `'\''`, `'\u{1F600}'` und `'é'` sind es ebenso. Die Escapes sind dieselben wie im String; `'"'` und `'{'` brauchen keinen. Ein Literal, das leer ist (`''`), mehr als einen Codepoint enthält (`'ab'`, auch ein Buchstabe mit angehängtem Akzent) oder vor dem Zeilenende nicht schließt, ist `L9` an dem öffnenden `'`. Meldung bei leerem oder zu langem Inhalt: `` a rune literal holds exactly one character ``, Hinweis `use a string for more than one character: "ab"` (bei `''`: `write a character between the quotes: 'a'`); bei fehlendem Ende `` rune literal is not closed ``, Hinweis `add ' at the end`. `\u{…}` mit einem Wert über 10FFFF oder einem Surrogat (D800 … DFFF) ist `L6`, Meldung `` not a Unicode character ``, im String wie im rune-Literal.
-- **Formatangabe** `{x:[<|>][0][Breite][.Nf|g]}`, eine kleine Teilmenge der Python-Formatangabe, an jedem Wert, der als Text eingesetzt werden kann. `Breite` ist eine Ganzzahl von 1 bis 1000 und zählt Codepoints; ist der Text länger, wird er nicht abgeschnitten. `<` und `>` richten links und rechts aus; ohne Angabe stehen Zahlen (alle Ganzzahltypen und `f64`) rechts, alles andere links. Aufgefüllt wird mit Leerzeichen, mit `0` (nur für Zahlen) mit Nullen, bei einer negativen Zahl hinter dem Minus wie in Python: `{7:02}` ist `07`, `{-5:04}` ist `-005`, `{"ab":>4}` ist `  ab`, `{3.14159:8.2f}` ist `    3.14`. `g` und `.Nf` (höchstens 20 Nachkommastellen, `S1`, Meldung `` precision at most 20 ``) formatieren einen `f64` (R29). Es gibt nur diese Form, keine Synonyme. Alles andere ist ein Fehler, nie stilles Ignorieren: eine unbekannte Angabe (`{x:q}`, `{x:.f}`, `{x:^5}`, `0` oder eine Breite mit führender `0` ohne Breite dahinter) ist `S1` am ersten Zeichen nach `:`, Meldung `` unknown format `q` ``, Hinweis `formats look like {x:>8}, {n:03}, {x:8.2f}, {x:g}`; `<` oder `>` ohne Breite ist `S1`, Meldung `` `>` needs a width ``, Hinweis `write the width after it, e.g. {x:>8}`; `0` zusammen mit `<` ist `S1`, Meldung `` `0` cannot go with `<` ``, Hinweis `` drop `<`: zeros always go on the left, e.g. {n:03} ``; eine Breite über 1000 ist `S1`, Meldung `` width at most 1000 ``. Am Ausdruck: `0` an einem Wert, der keine Zahl ist, ist `R8`, Meldung `` the format with `0` needs a number, found str ``, Hinweis ``fill with spaces: drop the `0` ``; `g` oder `.Nf` an einem Wert, der kein `f64` ist, ist `R8` (R29).
+- **Keine Formatangabe.** In einer Interpolation steht nur `{ausdruck}`; formatiert wird mit Methoden (§4.2, §4.3): `{x.fixed(2)}`, `{n.pad(3, '0')}`, `{s.pad_left(8)}`, `{s.pad_right(10)}`. Die entfallene Form `{x:…}` (ein `:` im Ausdruck einer Interpolation) ist `S1` am `:`, Meldung `format specs in a string do not exist`. Geben Methoden genau denselben Text, sind sie Hinweis und Fix: `{x:.2f}` → `{x.fixed(2)}`, `{x:8.2f}` → `{x.fixed(2).pad_left(8)}`, `{x:<9.1f}` → `{x.fixed(1).pad_right(9)}`, `{n:02}` → `{n.pad(2, '0')}`, `{n:5}` und `{n:>5}` an einer Ganzzahl → `{n.pad(5, ' ')}`, `{s:>8}` → `{s.pad_left(8)}`, `{s:<10}` und `{s:10}` an einem `str` → `{s.pad_right(10)}`; ein Wert, der kein Name, Aufruf, Feld, Index oder Klammerausdruck ist, kommt in Klammern (`{2.5:.0f}` → `{(2.5).fixed(0)}`). Sonst ist der Hinweis `format with methods: x.fixed(2), n.pad(3, '0'), s.pad_left(8); put other values in a str variable first`, ohne Fix: `{x:g}` (entfällt ohne Nachfolger; `{x}` schreibt die kürzeste genaue Form), `{x:08.2f}`, `{n:<5}`, eine Breite an `f64` ohne `.Nf` oder an `bool`, `rune`, Enum oder Liste, eine unbekannte Angabe wie `{x:q}`. Hat der Wert selbst einen Fehler, wird nur dieser gemeldet.
 
 ```dif snippet
 rune a = 'a'
@@ -2144,6 +2137,7 @@ Teil 2c ergänzt (alle Meldungen auf englisch, wie in Teil 1; `<…>` sind die t
 | `str.slice` mitten in einem Zeichen | `slice <a>..<b> is not on character boundaries` |
 | `T(x)` ungenau (R31) | `300 does not fit in u8`, `2.5 is not an exact int`, `NaN is not an exact int`, `9007199254740993 is not an exact f64`, `55296 is not a valid rune` |
 | `repeat` und `str.repeat` mit negativer Anzahl | `repeat count <n> is negative` |
+| `fixed(n)` mit `n < 0` oder `n > 20` | `fixed: <n> digits, at most 20` bzw. `fixed: <n> digits, at least 0` |
 | `split` mit leerem Trenner | `split needs a non-empty separator` |
 | `replace` mit leerem Suchtext | `replace needs a non-empty text to find` |
 | `NaN` als Schlüssel einer Map | `NaN cannot be a map key` |
@@ -3338,14 +3332,14 @@ panic: shift by 64 out of range 0..63 (main.dif:3:13)
 
 **Regel.** R29 gilt für alle Zahlentypen (R8, Teil 2c).
 
-**Grammatik:** `FLOAT` und `format` (§1.4), die Operatoren aus §2.
+**Grammatik:** `FLOAT` (§1.4), die Operatoren aus §2.
 
 Teil 2c legt fest:
 
 - **`i8 … u64`** rechnen wie `int` auf ihrer Breite: `+ - *` und Vorzeichen `-` brechen ab, wenn das Ergebnis nicht in den Typ passt (`integer overflow in +`); `/` rundet Richtung 0, `%` hat das Vorzeichen des Dividenden, Division und `%` durch 0 brechen ab, ebenso `MIN / -1` (`-128 / -1` bei `i8`; `MIN % -1` ist `0`). `wrap_add`, `wrap_sub`, `wrap_mul` rechnen modulo 2^Bits des Typs. `~` kehrt die Bits des Typs um. `<<` und `>>` verschieben um `0 … Bits-1` Stellen, andere Weiten brechen ab (`shift by 8 out of range 0..7` bei `u8`); `<<` verliert Bits über der Breite ohne Abbruch, `>>` füllt bei Typen mit Vorzeichen mit dem Vorzeichen, bei `u8 … u64` mit 0. Die Weite hat den Typ des Operanden (R8).
 - **`f64`** ist IEEE 754 binary64 mit Rundung zum nächsten Wert, bei Gleichstand zum geraden. `+ - * /`, `%` (wie C `fmod`, Vorzeichen des Dividenden) und das Vorzeichen `-` brechen nie ab: ein Überlauf ist `inf` (ein Literal, das `inf` oder fälschlich 0 würde, ist dagegen `R8`, siehe dort), `1.0 / 0.0` ist `inf`, auch beim Kompilieren, `0.0 / 0.0` und `x % 0.0` sind `NaN`. Jede Operation rundet für sich auf `f64`: der Compiler fasst `a * b + c` nicht zusammen (kein FMA) und rechnet nie mit größerer Breite. Vergleiche mit `NaN` sind `false`, außer `!=`.
 - **Textform von `f64`:** die kürzeste Dezimalfolge, die beim Zurücklesen (Literal, `parse_f64`) denselben Wert ergibt. Hat der Wert die wissenschaftliche Schreibweise `d.ddd × 10^e`, steht er ohne Exponenten, wenn `-6 ≤ e ≤ 20` (`5`, `22.5`, `0.000001`, `100000000000000000000`), sonst als `d.ddde<e>` ohne `+` und führende Nullen (`1e21`, `1.5e-7`). Ein ganzer Wert hat keinen Dezimalpunkt. `0`, `-0`, `inf`, `-inf` und `NaN` stehen so da.
-- **`g` und `.Nf`** (§1.4) gelten nur für `f64`; an einem anderen Typ ist die Angabe `R8` am Ausdruck, Meldung `` the format .2f needs f64, found int ``, Hinweis `f64(n)`. `{x:.Nf}` schreibt `N` Nachkommastellen genau wie C `printf("%.Nf")` (der exakte Wert wird gerundet, bei genauer Mitte zur geraden Ziffer: `{2.5:.0f}` ist `2`); `{x:g}` schreibt wie C `%g` (sechs gültige Ziffern, ohne überflüssige Nullen, Exponent als `e+21`). `inf`, `-inf` und `NaN` schreiben beide wie die Textform.
+- **`fixed`** (§4.3) schreibt einen `f64` mit `N` Nachkommastellen genau wie C `printf("%.Nf")`: der exakte Wert wird gerundet, bei genauer Mitte zur geraden Ziffer (`(2.5).fixed(0)` ist `2`); `inf`, `-inf` und `NaN` wie die Textform. Eine kürzeste Form mit `N` gültigen Ziffern (früher `{x:g}`) gibt es nicht; `{x}` schreibt die kürzeste genaue Form.
 
 ```dif snippet
 u8 b = 200
@@ -3356,15 +3350,14 @@ print(0.1 + 0.2)
 print(7.0 / 2)
 print(1.0 / 0.0)
 f64 pct = 9.0 / 40.0 * 100
-print("{pct:.1f} %")
-print("{x:g}")
+print("{pct.fixed(1)} %")
 print(int(x.round()))
 print(1e21)
 print(0.0000001)
 print(100.0)
 ```
 
-Ausgabe: `44`, `22.5`, `0.30000000000000004`, `3.5`, `inf`, `22.5 %`, `22.5`, `23`, `1e21`, `1e-7`, `100`.
+Ausgabe: `44`, `22.5`, `0.30000000000000004`, `3.5`, `inf`, `22.5 %`, `23`, `1e21`, `1e-7`, `100`.
 
 ```dif panic "integer overflow in +"
 u8 a = 200
@@ -3376,16 +3369,16 @@ print(a + b)
 panic: integer overflow in + (main.dif:4:13)
 ```
 
-```dif error R8
+```dif error S1
 void main() {
-	int n = 3
-	print("{n:.2f}")
+	f64 x = 3.14159
+	print("{x:.2f}")
 }
 ```
 
 ```
-main.dif:3:10: error[R8]: the format .2f needs f64, found int
-  hint: f64(n)
+main.dif:3:11: error[S1]: format specs in a string do not exist
+  hint: {x.fixed(2)}
 ```
 
 ### R30 — Maps
@@ -3627,6 +3620,7 @@ Ein `str` ist unveränderlich (R5, Teil 2c). Längen, Positionen und `slice` zä
 | `?int str.find(str s)` | Byte-Position des ersten Vorkommens, sonst `none`; `find("")` ist `some(0)` | |
 | `str str.replace(str from, str to)` | ersetzt jedes Vorkommen von `from` von links ohne Überlappung; leeres `from` bricht ab | |
 | `str str.repeat(int n)` | `n` Kopien hintereinander; `n < 0` bricht ab | |
+| `str str.pad_left(int w)`, `pad_right(int w)` | links bzw. rechts mit Leerzeichen auf `w` Codepoints aufgefüllt (rechts- bzw. linksbündig); ist der Text schon so lang oder länger (auch bei `w ≤ 0`), bleibt er unverändert: `"ab".pad_left(4)` ist `  ab` | |
 | `str str.slice(int a, int b)` | die Bytes `a … b-1`; `0 ≤ a ≤ b ≤ len()`, und `a` und `b` liegen auf Zeichengrenzen, sonst Abbruch | |
 | `?int str.parse_int()` | genau `[+-]?[0-9]+`: optionales Vorzeichen, mindestens eine ASCII-Ziffer, führende Nullen erlaubt (`"007"` ist `some(7)`, Daten haben sie oft), kein Leerraum, kein `_`; passt der Wert nicht in `int`, `none`; alles andere `none` | |
 | `?f64 str.parse_f64()` | genau `[+-]?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?` (wie das Literal, aber mit Vorzeichen, mit führenden Nullen, ohne `_`; `".5"` und `"5."` sind `none`) oder `[+-]?inf` oder `NaN` (die Wörter der Textform, R29); der Wert wird auf den nächsten `f64` gerundet; wäre er `inf` oder würde eine Ziffernfolge ungleich 0 zu 0, `none` (wie beim Literal, R8); alles andere `none` | |
@@ -3681,6 +3675,7 @@ Für jeden Ganzzahltyp `I` (`int`, `i8 … u64`):
 |---|---|---|
 | `I I.abs()` | Betrag; nur für `int`, `i8`, `i16`, `i32`; der kleinste Wert bricht ab | |
 | `I I.min(I b)`, `I I.max(I b)` | der kleinere bzw. größere von `self` und `b` | |
+| `str I.pad(int w, rune fill)` | der Dezimaltext, links mit `fill` auf `w` Codepoints aufgefüllt; ist er schon so lang oder länger (auch bei `w ≤ 0`), bleibt er unverändert. Ist `fill` die Ziffer `'0'`, steht ein Minus vor den Nullen und zählt mit, sonst vor dem Text: `(7).pad(2, '0')` ist `07`, `(-5).pad(4, '0')` ist `-005`, `(-5).pad(4, ' ')` ist `  -5` | |
 | `I I.wrap_add(I b)`, `I I.wrap_sub(I b)`, `I I.wrap_mul(I b)` | `self + b`, `self - b`, `self * b` modulo 2^Bits von `I`; kein Abbruch. Ein Literal nimmt den Typ der anderen Seite, zwei Literale den Typ der Stelle, sonst `int` (R8); was nur aus Literalen und `const` besteht, rechnet der Compiler beim Übersetzen | |
 | `?T I.to_T()` | `T` ist `int`, `i8`, `i16`, `i32`, `u8`, `u16`, `u32` oder `u64` (`to_int()`, `to_u8()`, …): `some(T(self))`, wenn der Wert hineinpasst, sonst `none` | |
 
@@ -3693,8 +3688,9 @@ Für `f64`:
 | `f64 f64.sqrt()` | Quadratwurzel; negativ gibt `NaN` | |
 | `f64 f64.abs()` | Betrag (löscht das Vorzeichenbit, bricht nie ab) | |
 | `f64 f64.min(f64 b)`, `f64 f64.max(f64 b)` | der kleinere bzw. größere von `self` und `b`; ist ein Operand `NaN`, ist das Ergebnis der andere (wie C `fmin`, `fmax`) | |
+| `str f64.fixed(int n)` | genau `n` Nachkommastellen wie C `%.nf`: der exakte Wert wird gerundet, bei genauer Mitte zur geraden Ziffer (`(2.5).fixed(0)` ist `2`, `(1.005).fixed(2)` ist `1.00`); `inf`, `-inf` und `NaN` wie die Textform. `n` liegt in `0 … 20`, sonst Abbruch; ein konstantes `n` außerhalb ist `R14` am Argument, Meldung `fixed: 21 digits, at most 20` (bzw. `fixed: -1 digits, at least 0`) | |
 
-Die Ergebnisse sind wieder `f64`; wer eine Ganzzahl will, schreibt `int(x.round())` (R31). `NaN` und `inf` bleiben bei `round` & Co. unverändert. Umwandlungen, Formatangaben und Textform: R31, R29, R28. Eine Methode auf einem Zahl-Literal steht in Klammern: `(5).abs()`.
+Die Ergebnisse von `round` & Co. sind wieder `f64`; wer eine Ganzzahl will, schreibt `int(x.round())` (R31). `NaN` und `inf` bleiben bei `round` & Co. unverändert. Umwandlungen und Textform: R31, R29, R28. Eine Methode auf einem Zahl-Literal steht in Klammern: `(5).abs()`.
 
 ### 4.4 Listen und Arrays
 

@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use crate::ast::*;
 use crate::diag::{Diag, Pos};
 use crate::generics::{self, Request};
-use crate::lexer::Conv;
+use crate::lexer::Fmt;
 use crate::live::{self, CallChanges};
 
 mod generic;
@@ -2521,35 +2521,8 @@ impl<'a> Checker<'a> {
                         }
                         StrSeg::Fmt(x, f) => {
                             known = false;
-                            self.uses_2c = true;
                             let (t, _) = self.rvalue(x);
-                            if t == Ty::Void {
-                                let msg =
-                                    format!("`{}` has no value to put into text", self.text(x));
-                                self.err("R28.no_text_value", x.pos, msg, None);
-                            } else if t != Ty::Err && f.conv != Conv::None && t != Ty::Num(Num::F64)
-                            {
-                                let spec = match f.conv {
-                                    Conv::G => "g".to_string(),
-                                    Conv::Fixed(n) => format!(".{n}f"),
-                                    Conv::None => String::new(),
-                                };
-                                let msg =
-                                    format!("the format {spec} needs f64, found {}", self.tn(t));
-                                let hint = format!("f64({})", self.text(x));
-                                self.err("R8.format_type", x.pos, msg, Some(hint));
-                            } else if t != Ty::Err && f.zero && !t.is_number() {
-                                let msg = format!(
-                                    "the format with `0` needs a number, found {}",
-                                    self.tn(t)
-                                );
-                                self.err(
-                                    "R8.format_zero",
-                                    x.pos,
-                                    msg,
-                                    Some("fill with spaces: drop the `0`".to_string()),
-                                );
-                            }
+                            self.format_spec(x, t, f);
                         }
                     }
                 }
@@ -3551,6 +3524,37 @@ impl<'a> Checker<'a> {
         res
     }
 
+    /// `{x:spec}`, a removed format (§1.4): `S1.format_spec` at `:`, with the methods as hint
+    /// and fix where they give the same text.
+    fn format_spec(&mut self, x: &Expr, t: Ty, f: &Fmt) {
+        if t == Ty::Err {
+            return; // the value has its own error; one cause, one message
+        }
+        let d = Diag::new(
+            "S1.format_spec",
+            f.pos,
+            "format specs in a string do not exist",
+        );
+        let Some(calls) = format_methods(&f.spec, t) else {
+            let hint = "format with methods: x.fixed(2), n.pad(3, '0'), s.pad_left(8); \
+                        put other values in a str variable first";
+            self.diags.push(d.hint(hint));
+            return;
+        };
+        let recv = match x.kind {
+            ExprKind::Ident(_)
+            | ExprKind::SelfRef
+            | ExprKind::Call(..)
+            | ExprKind::Field(..)
+            | ExprKind::Index(..)
+            | ExprKind::Paren(_) => f.expr.clone(),
+            _ => format!("({})", f.expr),
+        };
+        let text = format!("{recv}{calls}");
+        self.diags
+            .push(d.hint(format!("{{{text}}}")).fix(f.from, f.to, text));
+    }
+
     /// A field default calls only functions without effect (R5).
     fn effect_in_default(&mut self, e: &Expr, id: Option<usize>) {
         if !self.in_default {
@@ -4447,4 +4451,58 @@ fn flat(s: &str) -> String {
         .map(|(i, l)| if i == 0 { l } else { l.trim_start() })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// The methods that give the text of the removed format `spec` for a value of type `t`
+/// (§1.4): `.2f` is `.fixed(2)`; a width pads numbers on the left and text on the right unless
+/// `<` or `>` says otherwise, `0` fills an integer with zeros. `None` where no method gives the
+/// same text (`g`, a width at an f64 without `.Nf`, other types, unknown formats).
+fn format_methods(spec: &str, t: Ty) -> Option<String> {
+    let (align, r) = match spec.strip_prefix(['<', '>']) {
+        Some(r) => (spec.chars().next(), r),
+        None => (None, spec),
+    };
+    let nd = r.bytes().take_while(u8::is_ascii_digit).count();
+    let (w, conv) = r.split_at(nd);
+    let (zero, w) = match w.strip_prefix('0') {
+        Some(w) => (true, w),
+        None => (false, w),
+    };
+    if (zero && w.is_empty()) || w.starts_with('0') {
+        return None;
+    }
+    let width = if w.is_empty() {
+        None
+    } else {
+        Some(w.parse::<u32>().ok()?)
+    };
+    let mut out = String::new();
+    if !conv.is_empty() {
+        let d = conv.strip_prefix('.')?.strip_suffix('f')?;
+        let n = d
+            .parse::<u8>()
+            .ok()
+            .filter(|&n| n <= 20 && !d.starts_with('+'))?;
+        if !t.is_float() {
+            return None;
+        }
+        out = format!(".fixed({n})");
+    } else if t.is_float() {
+        return None;
+    }
+    let Some(w) = width else {
+        return (!out.is_empty() && align.is_none() && !zero).then_some(out);
+    };
+    if zero {
+        return (t.is_int() && align != Some('<')).then(|| format!(".pad({w}, '0')"));
+    }
+    let right = align.map_or(t.is_int() || t.is_float(), |a| a == '>');
+    if t.is_int() {
+        return right.then(|| format!(".pad({w}, ' ')"));
+    }
+    if t != Ty::Str && out.is_empty() {
+        return None;
+    }
+    let side = if right { "left" } else { "right" };
+    Some(format!("{out}.pad_{side}({w})"))
 }

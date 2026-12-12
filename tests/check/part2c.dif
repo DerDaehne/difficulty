@@ -85,7 +85,7 @@ void!io.IoErr main() {
 	print(bytes[0] + 1)
 	print(xs.len() / 2)
 	f64 avg = f64(total) / 2
-	print("{avg:.2f}")
+	print("{avg.fixed(2)}")
 }
 
 str describe(io.IoErr e) {

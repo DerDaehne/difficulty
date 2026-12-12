@@ -202,7 +202,7 @@ void main() {
 |---|---|
 | `int` | immer 64 Bit, Überlauf = Panic |
 | `i8 i16 i32 u8 u16 u32 u64` | feste Breiten |
-| `f64 f32` | Gleitkomma; Ausgabe in der kürzesten Form, die beim Zurücklesen denselben Wert ergibt (`5`, `22.5`, `0.30000000000000004`); andere Formate per `{x:g}`, `{x:.2f}` |
+| `f64 f32` | Gleitkomma; Ausgabe in der kürzesten Form, die beim Zurücklesen denselben Wert ergibt (`5`, `22.5`, `0.30000000000000004`); feste Nachkommastellen per `x.fixed(2)` |
 | `bool` | `true`/`false`; nur `bool` darf in `if`/`while` stehen |
 | `str` | UTF-8, unveränderlich; `s.len()` in Bytes, `s.runes()` zum Iterieren |
 | `rune` | Unicode-Codepoint, Literal `'ä'` |
@@ -744,7 +744,7 @@ html.Page page = html.Page{}
 page.h1("Bestellung {o.id}")
 page.list(void() {
 	for Item i in o.items {
-		page.li("{i.name}: {i.price:.2f} €")
+		page.li("{i.name}: {i.price.fixed(2)} €")
 	}
 })
 str text = page.text()
@@ -1085,7 +1085,7 @@ str Hall.plan() {
 str Hall.summary() {
 	int sold = self.seats.count(Seat.Taken)
 	f64 pct = f64(sold) / f64(self.seats.len()) * 100
-	return "Tickets verkauft: {sold} von {self.seats.len()}, Auslastung: {pct:.1f} %"
+	return "Tickets verkauft: {sold} von {self.seats.len()}, Auslastung: {pct.fixed(1)} %"
 }
 
 str BookErr.message() {
@@ -1484,7 +1484,7 @@ Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate)
 | Compiler-Meldungen | Englisch, `--lang de` umschaltbar |
 | Plattformen | v0 Linux x86_64 + arm64, dann macOS, später Windows/WASM |
 | `int` | immer 64 Bit, Überlauf = Panic, `wrap_add` & Co. für Wrapping |
-| Float-Ausgabe | kürzeste Form, die beim Zurücklesen denselben Wert ergibt; `{x:g}` für %g |
+| Float-Ausgabe | kürzeste Form, die beim Zurücklesen denselben Wert ergibt; `x.fixed(n)` für feste Nachkommastellen, kein %g (ADR 017) |
 | C-Anbindung v0 | Header-Import `use c`, Laufzeit-Laden, C-Quellen mitbauen, `dif bindgen` (plus `extern`, Linken per Name/Pfad/pkg-config) |
 | Export als `.so`/`.dll` | nach v0 |
 | Test-Werkzeuge v0 | Coverage, Sanitizer, Doc-Tests (plus Prozess-Isolation, `expect_panic`-Tests); Benchmarks nach v0 |

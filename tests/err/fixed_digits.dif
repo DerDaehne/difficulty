@@ -1,0 +1,5 @@
+// expect: error[R14] 4:16
+void main() {
+	f64 x = 1.5
+	print(x.fixed(21))
+}

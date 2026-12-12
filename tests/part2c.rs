@@ -122,59 +122,125 @@ fn literals() {
 }
 
 #[test]
-fn format_specifications() {
+fn format_specs_are_methods() {
     ok(&in_main(
-        "f64 x = 2.5\nprint(\"{x:g} {x:.2f} {x:.0f} {x:.20f}\")",
+        "f64 x = 2.5\nint n = 7\nstr s = \"ab\"\nprint(\"{x.fixed(2)} {n.pad(3, '0')} {s.pad_left(4)} {s.pad_right(4)}\")",
     ));
-    let hint = "formats look like {x:>8}, {n:03}, {x:8.2f}, {x:g}";
-    for (spec, shown) in [
-        ("q", "q"),
-        (".f", ".f"),
-        ("", ""),
-        ("00", "00"),
-        ("0", "0"),
-        ("^5", "^5"),
+    let none = "format with methods: x.fixed(2), n.pad(3, '0'), s.pad_left(8); \
+                put other values in a str variable first";
+    // declaration, value, removed format, the methods that replace it ("": no fix)
+    for (decl, x, spec, fix) in [
+        ("f64 x = 2.5", "x", ".2f", "x.fixed(2)"),
+        ("f64 x = 2.5", "x", "8.2f", "x.fixed(2).pad_left(8)"),
+        ("f64 x = 2.5", "x", ">8.2f", "x.fixed(2).pad_left(8)"),
+        ("f64 x = 2.5", "x", "<9.1f", "x.fixed(1).pad_right(9)"),
+        ("f64 x = 2.5", "x", ".20f", "x.fixed(20)"),
+        ("f64 x = 2.5", "x * 2", ".0f", "(x * 2).fixed(0)"),
+        ("int n = 7", "n", "02", "n.pad(2, '0')"),
+        ("int n = 7", "n", ">05", "n.pad(5, '0')"),
+        ("int n = 7", "n", "5", "n.pad(5, ' ')"),
+        ("int n = 7", "n", ">5", "n.pad(5, ' ')"),
+        ("u8 n = 7", "n", "3", "n.pad(3, ' ')"),
+        ("int n = 7", "-n", "3", "(-n).pad(3, ' ')"),
+        ("[]int xs = [1]", "xs[0]", "02", "xs[0].pad(2, '0')"),
+        ("str s = \"a\"", "s", ">8", "s.pad_left(8)"),
+        ("str s = \"a\"", "s", "<10", "s.pad_right(10)"),
+        ("str s = \"a\"", "s", "10", "s.pad_right(10)"),
+        ("str s = \"a\"", "s.upper()", "3", "s.upper().pad_right(3)"),
+        ("f64 x = 2.5", "x", "g", ""),
+        ("f64 x = 2.5", "x", "10g", ""),
+        ("f64 x = 2.5", "x", "08.2f", ""),
+        ("f64 x = 2.5", "x", "8", ""),
+        ("f64 x = 2.5", "x", ".21f", ""),
+        ("f64 x = 2.5", "x", ">.2f", ""),
+        ("f64 x = 2.5", "x", "q", ""),
+        ("f64 x = 2.5", "x", "^5", ""),
+        ("int n = 7", "n", "<5", ""),
+        ("int n = 7", "n", "<05", ""),
+        ("int n = 7", "n", ".2f", ""),
+        ("int n = 7", "n", "0", ""),
+        ("int n = 7", "n", "00", ""),
+        ("int n = 7", "n", "", ""),
+        ("str s = \"a\"", "s", "05", ""),
+        ("str s = \"a\"", "s", ">", ""),
+        ("bool b = true", "b", "5", ""),
+        ("rune r = 'a'", "r", "3", ""),
     ] {
+        let body = format!("{decl}\nprint(\"{{{x}:{spec}}}\")");
+        let src = in_main(&body);
+        let ds = check_source(&src);
+        let [d] = &ds[..] else {
+            panic!("{body}: {ds:?}")
+        };
+        let col = 13 + x.chars().count() as u32;
         assert_eq!(
-            diags(&in_main(&format!("f64 x = 2.5\nprint(\"{{x:{spec}}}\")"))),
-            [format!("3:15 S1 unknown format `{shown}` | {hint}")]
+            (d.id, d.pos.line, d.pos.col),
+            ("S1.format_spec", 3, col),
+            "{body}"
         );
+        assert_eq!(d.msg, "format specs in a string do not exist");
+        if fix.is_empty() {
+            assert_eq!(
+                (d.hint.as_deref(), d.fix.is_none()),
+                (Some(none), true),
+                "{body}"
+            );
+            continue;
+        }
+        assert_eq!(d.hint, Some(format!("{{{fix}}}")), "{body}");
+        let f = d.fix.as_ref().unwrap();
+        let mut out = src.clone();
+        out.replace_range(f.offset as usize..f.end as usize, &f.text);
+        assert!(out.contains(&format!("print(\"{{{fix}}}\")")), "{out}");
+        ok(&out);
     }
-    ok(&in_main(
-        "f64 x = 2.5\nint n = 7\nprint(\"{x:5} {n:<5} {n:>05} {x:08.2f} {x:7g} {n:3}\")",
-    ));
+    // a value with its own error is reported alone
+    bad("print(\"{y:.2f}\")", "2:13 R4 unknown name `y`");
+}
+
+#[test]
+fn format_methods_take_their_types() {
     bad(
-        "int n = 1\nprint(\"{n:>}\")",
-        "3:15 S1 `>` needs a width | write the width after it, e.g. {x:>8}",
-    );
-    bad(
-        "int n = 1\nprint(\"{n:<05}\")",
-        "3:15 S1 `0` cannot go with `<` | drop `<`: zeros always go on the left, e.g. {n:03}",
-    );
-    bad(
-        "int n = 1\nprint(\"{n:1001}\")",
-        "3:15 S1 width at most 1000",
+        "f64 x = 2.5\nprint(x.fixed(21))",
+        "3:19 R14 fixed: 21 digits, at most 20",
     );
     bad(
-        "str s = \"a\"\nprint(\"{s:05}\")",
-        "3:13 R8 the format with `0` needs a number, found str | fill with spaces: drop the `0`",
+        "f64 x = 2.5\nprint(x.fixed(-1))",
+        "3:19 R14 fixed: -1 digits, at least 0",
     );
-    bad(
-        "rune r = 'a'\nprint(\"{r:03}\")",
-        "3:13 R8 the format with `0` needs a number, found rune | fill with spaces: drop the `0`",
-    );
-    bad(
-        "str s = \"a\"\nprint(\"{s:8.2f}\")",
-        "3:13 R8 the format .2f needs f64, found str | f64(s)",
-    );
-    assert_eq!(
-        diags(&in_main("f64 x = 2.5\nprint(\"{x:.21f}\")")),
-        ["3:15 S1 precision at most 20"]
-    );
-    bad(
-        "int n = 1\nprint(\"{n:g}\")",
-        "3:13 R8 the format g needs f64, found int | f64(n)",
-    );
+    ok(&in_main("f64 x = 2.5\nint d = 21\nprint(x.fixed(d))"));
+    for (body, want) in [
+        (
+            "int n = 7\nprint(n.fixed(2))",
+            "3:11 R4 `int` has no method `fixed`",
+        ),
+        (
+            "str s = \"a\"\nprint(s.pad(3, ' '))",
+            "3:11 R4 `str` has no method `pad`",
+        ),
+        (
+            "f64 x = 2.5\nprint(x.pad(3, ' '))",
+            "3:11 R4 `f64` has no method `pad`",
+        ),
+        (
+            "int n = 7\nprint(n.pad_left(3))",
+            "3:11 R4 `int` has no method `pad_left`",
+        ),
+        (
+            "int n = 7\nprint(n.pad(3, \"0\"))",
+            "3:20 R8 expected rune, found str",
+        ),
+        (
+            "int n = 7\nprint(n.pad(3))",
+            "3:11 R8 `pad` takes 2 arguments, found 1",
+        ),
+        (
+            "f64 x = 2.5\nprint(x.fixed(2.0))",
+            "3:19 R8 expected int, found f64 | int(2.0)",
+        ),
+    ] {
+        assert_eq!(diags(&in_main(body)), [want], "{body}");
+    }
 }
 
 #[test]

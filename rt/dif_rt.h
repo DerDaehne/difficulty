@@ -1545,25 +1545,41 @@ DIF_FN void dif_put_f64(dif_buf *b, double x) {
         }
     }
 }
-// `{x:>8}` `{n:03}`: pads the text written since `from` to w codepoints (right: spaces or, with
-// zero, zeros after a leading '-' on the left; else spaces on the right); never cuts
-DIF_FN void dif_pad(dif_buf *b, int64_t from, int64_t w, int right, int zero) {
+// `pad`, `pad_left`, `pad_right` (§4.3): fills the text written since `from` to w codepoints
+// with the rune f, on the left or on the right; never cuts. With f '0' on the left a leading
+// '-' stays first: (-5).pad(4, '0') is -005.
+DIF_FN void dif_fill(dif_buf *b, int64_t from, int64_t w, int left, uint32_t f) {
     int64_t cp = 0;
     for (int64_t i = from; i < b->n; i++) cp += (b->p[i] & 0xC0) != 0x80;
     if (cp >= w) return;
-    int64_t pad = w - cp, old = b->n;
-    for (int64_t i = 0; i < pad; i++) dif_put(b, " ", 1);
-    if (!right) return;
-    int64_t sign = zero && old > from && b->p[from] == '-';
-    memmove(b->p + from + sign + pad, b->p + from + sign, (size_t)(old - from - sign));
-    memset(b->p + from + sign, zero ? '0' : ' ', (size_t)pad);
+    char u[4];
+    int64_t k = dif_utf8_encode(f, u), pad = w - cp, old = b->n;
+    for (int64_t i = 0; i < pad; i++) dif_put(b, u, k);
+    if (!left) return;
+    int64_t sign = f == '0' && old > from && b->p[from] == '-';
+    memmove(b->p + from + sign + pad * k, b->p + from + sign, (size_t)(old - from - sign));
+    for (int64_t i = 0; i < pad; i++) memcpy(b->p + from + sign + i * k, u, (size_t)k);
 }
-// `{x:.Nf}` (prec = N) and `{x:g}` (prec < 0) like C printf; inf, -inf and NaN as in the text form
+DIF_FN dif_str dif_str_pad(dif_str s, int64_t w, int left) {
+    dif_buf b = dif_buf_new();
+    dif_put(&b, s.p, s.n);
+    dif_fill(&b, 0, w, left, ' ');
+    return dif_take(&b);
+}
+// `x.fixed(n)`: like C %.nf (an exact middle goes to the even digit); inf, -inf and NaN as in
+// the text form
 DIF_FN void dif_put_f64_fmt(dif_buf *b, double x, int prec) {
     if (x != x || isinf(x)) { dif_put_f64(b, x); return; }
     char t[512];
-    int n = prec < 0 ? snprintf(t, sizeof t, "%g", x) : snprintf(t, sizeof t, "%.*f", prec, x);
+    int n = snprintf(t, sizeof t, "%.*f", prec, x);
     dif_put(b, t, n);
+}
+DIF_FN dif_str dif_f64_fixed(double x, int64_t n, int l, int c) {
+    if (n < 0 || n > 20)
+        dif_panicf(l, c, "fixed: %" PRId64 " digits, %s", n, n < 0 ? "at least 0" : "at most 20");
+    dif_buf b = dif_buf_new();
+    dif_put_f64_fmt(&b, x, (int)n);
+    return dif_take(&b);
 }
 DIF_FN bool dif_teq_f64(const dif_ty *t, const void *a, const void *b) { (void)t; return *(const double *)a == *(const double *)b; }
 DIF_FN int dif_tcmp_f64(const dif_ty *t, const void *a, const void *b) { // NaN after all numbers (sort)

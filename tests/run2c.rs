@@ -162,6 +162,14 @@ fn aborts_of_part_2c() {
             "repeat count -2 is negative (main.dif:2:15)",
         ),
         (
+            "f64 x = 1.5\nint d = 21\nprint(x.fixed(d))",
+            "fixed: 21 digits, at most 20 (main.dif:4:13)",
+        ),
+        (
+            "f64 x = 1.5\nint d = -1\nprint(x.fixed(d))",
+            "fixed: -1 digits, at least 0 (main.dif:4:13)",
+        ),
+        (
             "print(\"a\".split(\"\"))",
             "split needs a non-empty separator (main.dif:2:15)",
         ),

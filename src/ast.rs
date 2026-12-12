@@ -309,6 +309,6 @@ pub struct FuncLit {
 pub enum StrSeg {
     Lit(String),
     Expr(Expr),
-    /// `{x:g}` or `{x:.2f}`.
+    /// The removed `{x:spec}` (§1.4), kept for the checker's `S1.format_spec`.
     Fmt(Expr, crate::lexer::Fmt),
 }

@@ -102,7 +102,7 @@ void Hall.book_group(mut self, int n) {
 
 void Hall.total() {
 	int sold = self.sold()
-	print("sold {sold} of {ROWS * SEATS}, occupancy {f64(sold) * 100.0 / f64(ROWS * SEATS):.1f}%")
+	print("sold {sold} of {ROWS * SEATS}, occupancy {(f64(sold) * 100.0 / f64(ROWS * SEATS)).fixed(1)}%")
 }
 
 // A command with its arguments, already known to be numbers.

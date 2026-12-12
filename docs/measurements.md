@@ -328,3 +328,22 @@ CC=./cc.sh KEEP=new.c dif build new.dif -o new_bin             # cc.sh: C-Datei 
 diff old.c new.c
 for i in 1 2 3 4 5 6 7; do s=$(date +%s%N); ./new_bin > /dev/null; e=$(date +%s%N); echo $(( (e - s) / 1000000 )); done
 ```
+
+## Formatangaben werden Methoden
+
+Binary-Größe vor (Formatangaben `{x:.1f}`, `{n:02}` …) und nach dem Umstellen auf `fixed`,
+`pad`, `pad_left`, `pad_right` (ADR 017 Punkt 5). Rechner und Compiler wie oben (gcc 16.2.0,
+`dif build`, x86_64, dynamisch gegen libc, gestrippt):
+
+| Programm | vorher | nachher | Ziel |
+|---|---|---|---|
+| `examples/hello.dif` | 14 512 B | 14 512 B | ≤ 16 KB |
+| `examples/kino.dif` | 63 968 B | 63 968 B | ≤ 64 KB |
+
+Die Ausgabe von `kino` ist bei gleicher Eingabe byte-gleich. Die neuen Laufzeitfunktionen
+(`dif_fill`, `dif_str_pad`, `dif_f64_fixed`) landen nur im Binary, wenn das Programm sie aufruft.
+
+```sh
+dif build examples/hello.dif -o hello && strip -s hello && stat -c %s hello
+dif build examples/kino.dif -o kino && strip -s kino && stat -c %s kino
+```

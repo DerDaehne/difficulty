@@ -1943,7 +1943,7 @@ impl<'a> Parser<'a> {
                         self.report(d);
                     }
                     segs.push(match part {
-                        StrPart::Fmt(_, f) => StrSeg::Fmt(e, *f),
+                        StrPart::Fmt(_, f) => StrSeg::Fmt(e, f.clone()),
                         _ => StrSeg::Expr(e),
                     });
                 }

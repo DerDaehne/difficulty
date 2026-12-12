@@ -8,7 +8,6 @@ use std::fmt::Write;
 use crate::ast::*;
 use crate::checker::{Info, Num, Ty, TypeBody};
 use crate::diag::Pos;
-use crate::lexer::Conv;
 
 mod builtins;
 mod lit;
@@ -2525,37 +2524,7 @@ impl<'a> Emitter<'a> {
                     let l = Self::lit(&format!("&{b}"), s);
                     parts.push(l.trim_end_matches(';').to_string());
                 }
-                StrSeg::Fmt(x, f) => {
-                    let t = self.ty(x);
-                    let inner = match f.conv {
-                        Conv::None => {
-                            let v = self.bor(x);
-                            self.put(t, &format!("&{b}"), &v, false)
-                                .trim_end_matches(';')
-                                .to_string()
-                        }
-                        c => {
-                            let v = self.expr(x);
-                            let prec = match c {
-                                Conv::Fixed(n) => n as i32,
-                                _ => -1,
-                            };
-                            format!("dif_put_f64_fmt(&{b}, {v}, {prec})")
-                        }
-                    };
-                    if f.width == 0 {
-                        parts.push(inner);
-                    } else {
-                        let right = match f.align {
-                            Some(a) => a == '>',
-                            None => t.is_number(),
-                        };
-                        parts.push(format!(
-                            "({{ int64_t s_ = {b}.n; {inner}; dif_pad(&{b}, s_, {}, {}, {}); }})",
-                            f.width, right as i32, f.zero as i32
-                        ));
-                    }
-                }
+                StrSeg::Fmt(..) => unreachable!("a format spec is always reported (S1)"),
                 StrSeg::Expr(x) => {
                     let t = self.ty(x);
                     let v = self.bor(x);

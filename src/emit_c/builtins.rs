@@ -230,6 +230,10 @@ impl<'a> Emitter<'a> {
                 }
                 format!("dif_rune_{m}({v})")
             }
+            Ty::Num(Num::F64) if m == "fixed" => {
+                let (pre, v) = self.ordered(&[Arg::Val(base, bt), Arg::Val(&args[0], Ty::Int)]);
+                Self::with_pre(pre, format!("dif_f64_fixed({}, {}, {l}, {c})", v[0], v[1]))
+            }
             Ty::Num(Num::F64) => {
                 let mut items = vec![Arg::Val(base, bt)];
                 items.extend(args.iter().map(|a| Arg::Val(a, bt)));
@@ -257,6 +261,22 @@ impl<'a> Emitter<'a> {
         args: &'a [Expr],
         at: (usize, usize),
     ) -> String {
+        if m == "pad" {
+            // the decimal text, filled on the left (§4.3)
+            let items = [
+                Arg::Val(base, t),
+                Arg::Val(&args[0], Ty::Int),
+                Arg::Val(&args[1], Ty::Rune),
+            ];
+            let (pre, v) = self.ordered(&items);
+            let put = self.put(t, "&b_", &v[0], false);
+            let put = put.trim_end_matches(';');
+            let body = format!(
+                "({{ dif_buf b_ = dif_buf_new(); {put}; dif_fill(&b_, 0, {}, 1, {}); dif_take(&b_); }})",
+                v[1], v[2]
+            );
+            return Self::with_pre(pre, body);
+        }
         let mut items = vec![Arg::Val(base, t)];
         items.extend(args.iter().map(|a| Arg::Val(a, t)));
         let (pre, v) = self.ordered(&items);
@@ -342,6 +362,14 @@ impl<'a> Emitter<'a> {
             }
             "replace" => format!("dif_str_replace({}, {}, {}, {l}, {c})", v[0], v[1], v[2]),
             "repeat" => format!("dif_str_repeat({}, {}, {l}, {c})", v[0], v[1]),
+            "pad_left" | "pad_right" => {
+                format!(
+                    "dif_str_pad({}, {}, {})",
+                    v[0],
+                    v[1],
+                    (m == "pad_left") as i32
+                )
+            }
             "slice" => format!("dif_str_slice({}, {}, {}, {l}, {c})", v[0], v[1], v[2]),
             "parse_int" => {
                 let setup = "int64_t r_ = 0;";

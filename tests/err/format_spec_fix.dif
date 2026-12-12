@@ -1,0 +1,5 @@
+// expect: error[S1] 4:11
+void main() {
+	f64 x = 3.14159
+	print("{x:8.2f}|")
+}

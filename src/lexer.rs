@@ -23,94 +23,22 @@ pub enum StrPart {
     Lit(String),
     /// Tokens of an interpolation `{expr}`, ending with `Eof`.
     Expr(Vec<Token>),
-    /// `{expr:format}`.
+    /// `{expr:format}`, a removed form (§1.4) kept for its message.
     Fmt(Vec<Token>, Fmt),
 }
 
-/// The format of an interpolation (§1.4): `[<|>][0][width][.Nf|g]`.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// The removed format of an interpolation `{x:spec}` (§1.4), kept only so the checker can
+/// report it with the method that replaces it (`S1.format_spec`).
+#[derive(Debug, Clone, PartialEq)]
 pub struct Fmt {
-    /// `<`, `>` or none.
-    pub align: Option<char>,
-    pub zero: bool,
-    /// 0 = no width.
-    pub width: u32,
-    pub conv: Conv,
-}
-
-/// The number part of a format: `g` or `.Nf` with `N` up to 20.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Conv {
-    None,
-    G,
-    Fixed(u8),
-}
-
-impl Fmt {
-    /// Parses the text after `:`; the error is (id, message, hint).
-    fn parse(spec: &str) -> Result<Fmt, (&'static str, String, Option<&'static str>)> {
-        let unknown = || {
-            let hint = "formats look like {x:>8}, {n:03}, {x:8.2f}, {x:g}";
-            (
-                "S1.unknown_format",
-                format!("unknown format `{spec}`"),
-                Some(hint),
-            )
-        };
-        let mut r = spec;
-        let align = r.chars().next().filter(|c| matches!(c, '<' | '>'));
-        if align.is_some() {
-            r = &r[1..];
-        }
-        let zero = r.starts_with('0');
-        if zero {
-            r = &r[1..];
-        }
-        let nd = r.bytes().take_while(u8::is_ascii_digit).count();
-        let (w, rest) = r.split_at(nd);
-        if (zero && w.is_empty()) || w.starts_with('0') {
-            return Err(unknown());
-        }
-        let width = match w.parse::<u32>() {
-            Ok(n) if n <= 1000 => n,
-            Err(_) if w.is_empty() => 0,
-            _ => return Err(("S1.width", "width at most 1000".into(), None)),
-        };
-        let conv = match rest {
-            "" => Conv::None,
-            "g" => Conv::G,
-            _ => match rest.strip_prefix('.').and_then(|d| d.strip_suffix('f')) {
-                Some(d) if !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()) => {
-                    match d.parse::<u8>().ok().filter(|&n| n <= 20) {
-                        Some(n) => Conv::Fixed(n),
-                        None => return Err(("S1.precision", "precision at most 20".into(), None)),
-                    }
-                }
-                _ => return Err(unknown()),
-            },
-        };
-        if spec.is_empty() {
-            return Err(unknown());
-        }
-        if align.is_some() && width == 0 {
-            let msg = format!("`{}` needs a width", align.unwrap_or('>'));
-            return Err((
-                "S1.format_no_width",
-                msg,
-                Some("write the width after it, e.g. {x:>8}"),
-            ));
-        }
-        if zero && align == Some('<') {
-            let hint = "drop `<`: zeros always go on the left, e.g. {n:03}";
-            return Err(("S1.zero_left", "`0` cannot go with `<`".into(), Some(hint)));
-        }
-        Ok(Fmt {
-            align,
-            zero,
-            width,
-            conv,
-        })
-    }
+    /// The `:`.
+    pub pos: Pos,
+    /// The expression before `:`, trimmed, and the text after it.
+    pub expr: String,
+    pub spec: String,
+    /// Offsets of the expression's first byte and of the closing `}`: what a fix replaces.
+    pub from: u32,
+    pub to: u32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -968,22 +896,21 @@ impl<'a> Lexer<'a> {
             self.diags.extend(sub.diags);
             return None;
         }
+        // a format after `:` no longer exists; it is kept for the checker's message
         let mut fmt = None;
         if let Some(k) = text.find(':') {
-            let q = Pos {
-                line: start.line,
-                col: start.col + text[..k].chars().count() as u32 + 1,
-                offset: start.offset + k as u32 + 1,
-            };
-            let spec = &text[k + 1..];
-            match Fmt::parse(spec) {
-                Ok(f) => fmt = Some(f),
-                Err((id, msg, hint)) => self.err(id, q, msg, hint),
-            }
+            fmt = Some(Fmt {
+                pos: Pos {
+                    line: start.line,
+                    col: start.col + text[..k].chars().count() as u32,
+                    offset: start.offset + k as u32,
+                },
+                expr: text[..k].trim().to_string(),
+                spec: text[k + 1..].to_string(),
+                from: start.offset,
+                to: start.offset + text.len() as u32,
+            });
             text = &text[..k];
-            if text.trim().is_empty() {
-                return None;
-            }
         }
         if text.trim().is_empty() {
             self.err(

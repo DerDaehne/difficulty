@@ -180,10 +180,10 @@ fn a_colon_before_the_comment_is_still_a_format() {
     assert_eq!(
         got(&src),
         want(&[(
-            "S1.unknown_format",
-            "3:13",
-            "unknown format `5 // 2`",
-            "formats look like {x:>8}, {n:03}, {x:8.2f}, {x:g}",
+            "S1.format_spec",
+            "3:12",
+            "format specs in a string do not exist",
+            "format with methods: x.fixed(2), n.pad(3, '0'), s.pad_left(8); put other values in a str variable first",
         )])
     );
 }

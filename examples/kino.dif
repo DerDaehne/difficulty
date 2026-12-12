@@ -83,7 +83,7 @@ str Hall.plan() {
 str Hall.summary() {
 	int sold = self.seats.count(Seat.Taken)
 	f64 pct = f64(sold) / f64(self.seats.len()) * 100
-	return "Tickets verkauft: {sold} von {self.seats.len()}, Auslastung: {pct:.1f} %"
+	return "Tickets verkauft: {sold} von {self.seats.len()}, Auslastung: {pct.fixed(1)} %"
 }
 
 str BookErr.message() {

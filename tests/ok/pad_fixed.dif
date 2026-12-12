@@ -1,0 +1,20 @@
+void main() {
+	int n = 7
+	str t = "{n}"
+	print("[{n.pad(2, '0')}] [{(-5).pad(4, '0')}] [{n.pad(5, ' ')}] [{t.pad_right(5)}] [{(-5).pad(4, ' ')}]")
+	print("[{(12345).pad(3, '0')}] [{n.pad(0, '0')}] [{n.pad(-2, '0')}] [{n.pad(4, '·')}] [{(-5).pad(4, '·')}]")
+	u8 b = 9
+	i16 m = -12
+	print("[{b.pad(3, '0')}] [{m.pad(5, '0')}]")
+	str s = "äö"
+	print("[{s.pad_right(5)}] [{s.pad_left(5)}] [{s.pad_right(1)}] [{s.pad_left(-1)}]")
+	f64 x = 3.14159
+	print("[{x.fixed(2)}] [{x.fixed(2).pad_left(8)}] [{(-x).fixed(2)}] [{x.fixed(1).pad_right(9)}] [{x.fixed(0)}]")
+	print("[{(2.5).fixed(0)}] [{(3.5).fixed(0)}] [{(1.005).fixed(2)}] [{(0.1).fixed(20)}] [{(1e21).fixed(1)}]")
+	f64 inf = 1.0 / 0.0
+	f64 nan = 0.0 / 0.0
+	print("[{inf.fixed(2)}] [{(-inf).fixed(2)}] [{nan.fixed(2)}] [{inf.fixed(2).pad_left(6)}]")
+	str yes = "{true}"
+	print("[{yes.pad_left(6)}]")
+	print("{'7'.to_digit()} {'a'.to_digit()} {'٣'.to_digit()}")
+}
