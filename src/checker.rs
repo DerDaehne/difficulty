@@ -1200,6 +1200,9 @@ impl<'a> Checker<'a> {
         if let Some(&id) = self.type_ids.get(name) {
             return Some(self.types[id as usize].pos);
         }
+        if let Some(t) = self.typedefs.get(name) {
+            return Some(t.pos);
+        }
         match self.consts.get(name) {
             Some(ConstState::Todo(v)) => Some(v.pos),
             Some(ConstState::Done(_, _, p)) => Some(*p),

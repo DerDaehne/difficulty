@@ -1,0 +1,7 @@
+// expect: error[R4] 3:13
+typedef int A
+typedef str A
+
+void main() {
+	print(1)
+}

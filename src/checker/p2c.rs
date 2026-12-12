@@ -361,9 +361,6 @@ impl<'a> Checker<'a> {
                 .unwrap_or(td);
             let msg = format!("`{}` is defined by itself", last.name);
             self.err("R2.typedef_cycle", last.pos, msg, None);
-            for n in cycle {
-                self.typedef_tys.insert(n, Ty::Err);
-            }
             return Ty::Err;
         }
         self.typedef_busy.push(key);

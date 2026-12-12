@@ -759,6 +759,13 @@ fn range_loop_builds_no_list() {
     let lp =
         in_main("int s = 0\nfor int i in range(1000000000) {\n    s = s.wrap_add(i)\n}\nprint(s)");
     assert_eq!(calls(&lp), 1);
+    // index and value: still a count
+    assert_eq!(
+        calls(&in_main(
+            "for int i, int x in range(3) {\n    print(i + x)\n}"
+        )),
+        1
+    );
     assert_eq!(calls(&in_main("print(range(3))")), 2);
     if std::env::var_os("DIF_SAN").is_some() {
         return; // the sanitizers reserve a large address space

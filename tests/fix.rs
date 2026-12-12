@@ -658,3 +658,27 @@ fn generic_defaults_stay_while_a_call_needs_them() {
     assert!(ds.iter().all(|d| d.fix.is_none()), "{ds:?}");
     assert_eq!(dif::fix_source("main.dif", src, false).0, src);
 }
+
+/// `type Op = T` (Go, Rust) becomes `typedef T Op`, and the program is then error-free (R2).
+#[test]
+fn type_alias_becomes_typedef() {
+    let src = std::fs::read_to_string(Path::new(ROOT).join("tests/err/typedef_form.dif")).unwrap();
+    let (out, diags, n) = dif::fix_source("main.dif", &src, false);
+    assert_eq!((n, diags), (1, vec![]));
+    assert_eq!(out.lines().nth(1), Some("typedef int(int, int) Op"));
+    assert!(dif::check_source(&out).is_empty(), "{out}");
+}
+
+/// A typedef name is a module name like a struct's (R4): a variable or a type parameter of the
+/// same name is already declared.
+#[test]
+fn typedef_names_are_module_names() {
+    for (src, at) in [
+        ("typedef int Op\n\nvoid main() {\n\tint Op = 3\n\tprint(Op)\n}\n", (4, 6)),
+        ("typedef int T\n\nT first[T](T a) {\n\treturn a\n}\n\nvoid main() {\n\tprint(first(1))\n}\n", (3, 9)),
+    ] {
+        let ds = dif::check_source(src);
+        let d = ds.first().unwrap_or_else(|| panic!("{src}"));
+        assert_eq!((d.id, d.pos.line, d.pos.col), ("R4.already_declared", at.0, at.1), "{src}");
+    }
+}
