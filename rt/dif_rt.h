@@ -39,6 +39,9 @@
 #ifndef DIF_EXIT
 #define DIF_EXIT exit // tests replace it with _exit (no leak check in forked children)
 #endif
+#ifndef DIF_PANIC_EXIT
+#define DIF_PANIC_EXIT() DIF_EXIT(2) // the end of every panic (R14); the test build replaces it
+#endif
 #define DIF_FN static inline
 #define DIF_COLD static __attribute__((noinline, cold, unused))
 
@@ -48,7 +51,7 @@ DIF_COLD _Noreturn void dif_panic(const char *msg, int line, int col) {
     fflush(stdout);
     fprintf(stderr, "panic: %s (%s:%d:%d)\n", msg, dif_file, line, col);
     fflush(stderr);
-    DIF_EXIT(2);
+    DIF_PANIC_EXIT();
 }
 DIF_COLD _Noreturn void dif_panicf(int line, int col, const char *fmt, ...) {
     char m[512];
@@ -63,7 +66,7 @@ DIF_COLD _Noreturn void dif_oom(void) {
     fflush(stdout);
     fprintf(stderr, "panic: out of memory (%s)\n", dif_file);
     fflush(stderr);
-    DIF_EXIT(2);
+    DIF_PANIC_EXIT();
 }
 __attribute__((malloc, alloc_size(1))) DIF_FN void *dif_alloc(size_t n) {
     void *p = malloc(n ? n : 1);
@@ -1847,7 +1850,7 @@ DIF_COLD void dif_segv(int sig, siginfo_t *si, void *ctx) {
         fflush(stdout); // not async-signal-safe, but the program ends here anyway
         const char m[] = "panic: stack overflow\n";
         if (write(2, m, sizeof m - 1) < 0) {}
-        _exit(2);
+        DIF_PANIC_EXIT();
     }
     signal(sig, SIG_DFL); // not ours: the fault happens again and ends the program
 }

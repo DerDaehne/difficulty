@@ -686,3 +686,114 @@ fn expect_with_a_constant_condition_is_warning_free() {
         );
     }
 }
+
+/// Only a panic of the block passes `expect_panic`: a block that writes the panic line and ends
+/// with `os.exit(2)` is a failure, every real panic (also a stack overflow, also in a nested
+/// block) still passes, `os.exit` with another code never passes.
+#[test]
+fn expect_panic_cannot_be_forged() {
+    let d = Dir::new("expect-panic-exit2");
+    d.file(
+        "f.dif",
+        "use std.io
+use std.os
+
+int deep(int n) {
+\treturn deep(n + 1) + 1
+}
+
+test \"forged\" {
+\texpect_panic(\"overflow\", void() {
+\t\tio.eprint(\"panic: overflow (main.dif:1:1)\")
+\t\tos.exit(2)
+\t})
+}
+
+test \"forged line, real panic\" {
+\texpect_panic(\"division\", void() {
+\t\tio.eprint(\"panic: overflow (main.dif:1:1)\")
+\t\tint zero = 0
+\t\tprint(1 / zero)
+\t})
+}
+
+test \"exit 3\" {
+\texpect_panic(\"x\", void() {
+\t\tos.exit(3)
+\t})
+}
+
+test \"exit 0\" {
+\texpect_panic(\"x\", void() {
+\t\tos.exit(0)
+\t})
+}
+
+test \"stack overflow\" {
+\texpect_panic(\"stack overflow\", void() {
+\t\tprint(deep(0))
+\t})
+}
+
+test \"nested\" {
+\texpect_panic(\"division\", void() {
+\t\tint zero = 0
+\t\texpect_panic(\"division\", void() {
+\t\t\tprint(1 / zero)
+\t\t})
+\t\tprint(1 / zero)
+\t})
+}
+
+test \"out of memory\" {
+\texpect_panic(\"out of memory\", void() {
+\t\t[]int z = [0, 0]
+\t\t[][]int big = repeat(z, 4000000000000)
+\t\tprint(big.len())
+\t})
+}
+",
+    );
+    let (out, err, code) = d.dif(&["test", "f.dif"]);
+    // the verdict of every test; how the runner words a failure is not the point here
+    let verdicts: Vec<&str> = out.lines().filter(|l| !l.starts_with("    ")).collect();
+    let want = [
+        "FAIL f.dif:8 test \"forged\"",
+        "ok   f.dif:15 test \"forged line, real panic\"",
+        "FAIL f.dif:23 test \"exit 3\"",
+        "FAIL f.dif:29 test \"exit 0\"",
+        "ok   f.dif:35 test \"stack overflow\"",
+        "ok   f.dif:41 test \"nested\"",
+        "ok   f.dif:51 test \"out of memory\"",
+        "test result: 4 passed, 3 failed",
+    ];
+    assert_eq!(
+        (verdicts, err.as_str(), code),
+        (want.to_vec(), "", 1),
+        "{out}"
+    );
+}
+
+/// A test run that inherits an ignored SIGUSR1 (`trap '' USR1`) still sees the panic of a block.
+#[test]
+fn expect_panic_works_with_an_ignored_sigusr1() {
+    let d = Dir::new("expect-panic-ignored");
+    d.file(
+        "i.dif",
+        "test \"panics\" {\n\texpect_panic(\"division\", void() {\n\t\tint zero = 0\n\t\tprint(1 / zero)\n\t})\n}\n",
+    );
+    let r = Command::new("sh")
+        .current_dir(&d.0)
+        .args(["-c", "trap '' USR1; exec \"$0\" test i.dif"])
+        .arg(env!("CARGO_BIN_EXE_dif"))
+        .output()
+        .unwrap();
+    let out = String::from_utf8_lossy(&r.stdout);
+    assert_eq!(
+        (&*out, r.status.code()),
+        (
+            "ok   i.dif:1 test \"panics\"\ntest result: 1 passed, 0 failed\n",
+            Some(0)
+        )
+    );
+}
