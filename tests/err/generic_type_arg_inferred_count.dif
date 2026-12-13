@@ -1,4 +1,4 @@
-// expect: error[R27] 7:12
+// expect: error[R27] 7:18
 []T decode[T](str s) {
 	return []
 }

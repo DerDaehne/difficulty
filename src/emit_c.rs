@@ -1658,6 +1658,8 @@ impl<'a> Emitter<'a> {
     fn place_ref(&mut self, e: &'a Expr) -> Option<String> {
         match &e.kind {
             ExprKind::Ident(n) if self.funcs.contains_key(n.as_str()) => None,
+            // a generic function as a value (R27)
+            ExprKind::Ident(_) if self.info.callees.contains_key(&(e.pos.offset, e.end)) => None,
             ExprKind::Ident(n) if !self.consts.contains_key(n.as_str()) => Some(self.name_ref(n)),
             ExprKind::SelfRef => Some(self.name_ref("self")),
             ExprKind::Paren(x) => self.place_ref(x),
@@ -1793,12 +1795,13 @@ impl<'a> Emitter<'a> {
         }
         if let Ty::Func(_) = self.ty(e) {
             match &e.kind {
-                ExprKind::Ident(n) if self.funcs.contains_key(n.as_str()) => {
-                    return self.fn_value(self.funcs[n.as_str()], self.ty(e));
-                }
-                ExprKind::TypeApp(..) if self.info.callees.contains_key(&(e.pos.offset, e.end)) => {
+                // a generic function: the instance the place told (R27)
+                ExprKind::Ident(_) if self.info.callees.contains_key(&(e.pos.offset, e.end)) => {
                     let f = self.funcs[self.info.callees[&(e.pos.offset, e.end)].as_str()];
                     return self.fn_value(f, self.ty(e));
+                }
+                ExprKind::Ident(n) if self.funcs.contains_key(n.as_str()) => {
+                    return self.fn_value(self.funcs[n.as_str()], self.ty(e));
                 }
                 ExprKind::Field(base, v) if self.enum_of(base).is_some() => {
                     let eid = self.enum_of(base).unwrap_or(0);

@@ -61,7 +61,7 @@ Pair[[]A, []B] unzip[A, B]([]Pair[A, B] ps) {
 
 Tree[T] build[T]([]T xs) {
 	if xs.is_empty() {
-		return Tree[T].Empty
+		return Tree.Empty
 	}
 	if xs.len() == 1 {
 		return Tree.Leaf(xs[0])

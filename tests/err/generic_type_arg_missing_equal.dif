@@ -1,0 +1,9 @@
+// expect: error[R27] 8:8
+enum Tree[T] {
+	Empty
+	Leaf(T value)
+}
+
+void main() {
+	print(Tree.Empty == Tree.Empty)
+}

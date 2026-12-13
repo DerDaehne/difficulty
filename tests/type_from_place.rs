@@ -1,0 +1,385 @@
+//! Type from the place (R27): every form that names a generic value (call, variant, function,
+//! constructor, struct literal) at every place a type can come from, in the new form without
+//! type arguments and in the old form with them. The new form runs; the old form is one message
+//! per written `[…]` whose `dif fix` gives the new program exactly, and a second run changes
+//! nothing. Where the place tells nothing, both forms keep their message and the fix changes
+//! nothing, so no fixed program means something else.
+
+use std::process::Command;
+
+const DECLS: &str = "enum Tree[T] {
+	Empty
+	Leaf(T value)
+}
+
+struct Pair[A, B] {
+	A first
+	B second
+}
+
+[]T empty[T]() {
+	return []
+}
+
+T max[ordered T](T a, T b) {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+T id[T](T x) {
+	return x
+}
+
+";
+
+/// A form: its name, the type of its value, that type as a list element, the new and the old
+/// expression, the id of the old form, a statement that shows a value `v`, what it prints, and
+/// the id when no place tells the type.
+struct Form {
+    name: &'static str,
+    ty: &'static str,
+    elem: &'static str,
+    new: &'static str,
+    old: Option<&'static str>,
+    old_id: &'static str,
+    show: &'static str,
+    out: &'static str,
+    missing: &'static str,
+}
+
+const FORMS: &[Form] = &[
+    Form {
+        name: "call, type only in the return type",
+        ty: "[]int",
+        elem: "[]int",
+        new: "empty()",
+        old: Some("empty[int]()"),
+        old_id: "R27.type_arg_inferred",
+        show: "v.len()",
+        out: "0",
+        missing: "R27.type_arg_missing",
+    },
+    // the place gives the literals their type: `f64`, as the old form wrote it
+    Form {
+        name: "call, literal arguments",
+        ty: "f64",
+        elem: "f64",
+        new: "max(3, 5)",
+        old: Some("max[f64](3, 5)"),
+        old_id: "R27.type_arg_inferred",
+        show: "v / 2",
+        out: "2.5",
+        missing: "",
+    },
+    Form {
+        name: "variant without values",
+        ty: "Tree[int]",
+        elem: "Tree[int]",
+        new: "Tree.Empty",
+        old: Some("Tree[int].Empty"),
+        old_id: "R27.type_arg_inferred_variant",
+        show: "v",
+        out: "Tree.Empty",
+        missing: "R27.type_arg_missing",
+    },
+    Form {
+        name: "function value",
+        ty: "int(int, int)",
+        elem: "(int(int, int))",
+        new: "max",
+        old: Some("max[int]"),
+        old_id: "R27.type_arg_inferred",
+        show: "v(3, 5)",
+        out: "5",
+        missing: "R27.type_arg_missing",
+    },
+    Form {
+        name: "constructor value",
+        ty: "Tree[int](int)",
+        elem: "(Tree[int](int))",
+        new: "Tree.Leaf",
+        old: Some("Tree[int].Leaf"),
+        old_id: "R27.type_arg_inferred_variant",
+        show: "v(2)",
+        out: "Tree.Leaf(2)",
+        missing: "R27.type_arg_missing",
+    },
+    // never had type arguments: the place has always told them
+    Form {
+        name: "struct literal",
+        ty: "Pair[int, str]",
+        elem: "Pair[int, str]",
+        new: "Pair{first: 1, second: \"a\"}",
+        old: None,
+        old_id: "",
+        show: "v",
+        out: "Pair{first: 1, second: \"a\"}",
+        missing: "R27.struct_needs_type",
+    },
+];
+
+/// A place that tells the type: declarations before `main`, statements in `main` that end with
+/// a variable `v`, and whether it prints `true` first. `{T}` is the type, `{L}` the list
+/// element, `{E}` the expression, `{N}` the expression in the new form.
+const PLACES: &[(&str, &str, &str, bool)] = &[
+    ("declaration", "", "\t{T} v = {E}\n", false),
+    ("assignment", "", "\t{T} v = {N}\n\tv = {E}\n", false),
+    (
+        "argument",
+        "{T} pass({T} x) {\n\treturn x\n}\n\n",
+        "\t{T} v = pass({E})\n",
+        false,
+    ),
+    (
+        "return",
+        "{T} give() {\n\treturn {E}\n}\n\n",
+        "\t{T} v = give()\n",
+        false,
+    ),
+    (
+        "field",
+        "struct Hold {\n\t{T} x\n}\n\n",
+        "\tHold h = Hold{x: {E}}\n\t{T} v = h.x\n",
+        false,
+    ),
+    (
+        "list element",
+        "",
+        "\t[]{L} l = [{E}]\n\t{T} v = l[0]\n",
+        false,
+    ),
+    (
+        "argument of a generic call",
+        "",
+        "\t{T} v = id({E})\n",
+        false,
+    ),
+    (
+        "operand of ==",
+        "",
+        "\t{T} v = {N}\n\tprint(v == {E})\n",
+        true,
+    ),
+];
+
+/// The program with `top` before `main` and `body` in it; `{E}` is `e`. With `show`, `main`
+/// ends by printing what the form shows of `v`.
+fn program(f: &Form, top: &str, body: &str, e: &str, show: bool) -> String {
+    let fill = |s: &str| {
+        s.replace("{T}", f.ty)
+            .replace("{L}", f.elem)
+            .replace("{N}", f.new)
+            .replace("{E}", e)
+    };
+    let tail = if show {
+        format!("\tprint({})\n", f.show)
+    } else {
+        String::new()
+    };
+    format!(
+        "{DECLS}{}void main() {{\n{}{tail}}}\n",
+        fill(top),
+        fill(body)
+    )
+}
+
+/// Output of the program, built warning-free as the backend promises.
+fn run(src: &str) -> Result<String, String> {
+    let c = dif::compile("main.dif", src.as_bytes()).map_err(|d| format!("{d:#?}"))?;
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let k = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("dif-place-{}-{k}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (c_file, exe) = (dir.join("main.c"), dir.join("main"));
+    std::fs::write(&c_file, c).unwrap();
+    let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
+    let built = Command::new(cc)
+        .args(["-std=c11", "-Wall", "-Wextra", "-Werror", "-o"])
+        .arg(&exe)
+        .arg(&c_file)
+        .arg("-lm")
+        .output()
+        .unwrap();
+    let out = if built.status.success() {
+        let r = Command::new(&exe).output().unwrap();
+        Ok(String::from_utf8_lossy(&r.stdout).into_owned())
+    } else {
+        Err(String::from_utf8_lossy(&built.stderr).into_owned())
+    };
+    let _ = std::fs::remove_dir_all(&dir);
+    out
+}
+
+/// What is wrong with the old form `old` in `src` at a place that tells the type: one message
+/// at each `[` after the name, the new expression as hint, and a fix to `new_src`.
+fn old_at_place(f: &Form, old: &str, src: &str, new_src: &str) -> Option<String> {
+    let ds = dif::check_source(src);
+    let name_len = old.find('[').unwrap();
+    let written = src.matches(old).count();
+    let mut wrong = Vec::new();
+    if ds.len() != written {
+        wrong.push(format!("{} messages for {written} old forms", ds.len()));
+    }
+    for d in &ds {
+        let at = d.pos.offset as usize;
+        let after_name = at >= name_len && src[at - name_len..].starts_with(old);
+        if d.id != f.old_id || !after_name {
+            wrong.push(format!("{} at {}:{}", d.id, d.pos.line, d.pos.col));
+        }
+        if d.hint.as_deref() != Some(f.new) || d.fix.is_none() {
+            wrong.push(format!("hint {:?}, fix {:?}", d.hint, d.fix));
+        }
+    }
+    let (out, left, _) = dif::fix_source("main.dif", src, false);
+    if out != new_src || !left.is_empty() {
+        wrong.push(format!("dif fix gives\n{out}\nleft {left:?}"));
+    }
+    let (again, _, n) = dif::fix_source("main.dif", &out, false);
+    if n != 0 || again != out {
+        wrong.push("a second dif fix changes the file".into());
+    }
+    (!wrong.is_empty()).then(|| wrong.join("; "))
+}
+
+#[test]
+fn every_form_at_every_place() {
+    let mut cells = 0;
+    let mut failed = Vec::new();
+    for f in FORMS {
+        for (place, top, body, eq) in PLACES {
+            cells += 1;
+            let new_src = program(f, top, body, f.new, true);
+            let want = format!("{}{}\n", if *eq { "true\n" } else { "" }, f.out);
+            match run(&new_src) {
+                Ok(out) if out == want => {}
+                got => failed.push(format!("{}, {place}, new: {got:?}\n{new_src}", f.name)),
+            }
+            let Some(old) = f.old else { continue };
+            cells += 1;
+            let src = program(f, top, body, old, true);
+            if let Some(why) = old_at_place(f, old, &src, &new_src) {
+                failed.push(format!("{}, {place}, old: {why}\n{src}", f.name));
+            }
+        }
+    }
+    assert_eq!(cells, 8 * 6 + 8 * 5);
+    assert!(
+        failed.is_empty(),
+        "{} of {cells} cells:\n{}",
+        failed.len(),
+        failed.join("\n\n")
+    );
+}
+
+/// Without a place, the new form is one message: the type is missing (for the struct literal
+/// its own message). The old form keeps its message without a fix, with a hint that names a
+/// place, and `dif fix` changes nothing: `print(max[f64](3, 5) / 2)` must not become
+/// `print(max(3, 5) / 2)`, which prints `2`, not `2.5`.
+#[test]
+fn every_form_without_a_place() {
+    let mut failed = Vec::new();
+    for f in FORMS {
+        for (place, body) in [
+            ("no place", "\tprint({E})\n"),
+            ("argument of a generic call", "\tprint(id({E}))\n"),
+        ] {
+            let ds = dif::check_source(&program(f, "", body, f.new, false));
+            let ids: Vec<_> = ds.iter().map(|d| d.id).collect();
+            let want: &[&str] = if f.missing.is_empty() {
+                &[]
+            } else {
+                &[f.missing]
+            };
+            if ids != want {
+                failed.push(format!("{}, {place}, new: {ds:#?}", f.name));
+            }
+            let Some(old) = f.old else { continue };
+            let src = program(f, "", body, old, false);
+            let ds = dif::check_source(&src);
+            // a constructor where no function is wanted lacks its values: inside a generic call
+            // that is the call's missing type, the old form waits for it
+            let old_d = ds.iter().find(|d| d.id == f.old_id);
+            let ctor_in_call = f.name == "constructor value" && place != "no place";
+            let without_fix = old_d.is_some_and(|d| {
+                d.fix.is_none()
+                    && d.hint
+                        .as_deref()
+                        .is_some_and(|h| h.starts_with("declare a variable with the type first: "))
+            });
+            let (out, _, n) = dif::fix_source("main.dif", &src, false);
+            if ds.is_empty()
+                || !(without_fix || ctor_in_call && old_d.is_none())
+                || (n, out.as_str()) != (0, src.as_str())
+            {
+                failed.push(format!("{}, {place}, old: {ds:#?}", f.name));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n\n"));
+}
+
+/// Message and hint where nothing tells a type: the hint names a place, through the return
+/// type, or through the argument that has no type of its own; what is known stands in it.
+#[test]
+fn hints_name_a_place() {
+    let more = "int count[T]([]T xs) {\n\treturn xs.len()\n}\n\nPair[A, []B] half[A, B](A a) {\n\treturn Pair{first: a, second: []}\n}\n\n";
+    let cases = [
+        (
+            "print(empty())",
+            "cannot infer `T` for `empty`: no place names the type",
+            "[]… xs = empty()",
+        ),
+        (
+            "print(count([]))",
+            "cannot infer `T` for `count`: no place names the type",
+            "[]… xs = []",
+        ),
+        (
+            "print(count(empty()))",
+            "cannot infer `T` for `count`: no place names the type",
+            "[]… xs = empty()",
+        ),
+        (
+            "print(max)",
+            "cannot infer `T` for `max`: no place names the type",
+            "…(…, …) f = max",
+        ),
+        (
+            "print(Tree.Empty)",
+            "cannot infer `T` for `Tree.Empty`: no place names the type",
+            "Tree[…] x = Tree.Empty",
+        ),
+        (
+            "print(half(1))",
+            "cannot infer `B` for `half`: no place names the type",
+            "Pair[int, []…] x = half(1)",
+        ),
+        (
+            "print(max[f64](3, 5))",
+            "type arguments are written only in types; remove `[f64]`",
+            "f64 x = max(3, 5)",
+        ),
+        (
+            "print(Tree[int].Empty)",
+            "type arguments are written only in types; remove `[int]`",
+            "Tree[int] x = Tree.Empty",
+        ),
+        (
+            "print(count[int]([]))",
+            "type arguments are written only in types; remove `[int]`",
+            "[]int xs = []",
+        ),
+    ];
+    for (stmt, msg, hint) in cases {
+        let src = format!("{DECLS}{more}void main() {{\n\t{stmt}\n}}\n");
+        let ds = dif::check_source(&src);
+        let got: Vec<_> = ds
+            .iter()
+            .map(|d| (d.msg.as_str(), d.hint.as_deref()))
+            .collect();
+        let hint = format!("declare a variable with the type first: {hint}");
+        assert_eq!(got, [(msg, Some(hint.as_str()))], "{stmt}");
+    }
+}

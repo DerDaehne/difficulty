@@ -338,15 +338,15 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R26.function_not_value` |  | `…` is a function and can only be called or passed as an argument |
 | `R27.constraint_every_type` | ja | `…` is not a constraint: every type has it |
 | `R27.constraint_unknown` |  | `…` is not a constraint |
-| `R27.infer_conflict` |  | `…` is … from `…`, found … |
+| `R27.infer_conflict` |  | `…` is … from `…` (or from the place), found … |
 | `R27.instance_count` |  | `…` needs more than … instances |
 | `R27.instance_depth` |  | the instances of `…` nest deeper than … levels |
 | `R27.method_type_params` |  | a method has no type parameters of its own |
 | `R27.struct_needs_type` |  | the type arguments of `…` come from the place on the left |
-| `R27.type_arg_count` |  | `…` takes … type argument(s), found … |
-| `R27.type_arg_inferred` | ja | `…` is inferred from the arguments; remove `[…]` |
-| `R27.type_arg_inferred_variant` | ja | `…` is inferred from the values; remove `[…]` |
-| `R27.type_arg_missing` |  | cannot infer `…` for `…`: it only appears in the return type |
+| `R27.type_arg_count` |  | `…` takes … type argument(s), found … (in a type) |
+| `R27.type_arg_inferred` | ja | type arguments are written only in types; remove `[…]` |
+| `R27.type_arg_inferred_variant` | ja | type arguments are written only in types; remove `[…]` |
+| `R27.type_arg_missing` |  | cannot infer `…` for `…`: no place names the type |
 | `R27.type_param_unused` |  | type parameter `…` is never used |
 | `R28.ordered_missing` |  | `…` needs `…` to be ordered, found … |
 | `R28.ordered_needed` | ja | `…` needs `…` to be ordered |
@@ -899,7 +899,7 @@ list_lit = "[" [ expr { "," expr } [ "," ] ] "]" ;
 - **Werte.** `str`, `[]T` und `map[K]V` sind Werte wie `int`: eine Zuweisung, ein Argument ohne `mut`, ein Rückgabewert und ein Feld in einem Struct-Literal sind unabhängige Kopien, auch tief (Liste von Listen, Struct mit einer Liste im Feld). Ein Schreiben in die Kopie ändert nie das Original und umgekehrt: nach `ys = xs; xs[0] = 1` hat `ys` den alten Wert, nach `Hall b = a; b.seats.push(x)` hat `a.seats` den alten Inhalt. Ein Text ist unveränderlich; `s += "x"` und `s = s + "x"` bauen einen neuen Wert.
 - **Intern geteilt.** `str`, Listen und Maps sind referenzgezählt mit Copy-on-Write: eine Kopie teilt den Speicher mit dem Original, bis eine der beiden geschrieben wird. Ein Schreiben an einem Wert, den nichts teilt, geschieht an Ort und Stelle, `push` ist amortisiert O(1); an einem geteilten Wert kopiert die erste Änderung vorher den Speicher, O(n). Zuweisung, Argument und Rückgabe kosten O(1), außer bei Structs, die inline liegen und kopiert werden. Kein Programm kann sehen, ob ein Wert geteilt ist; der Speicher wird frei, sobald der letzte Wert verschwindet, und weil es im sicheren Code keine Referenzen gibt, gibt es keine Zyklen. Ist der Speicher erschöpft, bricht das Programm ab (R14).
 - **Griffe** (Definition oben, Regel) sind Werte, die auf etwas außerhalb zeigen. Das Copy-on-Write gilt für sie nicht, und `==` vergleicht ihre Identität (R28). Eine Liste von Griffen kopiert die Griffe. Die Standardbibliothek von Teil 2c (§4) hat keinen Griff; sie kommen mit ihren Modulen.
-- **Listen `[]T`** wachsen und schrumpfen. Das Literal `[1, 2, 3]` hat den Elementtyp seiner Stelle (R8): `[]u8 b = [1, 2]` ist eine Liste von `u8`; ohne Stelle bekommen alle Elemente denselben Typ, und der hängt nicht von der Reihenfolge ab: der Typ des ersten Elements, das kein Literal ist; bestehen alle aus Literalen, ist er `f64`, wenn eines davon ein Float-Literal ist, sonst `int` (`[x, 1]` und `[1, x]` mit `x` vom Typ `u8` sind beide `[]u8`; `print([1, 2])` ist `[]int`; `[1, 2.5]` und `[2.5, 1]` sind beide `[]f64`, denn ein Ganzzahl-Literal passt an die Stelle eines `f64` (R8, Teil 2c)). Danach wird jedes Element nach R8 an diesen Typ gebunden; eines, das nicht passt, ist `R8` am Element (`[x, 2.5]` mit `x` vom Typ `int`: Meldung `` expected int, found f64 ``, Hinweis `int(2.5)`; ein `str` darin: `` expected int, found str ``). Bei Schlüsseln und Werten einer Map gilt dieselbe Regel (R30). Die leere Liste `[]` hat keinen Typ von sich aus: ohne Stelle (`print([])`, `_ = []`) ist sie `R8`, Meldung `` `[]` needs a place of type []T ``, ohne Hinweis. Mit Stelle (`[]int xs = []`, Argument, Feldvorgabe, `return []`) gilt der Typ der Stelle. `==` vergleicht Länge und Elemente (R28).
+- **Listen `[]T`** wachsen und schrumpfen. Das Literal `[1, 2, 3]` hat den Elementtyp seiner Stelle (R8): `[]u8 b = [1, 2]` ist eine Liste von `u8`; ohne Stelle bekommen alle Elemente denselben Typ, und der hängt nicht von der Reihenfolge ab: der Typ des ersten Elements, das kein Literal ist; bestehen alle aus Literalen, ist er `f64`, wenn eines davon ein Float-Literal ist, sonst `int` (`[x, 1]` und `[1, x]` mit `x` vom Typ `u8` sind beide `[]u8`; `print([1, 2])` ist `[]int`; `[1, 2.5]` und `[2.5, 1]` sind beide `[]f64`, denn ein Ganzzahl-Literal passt an die Stelle eines `f64` (R8, Teil 2c)). Danach wird jedes Element nach R8 an diesen Typ gebunden; eines, das nicht passt, ist `R8` am Element (`[x, 2.5]` mit `x` vom Typ `int`: Meldung `` expected int, found f64 ``, Hinweis `int(2.5)`; ein `str` darin: `` expected int, found str ``). Bei Schlüsseln und Werten einer Map gilt dieselbe Regel (R30). Die leere Liste `[]` hat keinen Typ von sich aus: ohne Stelle (`print([])`, `_ = []`) ist sie `R8`, Meldung `` `[]` needs a place of type []T ``, ohne Hinweis. Mit Stelle (`[]int xs = []`, Argument, Feldvorgabe, `return []`) gilt der Typ der Stelle, nach derselben Regel wie für generische Werte (R27, „Typ aus der Stelle“). `==` vergleicht Länge und Elemente (R28).
 - **Keine Arrays.** Einen Typ fester Länge `[N]T` gibt es nicht; die Länge einer Liste ist ein Laufzeitwert (`push` ist immer erlaubt). Die alte Form ist `R5` am `[`, ID `R5.array_type`, Meldung `` fixed-size arrays `[N]T` do not exist ``, Hinweis `use a list: []int` (der Typ ohne Länge), Fix: `[N]` wird `[]`; an jeder Typstelle (Variable, Parameter, Feld, Rückgabe, Elementtyp: `[][3]int` wird `[][]int`). Der Parser liest `[N]T` weiter, damit genau diese eine Meldung kommt, und behandelt den Typ danach als `[]T`. Eine Liste fester Länge im Speicher abzulegen ist eine Optimierung des Compilers, kein Teil der Sprache.
 - **Index.** `x[i]` liest ein Element einer Liste; `i` ist ein `int`, sonst `R8`, Meldung `` expected int, found u8 ``, Hinweis `int(i)`. Das Ergebnis ist eine Kopie. `x[i] = v`, `x[i] += v` und `x[i].f = v` schreiben in das Element (Ort, R6); das Element muss existieren, `xs[xs.len()] = v` hängt nicht an (`push`). Der Index ist immer geprüft: außerhalb von `0 … len-1` bricht das Programm ab (R14) an der `[`. Auch ein konstanter Index wird erst zur Laufzeit geprüft (`index 3 out of bounds for length 3`). Ein `str` hat keinen Index: `s[0]` ist `R8`, Meldung `` cannot index str ``, Hinweis `use s.slice(a, b) or s.runes()`.
 - **Schleife über einen Schnappschuss.** `for T x in xs` läuft über den Wert, den `xs` beim Eintritt hatte (R11); Änderungen an `xs` im Rumpf sind sicher, wirken aber nicht auf diese Schleife. Das kostet nichts, bis der Rumpf `xs` schreibt: dann kopiert dieses erste Schreiben einmal.
@@ -1666,7 +1666,7 @@ Teil 2b legt fest:
 
 - **Typen.** `?T` ist ein `T` oder `none`; `T!E` ist ein `T` oder ein Fehler `E`; `void!E` ist „nichts oder ein Fehler“. `E` ist ein beliebiger Typ (`enum`, `struct`, `str`, …) ohne Sonderregel; ausgegeben wird er in der Textform von R28. In Typen bindet `!E` am schwächsten: `?int!E` ist `(?int)!E`. Weiter verschachtelt (`??int`, `int!A!B`) ist `S1`, Hinweis `a type has at most one ? and one !E`; ein `?` vor einem `?` ist also nie erlaubt, auch nicht in Klammern (`?(?int)`). Die Grenze gilt für jeden `type` einzeln: der Elementtyp einer Liste oder einer Map ist ein eigener Typ (R2, Teil 2c), darum sind `?[]?int` (optionale Liste optionaler Zahlen, kein verschachteltes Optional) und `[](int!E)!F` gültig. Klammern um einen Elementtyp sind nur für ein `!E` nötig (`[](int!E)`, denn `[]int!E` ist „Liste oder Fehler“); `[](?int)` ist dasselbe wie `[]?int`, und `dif fmt` entfernt die Klammern (§0). `?void` ist `R12`, Meldung `?void has no value that could be missing`, Hinweis `use void!E`. `void!E` steht wie `void` nur als Rückgabetyp; sonst darf `?T` und `T!E` überall stehen, wo ein Typ steht (Variablen, Parameter, Felder).
 - **Erfolg.** Ein `T` passt dort, wo `?T` oder `T!E` erwartet wird (R31): bei `return`, Initialisierung, Zuweisung und Argument; als Operand von `==` nicht (R28). Eine `void!E`-Funktion endet mit `return` oder am Ende ihres Rumpfs und ist damit erfolgreich; jede andere braucht auf jedem Weg ein `return` mit Wert (R8).
-- **`none`** ist der leere Wert von `?T`, **`some(x)`** ein `?T` mit dem Wert `x`, **`err(e)`** der Fehlerwert von `T!E`; `e` hat den Typ `E` (sonst `R8`). `some(x)` hat den Typ `?T`, wobei `T` der Typ von `x` ist; `x` selbst ist kein `?U` (`some(x)` mit `x` vom Typ `?int` ist `R12`, Meldung `` `some` needs a plain value, found ?int ``, Hinweis `use x directly`). `none` und `err(e)` nehmen ihren Typ von ihrer **Stelle** (R8; bei `==` und `!=` ist der andere Operand die Stelle, `r == err(E.X)` und `x == none` sind also gültig).
+- **`none`** ist der leere Wert von `?T`, **`some(x)`** ein `?T` mit dem Wert `x`, **`err(e)`** der Fehlerwert von `T!E`; `e` hat den Typ `E` (sonst `R8`). `some(x)` hat den Typ `?T`, wobei `T` der Typ von `x` ist; `x` selbst ist kein `?U` (`some(x)` mit `x` vom Typ `?int` ist `R12`, Meldung `` `some` needs a plain value, found ?int ``, Hinweis `use x directly`). `none` und `err(e)` nehmen ihren Typ von ihrer **Stelle** (R8; bei `==` und `!=` ist der andere Operand die Stelle, `r == err(E.X)` und `x == none` sind also gültig). Dieselbe Regel gibt generischen Werten ihre Typparameter (R27, „Typ aus der Stelle“).
 - **Falsche Stelle.** Ein Wert, der an seiner Stelle nicht passt, ist `R8` wie jeder andere: `int n = none` mit der Meldung `` expected int, found none `` (bei `err(…)` ebenso `found err(…)`, bei `some(3)` `` found ?int ``), Hinweis bei einer Deklaration `declare it as ?int n` (bei `err(e)` `int!AgeErr n`, mit dem Typ von `e`). Nur wenn gar keine Stelle da ist (`none == none`, `print(none)`), ist es `R12`, Meldung `` `none` needs a place of type ?T `` bzw. `` `err(…)` needs a place of type T!E ``, ohne Hinweis.
 - **Kanonisch** ist an einer `?T`-Stelle `x` statt `some(x)` (R31). `dif fmt` macht `some(x)` zu `x`, wenn die Stelle ein Ziel ist: Deklaration, Zuweisung, Argument, `return`. Nie als Operand von `==` und `!=`: dort bleibt `x == some(3)` stehen (`x == 3` wäre `R8`). Der Compiler meldet `some(x)` an einem Ziel nicht.
 - **`ok(x)`** gibt es nur als Muster in `switch`; als Ausdruck ist es `R12`, Meldung `` `ok` is only a pattern in switch ``, Hinweis `return the value directly: return 1`.
@@ -2553,7 +2553,7 @@ lit_param   = [ "mut" ] type IDENT ;
 
 **Grammatik:** `func_type`, `func_lit` hier; `param` (R2), `arg` (§2), `block` (R3).
 
-Teil 2d legt fest, was zu M2 gehört: Literale an Aufrufen, Funktionstypen als Typ eines Parameters, die Methoden aus §4.7. Teil 3 hebt die Einschränkung auf: Funktionen in Variablen, Feldern und Listen (unten, „Funktionswerte speichern“); eigene Generics (R27) sind eine eigene Regel; Funktionstypen in `extern`-Deklarationen und C-Callbacks (R24) folgen mit einer späteren Scheibe. An einen Funktionstyp passt ein Literal, eine benannte Funktion, ein Varianten-Konstruktor oder jeder Wert dieses Typs.
+Teil 2d legt fest, was zu M2 gehört: Literale an Aufrufen, Funktionstypen als Typ eines Parameters, die Methoden aus §4.7. Teil 3 hebt die Einschränkung auf: Funktionen in Variablen, Feldern und Listen (unten, „Funktionswerte speichern“); eigene Generics (R27) sind eine eigene Regel; Funktionstypen in `extern`-Deklarationen und C-Callbacks (R24) folgen mit einer späteren Scheibe. An einen Funktionstyp passt ein Literal, eine benannte Funktion, ein Varianten-Konstruktor oder jeder Wert dieses Typs; bei einer generischen Funktion oder einem Konstruktor eines generischen `enum` legt der Funktionstyp die Typparameter fest (R27).
 
 **Literal.**
 
@@ -2573,7 +2573,7 @@ Teil 2d legt fest, was zu M2 gehört: Literale an Aufrufen, Funktionstypen als T
 
 - Ein Block `{ … }` hinter dem Aufruf, `times(3) { … }`, ist kein Argument. Die Form wurde in M3b gestrichen; ein Funktionsliteral steht in den Klammern: `times(3, void() { … })`. Der Parser liest die alte Form weiter in den Syntaxbaum (ein `{` in der Zeile der `)` eines Aufrufs außerhalb einer Kopfzeile); der Checker meldet sie genau einmal, `R26` an dem `{`, ID `R26.block_argument`, Meldung `` a block after a call is not an argument ``, Hinweis `` pass a function literal: times(3, void() { … }) `` (mit dem Aufruf des Programms und dem Funktionstyp des letzten Parameters). Sie gilt als Anweisung, als Ausdruck (`sum += try retry(2) { … }`) und für `run() { … }`, bei jedem Aufruf: Funktion, Methode, Funktionswert, eingebaute Funktion, Umwandlung, Struct-Konstruktor, Variante, generische Funktion. Der Block zählt nicht als Argument: der Checker prüft den Aufruf genau wie ohne den Block, mit denselben Meldungen, und `R26` kommt dazu (`show(1, 2) { … }` mit `show(int n)`: `R8`, `found 2`; `show() { … }`: `found 0`; `show("x") { … }`: `R8.type_mismatch`; `E.B() { … }`: `R8.variant_no_values`); kein Hinweis zeigt den Block als Argument. Die eine Ausnahme: fehlt dem Aufruf genau sein letzter Parameter und hat dieser einen Funktionstyp (`times(3) { … }` mit `times(int n, void() body)`), steht der Block für das Funktionsliteral, das ihn ersetzt. Dann stimmt die Zahl, ein Typargument, das das Literal nennen würde, fehlt nicht, und der Aufruf gilt als Aufruf mit Wirkung (R13); den Fix trägt `R26`, wenn der Funktionstyp keine Parameter hat und das Literal zuletzt stehen kann (nicht hinter einem benannten Argument). Ein unbekannter Parametertyp ist kein Funktionstyp. Der Block selbst wird nicht geprüft.
 - **Fix.** Der Fix ersetzt den Text von der `)` des Aufrufs bis zur schließenden `}` durch `, void() {<Rumpf unverändert>})`, bei einem Aufruf ohne Argumente ohne das Komma: `run(void() { … })`. Der Typ ist der Funktionstyp des letzten Parameters (`void()`, `int!E()`). Steht die `)` nach einem abschließenden Komma allein in ihrer Zeile, bleibt ihre Einrückung vor dem Literal stehen und kein zweites Komma kommt dazu; der Hinweis schreibt bei einem Aufruf über mehrere Zeilen `Name(…, void() { … })`. Ist der Aufgerufene unbekannt oder der letzte Parameter kein Funktionstyp ohne Parameter (auch bei falscher Argumentzahl), gibt es dieselbe Meldung ohne Fix, mit dem Hinweis `pass a function literal: R(T x) { … }`; bei einem unbekannten Aufgerufenen kommt die Meldung `R4` dazu.
-- **`Name() { … }`.** Der Parser liest es immer als Literal ohne Parameter mit dem Rückgabetyp `Name`. Benennt `Name` einen Typ (`struct`, `enum`), bleibt es ein Literal; benennt es eine Funktion oder Methode, ist es die alte Form und `R26.block_argument` kommt mit dem Fix `Name(void() { … })`, nicht `R4.unknown_type`. Das gilt auch für den Namen einer Modulfunktion (`os.exit() { … }`, `io.eprint() { … }`) und für den einer generischen Funktion mit Typargumenten (`apply[int]() { … }`); die Zahl der Argumente zählt dort wie bei jedem Aufruf ohne den Block.
+- **`Name() { … }`.** Der Parser liest es immer als Literal ohne Parameter mit dem Rückgabetyp `Name`. Benennt `Name` einen Typ (`struct`, `enum`), bleibt es ein Literal; benennt es eine Funktion oder Methode, ist es die alte Form und `R26.block_argument` kommt mit dem Fix `Name(void() { … })`, nicht `R4.unknown_type`. Das gilt auch für den Namen einer Modulfunktion (`os.exit() { … }`, `io.eprint() { … }`) und für den einer generischen Funktion (`apply() { … }`; stehen dort noch Typargumente, kommt ihre eigene Meldung `R27` hinzu); die Zahl der Argumente zählt dort wie bei jedem Aufruf ohne den Block.
 - **Kopfzeilen** (R3): im Kopf von `if`, `while`, `for` und `switch` beendet ein `{` außerhalb von Klammern den Kopf, wie beim Struct-Literal. Ein Literal steht in den Klammern seines Aufrufs und ist darum im Kopf überall erlaubt: `if xs.any(bool(int x) { return x > 1 }) {`. Ein Aufruf, dem ein Argument fehlt, ist im Kopf ein `R8` über die Argumentzahl.
 - **Kanonisch.** Klammern, die nichts mehr bewirken, entfernt `dif fmt` (R3); notwendige bleiben, es entfernt nie nur Klammern, die ein Struct- oder Map-Literal im Kopf schützen. Ein Rumpf aus genau einer Anweisung ohne eigenen Block steht einzeilig, wenn die Zeile dann höchstens 100 Zeichen lang ist, sonst mehrzeilig; mehrere Anweisungen oder eine Anweisung mit eigenem Block (`if`, `for` …) stehen mehrzeilig.
 
@@ -2955,7 +2955,7 @@ main.dif:6:5: error[R11]: `break` outside a loop
 
 ### R27 — Generics
 
-**Regel.** Typparameter stehen in eckigen Klammern hinter dem Namen und werden beim Aufruf meist abgeleitet; jede Instanz wird eigener Code. Die einzige Einschränkung ist `ordered`; sie steht vor dem Typparameter wie ein Typ vor dem Namen: `[ordered T]`.
+**Regel.** Typparameter stehen in eckigen Klammern hinter dem Namen; die Argumente legen sie fest, und was sie offenlassen, kommt aus der Stelle wie bei `none`, `[]` und `{}`. Typargumente stehen nur in Typen (`Pair[int, str]`), nie an einem Aufruf, einer Variante oder einem Funktionswert. Jede Instanz wird eigener Code. Die einzige Einschränkung ist `ordered`; sie steht vor dem Typparameter wie ein Typ vor dem Namen: `[ordered T]`.
 
 **Teil 3 ergänzt:**
 
@@ -2968,21 +2968,20 @@ recv        = IDENT [ "[" IDENT { "," IDENT } "]" ] ;             (* Pair[A, B]:
 tparams     = "[" tparam { "," tparam } [ "," ] "]" ;
 tparam      = [ "ordered" ] IDENT ;                               (* die Einschränkung vor dem Namen *)
 targs       = "[" type { "," type } "]" ;
-named_type  = IDENT [ "." IDENT ] [ targs ] ;                     (* ergänzt R2: Pair[int, str] *)
-postfix     = … | IDENT targs "(" [ args ] ")" ;                  (* ergänzt §2: decode[Config](s) *)
+named_type  = IDENT [ "." IDENT ] [ targs ] ;                     (* ergänzt R2: Pair[int, str]; nur hier stehen targs *)
 ```
 
 - **Wo.** Funktionen, `struct`, `enum`; Methoden bekommen die Typparameter ihres Typs über `recv` und keine eigenen. Ein Typparameter an einer Methode selbst (`A Pair[A, B].left[X]()`) ist `R27`, Meldung `` a method has no type parameters of its own ``, Hinweis `write a function with the type parameter instead`. Ein Typparameter ist ein Typname (R4) und gilt in der Deklaration; er darf keinen Namen verdecken (`R4`, `already declared`). Ein Typparameter, der nirgends vorkommt, ist `R27`, Meldung `` type parameter `T` is never used ``, Hinweis `remove it`. Der Name an `recv` darf von dem an der `struct` abweichen, die Zahl nicht (`R27`, Meldung `` `Pair` takes 2 type arguments, found 1 ``); Einschränkungen übernimmt die Methode von der `struct` und fügt keine hinzu.
 - **Einschränkung.** `ordered` ist die einzige: sie erlaubt `<`, `<=`, `>`, `>=` und `sort`; `min` und `max` bleiben Methoden der Zahlen. Alles andere hat jeder Typ nach R28: `==`, `!=`, Ausgabe und `"{x}"`, `contains`, `index_of`, `count` und der Schlüssel einer Map gehen an jedem Typparameter ohne Einschränkung. `equal`, `hashable` oder `text` vor einem Namen (`[equal T]`) sind `R27` am Wort, Meldung `` `equal` is not a constraint: every type has it ``, Hinweis `remove it: T same[T](T a, T b)` (per `dif fix`); jedes andere Wort vor dem Namen ist `R27` mit Meldung `` `eq` is not a constraint ``, Hinweis `the only constraint is ordered`. Mehrere Einschränkungen an einem Parameter gibt es nicht.
 - **Der Rumpf sieht nur, was `T` hat.** Ein Rumpf wird einmal gegen die Deklaration geprüft, nie gegen eine Instanz. Ein Wert vom Typ `T` darf, was jeder Typ darf (kopieren, `==`, Text, Schlüssel); `<` und was es braucht nur mit `ordered`; er hat nie Felder oder Methoden (`R8`, `has no field`). Sonst `R28` an der Operation, Meldung `` `>` needs `T` to be ordered ``, Hinweis `declare it: T biggest[ordered T](T a, T b)` (per `dif fix`).
-- **Ableitung.** Beim Aufruf einer generischen Funktion steht jeder Typparameter, der in einem Parameter vorkommt, nie in `[…]`: er wird aus den Typen der Argumente abgeleitet (Funktionsliterale haben ihren vollen Typ, R26, die Reihenfolge der Argumente ist gleichgültig). Ein Typparameter, der nur im Rückgabetyp vorkommt, steht immer; geschrieben stehen genau diese, in der Reihenfolge der Deklaration: `decode[Config](s)`. Ohne Aufruf (als Wert, R26) stehen alle. Es gibt keine Ableitung aus der Zielvariable, dem `return` oder dem Typ links.
-- **Meldungen der Ableitung.** Ein Typargument, das abgeleitet wird, ist `R27` am `[`, Meldung `` `T` is inferred from the arguments; remove `[int]` ``, Hinweis der Aufruf ohne (`max(3, 5)`, per `dif fix`). Ein Typparameter, der nur im Rückgabetyp steht und fehlt, ist `R27` am Namen der Funktion, Meldung `` cannot infer `T` for `empty`: it only appears in the return type ``, Hinweis `write it: empty[int]()` (der Typ aus dem Ziel, wenn es einen gibt, sonst `empty[…]()`). Dasselbe gilt, wenn ein Argument keinen eigenen Typ nennt (`[]`, `{}`, `none`) und `T` nirgends sonst vorkommt. Zwei Argumente, die `T` verschieden festlegen, sind `R27` am zweiten, Meldung `` `T` is int from `a`, found str ``, ohne Hinweis. Zu viele oder zu wenige Typargumente sind `R27`, Meldung `` `decode` takes 1 type argument, found 2 ``.
+- **Typ aus der Stelle.** Ein generischer Aufruf (`max(3, 5)`, `empty()`), eine Variante eines generischen `enum` (`Tree.Leaf(3)`, `Tree.Empty`), ein generisches Struct-Literal und eine generische Funktion als Wert (`max`, R26) bekommen ihre Typparameter so: zuerst aus den Typen der Argumente bzw. Werte (Funktionsliterale haben ihren vollen Typ, R26; die Reihenfolge ist gleichgültig), dann, was diese offenlassen, aus der **Stelle**: dem Typ, den der Wert dort haben muss. Stellen sind die Deklaration und die Zuweisung (`[]int xs = empty()`), `return`, das Argument eines Parameters (auch eines generischen, sobald dessen Typ feststeht), das Feld im Struct-Literal, der Wert einer Variante, das Element einer Liste oder Map mit bekanntem Typ und der andere Operand von `==` und `!=` (`t == Tree.Empty`); an einer Stelle `?T` oder `T!E` zählt `T` (R31). Für einen Funktionswert ist die Stelle ein Funktionstyp: `int(int, int) f = max`, `Tree[int](int) leaf = Tree.Leaf`. Ein Argument, das nur aus Literalen besteht, legt nichts fest, was die Stelle anders sagt: `f64 m = max(3, 5)` ist `max` mit `T` gleich `f64`; das gilt auch für einen generischen Aufruf mit solchen Argumenten als Argument (`f64 v = id(max(3, 5))`). Ein Argument mit eigenem Typ gewinnt; passt der Wert dann nicht an die Stelle, ist das `R8` wie bei jedem Wert. Abgeleitet wird nur innerhalb des Ausdrucks und seiner Stelle, nie über mehrere Anweisungen. `none` (R12), `[]` (R5, Teil 2c) und `{}` (R30) folgen derselben Regel.
+- **Meldungen der Ableitung.** Typargumente an einem Aufruf, einer Variante oder einem Funktionswert (`empty[int]()`, `max[int](3, 5)`, `max[int]`) sind `R27` am `[`, Meldung `` type arguments are written only in types; remove `[int]` ``, Hinweis der Ausdruck ohne sie (`max(3, 5)`), per `dif fix` entfernt. Den Fix gibt es nur, wenn Argumente und Stelle ohne die Typargumente genau dieselben Typen ergeben; sonst bedeutete das Programm danach etwas anderes (`print(max[f64](3, 5) / 2)` druckt `2.5`, `print(max(3, 5) / 2)` `2`), und der Hinweis nennt eine Stelle: `declare a variable with the type first: f64 x = max(3, 5)`. Legt weder ein Argument noch die Stelle einen Typparameter fest, ist das `R27` am Namen, Meldung `` cannot infer `T` for `empty`: no place names the type ``, Hinweis `declare a variable with the type first: []… xs = empty()` (was schon feststeht, steht dort statt `…`); kommt der Typparameter nur in einem Parameter vor, dessen Argument keinen eigenen Typ hat (`[]`, `{}`, `none`), nennt der Hinweis dieses Argument: `declare a variable with the type first: []… xs = []`. Dasselbe gilt für ein Argument, das selbst seine Stelle braucht (`print(count(empty()))`): es gibt eine Meldung, für den äußeren Aufruf. Zwei Argumente, die `T` verschieden festlegen, sind `R27` am zweiten, Meldung `` `T` is int from `a`, found str ``; ein Literal, das nicht an die Stelle passt, ist `R27` am Literal, Meldung `` `T` is str from the place, found int `` (`str s = max(3, 5)`); beide ohne Hinweis. Passt der Funktionstyp der Stelle nicht zur Signatur, ist das `R8`, Meldung `` expected str(int), found T(T, T) ``.
 - **Fähigkeit fehlt am Aufruf.** Ein Typargument ohne die verlangte Fähigkeit ist `R28` am Namen der Funktion, Meldung `` `max` needs `T` to be ordered, found Point ``, Hinweis wie bei `sort` (`only numbers, rune and str are ordered`). Der Aufruf prüft nur die Einschränkungen, nie den Rumpf.
 - **Instanzen.** Jede verschiedene Folge von Typargumenten ist ein eigener Typ und eigener Code (Monomorphisierung, ein C-Exemplar pro Instanz): `Pair[int, str]` und `Pair[str, int]` sind verschiedene Typen, zwei Schreibweisen derselben Argumente derselbe. Meldungen nennen immer die Deklaration und den Typ mit seinen Argumenten (`Pair[int, str]`), nie ein Exemplar oder einen Namen aus dem erzeugten C; weil der Rumpf gegen die Deklaration geprüft ist, gibt es keine Meldung „in der Instanz“. Instanzen, die Instanzen erzeugen, ohne zu enden (`f[T]` ruft `f[[]T]`), sind `R27`, Meldung `` the instances of `f` nest deeper than 16 levels ``, ohne Hinweis. Die Grenze zählt Ebenen von Instanzen, die Instanzen verlangen; ein Typ wie `Pair[Pair[int, int], int]` ist eine Ebene.
 - **Fähigkeiten generischer Typen** (R28). Eine Instanz von `struct` und `enum` hat die Fähigkeiten, die alle Feld- und Variantentypen nach dem Einsetzen haben; `ordered` nie. Ein Typparameter ist `equal`, `text` und `hashable` wie jeder Typ, `ordered` nur mit der Einschränkung; also hat `Pair[A, B]` im Rumpf die ersten drei immer. `[]T` und `map[K]V` folgen Teil 2c. Ein Funktionswert (R26) ist ein Typargument wie jeder andere Typ.
-- **Struct-Literal.** Der Typ steht links: `Pair[int, str] p = Pair{first: 1, second: "a"}`; das Literal braucht einen Ort mit bekanntem Typ (Variable, Feld, `return`, Argument eines nicht generischen Parameters). Sonst `R27` am Literal, Meldung `` the type arguments of `Pair` come from the place on the left ``, Hinweis `store it in a variable first: Pair[int, str] p = Pair{…}`.
-- **Generische `enum`.** Varianten gehören zum Typ: `Tree.Leaf(3)` leitet `T` aus den Werten ab wie ein Aufruf; eine Variante ohne Werte oder ohne `T` in ihren Werten schreibt den Typ: `Tree[int].Empty`. `Tree[int].Leaf(3)` ist `R27` am `[`, Meldung `` `T` is inferred from the values; remove `[int]` ``, Hinweis `Tree.Leaf(3)` (per `dif fix`). In `case` stehen sie nie (der Typ ist der des `switch`, R10).
-- **Schreibweise.** Hinter dem Namen einer generischen Funktion, eines generischen `struct` oder `enum` öffnet `[` Typargumente (`Pair[int, str]`, `max[int]`, `Tree[int].Empty`), hinter jedem anderen Namen einen Index; kein Name verdeckt einen anderen (R4), also ist das eindeutig. Eine generische Funktion ohne Aufruf ist ein Funktionswert (R26) und schreibt alle Typargumente: `max[int]`; ohne `[…]` ist das `R27`, Meldung `` `max` takes 1 type argument, found 0 ``, Hinweis `write the types: max[…]`.
+- **Struct-Literal.** Der Typ kommt immer aus der Stelle: `Pair[int, str] p = Pair{first: 1, second: "a"}`; die Werte legen nichts fest. Ohne Stelle `R27` am Literal, Meldung `` the type arguments of `Pair` come from the place on the left ``, Hinweis `store it in a variable first: Pair[int, str] p = Pair{…}`.
+- **Generische `enum`.** Varianten gehören zum Typ: `Tree.Leaf(3)` leitet `T` aus den Werten ab wie ein Aufruf; eine Variante ohne Werte oder ohne `T` in ihren Werten nimmt ihn aus der Stelle: `Tree[int] t = Tree.Empty`. `Tree[int].Leaf(3)` und `Tree[int].Empty` sind `R27` am `[` mit derselben Meldung und demselben Fix wie am Aufruf (ID `R27.type_arg_inferred_variant`, Hinweis `Tree.Leaf(3)`). In `case` stehen sie nie (der Typ ist der des `switch`, R10).
+- **Schreibweise.** Typargumente stehen nur in einem Typ (`Pair[int, str]`, `Tree[int]`). Hinter dem Namen einer generischen Funktion, eines generischen `struct` oder `enum` liest der Parser `[` dennoch als Typargumente, damit die alte Form ihre Meldung mit Fix bekommt; hinter jedem anderen Namen öffnet `[` einen Index, und kein Name verdeckt einen anderen (R4). Zu viele oder zu wenige Typargumente in einem Typ sind `R27`, Meldung `` `Pair` takes 2 type arguments, found 1 ``.
 - **Wirkung und Lebendigkeit.** R6 und R13 gelten im Rumpf einer generischen Funktion wie in jedem anderen; der Rumpf ist einmal geprüft, ein Aufruf hat die Wirkung dieses Rumpfs.
 
 ```dif
@@ -3025,7 +3024,7 @@ void main() {
 
 Ausgabe: `5 1 Pair{first: "a", second: 1} ["n1", "n2", "n3"]`.
 
-Ein generischer `enum` und eine Methode mit dem Typparameter des Typs; `Tree.Leaf(3)` leitet `T` aus den Werten ab, eine Variante ohne Werte schreibt den Typ:
+Ein generischer `enum` und eine Methode mit dem Typparameter des Typs; `Tree.Leaf(3)` leitet `T` aus den Werten ab, eine Variante ohne Werte nimmt ihn aus der Stelle:
 
 ```dif
 enum Tree[T] {
@@ -3047,7 +3046,7 @@ int Tree[T].count() {
 
 void main() {
 	Tree[int] a = Tree.Leaf(3)
-	Tree[int] e = Tree[int].Empty
+	Tree[int] e = Tree.Empty
 	Tree[int] n = Tree.Node(a, e)
 	print(n.count())
 	print(n)
@@ -3056,7 +3055,38 @@ void main() {
 
 Ausgabe: `1`, `Tree.Node(Tree.Leaf(3), Tree.Empty)`.
 
-Fehlversuche, jeweils mit der Meldung des Compilers. Ein abgeleitetes Typargument darf nicht stehen:
+Typ aus der Stelle bei einer Variante, einem Aufruf und einer Funktion als Wert:
+
+```dif
+enum Tree[T] {
+	Empty
+	Leaf(T value)
+}
+
+[]T empty[T]() {
+	return []
+}
+
+T max[ordered T](T a, T b) {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+void main() {
+	Tree[int] t = Tree.Empty
+	[]int xs = empty()
+	int(int, int) f = max
+	print(t == Tree.Empty)
+	print(xs.len())
+	print(f(3, 5))
+}
+```
+
+Ausgabe: `true`, `0`, `5`.
+
+Fehlversuche, jeweils mit der Meldung des Compilers. Typargumente stehen nicht am Aufruf:
 
 ```dif error R27
 T max[ordered T](T a, T b) {
@@ -3073,11 +3103,11 @@ void main() {
 ```
 
 ```
-main.dif:9:13: error[R27]: `T` is inferred from the arguments; remove `[int]`
+main.dif:9:13: error[R27]: type arguments are written only in types; remove `[int]`
   hint: max(3, 5)
 ```
 
-Ein Typparameter, der nur im Rückgabetyp steht, muss stehen:
+Ohne Stelle legt nichts den Typparameter fest:
 
 ```dif error R27
 []T empty[T]() {
@@ -3085,14 +3115,13 @@ Ein Typparameter, der nur im Rückgabetyp steht, muss stehen:
 }
 
 void main() {
-	[]int xs = empty()
-	print(xs.len())
+	print(empty().len())
 }
 ```
 
 ```
-main.dif:6:13: error[R27]: cannot infer `T` for `empty`: it only appears in the return type
-  hint: write it: empty[int]()
+main.dif:6:8: error[R27]: cannot infer `T` for `empty`: no place names the type
+  hint: declare a variable with the type first: []… xs = empty()
 ```
 
 `<` braucht die Einschränkung am Typparameter:
@@ -3285,7 +3314,7 @@ entry   = expr ":" expr ;
 
 Teil 2c legt fest:
 
-- **Typ und Literal.** `map[K]V` verbindet Schlüssel `K` mit Werten `V`; `K` ist `hashable` (R28), `V` ein beliebiger Typ. `{"a": 1, "b": 2}` hat die Typen der Stelle (R8); ohne Stelle die des ersten Eintrags, bei Schlüsseln und Werten je für sich nach der Regel der Liste (R5, Teil 2c: erstes Element, das kein Literal ist); ein späterer Schlüssel oder Wert anderen Typs ist `R8`, Meldung `` expected str, found int `` am Ausdruck. Das leere `{}` braucht eine Stelle (`map[str]int m = {}`), sonst `R8`, Meldung `` `{}` needs a place of type map[K]V ``, ohne Hinweis. Steht ein Schlüssel zweimal im Literal, ist das `R30` am zweiten, wenn beide Literale oder `const` sind (Meldung `` duplicate key "a" ``, Hinweis `first used at main.dif:2:22`); sonst setzt der spätere Eintrag den Wert des früheren, wie `m[k] = v`. Mehrzeilig und mit abschließendem Komma wie `struct_lit` (R5, kanonisch §0).
+- **Typ und Literal.** `map[K]V` verbindet Schlüssel `K` mit Werten `V`; `K` ist `hashable` (R28), `V` ein beliebiger Typ. `{"a": 1, "b": 2}` hat die Typen der Stelle (R8); ohne Stelle die des ersten Eintrags, bei Schlüsseln und Werten je für sich nach der Regel der Liste (R5, Teil 2c: erstes Element, das kein Literal ist); ein späterer Schlüssel oder Wert anderen Typs ist `R8`, Meldung `` expected str, found int `` am Ausdruck. Das leere `{}` braucht eine Stelle (`map[str]int m = {}`, Regel wie R27, „Typ aus der Stelle“), sonst `R8`, Meldung `` `{}` needs a place of type map[K]V ``, ohne Hinweis. Steht ein Schlüssel zweimal im Literal, ist das `R30` am zweiten, wenn beide Literale oder `const` sind (Meldung `` duplicate key "a" ``, Hinweis `first used at main.dif:2:22`); sonst setzt der spätere Eintrag den Wert des früheren, wie `m[k] = v`. Mehrzeilig und mit abschließendem Komma wie `struct_lit` (R5, kanonisch §0).
 - **Lesen.** `m[k]` hat den Typ `?V`: `some(v)`, wenn `k` vorkommt, sonst `none`; nie ein Abbruch. `k` hat den Typ `K` (R8). Man benutzt es mit `??`, `switch` oder `try` (R12): `counts[w] ?? 0`.
 - **Schreiben.** `m[k] = v` ersetzt den Wert von `k` oder fügt den Eintrag hinten an. Für R6 gilt `m[k] = v` als Änderung von `m`, auch wenn `m[k]` kein Ort ist. Ersetzen ändert die Stelle des Eintrags nicht; wer `k` mit `remove` entfernt und wieder setzt, steht hinten. `m[k] += 1` und die anderen Zuweisungsoperatoren sind `R8` am Operator, Meldung `` cannot apply `+=` to ?int and int ``, Hinweis bei `+=` mit Zahlenwerten `counts.add("a", 1)` (§4.5), bei den anderen Operatoren `counts["a"] = (counts["a"] ?? 0) - 1` (mit `m[k]` aus dem Quelltext).
 - **Kein Ort.** Ein Eintrag wird nur durch `m[k] = v` ersetzt. `m[k].f = v`, `m[k].push(x)` (eine Methode, die `self` ändert) und `mut m[k]` sind `R30` am Anfang des Orts, Meldung `` a map entry is changed by assigning it ``, Hinweis `read it, change the copy, and store it: m[k] = v`.

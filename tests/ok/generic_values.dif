@@ -7,10 +7,10 @@ int apply(int(int, int) f, int a, int b) {
 }
 
 void main() {
-	int(int, int) f = max[int]
+	int(int, int) f = max
 	print(f(3, 9))
-	print(apply(max[int], 7, 2))
-	str(str, str) g = max[str]
+	print(apply(max, 7, 2))
+	str(str, str) g = max
 	print(g("a", "b"))
 	print(f)
 	more()

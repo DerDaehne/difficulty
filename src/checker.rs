@@ -583,8 +583,11 @@ struct Checker<'a> {
     requested: HashSet<String>,
     /// How deep instances nest in the declaration being checked.
     depth: u32,
-    /// An argument looked at for inference reported something that must stay.
-    peek_error: bool,
+    /// Expressions with written type arguments that alone tell the type of their place: the
+    /// place of such an expression tells nothing about it (R27, no fix).
+    own_targs: HashSet<(u32, u32)>,
+    /// The argument being looked at for the inference of an outer generic call.
+    peek_at: Option<(u32, u32)>,
     callees: HashMap<(u32, u32), String>,
     enum_bases: HashMap<(u32, u32), u32>,
     aliases: HashMap<String, String>,
@@ -681,7 +684,8 @@ impl<'a> Checker<'a> {
             requests: Vec::new(),
             requested: HashSet::new(),
             depth: 0,
-            peek_error: false,
+            own_targs: HashSet::new(),
+            peek_at: None,
             callees: HashMap::new(),
             enum_bases: HashMap::new(),
             aliases: HashMap::new(),
@@ -2513,7 +2517,12 @@ impl<'a> Checker<'a> {
     fn expr_kind(&mut self, e: &'a Expr, place: Ty) -> (Ty, Val) {
         match &e.kind {
             ExprKind::Missing | ExprKind::BlockAfterCall => (Ty::Err, Val::Runtime),
-            ExprKind::TypeApp(b, targs) => self.type_app_value(e, b, targs),
+            ExprKind::TypeApp(b, targs) => self.generic_fn_value(e, b, Some(targs), place),
+            ExprKind::Ident(n)
+                if self.gen_funcs.contains_key(n.as_str()) && self.local(n).is_none() =>
+            {
+                self.generic_fn_value(e, e, None, place)
+            }
             ExprKind::FuncLit(l) => self.func_lit_value(e, l, place),
             ExprKind::Int(v) if self.lit_float => (Ty::FloatLit, Val::Float(*v as f64)),
             ExprKind::Int(v) => (Ty::IntLit, Val::Int(*v as i128)),
@@ -2700,9 +2709,38 @@ impl<'a> Checker<'a> {
             }
             return (Ty::Bool, Val::Runtime);
         }
+        if matches!(op, "==" | "!=")
+            && (self.types_from_other_operand(l) || self.types_from_other_operand(r))
+        {
+            return self.equal_generic(op, l, r, opos);
+        }
         let (lt, lv) = self.expr(l);
         let (rt, rv) = self.expr(r);
         self.arith(op, op, (l, lt, lv), (r, rt, rv), opos)
+    }
+
+    /// `t == Tree.Empty`: a generic operand takes its type parameters from the other operand,
+    /// as from any place (R27); a literal operand tells no type and leaves both as they are.
+    fn equal_generic(&mut self, op: &str, l: &'a Expr, r: &'a Expr, opos: Pos) -> (Ty, Val) {
+        let left_known = !self.types_from_other_operand(l) || self.types_from_other_operand(r);
+        let (known, other) = if left_known { (l, r) } else { (r, l) };
+        let (kt, kv) = self.expr(known);
+        if kt == Ty::Err {
+            return (Ty::Err, Val::Runtime);
+        }
+        let (ot, ov) = if kt.is_lit() {
+            self.expr(other)
+        } else {
+            if generic::targs_site(known).is_some() {
+                if let Some(site) = generic::targs_site(other) {
+                    self.own_targs.insert((site.pos.offset, site.end));
+                }
+            }
+            self.at_place(kt, other, None)
+        };
+        let (k, o) = ((known, kt, kv), (other, ot, ov));
+        let (a, b) = if left_known { (k, o) } else { (o, k) };
+        self.arith(op, op, a, b, opos)
     }
 
     /// `l op r` for already evaluated operands; `shown` is the operator in messages

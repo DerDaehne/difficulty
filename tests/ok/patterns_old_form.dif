@@ -39,7 +39,7 @@ int sum(Tree[int] t) {
 void main() {
 	print(area(Shape.Rect(2, 3)))
 	print(width(Shape.Rect(4, 5)))
-	print(sum(Tree.Node(1, Tree.Node(2, Tree[int].Leaf, Tree[int].Leaf), Tree[int].Leaf)))
+	print(sum(Tree.Node(1, Tree.Node(2, Tree.Leaf, Tree.Leaf), Tree.Leaf)))
 	switch "42".parse_int() {
 	case some(int n):
 		print(n + 1)

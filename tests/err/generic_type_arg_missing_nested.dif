@@ -1,0 +1,12 @@
+// expect: error[R27] 11:8
+[]T empty[T]() {
+	return []
+}
+
+int count[T]([]T xs) {
+	return xs.len()
+}
+
+void main() {
+	print(count(empty()))
+}

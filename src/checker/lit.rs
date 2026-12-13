@@ -160,6 +160,11 @@ impl<'a> Checker<'a> {
     /// A variant constructor `E.V(…)` as a function value (R26).
     pub(super) fn ctor_value(&mut self, base: &Expr, m: &str) -> Option<Ty> {
         let eid = self.enum_of(base)?;
+        self.ctor_of(eid, m)
+    }
+
+    /// The constructor of variant `m` of enum `eid` as a function value.
+    pub(super) fn ctor_of(&mut self, eid: u32, m: &str) -> Option<Ty> {
         let fields = match &self.types[eid as usize].kind {
             Kind::Enum(vs) => vs.iter().find(|v| v.name == m).map(|v| v.fields.clone()),
             Kind::Struct(_) => None,

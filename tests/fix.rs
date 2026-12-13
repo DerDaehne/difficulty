@@ -630,7 +630,7 @@ fn names_at_builtins_and_function_values() {
 /// first type; the fix removes the types and keeps the names and `_` (R10).
 #[test]
 fn pattern_types_note_and_fix() {
-    let src = "enum Tree[T] {\n\tLeaf\n\tNode(T value, Tree[T] left, Tree[T] right)\n}\n\nint sum(Tree[int] t) {\n\tswitch t {\n\tcase Tree.Leaf:\n\t\treturn 0\n\tcase Tree.Node(int v, l, Tree[int] r):\n\t\treturn v + sum(l) + sum(r)\n\t}\n}\n\nvoid main() {\n\tprint(sum(Tree[int].Leaf))\n}\n";
+    let src = "enum Tree[T] {\n\tLeaf\n\tNode(T value, Tree[T] left, Tree[T] right)\n}\n\nint sum(Tree[int] t) {\n\tswitch t {\n\tcase Tree.Leaf:\n\t\treturn 0\n\tcase Tree.Node(int v, l, Tree[int] r):\n\t\treturn v + sum(l) + sum(r)\n\t}\n}\n\nvoid main() {\n\tprint(sum(Tree.Leaf))\n}\n";
     assert!(dif::check_source(src).is_empty());
     let ds = dif::check_hints("main.dif", src.as_bytes());
     let [d] = &ds[..] else { panic!("{ds:?}") };

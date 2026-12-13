@@ -115,7 +115,7 @@ void main() {
 	print(h.run(5))
 
 	Tree[int] a = Tree.Leaf(3)
-	Tree[int] e = Tree[int].Empty
+	Tree[int] e = Tree.Empty
 	Tree[int] n = Tree.Node(a, Tree.Node(e, Tree.Leaf(4)))
 	print(n.count())
 	print(n)
@@ -124,7 +124,7 @@ void main() {
 
 	Maybe[int] m = wrap(5)
 	print(m.or_else(9))
-	Maybe[int] none_m = Maybe[int].Nothing
+	Maybe[int] none_m = Maybe.Nothing
 	print(none_m.or_else(9))
 
 	Pair[[]str, Tree[int]] deep = Pair{first: ["a"], second: Tree.Leaf(4)}

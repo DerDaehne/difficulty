@@ -33,7 +33,7 @@ str names(Tree[str] t) {
 void main() {
 	print(area(Shape.Rect(2, 3)))
 	print(area(Shape.Circle(1.5)))
-	print(names(Tree.Node("b", Tree.Node("a", Tree[str].Leaf, Tree[str].Leaf), Tree[str].Leaf)))
+	print(names(Tree.Node("b", Tree.Node("a", Tree.Leaf, Tree.Leaf), Tree.Leaf)))
 	switch "42".parse_int() {
 	case some(n):
 		print(n + 1)

@@ -1,0 +1,9 @@
+true
+0
+5
+0
+Tree.Empty
+Box{names: [], tree: Tree.Leaf("ab")}
+true
+2.5
+Tree.Leaf(7)

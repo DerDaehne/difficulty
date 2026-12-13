@@ -215,9 +215,8 @@ const ROWS: &[Row] = &[
     ("function value", "", Some("\tvoid(int) f = void(int k) { print(k) }\n"), "f({A})", Some("1"), Some("1, 2"), Some(("", Same))),
     ("function value with a function type last", "void run(void(int, void()) f) {\n\tGO\n}\n\n", None, "f({A})", Some("1, void() {}"), Some("1, void() {}, 2"), Some(("1", Fills(&[], Some("pass a function literal: f(1, void() { … })"))))),
     ("generic function", PICK, Some(""), "int r = pick({A})", Some("1"), Some("1, 2"), Some(("", Same))),
-    ("generic function with type arguments", PICK, Some(""), "int r = pick[int]({A})", Some("1"), Some("1, 2"), Some(("", Same))),
+    ("generic function told by the place", "[]T none_of[T](int n) {\n\treturn []\n}\n\n", Some(""), "[]int r = none_of({A})", Some("1"), Some("1, 2"), Some(("", Same))),
     ("generic function of two", PICK2, Some(""), "int r = pick({A})", Some("1, 2"), Some("1, 2, 3"), Some(("1", Same))),
-    ("generic function of two with type arguments", PICK2, Some(""), "int r = pick[int]({A})", Some("1, 2"), Some("1, 2, 3"), Some(("1", Same))),
     ("generic function with a list of functions last", "void g[T](T x, [](void()) fs) {\n\tprint(1)\n}\n\n", Some("\t[](void()) fs = []\n"), "g({A})", Some("1, fs"), Some("1, fs, 2"), Some(("1", Same))),
     ("generic function with an optional function last", "void g[T](T x, ?(void()) f) {\n\tprint(1)\n}\n\n", Some(""), "g({A})", Some("1, none"), Some("1, none, 2"), Some(("1", Same))),
     ("function with two parameters", TWO, Some(""), "f({A})", Some("1, 2"), Some("1, 2, 3"), Some(("1", Same))),
@@ -234,10 +233,12 @@ const ROWS: &[Row] = &[
     ("function type only", "void run(void() body) {\n\tbody()\n}\n\n", Some(""), "run({A})", Some("void() {}"), Some("void() {}, 1"), Some(("", Fills(&[], Some("pass a function literal: run(void() { … })"))))),
     ("method with a function type last", "struct S {\n\tint n\n}\n\nvoid S.each(void() f) {\n\tf()\n}\n\n", Some("\tS s = S{n: 1}\n"), "s.each({A})", Some("void() {}"), Some("void() {}, 1"), Some(("", Fills(&[], Some("pass a function literal: s.each(void() { … })"))))),
     ("variant with a function value", "enum V {\n\tA(void() f)\n}\n\n", Some(""), "V r = V.A({A})", Some("void() {}"), Some("void() {}, 1"), Some(("", Fills(&[], Some("pass a function literal: V.A(void() { … })"))))),
-    ("generic function of a function type", APPLY, Some(""), "int r = apply({A})", Some("int() { return 1 }"), Some("int() { return 1 }, 2"), Some(("", Fills(&[], None)))),
-    ("generic function of a function type with type arguments", APPLY, Some(""), "int r = apply[int]({A})", Some("int() { return 1 }"), None, Some(("", Fills(&[], Some("pass a function literal: apply[int](int() { … })"))))),
+    // the place tells the type parameter the literal would tell
+    ("generic function of a function type", APPLY, Some(""), "int r = apply({A})", Some("int() { return 1 }"), Some("int() { return 1 }, 2"), Some(("", Fills(&[], Some("pass a function literal: apply(int() { … })"))))),
+    ("generic function of a function type without a place", APPLY, Some(""), "print(apply({A}))", Some("int() { return 1 }"), Some("int() { return 1 }, 2"), Some(("", Same))),
     ("generic function told by a first argument", "T apply[T](T x, T() f) {\n\treturn f()\n}\n\n", Some(""), "int r = apply({A})", Some("1, int() { return 1 }"), None, Some(("1", Fills(&[], Some("pass a function literal: apply(1, int() { … })"))))),
-    ("generic variant with a function value", "enum G[T] {\n\tA(T() f)\n}\n\n", Some(""), "G[int] r = G.A({A})", Some("int() { return 1 }"), Some("int() { return 1 }, 2"), Some(("", Fills(&[], None)))),
+    ("generic variant with a function value", "enum G[T] {\n\tA(T() f)\n}\n\n", Some(""), "G[int] r = G.A({A})", Some("int() { return 1 }"), Some("int() { return 1 }, 2"), Some(("", Fills(&[], Some("pass a function literal: G.A(int() { … })"))))),
+    ("generic variant with a function value without a place", "enum G[T] {\n\tA(T() f)\n}\n\n", Some(""), "print(G.A({A}))", Some("int() { return 1 }"), Some("int() { return 1 }, 2"), Some(("", Same))),
     // the block belongs to the outer call: the inner one lacks its function all the same
     ("call in the arguments of the call", TIMES, Some(""), "print(times({A}))", None, None, Some(("2", Same))),
     // the literal goes before the named arguments: no fix writes it there
@@ -320,13 +321,26 @@ fn block_changes_nothing_but_its_own_message() {
     );
 }
 
+/// Type arguments at the call and a block after it are two old forms, each with its message
+/// and fix (R27, R26); `dif fix` writes the new form of both.
 #[test]
 fn name_of_a_generic_function_with_type_arguments() {
     let src = format!("{APPLY}void main() {{\n\tint n = apply[int]() {BODY}\n}}\n");
-    // the block is the last argument: the fix writes the literal after the type arguments
-    let d = one(&src);
-    assert_eq!((d.pos.line, d.pos.col), (6, 23));
-    assert!(d.fix.is_some());
+    let ds = dif::check_source(&src);
+    let got: Vec<_> = ds
+        .iter()
+        .map(|d| (d.id, d.pos.line, d.pos.col, d.fix.is_some()))
+        .collect();
+    let want = [
+        ("R27.type_arg_inferred", 6, 15, true),
+        ("R26.block_argument", 6, 23, true),
+    ];
+    assert_eq!(got, want);
+    // the block has no `return`: the literal says so, nothing else stays
+    let new = format!("{APPLY}void main() {{\n\tint n = apply(int() {BODY})\n}}\n");
+    let (out, left, n) = dif::fix_source("main.dif", &src, false);
+    let left: Vec<_> = left.iter().map(|d| d.id).collect();
+    assert_eq!((out, left, n), (new, vec!["R8.missing_return"], 2));
 }
 
 #[test]
@@ -403,11 +417,20 @@ fn name_of_a_generic_function_with_type_arguments_as_an_argument() {
     let src = format!(
         "T apply[T](T() f) {{\n\treturn f()\n}}\n\nvoid show(int() f) {{\n\tprint(f())\n}}\n\nvoid main() {{\n\tshow(apply[int]() {BODY})\n}}\n"
     );
-    // the call has the type `int`, which `show` does not take: its own message
+    // the call has the type `int`, which `show` does not take: its own message; the place
+    // tells `int()`, not the written `int`, so the type arguments keep their fix to the user
     let ds = dif::check_source(&src);
     let ids: Vec<_> = ds.iter().map(|d| d.id).collect();
-    assert_eq!(ids, ["R8.type_mismatch", "R26.block_argument"]);
-    let d = &ds[1];
+    assert_eq!(
+        ids,
+        [
+            "R8.type_mismatch",
+            "R27.type_arg_inferred",
+            "R26.block_argument"
+        ]
+    );
+    assert!(ds[1].fix.is_none());
+    let d = &ds[2];
     assert_eq!((d.pos.line, d.pos.col), (10, 20));
     assert!(d.fix.is_some());
 }

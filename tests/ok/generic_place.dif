@@ -1,0 +1,55 @@
+// Type from the place (R27): a type parameter no argument tells comes from where the value goes.
+enum Tree[T] {
+	Empty
+	Leaf(T value)
+}
+
+[]T empty[T]() {
+	return []
+}
+
+T max[ordered T](T a, T b) {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+struct Box {
+	[]str names
+	Tree[str] tree
+}
+
+int size(Tree[str] t) {
+	switch t {
+		case Tree.Empty:
+			return 0
+		case Tree.Leaf(x):
+			return x.len()
+	}
+}
+
+Tree[f64] nothing() {
+	return Tree.Empty
+}
+
+void main() {
+	Tree[int] t = Tree.Empty
+	[]int xs = empty()
+	int(int, int) f = max
+	print(t == Tree.Empty)
+	print(xs.len())
+	print(f(3, 5))
+	// argument, return, field, the other operand of ==
+	print(size(Tree.Empty))
+	print(nothing())
+	Box b = Box{names: empty(), tree: Tree.Leaf("ab")}
+	print(b)
+	print(xs == empty())
+	// a literal takes the type of the place: f64, so 5 / 2 is 2.5
+	f64 m = max(3, 5)
+	print(m / 2)
+	// a constructor where a function is wanted
+	Tree[int](int) leaf = Tree.Leaf
+	print(leaf(7))
+}

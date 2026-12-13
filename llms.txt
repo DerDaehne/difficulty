@@ -509,12 +509,11 @@ receiver (`A Pair[A, B].left()`) and has none of its own. The only constraint is
 `sort`); `==`, text, `contains` and map keys work on every type. A body is checked once as
 written; every instance is its own type and code (`Pair[int, str]`).
 
-- **Inference** comes from the arguments only. A type argument they tell must not be written
-  (`max[int](3, 5)` is R27, fix `max(3, 5)`); the ones only the return type mentions are
-  written, in declaration order: `empty[int]()`. As a value all are written: `max[int]`.
-- **Struct literal:** the type stands on the left: `Pair[int, str] p = Pair{first: 1, second: "a"}`.
-- **`enum`:** `Tree.Leaf(3)` infers `T`; a variant without `T` in its values writes the type:
-  `Tree[int].Empty`.
+- **Type from the place:** what the arguments leave open comes from where the value goes, as
+  for `none`, `[]`, `{}`: `[]int xs = empty()`, `Tree[int] t = Tree.Empty`,
+  `int(int, int) f = max`, `Pair[int, str] p = Pair{first: 1, second: "a"}`. Type arguments
+  stand only in types: `max[int](3, 5)`, `Tree[int].Empty` are R27, fix removes them. Without
+  a place it is R27: declare a variable with the type first.
 
 ```dif
 T max[ordered T](T a, T b) {

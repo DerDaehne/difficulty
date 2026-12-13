@@ -69,7 +69,7 @@ void main() {
 	print(same(1, 1))
 	print(same("a", "b"))
 	print(same([1, 2], [1, 2]))
-	[]str none_here = empty[str]()
+	[]str none_here = empty()
 	print(none_here.len())
 	print(first_of(["x", "y"]))
 	map[str]int m = {"a": 1, "b": 2}
