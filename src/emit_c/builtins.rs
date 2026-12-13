@@ -101,14 +101,14 @@ impl<'a> Emitter<'a> {
         }
         let ct = self.c_ty(el);
         let mut c = String::new();
-        let _ = write!(c, "({{ {ct} e_[{}]; ", items.len());
+        let _ = write!(c, "({{ {ct} le_[{}]; ", items.len());
         for (k, x) in items.iter().enumerate() {
             let v = self.at(el, x);
-            let _ = write!(c, "e_[{k}] = {v}; ");
+            let _ = write!(c, "le_[{k}] = {v}; ");
         }
         let _ = write!(
             c,
-            "dif_list_from(&{}, e_, {}); }})",
+            "dif_list_from(&{}, le_, {}); }})",
             self.dty(el),
             items.len()
         );
@@ -931,12 +931,12 @@ impl<'a> Emitter<'a> {
         self.line(d, "{");
         self.line(d + 1, &format!("int {k} = 1;"));
         self.line(d + 1, &format!("for (int64_t {i} = 0; {k} >= 0; {i}++) {{"));
-        self.line(d + 2, "dif_str l_; dif_ioerr e_;");
+        self.line(d + 2, "dif_str l_; dif_ioerr ie_;");
         self.line(d + 2, &format!("(void){i};"));
-        self.line(d + 2, &format!("{k} = dif_io_read_line(&l_, &e_);"));
+        self.line(d + 2, &format!("{k} = dif_io_read_line(&l_, &ie_);"));
         self.line(d + 2, &format!("if ({k} == 0) break;"));
         self.line(d + 2, &format!("{rt} {y} = {{0}};"));
-        self.line(d + 2, &format!("if ({k} > 0) {{ {y}.ok = true; {y}.v = l_; }} else {{ {y}.e = dif_ioerr_val(e_); }}"));
+        self.line(d + 2, &format!("if ({k} > 0) {{ {y}.ok = true; {y}.v = l_; }} else {{ {y}.e = dif_ioerr_val(ie_); }}"));
         self.push_scope();
         self.loops.push(self.scopes.len() - 1);
         // the element is owned by the variable (or the failure leaves the function)

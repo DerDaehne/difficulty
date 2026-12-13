@@ -784,3 +784,25 @@ fn range_loop_builds_no_list() {
         ("499999999500000000", Some(0))
     );
 }
+
+#[test]
+fn captures_inside_lines_loops() {
+    let src = r#"use std.io
+
+void!io.IoErr main() {
+    int n = 7
+    void!io.IoErr() f = void!io.IoErr() {
+        for str l in try io.lines() {
+            print("{l} {n}")
+        }
+        for str!io.IoErr r in io.lines() {
+            print(n)
+        }
+    }
+    try f()
+}
+"#;
+    let r = run_with("capture-lines", src, b"a\nb\n", &[], &[]);
+    assert_eq!(r.out, "a 7\nb 7\n");
+    assert_eq!((r.err.as_str(), r.code), ("", 0));
+}

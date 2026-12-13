@@ -370,3 +370,14 @@ fn typedef_gives_the_same_c() {
     };
     assert_eq!(c(&named), c(&written));
 }
+
+/// A captured name inside a list literal in a function literal: the list's temporary must not
+/// shadow the capture environment.
+#[test]
+fn captures_inside_list_literals() {
+    let src = "struct P {\n\tint a\n\tstr s\n}\n\nvoid main() {\n\tint n = 3\n\tstr s = \"x\"\n\t[]int xs = [4, 5]\n\tvoid() f = void() {\n\t\t[]str p = [s]\n\t\t[]int q = [n + 1, xs[0]]\n\t\t[][]int r = [[n]]\n\t\t[]P ps = [P{a: n, s: s}]\n\t\tprint(\"{p[0]} {q[0]} {q[1]} {r[0][0]} {ps[0].a}{ps[0].s}\")\n\t}\n\tf()\n}\n";
+    assert_eq!(
+        run("capture-list", src),
+        ("x 4 4 3 3x\n".into(), String::new(), 0)
+    );
+}
