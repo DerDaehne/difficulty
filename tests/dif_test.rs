@@ -660,3 +660,29 @@ fn a_block_that_never_ends_times_out_and_leaves_no_process() {
         "FAIL s.dif:1 test \"spins\"\n    timed out after 10 s\ntest result: 0 passed, 1 failed\n";
     assert_eq!((out.as_str(), status.unwrap().code()), (want, Some(1)));
 }
+
+/// An `expect` whose condition gcc knows at compile time is still warning-free in the test C, at
+/// every optimisation level (gcc is named: `$CC` is clang under nix and does not warn).
+#[test]
+fn expect_with_a_constant_condition_is_warning_free() {
+    let src = "test \"t\" {\n\texpect(false)\n\texpect(1 > 2)\n\texpect(!true)\n\texpect_panic(\"x\", void() {\n\t\texpect(false)\n\t})\n}\n";
+    let (c, _) = dif::compile_tests("main.dif", src.as_bytes()).unwrap();
+    let dir = Dir::new("expect-constant");
+    dir.file("t.c", &c);
+    for opt in ["-O0", "-Og", "-O1", "-O2", "-O3", "-Os"] {
+        let out = Command::new("gcc")
+            // nix adds _FORTIFY_SOURCE, which warns (#warning) at -O0: not what is tested here
+            .args(["-std=c11", opt, "-Wall", "-Wextra", "-Wno-cpp", "-Werror"])
+            .arg("-o")
+            .arg(dir.0.join("t"))
+            .arg(dir.0.join("t.c"))
+            .arg("-lm")
+            .output()
+            .expect("gcc is needed for this test");
+        assert!(
+            out.status.success(),
+            "{opt}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+}

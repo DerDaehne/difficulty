@@ -2042,7 +2042,7 @@ impl<'a> Emitter<'a> {
         let text = c_string(self.text_of(cond).as_bytes());
         let p = e.pos;
         format!(
-            "({{ dif_str xv{id}[{n}]; bool xd{id}[{n}] = {{false}}; const char *const xt{id}[{n}] = {{{list}}}; bool xk{id} = {c}; if (!xk{id}) dif_expect_fail({}, {}, {}, {text}, {}, xt{id}, xv{id}, xd{id}); for (int xi = 0; xi < {}; xi++) if (xd{id}[xi]) dif_str_dec(xv{id}[xi]); }})",
+            "({{ dif_str xv{id}[{n}] = {{0}}; bool xd{id}[{n}] = {{false}}; const char *const xt{id}[{n}] = {{{list}}}; bool xk{id} = {c}; if (!xk{id}) dif_expect_fail({}, {}, {}, {text}, {}, xt{id}, xv{id}, xd{id}); for (int xi = 0; xi < {}; xi++) if (xd{id}[xi]) dif_str_dec(xv{id}[xi]); }})",
             p.line,
             p.col,
             p.offset % self.info.stride,
