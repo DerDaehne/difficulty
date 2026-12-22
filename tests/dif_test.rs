@@ -610,6 +610,41 @@ test result: 0 passed, 2 failed
     assert_eq!((out.as_str(), err.as_str(), code), (want, "", 1));
 }
 
+/// Any other death by signal is a crash, also after a forged panic line: here the file size
+/// limit (SIGXFSZ) ends the block.
+#[test]
+fn expect_panic_takes_no_other_signal_for_a_panic() {
+    let d = Dir::new("expect-panic-other-signal");
+    d.file(
+        "x.dif",
+        "use std.io\n\ntest \"killed\" {\n\texpect_panic(\"overflow\", void() {\n\t\tio.eprint(\"panic: overflow (main.dif:1:1)\")\n\t\t_ = io.write_file(\"big\", \"0123456789abcdef\".repeat(500000))\n\t})\n}\n",
+    );
+    let r = Command::new("sh")
+        .current_dir(&d.0)
+        .args(["-c", "ulimit -f 4096; exec \"$0\" test x.dif"])
+        .arg(env!("CARGO_BIN_EXE_dif"))
+        .output()
+        .unwrap();
+    let out = String::from_utf8_lossy(&r.stdout);
+    assert!(out.contains("killed by signal"), "{out}");
+    assert_eq!(r.status.code(), Some(1), "{out}");
+}
+
+/// A panic whose line does not start its own line on stderr is no pass, but the report does not
+/// claim that the block finished.
+#[test]
+fn a_panic_after_a_partial_stderr_line_is_not_reported_as_finished() {
+    let d = Dir::new("expect-panic-partial");
+    d.file(
+        "p.dif",
+        "use std.io\n\ntest \"partial\" {\n\texpect_panic(\"division\", void() {\n\t\t_ = io.write_file(\"/dev/stderr\", \"partial \")\n\t\tint zero = 0\n\t\tprint(1 / zero)\n\t})\n}\n",
+    );
+    let (out, _, code) = d.dif(&["test", "p.dif"]);
+    assert!(out.contains("without a panic message"), "{out}");
+    assert!(!out.contains("the block finished"), "{out}");
+    assert_eq!(code, 1, "{out}");
+}
+
 #[test]
 fn a_block_that_never_ends_times_out_and_leaves_no_process() {
     use std::os::unix::process::CommandExt;
@@ -665,7 +700,8 @@ fn a_block_that_never_ends_times_out_and_leaves_no_process() {
 /// every optimisation level (gcc is named: `$CC` is clang under nix and does not warn).
 #[test]
 fn expect_with_a_constant_condition_is_warning_free() {
-    let src = "test \"t\" {\n\texpect(false)\n\texpect(1 > 2)\n\texpect(!true)\n\texpect_panic(\"x\", void() {\n\t\texpect(false)\n\t})\n}\n";
+    // the second test has its own function: after a first failing `expect` the rest is dead code
+    let src = "test \"t\" {\n\texpect(false)\n\texpect(1 > 2)\n\texpect(!true)\n\texpect_panic(\"x\", void() {\n\t\texpect(false)\n\t})\n}\ntest \"u\" {\n\tint n = 1\n\texpect(false && n == 2)\n}\n";
     let (c, _) = dif::compile_tests("main.dif", src.as_bytes()).unwrap();
     let dir = Dir::new("expect-constant");
     dir.file("t.c", &c);
@@ -771,6 +807,35 @@ test \"out of memory\" {
         (verdicts, err.as_str(), code),
         (want.to_vec(), "", 1),
         "{out}"
+    );
+}
+
+/// A test run that inherits a blocked SIGUSR1 still sees the panic of a block.
+#[cfg(target_os = "linux")] // `env --block-signal` is GNU
+#[test]
+fn expect_panic_works_with_a_blocked_sigusr1() {
+    let d = Dir::new("expect-panic-blocked");
+    d.file(
+        "b.dif",
+        "test \"panics\" {\n\texpect_panic(\"division\", void() {\n\t\tint zero = 0\n\t\tprint(1 / zero)\n\t})\n}\n",
+    );
+    let r = Command::new("env")
+        .current_dir(&d.0)
+        .args([
+            "--block-signal=USR1",
+            env!("CARGO_BIN_EXE_dif"),
+            "test",
+            "b.dif",
+        ])
+        .output()
+        .unwrap();
+    let out = String::from_utf8_lossy(&r.stdout);
+    assert_eq!(
+        (&*out, r.status.code()),
+        (
+            "ok   b.dif:1 test \"panics\"\ntest result: 1 passed, 0 failed\n",
+            Some(0)
+        )
     );
 }
 

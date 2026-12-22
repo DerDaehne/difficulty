@@ -207,6 +207,7 @@ static void dif_expect_panic(int line, int col, int64_t off, const char *text, i
         }
         i = j + 1;
     }
+    if (panicked && !msg) code = 2; // the panic line does not start a line of its own
     if (code != 0) { // a failed `expect`, `os.exit`, …: passed on
         fwrite(b.p, 1, (size_t)b.n, stderr);
         DIF_EXIT(code);
