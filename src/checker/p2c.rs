@@ -421,8 +421,7 @@ impl<'a> Checker<'a> {
 
     /// A type text of the compiler as the code of this file writes it, for hints: `sio.IoErr`.
     pub(super) fn spell(&self, text: &str) -> String {
-        let io = format!("{}.IoErr", self.std_name("io"));
-        text.replace("io.IoErr", &io).replace("_.", "")
+        written_as(text, self.std_name("io"))
     }
 
     pub(super) fn code_ty(&self, t: Ty) -> String {

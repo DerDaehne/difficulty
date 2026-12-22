@@ -13,6 +13,7 @@ use crate::diag::{Diag, Fix, Pos};
 use crate::generics::{self, Request};
 use crate::lexer::Fmt;
 use crate::live::{self, CallChanges};
+use crate::parser::written_as;
 
 mod generic;
 mod lit;

@@ -842,11 +842,7 @@ impl<'a> Parser<'a> {
     /// A key of the AST as the source writes it, for hints and fixes.
     fn written(&self, key: &str) -> String {
         let io = self.io_names.iter().min().map_or("io", String::as_str);
-        rewrite_dotted(key, |module, name| match (module, name) {
-            ("_", written) => written.into(),
-            ("io", "IoErr") => format!("{io}.IoErr"),
-            _ => format!("{module}.{name}"),
-        })
+        written_as(key, io)
     }
 
     /// The one place a written `M.T` is resolved, by what `use` binds `M` to: the standard type
@@ -3807,6 +3803,17 @@ impl<'a> Parser<'a> {
         let reserved = matches!(self.peek(), Tok::Kw(_));
         self.name().filter(|_| !reserved)
     }
+}
+
+/// Compiler text as code writes it: `_.M.T` is `M.T`, and `io` names the standard `IoErr`.
+pub(crate) fn written_as(text: &str, io: &str) -> String {
+    rewrite_dotted(text, |module, name| {
+        match (module, name.split('.').next()) {
+            ("_", _) => name.into(),
+            ("io", Some("IoErr")) => format!("{io}.{name}"),
+            _ => format!("{module}.{name}"),
+        }
+    })
 }
 
 /// `text` with every dotted name `a.b` in it replaced by `with("a", "b")`.

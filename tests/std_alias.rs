@@ -301,3 +301,50 @@ fn a_foreign_type_form_keeps_the_name_of_the_file() {
         assert_eq!(dif::fix_source("main.dif", &src, false).0, fixed);
     }
 }
+
+/// A name that only contains a module key is the program's own and stays as written.
+#[test]
+fn a_hint_replaces_only_whole_names() {
+    for uses in ["", "use std.io as sio\n"] {
+        for (ty, variant) in [("Foo_", "A"), ("radio", "IoErr")] {
+            let src = format!(
+                "{uses}\nenum {ty} {{\n\t{variant}\n\tB\n}}\n\nvoid f({ty} v) {{\n\tswitch v {{\n\tcase {ty}.B:\n\t\tprint(1)\n\t}}\n}}\n\nvoid main() {{\n\tf({ty}.B)\n}}\n"
+            );
+            let want = diag(
+                "R10.switch_missing",
+                at(&src, "switch", 0),
+                &format!("switch does not handle {ty}.{variant}"),
+                Some(format!("add case {ty}.{variant}: …, or default:")),
+            );
+            assert_eq!(check(&src), vec![want], "{src}");
+        }
+    }
+}
+
+#[test]
+fn an_arrow_return_type_is_shown_under_the_alias() {
+    for n in &NAMINGS {
+        broken(
+            n,
+            "int h({s}.IoErr e) -> {s}.IoErr {\n\treturn e\n}\n\nvoid main() {\n}\n",
+            "->",
+            "R2.return_first",
+            "the return type comes first",
+            Some("{s}.IoErr h({s}.IoErr e) {"),
+        );
+    }
+}
+
+#[test]
+fn a_try_between_failure_types_names_the_enum_under_the_alias() {
+    for n in &NAMINGS {
+        broken(
+            n,
+            "int!str g() {\n\treturn 1\n}\n\nint!{s}.IoErr f() {\n\tint x = try g()\n\treturn x\n}\n\nvoid main() {\n}\n",
+            "try",
+            "R12.try_error_mismatch",
+            "`try` gives str, but the function returns int!io.IoErr",
+            Some("translate it with try … or {s}.IoErr.V(…)"),
+        );
+    }
+}
