@@ -315,9 +315,6 @@ pub fn check(
     diags.extend(c.block_diags);
     diags.extend(c.const_diags);
     for d in &mut diags {
-        d.hint = d.hint.as_deref().map(|h| p2c::with_bound_names(&c.uses, h));
-    }
-    for d in &mut diags {
         if !d.id.starts_with("R27.type_arg_inferred") {
             continue;
         }
@@ -1415,12 +1412,13 @@ impl<'a> Checker<'a> {
                 .collect();
             format!("[{}]", list.join(", "))
         };
-        format!(
+        let header = format!(
             "{} {recv}{}{tps}({})",
             f.ret.name,
             f.name,
             params.join(", ")
-        )
+        );
+        self.spell(&header)
     }
 
     /// The call is inside the recursion cycle of its callee: the outer call reports.
@@ -2053,7 +2051,11 @@ impl<'a> Checker<'a> {
                     self.err("R8.assign_fn", place.pos, msg, None);
                 } else {
                     let (t, _) = self.rvalue(value);
-                    let ty = if t == Ty::Err { "T".into() } else { self.tn(t) };
+                    let ty = if t == Ty::Err {
+                        "T".into()
+                    } else {
+                        self.code_ty(t)
+                    };
                     let hint =
                         format!("declare it with a type: {ty} {name} = {}", self.text(value));
                     self.err(
@@ -2244,7 +2246,8 @@ impl<'a> Checker<'a> {
                     (Some(first), None) => {
                         let list: Vec<&str> = missing.iter().map(|s| s.as_str()).collect();
                         let msg = format!("switch does not handle {}", list.join(", "));
-                        let hint = format!("add case {first}: …, or default:");
+                        let case = self.spell(first);
+                        let hint = format!("add case {case}: …, or default:");
                         self.err("R10.switch_missing", pos, msg, Some(hint));
                     }
                     (None, Some((_, dpos))) => {
@@ -2319,7 +2322,7 @@ impl<'a> Checker<'a> {
                     if is_variant {
                         let hint = format!(
                             "case {}.{n}:",
-                            generics::base_of(self.types[id as usize].key)
+                            self.spell(generics::base_of(self.types[id as usize].key))
                         );
                         self.err(
                             "R10.variant_qualified",
@@ -2349,10 +2352,13 @@ impl<'a> Checker<'a> {
                 binds,
                 pos,
             } => {
-                let ty = &*self.type_name(ty, *pos)?;
+                if self.unimported(ty, *pos) {
+                    return None;
+                }
                 let found = self.enum_id(ty).or_else(|| self.generic_enum_of(ty, over));
                 let Some(eid) = found else {
-                    let msg = format!("`{ty}` is not an enum of this module");
+                    let written = ty.strip_prefix("_.").unwrap_or(ty);
+                    let msg = format!("`{written}` is not an enum of this module");
                     self.err("R4.not_enum", *pos, msg, None);
                     return None;
                 };
@@ -2362,7 +2368,7 @@ impl<'a> Checker<'a> {
                         None => {
                             let names: Vec<&str> = vs.iter().map(|v| v.name).collect();
                             let hint = closest(name, names.into_iter())
-                                .map(|c| format!("did you mean {ty}.{c}?"));
+                                .map(|c| format!("did you mean {}.{c}?", self.spell(ty)));
                             self.err(
                                 "R4.no_variant",
                                 *pos,
@@ -2386,7 +2392,12 @@ impl<'a> Checker<'a> {
                     }
                     if bs.iter().all(|b| b.is_none()) {
                         let msg = "nothing is bound";
-                        self.err("R10.nothing_bound", *pos, msg, Some(format!("case {key}:")));
+                        self.err(
+                            "R10.nothing_bound",
+                            *pos,
+                            msg,
+                            Some(format!("case {}:", self.spell(&key))),
+                        );
                         return Some((key, *pos));
                     }
                     let fits = bs.len() == vfields.len()
@@ -2446,7 +2457,7 @@ impl<'a> Checker<'a> {
             .map(|b| b.as_ref().map_or("_", |b| b.name.as_str()))
             .collect();
         let d = Diag::new("H2.pattern_type", first, "the pattern needs no types")
-            .hint(format!("case {key}({}):", names.join(", ")))
+            .hint(format!("case {}({}):", self.spell(key), names.join(", ")))
             .fix(first.offset, to, text);
         self.hints.push(d);
     }
@@ -4073,7 +4084,7 @@ impl<'a> Checker<'a> {
                     _ => {
                         let hint = decl
                             .filter(|_| !matches!(want, Ty::Res(_)))
-                            .map(|n| format!("declare it as ?{} {n}", self.tn(want)));
+                            .map(|n| format!("declare it as ?{} {n}", self.code_ty(want)));
                         self.wrong_place(want, "none", e, hint);
                         (Ty::Err, Val::Runtime)
                     }
@@ -4096,7 +4107,11 @@ impl<'a> Checker<'a> {
                         let hint = decl
                             .filter(|_| et != Ty::Err && !matches!(want, Ty::Opt(_)))
                             .map(|n| {
-                                format!("declare it as {}!{} {n}", self.tn(want), self.tn(et))
+                                format!(
+                                    "declare it as {}!{} {n}",
+                                    self.code_ty(want),
+                                    self.code_ty(et)
+                                )
                             });
                         self.wrong_place(want, "err(…)", e, hint);
                         (Ty::Err, Val::Runtime)
@@ -4106,7 +4121,7 @@ impl<'a> Checker<'a> {
             ExprKind::SomeVal(x) => {
                 let (t, v) = self.some_val(e, x, Some(want), None);
                 if t != Ty::Err && !self.fits_place(want, t) && want != Ty::Err {
-                    let hint = decl.map(|n| format!("declare it as {} {n}", self.tn(t)));
+                    let hint = decl.map(|n| format!("declare it as {} {n}", self.code_ty(t)));
                     self.wrong_place(want, &self.tn(t), e, hint);
                     (Ty::Err, Val::Runtime)
                 } else {
@@ -4383,9 +4398,9 @@ impl<'a> Checker<'a> {
                             Ty::Named(id)
                                 if self.enum_id(self.types[id as usize].key).is_some() =>
                             {
-                                format!("translate it with try … or {}.V(…)", self.tn(f))
+                                format!("translate it with try … or {}.V(…)", self.code_ty(f))
                             }
-                            _ => format!("translate it with try … or <a {}>", self.tn(f)),
+                            _ => format!("translate it with try … or <a {}>", self.code_ty(f)),
                         };
                         self.err("R12.try_error_mismatch", e.pos, msg, Some(hint));
                         return (Ty::Err, Val::Runtime);
@@ -4397,7 +4412,7 @@ impl<'a> Checker<'a> {
                     let msg = "`or` needs a function that returns U!F";
                     let hint = format!(
                         "remove the or part, or return {}!F",
-                        self.tn(self.opts[i as usize])
+                        self.code_ty(self.opts[i as usize])
                     );
                     self.err("R12.or_needs_result_fn", o.pos, msg, Some(hint));
                     return (Ty::Err, Val::Runtime);
@@ -4414,8 +4429,11 @@ impl<'a> Checker<'a> {
             }
             _ => {
                 let want = match xt {
-                    Ty::Res(i) => format!("{}!{}", self.tn(ret), self.tn(self.ress[i as usize].1)),
-                    _ => format!("?{}", self.tn(ret)),
+                    Ty::Res(i) => {
+                        let error = self.ress[i as usize].1;
+                        format!("{}!{}", self.code_ty(ret), self.code_ty(error))
+                    }
+                    _ => format!("?{}", self.code_ty(ret)),
                 };
                 let msg = "`try` needs a function that returns T!E or ?T";
                 let hint = if ret == Ty::Void && matches!(xt, Ty::Opt(_)) {

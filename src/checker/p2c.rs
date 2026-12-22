@@ -2,8 +2,6 @@
 //! literals, index, conversions, builtin methods and `for` over collections and
 //! results (R2, R5, R8, R11, R14, R16, R28–R31, §4).
 
-use std::borrow::Cow;
-
 use super::*;
 
 /// The standard modules (R16).
@@ -378,43 +376,57 @@ impl<'a> Checker<'a> {
                 Ty::Err
             }
             n if Num::from_name(n).is_some() => Ty::Num(Num::from_name(n).unwrap_or(Num::F64)),
-            n => match self.type_name(n, pos) {
-                Some(key) => self.named_ty(n, &key, pos),
-                None => Ty::Err,
-            },
+            n => self.named_ty(n, pos),
         }
     }
 
-    fn named_ty(&mut self, n: &str, key: &str, pos: Pos) -> Ty {
-        match self.type_ids.get(key) {
+    fn named_ty(&mut self, n: &str, pos: Pos) -> Ty {
+        match self.type_ids.get(n) {
             Some(&id) => Ty::Named(id),
             None if self.typedefs.contains_key(n) => self.typedef_ty(n),
             None => {
                 let prims = ["int", "bool", "str", "rune", "f64", "u8", "i32"];
                 let names = prims.into_iter().chain(self.type_ids.keys().copied());
-                let hint = closest(n, names).map(|c| format!("did you mean {c}?"));
-                self.err("R4.unknown_type", pos, format!("unknown type `{n}`"), hint);
+                let spelled: Vec<String> = names.map(|k| self.spell(k)).collect();
+                let written = n.strip_prefix("_.").unwrap_or(n);
+                let hint = closest(written, spelled.iter().map(String::as_str))
+                    .map(|c| format!("did you mean {c}?"));
+                if !self.unimported(n, pos) {
+                    let msg = format!("unknown type `{written}`");
+                    self.err("R4.unknown_type", pos, msg, hint);
+                }
                 Ty::Err
             }
         }
     }
 
-    /// The key of a written type name: `sio.IoErr` is `io.IoErr`; `None` when the module before
-    /// the dot is not imported under that name (reported).
-    pub(super) fn type_name<'n>(&mut self, n: &'n str, pos: Pos) -> Option<Cow<'n, str>> {
-        let Some((m, rest)) = n.split_once('.') else {
-            return Some(n.into());
+    /// Reports a key `_.M.…` whose `M` is a standard module the file has not imported.
+    pub(super) fn unimported(&mut self, key: &str, pos: Pos) -> bool {
+        let module = key.strip_prefix("_.").and_then(|k| k.split('.').next());
+        let Some(&std) = module.and_then(|m| STD_MODULES.iter().find(|s| **s == m)) else {
+            return false;
         };
-        if let Some(std) = self.std_bound(m) {
-            return Some(format!("{std}.{rest}").into());
+        let taken = self.std_bound(std).is_some() || self.user_module(std).is_some();
+        if !taken {
+            self.not_imported(std, pos);
         }
-        // a copy of a generic declaration (behind the source) may name the type it was given
-        let written = pos.offset < self.stride || !self.imports.contains(&m);
-        if written && STD_MODULES.contains(&m) && self.user_module(m).is_none() {
-            self.not_imported(m, pos);
-            return None;
-        }
-        Some(n.into())
+        !taken
+    }
+
+    /// The name the file calls a standard module by.
+    fn std_name(&self, std: &str) -> &str {
+        let line = self.uses.iter().find(|u| u.std_module() == Some(std));
+        line.map_or(if std == "io" { "io" } else { "os" }, |u| u.bound().0)
+    }
+
+    /// A type text of the compiler as the code of this file writes it, for hints: `sio.IoErr`.
+    pub(super) fn spell(&self, text: &str) -> String {
+        let io = format!("{}.IoErr", self.std_name("io"));
+        text.replace("io.IoErr", &io).replace("_.", "")
+    }
+
+    pub(super) fn code_ty(&self, t: Ty) -> String {
+        self.spell(&self.tn(t))
     }
 
     /// The type a `typedef` name stands for (R2), resolved on first use. A name met again while
@@ -1227,7 +1239,8 @@ impl<'a> Checker<'a> {
         // (parameters, result, effect)
         let spec: Option<(Vec<Ty>, Ty, bool)> = match (module, name) {
             ("io", "lines") => {
-                let hint = "for str line in try io.lines() { … }".to_string();
+                let io = self.std_name("io");
+                let hint = format!("for str line in try {io}.lines() {{ … }}");
                 let msg = "`io.lines()` can only be the source of a for loop";
                 self.err("R11.io_lines_outside_for", e.pos, msg, Some(hint));
                 return (Ty::Err, Val::Runtime);
@@ -1395,8 +1408,14 @@ impl<'a> Checker<'a> {
             return;
         }
         let msg = format!("expected {}, found {}", self.tn(have), self.tn(want));
-        let hint = (!tried && self.inner(want) == Some(have))
-            .then(|| format!("for {} {} in try {}", self.tn(have), v.name, self.text(src)));
+        let hint = (!tried && self.inner(want) == Some(have)).then(|| {
+            format!(
+                "for {} {} in try {}",
+                self.code_ty(have),
+                v.name,
+                self.text(src)
+            )
+        });
         self.err("R8.type_mismatch", v.pos, msg, hint);
     }
 }
@@ -1412,29 +1431,4 @@ impl<'a> Checker<'a> {
     pub(super) fn builtin_changes(&mut self, bt: Ty, m: &str) -> bool {
         self.builtin_sig(bt, m).is_some_and(|s| s.changes)
     }
-}
-
-/// Hints that are put into the code write `sio.` where a message says `io.`.
-pub(super) fn with_bound_names(uses: &[&UseDecl], hint: &str) -> String {
-    let aliased = uses.iter().filter_map(|u| {
-        let (std, bound) = (u.std_module()?, u.bound().0);
-        (std != bound).then_some((std, bound))
-    });
-    aliased.fold(hint.to_string(), |text, (std, bound)| {
-        qualify(&text, std, bound)
-    })
-}
-
-/// `text` with the qualifier `std.` written `bound.`; `radio.` and `std.io.` are left alone.
-fn qualify(text: &str, std: &str, bound: &str) -> String {
-    let qualifier = format!("{std}.");
-    let (mut out, mut rest) = (String::new(), text);
-    while let Some((before, after)) = rest.split_once(&qualifier) {
-        out.push_str(before);
-        let part_of_name = out.ends_with(|c: char| c.is_alphanumeric() || c == '.');
-        out.push_str(if part_of_name { std } else { bound });
-        out.push('.');
-        rest = after;
-    }
-    out + rest
 }

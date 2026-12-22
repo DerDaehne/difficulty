@@ -291,13 +291,13 @@ impl<'a> Checker<'a> {
                         format!("{m}{} {}", p.ty.name, p.name)
                     })
                     .collect();
-                format!(
+                self.spell(&format!(
                     "{} {}[{}]({})",
                     f.ret.name,
                     f.name,
                     tps(&f.tparams),
                     ps.join(", ")
-                )
+                ))
             }
             Decl::Struct(s) => format!("struct {}[{}]", s.name, tps(&s.tparams)),
             Decl::Enum(e) => format!("enum {}[{}]", e.name, tps(&e.tparams)),
@@ -323,7 +323,8 @@ impl<'a> Checker<'a> {
                     let prev = *prev;
                     self.already(&p.name, p.pos, prev);
                 } else if !self.predefined(&p.name, p.pos) {
-                    if let Some(prev) = self.module_pos(&p.name) {
+                    let used = self.uses.iter().find(|u| u.bound().0 == p.name);
+                    if let Some(prev) = self.module_pos(&p.name).or(used.map(|u| u.bound().1)) {
                         self.already(&p.name, p.pos, prev);
                     }
                 }
@@ -879,6 +880,7 @@ impl<'a> Checker<'a> {
             "" => "x",
             v => v,
         };
+        let ty = self.spell(&ty);
         format!("declare a variable with the type first: {ty} {var} = {value}")
     }
 

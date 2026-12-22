@@ -1,0 +1,11 @@
+use std.io as sio
+use std.os as io
+
+T id[T](T a) {
+	return a
+}
+
+void main() {
+	sio.IoErr e = id(sio.IoErr.NotFound("x"))
+	print(e)
+}

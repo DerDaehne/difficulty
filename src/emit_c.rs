@@ -2,7 +2,6 @@
 //! Names get the prefix `d_`; `#line` points every statement at the `.dif` source.
 //! The runtime `rt/dif_rt.h` is embedded into the file.
 
-use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
@@ -646,7 +645,6 @@ impl<'a> Emitter<'a> {
             (n, rest)
         };
         *s = rest;
-        let n = &*self.std_type(n);
         let n = self.info.aliases.get(n).map_or(n, |k| k.as_str());
         if let Some(&t) = self.info.typedefs.get(n) {
             return t;
@@ -739,17 +737,7 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    /// `sio.IoErr` is `io.IoErr`.
-    fn std_type<'n>(&self, name: &'n str) -> Cow<'n, str> {
-        let aliased = name.split_once('.').and_then(|(bound, ty)| {
-            let std = self.imports.get(bound)?;
-            (*std != bound).then(|| format!("{std}.{ty}"))
-        });
-        aliased.map_or(name.into(), Cow::Owned)
-    }
-
     fn enum_named(&self, name: &str) -> Option<u32> {
-        let name = &*self.std_type(name);
         let i = self.info.types.iter().position(|d| d.name == name)?;
         matches!(self.info.types[i].body, TypeBody::Enum(_)).then_some(i as u32)
     }

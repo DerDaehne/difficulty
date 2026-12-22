@@ -1,0 +1,10 @@
+use std.io as sio
+use io
+
+int f(io.IoErr e) {
+	return 1
+}
+
+void main() {
+	print(f(sio.IoErr.NotFound("x")))
+}

@@ -444,6 +444,19 @@ fn folder_runs_resolve_from_the_folder_given() {
 }
 
 #[test]
+fn a_cycle_through_the_start_file_of_a_folder_run_is_said_once() {
+    let dir = folder_with(&[
+        ("proj/net/a.dif", "use net.b\n"),
+        ("proj/net/b.dif", "use net.a\n"),
+    ]);
+    let (_, err, code) = dif(&dir, &["test", "proj"]);
+    let want = "proj/net/b.dif:1:5: error[R16]: `use` makes a cycle: net.a -> net.b -> net.a\n\
+                \x20 hint: move what both need into a third module\n";
+    assert_eq!((err.as_str(), code), (want, 2));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn a_folder_run_says_each_message_and_each_cycle_once() {
     let dir = folder_with(&[
         ("main.dif", "use net.a\nuse broken\n"),

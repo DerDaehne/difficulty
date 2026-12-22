@@ -238,7 +238,7 @@ impl<'a> Checker<'a> {
                     (true, true) => " ",
                     (true, false) => ", ",
                 };
-                let ty = self.tn(pt);
+                let ty = self.code_ty(pt);
                 let (head, shown) = if before.contains('\n') {
                     let comma = if args.is_empty() { "" } else { ", " };
                     (format!("{}(…", self.text(f)), comma)

@@ -28,7 +28,7 @@ pub fn parse(src: &str, toks: &[Token], lex: &[Diag]) -> (Module, Vec<Diag>) {
     let mut p = Parser::new(src, toks, breaks);
     p.generics = generic_names(toks);
     (p.types, p.consts) = declared_names(toks);
-    p.modules = std_names(toks);
+    (p.modules, p.io_names) = std_names(toks);
     let m = p.module();
     (m, p.out)
 }
@@ -274,6 +274,8 @@ struct Parser<'a> {
     looking: std::cell::Cell<u8>,
     /// The names a standard type may be qualified with.
     modules: HashSet<String>,
+    /// Those of them that stand for `std.io`.
+    io_names: HashSet<String>,
     out: Vec<Diag>,
 }
 
@@ -304,6 +306,7 @@ impl<'a> Parser<'a> {
             definitions: None,
             looking: Default::default(),
             modules: HashSet::new(),
+            io_names: HashSet::new(),
             out: Vec::new(),
         }
     }
@@ -836,6 +839,27 @@ impl<'a> Parser<'a> {
         end
     }
 
+    /// A key of the AST as the source writes it, for hints and fixes.
+    fn written(&self, key: &str) -> String {
+        let io = self.io_names.iter().min().map_or("io", String::as_str);
+        rewrite_dotted(key, |module, name| match (module, name) {
+            ("_", written) => written.into(),
+            ("io", "IoErr") => format!("{io}.IoErr"),
+            _ => format!("{module}.{name}"),
+        })
+    }
+
+    /// The one place a written `M.T` is resolved, by what `use` binds `M` to: the standard type
+    /// is `io.IoErr` under any name; anything else is `_.M.T`, which names no type and which no
+    /// source can write. The checker and the emitter read these as they are.
+    fn type_key(&self, module: &str, name: &str) -> String {
+        if name == "IoErr" && self.io_names.contains(module) {
+            "io.IoErr".into()
+        } else {
+            format!("_.{module}.{name}")
+        }
+    }
+
     /// `io.IoErr`: a module name, a dot and a name.
     fn qualified_at(&self, k: usize) -> bool {
         *self.peek_n(k + 1) == Tok::Op(".") && matches!(self.peek_n(k + 2), Tok::Ident(_))
@@ -1053,7 +1077,10 @@ impl<'a> Parser<'a> {
             );
             name = "?".into();
         }
-        TypeRef { name, pos: p }
+        TypeRef {
+            name: rewrite_dotted(&name, |module, name| self.type_key(module, name)),
+            pos: p,
+        }
     }
 
     /// The one message for the foreign forms of the type written from `p`, whose name is `name`.
@@ -1426,7 +1453,7 @@ impl<'a> Parser<'a> {
         let lengths = self.groups();
         let lists = "[]".repeat(lengths.len());
         ty.name = format!("{lists}{}", element_name(std::mem::take(&mut ty.name)));
-        let text = format!("{} {name}", ty.name);
+        let text = format!("{} {name}", self.written(&ty.name));
         let mut d = Diag::new("R5.list_form", open, LIST_FORM).hint(text.clone());
         // C ignores the first length of a parameter; any further one is part of the type
         let lossy = lengths.iter().skip(1).any(Option::is_some);
@@ -1864,9 +1891,10 @@ impl<'a> Parser<'a> {
             if let Some((p, id, msg)) = foreign {
                 let list: Vec<String> = params
                     .iter()
-                    .map(|q| format!("{} {}", q.ty.name, q.name))
+                    .map(|q| format!("{} {}", self.written(&q.ty.name), q.name))
                     .collect();
-                let hint = format!("{} {}({}) {{", ret.name, name, list.join(", "));
+                let ret = self.written(&ret.name);
+                let hint = format!("{ret} {name}({}) {{", list.join(", "));
                 self.err(id, p, msg, Some(hint));
             }
         }
@@ -1899,7 +1927,8 @@ impl<'a> Parser<'a> {
                 _ => "0",
             };
             let c = if is_const || top { "const " } else { "" };
-            let hint = format!("give it a value: {c}{} {name} = {default}", ty.name);
+            let written = self.written(&ty.name);
+            let hint = format!("give it a value: {c}{written} {name} = {default}");
             self.err(
                 "R2.needs_value",
                 pos,
@@ -2247,7 +2276,7 @@ impl<'a> Parser<'a> {
                 .map(|v| match v.ty.name.as_str() {
                     "?" if range => format!("int {}", v.name),
                     "?" => format!("T {}", v.name),
-                    t => format!("{t} {}", v.name),
+                    t => format!("{} {}", self.written(t), v.name),
                 })
                 .collect();
             let hint = format!("for {} in {}", list.join(", "), self.expr_text(&iter));
@@ -3386,7 +3415,7 @@ impl<'a> Parser<'a> {
                 // `io.IoErr.NotFound`: the type of a standard module
                 if self.modules.contains(&ty) && self.is_op(".") {
                     self.bump();
-                    ty = format!("{ty}.{name}");
+                    ty = self.type_key(&ty, &name);
                     name = self.name()?.0;
                 }
                 let mut binds = None;
@@ -3780,23 +3809,52 @@ impl<'a> Parser<'a> {
     }
 }
 
-/// The names a file may write before `.` for a standard type: `io`, `os` and their aliases.
-fn std_names(toks: &[Token]) -> HashSet<String> {
-    let mut out: HashSet<String> = ["io", "os"].map(String::from).into();
-    let word = |t: &Token, want: &str| matches!(&t.tok, Tok::Ident(n) if n == want);
-    for w in toks.windows(6) {
-        let [kw, std, dot, _, as_, alias] = w else {
+/// `text` with every dotted name `a.b` in it replaced by `with("a", "b")`.
+fn rewrite_dotted(text: &str, with: impl Fn(&str, &str) -> String) -> String {
+    let part = |c: char| c.is_alphanumeric() || c == '_' || c == '.';
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        let end = rest.find(|c| !part(c)).unwrap_or(rest.len());
+        if end == 0 {
+            out.push(c);
+            rest = &rest[c.len_utf8()..];
             continue;
-        };
-        let aliased = kw.tok == Tok::Kw("use")
-            && word(std, "std")
-            && dot.tok == Tok::Op(".")
-            && word(as_, "as");
-        if let (true, Tok::Ident(name)) = (aliased, &alias.tok) {
-            out.insert(name.clone());
         }
+        match rest[..end].split_once('.') {
+            Some((a, b)) if !a.is_empty() && !b.is_empty() => out.push_str(&with(a, b)),
+            _ => out.push_str(&rest[..end]),
+        }
+        rest = &rest[end..];
     }
     out
+}
+
+/// The names a file may write before `.` for a standard type (`io`, `os` and aliases), and
+/// among them those a `use` line binds to `std.io`.
+fn std_names(toks: &[Token]) -> (HashSet<String>, HashSet<String>) {
+    let mut qualifiers: HashSet<String> = ["io", "os"].map(String::from).into();
+    let mut bound_to_io = HashSet::new();
+    let word = |t: Option<&Token>, want: &str| {
+        t.is_some_and(|t| matches!(&t.tok, Tok::Ident(n) if n == want))
+    };
+    for (k, t) in toks.iter().enumerate() {
+        let std_use = t.tok == Tok::Kw("use")
+            && word(toks.get(k + 1), "std")
+            && toks.get(k + 2).is_some_and(|t| t.tok == Tok::Op("."));
+        let Some(Tok::Ident(module)) = toks.get(k + 3).filter(|_| std_use).map(|t| &t.tok) else {
+            continue;
+        };
+        let alias = match toks.get(k + 5).map(|t| &t.tok) {
+            Some(Tok::Ident(a)) if word(toks.get(k + 4), "as") => a,
+            _ => module,
+        };
+        qualifiers.insert(alias.clone());
+        if module == "io" {
+            bound_to_io.insert(alias.clone());
+        }
+    }
+    (qualifiers, bound_to_io)
 }
 
 /// The name of a type as a list element: `!E` and a function type need parentheses there,
