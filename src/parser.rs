@@ -27,6 +27,7 @@ pub fn parse(src: &str, toks: &[Token], lex: &[Diag]) -> (Module, Vec<Diag>) {
         .collect();
     let mut p = Parser::new(src, toks, breaks);
     p.generics = generic_names(toks);
+    (p.types, p.consts) = declared_names(toks);
     let m = p.module();
     (m, p.out)
 }
@@ -81,6 +82,83 @@ fn generic_names(toks: &[Token]) -> HashSet<String> {
     }
     out
 }
+
+/// The type names (built in, C's `char`, declared, type parameters) and the const names of the
+/// file: `[K]V m`, `[N]T a` and `T *p` are told apart from each other and from expressions by them.
+fn declared_names(toks: &[Token]) -> (HashSet<String>, HashSet<String>) {
+    let builtin = [
+        "int", "bool", "str", "rune", "char", "i8", "i16", "i32", "u8", "u16", "u32", "u64", "f32",
+        "f64",
+    ];
+    let mut types: HashSet<String> = builtin.iter().map(|n| n.to_string()).collect();
+    let mut consts = HashSet::new();
+    for line in toks.split(|t| t.tok == Tok::Nl) {
+        let words: Vec<&Tok> = line.iter().map(|t| &t.tok).collect();
+        let mut idents = words.iter().enumerate().filter_map(|(k, t)| match t {
+            Tok::Ident(n) => Some((k, n)),
+            _ => None,
+        });
+        match words.first() {
+            Some(Tok::Kw("struct" | "enum")) => types.extend(idents.map(|(_, n)| n.clone())),
+            Some(Tok::Kw("typedef")) => types.extend(idents.next_back().map(|(_, n)| n.clone())),
+            Some(Tok::Kw("const")) => consts.extend(
+                idents
+                    .take_while(|(k, _)| !words[..*k].contains(&&Tok::Op("=")))
+                    .last()
+                    .map(|(_, n)| n.clone()),
+            ),
+            _ => types.extend(type_params(&words)),
+        }
+    }
+    (types, consts)
+}
+
+/// `T` and `U` of a generic function header `name[T, ordered U](…)` on one line (R27).
+fn type_params(words: &[&Tok]) -> Vec<String> {
+    let Some(open) = words.iter().position(|t| **t == Tok::Op("[")) else {
+        return Vec::new();
+    };
+    let Some(close) = words.iter().position(|t| **t == Tok::Op("]")) else {
+        return Vec::new();
+    };
+    if close < open || words.get(close + 1) != Some(&&Tok::Op("(")) {
+        return Vec::new();
+    }
+    (open + 1..close)
+        .filter(|k| matches!(words[k + 1], Tok::Op("," | "]")))
+        .filter_map(|k| match words[k] {
+            Tok::Ident(n) => Some(n.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// What a `[` in a type starts: `[]T`, a length `[N]T`, a list `[T]` or a map `[K]V` written
+/// the way of other languages.
+#[derive(Clone, Copy, PartialEq)]
+enum Bracket {
+    Plain,
+    Length,
+    List,
+    Map,
+}
+
+/// A function header, read ahead to compare a prototype with the definition.
+struct Header<'a> {
+    /// The receiver and the name.
+    name: Vec<&'a Tok>,
+    /// Token offset of the name and of the token after `)`.
+    name_at: usize,
+    end: usize,
+    /// Every token of the header except the parameter names.
+    signature: Vec<&'a Tok>,
+}
+
+const MAX_BRACKET_DEPTH: u8 = 8;
+
+const LIST_FORM: &str = "a list type is written `[]T`";
+
+const MAP_FORM: &str = "a map type is written `map[K]V`";
 
 const ASSIGN_OPS: &[&str] = &[
     "=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=",
@@ -151,6 +229,16 @@ struct Parser<'a> {
     /// Names of the generic functions, structs and enums of the module (R27): after such a name
     /// a `[` opens type arguments.
     generics: HashSet<String>,
+    types: HashSet<String>,
+    consts: HashSet<String>,
+    /// The first token of the type `type_ref` reads.
+    type_start: usize,
+    /// Inside a foreign type form: only the outermost one is reported.
+    quiet: u32,
+    /// A length that a fix of the type read so far would lose.
+    lossy: bool,
+    /// Nesting of the look ahead into `[X]`.
+    looking: std::cell::Cell<u8>,
     out: Vec<Diag>,
 }
 
@@ -173,6 +261,12 @@ impl<'a> Parser<'a> {
             reserved: Vec::new(),
             no_fn: false,
             generics: HashSet::new(),
+            types: HashSet::new(),
+            consts: HashSet::new(),
+            type_start: 0,
+            quiet: 0,
+            lossy: false,
+            looking: Default::default(),
             out: Vec::new(),
         }
     }
@@ -521,7 +615,7 @@ impl<'a> Parser<'a> {
         k = if k > start && *self.peek_n(k) == Tok::Op("(") {
             self.elem_end(k)?
         } else {
-            self.base_end(k)?
+            self.value_end(k)?
         };
         while *self.peek_n(k) == Tok::Op("!") {
             match self.base_end(k + 1) {
@@ -557,19 +651,9 @@ impl<'a> Parser<'a> {
 
     fn base_end(&self, k: usize) -> Option<usize> {
         match self.peek_n(k) {
-            Tok::Op("[") => {
-                let mut j = k + 1;
-                if *self.peek_n(j) == Tok::Op("-") && matches!(self.peek_n(j + 1), Tok::Int(_)) {
-                    j += 1;
-                }
-                if matches!(self.peek_n(j), Tok::Int(_) | Tok::Ident(_)) {
-                    j += 1;
-                }
-                if *self.peek_n(j) != Tok::Op("]") {
-                    return None;
-                }
-                self.elem_end(j + 1)
-            }
+            // `[]` costs one step; `[X] Y` looks into both, so the cost doubles per level
+            Tok::Op("[") if *self.peek_n(k + 1) == Tok::Op("]") => self.elem_end(k + 2),
+            Tok::Op("[") => self.look_into(k),
             Tok::Ident(m) if m == "map" && *self.peek_n(k + 1) == Tok::Op("[") => {
                 let j = self.elem_end(k + 2)?;
                 if *self.peek_n(j) != Tok::Op("]") {
@@ -600,7 +684,113 @@ impl<'a> Parser<'a> {
         if k > start_k && *self.peek_n(k) == Tok::Op("(") {
             return self.elem_end(k);
         }
-        self.base_end(k)
+        self.value_end(k)
+    }
+
+    /// The form of the `[` at `k` and the offset of its `]`.
+    fn bracket(&self, k: usize) -> Option<(Bracket, usize)> {
+        let closed = |j: usize, form| (*self.peek_n(j) == Tok::Op("]")).then_some((form, j));
+        let j = k + 1;
+        match (self.peek_n(j), self.peek_n(j + 1)) {
+            (Tok::Op("]"), _) => return Some((Bracket::Plain, j)),
+            (Tok::Int(_), _) => return closed(j + 1, Bracket::Length),
+            (Tok::Op("-"), Tok::Int(_)) => return closed(j + 2, Bracket::Length),
+            _ => {}
+        }
+        let e = self.type_end_in(j, true)?;
+        // before looking behind the `]`: without one the look ahead would run down the line
+        if *self.peek_n(e) != Tok::Op("]") {
+            return None;
+        }
+        let form = if !self.element_at(e + 1) {
+            Bracket::List
+        } else if e == j + 1 && !self.type_at(j) {
+            Bracket::Length
+        } else {
+            Bracket::Map
+        };
+        Some((form, e))
+    }
+
+    /// Does an element type stand at `k`: one that a name follows, or a known type in a list
+    /// of types?
+    fn element_at(&self, k: usize) -> bool {
+        self.type_end_in(k, true).is_some_and(|e| {
+            self.name_at(e) || matches!(self.peek_n(e), Tok::Op("," | ")" | "]")) && self.type_at(k)
+        })
+    }
+
+    /// Does a type start at `k`, as far as its first token tells?
+    fn type_at(&self, k: usize) -> bool {
+        match self.peek_n(k) {
+            Tok::Op("[" | "?" | "??" | "(") | Tok::Kw("void") => true,
+            Tok::Ident(n) => {
+                self.types.contains(n)
+                    || n == "map" && *self.peek_n(k + 1) == Tok::Op("[")
+                    || MODULES.contains(&n.as_str()) && self.qualified_at(k)
+            }
+            _ => false,
+        }
+    }
+
+    /// `base_end` with the forms of other languages behind it: `T[]`, `T[3]`, `T *`.
+    fn value_end(&self, k: usize) -> Option<usize> {
+        let base = self.base_end(k)?;
+        let e = self.suffix_end(k, base).unwrap_or(base);
+        let mut s = e;
+        while *self.peek_n(s) == Tok::Op("*") {
+            s += 1;
+        }
+        let named = self.name_at(s) || matches!(self.peek_n(s), Tok::Op("," | ")"));
+        Some(if s > e && named && self.type_at(k) {
+            s
+        } else {
+            e
+        })
+    }
+
+    /// The end of the `[]` or `[3]` groups at `from`, behind the type at `k`.
+    fn suffix_end(&self, k: usize, from: usize) -> Option<usize> {
+        let mut j = from;
+        for _ in 0..MAX_BRACKET_DEPTH {
+            if *self.peek_n(j) != Tok::Op("[") {
+                break;
+            }
+            let Some(width) = self.group_width(j) else {
+                break;
+            };
+            if width == 3 && !self.type_at(k) {
+                break;
+            }
+            j += width;
+        }
+        let follows =
+            self.name_at(j) || matches!(self.peek_n(j), Tok::Op("," | ")" | "]" | "*" | "!"));
+        (j > from && follows).then_some(j)
+    }
+
+    /// The number of tokens of the `[]` or `[3]` or `[N]` whose `[` is at `k`.
+    fn group_width(&self, k: usize) -> Option<usize> {
+        match (self.peek_n(k + 1), self.peek_n(k + 2)) {
+            (Tok::Op("]"), _) => Some(2),
+            (Tok::Int(_) | Tok::Ident(_), Tok::Op("]")) => Some(3),
+            _ => None,
+        }
+    }
+
+    /// The end of the `[X] …` type at `k`; nobody writes one that nests deeper than the bound.
+    fn look_into(&self, k: usize) -> Option<usize> {
+        if self.looking.get() == MAX_BRACKET_DEPTH {
+            return None;
+        }
+        self.looking.set(self.looking.get() + 1);
+        let end = match self.bracket(k) {
+            Some((Bracket::List, close)) => Some(close + 1),
+            Some((_, close)) => self.elem_end(close + 1),
+            None => None,
+        };
+        self.looking.set(self.looking.get() - 1);
+        end
     }
 
     /// `io.IoErr`: a module name, a dot and a name.
@@ -799,6 +989,8 @@ impl<'a> Parser<'a> {
         let p = self.pos();
         let mut name = String::new();
         let mut nested = false;
+        self.type_start = self.i;
+        self.lossy = false;
         if !self.type_top(&mut name, &mut nested) {
             return TypeRef {
                 name: "?".into(),
@@ -834,7 +1026,7 @@ impl<'a> Parser<'a> {
                 return false;
             }
             *nested |= name.starts_with("??");
-        } else if !self.base_type(name, nested) {
+        } else if !self.value_type(name, nested) {
             return false;
         }
         let mut errs = 0;
@@ -891,35 +1083,12 @@ impl<'a> Parser<'a> {
 
     fn base_type(&mut self, name: &mut String, nested: &mut bool) -> bool {
         match self.peek() {
-            Tok::Op("[") => {
-                // `[N]T` no longer exists (R5): read as `[]T`, with one message and `[]` as fix
-                let open = self.pos();
-                let from = name.len();
-                self.bump();
-                if self.is_op("-") && matches!(self.peek_n(1), Tok::Int(_)) {
-                    self.bump();
+            Tok::Op("[") => match self.bracket(0) {
+                Some((form @ (Bracket::List | Bracket::Map), _)) => {
+                    self.bracket_form(form, name, nested)
                 }
-                let sized = matches!(self.peek(), Tok::Int(_) | Tok::Ident(_));
-                if sized {
-                    self.bump();
-                }
-                if !self.expect_op("]") {
-                    return false;
-                }
-                let close = self.last_end;
-                name.push_str("[]");
-                if !self.elem_type(name, nested) {
-                    return false;
-                }
-                if sized {
-                    let msg = "fixed-size arrays `[N]T` do not exist";
-                    let d = Diag::new("R5.array_type", open, msg)
-                        .hint(format!("use a list: {}", &name[from..]))
-                        .fix(open.offset, close, "[]");
-                    self.report(d);
-                }
-                true
-            }
+                _ => self.array_type(name, nested),
+            },
             Tok::Ident(m) if m == "map" && *self.peek_n(1) == Tok::Op("[") => {
                 self.bump();
                 self.bump();
@@ -985,6 +1154,289 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// `[]T`, and the removed `[N]T` (R5): read as `[]T`, with one message and `[]` as fix.
+    fn array_type(&mut self, name: &mut String, nested: &mut bool) -> bool {
+        let open = self.pos();
+        let from = name.len();
+        self.bump();
+        let negative = self.is_op("-") && matches!(self.peek_n(1), Tok::Int(_));
+        if negative {
+            self.bump();
+        }
+        // a fix only where dropping the length loses nothing but the length
+        let fixable = match self.peek() {
+            Tok::Int(_) => self.type_at(2) || self.element_at(2),
+            Tok::Ident(n) => self.consts.contains(n),
+            _ => false,
+        };
+        let sized = matches!(self.peek(), Tok::Int(_) | Tok::Ident(_));
+        if sized {
+            self.bump();
+        }
+        if !self.expect_op("]") {
+            return false;
+        }
+        let close = self.last_end;
+        name.push_str("[]");
+        if !self.elem_type(name, nested) {
+            return false;
+        }
+        if !sized {
+            return true;
+        }
+        if self.quiet > 0 {
+            self.lossy |= !fixable;
+            return true;
+        }
+        let msg = "fixed-size arrays `[N]T` do not exist";
+        let mut d =
+            Diag::new("R5.array_type", open, msg).hint(format!("use a list: {}", &name[from..]));
+        if fixable {
+            d = d.fix(open.offset, close, "[]");
+        }
+        self.report(d);
+        true
+    }
+
+    /// `[T]` for a list and `[K]V` for a map: one message for the whole type.
+    fn bracket_form(&mut self, form: Bracket, name: &mut String, nested: &mut bool) -> bool {
+        let open = self.pos();
+        let from = name.len();
+        self.bump();
+        self.quiet += 1;
+        let read = self.bracket_parts(form, name, nested);
+        self.quiet -= 1;
+        if !read {
+            return false;
+        }
+        self.lossy |= *nested;
+        let msg = if form == Bracket::Map {
+            MAP_FORM
+        } else {
+            LIST_FORM
+        };
+        // `?[int]` is read with its `?`
+        let shown = if &name[..from] == "?" { 0 } else { from };
+        let hint = name[shown..].to_string();
+        let fix = (form == Bracket::List).then(|| name[from..].to_string());
+        self.written_form(msg, open, hint, open.offset, fix);
+        true
+    }
+
+    fn bracket_parts(&mut self, form: Bracket, name: &mut String, nested: &mut bool) -> bool {
+        let mut first = String::new();
+        let read = if self.is_op("(") {
+            self.elem_type(&mut first, nested)
+        } else {
+            self.type_top(&mut first, nested)
+        };
+        if !read || !self.expect_op("]") {
+            return false;
+        }
+        let first = element_name(first);
+        if form == Bracket::List {
+            name.push_str("[]");
+            name.push_str(&first);
+            return true;
+        }
+        name.push_str(&format!("map[{first}]"));
+        self.elem_type(name, nested)
+    }
+
+    /// `R5.list_form`, reported for the outermost foreign type only; `fix` replaces the source
+    /// from `start` to here and is dropped if that would lose a length or a comment.
+    fn written_form(&mut self, msg: &str, at: Pos, hint: String, start: u32, fix: Option<String>) {
+        if self.quiet > 0 {
+            return;
+        }
+        let mut d = Diag::new("R5.list_form", at, msg).hint(hint);
+        let written = self.text(start, self.last_end);
+        let comment = written.contains("//") || written.contains("/*");
+        if let Some(text) = fix.filter(|_| !self.lossy && !comment) {
+            d = d.fix(start, self.last_end, text);
+        }
+        self.report(d);
+    }
+
+    /// `base_type` and the forms of other languages behind it.
+    fn value_type(&mut self, name: &mut String, nested: &mut bool) -> bool {
+        let from = name.len();
+        let start = self.pos().offset;
+        if !self.base_type(name, nested) {
+            return false;
+        }
+        self.suffix_type(name, from, start);
+        self.pointer_type(name);
+        true
+    }
+
+    /// Reads `[]`, `[3]`, … and returns the length token of each group.
+    fn groups(&mut self) -> Vec<Option<&'a Tok>> {
+        let mut out = Vec::new();
+        while self.is_op("[") {
+            let Some(width) = self.group_width(0) else {
+                break;
+            };
+            out.push((width == 3).then(|| self.peek_n(1)));
+            for _ in 0..width {
+                self.bump();
+            }
+        }
+        out
+    }
+
+    /// `int[]`, `int[3]` behind the type written from byte `start`, `from` in `name`.
+    fn suffix_type(&mut self, name: &mut String, from: usize, start: u32) {
+        if !self.is_op("[") || self.group_width(0).is_none() {
+            return;
+        }
+        let open = self.pos();
+        let lengths = self.groups();
+        let prefix = name[..from].to_string();
+        name.insert_str(from, &"[]".repeat(lengths.len()));
+        let kept = match lengths.as_slice() {
+            [Some(Tok::Int(n))] => self.literal_len() == Some(*n),
+            all => all.iter().all(Option::is_none),
+        };
+        self.lossy |= !kept;
+        // `?int[]` and `map[str]int[]` read two ways: the `[]` may belong outside or inside
+        if prefix.ends_with('?') || prefix.contains("map[") && !prefix.ends_with('[') {
+            self.lossy = true;
+            let element = &name[from + 2 * lengths.len()..];
+            let lists = "[]".repeat(lengths.len());
+            let hint = format!("{prefix}{lists}{element} or {lists}{prefix}{element}");
+            return self.written_form(LIST_FORM, open, hint, start, None);
+        }
+        let hint = name[from..].to_string();
+        self.written_form(LIST_FORM, open, hint.clone(), start, Some(hint));
+    }
+
+    /// The number of elements if the rest of the line is `name = [a, b, c]`.
+    fn literal_len(&self) -> Option<u128> {
+        if *self.peek_n(1) != Tok::Op("=") || *self.peek_n(2) != Tok::Op("[") {
+            return None;
+        }
+        let (mut depth, mut count, mut j) = (0usize, 0u128, 3);
+        let mut element = false;
+        loop {
+            match self.peek_n(j) {
+                Tok::Op("]") if depth == 0 => break,
+                Tok::Op(",") if depth == 0 => element = false,
+                Tok::Eof => return None,
+                t => {
+                    count += u128::from(!element && *t != Tok::Nl);
+                    element |= *t != Tok::Nl;
+                    depth += usize::from(matches!(t, Tok::Op("(" | "[" | "{")));
+                    depth -= usize::from(matches!(t, Tok::Op(")" | "]" | "}")) && depth > 0);
+                }
+            }
+            j += 1;
+        }
+        matches!(
+            self.peek_n(j + 1),
+            Tok::Nl | Tok::Eof | Tok::Semi | Tok::Op("}")
+        )
+        .then_some(count)
+    }
+
+    /// `int xs[]`, `int xs[10]` in a parameter list, as in C.
+    fn param_suffix(&mut self, ty: &mut TypeRef, name: &str) {
+        if !self.is_op("[") || self.group_width(0).is_none() {
+            return;
+        }
+        let open = self.pos();
+        let lengths = self.groups();
+        let lists = "[]".repeat(lengths.len());
+        ty.name = format!("{lists}{}", element_name(std::mem::take(&mut ty.name)));
+        // C ignores the first length of a parameter; any further one is part of the type. A
+        // second `?` or `!E` is not in the name (`?` then).
+        self.lossy |= lengths.iter().skip(1).any(Option::is_some) || ty.name.ends_with('?');
+        let text = format!("{} {name}", ty.name);
+        self.written_form(LIST_FORM, open, text.clone(), ty.pos.offset, Some(text));
+    }
+
+    /// `T *p` (R17): the pointer is dropped, with the message of its place and no fix.
+    fn pointer_type(&mut self, ty: &str) {
+        if !self.is_op("*") {
+            return;
+        }
+        let at = self.pos();
+        let mut stars = 0;
+        while self.is_op("*") {
+            self.bump();
+            stars += 1;
+        }
+        let hint = self.pointer_hint(ty, stars);
+        self.report(Diag::new("R17.pointer", at, "pointers do not exist").hint(hint));
+    }
+
+    /// What to write instead of the pointer to `ty`; the next token is the declared name.
+    fn pointer_hint(&self, ty: &str, stars: usize) -> String {
+        let name = match self.peek() {
+            Tok::Ident(n) => n.as_str(),
+            _ => "",
+        };
+        if ty == "char" && stars == 1 {
+            return format!("str {name}").trim_end().to_string();
+        }
+        if ty == "void" || stars > 1 {
+            return "pass the value itself".into();
+        }
+        if name.is_empty() {
+            return format!("write {ty}");
+        }
+        match (self.peek_n(1), self.peek_n(2)) {
+            (Tok::Op("("), _) => return format!("return the value: {ty} {name}(…)"),
+            (Tok::Op("."), Tok::Ident(method)) => {
+                return format!("return the value: {ty} {name}.{method}(…)")
+            }
+            _ => {}
+        }
+        let before = self.type_start.checked_sub(1).map(|j| &self.t[j].tok);
+        if matches!(before, Some(Tok::Op("(" | ",") | Tok::Kw("mut"))) {
+            return format!(
+                "{ty} {name}, or mut {ty} {name} if the function changes the caller's variable (called with mut)"
+            );
+        }
+        match self.enclosing_struct() {
+            Some(s) if s == ty => format!("keep linked values in a list: []{ty} {name} = []"),
+            Some(_) => format!("{ty} {name}"),
+            None => format!(
+                "a variable holds its own value: {ty} {name}{}",
+                self.address_value()
+            ),
+        }
+    }
+
+    /// ` = n` if the declared name is initialised with `&n`.
+    fn address_value(&self) -> String {
+        match (self.peek_n(1), self.peek_n(2), self.peek_n(3)) {
+            (Tok::Op("="), Tok::Op("&"), Tok::Ident(n)) => format!(" = {n}"),
+            _ => String::new(),
+        }
+    }
+
+    /// The name of the `struct` whose braces the current type stands in.
+    fn enclosing_struct(&self) -> Option<&'a str> {
+        let mut depth = 0;
+        for j in (0..self.type_start).rev() {
+            match self.t[j].tok {
+                Tok::Op("}") => depth += 1,
+                Tok::Op("{") if depth > 0 => depth -= 1,
+                Tok::Op("{") => {
+                    let header = self.t[..j].iter().rev().take_while(|t| t.tok != Tok::Nl);
+                    let words: Vec<&'a Tok> = header.map(|t| &t.tok).collect();
+                    return match words.as_slice() {
+                        [.., Tok::Ident(n), Tok::Kw("struct")] => Some(n),
+                        _ => None,
+                    };
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
     /// The element type of a list, array or map: `?T`, `T` or `(type)`.
     fn elem_type(&mut self, name: &mut String, nested: &mut bool) -> bool {
         if self.is_op("(") {
@@ -1012,7 +1464,7 @@ impl<'a> Parser<'a> {
             *nested |= name[at..].starts_with('?');
             return ok;
         }
-        self.base_type(name, nested)
+        self.value_type(name, nested)
     }
 
     /// `[T, ordered U]` after the name of a function, struct or enum (R27).
@@ -1044,7 +1496,158 @@ impl<'a> Parser<'a> {
         out
     }
 
+    /// The function header at the current token, without consuming it.
+    fn header(&self) -> Option<Header<'a>> {
+        let ret = self.type_end(0)?;
+        let mut k = ret;
+        if let Some(r) = self
+            .type_end(k)
+            .filter(|&r| *self.peek_n(r) == Tok::Op("."))
+        {
+            k = r + 1;
+        }
+        let name_at = k;
+        if !matches!(self.peek_n(name_at), Tok::Ident(_)) {
+            return None;
+        }
+        let mut open = name_at + 1;
+        while !matches!(self.peek_n(open), Tok::Op("(" | "{") | Tok::Nl | Tok::Eof) {
+            open += 1;
+        }
+        if *self.peek_n(open) != Tok::Op("(") {
+            return None;
+        }
+        let name = (ret..=name_at).map(|j| self.peek_n(j)).collect();
+        let mut signature: Vec<&Tok> = (0..=open).map(|j| self.peek_n(j)).collect();
+        let end = self.parameters(open + 1, &mut signature)?;
+        Some(Header {
+            name,
+            name_at,
+            end,
+            signature,
+        })
+    }
+
+    /// The offset behind the `)` of the parameter list whose first token is at `j`; everything
+    /// but the parameter names goes into `signature`.
+    fn parameters(&self, mut j: usize, signature: &mut Vec<&'a Tok>) -> Option<usize> {
+        let (mut depth, mut param) = (1, true);
+        while depth > 0 {
+            if param {
+                j = self.unnamed_type(j, signature);
+            }
+            match self.peek_n(j) {
+                Tok::Op("(" | "[" | "{") => depth += 1,
+                Tok::Op(")" | "]" | "}") => depth -= 1,
+                Tok::Eof => return None,
+                _ => {}
+            }
+            param = depth == 1 && *self.peek_n(j) == Tok::Op(",");
+            if *self.peek_n(j) != Tok::Nl {
+                signature.push(self.peek_n(j));
+            }
+            j += 1;
+        }
+        Some(j)
+    }
+
+    /// Takes `[mut] T` of a named parameter at `j` and returns the offset behind the name;
+    /// `j` itself if the parameter has none.
+    fn unnamed_type(&self, j: usize, signature: &mut Vec<&'a Tok>) -> usize {
+        let first = j + usize::from(*self.peek_n(j) == Tok::Kw("mut"));
+        let named = self
+            .type_end(first)
+            .filter(|&e| matches!(self.peek_n(e), Tok::Ident(_)));
+        let Some(e) = named else { return j };
+        signature.extend((j..e).map(|i| self.peek_n(i)));
+        e + 1
+    }
+
+    /// The definitions, with a body, of the function `name` at the top level.
+    fn definitions(&mut self, name: &[&Tok]) -> Vec<Vec<&'a Tok>> {
+        let here = self.i;
+        let mut found = Vec::new();
+        let mut depth = 0usize;
+        for k in 0..self.t.len() {
+            let line_start = k == 0 || self.t[k - 1].tok == Tok::Nl;
+            match self.t[k].tok {
+                Tok::Op("{") => depth += 1,
+                Tok::Op("}") => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            if depth > 0 || !line_start {
+                continue;
+            }
+            self.i = k;
+            let Some(h) = self.header().filter(|h| h.name == name) else {
+                continue;
+            };
+            let mut j = h.end;
+            while *self.peek_n(j) == Tok::Nl {
+                j += 1;
+            }
+            if *self.peek_n(j) == Tok::Op("{") {
+                found.push(h.signature);
+            }
+        }
+        self.i = here;
+        found
+    }
+
+    /// `int f(int n);` next to the definition of `f`: one `R3.prototype`, whose fix removes the
+    /// line if the definition says the same and the line holds nothing else.
+    fn prototype(&mut self) -> bool {
+        let Some(h) = self.header() else { return false };
+        let ends = match self.peek_n(h.end) {
+            Tok::Semi | Tok::Eof => true,
+            Tok::Nl => *self.peek_n(h.end + 1) != Tok::Op("{"),
+            _ => false,
+        };
+        if !ends {
+            return false;
+        }
+        let definitions = self.definitions(&h.name);
+        if definitions.is_empty() {
+            return false;
+        }
+        let start = self.pos().offset as usize;
+        let at = self.tok(h.name_at).pos;
+        for _ in 0..h.end {
+            self.bump();
+        }
+        if *self.peek() == Tok::Semi {
+            self.bump();
+        }
+        let hint = "remove this line: functions may be used before they are declared";
+        let msg = "a function is declared once, with its body";
+        let mut d = Diag::new("R3.prototype", at, msg).hint(hint);
+        let line = self.removable_line(start);
+        if let Some((from, to)) = line.filter(|_| definitions.contains(&h.signature)) {
+            d = d.fix(from, to, "");
+        }
+        self.report(d);
+        true
+    }
+
+    /// The bytes of the lines from `start` to the last token, if they hold nothing else.
+    fn removable_line(&self, start: usize) -> Option<(u32, u32)> {
+        let line = self.src[..start].rfind('\n').map_or(0, |i| i + 1);
+        let rest = self.last_end as usize;
+        let next = self.src[rest..]
+            .find('\n')
+            .map_or(self.src.len(), |i| rest + i + 1);
+        let text = &self.src[line..next];
+        let alone = matches!(self.peek(), Tok::Nl | Tok::Eof)
+            && self.src[line..start].trim().is_empty()
+            && !text.contains("//")
+            && !text.contains("/*");
+        alone.then_some((line as u32, next as u32))
+    }
+
     fn func(&mut self) -> Option<Func> {
+        if self.prototype() {
+            return None;
+        }
         let header = self.pos().offset;
         let mut ret = self.type_ref();
         let recv = if self
@@ -1121,8 +1724,9 @@ impl<'a> Parser<'a> {
                         default: None,
                     });
                 } else {
-                    let ty = self.type_ref();
+                    let mut ty = self.type_ref();
                     let (n, p) = self.name()?;
+                    self.param_suffix(&mut ty, &n);
                     let default = self.param_default();
                     params.push(Param {
                         ty,
@@ -1771,6 +2375,7 @@ impl<'a> Parser<'a> {
         let p = self.pos();
         let op = match self.peek() {
             Tok::Op(o @ ("-" | "!" | "~" | "++" | "--")) => *o,
+            Tok::Op(o @ ("&" | "*")) if self.pointer_prefix(o) => return self.pointer_expr(o),
             _ => return self.postfix(),
         };
         self.bump();
@@ -1795,6 +2400,51 @@ impl<'a> Parser<'a> {
             pos: p,
             end,
         }
+    }
+
+    /// Is the `&` or `*` here C's address or dereference? A line that starts with an operator
+    /// is a broken continuation unless it assigns through `*name`.
+    fn pointer_prefix(&self, op: &str) -> bool {
+        let before = self.i.checked_sub(1).map(|j| &self.t[j].tok);
+        let line_start = matches!(before, Some(Tok::Nl | Tok::Op("{")));
+        let mut k = 1;
+        if op == "&" {
+            let operand = matches!(self.peek_n(k), Tok::Ident(_) | Tok::Kw("mut" | "self"));
+            return operand && !line_start;
+        }
+        while *self.peek_n(k) == Tok::Op("*") {
+            k += 1;
+        }
+        if !matches!(self.peek_n(k), Tok::Ident(_) | Tok::Kw("self")) {
+            return false;
+        }
+        if line_start {
+            return matches!(self.peek_n(k + 1), Tok::Op(o) if ASSIGN_OPS.contains(o));
+        }
+        // the second `*` of `x ** y` is no dereference
+        let glued = |t: &Token| t.tok == Tok::Op("*") && t.end == self.pos().offset;
+        !self.i.checked_sub(1).is_some_and(|j| glued(&self.t[j]))
+    }
+
+    /// `&x`, `&mut x`, `*p` (R17): one message; the operand stands in for the whole.
+    fn pointer_expr(&mut self, op: &str) -> Expr {
+        let at = self.pos();
+        self.bump();
+        while op == "*" && self.is_op("*") {
+            self.bump();
+        }
+        if self.is_kw("mut") {
+            self.bump();
+        }
+        let e = self.postfix();
+        let text = self.expr_text(&e);
+        let hint = if op == "*" {
+            format!("write {text}")
+        } else {
+            format!("mut {text} if the function changes it, else {text}")
+        };
+        self.report(Diag::new("R17.pointer", at, "pointers do not exist").hint(hint));
+        e
     }
 
     /// `x++`, `++x` (L7).
@@ -3004,6 +3654,15 @@ impl<'a> Parser<'a> {
             name_pos,
             pos,
         })
+    }
+}
+
+/// The name of a type as a list element: `!E` and a function type need parentheses there.
+fn element_name(name: String) -> String {
+    if name.contains(['!', '(']) && !name.starts_with('(') {
+        format!("({name})")
+    } else {
+        name
     }
 }
 

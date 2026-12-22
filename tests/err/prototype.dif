@@ -1,0 +1,10 @@
+// expect: error[R3] 2:5
+int twice(int n);
+
+void main() {
+	print(twice(2))
+}
+
+int twice(int n) {
+	return n * 2
+}

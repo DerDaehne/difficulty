@@ -197,6 +197,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R3.elif` | ja | `elif` does not exist |
 | `R3.else_next_line` | ja | `else` must be on the same line as `}` |
 | `R3.fields_one_per_line` |  | fields of a struct stand one per line |
+| `R3.prototype` | ja | a function is declared once, with its body |
 | `R3.switch_expected_brace` |  | expected `{` to start the body of `switch`, found … |
 | `R3.two_statements` |  | two statements on one line |
 | `R4.already_declared` |  | `…` is already declared at … |
@@ -219,6 +220,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R5.array_type` | ja | fixed-size arrays `[N]T` do not exist |
 | `R5.contains_itself` |  | `…` contains itself |
 | `R5.default_effect` |  | a field default uses only constants and functions without effect |
+| `R5.list_form` | ja | a … type is written `…` |
 | `R5.missing_fields` |  | `…` needs a value for … |
 | `R6.dead_change` |  | `…` is changed but never read afterwards |
 | `R6.lost_copy` |  | the change to `…` is lost: `…` is a copy |
@@ -321,6 +323,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R16.unknown_module` |  | unknown standard module `…` |
 | `R16.use_order` |  | `use` comes before all other declarations |
 | `R16.use_twice` |  | `std.…` is already used |
+| `R17.pointer` |  | pointers do not exist |
 | `R18.expect_outside_test` | ja | `expect` is only for tests |
 | `R18.expect_panic_outside_test` |  | `expect_panic` belongs in a test |
 | `R18.expect_panic_text` |  | the message of expect_panic is a plain string literal |
@@ -726,6 +729,7 @@ discard     = "_" "=" expr ;
 - `elif` (Python) und `elsif` (Ruby, Perl) sind `R3`, Hinweis `use else if`, auch direkt nach `}`; der Zweig wird danach wie `else if` gelesen.
 - `=` in einer Bedingung (`if x = 1 {`) ist `S1`, Hinweis `if x == 1 {`.
 - Eine Anweisung, die weder Aufruf noch Zuweisung noch Deklaration ist (z. B. `x + 1` allein), ist `S4`.
+- **Keine Prototypen.** Eine Kopfzeile ohne Rumpf (`int twice(int n);`, auch ohne `;` und ohne Parameternamen), zu deren Name (bei Methoden: Empfänger und Name) es in der Datei eine Funktion mit Rumpf gibt, ist `R3` am Namen, ID `R3.prototype`, Meldung `a function is declared once, with its body`, Hinweis `remove this line: functions may be used before they are declared`. Der Fix löscht die Zeile nur, wenn Rückgabetyp, Typparameter, Typen, `mut` und Vorgaben der Parameter gleich sind, kein Kommentar darauf steht und sonst nichts in der Zeile. Ohne zweite Deklaration bleibt es `R3.body_expected_brace`.
 
 ```dif snippet
 int n = 3
@@ -900,7 +904,8 @@ list_lit = "[" [ expr { "," expr } [ "," ] ] "]" ;
 - **Intern geteilt.** `str`, Listen und Maps sind referenzgezählt mit Copy-on-Write: eine Kopie teilt den Speicher mit dem Original, bis eine der beiden geschrieben wird. Ein Schreiben an einem Wert, den nichts teilt, geschieht an Ort und Stelle, `push` ist amortisiert O(1); an einem geteilten Wert kopiert die erste Änderung vorher den Speicher, O(n). Zuweisung, Argument und Rückgabe kosten O(1), außer bei Structs, die inline liegen und kopiert werden. Kein Programm kann sehen, ob ein Wert geteilt ist; der Speicher wird frei, sobald der letzte Wert verschwindet, und weil es im sicheren Code keine Referenzen gibt, gibt es keine Zyklen. Ist der Speicher erschöpft, bricht das Programm ab (R14).
 - **Griffe** (Definition oben, Regel) sind Werte, die auf etwas außerhalb zeigen. Das Copy-on-Write gilt für sie nicht, und `==` vergleicht ihre Identität (R28). Eine Liste von Griffen kopiert die Griffe. Die Standardbibliothek von Teil 2c (§4) hat keinen Griff; sie kommen mit ihren Modulen.
 - **Listen `[]T`** wachsen und schrumpfen. Das Literal `[1, 2, 3]` hat den Elementtyp seiner Stelle (R8): `[]u8 b = [1, 2]` ist eine Liste von `u8`; ohne Stelle bekommen alle Elemente denselben Typ, und der hängt nicht von der Reihenfolge ab: der Typ des ersten Elements, das kein Literal ist; bestehen alle aus Literalen, ist er `f64`, wenn eines davon ein Float-Literal ist, sonst `int` (`[x, 1]` und `[1, x]` mit `x` vom Typ `u8` sind beide `[]u8`; `print([1, 2])` ist `[]int`; `[1, 2.5]` und `[2.5, 1]` sind beide `[]f64`, denn ein Ganzzahl-Literal passt an die Stelle eines `f64` (R8, Teil 2c)). Danach wird jedes Element nach R8 an diesen Typ gebunden; eines, das nicht passt, ist `R8` am Element (`[x, 2.5]` mit `x` vom Typ `int`: Meldung `` expected int, found f64 ``, Hinweis `int(2.5)`; ein `str` darin: `` expected int, found str ``). Bei Schlüsseln und Werten einer Map gilt dieselbe Regel (R30). Die leere Liste `[]` hat keinen Typ von sich aus: ohne Stelle (`print([])`, `_ = []`) ist sie `R8`, Meldung `` `[]` needs a place of type []T ``, ohne Hinweis. Mit Stelle (`[]int xs = []`, Argument, Feldvorgabe, `return []`) gilt der Typ der Stelle, nach derselben Regel wie für generische Werte (R27, „Typ aus der Stelle“). `==` vergleicht Länge und Elemente (R28).
-- **Keine Arrays.** Einen Typ fester Länge `[N]T` gibt es nicht; die Länge einer Liste ist ein Laufzeitwert (`push` ist immer erlaubt). Die alte Form ist `R5` am `[`, ID `R5.array_type`, Meldung `` fixed-size arrays `[N]T` do not exist ``, Hinweis `use a list: []int` (der Typ ohne Länge), Fix: `[N]` wird `[]`; an jeder Typstelle (Variable, Parameter, Feld, Rückgabe, Elementtyp: `[][3]int` wird `[][]int`). Der Parser liest `[N]T` weiter, damit genau diese eine Meldung kommt, und behandelt den Typ danach als `[]T`. Eine Liste fester Länge im Speicher abzulegen ist eine Optimierung des Compilers, kein Teil der Sprache.
+- **Keine Arrays.** Einen Typ fester Länge `[N]T` gibt es nicht; die Länge einer Liste ist ein Laufzeitwert (`push` ist immer erlaubt). Die alte Form ist `R5` am `[`, ID `R5.array_type`, Meldung `` fixed-size arrays `[N]T` do not exist ``, Hinweis `use a list: []int` (der Typ ohne Länge), Fix: `[N]` wird `[]`; an jeder Typstelle (Variable, Parameter, Feld, Rückgabe, Elementtyp: `[][3]int` wird `[][]int`). Der Parser liest `[N]T` weiter, damit genau diese eine Meldung kommt, und behandelt den Typ danach als `[]T`. Eine Liste fester Länge im Speicher abzulegen ist eine Optimierung des Compilers, kein Teil der Sprache. Steht zwischen den Klammern ein Name, der weder Typ noch `const` der Datei ist (`[string]int`), fehlt der Fix: er ließe den Namen fallen.
+- **Listen und Maps anderer Sprachen.** `[T]`, `T[]` und `[[T]]` sind `R5` am ersten `[`, ID `R5.list_form`, Meldung `` a list type is written `[]T` ``, Hinweis der Typ in difficulty (`[]str`, `[][]bool`, `?[]int`), Fix: der ganze Typ. Ebenso Parameter `int xs[]` und `int xs[10]` wie in C (Hinweis `[]int xs`). `int[3] a` hat den Fix nur, wenn der Wert ein Listen-Literal mit genau drei Elementen ist. Kein Fix, wenn er eine Länge, ein zweites `?` oder `!E` oder einen Kommentar verlöre, und bei zwei Lesarten (`?int[]`, `map[str]int[]`; der Hinweis nennt beide). `[K]V` mit einem Typ `K` (`[str]int`) hat dieselbe ID, Meldung `` a map type is written `map[K]V` ``, Hinweis `map[str]int`, keinen Fix.
 - **Index.** `x[i]` liest ein Element einer Liste; `i` ist ein `int`, sonst `R8`, Meldung `` expected int, found u8 ``, Hinweis `int(i)`. Das Ergebnis ist eine Kopie. `x[i] = v`, `x[i] += v` und `x[i].f = v` schreiben in das Element (Ort, R6); das Element muss existieren, `xs[xs.len()] = v` hängt nicht an (`push`). Der Index ist immer geprüft: außerhalb von `0 … len-1` bricht das Programm ab (R14) an der `[`. Auch ein konstanter Index wird erst zur Laufzeit geprüft (`index 3 out of bounds for length 3`). Ein `str` hat keinen Index: `s[0]` ist `R8`, Meldung `` cannot index str ``, Hinweis `use s.slice(a, b) or s.runes()`.
 - **Schleife über einen Schnappschuss.** `for T x in xs` läuft über den Wert, den `xs` beim Eintritt hatte (R11); Änderungen an `xs` im Rumpf sind sicher, wirken aber nicht auf diese Schleife. Das kostet nichts, bis der Rumpf `xs` schreibt: dann kopiert dieses erste Schreiben einmal.
 - **Letzte Benutzung.** Liest eine Variable zum letzten Mal (kein Weg liest ihre Wurzel danach, bevor sie neu zugewiesen wird oder die Funktion endet: dieselbe Lebendigkeit wie bei den verlorenen Änderungen, R6), gibt der Compiler den Wert weiter, statt ihn zu kopieren: `xs = bump(xs, k)`, `ys = xs` als letzte Benutzung von `xs`, `return` und Übergaben ohne `mut` kosten dann keinen Zählerschritt und keine Kopie beim ersten Schreiben. Für das Programm ändert sich nichts. Ausgenommen sind `mut`-Parameter, `mut self` und Ausdrücke, in denen derselbe Name zweimal vorkommt oder die ein Funktionsliteral oder ein `if` als Wert enthalten. Ein Parameter ohne `mut`, den der Rumpf ändert, kopiert weiter, wenn der Aufrufer die Variable danach braucht; `dif check --hints` nennt ihn (`H1.param_copy`, §0.1).
@@ -2294,6 +2299,21 @@ Teil 2c legt fest (nur die Standardbibliothek; eigene Module, `as` und `pub` fol
 **Regel.** Pointer gibt es nur in `unsafe { }` und in C-Deklarationen; dort gelten C-Regeln, ein roher Pointer `*T` darf wie in C NULL sein (`p.is_null()`). Strings und Griffe, die C zurückgibt, sind `?T`; Parameter an C sind nicht optional, außer eine `extern`-Deklaration erlaubt `?`. Pointer auf opake C-Typen sind Griffe; nennt der Import einen Freigeber (`release T with f`), werden sie gezählt und `f` läuft genau einmal. Strings an C gelten nur für die Dauer des Aufrufs, ein NUL-Byte darin bricht ab. Nicht genannte Felder eines C-structs sind 0.
 
 *Ausarbeitung mit M4 (`extern`) und v0.1 (`use c`).*
+
+**Zeiger in difficulty-Code** sind `R17`, ID `R17.pointer`, Meldung `pointers do not exist`, ohne Fix (ob Kopie oder `mut`, entscheidet der Autor), je Anweisung eine Meldung:
+
+| Stelle | Meldung an | Hinweis |
+|---|---|---|
+| Parameter `int *p` | `*` | `int p, or mut int p if the function changes the caller's variable (called with mut)` |
+| Variable `int *p = &n` | `*` | `a variable holds its own value: int p = n` |
+| Rückgabe `int *next(…)` | `*` | `return the value: int next(…)` |
+| Feld `Node *next` in `struct Node` | `*` | ``keep linked values in a list: []Node next = []`` (andere Felder `T *p`: `T p`) |
+| `char *s` | `*` | `str s` |
+| `void *p`, `int **p` | `*` | `pass the value itself` |
+| `f(&n)`, `f(&mut n)` | `&` | `mut n if the function changes it, else n` |
+| `*p = 3`, `int r = *p` | `*` | `write p` |
+
+`x * y`, `x & y` und eine Zeile, die die darüber mit einem Operator fortsetzen soll, sind keine Zeiger; am Zeilenanfang zählt `*p` nur vor einer Zuweisung.
 
 ### R18 — Tests
 

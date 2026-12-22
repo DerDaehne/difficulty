@@ -1,0 +1,18 @@
+// what the hints for pointers say to write
+struct Node {
+	int v = 0
+	[]Node next = []
+}
+
+void bump(mut int b, mut int pos) {
+	b += 1
+	pos += 2
+}
+
+void main() {
+	int b = 1
+	int pos = 2
+	bump(mut b, mut pos)
+	Node n = Node{next: [Node{v: 7}]}
+	print("{b} {pos} {n.next[0].v}")
+}

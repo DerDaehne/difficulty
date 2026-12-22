@@ -1,0 +1,674 @@
+//! Types, pointers and prototypes written the way of C, C++, Java or Go: each gives exactly one
+//! diagnostic, and a fix keeps every part of the type the author wrote, or there is no fix.
+
+use dif::diag::{Diag, Pos};
+use std::path::PathBuf;
+use std::process::Command;
+
+const LIST: &str = "a list type is written `[]T`";
+const MAP: &str = "a map type is written `map[K]V`";
+const ARRAY: &str = "fixed-size arrays `[N]T` do not exist";
+const POINTER: &str = "pointers do not exist";
+const PROTOTYPE: &str = "a function is declared once, with its body";
+const PROTOTYPE_HINT: &str = "remove this line: functions may be used before they are declared";
+
+/// The position of byte `offset`; the sources are ASCII.
+fn pos(src: &str, offset: usize) -> Pos {
+    let before = &src[..offset];
+    Pos {
+        line: before.matches('\n').count() as u32 + 1,
+        col: (offset - before.rfind('\n').map_or(0, |i| i + 1)) as u32 + 1,
+        offset: offset as u32,
+    }
+}
+
+fn diag(src: &str, id: &'static str, at: usize, msg: &str, hint: &str) -> Diag {
+    Diag::new(id, pos(src, at), msg).hint(hint)
+}
+
+/// Exactly `want`, and `dif fix` turns the program into `after`, which is then free of errors.
+/// Without a fix (`after` is `src`) the file is left alone.
+fn check(src: &str, want: Diag, after: &str) {
+    let has_fix = want.fix.is_some();
+    assert_eq!(dif::check_source(src), std::slice::from_ref(&want), "{src}");
+    let (out, rest, _) = dif::fix_source("main.dif", src, false);
+    assert_eq!(out, after, "{src}");
+    if has_fix {
+        assert_eq!(rest, [], "{out}");
+    } else {
+        assert_eq!(rest, [want], "{out}");
+    }
+}
+
+/// Every place a type can stand; `$T` is the type, `$V` a value of it.
+const PLACES: &[(&str, &str)] = &[
+    ("local", "void main() {\n\t$T a = $V\n\tprint(a)\n}\n"),
+    (
+        "field",
+        "struct S {\n\t$T a = $V\n}\n\nvoid main() {\n\tprint(S{}.a)\n}\n",
+    ),
+    (
+        "parameter",
+        "void show($T a) {\n\tprint(a)\n}\n\nvoid main() {\n\tshow($V)\n}\n",
+    ),
+    (
+        "return",
+        "$T make() {\n\treturn $V\n}\n\nvoid main() {\n\tprint(make())\n}\n",
+    ),
+    (
+        "method",
+        "struct S {}\n\n$T S.make() {\n\treturn $V\n}\n\nvoid main() {\n\tprint(S{}.make())\n}\n",
+    ),
+    ("element", "void main() {\n\t[]$T a = [$V]\n\tprint(a)\n}\n"),
+    (
+        "map value",
+        "void main() {\n\tmap[str]$T a = {\"k\": $V}\n\tprint(a)\n}\n",
+    ),
+    (
+        "constant",
+        "const $T A = $V\n\nvoid main() {\n\tprint(A)\n}\n",
+    ),
+    (
+        "typedef",
+        "typedef $T Name\n\nvoid main() {\n\tName a = $V\n\tprint(a)\n}\n",
+    ),
+    (
+        "variant",
+        "enum E {\n\tV($T a)\n}\n\nvoid main() {\n\tprint(E.V($V))\n}\n",
+    ),
+    (
+        "loop variable",
+        "void main() {\n\tfor $T a in [$V] {\n\t\tprint(a)\n\t}\n}\n",
+    ),
+    (
+        "type argument",
+        "struct B[T] {\n\tT a\n}\n\nvoid main() {\n\tB[$T] b = B{a: $V}\n\tprint(b.a)\n}\n",
+    ),
+];
+
+/// (written, what it is in difficulty, a value)
+const LIST_FORMS: &[(&str, &str, &str)] = &[
+    ("[bool]", "[]bool", "[true]"),
+    ("[int]", "[]int", "[1]"),
+    ("[Seat]", "[]Seat", "[Seat{}]"),
+    ("str[]", "[]str", "[\"x\"]"),
+    ("int[]", "[]int", "[1]"),
+    ("Seat[]", "[]Seat", "[Seat{}]"),
+    ("bool[][]", "[][]bool", "[[true]]"),
+    ("[[bool]]", "[][]bool", "[[true]]"),
+    ("[bool[]]", "[][]bool", "[[true]]"),
+    ("[[]int]", "[][]int", "[[1]]"),
+    ("[?int]", "[]?int", "[1, none]"),
+    ("[map[str]int]", "[]map[str]int", "[{\"a\": 1}]"),
+];
+
+const SEAT: &str = "\nstruct Seat {\n\tint n = 0\n}\n";
+
+#[test]
+fn every_list_form_at_every_place_is_one_message_whose_fix_keeps_the_type() {
+    for (written, list, value) in LIST_FORMS {
+        for (place, template) in PLACES {
+            // a struct literal is no compile time value
+            if *place == "constant" && value.contains("Seat{") {
+                continue;
+            }
+            // the list after `in` takes no element type from the loop variable
+            if *place == "loop variable" && *written == "[?int]" {
+                continue;
+            }
+            // behind a map value a `[]` suffix reads two ways (its own test)
+            if *place == "map value" && written.ends_with("[]") {
+                continue;
+            }
+            // a type argument list is where `[T]` already means the argument itself
+            if *place == "type argument" && written.ends_with("[]") {
+                continue;
+            }
+            let src = template.replace("$T", written).replace("$V", value) + SEAT;
+            let at = src.find(written).unwrap_or_else(|| panic!("{place}"));
+            let open = at + written.find('[').unwrap();
+            let (from, hint, text) = (at, *list, *list);
+            let end = at + written.len();
+            let mut after = src.clone();
+            after.replace_range(from..end, text);
+            let want =
+                diag(&src, "R5.list_form", open, LIST, hint).fix(from as u32, end as u32, text);
+            check(&src, want, &after);
+        }
+    }
+}
+
+#[test]
+fn an_optional_or_result_list_keeps_its_mark() {
+    // (written, position of `[` in it, hint, replaced part, replacement)
+    for (written, open, hint, part, text) in [
+        ("?[int]", 1, "?[]int", "[int]", "[]int"),
+        ("[int]!E", 0, "[]int", "[int]", "[]int"),
+        ("int[]!E", 3, "[]int", "int[]", "[]int"),
+        ("?[str]!E", 1, "?[]str", "[str]", "[]str"),
+    ] {
+        let src = format!(
+            "enum E {{\n\tBad\n}}\n\n{written} make() {{\n\treturn []\n}}\n\nvoid main() {{\n\t_ = make()\n}}\n"
+        );
+        let at = src.find(written).unwrap();
+        let from = at + written.find(part).unwrap();
+        let want = diag(&src, "R5.list_form", at + open, LIST, hint).fix(
+            from as u32,
+            (from + part.len()) as u32,
+            text,
+        );
+        check(&src, want, &src.replace(part, text));
+    }
+}
+
+/// `?int[]` is an optional list or a list of optionals, `map[str]int[]` a list of maps or a map
+/// of lists: both are named and neither is chosen.
+#[test]
+fn an_ambiguous_suffix_has_no_fix() {
+    for (written, hint) in [
+        ("?int[]", "?[]int or []?int"),
+        ("map[str]int[]", "map[str][]int or []map[str]int"),
+        ("[map[str]int[]]", ""),
+    ] {
+        let src = format!("void main() {{\n\t{written} a = none\n\tprint(a)\n}}\n");
+        let (out, diags, n) = dif::fix_source("main.dif", &src, false);
+        assert_eq!((out.as_str(), n), (src.as_str(), 0), "{diags:?}");
+        if hint.is_empty() {
+            continue;
+        }
+        let at = src.find("[]").unwrap();
+        check(&src, diag(&src, "R5.list_form", at, LIST, hint), &src);
+    }
+}
+
+#[test]
+fn a_function_or_result_type_keeps_its_parentheses_as_an_element() {
+    for (written, fixed) in [
+        ("void f([void(int)] g)", "void f([](void(int)) g)"),
+        ("void f([[int](int)] g)", "void f([]([]int(int)) g)"),
+        ("void f([int!E] g)", "void f([](int!E) g)"),
+        ("void f(int(int) g[])", "void f([](int(int)) g)"),
+    ] {
+        let src = format!("{written} {{\n}}\n");
+        let (out, _, _) = dif::fix_source("main.dif", &src, false);
+        assert_eq!(out, format!("{fixed} {{\n}}\n"), "{src}");
+    }
+}
+
+/// A second `?` or `!E` is an error of its own: no fix drops it.
+#[test]
+fn a_doubled_mark_inside_a_type_leaves_no_fix() {
+    for written in ["[??int] a", "[int!A!B] a", "?[??str] a"] {
+        let src = format!("void f({written}) {{\n}}\n");
+        let (out, diags, n) = dif::fix_source("main.dif", &src, false);
+        assert_eq!((out.as_str(), n), (src.as_str(), 0), "{diags:?}");
+    }
+}
+
+#[test]
+fn a_comment_inside_a_type_leaves_no_fix() {
+    let src =
+        "void show([ // seats\n\t\tbool] a) {\n\tprint(a)\n}\n\nvoid main() {\n\tshow([true])\n}\n";
+    let want = diag(src, "R5.list_form", src.find('[').unwrap(), LIST, "[]bool");
+    check(src, want, src);
+}
+
+#[test]
+fn map_forms_name_the_map_type_and_have_no_fix() {
+    for (written, hint) in [
+        ("[str]int", "map[str]int"),
+        ("[int]str", "map[int]str"),
+        ("[Seat]int", "map[Seat]int"),
+        ("[str]?int", "map[str]?int"),
+        ("[str][]int", "map[str][]int"),
+        ("[str][int]", "map[str][]int"),
+    ] {
+        for (place, template) in PLACES {
+            if *place == "type argument" {
+                continue;
+            }
+            let src = template.replace("$T", written).replace("$V", "{}") + SEAT;
+            let at = src.find(written).unwrap_or_else(|| panic!("{place}"));
+            check(&src, diag(&src, "R5.list_form", at, MAP, hint), &src);
+        }
+    }
+}
+
+/// `[K]V` with a key the file does not declare reads like `[N]T`: no fix drops it.
+#[test]
+fn a_bracket_name_that_is_neither_type_nor_const_is_never_dropped() {
+    let src = "void main() {\n\t[string]int a = {}\n\tprint(a)\n}\n";
+    let want = diag(
+        src,
+        "R5.array_type",
+        src.find('[').unwrap(),
+        ARRAY,
+        "use a list: []int",
+    );
+    check(src, want, src);
+    // a length without an element type is no array
+    for src in ["void f([3] xs) {\n}\n", "struct S {\n\t[3] xs\n}\n"] {
+        let (out, diags, n) = dif::fix_source("main.dif", src, false);
+        assert_eq!((out.as_str(), n), (src, 0), "{diags:?}");
+        assert_eq!(diags[0].id, "R5.array_type", "{src}");
+    }
+}
+
+#[test]
+fn arrays_stay_array_type_with_a_fix() {
+    for (written, length, list) in [
+        ("[3]int", "[3]", "[]int"),
+        ("[N]int", "[N]", "[]int"),
+        ("[N]bool", "[N]", "[]bool"),
+        ("[2]Seat", "[2]", "[]Seat"),
+    ] {
+        for (place, template) in PLACES {
+            if *place == "type argument" {
+                continue;
+            }
+            let src =
+                template.replace("$T", written).replace("$V", "[]") + SEAT + "\nconst int N = 3\n";
+            let at = src.find(written).unwrap_or_else(|| panic!("{place}"));
+            let want = diag(
+                &src,
+                "R5.array_type",
+                at,
+                ARRAY,
+                &format!("use a list: {list}"),
+            )
+            .fix(at as u32, (at + length.len()) as u32, "[]");
+            assert_eq!(dif::check_source(&src), [want], "{src}");
+            let (out, _, n) = dif::fix_source("main.dif", &src, false);
+            assert_eq!((out, n), (src.replacen(length, "[]", 1), 1), "{src}");
+        }
+    }
+}
+
+#[test]
+fn a_java_length_is_fixed_only_when_the_elements_count_it() {
+    for (place, head) in [("local", "void main() {\n\t"), ("constant", "const ")] {
+        let tail = match place {
+            "local" => "\n\tprint(a)\n}\n",
+            _ => "\n\nvoid main() {\n\tprint(a)\n}\n",
+        };
+        for (value, fixed) in [
+            ("[1, 2, 3]", true),
+            ("[1, f(2, 3), 4,]", true),
+            ("[[1, 2], [3], []]", true),
+            ("[1, 2]", false),
+            ("[1, 2, 3, 4]", false),
+            ("[]", false),
+            ("[1, 2, 3] + [4]", false),
+            ("other", false),
+        ] {
+            let src = format!("{head}int[3] a = {value}{tail}");
+            let at = src.find("int[3]").unwrap();
+            let mut want = diag(&src, "R5.list_form", at + 3, LIST, "[]int");
+            if fixed {
+                want = want.fix(at as u32, at as u32 + 6, "[]int");
+            }
+            assert_eq!(dif::check_source(&src)[..1], [want], "{src}");
+        }
+    }
+    // no initialiser counts a length, and two lengths are never compared
+    for src in [
+        "void show(int[3] a) {\n\tprint(a)\n}\n",
+        "int[3] make() {\n\treturn [1, 2, 3]\n}\n",
+        "struct S {\n\tint[3] a\n}\n",
+        "void main() {\n\tint[1][1] a = [1]\n\tprint(a)\n}\n",
+        "void main() {\n\t[int[3]] a = [[1, 2, 3]]\n\tprint(a)\n}\n",
+        "void main() {\n\tint[N] a = [1, 2, 3]\n\tprint(a)\n}\n\nconst int N = 3\n",
+    ] {
+        let (out, diags, n) = dif::fix_source("main.dif", src, false);
+        assert_eq!((out.as_str(), n), (src, 0), "{diags:?}");
+        assert_eq!(diags[0].id, "R5.list_form", "{src}");
+    }
+}
+
+#[test]
+fn c_array_parameters_become_lists() {
+    for (written, list) in [
+        ("int xs[]", "[]int xs"),
+        ("int xs[10]", "[]int xs"),
+        ("str xs[][]", "[][]str xs"),
+    ] {
+        let src = format!("void show(mut {written}) {{\n\txs = []\n\tprint(xs)\n}}\n\nvoid main() {{\n\t[]int a = []\n\tshow(mut a)\n\tprint(a)\n}}\n");
+        let src = if written.starts_with("str") {
+            src.replace("[]int a", "[][]str a")
+        } else {
+            src
+        };
+        let at = src.find(written).unwrap();
+        let open = at + written.find('[').unwrap();
+        let want = diag(&src, "R5.list_form", open, LIST, list).fix(
+            at as u32,
+            (at + written.len()) as u32,
+            list,
+        );
+        check(&src, want, &src.replace(written, list));
+    }
+    // the second length is part of the C type
+    let src = "void show(int xs[3][4]) {\n\tprint(xs)\n}\n";
+    let want = diag(
+        src,
+        "R5.list_form",
+        src.find('[').unwrap(),
+        LIST,
+        "[][]int xs",
+    );
+    check(src, want, src);
+}
+
+/// Exactly one diagnostic at the first `mark`, and no fix.
+fn pointer(src: &str, mark: &str, hint: &str) {
+    let want = diag(src, "R17.pointer", src.find(mark).unwrap(), POINTER, hint);
+    check(src, want, src);
+}
+
+const BY_REFERENCE: &str = " if the function changes the caller's variable (called with mut)";
+
+#[test]
+fn pointer_declarations_say_what_to_write_at_their_place() {
+    let param = |t: &str, n: &str| format!("{t} {n}, or mut {t} {n}{BY_REFERENCE}");
+    pointer("void f(int *p) {\n}\n", "*", &param("int", "p"));
+    pointer("void f(mut int* pos) {\n}\n", "*", &param("int", "pos"));
+    pointer(
+        "void f(int a, int *p, int *q) {\n}\n",
+        "*",
+        &param("int", "p"),
+    );
+    pointer("void f([]int *p) {\n}\n", "*", &param("[]int", "p"));
+    pointer("void f(?int *p) {\n}\n", "*", &param("?int", "p"));
+    let own = "a variable holds its own value: int p";
+    pointer(
+        "void main() {\n\tint n = 1\n\tint *p = &n\n\tprint(n)\n}\n",
+        "*",
+        &format!("{own} = n"),
+    );
+    pointer("void main() {\n\tint *p = other()\n}\n", "*", own);
+    pointer("int *p = 0\n", "*", own);
+    pointer(
+        "int *next(int n) {\n\treturn n\n}\n",
+        "*",
+        "return the value: int next(…)",
+    );
+    pointer(
+        "int *Node.next() {\n}\n",
+        "*",
+        "return the value: int Node.next(…)",
+    );
+    pointer(
+        "struct Node {\n\tint v\n\tNode *next\n}\n",
+        "*",
+        "keep linked values in a list: []Node next = []",
+    );
+    pointer("struct Node {\n\tint *v\n}\n", "*", "int v");
+    pointer("struct A {}\n\nstruct B {\n\tA *a\n}\n", "*", "A a");
+    pointer("void main() {\n\tchar *s = \"x\"\n}\n", "*", "str s");
+    pointer("void f(char *s) {\n}\n", "*", "str s");
+    for src in [
+        "void f(void *p) {\n}\n",
+        "void f(int **p) {\n}\n",
+        "void f(char **argv) {\n}\n",
+        "void main() {\n\tvoid *p = 0\n}\n",
+    ] {
+        pointer(src, "*", "pass the value itself");
+    }
+}
+
+#[test]
+fn address_and_dereference_are_one_message_per_statement() {
+    let address = "mut n if the function changes it, else n";
+    pointer("void main() {\n\tint n = 1\n\tf(&n)\n}\n", "&", address);
+    pointer("void main() {\n\tint n = 1\n\tf(&mut n)\n}\n", "&", address);
+    pointer(
+        "void main() {\n\tint n = 1\n\tf(1, &n, &n)\n}\n",
+        "&",
+        address,
+    );
+    pointer("void main() {\n\tint p = 1\n\t*p = 3\n}\n", "*", "write p");
+    pointer("void main() {\n\tint p = 1\n\t*p += 3\n}\n", "*", "write p");
+    pointer(
+        "void main() {\n\tint p = 1\n\tif true { *p = 3 }\n}\n",
+        "*",
+        "write p",
+    );
+    pointer(
+        "void main() {\n\tint p = 1\n\tint r = *p\n}\n",
+        "*",
+        "write p",
+    );
+    pointer(
+        "void main() {\n\tint p = 1\n\tint r = 2 * *p\n}\n",
+        "*p",
+        "write p",
+    );
+    pointer(
+        "void main() {\n\tint p = 1\n\tprint(**p)\n}\n",
+        "*",
+        "write p",
+    );
+}
+
+#[test]
+fn following_the_parameter_hint_changes_the_callers_variable() {
+    let src = "void bump(mut int b, mut int pos) {\n\tb += 1\n\tpos += 2\n}\n\nvoid main() {\n\tint b = 1\n\tint pos = 2\n\tbump(mut b, mut pos)\n\tprint(\"{b} {pos}\")\n}\n";
+    assert_eq!(run("mut_hint", src), "2 4\n");
+}
+
+#[test]
+fn following_the_field_hint_compiles() {
+    let src = "struct Node {\n\tint v = 0\n\t[]Node next = []\n}\n\nvoid main() {\n\tNode n = Node{next: [Node{v: 7}]}\n\tprint(n.next[0].v)\n}\n";
+    assert_eq!(run("field_hint", src), "7\n");
+}
+
+#[test]
+fn fixed_lists_compile_and_run() {
+    let src = "struct S {\n\t[bool] seats\n}\n\nint[] twice(int xs[]) {\n\treturn [xs[0] * 2]\n}\n\nvoid main() {\n\tS s = S{seats: [true]}\n\t[[int]] g = [[1]]\n\tint[2] a = [3, 4]\n\tprint(\"{s.seats} {twice(a)} {g}\")\n}\n";
+    let (out, rest, _) = dif::fix_source("main.dif", src, false);
+    assert_eq!(rest, [], "{out}");
+    let want = src
+        .replace("[bool] seats", "[]bool seats")
+        .replace("int[] twice(int xs[])", "[]int twice([]int xs)")
+        .replace("[[int]]", "[][]int")
+        .replace("int[2]", "[]int");
+    assert_eq!(out, want);
+    assert_eq!(run("lists", &out), "[true] [6] [[1]]\n");
+}
+
+/// The prototype line of `src` as the one message, at the name `name`.
+fn prototype(src: &str, name: &str) -> Diag {
+    let at = src.find(name).unwrap();
+    diag(src, "R3.prototype", at, PROTOTYPE, PROTOTYPE_HINT)
+}
+
+const TWICE: &str =
+    "void main() {\n\tprint(twice(2))\n}\n\nint twice(int n) {\n\treturn n * 2\n}\n";
+
+#[test]
+fn a_prototype_is_one_message_whose_fix_removes_the_line() {
+    for line in [
+        "int twice(int n);",
+        "int twice(int n)",
+        "int twice(int);",
+        "int twice(int m);",
+        "int twice(\n\tint n\n);",
+    ] {
+        let src = format!("{line}\n\n{TWICE}");
+        let want = prototype(&src, "twice").fix(0, line.len() as u32 + 1, "");
+        let after = format!("\n{TWICE}");
+        check(&src, want, &after);
+        assert_eq!(run("prototype", &after), "4\n");
+    }
+    // a prototype as the last line of the file, without a newline
+    let src = format!("{TWICE}int twice(int n);");
+    let want = prototype(&src, "twice(int n);").fix(TWICE.len() as u32, src.len() as u32, "");
+    check(&src, want, TWICE);
+}
+
+#[test]
+fn prototypes_of_methods_generics_and_other_types_are_found() {
+    for (proto, name, definition) in [
+        (
+            "int S.get(mut self, mut int n);",
+            "get",
+            "int S.get(mut self, mut int n) {\n\treturn n\n}",
+        ),
+        (
+            "T first[T]([]T xs);",
+            "first",
+            "T first[T]([]T xs) {\n\treturn xs[0]\n}",
+        ),
+        (
+            "[]int all(map[str]int, int(int) f);",
+            "all",
+            "[]int all(map[str]int m, int(int) g)\n{\n\treturn []\n}",
+        ),
+        ("void show(int x = 1);", "show", "void show(int x = 1) {\n}"),
+        ("void show();", "show", "void show() {\n}"),
+    ] {
+        let src = format!("struct S {{}}\n\n{proto}\n\n{definition}\n");
+        let start = src.find(proto).unwrap();
+        let at = start + proto.find(name).unwrap();
+        let want = diag(&src, "R3.prototype", at, PROTOTYPE, PROTOTYPE_HINT).fix(
+            start as u32,
+            (start + proto.len() + 1) as u32,
+            "",
+        );
+        assert_eq!(dif::check_source(&src)[..1], [want], "{src}");
+    }
+}
+
+#[test]
+fn a_prototype_that_would_lose_something_has_no_fix() {
+    for line in [
+        "int twice(f64 n);",
+        "int twice(mut int n);",
+        "f64 twice(int n);",
+        "int twice(int n, int k);",
+        "int twice();",
+        "int twice(int n = 3);",
+        "int twice(int n); // doubles",
+        "int twice(int n) // doubles",
+        "int twice(int n /* two */);",
+        "int twice(int n); int x",
+    ] {
+        let src = format!("{line}\n\n{TWICE}");
+        let (out, diags, n) = dif::fix_source("main.dif", &src, false);
+        assert_eq!((out.as_str(), n), (src.as_str(), 0), "{line}");
+        let found: Vec<_> = diags.iter().filter(|d| d.id == "R3.prototype").collect();
+        assert_eq!(found, [&prototype(&src, "twice")], "{line}: {diags:?}");
+    }
+    // the receiver is part of the name: no definition of this one
+    for line in ["int T.twice(int n);", "int thrice(int n);"] {
+        let src = format!("{line}\n\n{TWICE}");
+        assert_eq!(
+            dif::check_source(&src)[0].id,
+            "R3.body_expected_brace",
+            "{line}"
+        );
+    }
+}
+
+#[test]
+fn neighbours_keep_their_messages() {
+    let ids = |src: &str| -> Vec<(&str, u32, u32, Option<String>)> {
+        dif::check_source(src)
+            .into_iter()
+            .map(|d| (d.id, d.pos.line, d.pos.col, d.hint))
+            .collect()
+    };
+    let main = |body: &str| format!("void main() {{\n\tint x = 1\n\t{body}\n}}\n");
+    let used = Some("use the value: assign it, pass it to a function, or return it".to_string());
+    for body in ["x * x", "x * f(1)"] {
+        assert_eq!(
+            ids(&main(body)),
+            [("S4.no_effect", 3, 2, used.clone())],
+            "{body}"
+        );
+    }
+    for body in [
+        "print(x & x)\n\tprint(print2(x & x))\n\tprint(x * x)",
+        "[]int xs = [x]\n\txs[0] = 1\n\tmap[str]int m = {}\n\tm[\"a\"] = xs[0] * x\n\tprint(\"{m} {xs[x]}\")",
+        "[][]int g = [[x]]\n\tprint([g[0]][0])",
+    ] {
+        let src = main(body) + "\nint print2(int a) {\n\treturn a\n}\n";
+        assert_eq!(ids(&src), [], "{src}");
+    }
+    let continues = Some("a line that starts with an operator does not continue the line above; put the operator at the end of that line".to_string());
+    for body in [
+        "int y = x\n\t* 3",
+        "int y = x\n\t* x",
+        "int y = x\n\t& x",
+        "int y = x\n\t*x",
+        "int y = x\n\t* x == 1",
+    ] {
+        assert_eq!(
+            ids(&main(body)),
+            [("S1.expected_expr", 4, 2, continues.clone())],
+            "{body}"
+        );
+    }
+    // `**` is another language's power, not a dereference
+    assert_eq!(ids(&main("print(x ** x)"))[0].0, "S1.expected_expr");
+    let src = "int twice(int n)\n\treturn n * 2\n\nvoid main() {\n\tprint(twice(2))\n}\n";
+    assert_eq!(ids(src)[0].0, "R3.body_expected_brace");
+    let src = "int twice(int n);\nint twice(int n);\n";
+    assert_eq!(ids(src)[0].0, "R3.body_expected_brace");
+    let src = "void main()\n{\n}\n";
+    assert_eq!(
+        ids(src),
+        [("R3.body_next_line", 1, 12, Some("void main() {".into()))]
+    );
+    assert!(dif::check_source(src)[0].fix.is_some());
+}
+
+/// The look ahead into `[X] Y` is bounded: a long line of brackets ends at once.
+#[test]
+fn a_long_line_of_brackets_is_checked_quickly() {
+    for (part, n) in [
+        ("[?x]", 30),
+        ("[x]", 2000),
+        ("[int][", 2000),
+        ("[[x, ", 2000),
+    ] {
+        let src = format!("void main() {{\n\t{} y\n}}\n", part.repeat(n));
+        let start = std::time::Instant::now();
+        assert!(!dif::check_source(&src).is_empty());
+        let took = start.elapsed();
+        assert!(took.as_secs() < 20, "{part}: {took:?}");
+    }
+}
+
+fn work(name: &str) -> PathBuf {
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let k = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("dif-forms-{}-{k}-{name}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// Compiles with all warnings as errors, runs, and returns stdout.
+fn run(name: &str, src: &str) -> String {
+    let c = dif::compile("main.dif", src.as_bytes()).unwrap_or_else(|d| panic!("{d:#?}"));
+    let dir = work(name);
+    let (c_file, exe) = (dir.join("main.c"), dir.join("main"));
+    std::fs::write(&c_file, c).unwrap();
+    let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
+    let out = Command::new(cc)
+        .args(["-std=c11", "-Wall", "-Wextra", "-Werror", "-o"])
+        .arg(&exe)
+        .arg(&c_file)
+        .arg("-lm")
+        .output()
+        .expect("a C compiler (cc) is needed for these tests");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let r = Command::new(&exe).output().unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(r.status.code(), Some(0));
+    String::from_utf8_lossy(&r.stdout).into_owned()
+}

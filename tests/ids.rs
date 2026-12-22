@@ -169,6 +169,8 @@ fn fix_examples() {
         ("R12.or_err_bind", "enum E {\n    X\n}\n\nenum F {\n    W(E e)\n}\n\nint!E g() {\n    return 1\n}\n\nint!F f() {\n    return try g() or err(E e): F.W(e)\n}\n", "enum E {\n    X\n}\n\nenum F {\n    W(E e)\n}\n\nint!E g() {\n    return 1\n}\n\nint!F f() {\n    return try g() or F.W\n}\n"),
         ("R18.expect_outside_test", "void main() {\n    expect(1 == 1)\n}\n", "void main() {\n    assert(1 == 1)\n}\n"),
         ("S1.struct_lit_header", "struct Point {\n    int x\n}\n\nvoid main() {\n    Point p = Point{x: 0}\n    if p == Point{x: 0} {\n        print(p.x)\n    }\n}\n", "struct Point {\n    int x\n}\n\nvoid main() {\n    Point p = Point{x: 0}\n    if p == (Point{x: 0}) {\n        print(p.x)\n    }\n}\n"),
+        ("R3.prototype", "int one();\n\nint one() {\n    return 1\n}\n", "\nint one() {\n    return 1\n}\n"),
+        ("R5.list_form", "void show([int] xs) {\n    print(xs)\n}\n", "void show([]int xs) {\n    print(xs)\n}\n"),
         ("S1.assign_in_cond", "void main() {\n    int n = 3\n    if n = 3 {\n        print(n)\n    }\n}\n", "void main() {\n    int n = 3\n    if n == 3 {\n        print(n)\n    }\n}\n"),
     ];
     for (id, src, want) in cases {

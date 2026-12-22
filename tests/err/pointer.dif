@@ -1,0 +1,9 @@
+// expect: error[R17] 2:15
+void bump(int *p) {
+	print(p)
+}
+
+void main() {
+	int n = 0
+	bump(n)
+}
