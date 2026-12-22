@@ -1,0 +1,5 @@
+use bad
+use bad as b
+
+void main() {
+}

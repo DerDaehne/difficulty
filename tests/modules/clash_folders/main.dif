@@ -1,0 +1,5 @@
+use a.x
+use b.x
+
+void main() {
+}

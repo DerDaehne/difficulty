@@ -1,0 +1,5 @@
+use util
+
+int one() {
+	return 1
+}

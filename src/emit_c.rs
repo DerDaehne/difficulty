@@ -2,6 +2,7 @@
 //! Names get the prefix `d_`; `#line` points every statement at the `.dif` source.
 //! The runtime `rt/dif_rt.h` is embedded into the file.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
@@ -288,7 +289,7 @@ fn emitter<'a>(file: &str, src: &'a str, info: &'a Info) -> Emitter<'a> {
         methods: HashMap::new(),
         structs: HashMap::new(),
         consts: HashMap::new(),
-        imports: HashSet::new(),
+        imports: HashMap::new(),
         derefs: HashSet::new(),
         temps: Vec::new(),
         mtemps: Vec::new(),
@@ -328,8 +329,8 @@ struct Emitter<'a> {
     methods: HashMap<(&'a str, &'a str), &'a Func>,
     structs: HashMap<&'a str, &'a StructDecl>,
     consts: HashMap<&'a str, Ty>,
-    /// The standard modules the program uses (`io`, `os`).
-    imports: HashSet<&'a str>,
+    /// The standard modules the program uses, by the name the file calls them (`sio` -> `io`).
+    imports: HashMap<&'a str, &'a str>,
     /// Names of the current function that are pointers (`mut` parameters, `self`).
     derefs: HashSet<&'a str>,
     /// Temporaries of the current function without counted memory: C type and name.
@@ -645,6 +646,7 @@ impl<'a> Emitter<'a> {
             (n, rest)
         };
         *s = rest;
+        let n = &*self.std_type(n);
         let n = self.info.aliases.get(n).map_or(n, |k| k.as_str());
         if let Some(&t) = self.info.typedefs.get(n) {
             return t;
@@ -714,8 +716,8 @@ impl<'a> Emitter<'a> {
         let name = match &base.kind {
             ExprKind::Ident(tn) => tn.clone(),
             ExprKind::Field(m, n) => match &m.kind {
-                ExprKind::Ident(module) if self.imports.contains(module.as_str()) => {
-                    format!("{module}.{n}")
+                ExprKind::Ident(bound) => {
+                    format!("{}.{n}", self.imports.get(bound.as_str())?)
                 }
                 _ => return None,
             },
@@ -737,7 +739,17 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// `sio.IoErr` is `io.IoErr`.
+    fn std_type<'n>(&self, name: &'n str) -> Cow<'n, str> {
+        let aliased = name.split_once('.').and_then(|(bound, ty)| {
+            let std = self.imports.get(bound)?;
+            (*std != bound).then(|| format!("{std}.{ty}"))
+        });
+        aliased.map_or(name.into(), Cow::Owned)
+    }
+
     fn enum_named(&self, name: &str) -> Option<u32> {
+        let name = &*self.std_type(name);
         let i = self.info.types.iter().position(|d| d.name == name)?;
         matches!(self.info.types[i].body, TypeBody::Enum(_)).then_some(i as u32)
     }
@@ -773,9 +785,10 @@ impl<'a> Emitter<'a> {
         let ExprKind::Ident(n) = &e.kind else {
             return None;
         };
-        let m = ["io", "os"].into_iter().find(|m| *m == n.as_str())?;
+        let std = *self.imports.get(n.as_str())?;
+        let m = ["io", "os"].into_iter().find(|m| *m == std)?;
         let shadowed = self.info.exprs.contains_key(&(e.pos.offset, e.end));
-        (self.imports.contains(m) && !shadowed).then_some(m)
+        (!shadowed).then_some(m)
     }
 
     /// Line and column (in characters) of a byte offset, for the position of an abort.
@@ -903,7 +916,9 @@ impl<'a> Emitter<'a> {
                     self.structs.insert(&s.name, s);
                 }
                 Decl::Use(u) => {
-                    self.imports.insert(&u.module);
+                    if let Some(module) = u.std_module() {
+                        self.imports.insert(u.bound().0, module);
+                    }
                 }
                 Decl::Enum(_) | Decl::Test(_) => {}
             }

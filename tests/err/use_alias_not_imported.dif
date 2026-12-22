@@ -1,0 +1,6 @@
+// expect: error[R16] 5:2
+use std.io as sio
+
+void main() {
+	io.eprint(1)
+}

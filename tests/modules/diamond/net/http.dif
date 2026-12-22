@@ -1,0 +1,5 @@
+use log
+
+int get(int n) {
+	return n
+}

@@ -1,0 +1,11 @@
+use std.io as sio
+
+T same[T](T v) {
+	return v
+}
+
+void main() {
+	sio.IoErr e = sio.IoErr.NotFound("g")
+	sio.IoErr f = same(e)
+	print(f)
+}

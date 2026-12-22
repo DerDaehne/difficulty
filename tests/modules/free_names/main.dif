@@ -1,0 +1,19 @@
+use std.io as sio
+use io
+use a.x
+use b.x as bx
+use geo
+
+struct S {
+	int geo
+}
+
+int S.bx() {
+	return self.geo
+}
+
+void main() {
+	S s = S{geo: 3}
+	print(s.bx())
+	sio.eprint("")
+}

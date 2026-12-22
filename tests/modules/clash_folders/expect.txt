@@ -1,0 +1,1 @@
+R4.already_declared main.dif:2:7 | give one of them another name: use b.x as bx

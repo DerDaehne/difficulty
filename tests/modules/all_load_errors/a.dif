@@ -1,0 +1,6 @@
+int one() {
+	return 1
+}
+
+use late
+;

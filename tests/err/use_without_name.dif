@@ -1,0 +1,2 @@
+// expect: error[S1] 2:5
+use "math.h"

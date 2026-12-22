@@ -37,6 +37,7 @@ fn ids_in_sources() -> BTreeSet<String> {
         "checker/lit",
         "checker/generic",
         "lib",
+        "load",
         "diag",
     ] {
         let text = read(&format!("src/{f}.rs"));
@@ -112,6 +113,24 @@ fn error_sources() -> Vec<(String, String)> {
         ));
     }
     v
+}
+
+/// The diagnostics of the programs of several files (`tests/modules`) are listed too.
+#[test]
+fn module_fixtures_use_listed_ids() {
+    let listed = ids_in_spec();
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/modules");
+    let mut seen = 0;
+    for case in std::fs::read_dir(root).unwrap() {
+        let file = case.unwrap().path().join("expect.txt");
+        let expected = std::fs::read_to_string(file).unwrap_or_default();
+        for line in expected.lines() {
+            let id = line.split(' ').next().unwrap_or(line);
+            assert!(listed.contains(id), "{id} is not listed in spec §0.5");
+            seen += 1;
+        }
+    }
+    assert!(seen >= 20, "only {seen} expectations found");
 }
 
 #[test]
@@ -195,7 +214,7 @@ fn json_example_of_the_spec() {
         .unwrap();
     let src = "void main() {\n    var x = 5\n    print(x)\n}\n";
     let d = dif::check_source(src).remove(0);
-    assert_eq!(d.json("main.dif"), line);
+    assert_eq!(d.json(), line);
 }
 
 /// `i++` gets a fix only as a statement of its own, not inside an expression.

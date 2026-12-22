@@ -2,6 +2,8 @@
 //! literals, index, conversions, builtin methods and `for` over collections and
 //! results (R2, R5, R8, R11, R14, R16, R28–R31, §4).
 
+use std::borrow::Cow;
+
 use super::*;
 
 /// The standard modules (R16).
@@ -76,41 +78,51 @@ impl<'a> Checker<'a> {
 
     pub(super) fn use_decl(&mut self, u: &'a UseDecl, after_other: bool) {
         self.uses_2c = true;
-        let module = u.module.as_str();
-        let Some(&known) = STD_MODULES.iter().find(|m| **m == module) else {
-            let msg = format!("unknown standard module `{module}`");
-            self.err(
-                "R16.unknown_module",
-                u.name_pos,
-                msg,
-                Some("available: io, os".into()),
-            );
-            return;
+        let std = match u.std_module() {
+            Some(module) => match STD_MODULES.iter().find(|m| **m == module) {
+                Some(&known) => Some(known),
+                None => {
+                    let msg = format!("unknown standard module `{module}`");
+                    let hint = "available: io, os".to_string();
+                    self.err("R16.unknown_module", u.name_pos, msg, Some(hint));
+                    return;
+                }
+            },
+            None => None,
         };
-        if self.imports.contains(&known) {
-            if after_other {
-                let hint = "move it to the top of the file".to_string();
-                self.err(
-                    "R16.use_order",
-                    u.pos,
-                    "`use` comes before all other declarations",
-                    Some(hint),
-                );
-            } else {
-                let msg = format!("`std.{known}` is already used");
-                self.err("R16.use_twice", u.pos, msg, Some("remove this line".into()));
+        let (bound, bound_pos) = u.bound();
+        // `use std.io` itself is what makes `io` taken; against another `use` it is a clash of two
+        let used = self.uses.iter().any(|o| o.bound().0 == bound);
+        if std != Some(bound) && !used && self.predefined(bound, bound_pos) {
+            if let Some(d) = self.diags.last_mut() {
+                d.hint = Some("give the module another name with `as`".into());
             }
             return;
         }
+        let same = |o: &&&UseDecl| match std {
+            Some(_) => o.std_module() == u.std_module(),
+            None => o.target == u.target,
+        };
+        let first = self.uses.iter().find(same).copied();
         if after_other {
             let hint = "move it to the top of the file".to_string();
-            self.err(
-                "R16.use_order",
-                u.pos,
-                "`use` comes before all other declarations",
-                Some(hint),
-            );
+            let msg = "`use` comes before all other declarations";
+            self.err("R16.use_order", u.pos, msg, Some(hint));
         }
+        if let Some(first) = first {
+            if !after_other {
+                self.used_twice(u, first);
+            }
+            return;
+        }
+        if let Some(&other) = self.uses.iter().find(|o| o.bound().0 == bound) {
+            self.use_name_taken(u, other.bound().1);
+            return;
+        }
+        self.uses.push(u);
+        let Some(known) = std else {
+            return;
+        };
         self.imports.push(known);
         if known == "io" {
             let strs = |names: &[&'static str]| names.iter().map(|n| (Ty::Str, *n)).collect();
@@ -145,13 +157,55 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `io` or `os` as a name that is a module here (imported, not shadowed).
+    fn used_twice(&mut self, u: &UseDecl, first: &UseDecl) {
+        let (path, earlier) = (u.path.join("."), first.path.join("."));
+        let hint = if path == earlier {
+            "remove this line".to_string()
+        } else {
+            format!("`{path}` is the same file as `{earlier}`: remove this line")
+        };
+        let msg = format!("`{path}` is already used");
+        self.err("R16.use_twice", u.pos, msg, Some(hint));
+    }
+
+    /// The name of a `use` line is taken by `prev`, another `use` or a declaration.
+    pub(super) fn use_name_taken(&mut self, u: &UseDecl, prev: Pos) {
+        let (name, at) = u.bound();
+        let msg = format!("`{name}` is already declared at {}", self.at(prev));
+        let folders = u.path.len() > 1 && u.std_module().is_none() && u.alias.is_none();
+        let against_use = self.uses.iter().any(|o| o.bound().0 == name);
+        let hint = if folders && against_use {
+            // `use b.x as bx`
+            let path = u.path.join(".");
+            format!(
+                "give one of them another name: use {path} as {}",
+                u.path.concat()
+            )
+        } else {
+            "give the module another name with `as`".to_string()
+        };
+        self.err("R4.already_declared", at, msg, Some(hint));
+    }
+
+    /// The standard module `name` stands for in this file (`sio` -> `io`).
+    pub(super) fn std_bound(&self, name: &str) -> Option<&'static str> {
+        let u = self.uses.iter().find(|u| u.bound().0 == name)?;
+        let module = u.std_module()?;
+        STD_MODULES.iter().find(|m| **m == module).copied()
+    }
+
+    /// The `use` line of a module of the program that binds `name`.
+    pub(super) fn user_module(&self, name: &str) -> Option<&'a UseDecl> {
+        let mut own = self.uses.iter().filter(|u| u.std_module().is_none());
+        own.find(|u| u.bound().0 == name).copied()
+    }
+
+    /// `io` or `os`, or their alias, as a name that is a module here (imported, not shadowed).
     pub(super) fn module_name(&self, e: &Expr) -> Option<&'static str> {
         let ExprKind::Ident(n) = &e.kind else {
             return None;
         };
-        let m = STD_MODULES.iter().find(|m| **m == n.as_str())?;
-        (self.local(n).is_none() && self.imports.contains(m)).then_some(*m)
+        self.std_bound(n).filter(|_| self.local(n).is_none())
     }
 
     /// The enum a name before `.` stands for: `E`, or `io.IoErr`.
@@ -324,24 +378,43 @@ impl<'a> Checker<'a> {
                 Ty::Err
             }
             n if Num::from_name(n).is_some() => Ty::Num(Num::from_name(n).unwrap_or(Num::F64)),
-            n => match self.type_ids.get(n) {
-                Some(&id) => Ty::Named(id),
-                None if self.typedefs.contains_key(n) => self.typedef_ty(n),
-                None => {
-                    if let Some((m, _)) = n.split_once('.') {
-                        if STD_MODULES.contains(&m) && !self.imports.contains(&m) {
-                            self.not_imported(m, pos);
-                            return Ty::Err;
-                        }
-                    }
-                    let prims = ["int", "bool", "str", "rune", "f64", "u8", "i32"];
-                    let names = prims.into_iter().chain(self.type_ids.keys().copied());
-                    let hint = closest(n, names).map(|c| format!("did you mean {c}?"));
-                    self.err("R4.unknown_type", pos, format!("unknown type `{n}`"), hint);
-                    Ty::Err
-                }
+            n => match self.type_name(n, pos) {
+                Some(key) => self.named_ty(n, &key, pos),
+                None => Ty::Err,
             },
         }
+    }
+
+    fn named_ty(&mut self, n: &str, key: &str, pos: Pos) -> Ty {
+        match self.type_ids.get(key) {
+            Some(&id) => Ty::Named(id),
+            None if self.typedefs.contains_key(n) => self.typedef_ty(n),
+            None => {
+                let prims = ["int", "bool", "str", "rune", "f64", "u8", "i32"];
+                let names = prims.into_iter().chain(self.type_ids.keys().copied());
+                let hint = closest(n, names).map(|c| format!("did you mean {c}?"));
+                self.err("R4.unknown_type", pos, format!("unknown type `{n}`"), hint);
+                Ty::Err
+            }
+        }
+    }
+
+    /// The key of a written type name: `sio.IoErr` is `io.IoErr`; `None` when the module before
+    /// the dot is not imported under that name (reported).
+    pub(super) fn type_name<'n>(&mut self, n: &'n str, pos: Pos) -> Option<Cow<'n, str>> {
+        let Some((m, rest)) = n.split_once('.') else {
+            return Some(n.into());
+        };
+        if let Some(std) = self.std_bound(m) {
+            return Some(format!("{std}.{rest}").into());
+        }
+        // a copy of a generic declaration (behind the source) may name the type it was given
+        let written = pos.offset < self.stride || !self.imports.contains(&m);
+        if written && STD_MODULES.contains(&m) && self.user_module(m).is_none() {
+            self.not_imported(m, pos);
+            return None;
+        }
+        Some(n.into())
     }
 
     /// The type a `typedef` name stands for (R2), resolved on first use. A name met again while
@@ -374,7 +447,11 @@ impl<'a> Checker<'a> {
             return;
         }
         self.unknown.push(m.to_string());
-        let hint = format!("add use std.{m} at the top of the file");
+        let alias = self.uses.iter().find(|u| u.std_module() == Some(m));
+        let hint = match alias {
+            Some(u) => format!("`{m}` is imported as `{}`", u.bound().0),
+            None => format!("add use std.{m} at the top of the file"),
+        };
         self.err(
             "R16.not_imported",
             pos,
@@ -1335,4 +1412,29 @@ impl<'a> Checker<'a> {
     pub(super) fn builtin_changes(&mut self, bt: Ty, m: &str) -> bool {
         self.builtin_sig(bt, m).is_some_and(|s| s.changes)
     }
+}
+
+/// Hints that are put into the code write `sio.` where a message says `io.`.
+pub(super) fn with_bound_names(uses: &[&UseDecl], hint: &str) -> String {
+    let aliased = uses.iter().filter_map(|u| {
+        let (std, bound) = (u.std_module()?, u.bound().0);
+        (std != bound).then_some((std, bound))
+    });
+    aliased.fold(hint.to_string(), |text, (std, bound)| {
+        qualify(&text, std, bound)
+    })
+}
+
+/// `text` with the qualifier `std.` written `bound.`; `radio.` and `std.io.` are left alone.
+fn qualify(text: &str, std: &str, bound: &str) -> String {
+    let qualifier = format!("{std}.");
+    let (mut out, mut rest) = (String::new(), text);
+    while let Some((before, after)) = rest.split_once(&qualifier) {
+        out.push_str(before);
+        let part_of_name = out.ends_with(|c: char| c.is_alphanumeric() || c == '.');
+        out.push_str(if part_of_name { std } else { bound });
+        out.push('.');
+        rest = after;
+    }
+    out + rest
 }

@@ -1,0 +1,8 @@
+int io() {
+	return 2
+}
+
+void main() {
+	int os = io()
+	print(os)
+}

@@ -18,6 +18,8 @@ pub struct Fix {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diag {
+    /// The file it is in, as its path was built; empty until the program front sets it.
+    pub file: Box<str>,
     pub code: &'static str,
     /// Stable kind of message, `<code>.<name>` (spec §0.3).
     pub id: &'static str,
@@ -42,6 +44,7 @@ impl Diag {
     pub fn new(id: &'static str, pos: Pos, msg: impl Into<String>) -> Self {
         let code = id.split_once('.').map_or(id, |(c, _)| c);
         Diag {
+            file: Box::default(),
             code,
             id,
             pos,
@@ -65,10 +68,10 @@ impl Diag {
         self
     }
 
-    pub fn render(&self, file: &str) -> String {
+    pub fn render(&self) -> String {
         let mut s = format!(
             "{}:{}:{}: {}[{}]: {}",
-            file,
+            self.file,
             self.pos.line,
             self.pos.col,
             self.severity(),
@@ -82,13 +85,13 @@ impl Diag {
         s
     }
 
-    pub fn json(&self, file: &str) -> String {
+    pub fn json(&self) -> String {
         let mut s = format!(
             "{{\"v\":1,\"code\":{},\"id\":{},\"severity\":{},\"file\":{},\"line\":{},\"col\":{},\"offset\":{},\"message\":{}",
             json_str(self.code),
             json_str(self.id),
             json_str(self.severity()),
-            json_str(file),
+            json_str(&self.file),
             self.pos.line,
             self.pos.col,
             self.pos.offset,
@@ -135,7 +138,7 @@ mod tests {
 
     #[test]
     fn render_and_json() {
-        let d = Diag::new(
+        let mut d = Diag::new(
             "R13.unused_result",
             Pos {
                 line: 6,
@@ -145,12 +148,13 @@ mod tests {
             "result of `f(3)` is never used",
         )
         .hint("use it, or discard it explicitly with `_ = f(3)`");
+        d.file = "main.dif".into();
         assert_eq!(
-            d.render("main.dif"),
+            d.render(),
             "main.dif:6:5: error[R13]: result of `f(3)` is never used\n  hint: use it, or discard it explicitly with `_ = f(3)`"
         );
         assert_eq!(
-            d.json("main.dif"),
+            d.json(),
             "{\"v\":1,\"code\":\"R13\",\"id\":\"R13.unused_result\",\"severity\":\"error\",\"file\":\"main.dif\",\"line\":6,\"col\":5,\"offset\":70,\"message\":\"result of `f(3)` is never used\",\"hint\":\"use it, or discard it explicitly with `_ = f(3)`\"}"
         );
     }

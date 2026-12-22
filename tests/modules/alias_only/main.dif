@@ -1,0 +1,5 @@
+use std.io as sio
+
+void main() {
+	io.eprint("x")
+}

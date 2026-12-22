@@ -1,0 +1,8 @@
+use std.io as sio
+
+void f(int sio) {
+	print(sio)
+}
+
+void main() {
+}

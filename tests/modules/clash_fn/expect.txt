@@ -1,0 +1,1 @@
+R4.already_declared main.dif:1:5 | give the module another name with `as`

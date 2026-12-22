@@ -1,0 +1,8 @@
+use geo
+
+int geo() {
+	return 1
+}
+
+void main() {
+}

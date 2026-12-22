@@ -1,0 +1,8 @@
+use geo
+
+struct geo[T] {
+	T x
+}
+
+void main() {
+}

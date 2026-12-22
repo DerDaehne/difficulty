@@ -1,0 +1,2 @@
+// expect: error[R16] 2:5
+use geo

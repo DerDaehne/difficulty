@@ -1,0 +1,8 @@
+use std.io
+
+int io() {
+	return 1
+}
+
+void main() {
+}

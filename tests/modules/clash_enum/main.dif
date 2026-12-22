@@ -1,0 +1,8 @@
+use geo
+
+enum geo {
+	A
+}
+
+void main() {
+}

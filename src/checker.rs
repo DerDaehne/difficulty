@@ -315,6 +315,9 @@ pub fn check(
     diags.extend(c.block_diags);
     diags.extend(c.const_diags);
     for d in &mut diags {
+        d.hint = d.hint.as_deref().map(|h| p2c::with_bound_names(&c.uses, h));
+    }
+    for d in &mut diags {
         if !d.id.starts_with("R27.type_arg_inferred") {
             continue;
         }
@@ -553,6 +556,8 @@ struct Checker<'a> {
     uses_2c: bool,
     /// Standard modules brought in by `use` (R16).
     imports: Vec<&'a str>,
+    /// The accepted `use` lines: each binds one name of the file.
+    uses: Vec<&'a UseDecl>,
     /// The type of the place an expression is read for (a list literal, `repeat`).
     place_ty: Ty,
     /// Hints for a lost change at a position (a `pop` whose list is never read again).
@@ -701,6 +706,7 @@ impl<'a> Checker<'a> {
             maps: Vec::new(),
             uses_2c: false,
             imports: Vec::new(),
+            uses: Vec::new(),
             place_ty: Ty::Err,
             lost_hints: HashMap::new(),
             moves: HashSet::new(),
@@ -1051,6 +1057,7 @@ impl<'a> Checker<'a> {
                 _ => {}
             }
         }
+        self.use_names_against_declarations();
         self.check_templates();
         self.containment();
         // 4. bodies
@@ -1066,6 +1073,15 @@ impl<'a> Checker<'a> {
                 Decl::Func(f) => self.func(f),
                 Decl::Test(t) => self.test(t),
                 _ => {}
+            }
+        }
+    }
+
+    /// Reported at the `use`, whichever comes first in the file.
+    fn use_names_against_declarations(&mut self) {
+        for u in self.uses.clone() {
+            if let Some(declared) = self.module_pos(u.bound().0) {
+                self.use_name_taken(u, declared);
             }
         }
     }
@@ -1286,7 +1302,7 @@ impl<'a> Checker<'a> {
             || LATER_TYPES.contains(&name)
             || matches!(name, "int" | "bool" | "str" | "rune" | "map")
             || Num::ALL.iter().any(|n| n.name() == name)
-            || self.imports.contains(&name);
+            || self.std_bound(name) == Some(name);
         if predefined {
             let hint = "choose another name".to_string();
             self.err(
@@ -1626,6 +1642,20 @@ impl<'a> Checker<'a> {
 
     // ---- names ----
 
+    /// A name that is reported already: its uses add no second message.
+    fn declare_broken(&mut self, name: &str, pos: Pos) {
+        if let Some(s) = self.scopes.last_mut() {
+            s.push(Local {
+                name: name.to_string(),
+                ty: Ty::Err,
+                is_const: false,
+                val: Val::Runtime,
+                pos,
+                slot: None,
+            });
+        }
+    }
+
     fn declare(
         &mut self,
         name: &str,
@@ -1637,16 +1667,7 @@ impl<'a> Checker<'a> {
     ) {
         if self.predefined(name, pos) {
             // the name exists anyway, so its uses add no second message
-            if let Some(s) = self.scopes.last_mut() {
-                s.push(Local {
-                    name: name.to_string(),
-                    ty: Ty::Err,
-                    is_const: false,
-                    val: Val::Runtime,
-                    pos,
-                    slot: None,
-                });
-            }
+            self.declare_broken(name, pos);
             return;
         }
         let prev = self
@@ -1656,6 +1677,13 @@ impl<'a> Checker<'a> {
             .find(|l| l.name == name)
             .map(|l| l.pos)
             .or_else(|| self.module_pos(name));
+        let used = self.uses.iter().find(|u| u.bound().0 == name);
+        if let (None, Some(u)) = (prev, used) {
+            // a module name is no value, so a use of the broken name would add a second message
+            self.already(name, pos, u.bound().1);
+            self.declare_broken(name, pos);
+            return;
+        }
         if let Some(prev) = prev {
             self.already(name, pos, prev);
             return;
@@ -1794,8 +1822,10 @@ impl<'a> Checker<'a> {
             );
             return (Ty::Err, Val::Runtime);
         }
-        if p2c::STD_MODULES.contains(&name) {
-            if self.imports.contains(&name) {
+        if self.std_bound(name).is_some()
+            || p2c::STD_MODULES.contains(&name) && self.user_module(name).is_none()
+        {
+            if self.std_bound(name).is_some() {
                 let msg = format!("`{name}` is a module, not a value");
                 self.err(
                     "R8.module_as_value",
@@ -2319,6 +2349,7 @@ impl<'a> Checker<'a> {
                 binds,
                 pos,
             } => {
+                let ty = &*self.type_name(ty, *pos)?;
                 let found = self.enum_id(ty).or_else(|| self.generic_enum_of(ty, over));
                 let Some(eid) = found else {
                     let msg = format!("`{ty}` is not an enum of this module");

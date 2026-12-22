@@ -1,0 +1,4 @@
+S1.expected_expr main.dif:5:10 | 
+R1.stmt_outside_fn a.dif:6:1 | move it into a function, e.g. void main() { … }
+R1.stmt_outside_fn late.dif:1:1 | move it into a function, e.g. void main() { … }
+R16.module_not_found z.dif:1:5 | create gone.dif next to main.dif

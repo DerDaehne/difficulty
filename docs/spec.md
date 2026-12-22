@@ -2,7 +2,7 @@
 
 Stand: 2026-11-25 · Version: v0, Teil 1 („Hallo, nativ“), Teil 2a (Daten), Teil 2b (Fehler und Tests), Teil 2c (Sammlungen, Zahlen, Text, Ein- und Ausgabe) und Teil 2d (Funktionsliterale) · Begründungen und Fahrplan: [PLAN.md](../PLAN.md)
 
-Diese Spezifikation ist nach den Regeln R1–R31 gegliedert. Ausgearbeitet sind R1–R15, R18, R25–R31 und von R16 die Zeilen `use std.…`. Alle übrigen stehen mit ihrem vollständigen Wortlaut da und werden mit den nächsten Teilen ausgearbeitet.
+Diese Spezifikation ist nach den Regeln R1–R31 gegliedert. Ausgearbeitet sind R1–R15, R18, R25–R31 und von R16 das Laden der Module (`use`, `as`). Alle übrigen stehen mit ihrem vollständigen Wortlaut da und werden mit den nächsten Teilen ausgearbeitet.
 
 ## 0. Wie diese Spezifikation zu lesen ist
 
@@ -54,7 +54,7 @@ fib.dif:6:5: error[R13]: result of `fib(3)` is never used
 
 ### 0.2 Beispiele
 
-Beispiele gibt es in sechs Arten, die `dif test` als Doc-Tests ausführt:
+Beispiele gibt es in sieben Arten, die `dif test` als Doc-Tests ausführt:
 
 - ` ```dif ` — ein vollständiges, gültiges Modul.
 - ` ```dif snippet ` — Anweisungen, die in `void main() { … }` eingebettet werden: Zeile 1 des Ausschnitts ist Zeile 2 der Datei, um einen Tab eingerückt. Positionen in Meldungen beziehen sich auf die Datei `main.dif`.
@@ -62,6 +62,7 @@ Beispiele gibt es in sechs Arten, die `dif test` als Doc-Tests ausführt:
 - ` ```dif panic "message" ` — ein Ausschnitt wie bei `snippet`, der mit genau dieser Meldung abbrechen muss.
 - ` ```dif fails "text" ` — ein Modul, dessen `void!E main()` mit einem Fehler endet, dessen Textform (R28) genau `text` ist: Exit-Code 1, stderr `error: text`.
 - ` ```dif test ` — ein Modul mit `test`-Blöcken (R18); `dif test main.dif` muss genau die Ausgabe des folgenden einfachen Blocks liefern.
+- ` ```dif file net/http.dif ` — eine weitere Datei des folgenden Beispiels (Pfad relativ zur Startdatei); dieses ist `main.dif`.
 
 ### 0.3 Abbruch
 
@@ -156,7 +157,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `S1.expected_name` |  | expected a name, found … |
 | `S1.expected_op` |  | expected `…`, found … |
 | `S1.expected_type` |  | expected a type, found … |
-| `S1.expected_use` |  | expected `std.name` after `use`, found … |
+| `S1.expected_use` |  | expected a module name after `use`, found … |
 | `S1.f32_unavailable` |  | `f32` is not available in v0 |
 | `S1.fn_needs_params` |  | function `…` needs a parameter list |
 | `S1.format_spec` | ja | format specs in a string do not exist |
@@ -320,10 +321,13 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R15.branch_no_value` |  | this branch of if gives no value |
 | `R15.if_needs_else` |  | if as a value needs else |
 | `R15.no_branch_value` |  | no branch of this if gives a value |
+| `R16.module_not_found` |  | module `…` not found |
+| `R16.module_unreadable` |  | cannot read module `…`: … |
 | `R16.not_imported` |  | `…` is not imported |
 | `R16.unknown_module` |  | unknown standard module `…` |
+| `R16.use_cycle` |  | `use` makes a cycle: … |
 | `R16.use_order` |  | `use` comes before all other declarations |
-| `R16.use_twice` |  | `std.…` is already used |
+| `R16.use_twice` |  | `…` is already used |
 | `R17.pointer` |  | pointers do not exist |
 | `R18.expect_outside_test` | ja | `expect` is only for tests |
 | `R18.expect_panic_outside_test` |  | `expect_panic` belongs in a test |
@@ -2278,20 +2282,62 @@ main.dif:3:10: error[R15]: if as a value needs else
 
 ### R16 — Module
 
-**Regel.** Eine Datei ist ein Modul. `use name` lädt `name.dif` neben der Datei, `use std.x` die Standardbibliothek, `use c "x.h"` einen C-Header; `as` gibt jedem Modul einen anderen Namen; zyklische `use` sind ein Fehler. `pub` vor Typen, Funktionen, Feldern und Methoden macht sie sichtbar. Funktionen ohne `self` gehören in ein Modul, nicht an einen Typ (`c.to_str(p)`, `chan.new[int](64)`).
+**Regel.** Eine Datei ist ein Modul. `use name` lädt `name.dif` aus dem Ordner der Startdatei, `use ordner.name` die Datei `ordner/name.dif` darunter, `use std.x` die Standardbibliothek, `use c "x.h"` einen C-Header; `as` gibt jedem Modul einen anderen Namen; zyklische `use` sind ein Fehler. `pub` vor Typen, Funktionen, Feldern und Methoden macht sie sichtbar. Funktionen ohne `self` gehören in ein Modul, nicht an einen Typ (`c.to_str(p)`, `chan.new[int](64)`).
 
-*Ausarbeitung in Teil 3, bis auf die Zeilen `use std.…`.*
+*Ausgearbeitet ist das Laden; `pub`, Namen aus eigenen Modulen und `use c` folgen.*
 
 ```ebnf
-use_decl = "use" "std" "." IDENT ;      (* Teil 2c; use name, use c und as folgen *)
+use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;   (* use c folgt *)
 ```
 
-Teil 2c legt fest (nur die Standardbibliothek; eigene Module, `as` und `pub` folgen):
+**Die `use`-Zeilen.**
 
-- `use std.io` und `use std.os` machen den Namen `io` bzw. `os` bekannt; Funktionen und Typen daraus schreibt man mit dem Modul davor: `io.read_file(path)`, `io.IoErr`, `io.IoErr.NotFound(path)`, `os.args()`. Die `use`-Zeilen stehen am Anfang der Datei vor allen anderen Deklarationen (R1; die Reihenfolge der übrigen ist beliebig), eine Zeile nur einmal. Ein `use` hinter einer anderen Deklaration und eine doppelte Zeile sind `R16` am `use`, Meldung `` `use` comes before all other declarations `` bzw. `` `std.io` is already used ``, Hinweis `move it to the top of the file` bzw. `remove this line`.
-- Ein Modul, das nicht existiert (`use std.json`), ist `R16` am Namen, Meldung `` unknown standard module `json` ``, Hinweis `available: io, os`.
-- Die Benutzung von `io.…` oder `os.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file`. Ein Name `io` oder `os` als Variable, Parameter oder Funktion ist `R4`, sobald das Modul benutzt wird.
+- Sie stehen am Anfang der Datei vor allen anderen Deklarationen (R1; die Reihenfolge der übrigen ist beliebig). Ein `use` dahinter ist `R16` am `use`, Meldung `` `use` comes before all other declarations ``, Hinweis `move it to the top of the file`; geladen wird es trotzdem.
+- Der Name im Code ist der letzte Teil des Pfads oder der Alias: `use net.http` macht `http`, `use net.http as h` macht `h`. `std` als erster Teil ist immer die Standardbibliothek. `use` ohne Pfad, `use std` allein und `use "x.h"` sind `S1`; ein Schlüsselwort als Teil ist `S1` wie an jeder Namensstelle.
+- Dasselbe Modul zweimal in einer Datei ist `R16` am `use`, Meldung `` `net.http` is already used ``, Hinweis `remove this line`; führt ein symbolischer Link zweimal zu derselben Datei, lautet er `` `b` is the same file as `a`: remove this line ``.
+- Ein gebundener Name ist im Modul-Bereich der Datei vergeben (R4). Gegen ein anderes `use` oder eine Deklaration der Datei steht `R4` am gebundenen Namen, Hinweis `` give the module another name with `as` `` (bei zwei Ordnern mit gleichem letzten Teil `give one of them another name: use b.x as bx`); eine lokale Variable oder ein Parameter dieses Namens ist `R4` am lokalen Namen. Felder und Methoden dürfen so heißen. Ein vordefinierter Name (`use print`) ist `R4`.
+
+**Standardbibliothek.**
+
+- `use std.io` und `use std.os` machen den Namen `io` bzw. `os` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.IoErr`, `io.IoErr.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.IoErr` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.IoErr`; Hinweise zum Einsetzen schreiben den Alias.
+- Ein Modul, das nicht existiert (`use std.json`), ist `R16` am Namen, Meldung `` unknown standard module `json` ``, Hinweis `available: io, os`. Die Platte wird für `std.…` nie gelesen.
+- Die Benutzung von `io.…` oder `os.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file` (nach einem Alias `` `io` is imported as `sio` ``). Ein Name `io` oder `os` als Variable, Parameter oder Funktion ist `R4`, sobald `use std.io` bzw. `use std.os` ohne `as` in der Datei steht.
 - Die Textform eines Typs aus einem Modul nennt ihn ohne Modul (`IoErr.NotFound("a.txt")`, R28).
+
+**Laden.**
+
+- `use a.b.c` lädt `a/b/c.dif` relativ zum Ordner der Startdatei, in jeder Datei des Programms gleich: nie zum Arbeitsordner, nie zum Ordner der Datei mit dem `use`. Bei `dif test <ordner>` und `dif fix <ordner>` ist jede Datei Startdatei, und alle lösen vom übergebenen Ordner aus auf.
+- Jede Datei wird einmal gelesen; ihre Identität ist der kanonische Pfad. Die `use` werden von der Startdatei aus von oben nach unten, je in die Tiefe verfolgt. Eine fehlende Datei oder ein fehlender Ordner ist `R16` am Pfad, Meldung `` module `net.http` not found ``, Hinweis `create net/http.dif next to main.dif` (im Ordner-Lauf `create net/http.dif` mit dem übergebenen Ordner davor); eine Datei, die sich nicht lesen lässt, ist `R16`, `` cannot read module `net.http`: … ``.
+- Ein Zyklus ist `R16` am `use`, das ihn schließt: `` `use` makes a cycle: main -> net.a -> net.b -> net.a ``, Hinweis `move what both need into a third module`.
+- Jede Datei wird für sich geprüft, und jede Meldung nennt ihre Datei mit dem gebauten Pfad. Hat eine Datei Lade-, Lexik- oder Syntaxfehler, stehen die aller Dateien da, und Namen und Typen werden nirgends geprüft. Reihenfolge: die Startdatei, dann nach Pfad, in der Datei nach Stelle. Ein Ordner-Lauf nennt jede Meldung und jeden Zyklus einmal.
+- `dif run`, `build`, `test` prüfen alle Module und übersetzen die Startdatei; `dif fix` schreibt nur die genannten Dateien, nie ein geladenes Modul.
+
+```dif file net/http.dif
+int get(int n) {
+	return n
+}
+```
+
+```dif
+use std.io as sio
+use net.http
+
+void!sio.IoErr main() {
+	print(1)
+}
+```
+
+```dif error R16
+use geo
+
+void main() {
+}
+```
+
+```
+main.dif:1:5: error[R16]: module `geo` not found
+  hint: create geo.dif next to main.dif
+```
 
 ### R17 — C, Pointer, `unsafe`
 

@@ -41,7 +41,7 @@ pub fn run(
     usage: impl Fn(&str) -> ExitCode,
     find_cc: impl Fn() -> Result<String, ExitCode>,
     work_dir: impl Fn() -> Result<PathBuf, ExitCode>,
-    report: impl Fn(&str, &[dif::diag::Diag], bool),
+    report: impl Fn(&[dif::diag::Diag], bool),
 ) -> Result<ExitCode, ExitCode> {
     let (mut json, mut words) = (false, Vec::new());
     for a in args {
@@ -65,6 +65,8 @@ pub fn run(
     files.sort();
 
     // compile every file first: a file that does not compile stops the run (exit 2)
+    let base = folder_base(path);
+    let mut reported = dif::Reported::default();
     let (mut units, mut broken) = (Vec::new(), false);
     for f in &files {
         let file = f.strip_prefix("./").unwrap_or(f).display().to_string();
@@ -72,15 +74,20 @@ pub fn run(
             eprintln!("dif: cannot read {file}: {e}");
             ExitCode::from(2)
         })?;
-        match dif::compile_tests(&file, &src) {
+        let start = dif::Start {
+            path: &file,
+            bytes: &src,
+            base: base.as_deref(),
+        };
+        match dif::compile_tests_program(&start, &dif::Disk) {
             Ok((c, tests)) => units.push(Unit {
                 file,
                 src,
                 c,
                 tests,
             }),
-            Err(diags) => {
-                report(&file, &diags, json);
+            Err(checked) => {
+                report(&reported.news(checked), json);
                 broken = true;
             }
         }
@@ -222,6 +229,19 @@ fn json_failure(f: &Failure) -> String {
         values.join(","),
         json_str(&f.output)
     )
+}
+
+/// The folder `use` paths resolve from when `path` is a folder: every file below it is a start
+/// file of its own, and all share the folder given.
+pub(crate) fn folder_base(path: &str) -> Option<String> {
+    let folder = Path::new(path);
+    let shown = folder.strip_prefix("./").unwrap_or(folder);
+    let shown = if shown == Path::new(".") {
+        Path::new("")
+    } else {
+        shown
+    };
+    folder.is_dir().then(|| shown.display().to_string())
 }
 
 /// A file as it is named, or the `.dif` files of a directory, recursively.

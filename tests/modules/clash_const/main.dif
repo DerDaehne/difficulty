@@ -1,0 +1,6 @@
+use geo
+
+const int geo = 1
+
+void main() {
+}

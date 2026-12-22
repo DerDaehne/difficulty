@@ -27,15 +27,38 @@ pub struct TypedefDecl {
     pub pos: Pos,
 }
 
-/// `use std.io` (R16).
+/// `use std.io`, `use net.http as h` (R16).
 #[derive(Debug, Clone)]
 pub struct UseDecl {
-    /// The module after `std.`.
-    pub module: String,
-    /// Position of that name.
+    /// The parts between the dots, `std` included.
+    pub path: Vec<String>,
+    /// Position of the first part.
+    pub path_pos: Pos,
+    /// Position of the last part.
     pub name_pos: Pos,
+    pub alias: Option<(String, Pos)>,
     /// Position of the word `use`.
     pub pos: Pos,
+    /// Index of the file a module of the program names, set by the loader.
+    pub target: Option<usize>,
+}
+
+impl UseDecl {
+    /// `io` of `use std.io`.
+    pub fn std_module(&self) -> Option<&str> {
+        match self.path.as_slice() {
+            [first, name] if first == "std" => Some(name),
+            _ => None,
+        }
+    }
+
+    /// The name the file calls the module by, and where it is written.
+    pub fn bound(&self) -> (&str, Pos) {
+        match &self.alias {
+            Some((name, pos)) => (name, *pos),
+            None => (self.path.last().map_or("", |p| p), self.name_pos),
+        }
+    }
 }
 
 /// `test "name" { … }` (R18).

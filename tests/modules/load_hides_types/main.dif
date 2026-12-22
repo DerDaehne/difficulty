@@ -1,0 +1,6 @@
+use geo
+
+void main() {
+	int n = "x"
+	print(n)
+}

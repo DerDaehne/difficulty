@@ -19,7 +19,13 @@ fn unique_dir(name: &str) -> std::path::PathBuf {
 /// Builds and runs a program; returns (stdout, stderr, exit code). With `san` the program is
 /// built with AddressSanitizer and UBSan, leaks included.
 fn run_in(name: &str, src: &str, san: bool) -> (String, String, i32) {
-    let c = dif::compile("main.dif", src.as_bytes()).unwrap_or_else(|d| panic!("{name}: {d:#?}"));
+    run_program(name, src, &dif::Memory::default(), san)
+}
+
+/// `run_in` for a `main.dif` with modules next to it.
+fn run_program(name: &str, src: &str, modules: &dif::Memory, san: bool) -> (String, String, i32) {
+    let start = dif::Start::single("main.dif", src.as_bytes());
+    let c = dif::compile_program(&start, modules).unwrap_or_else(|c| panic!("{name}: {c:#?}"));
     let dir = unique_dir(name);
     let (c_file, exe) = (dir.join("main.c"), dir.join("main"));
     std::fs::write(&c_file, c).unwrap();
@@ -169,6 +175,8 @@ fn doc_examples(doc: &str, tag: &str, san: bool) -> usize {
     let mut i = 0;
     let mut n = 0;
     let mut section = "";
+    // the files of ```dif file <path>` blocks, next to the next example, which is `main.dif`
+    let mut modules = dif::Memory::default();
     while i < lines.len() {
         let l = lines[i];
         i += 1;
@@ -184,6 +192,12 @@ fn doc_examples(doc: &str, tag: &str, san: bool) -> usize {
         }
         let body = &lines[start..i];
         i += 1;
+        if let Some(path) = kind.trim().strip_prefix("file ") {
+            let text = body.join("\n") + "\n";
+            modules.0.insert(path.to_string(), text.into_bytes());
+            continue;
+        }
+        let modules = std::mem::take(&mut modules);
         // an error example may be followed by its exact output in a plain block
         let mut k = i;
         while k < lines.len() && lines[k].is_empty() {
@@ -210,12 +224,13 @@ fn doc_examples(doc: &str, tag: &str, san: bool) -> usize {
         } else {
             body.join("\n") + "\n"
         };
-        let diags = dif::check_source(&src);
+        let start = dif::Start::single("main.dif", src.as_bytes());
+        let diags = dif::check_program(&start, &modules, false).diags;
         let codes: Vec<&str> = diags.iter().map(|d| d.code).collect();
         if let Some(code) = kind.strip_prefix("error ") {
             assert_eq!(codes, [code], "spec example {n}:\n{src}");
             if let Some(want) = &expected {
-                assert_eq!(diags[0].render("main.dif"), *want, "{doc} example {n}");
+                assert_eq!(diags[0].render(), *want, "{doc} example {n}");
             }
         } else {
             assert_eq!(codes, [] as [&str; 0], "spec example {n}:\n{src}");
@@ -258,8 +273,8 @@ fn doc_examples(doc: &str, tag: &str, san: bool) -> usize {
             }
         } else if kind.is_empty() || kind.starts_with("snippet") {
             // valid examples also build and run (modules without main only check)
-            if src.contains("void main()") {
-                let (out, err, code) = run_in(&format!("{tag}{n}"), &src, san);
+            if src.contains("void main()") || src.contains("!sio.IoErr main()") {
+                let (out, err, code) = run_program(&format!("{tag}{n}"), &src, &modules, san);
                 assert_eq!((err.as_str(), code), ("", 0), "{doc} example {n}");
                 // `Ausgabe: `a`, `b`.` (or `Output: …`) after the example: one printed line per item
                 if let Some(l) = lines

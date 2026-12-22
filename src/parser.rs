@@ -28,6 +28,7 @@ pub fn parse(src: &str, toks: &[Token], lex: &[Diag]) -> (Module, Vec<Diag>) {
     let mut p = Parser::new(src, toks, breaks);
     p.generics = generic_names(toks);
     (p.types, p.consts) = declared_names(toks);
+    p.modules = std_names(toks);
     let m = p.module();
     (m, p.out)
 }
@@ -203,9 +204,6 @@ const FOREIGN_FUNC: &[&str] = &["def", "fn", "function", "func"];
 
 const FOREIGN_VAR: &[&str] = &["var", "let", "auto"];
 
-/// Standard modules: `io.IoErr` is a type name with a dot (R16).
-const MODULES: &[&str] = &["io", "os"];
-
 fn level(op: &str) -> Option<u8> {
     Some(match op {
         "??" => 1,
@@ -274,6 +272,8 @@ struct Parser<'a> {
     definitions: Option<std::rc::Rc<Vec<Header<'a>>>>,
     /// Nesting of the look ahead into `[X]`.
     looking: std::cell::Cell<u8>,
+    /// The names a standard type may be qualified with.
+    modules: HashSet<String>,
     out: Vec<Diag>,
 }
 
@@ -303,6 +303,7 @@ impl<'a> Parser<'a> {
             outward: false,
             definitions: None,
             looking: Default::default(),
+            modules: HashSet::new(),
             out: Vec::new(),
         }
     }
@@ -697,7 +698,7 @@ impl<'a> Parser<'a> {
                 }
                 self.elem_end(j + 1)
             }
-            Tok::Ident(m) if MODULES.contains(&m.as_str()) && self.qualified_at(k) => Some(k + 3),
+            Tok::Ident(m) if self.modules.contains(m) && self.qualified_at(k) => Some(k + 3),
             Tok::Ident(n) if self.generics.contains(n) => {
                 Some(self.targs_end(k + 1).unwrap_or(k + 1))
             }
@@ -769,7 +770,7 @@ impl<'a> Parser<'a> {
             Tok::Ident(n) => {
                 self.types.contains(n)
                     || n == "map" && *self.peek_n(k + 1) == Tok::Op("[")
-                    || MODULES.contains(&n.as_str()) && self.qualified_at(k)
+                    || self.modules.contains(n) && self.qualified_at(k)
             }
             _ => false,
         }
@@ -1223,7 +1224,7 @@ impl<'a> Parser<'a> {
             }
             Tok::Ident(n) => {
                 name.push_str(n);
-                let qualified = MODULES.contains(&n.as_str()) && self.qualified_at(0);
+                let qualified = self.modules.contains(n) && self.qualified_at(0);
                 self.bump();
                 if qualified {
                     self.bump();
@@ -3383,7 +3384,7 @@ impl<'a> Parser<'a> {
                 self.bump();
                 let (mut name, _) = self.name()?;
                 // `io.IoErr.NotFound`: the type of a standard module
-                if MODULES.contains(&ty.as_str()) && self.is_op(".") {
+                if self.modules.contains(&ty) && self.is_op(".") {
                     self.bump();
                     ty = format!("{ty}.{name}");
                     name = self.name()?.0;
@@ -3729,38 +3730,73 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// `use std.io` (R16); the other forms of `use` come with modules.
+    /// `use std.io`, `use name`, `use folder.name`, each with an optional `as alias` (R16).
     fn use_decl(&mut self) -> Option<UseDecl> {
         let pos = self.pos();
         self.bump(); // use
-        let std = matches!(self.peek(), Tok::Ident(n) if n == "std");
-        if !std || *self.peek_n(1) != Tok::Op(".") || !matches!(self.peek_n(2), Tok::Ident(_)) {
+        let named = match self.peek() {
+            Tok::Ident(n) => n != "std" || *self.peek_n(1) == Tok::Op("."),
+            Tok::Kw(k) => !matches!(*k, "in" | "or"),
+            _ => false,
+        };
+        if !named {
             let msg = format!(
-                "expected `std.name` after `use`, found {}",
+                "expected a module name after `use`, found {}",
                 describe(self.peek())
             );
-            self.err(
-                "S1.expected_use",
-                self.pos(),
-                msg,
-                Some("use std.io".into()),
-            );
+            let at = self.pos();
+            self.err("S1.expected_use", at, msg, Some("use std.io".into()));
             return None;
         }
-        self.bump();
-        self.bump();
-        let name_pos = self.pos();
-        let Tok::Ident(module) = self.peek() else {
-            return None;
-        };
-        let module = module.clone();
-        self.bump();
+        let (first, path_pos) = self.use_part()?;
+        let std = first == "std";
+        let (mut path, mut name_pos) = (vec![first], path_pos);
+        // a std module has one part after `std`
+        while self.is_op(".") && (!std || path.len() < 2) {
+            self.bump();
+            let (part, at) = self.use_part()?;
+            path.push(part);
+            name_pos = at;
+        }
+        let mut alias = None;
+        if matches!(self.peek(), Tok::Ident(w) if w == "as") {
+            self.bump();
+            alias = Some(self.use_part()?);
+        }
         Some(UseDecl {
-            module,
+            path,
+            path_pos,
             name_pos,
+            alias,
             pos,
+            target: None,
         })
     }
+
+    /// A name in a `use` line; a reserved word is reported and names no module.
+    fn use_part(&mut self) -> Option<(String, Pos)> {
+        let reserved = matches!(self.peek(), Tok::Kw(_));
+        self.name().filter(|_| !reserved)
+    }
+}
+
+/// The names a file may write before `.` for a standard type: `io`, `os` and their aliases.
+fn std_names(toks: &[Token]) -> HashSet<String> {
+    let mut out: HashSet<String> = ["io", "os"].map(String::from).into();
+    let word = |t: &Token, want: &str| matches!(&t.tok, Tok::Ident(n) if n == want);
+    for w in toks.windows(6) {
+        let [kw, std, dot, _, as_, alias] = w else {
+            continue;
+        };
+        let aliased = kw.tok == Tok::Kw("use")
+            && word(std, "std")
+            && dot.tok == Tok::Op(".")
+            && word(as_, "as");
+        if let (true, Tok::Ident(name)) = (aliased, &alias.tok) {
+            out.insert(name.clone());
+        }
+    }
+    out
 }
 
 /// The name of a type as a list element: `!E` and a function type need parentheses there,
@@ -3967,7 +4003,7 @@ impl<'a> Parser<'a> {
         // a plain, a module-qualified (`os.exit`) or a generic (`apply[int]`) name
         let name = match self.peek() {
             Tok::Ident(n) if !builtin(n) => {
-                k == 1 || (k == 3 && MODULES.contains(&n.as_str())) || self.generics.contains(n)
+                k == 1 || (k == 3 && self.modules.contains(n)) || self.generics.contains(n)
             }
             _ => false,
         };

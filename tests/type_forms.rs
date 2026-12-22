@@ -23,7 +23,9 @@ fn pos(src: &str, offset: usize) -> Pos {
 }
 
 fn diag(src: &str, id: &'static str, at: usize, msg: &str, hint: &str) -> Diag {
-    Diag::new(id, pos(src, at), msg).hint(hint)
+    let mut d = Diag::new(id, pos(src, at), msg).hint(hint);
+    d.file = "main.dif".into();
+    d
 }
 
 /// Exactly `want`, and `dif fix` turns the program into `after`, which is then free of errors.

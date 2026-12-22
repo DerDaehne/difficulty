@@ -81,12 +81,12 @@ fn read(file: &str) -> Result<Vec<u8>, ExitCode> {
     })
 }
 
-fn report(file: &str, diags: &[dif::diag::Diag], json: bool) {
+fn report(diags: &[dif::diag::Diag], json: bool) {
     for d in diags {
         if json {
-            println!("{}", d.json(file));
+            println!("{}", d.json());
         } else {
-            eprintln!("{}", d.render(file));
+            eprintln!("{}", d.render());
         }
     }
 }
@@ -94,12 +94,9 @@ fn report(file: &str, diags: &[dif::diag::Diag], json: bool) {
 fn check(args: &[String]) -> Result<ExitCode, ExitCode> {
     let o = opts(args, true, false)?;
     let bytes = read(&o.file)?;
-    let diags = if o.hints {
-        dif::check_hints(&o.file, &bytes)
-    } else {
-        dif::check_bytes(&o.file, &bytes)
-    };
-    report(&o.file, &diags, o.json);
+    let start = dif::Start::single(&o.file, &bytes);
+    let diags = dif::check_program(&start, &dif::Disk, o.hints).diags;
+    report(&diags, o.json);
     // hints are notes: they do not fail the check
     Ok(if diags.iter().all(|d| d.severity() == "note") {
         ExitCode::SUCCESS
@@ -109,6 +106,7 @@ fn check(args: &[String]) -> Result<ExitCode, ExitCode> {
 }
 
 /// `dif fix [--hints] <file | dir>`: applies the fixes of the diagnostics (spec §0.3a).
+/// Every file is written before the first diagnostic of the end state is reported.
 fn fix(args: &[String]) -> Result<ExitCode, ExitCode> {
     let (mut hints, mut paths) = (false, Vec::new());
     for a in args {
@@ -127,39 +125,102 @@ fn fix(args: &[String]) -> Result<ExitCode, ExitCode> {
         ExitCode::from(2)
     })?;
     files.sort();
+    let base = dif_test::folder_base(path);
+    let mut files: Vec<FixFile> = files.into_iter().map(FixFile::new).collect();
     // 2 beats 1 beats 0; notes do not fail, as in `dif check`
-    let mut code = 0;
+    let mut code = fix_all(&mut files, base.as_deref(), hints);
+    let mut reported = dif::Reported::default();
     for f in &files {
-        let file = f.strip_prefix("./").unwrap_or(f).display().to_string();
-        match fix_file(f, &file, hints) {
-            Ok(diags) => {
-                report(&file, &diags, false);
-                if diags.iter().any(|d| d.severity() != "note") {
-                    code = code.max(1);
-                }
+        if f.fixed > 0 {
+            println!("fixed {} in {}", f.fixed, f.name);
+        }
+    }
+    for f in files.iter().filter(|f| !f.failed) {
+        let checked = match std::fs::read(&f.path) {
+            Ok(bytes) => {
+                let start = f.start(&bytes, base.as_deref());
+                dif::check_program(&start, &dif::Disk, hints)
             }
             Err(e) => {
-                eprintln!("dif: {e}");
+                eprintln!("dif: cannot read {}: {e}", f.name);
                 code = 2;
+                continue;
             }
+        };
+        let diags = reported.news(checked);
+        report(&diags, false);
+        if diags.iter().any(|d| d.severity() != "note") {
+            code = code.max(1);
         }
     }
     Ok(ExitCode::from(code))
 }
 
-/// Fixes one file; writes it only if it changed (see `replace_file`).
-fn fix_file(path: &Path, file: &str, hints: bool) -> Result<Vec<dif::diag::Diag>, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("cannot read {file}: {e}"))?;
-    let src = match dif::lexer::decode(&bytes) {
-        Ok(src) => src,
-        Err(d) => return Ok(vec![d]),
-    };
-    let (fixed, diags, n) = dif::fix_source(file, src, hints);
-    if fixed != src {
-        replace_file(path, &fixed).map_err(|e| format!("cannot write {file}: {e}"))?;
-        println!("fixed {n} in {file}");
+struct FixFile {
+    path: PathBuf,
+    /// As messages name it, without a leading `./`.
+    name: String,
+    fixed: usize,
+    failed: bool,
+}
+
+impl FixFile {
+    fn new(path: PathBuf) -> Self {
+        let name = path.strip_prefix("./").unwrap_or(&path);
+        FixFile {
+            name: name.display().to_string(),
+            path,
+            fixed: 0,
+            failed: false,
+        }
     }
-    Ok(diags)
+
+    fn start<'a>(&'a self, bytes: &'a [u8], base: Option<&'a str>) -> dif::Start<'a> {
+        dif::Start {
+            path: &self.name,
+            bytes,
+            base,
+        }
+    }
+}
+
+/// Passes over all files until none changes: a module that still has syntax errors holds back
+/// the fixes of the files that use it. Returns 2 if a file could not be read or written.
+fn fix_all(files: &mut [FixFile], base: Option<&str>, hints: bool) -> u8 {
+    let mut code = 0;
+    for _ in 0..files.len().min(10) + 1 {
+        let mut changed = false;
+        for f in files.iter_mut().filter(|f| !f.failed) {
+            match fix_file(f, base, hints) {
+                Ok(n) => {
+                    f.fixed += n;
+                    changed |= n > 0;
+                }
+                Err(e) => {
+                    eprintln!("dif: {e}");
+                    f.failed = true;
+                    code = 2;
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    code
+}
+
+/// Fixes one file and returns the number of fixes; writes it only if it changed (see
+/// `replace_file`).
+fn fix_file(f: &FixFile, base: Option<&str>, hints: bool) -> Result<usize, String> {
+    let file = &f.name;
+    let bytes = std::fs::read(&f.path).map_err(|e| format!("cannot read {file}: {e}"))?;
+    let (fixed, _, n) = dif::fix_program(&f.start(&bytes, base), &dif::Disk, hints);
+    if n > 0 && fixed.as_bytes() != bytes {
+        replace_file(&f.path, &fixed).map_err(|e| format!("cannot write {file}: {e}"))?;
+        return Ok(n);
+    }
+    Ok(0)
 }
 
 /// Replaces the content of `path` with `text`: written to a new file next to it, flushed to
@@ -251,8 +312,10 @@ fn work_dir() -> Result<PathBuf, ExitCode> {
 
 /// `.dif` → C → native program at `out`.
 fn compile(file: &str, out: &Path) -> Result<(), ExitCode> {
-    let c = dif::compile(file, &read(file)?).map_err(|diags| {
-        report(file, &diags, false);
+    let bytes = read(file)?;
+    let start = dif::Start::single(file, &bytes);
+    let c = dif::compile_program(&start, &dif::Disk).map_err(|checked| {
+        report(&checked.diags, false);
         ExitCode::FAILURE
     })?;
     let cc = find_cc()?;
