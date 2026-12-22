@@ -127,12 +127,22 @@ fn every_list_form_at_every_place_is_one_message_whose_fix_keeps_the_type() {
             let src = template.replace("$T", written).replace("$V", value) + SEAT;
             let at = src.find(written).unwrap_or_else(|| panic!("{place}"));
             let open = at + written.find('[').unwrap();
-            let (from, hint, text) = (at, *list, *list);
-            let end = at + written.len();
+            // the message is about the whole type, wrapper included
+            let (before, behind) = match *place {
+                "element" => ("[]", ""),
+                "map value" => ("map[str]", ""),
+                "type argument" => ("B[", "]"),
+                _ => ("", ""),
+            };
+            let (from, end) = (at - before.len(), at + written.len() + behind.len());
+            let hint = format!("{before}{list}{behind}");
             let mut after = src.clone();
-            after.replace_range(from..end, text);
-            let want =
-                diag(&src, "R5.list_form", open, LIST, hint).fix(from as u32, end as u32, text);
+            after.replace_range(from..end, &hint);
+            let want = diag(&src, "R5.list_form", open, LIST, &hint).fix(
+                from as u32,
+                end as u32,
+                hint.as_str(),
+            );
             check(&src, want, &after);
         }
     }
@@ -140,24 +150,33 @@ fn every_list_form_at_every_place_is_one_message_whose_fix_keeps_the_type() {
 
 #[test]
 fn an_optional_or_result_list_keeps_its_mark() {
-    // (written, position of `[` in it, hint, replaced part, replacement)
-    for (written, open, hint, part, text) in [
-        ("?[int]", 1, "?[]int", "[int]", "[]int"),
-        ("[int]!E", 0, "[]int", "[int]", "[]int"),
-        ("int[]!E", 3, "[]int", "int[]", "[]int"),
-        ("?[str]!E", 1, "?[]str", "[str]", "[]str"),
+    // (written, position of the first `[` in it, the whole type)
+    for (written, open, whole) in [
+        ("?[int]", 1, "?[]int"),
+        ("[int]!E", 0, "[]int!E"),
+        ("int[]!E", 3, "[]int!E"),
+        ("?[str]!E", 1, "?[]str!E"),
+        ("[int][]", 0, "[][]int"),
+        ("[?str][]", 0, "[][]?str"),
+        ("[]int[]", 5, "[][]int"),
+        ("[[int!E]]", 0, "[][](int!E)"),
+        ("[?int[]]", 5, ""),
     ] {
         let src = format!(
             "enum E {{\n\tBad\n}}\n\n{written} make() {{\n\treturn []\n}}\n\nvoid main() {{\n\t_ = make()\n}}\n"
         );
+        if whole.is_empty() {
+            let (out, _, n) = dif::fix_source("main.dif", &src, false);
+            assert_eq!((out, n), (src, 0));
+            continue;
+        }
         let at = src.find(written).unwrap();
-        let from = at + written.find(part).unwrap();
-        let want = diag(&src, "R5.list_form", at + open, LIST, hint).fix(
-            from as u32,
-            (from + part.len()) as u32,
-            text,
+        let want = diag(&src, "R5.list_form", at + open, LIST, whole).fix(
+            at as u32,
+            (at + written.len()) as u32,
+            whole,
         );
-        check(&src, want, &src.replace(part, text));
+        check(&src, want, &src.replace(written, whole));
     }
 }
 
@@ -168,6 +187,10 @@ fn an_ambiguous_suffix_has_no_fix() {
     for (written, hint) in [
         ("?int[]", "?[]int or []?int"),
         ("map[str]int[]", "map[str][]int or []map[str]int"),
+        ("?[]int[]", "?[][]int or []?[]int"),
+        ("?[3]int[]", ""),
+        ("[]?[]int[]", "[]?[][]int or [][]?[]int"),
+        ("[?[]int[]]", ""),
         ("[map[str]int[]]", ""),
     ] {
         let src = format!("void main() {{\n\t{written} a = none\n\tprint(a)\n}}\n");
@@ -176,7 +199,7 @@ fn an_ambiguous_suffix_has_no_fix() {
         if hint.is_empty() {
             continue;
         }
-        let at = src.find("[]").unwrap();
+        let at = src.rfind("[]").unwrap();
         check(&src, diag(&src, "R5.list_form", at, LIST, hint), &src);
     }
 }
@@ -198,7 +221,7 @@ fn a_function_or_result_type_keeps_its_parentheses_as_an_element() {
 /// A second `?` or `!E` is an error of its own: no fix drops it.
 #[test]
 fn a_doubled_mark_inside_a_type_leaves_no_fix() {
-    for written in ["[??int] a", "[int!A!B] a", "?[??str] a"] {
+    for written in ["[??int] a", "[int!A!B] a", "?[??str] a", "??int a[]"] {
         let src = format!("void f({written}) {{\n}}\n");
         let (out, diags, n) = dif::fix_source("main.dif", &src, false);
         assert_eq!((out.as_str(), n), (src.as_str(), 0), "{diags:?}");
@@ -207,6 +230,14 @@ fn a_doubled_mark_inside_a_type_leaves_no_fix() {
 
 #[test]
 fn a_comment_inside_a_type_leaves_no_fix() {
+    for src in [
+        "void f([ // rows\n\t\t3]int a) {\n}\n",
+        "void f([3 // rows\n\t\t]int a) {\n}\n",
+        "void f(int xs[ // rows\n\t\t]) {\n}\n",
+    ] {
+        let (out, diags, n) = dif::fix_source("main.dif", src, false);
+        assert_eq!((out.as_str(), n), (src, 0), "{diags:?}");
+    }
     let src =
         "void show([ // seats\n\t\tbool] a) {\n\tprint(a)\n}\n\nvoid main() {\n\tshow([true])\n}\n";
     let want = diag(src, "R5.list_form", src.find('[').unwrap(), LIST, "[]bool");
@@ -229,7 +260,13 @@ fn map_forms_name_the_map_type_and_have_no_fix() {
             }
             let src = template.replace("$T", written).replace("$V", "{}") + SEAT;
             let at = src.find(written).unwrap_or_else(|| panic!("{place}"));
-            check(&src, diag(&src, "R5.list_form", at, MAP, hint), &src);
+            let wrapper = match *place {
+                "element" => "[]",
+                "map value" => "map[str]",
+                _ => "",
+            };
+            let hint = format!("{wrapper}{hint}");
+            check(&src, diag(&src, "R5.map_form", at, MAP, &hint), &src);
         }
     }
 }
@@ -237,15 +274,12 @@ fn map_forms_name_the_map_type_and_have_no_fix() {
 /// `[K]V` with a key the file does not declare reads like `[N]T`: no fix drops it.
 #[test]
 fn a_bracket_name_that_is_neither_type_nor_const_is_never_dropped() {
-    let src = "void main() {\n\t[string]int a = {}\n\tprint(a)\n}\n";
-    let want = diag(
-        src,
-        "R5.array_type",
-        src.find('[').unwrap(),
-        ARRAY,
-        "use a list: []int",
-    );
-    check(src, want, src);
+    for (head, name) in [("", "string"), ("int n = 3\n\t", "n")] {
+        let src = format!("void main() {{\n\t{head}[{name}]int a = {{}}\n\tprint(a)\n}}\n");
+        let hint = format!("use a list: []int, or a map: map[{name}]int");
+        let at = src.find('[').unwrap();
+        check(&src, diag(&src, "R5.array_type", at, ARRAY, &hint), &src);
+    }
     // a length without an element type is no array
     for src in ["void f([3] xs) {\n}\n", "struct S {\n\t[3] xs\n}\n"] {
         let (out, diags, n) = dif::fix_source("main.dif", src, false);
@@ -380,13 +414,39 @@ fn pointer_declarations_say_what_to_write_at_their_place() {
     pointer("void f([]int *p) {\n}\n", "*", &param("[]int", "p"));
     pointer("void f(?int *p) {\n}\n", "*", &param("?int", "p"));
     let own = "a variable holds its own value: int p";
+    pointer("void main() {\n\tint *p\n}\n", "*", &format!("{own} = …"));
     pointer(
         "void main() {\n\tint n = 1\n\tint *p = &n\n\tprint(n)\n}\n",
         "*",
         &format!("{own} = n"),
     );
-    pointer("void main() {\n\tint *p = other()\n}\n", "*", own);
-    pointer("int *p = 0\n", "*", own);
+    pointer(
+        "void main() {\n\tint *p = other()\n}\n",
+        "*",
+        &format!("{own} = other()"),
+    );
+    pointer("int *p = 0\n", "*", &format!("{own} = 0"));
+    for (value, hint) in [
+        ("&xs[0]", "int p = xs[0]"),
+        ("&s.x", "int p = s.x"),
+        ("&f(1, {\"a\": 2})", "int p = f(1, {\"a\": 2})"),
+        ("NULL", "?int p = none"),
+    ] {
+        let src = format!("void main() {{\n\tint *p = {value}\n}}\n");
+        pointer(
+            &src,
+            "*",
+            &format!("a variable holds its own value: {hint}"),
+        );
+    }
+    let list = "keep linked values in a list: []Node next = []";
+    pointer("struct Node {\n\t?Node *next\n}\n", "*", list);
+    // braces in a default do not close the struct
+    pointer(
+        "struct Node {\n\tmap[str]int m = {}\n\tNode *next\n}\n",
+        "*",
+        list,
+    );
     pointer(
         "int *next(int n) {\n\treturn n\n}\n",
         "*",
@@ -420,6 +480,11 @@ fn pointer_declarations_say_what_to_write_at_their_place() {
 fn address_and_dereference_are_one_message_per_statement() {
     let address = "mut n if the function changes it, else n";
     pointer("void main() {\n\tint n = 1\n\tf(&n)\n}\n", "&", address);
+    pointer(
+        "struct S {}\n\nvoid S.g() {\n\tf(&self)\n}\n",
+        "&",
+        "mut self if the function changes it, else self",
+    );
     pointer("void main() {\n\tint n = 1\n\tf(&mut n)\n}\n", "&", address);
     pointer(
         "void main() {\n\tint n = 1\n\tf(1, &n, &n)\n}\n",
@@ -638,6 +703,221 @@ fn a_long_line_of_brackets_is_checked_quickly() {
         let took = start.elapsed();
         assert!(took.as_secs() < 20, "{part}: {took:?}");
     }
+}
+
+/// A type as written and as it is in difficulty.
+#[derive(Clone)]
+struct Written {
+    text: String,
+    whole: String,
+    /// Byte of the first `[` of another language.
+    foreign: Option<usize>,
+    /// A `?` or a map outside all brackets: a `[]` behind it reads two ways.
+    open: bool,
+    ambiguous: bool,
+    optional: bool,
+    /// A `[]` suffix outside all brackets: a `?` or a map in front of it reads two ways.
+    suffixed: bool,
+    suffixes: u8,
+}
+
+/// `t` wrapped once, in every way there is.
+fn wrapped(t: &Written) -> Vec<Written> {
+    let at = |shift: usize| t.foreign.map(|f| f + shift);
+    let mut out = vec![
+        Written {
+            text: format!("[]{}", t.text),
+            whole: format!("[]{}", t.whole),
+            foreign: at(2),
+            optional: false,
+            ..t.clone()
+        },
+        Written {
+            text: format!("[{}]", t.text),
+            whole: format!("[]{}", t.whole),
+            foreign: Some(0),
+            open: false,
+            suffixed: false,
+            optional: false,
+            ..t.clone()
+        },
+        Written {
+            text: format!("{}[]", t.text),
+            whole: format!("[]{}", t.whole),
+            foreign: t.foreign.or(Some(t.text.len())),
+            ambiguous: t.ambiguous || t.open,
+            suffixed: true,
+            suffixes: t.suffixes + 1,
+            optional: false,
+            ..t.clone()
+        },
+        Written {
+            text: format!("map[str]{}", t.text),
+            whole: format!("map[str]{}", t.whole),
+            foreign: at(8),
+            open: true,
+            ambiguous: t.ambiguous || t.suffixed,
+            optional: false,
+            ..t.clone()
+        },
+    ];
+    if !t.optional {
+        out.push(Written {
+            text: format!("?{}", t.text),
+            whole: format!("?{}", t.whole),
+            foreign: at(1),
+            open: true,
+            ambiguous: t.ambiguous || t.suffixed,
+            optional: true,
+            ..t.clone()
+        });
+    }
+    out
+}
+
+/// Every type up to four levels deep, at three places: one message, whose fix is the type of
+/// difficulty, or no fix where the type reads two ways.
+#[test]
+fn every_nested_type_is_fixed_to_its_own_tree_or_not_at_all() {
+    let mut level = vec![Written {
+        text: "int".into(),
+        whole: "int".into(),
+        foreign: None,
+        open: false,
+        ambiguous: false,
+        optional: false,
+        suffixed: false,
+        suffixes: 0,
+    }];
+    let mut checked = 0;
+    for _ in 0..4 {
+        level = level.iter().flat_map(wrapped).collect();
+        for t in level.iter().filter(|t| t.foreign.is_some()) {
+            for place in [
+                "void f($T a) {\n}\n",
+                "struct S {\n\t$T a\n}\n",
+                "typedef $T N\n",
+            ] {
+                let src = place.replace("$T", &t.text);
+                let start = place.find("$T").unwrap();
+                let diags = dif::check_source(&src);
+                assert_eq!(diags.len(), 1, "{src}{diags:?}");
+                let d = &diags[0];
+                assert_eq!(d.pos.offset as usize, start + t.foreign.unwrap(), "{src}");
+                assert_eq!(d.id, "R5.list_form", "{src}");
+                let hint = d.hint.clone().unwrap();
+                if t.ambiguous {
+                    let (inner, outer) = hint.split_once(" or ").expect(&src);
+                    assert_ne!(inner, outer, "{src}");
+                    // with two places to bind there are readings in between; the hint names
+                    // the ends
+                    let marks = t.text.matches('?').count() + t.text.matches("map[").count();
+                    if t.suffixes == 1 && marks == 1 {
+                        assert!(inner == t.whole || outer == t.whole, "{src}{hint}");
+                    }
+                    assert_eq!(d.fix, None, "{src}");
+                } else {
+                    assert_eq!(hint, t.whole, "{src}");
+                    let fixed = dif::fix_source("main.dif", &src, false);
+                    let want = place.replace("$T", &t.whole);
+                    assert_eq!(fixed, (want, vec![], 1), "{src}");
+                }
+                checked += 1;
+            }
+        }
+    }
+    assert!(checked > 1000, "{checked}");
+}
+
+/// A `?` or a map behind which a `[]` stands does not reach out of a map key.
+#[test]
+fn a_map_key_bounds_the_reading_of_its_suffix() {
+    let src = "void f(map[int[]]str m) {\n}\n";
+    let at = src.find("map").unwrap();
+    let want = diag(
+        src,
+        "R5.list_form",
+        src.find("[]").unwrap(),
+        LIST,
+        "map[[]int]str",
+    );
+    let want = want.fix(at as u32, at as u32 + 13, "map[[]int]str");
+    assert_eq!(dif::check_source(src), [want]);
+}
+
+/// The unknown name outweighs a suffix behind it: the two readings, not a list of lists.
+#[test]
+fn an_unknown_name_before_a_suffix_keeps_both_readings() {
+    let src = "void f([string]int[] a) {\n}\n";
+    let hint = "use a list: [][]int, or a map: map[string][]int";
+    let want = diag(src, "R5.array_type", src.find('[').unwrap(), ARRAY, hint);
+    check(src, want, src);
+}
+
+/// A `[]` behind a parameter name or a `[T]` is no element type of a map.
+#[test]
+fn a_bracket_before_a_suffix_is_a_list_of_lists() {
+    for (src, hint) in [
+        ("void f([int][] xs) {\n}\n", "[][]int"),
+        ("enum E {\n\tV([int][] xs)\n}\n", "[][]int"),
+    ] {
+        let at = src.find('[').unwrap();
+        let want = diag(src, "R5.list_form", at, LIST, hint).fix(at as u32, at as u32 + 7, hint);
+        check(src, want, &src.replace("[int][]", hint));
+    }
+}
+
+/// Each hint, written where it points, compiles and does what the line meant.
+#[test]
+fn every_hint_without_a_fix_compiles_when_followed() {
+    let head = "struct Node {\n\tint v = 0\n\t[]Node next = []\n}\n\n";
+    for (old, followed, out) in [
+        (
+            "map[str]int m = {\"a\": 1}",
+            "map[str]int m = {\"a\": 1}",
+            "",
+        ),
+        ("int *p = &xs[0]", "int p = xs[0]", "1"),
+        ("int *p = &n.v", "int p = n.v", "0"),
+        ("?int *p = NULL", "?int p = none", "none"),
+        ("char *p = \"x\"", "str p = \"x\"", "x"),
+        ("map[str][]int p = {}", "map[str][]int p = {}", "{}"),
+        ("[]?int p = []", "[]?int p = []", "[]"),
+        ("?[]int p = none", "?[]int p = none", "none"),
+    ] {
+        let name = if old.starts_with("map[str]int") {
+            "m"
+        } else {
+            "p"
+        };
+        let body = format!(
+            "void main() {{\n\t[]int xs = [1]\n\tNode n = Node{{}}\n\tprint(\"{{xs}} {{n.v}}\")\n\t{followed}\n\tprint({name})\n}}\n"
+        );
+        let printed = run("hint", &format!("{head}{body}"));
+        assert!(printed.ends_with(&format!("{out}\n")), "{old}: {printed}");
+    }
+    let parameter = "int next(int n) {\n\treturn n + 1\n}\n\nint Node.value() {\n\treturn self.v\n}\n\nvoid f(?int p, mut []int q) {\n\tq.push(1)\n\tprint(p)\n}\n\nvoid main() {\n\t[]int q = []\n\tNode n = Node{}\n\tf(next(1), mut q)\n\tprint(\"{q} {n.value()}\")\n}\n";
+    assert_eq!(
+        run("param_hint", &format!("{head}{parameter}")),
+        "some(2)\n[1] 0\n"
+    );
+}
+
+/// A header inside a body is no definition.
+#[test]
+fn a_function_inside_a_block_does_not_make_a_prototype() {
+    let src = "int twice(int n);\n\nvoid main() {\nint twice(int n) {\n\treturn n\n}\n}\n";
+    assert!(dif::check_source(src)
+        .iter()
+        .all(|d| d.id != "R3.prototype"));
+}
+
+/// A local call through an index is no generic header: `i * k` stays an expression.
+#[test]
+fn an_index_in_a_call_does_not_declare_a_type() {
+    let src = "void main() {\n\t[]int() fs = []\n\tint i = 1\n\tprint(fs[i](3))\n\ti * k\n}\n";
+    let ids: Vec<_> = dif::check_source(src).iter().map(|d| d.id).collect();
+    assert_eq!(ids, ["S4.no_effect"]);
 }
 
 fn work(name: &str) -> PathBuf {

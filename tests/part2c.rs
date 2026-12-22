@@ -68,7 +68,11 @@ fn types_of_part_2c() {
         [arr("1:1", "[]int")]
     );
     assert_eq!(diags(&in_main("[][3]int g = []")), [arr("2:7", "[]int")]);
-    assert_eq!(diags(&in_main("[N]int a = []")), [arr("2:5", "[]int")]);
+    // `N` is declared nowhere, so it may be the key type of a map
+    assert_eq!(
+        diags(&in_main("[N]int a = []")),
+        [arr("2:5", "[]int, or a map: map[N]int")]
+    );
     let d = check_source(&in_main("[3]int row = [0, 0, 0]")).remove(0);
     let f = d.fix.unwrap();
     assert_eq!((f.offset, f.end, f.text.as_str()), (18, 21, "[]"));

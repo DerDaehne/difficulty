@@ -92,6 +92,7 @@ fn declared_names(toks: &[Token]) -> (HashSet<String>, HashSet<String>) {
     ];
     let mut types: HashSet<String> = builtin.iter().map(|n| n.to_string()).collect();
     let mut consts = HashSet::new();
+    let mut depth = 0i32;
     for line in toks.split(|t| t.tok == Tok::Nl) {
         let words: Vec<&Tok> = line.iter().map(|t| &t.tok).collect();
         let mut idents = words.iter().enumerate().filter_map(|(k, t)| match t {
@@ -107,7 +108,15 @@ fn declared_names(toks: &[Token]) -> (HashSet<String>, HashSet<String>) {
                     .last()
                     .map(|(_, n)| n.clone()),
             ),
-            _ => types.extend(type_params(&words)),
+            // only a header at the top level has type parameters: `fs[i](x)` has none
+            _ if depth == 0 => {
+                let header = words.split(|t| **t == Tok::Op("{")).next();
+                types.extend(header.map(type_params).unwrap_or_default());
+            }
+            _ => {}
+        }
+        for t in &words {
+            depth += i32::from(**t == Tok::Op("{")) - i32::from(**t == Tok::Op("}"));
         }
     }
     (types, consts)
@@ -143,6 +152,28 @@ enum Bracket {
     Map,
 }
 
+/// What one written type holds of other languages: reported once, for the whole type.
+#[derive(Default)]
+struct Forms {
+    /// The first `[` of a list or map form, and whether one is a map.
+    at: Option<Pos>,
+    map: bool,
+    /// The `R5.array_type` to report, and whether its fix loses only the length.
+    array: Option<(Diag, bool)>,
+    /// A fix of the whole type would lose a length or a second mark.
+    lossy: bool,
+    /// A `[]` suffix behind `?` or a map value: it may belong inside or outside.
+    ambiguous: bool,
+}
+
+impl Forms {
+    fn found(&mut self, at: Pos) {
+        if self.at.is_none_or(|first| at.offset < first.offset) {
+            self.at = Some(at);
+        }
+    }
+}
+
 /// A function header, read ahead to compare a prototype with the definition.
 struct Header<'a> {
     /// The receiver and the name.
@@ -154,6 +185,8 @@ struct Header<'a> {
     signature: Vec<&'a Tok>,
 }
 
+/// How deep `[X] Y` forms are looked into. Beyond it such a form is not recognised and gets the
+/// messages of an expression.
 const MAX_BRACKET_DEPTH: u8 = 8;
 
 const LIST_FORM: &str = "a list type is written `[]T`";
@@ -233,10 +266,12 @@ struct Parser<'a> {
     consts: HashSet<String>,
     /// The first token of the type `type_ref` reads.
     type_start: usize,
-    /// Inside a foreign type form: only the outermost one is reported.
-    quiet: u32,
-    /// A length that a fix of the type read so far would lose.
-    lossy: bool,
+    /// What the type `type_ref` reads holds of other languages.
+    forms: Forms,
+    /// Reading an ambiguous `[]` suffix the other way round, around the whole type.
+    outward: bool,
+    /// The function headers with a body, collected for the first prototype.
+    definitions: Option<std::rc::Rc<Vec<Header<'a>>>>,
     /// Nesting of the look ahead into `[X]`.
     looking: std::cell::Cell<u8>,
     out: Vec<Diag>,
@@ -264,8 +299,9 @@ impl<'a> Parser<'a> {
             types: HashSet::new(),
             consts: HashSet::new(),
             type_start: 0,
-            quiet: 0,
-            lossy: false,
+            forms: Forms::default(),
+            outward: false,
+            definitions: None,
             looking: Default::default(),
             out: Vec::new(),
         }
@@ -716,7 +752,13 @@ impl<'a> Parser<'a> {
     /// of types?
     fn element_at(&self, k: usize) -> bool {
         self.type_end_in(k, true).is_some_and(|e| {
-            self.name_at(e) || matches!(self.peek_n(e), Tok::Op("," | ")" | "]")) && self.type_at(k)
+            // `[int][] xs)`: the `[]` before a parameter name makes it no element type
+            let mut base = k;
+            while matches!(self.peek_n(base), Tok::Op("[" | "]" | "?" | "??")) {
+                base += 1;
+            }
+            self.name_at(e)
+                || matches!(self.peek_n(e), Tok::Op("," | ")" | "]")) && self.type_at(base)
         })
     }
 
@@ -990,13 +1032,16 @@ impl<'a> Parser<'a> {
         let mut name = String::new();
         let mut nested = false;
         self.type_start = self.i;
-        self.lossy = false;
+        self.forms = Forms::default();
+        let (first, before) = (self.i, self.last_end);
         if !self.type_top(&mut name, &mut nested) {
             return TypeRef {
                 name: "?".into(),
                 pos: p,
             };
         }
+        self.forms.lossy |= nested;
+        self.report_forms(&name, (first, before), p);
         if nested {
             let hint = "a type has at most one ? and one !E".to_string();
             self.err(
@@ -1008,6 +1053,55 @@ impl<'a> Parser<'a> {
             name = "?".into();
         }
         TypeRef { name, pos: p }
+    }
+
+    /// The one message for the foreign forms of the type written from `p`, whose name is `name`.
+    fn report_forms(&mut self, name: &str, start: (usize, u32), p: Pos) {
+        let forms = std::mem::take(&mut self.forms);
+        let at = match (forms.at, forms.array) {
+            (_, Some((array, false))) => return self.report(array),
+            (None, Some((array, true))) => return self.report(array),
+            (None, None) => return,
+            (Some(at), _) => at,
+        };
+        let msg = if forms.map { MAP_FORM } else { LIST_FORM };
+        let mut hint = name.to_string();
+        if forms.ambiguous {
+            hint = format!("{hint} or {}", self.read_outward(start));
+        }
+        let mut d = Diag::new(
+            if forms.map {
+                "R5.map_form"
+            } else {
+                "R5.list_form"
+            },
+            at,
+            msg,
+        )
+        .hint(hint);
+        let unclear = forms.map || forms.ambiguous || forms.lossy;
+        if !unclear && !self.has_comment(p.offset, self.last_end) {
+            d = d.fix(p.offset, self.last_end, name);
+        }
+        self.report(d);
+    }
+
+    /// The type at token `start` once more, its ambiguous suffixes bound around the whole.
+    fn read_outward(&mut self, (first, before): (usize, u32)) -> String {
+        let (i, last_end) = (self.i, self.last_end);
+        (self.i, self.last_end) = (first, before);
+        self.outward = true;
+        let mut name = String::new();
+        self.type_top(&mut name, &mut false);
+        self.outward = false;
+        self.forms = Forms::default();
+        (self.i, self.last_end) = (i, last_end);
+        name
+    }
+
+    fn has_comment(&self, from: u32, to: u32) -> bool {
+        let written = self.text(from, to);
+        written.contains("//") || written.contains("/*")
     }
 
     fn type_top(&mut self, name: &mut String, nested: &mut bool) -> bool {
@@ -1164,10 +1258,11 @@ impl<'a> Parser<'a> {
             self.bump();
         }
         // a fix only where dropping the length loses nothing but the length
-        let fixable = match self.peek() {
-            Tok::Int(_) => self.type_at(2) || self.element_at(2),
-            Tok::Ident(n) => self.consts.contains(n),
-            _ => false,
+        let (fixable, unknown) = match self.peek() {
+            Tok::Int(_) => (self.type_at(2) || self.element_at(2), None),
+            Tok::Ident(n) if self.consts.contains(n) => (true, None),
+            Tok::Ident(n) => (false, Some(n.clone())),
+            _ => (false, None),
         };
         let sized = matches!(self.peek(), Tok::Int(_) | Tok::Ident(_));
         if sized {
@@ -1181,46 +1276,49 @@ impl<'a> Parser<'a> {
         if !self.elem_type(name, nested) {
             return false;
         }
-        if !sized {
-            return true;
+        if sized {
+            self.note_array(open, close, &name[from..], unknown, fixable);
         }
-        if self.quiet > 0 {
-            self.lossy |= !fixable;
-            return true;
+        true
+    }
+
+    /// Keeps the `R5.array_type` of this type; one without a fix outweighs one with.
+    fn note_array(
+        &mut self,
+        open: Pos,
+        close: u32,
+        list: &str,
+        unknown: Option<String>,
+        fixable: bool,
+    ) {
+        self.forms.lossy |= !fixable;
+        if self
+            .forms
+            .array
+            .as_ref()
+            .is_some_and(|(_, f)| !f || fixable)
+        {
+            return;
         }
+        // a name that is neither type nor const may be the key type of a map
+        let hint = match unknown {
+            Some(key) => format!("use a list: {list}, or a map: map[{key}]{}", &list[2..]),
+            None => format!("use a list: {list}"),
+        };
         let msg = "fixed-size arrays `[N]T` do not exist";
-        let mut d =
-            Diag::new("R5.array_type", open, msg).hint(format!("use a list: {}", &name[from..]));
-        if fixable {
+        let mut d = Diag::new("R5.array_type", open, msg).hint(hint);
+        if fixable && !self.has_comment(open.offset, close) {
             d = d.fix(open.offset, close, "[]");
         }
-        self.report(d);
-        true
+        self.forms.array = Some((d, fixable));
     }
 
     /// `[T]` for a list and `[K]V` for a map: one message for the whole type.
     fn bracket_form(&mut self, form: Bracket, name: &mut String, nested: &mut bool) -> bool {
-        let open = self.pos();
-        let from = name.len();
+        self.forms.found(self.pos());
+        self.forms.map |= form == Bracket::Map;
         self.bump();
-        self.quiet += 1;
-        let read = self.bracket_parts(form, name, nested);
-        self.quiet -= 1;
-        if !read {
-            return false;
-        }
-        self.lossy |= *nested;
-        let msg = if form == Bracket::Map {
-            MAP_FORM
-        } else {
-            LIST_FORM
-        };
-        // `?[int]` is read with its `?`
-        let shown = if &name[..from] == "?" { 0 } else { from };
-        let hint = name[shown..].to_string();
-        let fix = (form == Bracket::List).then(|| name[from..].to_string());
-        self.written_form(msg, open, hint, open.offset, fix);
-        true
+        self.bracket_parts(form, name, nested)
     }
 
     fn bracket_parts(&mut self, form: Bracket, name: &mut String, nested: &mut bool) -> bool {
@@ -1243,29 +1341,13 @@ impl<'a> Parser<'a> {
         self.elem_type(name, nested)
     }
 
-    /// `R5.list_form`, reported for the outermost foreign type only; `fix` replaces the source
-    /// from `start` to here and is dropped if that would lose a length or a comment.
-    fn written_form(&mut self, msg: &str, at: Pos, hint: String, start: u32, fix: Option<String>) {
-        if self.quiet > 0 {
-            return;
-        }
-        let mut d = Diag::new("R5.list_form", at, msg).hint(hint);
-        let written = self.text(start, self.last_end);
-        let comment = written.contains("//") || written.contains("/*");
-        if let Some(text) = fix.filter(|_| !self.lossy && !comment) {
-            d = d.fix(start, self.last_end, text);
-        }
-        self.report(d);
-    }
-
     /// `base_type` and the forms of other languages behind it.
     fn value_type(&mut self, name: &mut String, nested: &mut bool) -> bool {
         let from = name.len();
-        let start = self.pos().offset;
         if !self.base_type(name, nested) {
             return false;
         }
-        self.suffix_type(name, from, start);
+        self.suffix_type(name, from);
         self.pointer_type(name);
         true
     }
@@ -1285,30 +1367,25 @@ impl<'a> Parser<'a> {
         out
     }
 
-    /// `int[]`, `int[3]` behind the type written from byte `start`, `from` in `name`.
-    fn suffix_type(&mut self, name: &mut String, from: usize, start: u32) {
+    /// `int[]`, `int[3]` behind the type that starts at `from` in `name`.
+    fn suffix_type(&mut self, name: &mut String, from: usize) {
         if !self.is_op("[") || self.group_width(0).is_none() {
             return;
         }
-        let open = self.pos();
+        self.forms.found(self.pos());
         let lengths = self.groups();
-        let prefix = name[..from].to_string();
-        name.insert_str(from, &"[]".repeat(lengths.len()));
+        // `?int[]` and `map[str]int[]` read two ways, unless the `?` and the map are bounded
+        let context = open_bracket(&name[..from]);
+        let prefix = &name[context..from];
+        let ambiguous = prefix.contains('?') || prefix.contains("map[");
+        self.forms.ambiguous |= ambiguous;
+        let at = if self.outward { context } else { from };
+        name.insert_str(at, &"[]".repeat(lengths.len()));
         let kept = match lengths.as_slice() {
             [Some(Tok::Int(n))] => self.literal_len() == Some(*n),
             all => all.iter().all(Option::is_none),
         };
-        self.lossy |= !kept;
-        // `?int[]` and `map[str]int[]` read two ways: the `[]` may belong outside or inside
-        if prefix.ends_with('?') || prefix.contains("map[") && !prefix.ends_with('[') {
-            self.lossy = true;
-            let element = &name[from + 2 * lengths.len()..];
-            let lists = "[]".repeat(lengths.len());
-            let hint = format!("{prefix}{lists}{element} or {lists}{prefix}{element}");
-            return self.written_form(LIST_FORM, open, hint, start, None);
-        }
-        let hint = name[from..].to_string();
-        self.written_form(LIST_FORM, open, hint.clone(), start, Some(hint));
+        self.forms.lossy |= !kept;
     }
 
     /// The number of elements if the rest of the line is `name = [a, b, c]`.
@@ -1348,11 +1425,14 @@ impl<'a> Parser<'a> {
         let lengths = self.groups();
         let lists = "[]".repeat(lengths.len());
         ty.name = format!("{lists}{}", element_name(std::mem::take(&mut ty.name)));
-        // C ignores the first length of a parameter; any further one is part of the type. A
-        // second `?` or `!E` is not in the name (`?` then).
-        self.lossy |= lengths.iter().skip(1).any(Option::is_some) || ty.name.ends_with('?');
         let text = format!("{} {name}", ty.name);
-        self.written_form(LIST_FORM, open, text.clone(), ty.pos.offset, Some(text));
+        let mut d = Diag::new("R5.list_form", open, LIST_FORM).hint(text.clone());
+        // C ignores the first length of a parameter; any further one is part of the type
+        let lossy = lengths.iter().skip(1).any(Option::is_some);
+        if !lossy && !self.has_comment(ty.pos.offset, self.last_end) {
+            d = d.fix(ty.pos.offset, self.last_end, text);
+        }
+        self.report(d);
     }
 
     /// `T *p` (R17): the pointer is dropped, with the message of its place and no fix.
@@ -1398,21 +1478,43 @@ impl<'a> Parser<'a> {
                 "{ty} {name}, or mut {ty} {name} if the function changes the caller's variable (called with mut)"
             );
         }
+        let target = ty.trim_start_matches('?');
         match self.enclosing_struct() {
-            Some(s) if s == ty => format!("keep linked values in a list: []{ty} {name} = []"),
+            Some(s) if s == target => {
+                format!("keep linked values in a list: []{target} {name} = []")
+            }
             Some(_) => format!("{ty} {name}"),
             None => format!(
-                "a variable holds its own value: {ty} {name}{}",
-                self.address_value()
+                "a variable holds its own value: {}",
+                self.own_value(ty, name)
             ),
         }
     }
 
-    /// ` = n` if the declared name is initialised with `&n`.
-    fn address_value(&self) -> String {
-        match (self.peek_n(1), self.peek_n(2), self.peek_n(3)) {
-            (Tok::Op("="), Tok::Op("&"), Tok::Ident(n)) => format!(" = {n}"),
-            _ => String::new(),
+    /// `T p = value` for the declaration at the name: the whole initialiser without its `&`.
+    fn own_value(&self, ty: &str, name: &str) -> String {
+        if *self.peek_n(1) != Tok::Op("=") {
+            return format!("{ty} {name} = …");
+        }
+        let first = 2 + usize::from(*self.peek_n(2) == Tok::Op("&"));
+        let (mut j, mut depth) = (first, 0i32);
+        loop {
+            match self.peek_n(j) {
+                Tok::Eof => break,
+                Tok::Nl | Tok::Semi if depth == 0 => break,
+                Tok::Op("}") if depth == 0 => break,
+                Tok::Op("(" | "[" | "{") => depth += 1,
+                Tok::Op(")" | "]" | "}") => depth -= 1,
+                _ => {}
+            }
+            j += 1;
+        }
+        if j == first {
+            return format!("{ty} {name} = …");
+        }
+        match self.text(self.tok(first).pos.offset, self.tok(j - 1).end) {
+            "NULL" | "nullptr" | "null" => format!("?{} {name} = none", ty.trim_start_matches('?')),
+            value => format!("{ty} {name} = {value}"),
         }
     }
 
@@ -1563,8 +1665,11 @@ impl<'a> Parser<'a> {
         e + 1
     }
 
-    /// The definitions, with a body, of the function `name` at the top level.
-    fn definitions(&mut self, name: &[&Tok]) -> Vec<Vec<&'a Tok>> {
+    /// The headers at the top level that have a body.
+    fn definitions(&mut self) -> std::rc::Rc<Vec<Header<'a>>> {
+        if let Some(found) = &self.definitions {
+            return found.clone();
+        }
         let here = self.i;
         let mut found = Vec::new();
         let mut depth = 0usize;
@@ -1579,18 +1684,18 @@ impl<'a> Parser<'a> {
                 continue;
             }
             self.i = k;
-            let Some(h) = self.header().filter(|h| h.name == name) else {
-                continue;
-            };
+            let Some(h) = self.header() else { continue };
             let mut j = h.end;
             while *self.peek_n(j) == Tok::Nl {
                 j += 1;
             }
             if *self.peek_n(j) == Tok::Op("{") {
-                found.push(h.signature);
+                found.push(h);
             }
         }
         self.i = here;
+        let found = std::rc::Rc::new(found);
+        self.definitions = Some(found.clone());
         found
     }
 
@@ -1606,8 +1711,9 @@ impl<'a> Parser<'a> {
         if !ends {
             return false;
         }
-        let definitions = self.definitions(&h.name);
-        if definitions.is_empty() {
+        let all = self.definitions();
+        let mut same = all.iter().filter(|d| d.name == h.name).peekable();
+        if same.peek().is_none() {
             return false;
         }
         let start = self.pos().offset as usize;
@@ -1622,7 +1728,7 @@ impl<'a> Parser<'a> {
         let msg = "a function is declared once, with its body";
         let mut d = Diag::new("R3.prototype", at, msg).hint(hint);
         let line = self.removable_line(start);
-        if let Some((from, to)) = line.filter(|_| definitions.contains(&h.signature)) {
+        if let Some((from, to)) = line.filter(|_| same.any(|d| d.signature == h.signature)) {
             d = d.fix(from, to, "");
         }
         self.report(d);
@@ -1637,8 +1743,8 @@ impl<'a> Parser<'a> {
             .find('\n')
             .map_or(self.src.len(), |i| rest + i + 1);
         let text = &self.src[line..next];
+        // nothing stands before a header: `} int f();` is two statements
         let alone = matches!(self.peek(), Tok::Nl | Tok::Eof)
-            && self.src[line..start].trim().is_empty()
             && !text.contains("//")
             && !text.contains("/*");
         alone.then_some((line as u32, next as u32))
@@ -3657,13 +3763,51 @@ impl<'a> Parser<'a> {
     }
 }
 
-/// The name of a type as a list element: `!E` and a function type need parentheses there.
+/// The name of a type as a list element: `!E` and a function type need parentheses there,
+/// unless they already stand in some.
 fn element_name(name: String) -> String {
-    if name.contains(['!', '(']) && !name.starts_with('(') {
+    let mut rest = name.as_str();
+    loop {
+        if let Some(r) = rest.strip_prefix("[]").or_else(|| rest.strip_prefix('?')) {
+            rest = r;
+        } else if rest.starts_with("map[") {
+            rest = &rest[closing(rest, '[', ']') + 1..];
+        } else {
+            break;
+        }
+    }
+    let grouped = rest.starts_with('(') && closing(rest, '(', ')') + 1 == rest.len();
+    if rest.contains(['!', '(']) && !grouped {
         format!("({name})")
     } else {
         name
     }
+}
+
+/// The byte of the bracket that closes the first `open` in `s`, or the last byte.
+fn closing(s: &str, open: char, close: char) -> usize {
+    let mut depth = 0;
+    for (i, c) in s.char_indices() {
+        depth += i32::from(c == open) - i32::from(c == close);
+        if c == close && depth == 0 {
+            return i;
+        }
+    }
+    s.len().saturating_sub(1)
+}
+
+/// The byte behind the innermost `[` still open at the end of `s`, 0 without one.
+fn open_bracket(s: &str) -> usize {
+    let mut depth = 0;
+    for (i, c) in s.char_indices().rev() {
+        match c {
+            ']' => depth += 1,
+            '[' if depth == 0 => return i + 1,
+            '[' => depth -= 1,
+            _ => {}
+        }
+    }
+    0
 }
 
 fn can_start_stmt(t: &Tok) -> bool {
