@@ -28,6 +28,8 @@ type Place = (u32, u32, u32);
 struct Failure {
     kind: &'static str,
     place: Option<Place>,
+    /// The file of `place` if it is not the test's own.
+    elsewhere: Option<Box<str>>,
     message: String,
     values: Vec<(String, String)>,
     output: String,
@@ -170,7 +172,8 @@ pub fn run(
                     out.push_str(&format!("FAIL {head}\n"));
                     match f.place {
                         Some((l, c, _)) => {
-                            out.push_str(&format!("    {}:{l}:{c}: {}\n", u.file, f.message))
+                            let file = f.elsewhere.as_deref().unwrap_or(&u.file);
+                            out.push_str(&format!("    {file}:{l}:{c}: {}\n", f.message))
                         }
                         None => out.push_str(&format!("    {}\n", f.message)),
                     }
@@ -215,8 +218,10 @@ fn escape(s: &str) -> String {
 }
 
 fn json_failure(f: &Failure) -> String {
+    let file = f.elsewhere.as_deref();
+    let file = file.map_or(String::new(), |p| format!("\"file\":{},", json_str(p)));
     let at = match f.place {
-        Some((l, c, o)) => format!("\"line\":{l},\"column\":{c},\"offset\":{o}"),
+        Some((l, c, o)) => format!("{file}\"line\":{l},\"column\":{c},\"offset\":{o}"),
         None => "\"line\":null,\"column\":null,\"offset\":null".into(),
     };
     let values: Vec<String> = (f.values.iter())
@@ -367,13 +372,23 @@ fn run_test(exe: &Path, k: usize, u: &Unit) -> Outcome {
             None => Err(crash("the test failed without a report".into(), &output)),
         },
         2 => match line("panic: ").and_then(parse_panic) {
-            Some((msg, l, c)) => Err(Failure {
-                kind: "panic",
-                place: Some((l, c, offset(&u.src, l, c))),
-                message: format!("panic: {msg}"),
-                values: Vec::new(),
-                output,
-            }),
+            Some((msg, file, l, c)) => {
+                // a panic in another module: its offset counts in that file
+                let elsewhere = (file != u.file).then(|| file.into_boxed_str());
+                let read = |f: &str| std::fs::read(f).unwrap_or_default();
+                let at = match &elsewhere {
+                    Some(f) => offset(&read(f), l, c),
+                    None => offset(&u.src, l, c),
+                };
+                Err(Failure {
+                    kind: "panic",
+                    place: Some((l, c, at)),
+                    elsewhere,
+                    message: format!("panic: {msg}"),
+                    values: Vec::new(),
+                    output,
+                })
+            }
             None if line("panic: ") == Some("stack overflow") => {
                 Err(crash("stack overflow".into(), &output))
             }
@@ -395,6 +410,7 @@ fn crash_kind(kind: &'static str, message: String, output: &str) -> Failure {
     Failure {
         kind,
         place: None,
+        elsewhere: None,
         message,
         values: Vec::new(),
         output: output.into(),
@@ -402,12 +418,12 @@ fn crash_kind(kind: &'static str, message: String, output: &str) -> Failure {
 }
 
 /// `msg (file:line:col)` of a panic line.
-fn parse_panic(s: &str) -> Option<(String, u32, u32)> {
+fn parse_panic(s: &str) -> Option<(String, String, u32, u32)> {
     let (msg, at) = s.strip_suffix(')')?.rsplit_once(" (")?;
     let mut parts = at.rsplitn(3, ':');
     let col = parts.next()?.parse().ok()?;
     let line = parts.next()?.parse().ok()?;
-    Some((msg.to_string(), line, col))
+    Some((msg.to_string(), parts.next()?.to_string(), line, col))
 }
 
 /// Byte offset of a line and column (in characters, from 1).
@@ -481,6 +497,7 @@ fn record(rec: &str, output: &str) -> Failure {
     Failure {
         kind,
         place: Some(place),
+        elsewhere: None,
         message,
         values,
         output: output.into(),

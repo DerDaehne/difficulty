@@ -70,7 +70,14 @@ pub fn split(m: Module) -> (Templates, Module) {
             rest.push(d)
         }
     }
-    (Templates { decls: t }, Module { decls: rest })
+    let public = m.public;
+    (
+        Templates { decls: t },
+        Module {
+            decls: rest,
+            public,
+        },
+    )
 }
 
 /// The key of the type that stands for a type parameter inside its own declaration: the
@@ -364,10 +371,22 @@ pub fn subst_text(s: &str, env: &[(String, String)]) -> String {
     out
 }
 
+/// `m` with every byte offset moved by `offset` and every line by `lines`: the place of its
+/// file among all files of the program.
+pub fn moved(mut m: Module, offset: u32, lines: u32) -> Module {
+    let mut walk = Walk::new(&[], offset);
+    walk.lines = lines;
+    for d in &mut m.decls {
+        walk.decl(d);
+    }
+    m
+}
+
 /// A copy of the syntax tree with the type parameters replaced and every byte offset moved.
 struct Walk<'e> {
     env: &'e [(String, String)],
     shift: u32,
+    lines: u32,
     /// Only collect the names the types mention.
     collect: bool,
     seen: Vec<String>,
@@ -378,13 +397,41 @@ impl<'e> Walk<'e> {
         Walk {
             env,
             shift,
+            lines: 0,
             collect: false,
             seen: Vec::new(),
         }
     }
 
+    fn decl(&mut self, d: &mut Decl) {
+        match d {
+            Decl::Const(v) => self.var(v),
+            Decl::Func(f) => self.func(f),
+            Decl::Struct(s) => self.struct_decl(s),
+            Decl::Enum(e) => self.enum_decl(e),
+            Decl::Typedef(t) => {
+                self.ty(&mut t.ty);
+                self.pos(&mut t.pos);
+            }
+            Decl::Test(t) => {
+                self.pos(&mut t.pos);
+                self.pos(&mut t.name_pos);
+                self.block(&mut t.body);
+            }
+            Decl::Use(u) => {
+                self.pos(&mut u.pos);
+                self.pos(&mut u.path_pos);
+                self.pos(&mut u.name_pos);
+                if let Some((_, p)) = &mut u.alias {
+                    self.pos(p);
+                }
+            }
+        }
+    }
+
     fn pos(&self, p: &mut Pos) {
         p.offset += self.shift;
+        p.line += self.lines;
     }
 
     fn opt_pos(&self, p: &mut Option<Pos>) {

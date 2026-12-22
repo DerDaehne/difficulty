@@ -1,0 +1,11 @@
+use net.geo
+use util as u
+
+const int LIMIT = u.BASE * 2
+
+void main() {
+	print(geo.dist(0.0, 0.0, 3.0, 4.0))
+	print(LIMIT)
+	f64(f64, f64, f64, f64) d = geo.dist
+	print(d(0.0, 0.0, 6.0, 8.0))
+}

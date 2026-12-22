@@ -27,16 +27,20 @@ impl<'a> Emitter<'a> {
     /// number, so no type of the program can have the same.
     pub(super) fn tcid(&self, id: u32) -> String {
         let name = &self.info.types[id as usize].name;
+        let module = self.info.type_modules[id as usize];
         if name.contains('[') {
             format!("{id}_{}", sanitize(name))
-        } else {
+        } else if module == 0 || name.contains('.') {
             cid(name)
+        } else {
+            // `d_1m_P`: no type of the start file starts with a digit
+            format!("{module}m_{}", cid(name))
         }
     }
 
-    /// `tcid` of the type called `name`.
-    pub(super) fn type_cid(&self, name: &str) -> String {
-        match self.info.types.iter().position(|d| d.name == name) {
+    /// `tcid` of the type called `name` in file `k`.
+    pub(super) fn type_cid(&self, name: &str, k: usize) -> String {
+        match self.type_id(name, k) {
             Some(id) => self.tcid(id as u32),
             None => cid(name),
         }

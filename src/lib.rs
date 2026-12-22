@@ -4,6 +4,7 @@ pub mod ast;
 pub mod checker;
 pub mod diag;
 pub mod emit_c;
+pub mod files;
 pub mod generics;
 pub mod lexer;
 pub mod live;
@@ -160,19 +161,14 @@ pub fn compile(file: &str, bytes: &[u8]) -> Result<String, Vec<Diag>> {
     compile_program(&Start::single(file, bytes), &Memory::default()).map_err(|c| c.diags)
 }
 
-/// C source of the start file of a program; its modules are checked, not yet translated.
+/// C source of a program, all its modules in one file.
 pub fn compile_program(start: &Start, source: &dyn Source) -> Result<String, Checked> {
     on_big_stack(|| {
         let program = front(start, source)?;
-        if let Some(d) = checker::main_diag(&program.module) {
+        if let Some(d) = checker::main_diag(&program.modules[0]) {
             return Err(Checked::one(d, start.path));
         }
-        Ok(emit_c::emit(
-            start.path,
-            &program.src,
-            &program.module,
-            &program.info,
-        ))
+        Ok(emit_c::emit(&program.unit()))
     })
 }
 
@@ -186,16 +182,31 @@ impl Checked {
     }
 }
 
-/// A program without errors: the checked start file and the hints of all files.
+/// A program without errors: the checked modules, what the checker knows about them and the
+/// hints of all files.
 struct Front {
-    src: String,
-    module: ast::Module,
+    files: files::Files,
+    modules: Vec<ast::Module>,
+    order: Vec<usize>,
+    imports: Vec<Vec<checker::Import>>,
     info: checker::Info,
     hints: Vec<Diag>,
 }
 
-/// Loads the program and checks every file on its own; no file is checked while any file
-/// has a load, lexical or syntax error.
+impl Front {
+    fn unit(&self) -> emit_c::Unit<'_> {
+        emit_c::Unit {
+            files: &self.files,
+            modules: &self.modules,
+            order: &self.order,
+            imports: &self.imports,
+            info: &self.info,
+        }
+    }
+}
+
+/// Loads the program and checks all its files; none is checked while any file has a load,
+/// lexical or syntax error.
 fn front(start: &Start, source: &dyn Source) -> Result<Front, Checked> {
     let program = load::load(start, source);
     let order = |d: &Diag| (*d.file != *start.path, d.file.clone());
@@ -207,67 +218,81 @@ fn front(start: &Start, source: &dyn Source) -> Result<Front, Checked> {
             cycles: program.cycles,
         });
     }
-    let (mut errors, mut hints, mut first) = (Vec::new(), Vec::new(), None);
-    for (index, file) in program.files.into_iter().enumerate() {
-        match check_module(&file.path, &file.src, file.module) {
-            Ok((module, mut info)) => {
-                hints.append(&mut info.hints);
-                if index == 0 {
-                    first = Some((file.src, module, info));
-                }
-            }
-            Err(mut diags) => errors.append(&mut diags),
-        }
+    // every file gets its own range of byte offsets and lines: facts and positions of two
+    // files never meet
+    let mut files = files::Files::default();
+    let only = program.files.len() == 1;
+    let mut modules = Vec::new();
+    for file in program.files {
+        files.add(file.path, file.dotted, &file.src, only);
+        let at = files.list.last().map_or((0, 0), |f| (f.offset, f.line));
+        modules.push(generics::moved(file.module, at.0, at.1));
     }
-    // stable: the order within a file stays the checker's
-    errors.sort_by_cached_key(order);
-    hints.sort_by_cached_key(order);
-    match first {
-        Some((src, module, info)) if errors.is_empty() => Ok(Front {
-            src,
-            module,
-            info,
-            hints,
-        }),
-        _ => Err(Checked {
-            diags: errors,
-            ..Checked::default()
-        }),
+    let imports = checker::imports(&modules);
+    let used = checker::order(&modules);
+    match check_modules(&files, modules, &used, &imports) {
+        Ok((modules, mut info)) => {
+            let mut hints = std::mem::take(&mut info.hints);
+            hints.iter_mut().for_each(|d| files.localize(d));
+            // stable: the order within a file stays the checker's
+            hints.sort_by_cached_key(order);
+            Ok(Front {
+                files,
+                modules,
+                order: used,
+                imports,
+                info,
+                hints,
+            })
+        }
+        Err(mut diags) => {
+            diags.iter_mut().for_each(|d| files.localize(d));
+            diags.sort_by_cached_key(order);
+            Err(Checked {
+                diags,
+                ..Checked::default()
+            })
+        }
     }
 }
 
-/// Names and types of one parsed file.
-fn check_module(
-    file: &str,
-    src: &str,
-    module: ast::Module,
-) -> Result<(ast::Module, checker::Info), Vec<Diag>> {
-    let stamp = |mut diags: Vec<Diag>| {
-        for d in &mut diags {
-            d.file = file.into();
-        }
-        diags
-    };
+/// Names and types of the parsed files; the positions of the result are those of `files.src`.
+fn check_modules(
+    files: &files::Files,
+    modules: Vec<ast::Module>,
+    order: &[usize],
+    imports: &[Vec<checker::Import>],
+) -> Result<(Vec<ast::Module>, checker::Info), Vec<Diag>> {
     // Generic declarations are copied for every instance the checker asks for (R27, `generics.rs`);
-    // each round checks the module with the copies so far and may ask for more.
-    let (templates, mut module) = generics::split(module);
-    let stride = src.len() as u32 + 1;
-    module.decls.extend(templates.seed());
+    // each round checks the modules with the copies so far and may ask for more.
+    let (templates, mut modules): (Vec<_>, Vec<_>) =
+        modules.into_iter().map(generics::split).unzip();
+    let stride = files.src.len() as u32 + 1;
+    for (t, m) in templates.iter().zip(&mut modules) {
+        m.decls.extend(t.seed());
+    }
+    let decls: Vec<Vec<ast::Decl>> = templates.iter().map(|t| t.decls.clone()).collect();
     let mut done = std::collections::HashSet::new();
     let mut serial = 0u32;
     loop {
-        let (cdiags, mut info, requests) =
-            checker::check(file, src, &module, &templates.decls, stride);
+        let whole = checker::Whole {
+            files,
+            modules: &modules,
+            templates: &decls,
+            imports,
+            order,
+        };
+        let (cdiags, mut info, requests) = checker::check(&whole, stride);
+        let module_of = |r: &generics::Request| files.of_offset(r.pos.offset % stride);
         let fresh: Vec<_> = requests
             .into_iter()
-            .filter(|r| done.insert(r.key.clone()))
+            .filter(|r| done.insert((module_of(r), r.key.clone())))
             .collect();
         if fresh.is_empty() {
-            let hints = std::mem::take(&mut info.hints);
-            info.hints = stamp(generics::map_diags(hints, stride));
-            let cdiags = stamp(generics::map_diags(cdiags, stride));
+            info.hints = generics::map_diags(std::mem::take(&mut info.hints), stride);
+            let cdiags = generics::map_diags(cdiags, stride);
             if cdiags.is_empty() {
-                return Ok((module, info));
+                return Ok((modules, info));
             }
             return Err(cdiags);
         }
@@ -276,20 +301,21 @@ fn check_module(
             let shift = serial
                 .checked_mul(stride)
                 .filter(|_| serial <= MAX_INSTANCES);
+            let module = module_of(&r);
             let Some(shift) = shift else {
                 // instances that ask for more instances without end, wider than deep
                 let msg = format!("`{}` needs more than {MAX_INSTANCES} instances", r.generic);
-                let hint = format!(
-                    "the call at {file}:{}:{} asks for new types without end",
-                    r.pos.line, r.pos.col
-                );
                 let mut at = r.pos;
                 at.offset %= stride;
-                return Err(stamp(vec![
-                    Diag::new("R27.instance_count", at, msg).hint(hint)
-                ]));
+                let hint = format!(
+                    "the call at {} asks for new types without end",
+                    files.place(at.line, at.col)
+                );
+                return Err(vec![Diag::new("R27.instance_count", at, msg).hint(hint)]);
             };
-            module.decls.extend(templates.instance(&r, shift));
+            modules[module]
+                .decls
+                .extend(templates[module].instance(&r, shift));
         }
     }
 }
@@ -323,23 +349,15 @@ pub fn compile_tests(file: &str, bytes: &[u8]) -> Result<(String, Vec<TestMeta>)
     compile_tests_program(&start, &Memory::default()).map_err(|c| c.diags)
 }
 
-/// C source of the test binary of the start file and its tests. Unlike `compile_program` it
-/// does not need `void main()`; a `main` that is there must still be well formed (R1).
+/// C source of the test binary of the start file and its tests. It never calls `main`, so its
+/// form is not checked (R1).
 pub fn compile_tests_program(
     start: &Start,
     source: &dyn Source,
 ) -> Result<(String, Vec<TestMeta>), Checked> {
     on_big_stack(|| {
         let program = front(start, source)?;
-        let module = &program.module;
-        let has_main = module
-            .decls
-            .iter()
-            .any(|d| matches!(d, ast::Decl::Func(f) if f.name == "main" && f.recv.is_none()));
-        if let Some(d) = checker::main_diag(module).filter(|_| has_main) {
-            return Err(Checked::one(d, start.path));
-        }
-        let tests = (module.decls.iter())
+        let tests = (program.modules[0].decls.iter())
             .filter_map(|d| match d {
                 ast::Decl::Test(t) => Some(TestMeta {
                     name: t.name.clone(),
@@ -348,8 +366,7 @@ pub fn compile_tests_program(
                 _ => None,
             })
             .collect();
-        let c = emit_c::emit_tests(start.path, &program.src, module, &program.info);
-        Ok((c, tests))
+        Ok((emit_c::emit_tests(&program.unit()), tests))
     })
 }
 

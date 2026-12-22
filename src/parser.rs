@@ -29,6 +29,8 @@ pub fn parse(src: &str, toks: &[Token], lex: &[Diag]) -> (Module, Vec<Diag>) {
     p.generics = generic_names(toks);
     (p.types, p.consts) = declared_names(toks);
     (p.modules, p.io_names) = std_names(toks);
+    p.own_modules = own_module_names(toks);
+    p.modules.extend(p.own_modules.iter().cloned());
     let m = p.module();
     (m, p.out)
 }
@@ -274,6 +276,9 @@ struct Parser<'a> {
     looking: std::cell::Cell<u8>,
     /// The names a standard type may be qualified with.
     modules: HashSet<String>,
+    /// The names bound to modules of the program, and the `pub` declarations read so far.
+    own_modules: HashSet<String>,
+    public: HashSet<String>,
     /// Those of them that stand for `std.io`.
     io_names: HashSet<String>,
     out: Vec<Diag>,
@@ -306,6 +311,8 @@ impl<'a> Parser<'a> {
             definitions: None,
             looking: Default::default(),
             modules: HashSet::new(),
+            own_modules: HashSet::new(),
+            public: HashSet::new(),
             io_names: HashSet::new(),
             out: Vec::new(),
         }
@@ -915,10 +922,44 @@ impl<'a> Parser<'a> {
                 self.bump(); // never loop without progress
             }
         }
-        Module { decls }
+        Module {
+            decls,
+            public: std::mem::take(&mut self.public),
+        }
+    }
+
+    /// `pub` before a `struct`, `enum`, `const`, `typedef` or a function without a receiver
+    /// (R16): reads it away and reports true. Anywhere else it stays an error of its own.
+    fn takes_pub(&mut self) -> bool {
+        let pub_at = self.i;
+        self.bump();
+        let k = self.type_len();
+        let head = |n: usize| matches!(self.peek_n(n), Tok::Op("(" | "[" | "{"));
+        let function = k > 0 && matches!(self.peek_n(k), Tok::Ident(_)) && head(k + 1);
+        let keyword = ["struct", "enum", "const", "typedef"]
+            .iter()
+            .any(|w| self.is_kw(w));
+        if !function && !keyword {
+            self.i = pub_at;
+        }
+        function || keyword
     }
 
     fn decl(&mut self) -> Option<Decl> {
+        if self.is_kw("pub") && self.takes_pub() {
+            let d = self.decl();
+            let name = d.as_ref().map(|d| match d {
+                Decl::Const(v) => &v.name,
+                Decl::Func(f) => &f.name,
+                Decl::Struct(s) => &s.name,
+                Decl::Enum(e) => &e.name,
+                Decl::Typedef(t) => &t.name,
+                Decl::Test(t) => &t.name,
+                Decl::Use(u) => &u.path[0],
+            });
+            self.public.extend(name.cloned());
+            return d;
+        }
         let start = self.pos();
         if self.is_kw("use") {
             return self.use_decl().map(Decl::Use);
@@ -2668,7 +2709,13 @@ impl<'a> Parser<'a> {
                     let Some((name, _)) = self.name() else {
                         return e;
                     };
-                    ExprKind::Field(Box::new(e), name)
+                    match &e.kind {
+                        // a name of a module is one name, so it is read like any other
+                        ExprKind::Ident(m) if self.own_modules.contains(m) => {
+                            ExprKind::Ident(format!("{m}.{name}"))
+                        }
+                        _ => ExprKind::Field(Box::new(e), name),
+                    }
                 }
                 Tok::Op(o @ ("++" | "--")) => {
                     self.bump();
@@ -2762,6 +2809,7 @@ impl<'a> Parser<'a> {
                     let mut sub = Parser::new(self.src, toks, Vec::new());
                     sub.reserved = self.reserved.clone();
                     sub.generics = self.generics.clone();
+                    sub.own_modules = self.own_modules.clone();
                     let e = sub.expr();
                     if *sub.peek() != Tok::Eof {
                         let p = sub.pos();
@@ -3408,6 +3456,10 @@ impl<'a> Parser<'a> {
                 self.bump();
                 self.bump();
                 let (mut name, _) = self.name()?;
+                // `geo.LIMIT`: a const of a module, not a variant
+                if self.own_modules.contains(&ty) && !self.is_op(".") && !self.is_op("(") {
+                    return Some(Pattern::Name(format!("{ty}.{name}"), p));
+                }
                 // `io.IoErr.NotFound`: the type of a standard module
                 if self.modules.contains(&ty) && self.is_op(".") {
                     self.bump();
@@ -3833,6 +3885,28 @@ fn rewrite_dotted(text: &str, with: impl Fn(&str, &str) -> String) -> String {
             _ => out.push_str(&rest[..end]),
         }
         rest = &rest[end..];
+    }
+    out
+}
+
+/// The names the `use` lines bind to modules of the program: what stands before `.` in a
+/// qualified name (R16).
+fn own_module_names(toks: &[Token]) -> HashSet<String> {
+    let mut out = HashSet::new();
+    let ident = |k: usize| match toks.get(k).map(|t| &t.tok) {
+        Some(Tok::Ident(n)) => Some(n),
+        _ => None,
+    };
+    for (k, t) in toks.iter().enumerate() {
+        if t.tok != Tok::Kw("use") || ident(k + 1).is_some_and(|n| n == "std") {
+            continue;
+        }
+        let mut at = k + 1;
+        while toks.get(at + 1).is_some_and(|t| t.tok == Tok::Op(".")) {
+            at += 2;
+        }
+        let alias = ident(at + 1).is_some_and(|w| w == "as");
+        out.extend(ident(if alias { at + 2 } else { at }).cloned());
     }
     out
 }

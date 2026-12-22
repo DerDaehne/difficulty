@@ -1,0 +1,651 @@
+//! Functions and `const` of another module (R16): every way to name them, against what may be
+//! seen, plus the C names, positions and files of a program of several modules.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use dif::diag::{Diag, Pos};
+use dif::{Memory, Start};
+
+type Files<'a> = &'a [(&'a str, &'a str)];
+
+fn memory(files: Files) -> Memory {
+    let owned = |(k, v): &(&str, &str)| (k.to_string(), v.as_bytes().to_vec());
+    Memory(files.iter().map(owned).collect())
+}
+
+/// The diagnostics of `main.dif`, which is the first file.
+fn check(files: Files) -> Vec<Diag> {
+    let start = Start::single("main.dif", files[0].1.as_bytes());
+    dif::check_program(&start, &memory(files), false).diags
+}
+
+/// The place of the `nth` (from 0) `needle` in `src`.
+fn at(src: &str, needle: &str, nth: usize) -> Pos {
+    let (offset, _) = src.match_indices(needle).nth(nth).unwrap();
+    let before = &src[..offset];
+    let line = before.matches('\n').count() as u32 + 1;
+    let col = before.rsplit('\n').next().unwrap().chars().count() as u32 + 1;
+    Pos {
+        line,
+        col,
+        offset: offset as u32,
+    }
+}
+
+fn diag(id: &'static str, file: &str, pos: Pos, msg: &str, hint: Option<&str>) -> Diag {
+    let mut d = Diag::new(id, pos, msg);
+    d.file = file.into();
+    d.hint = hint.map(String::from);
+    d
+}
+
+fn folder_with(files: Files) -> PathBuf {
+    static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let k = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("dif-access-{}-{k}", std::process::id()));
+    for (name, text) in files {
+        let path = dir.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    dir
+}
+
+/// `dif <args>` in a fresh folder holding `files`; returns (stdout, stderr, exit code).
+fn dif(files: Files, args: &[&str]) -> (String, String, i32) {
+    let dir = folder_with(files);
+    let r = Command::new(env!("CARGO_BIN_EXE_dif"))
+        .current_dir(&dir)
+        .args(args)
+        .output()
+        .unwrap();
+    std::fs::remove_dir_all(&dir).unwrap();
+    let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+    (
+        text(&r.stdout),
+        text(&r.stderr),
+        r.status.code().unwrap_or(-1),
+    )
+}
+
+/// The C of the program compiles without warnings, and under ASan and UBSan it prints `want`.
+fn prints(files: Files, want: &str) {
+    let start = Start::single("main.dif", files[0].1.as_bytes());
+    let c = dif::compile_program(&start, &memory(files)).unwrap_or_else(|c| panic!("{c:#?}"));
+    let dir = folder_with(&[("main.c", &c)]);
+    let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
+    for extra in [
+        &["-Werror"][..],
+        &[
+            "-fno-wrapv",
+            "-fsanitize=address,undefined",
+            "-fno-sanitize-recover=undefined",
+        ],
+    ] {
+        let out = Command::new(&cc)
+            .current_dir(&dir)
+            .args(["-std=c11", "-O1", "-ffp-contract=off", "-Wall", "-Wextra"])
+            .args(extra)
+            .args(["-o", "main", "main.c", "-lm"])
+            .output()
+            .unwrap();
+        let errors = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{errors}");
+        let r = Command::new(dir.join("main"))
+            .current_dir::<&Path>(&dir)
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&r.stderr);
+        assert_eq!((&*String::from_utf8_lossy(&r.stdout), &*err), (want, ""));
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+const GEO: &str = "pub f64 dist(f64 x1, f64 y1, f64 x2, f64 y2) {
+\treturn length(x1 - x2, y1 - y2)
+}
+
+f64 length(f64 dx, f64 dy) {
+\treturn (dx * dx + dy * dy).sqrt()
+}
+
+pub const int UNIT = 7
+const int SECRET = 8
+
+pub struct Point {
+\tint x
+}
+";
+
+/// What a file writes before `.` and the `use` line that binds it.
+const NAMINGS: [(&str, &str, &str); 3] = [
+    ("use geo\n", "geo", "geo.dif"),
+    ("use net.geo\n", "geo", "net/geo.dif"),
+    ("use net.geo as g\n", "g", "net/geo.dif"),
+];
+
+#[test]
+fn a_pub_function_const_and_function_value_are_named_through_the_module() {
+    for (uses, m, path) in NAMINGS {
+        let main = format!(
+            "{uses}
+const int LIMIT = {m}.UNIT * 2
+
+void main() {{
+\tprint({m}.dist(0.0, 0.0, 3.0, 4.0))
+\tprint(LIMIT + {m}.UNIT)
+\tf64(f64, f64, f64, f64) d = {m}.dist
+\tprint(d(0.0, 0.0, 6.0, 8.0))
+\t[]int xs = [1, 2].map(int(int x) {{ return x * {m}.UNIT }})
+\tprint(xs)
+}}
+"
+        );
+        prints(&[("main.dif", &main), (path, GEO)], "5\n21\n10\n[7, 14]\n");
+    }
+}
+
+/// `main.dif` with `use net.geo` and `line` in `main`, at line 4.
+fn calls(line: &str) -> String {
+    format!("use net.geo\n\nvoid main() {{\n\t{line}\n}}\n")
+}
+
+/// The one message for `line`, reported at `needle` of `main.dif`.
+fn broken(line: &str, needle: &str, id: &'static str, msg: &str, hint: Option<&str>) {
+    let main = calls(line);
+    let want = diag(id, "main.dif", at(&main, needle, 0), msg, hint);
+    assert_eq!(
+        check(&[("main.dif", &main), ("net/geo.dif", GEO)]),
+        vec![want],
+        "{line}"
+    );
+}
+
+#[test]
+fn a_name_without_pub_is_not_public_whatever_it_is_used_for() {
+    for (line, name, decl) in [
+        ("print(geo.length(1.0, 2.0))", "length", "5:1"),
+        (
+            "f64(f64, f64) f = geo.length\n\tprint(f(1.0, 2.0))",
+            "length",
+            "5:1",
+        ),
+        ("print(geo.SECRET)", "SECRET", "10:1"),
+        ("print(geo.SECRET + 1)", "SECRET", "10:1"),
+    ] {
+        broken(
+            line,
+            "geo.",
+            "R16.not_public",
+            &format!("`{name}` is not public in module `net.geo`"),
+            Some(&format!(
+                "add pub before the declaration at net/geo.dif:{decl}"
+            )),
+        );
+    }
+}
+
+#[test]
+fn a_name_the_module_does_not_have_suggests_only_pub_names() {
+    broken(
+        "print(geo.dst(0.0, 0.0, 3.0, 4.0))",
+        "geo.",
+        "R4.no_function",
+        "`geo` has no function `dst`",
+        Some("did you mean dist?"),
+    );
+    broken(
+        "print(geo.UNIX)",
+        "geo.",
+        "R4.unknown_name",
+        "`geo` has no name `UNIX`",
+        Some("did you mean UNIT?"),
+    );
+    // `lengt` is close to the private `length` only
+    broken(
+        "print(geo.lengt(1.0, 2.0))",
+        "geo.",
+        "R4.no_function",
+        "`geo` has no function `lengt`",
+        None,
+    );
+}
+
+#[test]
+fn a_module_is_not_a_value_and_only_its_bound_name_names_it() {
+    broken(
+        "print(geo)",
+        "geo)",
+        "R8.module_as_value",
+        "`geo` is a module, not a value",
+        Some("write geo.name(…)"),
+    );
+    broken(
+        "print(net.geo.dist(0.0, 0.0, 3.0, 4.0))",
+        "net.geo.dist",
+        "R4.unknown_name",
+        "unknown name `net`",
+        Some("`use net.geo` makes the name `geo`: write geo.name(…)"),
+    );
+    let main = "use net.geo as g\n\nvoid main() {\n\tprint(geo.dist(0.0, 0.0, 3.0, 4.0))\n}\n";
+    let want = diag(
+        "R4.unknown_name",
+        "main.dif",
+        at(main, "geo.dist", 0),
+        "unknown name `geo`",
+        Some("`geo` is imported as `g`"),
+    );
+    assert_eq!(check(&[("main.dif", main), ("net/geo.dif", GEO)]), [want]);
+}
+
+/// The two hints above, followed.
+#[test]
+fn following_the_hint_gives_a_program_that_runs() {
+    prints(
+        &[
+            ("main.dif", &calls("print(geo.dist(0.0, 0.0, 3.0, 4.0))")),
+            ("net/geo.dif", GEO),
+        ],
+        "5\n",
+    );
+    let public = GEO.replace("f64 length", "pub f64 length");
+    prints(
+        &[
+            ("main.dif", &calls("print(geo.length(3.0, 4.0))")),
+            ("net/geo.dif", &public),
+        ],
+        "5\n",
+    );
+}
+
+#[test]
+fn a_module_name_is_known_only_in_the_file_that_uses_it() {
+    let main = "use a\n\nvoid main() {\n\tprint(b.two())\n}\n";
+    let a = "use b\n\npub int one() {\n\treturn b.two() - 1\n}\n";
+    let b = "pub int two() {\n\treturn 2\n}\n";
+    let want = diag(
+        "R4.unknown_name",
+        "main.dif",
+        at(main, "b.two", 0),
+        "unknown name `b`",
+        None,
+    );
+    assert_eq!(
+        check(&[("main.dif", main), ("a.dif", a), ("b.dif", b)]),
+        [want]
+    );
+}
+
+#[test]
+fn what_cannot_be_done_with_a_name_of_the_start_file_cannot_be_done_with_one_of_a_module() {
+    for (line, needle, id, msg, hint) in [
+        (
+            "geo.UNIT = 1",
+            "geo.",
+            "R4.assign_const",
+            "cannot assign to const `geo.UNIT`",
+            Some("it is declared const at net/geo.dif:9:15"),
+        ),
+        (
+            "geo.dist = 1",
+            "geo.",
+            "R8.assign_fn",
+            "cannot assign to function `geo.dist`",
+            None,
+        ),
+        (
+            "print(geo.UNIT())",
+            "geo.",
+            "R8.const_not_fn",
+            "`geo.UNIT` is a const, not a function",
+            None,
+        ),
+    ] {
+        broken(line, needle, id, msg, hint);
+    }
+}
+
+/// Types of other modules come with a later part: this holds the state until then.
+#[test]
+fn a_type_of_a_module_is_still_unknown() {
+    let main = "use net.geo\n\nvoid show(geo.Point p) {\n\tprint(1)\n}\n\nvoid main() {\n}\n";
+    let geo = "pub struct Point {\n\tint x\n}\n";
+    let want = diag(
+        "R4.unknown_type",
+        "main.dif",
+        at(main, "geo.Point", 0),
+        "unknown type `geo.Point`",
+        None,
+    );
+    assert_eq!(check(&[("main.dif", main), ("net/geo.dif", geo)]), [want]);
+}
+
+#[test]
+fn pub_before_a_declaration_is_read_and_elsewhere_stays_an_error() {
+    let ok = "pub struct P {\n\tint x\n}\n\npub enum E {\n\tA\n}\n\npub typedef int Id\n\npub const Id N = 1\n\npub int f() {\n\treturn N\n}\n\nvoid main() {\n\tprint(f())\n}\n";
+    prints(&[("main.dif", ok)], "1\n");
+    let head = "struct P {\n\tint x\n}\n\n";
+    let tail = "\nvoid main() {\n}\n";
+    for (decl, id) in [
+        ("pub int P.f() {\n\treturn 1\n}\n", "R1.stmt_outside_fn"),
+        ("pub use std.io\n", "R1.stmt_outside_fn"),
+        ("pub test \"t\" {\n}\n", "R1.stmt_outside_fn"),
+        ("struct Q {\n\tpub int x\n}\n", "S1.expected_type"),
+        (
+            "void g() {\n\tpub int x = 1\n\tprint(x)\n}\n",
+            "S1.expected_expr",
+        ),
+    ] {
+        let src = format!("{head}{decl}{tail}");
+        let diags = check(&[("main.dif", &src)]);
+        let got: Vec<_> = diags.iter().map(|d| (d.id, d.pos)).collect();
+        assert_eq!(got, [(id, at(&src, "pub", 0))], "{decl}");
+    }
+}
+
+#[test]
+fn equal_names_of_two_modules_are_two_things() {
+    let module = |n: &str, text: &str| {
+        format!(
+            "struct P {{\n\tint x\n}}\n\nenum E {{\n\tA(int v)\n\tB\n}}\n\ntypedef {text} Num\n\nconst int K = {n}\n\nint helper() {{\n\treturn K\n}}\n\nT same[T](T v) {{\n\treturn v\n}}\n\npub int get() {{\n\tP p = P{{x: same(helper())}}\n\tE e = E.A(p.x)\n\tNum t = 0\n\tswitch e {{\n\tcase E.A(v):\n\t\treturn v + int(t)\n\tcase E.B:\n\t\treturn 0\n\t}}\n}}\n"
+        )
+    };
+    let (a, b) = (module("1", "int"), module("2", "f64"));
+    let start = "struct P {\n\tstr x\n}\n\nenum E {\n\tZ\n}\n\nconst str K = \"s\"\n\nstr helper() {\n\treturn K\n}\n\nT same[T](T v) {\n\treturn v\n}\n";
+    let main = format!(
+        "use a.x\nuse b.x as bx\n\n{start}\nvoid main() {{\n\tP p = P{{x: same(helper())}}\n\tprint(p)\n\tprint(E.Z)\n\tprint(x.get())\n\tprint(bx.get())\n}}\n"
+    );
+    prints(
+        &[("main.dif", &main), ("a/x.dif", &a), ("b/x.dif", &b)],
+        "P{x: \"s\"}\nE.Z\n1\n2\n",
+    );
+}
+
+/// Names that would meet in C if a C name were built from the module path or the name alone.
+#[test]
+fn c_names_of_modules_never_collide() {
+    let f = |name: &str, n: &str| format!("pub int {name}() {{\n\treturn {n}\n}}\n");
+    let a_b = f("c", "1");
+    let a = f("b_c", "2");
+    let net_x = f("g", "3");
+    let net_slash_x = f("g", "4");
+    let libc = "pub int exit() {\n\treturn 5\n}\n\npub int abs(int printf) {\n\treturn printf\n}\n\npub int print_int() {\n\treturn exit()\n}\n\npub int d_x() {\n\treturn 6\n}\n\npub int main(int malloc) {\n\treturn malloc\n}\n";
+    let main = "use a_b\nuse a\nuse net_x\nuse net.x\nuse c\n\nint d1_c() {\n\treturn 7\n}\n\nint exit() {\n\treturn 8\n}\n\nint wrap(int() f) {\n\treturn f()\n}\n\nvoid main() {\n\tprint(a_b.c() + a.b_c() * 10)\n\tprint(net_x.g() + x.g() * 10)\n\tprint(c.exit() + c.abs(1) + c.print_int() + c.d_x() + c.main(2))\n\tprint(d1_c() + exit() + wrap(c.exit) + wrap(exit) + wrap(d1_c))\n}\n";
+    prints(
+        &[
+            ("main.dif", main),
+            ("a_b.dif", &a_b),
+            ("a.dif", &a),
+            ("net_x.dif", &net_x),
+            ("net/x.dif", &net_slash_x),
+            ("c.dif", libc),
+        ],
+        "21\n43\n19\n35\n",
+    );
+}
+
+/// The facts of checker and emitter are kept by byte offset: two files with equal offsets.
+#[test]
+fn equal_offsets_of_two_files_do_not_share_facts() {
+    let main = "use a\nuse b\n\nvoid main() {\n\tprint(a.f())\n\tprint(b.f())\n}\n";
+    let a = "pub int f() {\n\treturn 1 + 2\n}\n";
+    let b = "pub f64 f() {\n\treturn 3 * 4\n}\n";
+    prints(&[("main.dif", main), ("a.dif", a), ("b.dif", b)], "3\n12\n");
+}
+
+#[test]
+fn consts_use_the_consts_of_the_modules_they_use() {
+    let main = "use a\nuse b\n\nconst []int ALL = [a.A, b.B]\n\nvoid main() {\n\tprint(ALL)\n\tprint(a.PAIR)\n}\n";
+    let a = "use b\n\npub const int A = b.B * 2\npub const []int PAIR = [b.B, LAST]\nconst int LAST = b.B + 1\n";
+    let b = "pub const int B = 3\n";
+    prints(
+        &[("main.dif", main), ("a.dif", a), ("b.dif", b)],
+        "[6, 3]\n[3, 4]\n",
+    );
+}
+
+/// An error in a module names the module's file, and users of the broken name add nothing.
+#[test]
+fn an_error_in_a_module_is_said_once_in_its_file() {
+    let main = "use net.geo\n\nvoid main() {\n\tprint(geo.A + geo.f())\n}\n";
+    for (geo, needle, id, msg, hint) in [
+        (
+            "pub const int A = B\nconst int B = A\n\npub int f() {\n\treturn 1\n}\n",
+            "A\n",
+            "R4.depends_on_itself",
+            "`A` depends on itself",
+            Some("give it a value without itself"),
+        ),
+        (
+            "pub const int A = 1\n\npub int f() {\n\treturn nope\n}\n",
+            "nope",
+            "R4.unknown_name",
+            "unknown name `nope`",
+            None,
+        ),
+        (
+            "pub const int A = 1\n\npub int f() {\n\treturn 1\n}\n\nint f() {\n\treturn 2\n}\n",
+            "f() {\n\treturn 2",
+            "R4.already_declared",
+            "`f` is already declared at net/geo.dif:3:9",
+            Some("names are not redeclared inside their block; choose another name"),
+        ),
+    ] {
+        let want = diag(id, "net/geo.dif", at(geo, needle, 0), msg, hint);
+        assert_eq!(
+            check(&[("main.dif", main), ("net/geo.dif", geo)]),
+            [want],
+            "{geo}"
+        );
+    }
+}
+
+/// A fix that would edit another file than the one of its message is not offered.
+#[test]
+fn a_fix_never_reaches_into_another_file() {
+    let mut files = dif::files::Files::default();
+    files.add("main.dif".into(), "main".into(), "use geo\n", false);
+    files.add("geo.dif".into(), "geo".into(), "int x = 1\n", false);
+    let in_geo = dif::diag::Pos {
+        line: 3,
+        col: 1,
+        offset: 9,
+    };
+    let at = |offset| {
+        let mut d =
+            dif::diag::Diag::new("R4.unknown_name", in_geo, "m").fix(offset, offset + 1, "");
+        files.localize(&mut d);
+        d.fix.map(|f| (f.offset, f.end))
+    };
+    assert_eq!((at(0), at(9)), (None, Some((0, 1))));
+}
+
+#[test]
+fn a_mut_argument_of_a_module_function_is_asked_for_and_fixed_in_the_caller() {
+    let geo = "pub void add(mut []int xs) {\n\txs.push(1)\n}\n";
+    let main = "use geo\n\nvoid main() {\n\t[]int xs = []\n\tgeo.add(xs)\n\tprint(xs)\n}\n";
+    let start = Start::single("main.dif", main.as_bytes());
+    let files = [("geo.dif", geo)];
+    let (fixed, diags, n) = dif::fix_program(&start, &memory(&files), false);
+    assert_eq!(
+        (fixed.as_str(), diags, n),
+        (main.replace("add(xs)", "add(mut xs)").as_str(), vec![], 1)
+    );
+    prints(&[("main.dif", &fixed), ("geo.dif", geo)], "[1]\n");
+}
+
+#[test]
+fn main_of_a_module_is_an_ordinary_function() {
+    let geo = "pub int main(int n) {\n\treturn n\n}\n";
+    let main = "use net.geo\n\nvoid main() {\n\tprint(geo.main(1))\n}\n";
+    prints(&[("main.dif", main), ("net/geo.dif", geo)], "1\n");
+    let hidden = "int main(int n) {\n\treturn n\n}\n";
+    let want = diag(
+        "R16.not_public",
+        "main.dif",
+        at(main, "geo.main", 0),
+        "`main` is not public in module `net.geo`",
+        Some("add pub before the declaration at net/geo.dif:1:1"),
+    );
+    assert_eq!(
+        check(&[("main.dif", main), ("net/geo.dif", hidden)]),
+        [want]
+    );
+    let (out, err, code) = dif(&[("net/geo.dif", hidden)], &["run", "net/geo.dif"]);
+    assert_eq!((out.as_str(), code), ("", 1), "{err}");
+    assert!(err.starts_with("net/geo.dif:1:5: error[R1]"), "{err}");
+}
+
+#[test]
+fn test_runs_a_module_whose_main_would_not_start_a_program() {
+    for main_fn in [
+        "int main(int n) {\n\treturn n\n}\n\ntest \"m\" {\n\texpect(main(1) == 1)\n}\n",
+        "void main(int n) {\n\tprint(n)\n}\n\ntest \"m\" {\n\tmain(1)\n}\n",
+    ] {
+        let (out, err, code) = dif(&[("geo.dif", main_fn)], &["test", "."]);
+        assert_eq!(code, 0, "{out}{err}");
+        for (command, code) in [("run", 1), ("build", 1), ("check", 0), ("fix", 0)] {
+            assert_eq!(dif(&[("geo.dif", main_fn)], &[command, "geo.dif"]).2, code);
+        }
+    }
+}
+
+const FAILING: &str = "pub int at(int i) {
+\t[]int xs = [1]
+\treturn xs[i]
+}
+
+pub void must(bool fine) {
+\tassert(fine)
+}
+
+pub void show() {
+\tint() f = int() { return 1 }
+\tprint(f)
+}
+";
+
+#[test]
+fn a_panic_in_a_module_names_its_file() {
+    for (line, at) in [
+        ("print(geo.at(2))", "(net/geo.dif:3:11)"),
+        ("geo.must(false)", "(net/geo.dif:7:2)"),
+    ] {
+        let (_, err, code) = dif(
+            &[("main.dif", &calls(line)), ("net/geo.dif", FAILING)],
+            &["run", "main.dif"],
+        );
+        assert!(err.trim_end().ends_with(at), "{err}");
+        assert_eq!(code, 2);
+    }
+    let main = "use net.geo\n\nvoid main() {\n\tgeo.show()\n\tint() f = int() { return 1 }\n\tprint(f)\n\tint z = 0\n\tprint(1 / z)\n}\n";
+    let (out, err, _) = dif(
+        &[("main.dif", main), ("net/geo.dif", FAILING)],
+        &["run", "main.dif"],
+    );
+    assert_eq!(out, "fn@net/geo.dif:11:12\nfn@main.dif:5:12\n");
+    assert!(err.trim_end().ends_with("(main.dif:8:10)"), "{err}");
+}
+
+#[test]
+fn a_test_that_aborts_in_a_module_names_its_file_and_offset() {
+    let main = "use net.geo\n\ntest \"over\" {\n\texpect(geo.at(2) == 1)\n}\n\ntest \"own\" {\n\tint z = 0\n\texpect(1 / z == 1)\n}\n";
+    let files = [("main.dif", main), ("net/geo.dif", FAILING)];
+    let (out, _, code) = dif(&files, &["test", "main.dif"]);
+    assert!(out.contains("\n    net/geo.dif:3:11: panic: "), "{out}");
+    assert!(out.contains("\n    main.dif:9:11: panic: "), "{out}");
+    assert_eq!(code, 1);
+    let (json, _, _) = dif(&files, &["test", "main.dif", "--json"]);
+    let offset = at(FAILING, "[i]", 0).offset;
+    let want = format!("\"file\":\"net/geo.dif\",\"line\":3,\"column\":11,\"offset\":{offset}");
+    assert!(json.contains(&want), "{json}");
+    assert_eq!(json.matches("\"file\":\"net").count(), 1, "{json}");
+}
+
+/// Tests of a folder run once each, also those of files others load; a panic line of a module
+/// reads the same from every file.
+#[test]
+fn a_folder_run_runs_the_tests_of_each_file_once() {
+    let main = "use net.geo\n\ntest \"main\" {\n\texpect(geo.at(0) == 1)\n}\n";
+    let geo = format!("{FAILING}\ntest \"geo\" {{\n\texpect(at(0) == 1)\n}}\n");
+    let (out, err, code) = dif(&[("main.dif", main), ("net/geo.dif", &geo)], &["test", "."]);
+    assert_eq!(code, 0, "{out}{err}");
+    assert_eq!(out.matches("test \"geo\"").count(), 1, "{out}");
+    assert_eq!(out.matches("test \"main\"").count(), 1, "{out}");
+    assert!(out.contains("net/geo.dif:15 test \"geo\""), "{out}");
+}
+
+/// Generic functions of a module come with a later part.
+#[test]
+fn a_generic_function_of_another_module_is_not_usable_yet() {
+    let main = "use geo\n\nvoid main() {\n\tprint(geo.same(1))\n}\n";
+    let geo = "pub T same[T](T v) {\n\treturn v\n}\n";
+    let want = diag(
+        "R16.generic_import",
+        "main.dif",
+        at(main, "geo.same", 0),
+        "`same` is generic; another module cannot use it yet",
+        None,
+    );
+    assert_eq!(check(&[("main.dif", main), ("geo.dif", geo)]), [want]);
+}
+
+#[test]
+fn a_name_of_a_module_works_in_an_interpolation_and_as_a_case_value() {
+    let main = "use net.geo\n\nvoid main() {\n\tint n = 7\n\tswitch n {\n\tcase geo.UNIT:\n\t\tprint(\"is {geo.UNIT + 0}\")\n\tdefault:\n\t\tprint(2)\n\t}\n}\n";
+    prints(&[("main.dif", main), ("net/geo.dif", GEO)], "is 7\n");
+}
+
+#[test]
+fn a_wrong_name_of_a_module_is_said_at_every_place_it_can_stand() {
+    for (line, needle) in [
+        ("geo.nope = 1", "geo.nope"),
+        ("geo.nope += 1", "geo.nope"),
+        ("print(\"{geo.nope}\")", "geo.nope"),
+        ("int n = 1\n\tswitch n {\n\tcase geo.nope:\n\t\tprint(1)\n\tdefault:\n\t\tprint(2)\n\t}", "geo.nope"),
+    ] {
+        broken(line, needle, "R4.unknown_name", "`geo` has no name `nope`", None);
+    }
+    broken(
+        "geo()",
+        "geo()",
+        "R8.module_as_value",
+        "`geo` is a module, not a value",
+        Some("write geo.name(…)"),
+    );
+}
+
+#[test]
+fn a_type_of_a_module_named_as_a_value_is_an_unknown_type() {
+    broken(
+        "print(geo.Point)",
+        "geo.Point",
+        "R4.unknown_type",
+        "unknown type `geo.Point`",
+        None,
+    );
+}
+
+#[test]
+fn following_the_hint_for_none_and_err_in_a_module_gives_a_program_that_runs() {
+    let main = "use net.geo\n\nvoid main() {\n\t_ = geo.half(2)\n\tprint(\"done\")\n}\n";
+    let geo = "pub enum Bad {\n\tNeg\n}\n\npub int half(int n) {\n\tif n < 0 {\n\t\treturn err(Bad.Neg)\n\t}\n\tif n == 1 {\n\t\treturn none\n\t}\n\treturn n / 2\n}\n";
+    let hint = "change the return type of `half` to ?int!Bad";
+    let wrong = |needle: &str, found: &str| {
+        let msg = format!("expected int, found {found}");
+        diag(
+            "R8.type_mismatch",
+            "net/geo.dif",
+            at(geo, needle, 0),
+            &msg,
+            Some(hint),
+        )
+    };
+    assert_eq!(
+        check(&[("main.dif", main), ("net/geo.dif", geo)]),
+        [wrong("err(Bad.Neg)", "err(…)"), wrong("none", "none")]
+    );
+    let followed = geo.replace("pub int half", "pub ?int!Bad half");
+    prints(&[("main.dif", main), ("net/geo.dif", &followed)], "done\n");
+}

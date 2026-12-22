@@ -578,7 +578,7 @@ void main() {
 }
 ```
 
-Eine Datei ist ein Modul, `pub` exportiert, sonst privat. `use net.http` lädt `net/http.dif` im Ordner der Startdatei (so erreicht jedes Modul die gemeinsamen Module oben) und heißt im Code `http`. `std.*` ist in den Compiler eingebettet und lässt sich nicht still durch lokale Dateien ersetzen.
+Eine Datei ist ein Modul, `pub` exportiert, sonst privat. `use net.http` lädt `net/http.dif` im Ordner der Startdatei (so erreicht jedes Modul die gemeinsamen Module oben) und heißt im Code `http`; ein Name daraus steht immer mit diesem davor (`http.get`), es gibt keinen Import ohne Modulnamen. `std.*` ist in den Compiler eingebettet und lässt sich nicht still durch lokale Dateien ersetzen.
 
 ### 4.9 Nebenläufigkeit (nach v0)
 

@@ -132,7 +132,7 @@ impl<'a> Emitter<'a> {
         let id = self.uid;
         self.uid += 1;
         let name = format!("dl{id}");
-        let text = format!("fn@{}:{}:{}", self.file_raw, e.pos.line, e.pos.col);
+        let text = format!("fn@{}", self.files.place(e.pos.line, e.pos.col));
         self.lit_fn(&name, l, fty, &caps);
         let ct = self.c_ty(fty);
         if caps.is_empty() {
@@ -228,7 +228,12 @@ impl<'a> Emitter<'a> {
 
     /// A named function as a value: through a wrapper that ignores the environment.
     pub(super) fn fn_value(&mut self, f: &'a Func, fty: Ty) -> String {
-        let name = format!("dw_{}", self.cname(f).trim_start_matches("d_"));
+        let c = self.cname(f);
+        // `dw_x` for `d_x`, `dw1_x` for `d1_x` of a module
+        let name = match c.strip_prefix("d_") {
+            Some(rest) => format!("dw_{rest}"),
+            None => format!("dw{}", &c[1..]),
+        };
         if self.wrappers.insert(name.clone()) {
             let Ty::Func(fi) = fty else {
                 return String::new();

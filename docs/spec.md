@@ -2,7 +2,7 @@
 
 Stand: 2026-11-25 · Version: v0, Teil 1 („Hallo, nativ“), Teil 2a (Daten), Teil 2b (Fehler und Tests), Teil 2c (Sammlungen, Zahlen, Text, Ein- und Ausgabe) und Teil 2d (Funktionsliterale) · Begründungen und Fahrplan: [PLAN.md](../PLAN.md)
 
-Diese Spezifikation ist nach den Regeln R1–R31 gegliedert. Ausgearbeitet sind R1–R15, R18, R25–R31 und von R16 das Laden der Module (`use`, `as`). Alle übrigen stehen mit ihrem vollständigen Wortlaut da und werden mit den nächsten Teilen ausgearbeitet.
+Diese Spezifikation ist nach den Regeln R1–R31 gegliedert. Ausgearbeitet sind R1–R15, R18, R25–R31 und von R16 das Laden der Module (`use`, `as`) sowie Funktionen und `const` über Dateigrenzen (`pub`). Alle übrigen stehen mit ihrem vollständigen Wortlaut da und werden mit den nächsten Teilen ausgearbeitet.
 
 ## 0. Wie diese Spezifikation zu lesen ist
 
@@ -105,7 +105,7 @@ Die Textausgabe ändert sich dadurch nicht. Beispiel (`var x = 5` in Zeile 2 von
 
 ### 0.5 Meldungs-IDs
 
-Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit dem Meldungstext (`…` steht für eingesetzte Namen, Typen und Werte). In der Spalte „Fix“ steht „ja“, wenn `--json` für diese Meldung einen `fix` liefert. Ein Test hält die Tabelle und den Compiler in Einklang: jede ID des Compilers steht hier und umgekehrt.
+Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit dem Meldungstext (`…` steht für eingesetzte Namen, Typen und Werte). In der Spalte „Fix“ steht „ja“, wenn `--json` für diese Meldung einen `fix` liefert. Ein Test hält die Tabelle und den Compiler in Einklang: jede ID des Compilers steht hier und umgekehrt. Vorläufig ist `R16.generic_import`: sie entfällt, sobald ein Modul generische Funktionen eines anderen nutzen kann.
 
 | ID | Fix | Meldung |
 |---|---|---|
@@ -321,9 +321,11 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R15.branch_no_value` |  | this branch of if gives no value |
 | `R15.if_needs_else` |  | if as a value needs else |
 | `R15.no_branch_value` |  | no branch of this if gives a value |
+| `R16.generic_import` |  | `…` is generic; another module cannot use it yet |
 | `R16.module_not_found` |  | module `…` not found |
 | `R16.module_unreadable` |  | cannot read module `…`: … |
 | `R16.not_imported` |  | `…` is not imported |
+| `R16.not_public` |  | `…` is not public in module `…` |
 | `R16.unknown_module` |  | unknown standard module `…` |
 | `R16.use_cycle` |  | `use` makes a cycle: … |
 | `R16.use_order` |  | `use` comes before all other declarations |
@@ -604,7 +606,7 @@ decl     = use_decl | const_decl | func_decl | struct_decl | enum_decl | method_
 ```
 
 - Eine Anweisung auf oberster Ebene ist `R1`, Hinweis `move it into a function, e.g. void main() { … }`.
-- Ein ausführbares Programm hat genau eine Funktion `main` ohne Parameter, `void main()` oder `void!E main()`; fehlt sie, ist das `R1` (bei `dif run`/`dif build`, nicht bei `dif check` einer Bibliothek).
+- Ein ausführbares Programm hat in seiner Startdatei genau eine Funktion `main` ohne Parameter, `void main()` oder `void!E main()`; fehlt sie oder hat sie eine andere Form, ist das `R1`, geprüft nur bei `dif run`/`dif build` (nicht bei `dif check` und nicht bei `dif test`, das `main` nie startet). In einem geladenen Modul ist `main` eine gewöhnliche Funktion (R16).
 - Die Reihenfolge der Deklarationen spielt keine Rolle, eine Funktion darf eine weiter unten deklarierte aufrufen; ausgenommen sind die `use`-Zeilen: sie stehen am Anfang der Datei vor allen anderen Deklarationen (R16: ein späteres `use` ist `R16`).
 
 ```dif
@@ -1717,7 +1719,7 @@ Teil 2b legt fest:
 - **Die entfallene Form `or err(E e): w`** ist `R12` am `err`, Meldung `` `or err(…): …` does not exist ``. Steht als `w` genau `F.V(e)`, ein Varianten-Konstruktor mit dem gebundenen Namen als einzigem Argument, ist der Hinweis `or F.V` und `dif fix` ersetzt `err(E e): F.V(e)` durch `F.V`; ob die Variante passt, prüft danach die Regel oben. Sonst, auch bei einer Methode oder Funktion, die die Ursache nimmt (`w.make(e)`, `wrap(e)`), ist der Hinweis `handle the error with switch: case ok(…): … case err(…): …`, ohne Fix. Der Checker meldet die Form (der Fix braucht die Typen); `w` wird nicht weiter geprüft. Ob hinter `or` diese Form oder ein Wert `err(x)` steht, entscheidet das `:` hinter der schließenden Klammer.
 - **`a ?? b`** ist `a`, wenn `a` einen Wert hat, sonst `b`; `a` ist ein `?T` oder `T!E`, `b` und das Ergebnis sind `T`. `b` wird nur ausgewertet, wenn es gebraucht wird. `??` bindet am schwächsten und ist rechtsassoziativ: `a ?? b ?? c` ist `a ?? (b ?? c)`. Ist `a` weder `?T` noch `T!E`, ist es `R12` am `??`, Meldung `` `??` needs a ?T or T!E on the left, found int ``, Hinweis `remove the ?? and its default`. Ein `b` anderen Typs ist `R8`.
 - **`try` an einer Schleife.** `for T x in try xs` (R11) wendet `try` auf jedes Element einer Folge von Ergebnissen an (Liste `[](T!E)` oder `[](?T)`, `io.lines()`): `x` hat den Typ `T`, ein Element, das ein Fehler oder `none` ist, beendet die Schleife und kehrt aus der Funktion zurück, genau wie `try` an einem Einzelwert. Für Fehlertyp der Funktion, `or` und die Tabelle oben gilt jeweils das Element als `x`; alle Meldungen von `try` stehen unverändert an dem `try` vor der Quelle. Eine Quelle, die keine Folge von `T!E` oder `?T` ist, ist `R12`, Meldung `` `try` needs a list of T!E or ?T, found []int ``, Hinweis `remove try`. Eine Schleife mit `try` darf nur in einer Funktion oder einem `test`-Block stehen (wie `try`).
-- **`void!E main()`** ist neben `void main()` erlaubt; `E` ist jeder Typ; jede andere Form von `main` ist `R1`, Meldung `` `main` must return void or void!E ``. Kommt ein Fehler aus `main` heraus, schreibt das Programm eine Zeile `error: ` und die Textform des Fehlers (R28; ein `str` unverändert, wie bei `print`) auf stderr und endet mit Exit-Code 1; was vorher auf stdout stand, bleibt erhalten. Einen Fehler gibt `main` an die Umgebung, ein Panic (R14) endet mit Exit-Code 2.
+- **`void!E main()`** ist neben `void main()` erlaubt; `E` ist jeder Typ; jede andere Form von `main` der Startdatei ist bei `dif run`/`dif build` `R1`, Meldung `` `main` must return void or void!E ``. Kommt ein Fehler aus `main` heraus, schreibt das Programm eine Zeile `error: ` und die Textform des Fehlers (R28; ein `str` unverändert, wie bei `print`) auf stderr und endet mit Exit-Code 1; was vorher auf stdout stand, bleibt erhalten. Einen Fehler gibt `main` an die Umgebung, ein Panic (R14) endet mit Exit-Code 2.
 - `switch` über `T!E` und `?T` steht in R10, Verwendungspflicht in R13, Gleichheit und Textform in R28.
 
 ```dif
@@ -2299,7 +2301,7 @@ main.dif:3:10: error[R15]: if as a value needs else
 
 **Regel.** Eine Datei ist ein Modul. `use name` lädt `name.dif` aus dem Ordner der Startdatei, `use ordner.name` die Datei `ordner/name.dif` darunter, `use std.x` die Standardbibliothek, `use c "x.h"` einen C-Header; `as` gibt jedem Modul einen anderen Namen; zyklische `use` sind ein Fehler. `pub` vor Typen, Funktionen, Feldern und Methoden macht sie sichtbar. Funktionen ohne `self` gehören in ein Modul, nicht an einen Typ (`c.to_str(p)`, `chan.new[int](64)`).
 
-*Ausgearbeitet ist das Laden; `pub`, Namen aus eigenen Modulen und `use c` folgen.*
+*Ausgearbeitet sind das Laden sowie Funktionen und `const` anderer Module; Typen und Generics anderer Module, `pub` an Feldern und Methoden und `use c` folgen.*
 
 ```ebnf
 use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;   (* use c folgt *)
@@ -2325,11 +2327,24 @@ use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;   (*
 - Jede Datei wird einmal gelesen; ihre Identität ist der kanonische Pfad. Die `use` werden von der Startdatei aus von oben nach unten, je in die Tiefe verfolgt. Eine fehlende Datei oder ein fehlender Ordner ist `R16` am Pfad, Meldung `` module `net.http` not found ``, Hinweis `create net/http.dif next to main.dif` (im Ordner-Lauf `create net/http.dif` mit dem übergebenen Ordner davor); eine Datei, die sich nicht lesen lässt, ist `R16`, `` cannot read module `net.http`: … ``.
 - Ein Zyklus ist `R16` am `use`, das ihn schließt: `` `use` makes a cycle: main -> net.a -> net.b -> net.a ``, Hinweis `move what both need into a third module`.
 - Jede Datei wird für sich geprüft, und jede Meldung nennt ihre Datei mit dem gebauten Pfad. Hat eine Datei Lade-, Lexik- oder Syntaxfehler, stehen die aller Dateien da, und Namen und Typen werden nirgends geprüft. Reihenfolge: die Startdatei, dann nach Pfad, in der Datei nach Stelle. Ein Ordner-Lauf nennt jede Meldung und jeden Zyklus einmal.
-- `dif run`, `build`, `test` prüfen alle Module und übersetzen die Startdatei; `dif fix` schreibt nur die genannten Dateien, nie ein geladenes Modul.
+- `dif run`, `build`, `test` prüfen und übersetzen alle Dateien zu einem Programm; Tests laufen nur die der Startdatei. `dif fix` schreibt nur die genannten Dateien, nie ein geladenes Modul.
+
+**Namen aus Modulen.**
+
+- `pub` steht vor `struct`, `enum`, `const`, `typedef` und vor einer Funktion ohne Empfänger. Außerhalb ihrer Datei sind nur so deklarierte Namen zu nennen, und zwar immer mit dem gebundenen Modulnamen davor: `geo.dist(x, y)`, `geo.LIMIT`, `geo.dist` als Funktionswert. Eine `pub const` ist auch dort ein Wert, der beim Kompilieren feststeht. `pub` an jeder anderen Stelle ist ein Syntaxfehler.
+- Modulnamen gelten nur in der Datei mit dem `use`; sie werden nicht weitergereicht. Zwei Module dürfen dieselben Namen deklarieren.
+- Ein Name ohne `pub` ist `R16` am Modulnamen, Meldung `` `length` is not public in module `net.geo` ``, Hinweis `add pub before the declaration at net/geo.dif:5:1`.
+- Ein Name, den das Modul nicht hat, ist `R4` am Modulnamen: beim Aufruf `` `geo` has no function `dst` ``, sonst `` `geo` has no name `LIMT` ``; vorgeschlagen werden nur `pub`-Namen. Ein Typ eines anderen Moduls ist noch `R4` `unknown type`, eine generische Funktion noch `R16`.
+- Das Modul allein ist kein Wert (`R8`, Hinweis `write geo.name(…)`). Nach `use net.geo as g` heißt es nur `g` (Hinweis `` `geo` is imported as `g` ``); `net.geo.dist` ist kein Zugriff, `net` ist unbekannt (Hinweis `` `use net.geo` makes the name `geo`: write geo.name(…) ``).
+- `main` eines geladenen Moduls ist eine gewöhnliche Funktion: mit Parametern und Rückgabe nach Wahl, von außen nur mit `pub`. Ist die Datei selbst Startdatei (`dif run net/geo.dif`), gelten für sie die Regeln aus R1.
+- Ein Abbruch, die Textform eines Funktionsliterals (`fn@net/geo.dif:5:9`) und jede Meldung nennen die Datei, in der die Stelle steht.
 
 ```dif file net/http.dif
-int get(int n) {
-	return n
+pub const int PORT = 8000 + OFFSET
+const int OFFSET = 80
+
+pub int get(int n) {
+	return n + PORT
 }
 ```
 
@@ -2338,7 +2353,7 @@ use std.io as sio
 use net.http
 
 void!sio.IoErr main() {
-	print(1)
+	print(http.get(1))
 }
 ```
 
@@ -2393,7 +2408,7 @@ Teil 2b legt fest:
 - **Teilausdrücke.** Die Bedingung wird als Baum gelesen: `&&`, `||`, `!` und Klammern bilden das Gerüst, jeder Vergleich (`==`, `!=`, `<`, `<=`, `>`, `>=`) hat zwei Operanden, jeder andere Ausdruck am Blatt zählt für sich. Zu jedem Operanden und Blatt, das kein Literal und weder `true` noch `false` ist, zeigt der Fehlschlag die Zeile `<Quelltext> = <Wert>`; Werte stehen in der Textform von R28, ein `str` in Anführungszeichen. Jeder Quelltext erscheint einmal, in der Reihenfolge des Quelltexts; was wegen `&&`/`||` nicht ausgewertet wurde, fehlt. Jeder Teilausdruck wird nur einmal ausgewertet.
 - **`try` im Test** gilt für jedes `T!E` und `?T`, ohne dass der Test einen Fehlertyp hat (R12). Scheitert es, scheitert der Test an der Stelle des `try` mit `try failed: ` und der Textform des Fehlers bzw. `none`.
 - **`expect_panic("text", void() { … })`** ist eine eingebaute Funktion (§4) und steht wie `expect` nur in einem `test`-Block (auch in einem Funktionsliteral darin); sonst `R18`, Meldung `` `expect_panic` belongs in a test ``, Hinweis `in a program assert(cond) aborts`. `text` ist ein String-Literal ohne `{ }` und nicht leer: ein leerer Text ist `R18`, Meldung `` expect_panic needs a message text ``, Hinweis `give the part of the panic message to look for`; ist er kein reines Literal (ein Name, eine Interpolation, eine Verkettung), ist es `R18`, Meldung `` the message of expect_panic is a plain string literal ``. Das zweite Argument ist ein Wert vom Typ `void()`, meist ein Literal; für `try` darin gilt R12 (ein `void()` hat keinen Ergebnistyp). Der Aufruf führt es in einem eigenen Prozess aus (Unix; Windows gehört nicht zu v0) und besteht, wenn es mit einem Panic (R14) abbricht, dessen Meldung (ohne `panic: ` und ohne Position) `text` enthält; nie wird gegen den Quelltext verglichen. Danach läuft der Test weiter, und es darf mehrere Aufrufe je Test geben. Die Ausgabe des Literals vor dem Panic erscheint wie jede Ausgabe des Tests. Bricht es nicht ab, oder mit einem anderen Panic, scheitert der Test an dem Aufruf. Ein `expect` darin, das scheitert, ist kein Panic, sondern ein Fehlschlag des Tests an dieser Stelle. `expect_panic` zählt für R13 als Wirkung. Der Kopf `test "x" panics "text" { }` der früheren Fassung ist `R18`, Meldung `` `panics` in the test head does not exist ``, Hinweis `expect_panic("text", void() { … })`, an `panics`; das `fix` setzt den Rumpf in ein Literal und fehlt, wenn der Rumpf ein `try` enthält oder der Text kein nicht leeres Literal ist.
-- **`dif test [pfad] [filter] [--json]`** übersetzt alle `.dif`-Dateien unter `pfad` (eine Datei oder ein Ordner, rekursiv; Standard `.`) und führt die Tests aus, deren Name `filter` enthält (Groß- und Kleinschreibung zählt; ohne `filter` alle). Der Filter braucht also einen Pfad: `dif test . addition`. **Jeder Test läuft in einem eigenen Prozess**; ein Panic, ein Absturz in C-Code oder eine Zeitüberschreitung (10 Sekunden) trifft nur diesen Test. Die Tests laufen parallel, die Ausgabe steht in der Reihenfolge der Dateien (nach Pfad) und darin der Deklaration. Was ein Test mit `print` ausgibt, wird aufgefangen und nur bei einem Fehlschlag gezeigt. Doc-Tests, `--coverage` und `--sanitize` folgen mit v0.2.
+- **`dif test [pfad] [filter] [--json]`** übersetzt alle `.dif`-Dateien unter `pfad` (eine Datei oder ein Ordner, rekursiv; Standard `.`) und führt Tests aus; die Form von `main` wird nicht geprüft, und ein Abbruch in einem anderen Modul nennt dessen Datei und Stelle (in `--json` steht dann `failure.file`, `offset` zählt in dieser Datei). Es laufen die Tests, deren Name `filter` enthält (Groß- und Kleinschreibung zählt; ohne `filter` alle). Der Filter braucht also einen Pfad: `dif test . addition`. **Jeder Test läuft in einem eigenen Prozess**; ein Panic, ein Absturz in C-Code oder eine Zeitüberschreitung (10 Sekunden) trifft nur diesen Test. Die Tests laufen parallel, die Ausgabe steht in der Reihenfolge der Dateien (nach Pfad) und darin der Deklaration. Was ein Test mit `print` ausgibt, wird aufgefangen und nur bei einem Fehlschlag gezeigt. Doc-Tests, `--coverage` und `--sanitize` folgen mit v0.2.
 - **Text.** Je Test eine Zeile `ok   <datei>:<zeile> test "<name>"` (der Name wie im Quelltext, maskiert wie ein `str` in einer Textform, R28) bzw. `FAIL <datei>:<zeile> test "<name>"` (`<zeile>` ist die des Worts `test`, der Pfad so, wie ihn `dif test` gefunden hat). Nach einer `FAIL`-Zeile stehen, um 4 Leerzeichen eingerückt: der Grund `<datei>:<zeile>:<spalte>: <Meldung>` (ohne Position nur die Meldung), darunter um 8 eingerückt die Zeilen der Teilausdrücke, und, wenn der Test etwas ausgegeben hat, die Zeile `    output:` mit den Zeilen der Ausgabe, um 8 eingerückt. Zuletzt `test result: <n> passed, <m> failed`. Alles geht auf stdout.
 - **Gründe** (Meldung, Position):
   - `expect failed: <Bedingung>`, an `expect`; die Bedingung wie im Quelltext, jeder Zeilenumbruch samt Einrückung durch ein Leerzeichen ersetzt.

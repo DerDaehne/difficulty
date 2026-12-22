@@ -3,9 +3,11 @@
 
 use crate::diag::Pos;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Module {
     pub decls: Vec<Decl>,
+    /// The top-level names declared `pub` (R16).
+    pub public: std::collections::HashSet<String>,
 }
 
 #[derive(Debug, Clone)]

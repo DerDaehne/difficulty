@@ -76,7 +76,7 @@ pub struct Start<'a> {
 pub(crate) struct File {
     pub path: String,
     /// The module path from the base folder, `net.http`.
-    dotted: String,
+    pub dotted: String,
     pub src: String,
     pub module: Module,
     id: Option<PathBuf>,
@@ -136,7 +136,7 @@ impl Loader<'_> {
                 diags.extend(more);
                 (src.to_string(), module, diags)
             }
-            Err(d) => (String::new(), Module { decls: Vec::new() }, vec![d]),
+            Err(d) => (String::new(), Module::default(), vec![d]),
         };
         for d in &mut diags {
             d.file = path.as_str().into();

@@ -142,7 +142,12 @@ impl<'a> Checker<'a> {
                     fields: strs(&["path", "reason"]),
                 },
             ];
+            // one type for the program, however many files use `std.io`
             let id = self.types.len() as u32;
+            if let Some(known) = self.types.iter().position(|t| t.key == "io.IoErr") {
+                self.type_ids.insert("io.IoErr", known as u32);
+                return;
+            }
             self.type_ids.insert("io.IoErr", id);
             self.types.push(TypeInfo {
                 key: "io.IoErr",

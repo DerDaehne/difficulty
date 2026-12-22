@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::ast::*;
 use crate::diag::{Diag, Fix, Pos};
+use crate::files::Files;
 use crate::generics::{self, Request};
 use crate::lexer::Fmt;
 use crate::live::{self, CallChanges};
@@ -17,8 +18,11 @@ use crate::parser::written_as;
 
 mod generic;
 mod lit;
+mod modules;
+use modules::Names;
 mod p2c;
 mod place;
+pub use modules::{imports, order, Import, Whole};
 use place::{Returns, Site};
 
 /// The sized number types of part 2c (R8); `int` is `Ty::Int`.
@@ -200,6 +204,8 @@ pub struct Info {
     pub exprs: HashMap<(u32, u32), Ty>,
     /// `Ty::Named(i)` is `types[i]`.
     pub types: Vec<TypeDef>,
+    /// The file index each entry of `types` is declared in.
+    pub type_modules: Vec<usize>,
     /// `Ty::Opt(i)` is `?opts[i]`.
     pub opts: Vec<Ty>,
     /// `Ty::Res(i)` is `ress[i].0 ! ress[i].1`.
@@ -226,10 +232,10 @@ pub struct Info {
     pub callees: HashMap<(u32, u32), String>,
     /// The enum a generic enum name stands for, by span of that name: `Tree` in `Tree.Leaf(3)`.
     pub enum_bases: HashMap<(u32, u32), u32>,
-    /// A type written with type arguments by the key of the instance it means.
-    pub aliases: HashMap<String, String>,
-    /// `typedef` names by the type they stand for (R2).
-    pub typedefs: HashMap<String, Ty>,
+    /// By file index: a type written with type arguments by the key of the instance it means.
+    pub aliases: Vec<HashMap<String, String>>,
+    /// By file index: `typedef` names by the type they stand for (R2).
+    pub typedefs: Vec<HashMap<String, Ty>>,
     /// Types that only exist for the check of generic text; they get no code.
     pub hidden: HashSet<Ty>,
     /// The distance of the byte offsets of two copies of generic text: `offset % stride` is the
@@ -243,23 +249,17 @@ pub struct LitInfo {
     pub captures: Vec<(String, Ty)>,
 }
 
-pub fn check(
-    file: &str,
-    src: &str,
-    m: &Module,
-    templates: &[Decl],
-    stride: u32,
-) -> (Vec<Diag>, Info, Vec<Request>) {
-    let mut first = Checker::new(file, src, m, templates, stride, None);
-    first.module();
+pub fn check(whole: &Whole, stride: u32) -> (Vec<Diag>, Info, Vec<Request>) {
+    let mut first = Checker::new(whole, stride, None);
+    first.program();
     let derived = derive(&first.fns, &first.facts);
-    let mut c = Checker::new(file, src, m, templates, stride, Some(derived));
-    c.module();
+    let mut c = Checker::new(whole, stride, Some(derived));
+    c.program();
     let mut proven = HashMap::new();
     if !c.old_forms.is_empty() {
-        let mut bare = Checker::new(file, src, m, templates, stride, None);
+        let mut bare = Checker::new(whole, stride, None);
         bare.bare = true;
-        bare.module();
+        bare.program();
         proven = c.proven_old_forms(&bare);
     }
     let hidden = c.hidden_types();
@@ -284,9 +284,12 @@ pub fn check(
             },
         })
         .collect();
+    let type_modules = c.types.iter();
+    let type_modules = type_modules.map(|t| whole.files.of_offset(t.pos.offset % stride));
     let info = Info {
         folded: c.folded,
         exprs: c.exprs,
+        type_modules: type_modules.collect(),
         types,
         opts: c.opts,
         ress: c.ress,
@@ -300,11 +303,8 @@ pub fn check(
         hints: c.hints,
         callees: c.callees,
         enum_bases: c.enum_bases,
-        aliases: c.aliases,
-        typedefs: (c.typedef_tys.iter())
-            .filter(|(_, t)| **t != Ty::Err)
-            .map(|(n, t)| (n.to_string(), *t))
-            .collect(),
+        aliases: c.alias_names,
+        typedefs: c.typedef_names,
         hidden,
         stride,
     };
@@ -490,6 +490,7 @@ fn derive(fns: &[FnInfo], facts: &[Facts]) -> Vec<Derived> {
     }
 }
 
+#[derive(Clone)]
 enum ConstState<'a> {
     Todo(&'a VarDecl),
     Busy,
@@ -512,9 +513,15 @@ enum Ctx {
 }
 
 struct Checker<'a> {
-    file: &'a str,
+    whole: &'a Whole<'a>,
     src: &'a str,
+    /// The module being checked, its file index, and where its types start in `types`.
     m: &'a Module,
+    cur_mod: usize,
+    first_type: usize,
+    exports: Vec<Names<'a>>,
+    typedef_names: Vec<HashMap<String, Ty>>,
+    alias_names: Vec<HashMap<String, String>>,
     types: Vec<TypeInfo<'a>>,
     type_ids: HashMap<&'a str, u32>,
     fns: Vec<FnInfo<'a>>,
@@ -664,18 +671,17 @@ struct LitFrame {
 }
 
 impl<'a> Checker<'a> {
-    fn new(
-        file: &'a str,
-        src: &'a str,
-        m: &'a Module,
-        templates: &'a [Decl],
-        stride: u32,
-        derived: Option<Vec<Derived>>,
-    ) -> Self {
+    fn new(whole: &'a Whole<'a>, stride: u32, derived: Option<Vec<Derived>>) -> Self {
+        let files = whole.modules.len();
         Checker {
-            file,
-            src,
-            m,
+            whole,
+            src: &whole.files.src,
+            m: &whole.modules[0],
+            cur_mod: 0,
+            first_type: 0,
+            exports: (0..files).map(|_| Names::default()).collect(),
+            typedef_names: vec![HashMap::new(); files],
+            alias_names: vec![HashMap::new(); files],
             types: Vec::new(),
             type_ids: HashMap::new(),
             fns: Vec::new(),
@@ -730,7 +736,7 @@ impl<'a> Checker<'a> {
             preset_ret: None,
             returns: Returns::default(),
             name_pos: HashMap::new(),
-            templates,
+            templates: &whole.templates[0],
             stride,
             gen_funcs: HashMap::new(),
             gen_types: HashMap::new(),
@@ -787,7 +793,7 @@ impl<'a> Checker<'a> {
     }
 
     fn at(&self, p: Pos) -> String {
-        format!("{}:{}:{}", self.file, p.line, p.col)
+        self.whole.files.place(p.line, p.col)
     }
 
     fn tn(&self, t: Ty) -> String {
@@ -990,6 +996,7 @@ impl<'a> Checker<'a> {
                 _ => other = true,
             }
         }
+        self.import_names();
         // 0b. generic declarations: only their names, the copies come from the driver (R27)
         self.register_templates();
         // 1. the names of all types, so fields and signatures can use them in any order
@@ -1204,6 +1211,7 @@ impl<'a> Checker<'a> {
     /// A type that contains itself by value has no size (R5).
     fn containment(&mut self) {
         let n = self.types.len();
+        let own = self.first_type as u32;
         let edges: Vec<Vec<u32>> = self
             .types
             .iter()
@@ -1233,7 +1241,7 @@ impl<'a> Checker<'a> {
             }
             false
         };
-        for t in 0..n as u32 {
+        for t in own..n as u32 {
             // reported once per cycle, at its first type
             let earlier = (0..t).any(|u| reaches(t, u) && reaches(u, t));
             if reaches(t, t) && !earlier {
@@ -1251,8 +1259,7 @@ impl<'a> Checker<'a> {
 
     /// Field defaults: constants and functions without effect (R5).
     fn defaults(&mut self) {
-        let list: Vec<(Ty, &'a Expr)> = self
-            .types
+        let list: Vec<(Ty, &'a Expr)> = self.types[self.first_type..]
             .iter()
             .flat_map(|t| match &t.kind {
                 Kind::Struct(fs) => fs
@@ -1725,21 +1732,35 @@ impl<'a> Checker<'a> {
             .flatten()
             .map(|l| l.name.as_str())
             .collect();
-        v.extend(self.funcs.keys().copied());
-        v.extend(self.consts.keys().copied());
+        let own = |n: &&str| !n.contains('.');
+        v.extend(self.funcs.keys().copied().filter(own));
+        v.extend(self.consts.keys().copied().filter(own));
         v.push("print");
         v
     }
 
     fn unknown_name(&mut self, name: &str, pos: Pos) {
+        if let Some((module, member)) = name.split_once('.') {
+            self.module_member(module, member, pos, false);
+            return;
+        }
         if self.unknown.iter().any(|n| n == name) {
+            return;
+        }
+        if self.user_module(name).is_some() && self.local(name).is_none() {
+            self.unknown.push(name.to_string());
+            let msg = format!("`{name}` is a module, not a value");
+            let hint = format!("write {name}.name(…)");
+            self.err("R8.module_as_value", pos, msg, Some(hint));
             return;
         }
         self.unknown.push(name.to_string());
         let hint = if self.declaring.as_deref() == Some(name) && !self.frames.is_empty() {
             Some("a function literal cannot call itself; use a named function".to_string())
         } else {
-            closest(name, self.visible().into_iter()).map(|c| format!("did you mean {c}?"))
+            let near = closest(name, self.visible().into_iter());
+            self.module_hint(name)
+                .or_else(|| near.map(|c| format!("did you mean {c}?")))
         };
         self.err(
             "R4.unknown_name",
@@ -1828,10 +1849,9 @@ impl<'a> Checker<'a> {
             );
             return (Ty::Err, Val::Runtime);
         }
-        if self.std_bound(name).is_some()
-            || p2c::STD_MODULES.contains(&name) && self.user_module(name).is_none()
-        {
-            if self.std_bound(name).is_some() {
+        let own = self.user_module(name).is_some();
+        if self.std_bound(name).is_some() || own || p2c::STD_MODULES.contains(&name) {
+            if self.std_bound(name).is_some() || own {
                 let msg = format!("`{name}` is a module, not a value");
                 self.err(
                     "R8.module_as_value",
@@ -2057,6 +2077,9 @@ impl<'a> Checker<'a> {
                 } else if self.funcs.contains_key(name.as_str()) {
                     let msg = format!("cannot assign to function `{name}`");
                     self.err("R8.assign_fn", place.pos, msg, None);
+                } else if name.contains('.') {
+                    self.rvalue(value);
+                    self.unknown_name(name, place.pos);
                 } else {
                     let (t, _) = self.rvalue(value);
                     let ty = if t == Ty::Err {
@@ -3601,6 +3624,8 @@ impl<'a> Checker<'a> {
             if self.consts.contains_key(name) {
                 let msg = format!("`{name}` is a const, not a function");
                 self.err("R8.const_not_fn", f.pos, msg, None);
+            } else if let Some((module, member)) = name.split_once('.') {
+                self.module_member(module, member, f.pos, true);
             } else if !self.method_hint(e, name, args) {
                 self.unknown_name(name, f.pos);
             }

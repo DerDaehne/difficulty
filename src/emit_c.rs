@@ -6,8 +6,9 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
 use crate::ast::*;
-use crate::checker::{Info, Num, Ty, TypeBody};
+use crate::checker::{Import, Info, Num, Ty, TypeBody};
 use crate::diag::Pos;
+use crate::files::Files;
 
 mod builtins;
 mod lit;
@@ -261,22 +262,50 @@ static void dif_expect_panic(int line, int col, int64_t off, const char *text, i
 //   when any of them calls something.
 
 /// C source for a module that passed the checker; `test` blocks are left out.
-pub fn emit(file: &str, src: &str, m: &Module, info: &Info) -> String {
-    emitter(file, src, info).module(m, false)
+pub fn emit(unit: &Unit) -> String {
+    emitter(unit).program(unit, false)
 }
 
 /// C source of the test binary: `./prog <k>` runs test number `k` (R18). `main` is not
 /// called, and a module without `main` is fine.
-pub fn emit_tests(file: &str, src: &str, m: &Module, info: &Info) -> String {
-    emitter(file, src, info).module(m, true)
+pub fn emit_tests(unit: &Unit) -> String {
+    emitter(unit).program(unit, true)
 }
 
-fn emitter<'a>(file: &str, src: &'a str, info: &'a Info) -> Emitter<'a> {
+/// A checked program as the backend reads it.
+pub struct Unit<'a> {
+    pub files: &'a Files,
+    /// By file index; positions are those of `files.src`.
+    pub modules: &'a [Module],
+    /// The file indices, every module before the files that use it.
+    pub order: &'a [usize],
+    pub imports: &'a [Vec<Import>],
+    pub info: &'a Info,
+}
+
+/// What a name means in one file.
+#[derive(Default)]
+struct Names<'a> {
+    funcs: HashMap<&'a str, &'a Func>,
+    methods: HashMap<(&'a str, &'a str), &'a Func>,
+    structs: HashMap<&'a str, &'a StructDecl>,
+    /// Type and C name of each `const`.
+    consts: HashMap<&'a str, (Ty, String)>,
+    /// The standard modules used, by the name the file calls them (`sio` -> `io`).
+    imports: HashMap<&'a str, &'a str>,
+}
+
+fn emitter<'a>(unit: &Unit<'a>) -> Emitter<'a> {
+    let src: &'a str = &unit.files.src;
     let mut line_starts = vec![0u32];
     line_starts.extend(src.match_indices('\n').map(|(i, _)| i as u32 + 1));
+    let info: &'a Info = unit.info;
     Emitter {
-        file: c_string(file.as_bytes()),
-        file_raw: file.to_string(),
+        file: c_string(unit.files.list[0].path.as_bytes()),
+        files: unit.files,
+        cur: 0,
+        names: Names::default(),
+        stored: unit.modules.iter().map(|_| Names::default()).collect(),
         src,
         line_starts,
         ret: Ty::Void,
@@ -284,11 +313,6 @@ fn emitter<'a>(file: &str, src: &'a str, info: &'a Info) -> Emitter<'a> {
         slots: Vec::new(),
         info,
         fn_ords: HashMap::new(),
-        funcs: HashMap::new(),
-        methods: HashMap::new(),
-        structs: HashMap::new(),
-        consts: HashMap::new(),
-        imports: HashMap::new(),
         derefs: HashSet::new(),
         temps: Vec::new(),
         mtemps: Vec::new(),
@@ -310,9 +334,13 @@ fn emitter<'a>(file: &str, src: &'a str, info: &'a Info) -> Emitter<'a> {
 }
 
 struct Emitter<'a> {
+    /// The C string of the start file.
     file: String,
-    /// The file name as messages show it (the text form of a function value, R28).
-    file_raw: String,
+    files: &'a Files,
+    /// The file whose names are in `names`; those of the others wait in `stored`.
+    cur: usize,
+    names: Names<'a>,
+    stored: Vec<Names<'a>>,
     src: &'a str,
     /// Byte offset of the start of every line, for the positions of aborts.
     line_starts: Vec<u32>,
@@ -322,14 +350,9 @@ struct Emitter<'a> {
     /// Texts of the operands of the `expect` being lowered, in source order.
     slots: Vec<String>,
     info: &'a Info,
-    /// Ordinal of each function instance (`max[int]`) among the functions, for its C name.
-    fn_ords: HashMap<&'a str, usize>,
-    funcs: HashMap<&'a str, &'a Func>,
-    methods: HashMap<(&'a str, &'a str), &'a Func>,
-    structs: HashMap<&'a str, &'a StructDecl>,
-    consts: HashMap<&'a str, Ty>,
-    /// The standard modules the program uses, by the name the file calls them (`sio` -> `io`).
-    imports: HashMap<&'a str, &'a str>,
+    /// Ordinal of each function instance (`max[int]`) among the functions, by the offset of
+    /// its name, for its C name.
+    fn_ords: HashMap<u32, usize>,
     /// Names of the current function that are pointers (`mut` parameters, `self`).
     derefs: HashSet<&'a str>,
     /// Temporaries of the current function without counted memory: C type and name.
@@ -532,28 +555,45 @@ enum Arg<'a> {
 impl<'a> Emitter<'a> {
     // ---- types ----
 
-    fn ty_of(&self, t: &TypeRef) -> Ty {
-        self.ty_named(&t.name)
+    /// The file a byte offset of the program belongs to.
+    fn file_of(&self, offset: u32) -> usize {
+        self.files.of_offset(offset % self.info.stride)
     }
 
-    /// A written type, as the checker reads it (R2).
+    /// The written type, read with the names of the file it stands in.
+    fn ty_of(&self, t: &TypeRef) -> Ty {
+        let mut s = t.name.as_str();
+        self.parse_top(&mut s, self.file_of(t.pos.offset))
+    }
+
+    /// A written type, as the checker reads it (R2), in the current file.
     fn ty_named(&self, n: &str) -> Ty {
         let mut s = n;
-        self.parse_top(&mut s)
+        self.parse_top(&mut s, self.cur)
     }
 
-    fn parse_top(&self, s: &mut &str) -> Ty {
+    /// The type called `name` in file `k`; a standard type has one entry for every file.
+    fn type_id(&self, name: &str, k: usize) -> Option<usize> {
+        let types = self.info.types.iter().zip(&self.info.type_modules);
+        let own = types.clone().position(|(d, &m)| m == k && d.name == name);
+        own.or_else(|| {
+            let mut types = types;
+            types.position(|(d, _)| d.name == name && name.contains('.'))
+        })
+    }
+
+    fn parse_top(&self, s: &mut &str, k: usize) -> Ty {
         let opt = s.starts_with('?');
         if opt {
             *s = &s[1..];
         }
         let mut ty = if opt && s.starts_with('(') {
             *s = &s[1..];
-            let t = self.parse_top(s);
+            let t = self.parse_top(s, k);
             *s = s.strip_prefix(')').unwrap_or(s);
             t
         } else {
-            self.parse_base(s)
+            self.parse_base(s, k)
         };
         if opt {
             let i = self.info.opts.iter().position(|&x| x == ty);
@@ -561,7 +601,7 @@ impl<'a> Emitter<'a> {
         }
         if let Some(r) = s.strip_prefix('!') {
             *s = r;
-            let e = self.parse_base(s);
+            let e = self.parse_base(s, k);
             let i = self.info.ress.iter().position(|&x| x == (ty, e));
             ty = i.map_or(Ty::Err, |i| Ty::Res(i as u32));
         }
@@ -574,7 +614,7 @@ impl<'a> Emitter<'a> {
                 if let Some(r) = m {
                     *s = r;
                 }
-                ps.push((self.parse_top(s), m.is_some()));
+                ps.push((self.parse_top(s, k), m.is_some()));
                 *s = s.strip_prefix(',').unwrap_or(s);
             }
             *s = s.strip_prefix(')').unwrap_or(s);
@@ -584,10 +624,10 @@ impl<'a> Emitter<'a> {
         ty
     }
 
-    fn parse_elem(&self, s: &mut &str) -> Ty {
+    fn parse_elem(&self, s: &mut &str, m: usize) -> Ty {
         if let Some(r) = s.strip_prefix('(') {
             *s = r;
-            let t = self.parse_top(s);
+            let t = self.parse_top(s, m);
             *s = s.strip_prefix(')').unwrap_or(s);
             return t;
         }
@@ -595,7 +635,7 @@ impl<'a> Emitter<'a> {
         if opt {
             *s = &s[1..];
         }
-        let t = self.parse_base(s);
+        let t = self.parse_base(s, m);
         if opt {
             let i = self.info.opts.iter().position(|&x| x == t);
             return i.map_or(Ty::Err, |i| Ty::Opt(i as u32));
@@ -603,18 +643,18 @@ impl<'a> Emitter<'a> {
         t
     }
 
-    fn parse_base(&self, s: &mut &str) -> Ty {
+    fn parse_base(&self, s: &mut &str, file: usize) -> Ty {
         if let Some(r) = s.strip_prefix("[]") {
             *s = r;
-            let el = self.parse_elem(s);
+            let el = self.parse_elem(s, file);
             let i = self.info.lists.iter().position(|&x| x == el);
             return i.map_or(Ty::Err, |i| Ty::List(i as u32));
         }
         if let Some(r) = s.strip_prefix("map[") {
             *s = r;
-            let k = self.parse_elem(s);
+            let k = self.parse_elem(s, file);
             *s = s.strip_prefix(']').unwrap_or(s);
-            let v = self.parse_elem(s);
+            let v = self.parse_elem(s, file);
             let i = self.info.maps.iter().position(|&x| x == (k, v));
             return i.map_or(Ty::Err, |i| Ty::Map(i as u32));
         }
@@ -645,8 +685,8 @@ impl<'a> Emitter<'a> {
             (n, rest)
         };
         *s = rest;
-        let n = self.info.aliases.get(n).map_or(n, |k| k.as_str());
-        if let Some(&t) = self.info.typedefs.get(n) {
+        let n = self.info.aliases[file].get(n).map_or(n, |k| k.as_str());
+        if let Some(&t) = self.info.typedefs[file].get(n) {
             return t;
         }
         match n {
@@ -658,10 +698,7 @@ impl<'a> Emitter<'a> {
             n => match Num::from_name(n) {
                 Some(num) => Ty::Num(num),
                 None => self
-                    .info
-                    .types
-                    .iter()
-                    .position(|d| d.name == n)
+                    .type_id(n, file)
                     .map_or(Ty::Err, |i| Ty::Named(i as u32)),
             },
         }
@@ -715,13 +752,13 @@ impl<'a> Emitter<'a> {
             ExprKind::Ident(tn) => tn.clone(),
             ExprKind::Field(m, n) => match &m.kind {
                 ExprKind::Ident(bound) => {
-                    format!("{}.{n}", self.imports.get(bound.as_str())?)
+                    format!("{}.{n}", self.names.imports.get(bound.as_str())?)
                 }
                 _ => return None,
             },
             _ => return None,
         };
-        let i = self.info.types.iter().position(|d| d.name == name)?;
+        let i = self.type_id(&name, self.cur)?;
         // a variable of the same name hides the type (R4 forbids it, the checker decided)
         let is_value = self.info.exprs.contains_key(&(base.pos.offset, base.end));
         (matches!(self.info.types[i].body, TypeBody::Enum(_)) && !is_value).then_some(i as u32)
@@ -738,7 +775,7 @@ impl<'a> Emitter<'a> {
     }
 
     fn enum_named(&self, name: &str) -> Option<u32> {
-        let i = self.info.types.iter().position(|d| d.name == name)?;
+        let i = self.type_id(name, self.cur)?;
         matches!(self.info.types[i].body, TypeBody::Enum(_)).then_some(i as u32)
     }
 
@@ -758,7 +795,7 @@ impl<'a> Emitter<'a> {
     }
 
     fn field_ty(&self, sname: &str, field: &str) -> Ty {
-        let body = self.info.types.iter().find(|d| d.name == sname);
+        let body = self.type_id(sname, self.cur).map(|i| &self.info.types[i]);
         match body.map(|d| &d.body) {
             Some(TypeBody::Struct(fs)) => match fs.iter().find(|f| f.0 == field) {
                 Some(f) => f.1,
@@ -773,7 +810,7 @@ impl<'a> Emitter<'a> {
         let ExprKind::Ident(n) = &e.kind else {
             return None;
         };
-        let std = *self.imports.get(n.as_str())?;
+        let std = *self.names.imports.get(n.as_str())?;
         let m = ["io", "os"].into_iter().find(|m| *m == std)?;
         let shadowed = self.info.exprs.contains_key(&(e.pos.offset, e.end));
         (!shadowed).then_some(m)
@@ -782,6 +819,7 @@ impl<'a> Emitter<'a> {
     /// Line and column (in characters) of a byte offset, for the position of an abort.
     fn pos_of(&self, offset: u32) -> (usize, usize) {
         let offset = offset % self.info.stride;
+        // the line among all files: a panic of a module finds the file from it
         let line = self.line_starts.partition_point(|&s| s <= offset) - 1;
         let from = self.line_starts[line] as usize;
         let col = self
@@ -875,7 +913,107 @@ impl<'a> Emitter<'a> {
 
     // ---- module ----
 
-    fn module(&mut self, m: &'a Module, tests: bool) -> String {
+    /// Switches to the names of file `k`.
+    fn enter(&mut self, k: usize) {
+        if k != self.cur {
+            std::mem::swap(&mut self.names, &mut self.stored[self.cur]);
+            std::mem::swap(&mut self.names, &mut self.stored[k]);
+            self.cur = k;
+        }
+    }
+
+    /// The prefix of the C names of file `k`; no name of a program starts with a digit, so
+    /// `d1_` of the first module meets no name of the start file.
+    fn prefix(k: usize) -> String {
+        match k {
+            0 => "d_".into(),
+            _ => format!("d{k}_"),
+        }
+    }
+
+    /// The names every file declares, then in every file those it takes from other modules.
+    fn collect_names(&mut self, unit: &Unit<'a>) {
+        for &k in unit.order {
+            self.enter(k);
+            self.declared_names(&unit.modules[k]);
+            self.imported_names(&unit.imports[k]);
+        }
+    }
+
+    fn declared_names(&mut self, m: &'a Module) {
+        for d in &m.decls {
+            match d {
+                Decl::Func(f) => match &f.recv {
+                    Some(r) => {
+                        self.names.methods.insert((&r.name, &f.name), f);
+                    }
+                    None => {
+                        if f.name.contains('[') {
+                            let n = self.fn_ords.len();
+                            self.fn_ords.insert(f.pos.offset, n);
+                        }
+                        self.names.funcs.insert(&f.name, f);
+                    }
+                },
+                Decl::Const(v) => {
+                    let t = self.ty_of(&v.ty);
+                    let c = format!("{}{}", Self::prefix(self.cur), v.name);
+                    self.names.consts.insert(&v.name, (t, c));
+                }
+                Decl::Struct(s) => {
+                    self.names.structs.insert(&s.name, s);
+                }
+                Decl::Use(u) => {
+                    if let Some(module) = u.std_module() {
+                        self.names.imports.insert(u.bound().0, module);
+                    }
+                }
+                Decl::Enum(_) | Decl::Typedef(_) | Decl::Test(_) => {}
+            }
+        }
+    }
+
+    fn imported_names(&mut self, imports: &'a [Import]) {
+        for i in imports {
+            let target = &self.stored[i.target];
+            if let Some(&f) = target.funcs.get(i.name.as_str()) {
+                self.names.funcs.insert(&i.qualified, f);
+            }
+            if let Some(c) = target.consts.get(i.name.as_str()) {
+                let c = c.clone();
+                self.names.consts.insert(&i.qualified, c);
+            }
+        }
+    }
+
+    /// Where `dif_panic` finds the file of a line in a program of several files.
+    fn runtime(&self) -> String {
+        let rt = RT.replace(RT_INCLUDE, UNICODE);
+        if self.files.list.len() == 1 {
+            return rt;
+        }
+        let paths = self.files.list.iter();
+        let paths: Vec<String> = paths.map(|f| c_string(f.path.as_bytes())).collect();
+        let lines: Vec<String> = self.files.list.iter().map(|f| f.line.to_string()).collect();
+        let table = format!(
+            "static const char *const dif_files[] = {{{}}};\nstatic const int dif_lines[] = {{{}}};\n\
+             static int dif_file_of(int line) {{\n    int k = {};\n    while (k > 0 && dif_lines[k] >= line) k--;\n    return k;\n}}\n",
+            paths.join(", "),
+            lines.join(", "),
+            self.files.list.len() - 1
+        );
+        let panic = "DIF_COLD _Noreturn void dif_panic(const char *msg, int line, int col) {";
+        let rt = rt.replace(
+            panic,
+            &format!("{table}{panic}\n    int k = dif_file_of(line);"),
+        );
+        rt.replace(
+            "msg, dif_file, line, col)",
+            "msg, dif_files[k], line - dif_lines[k], col)",
+        )
+    }
+
+    fn program(&mut self, unit: &Unit<'a>, tests: bool) -> String {
         let mut c = format!("static const char *const dif_file = {};\n", self.file);
         // aborts flush both streams themselves; `_Exit` also keeps the leak check of a sanitizer quiet
         // Helpers are `static inline`; clang warns about unused ones in the main file.
@@ -883,59 +1021,28 @@ impl<'a> Emitter<'a> {
         if tests {
             c.push_str(PANIC_SIGNAL);
         }
-        c.push_str(&RT.replace(RT_INCLUDE, UNICODE));
+        c.push_str(&self.runtime());
         c.push_str(PRELUDE);
-        for d in &m.decls {
-            match d {
-                Decl::Func(f) => match &f.recv {
-                    Some(r) => {
-                        self.methods.insert((&r.name, &f.name), f);
-                    }
-                    None => {
-                        if f.name.contains('[') {
-                            let n = self.fn_ords.len();
-                            self.fn_ords.insert(&f.name, n);
-                        }
-                        self.funcs.insert(&f.name, f);
-                    }
-                },
-                Decl::Const(_) | Decl::Typedef(_) => {}
-                Decl::Struct(s) => {
-                    self.structs.insert(&s.name, s);
-                }
-                Decl::Use(u) => {
-                    if let Some(module) = u.std_module() {
-                        self.imports.insert(u.bound().0, module);
-                    }
-                }
-                Decl::Enum(_) | Decl::Test(_) => {}
-            }
-        }
-        for d in &m.decls {
-            if let Decl::Const(v) = d {
-                let t = self.ty_of(&v.ty);
-                self.consts.insert(&v.name, t);
-            }
-        }
+        self.collect_names(unit);
+        let decls: Vec<(usize, &'a Decl)> = (unit.order.iter())
+            .flat_map(|&k| unit.modules[k].decls.iter().map(move |d| (k, d)))
+            .collect();
         c.push_str(&self.type_defs());
         c.push_str(&self.helper_protos());
         if let Some(id) = self.info.types.iter().position(|d| d.name == "io.IoErr") {
             c.push_str(&self.ioerr_helper(id as u32));
         }
         // prototypes, so the order of declarations does not matter
-        for d in &m.decls {
+        for &(k, d) in &decls {
+            self.enter(k);
             match d {
                 Decl::Func(f) if hidden(f) => {}
                 Decl::Func(f) => {
                     let _ = writeln!(c, "{};", self.header(f));
                 }
                 Decl::Const(v) => {
-                    let _ = writeln!(
-                        c,
-                        "static inline {} d_{}(void);",
-                        self.c_ty(self.ty_of(&v.ty)),
-                        v.name
-                    );
+                    let (t, name) = self.names.consts[v.name.as_str()].clone();
+                    let _ = writeln!(c, "static inline {} {name}(void);", self.c_ty(t));
                 }
                 _ => {}
             }
@@ -946,7 +1053,8 @@ impl<'a> Emitter<'a> {
         if tests {
             c.push_str(TEST_RUNTIME);
         }
-        for d in &m.decls {
+        for &(k, d) in &decls {
+            self.enter(k);
             match d {
                 Decl::Const(v) => {
                     // a function, so consts may use each other in any order
@@ -959,11 +1067,11 @@ impl<'a> Emitter<'a> {
                     } else {
                         format!("{} r_ = {value}; {rel}return r_;", self.c_ty(t))
                     };
+                    let name = self.names.consts[v.name.as_str()].1.clone();
                     let _ = writeln!(
                         c,
-                        "static inline {} d_{}(void) {{\n{}    {ret}\n}}",
+                        "static inline {} {name}(void) {{\n{}    {ret}\n}}",
                         self.c_ty(t),
-                        v.name,
                         self.temp_decls()
                     );
                 }
@@ -972,9 +1080,11 @@ impl<'a> Emitter<'a> {
                 _ => {}
             }
         }
+        // only the tests and `main` of the start file
+        self.enter(0);
         if tests {
             let mut runs = String::new();
-            for (k, d) in m
+            for (k, d) in unit.modules[0]
                 .decls
                 .iter()
                 .filter_map(|d| match d {
@@ -994,6 +1104,7 @@ impl<'a> Emitter<'a> {
         }
         // `void!E main()`: an error ends the program with `error: <text>` and exit code 1 (R12)
         let main_ty = self
+            .names
             .funcs
             .get("main")
             .map_or(Ty::Void, |f| self.ty_of(&f.ret));
@@ -1074,11 +1185,17 @@ impl<'a> Emitter<'a> {
     /// starts with a digit after the prefix, which no name of a program does.
     fn cname(&self, f: &Func) -> String {
         match &f.recv {
-            Some(r) => format!("dm_{}_{}", self.type_cid(&r.name), f.name),
-            None => match self.fn_ords.get(f.name.as_str()) {
-                Some(n) => format!("d_{n}f_{}", types::sanitize(&f.name)),
-                None => format!("d_{}", f.name),
-            },
+            Some(r) => {
+                let k = self.file_of(f.pos.offset);
+                format!("dm_{}_{}", self.type_cid(&r.name, k), f.name)
+            }
+            None => {
+                let prefix = Self::prefix(self.file_of(f.pos.offset));
+                match self.fn_ords.get(&f.pos.offset) {
+                    Some(n) => format!("{prefix}{n}f_{}", types::sanitize(&f.name)),
+                    None => format!("{prefix}{}", f.name),
+                }
+            }
         }
     }
 
@@ -1284,7 +1401,9 @@ impl<'a> Emitter<'a> {
             Stmt::Call(e) => e.pos,
         };
         if self.nested == 0 {
-            let _ = writeln!(self.out, "#line {} {}", pos.line, self.file);
+            let (file, line) = self.files.of_line(pos.line);
+            let file = c_string(self.files.list[file].path.as_bytes());
+            let _ = writeln!(self.out, "#line {line} {file}");
         }
         match s {
             Stmt::Var(v) => {
@@ -1619,13 +1738,16 @@ impl<'a> Emitter<'a> {
             Pattern::Int(v, _) => format!("{s} == {}", self.int_const(st, *v as i64)),
             Pattern::Str(t, _) => format!("dif_eq({s}, {})", self.str_lit(t)),
             Pattern::Rune(c, _) => format!("{s} == UINT32_C({c})"),
-            Pattern::Name(n, _) => match self.consts.get(n.as_str()).copied() {
-                Some(Ty::Str) => {
-                    let v = self.stash(Ty::Str, format!("d_{n}()"));
-                    format!("dif_eq({s}, {v})")
+            Pattern::Name(n, _) => {
+                let (t, name) = self.names.consts[n.as_str()].clone();
+                match t {
+                    Ty::Str => {
+                        let v = self.stash(Ty::Str, format!("{name}()"));
+                        format!("dif_eq({s}, {v})")
+                    }
+                    _ => format!("{s} == {name}()"),
                 }
-                _ => format!("{s} == d_{n}()"),
-            },
+            }
             Pattern::Variant { ty, name, .. } => {
                 let eid = self.enum_for(ty, st);
                 format!("{s}.tag == {}", self.variant_index(eid, name))
@@ -1660,10 +1782,12 @@ impl<'a> Emitter<'a> {
     /// expression is not such a place.
     fn place_ref(&mut self, e: &'a Expr) -> Option<String> {
         match &e.kind {
-            ExprKind::Ident(n) if self.funcs.contains_key(n.as_str()) => None,
+            ExprKind::Ident(n) if self.names.funcs.contains_key(n.as_str()) => None,
             // a generic function as a value (R27)
             ExprKind::Ident(_) if self.info.callees.contains_key(&(e.pos.offset, e.end)) => None,
-            ExprKind::Ident(n) if !self.consts.contains_key(n.as_str()) => Some(self.name_ref(n)),
+            ExprKind::Ident(n) if !self.names.consts.contains_key(n.as_str()) => {
+                Some(self.name_ref(n))
+            }
             ExprKind::SelfRef => Some(self.name_ref("self")),
             ExprKind::Paren(x) => self.place_ref(x),
             ExprKind::Field(base, name) if self.enum_of(base).is_none() => {
@@ -1800,11 +1924,11 @@ impl<'a> Emitter<'a> {
             match &e.kind {
                 // a generic function: the instance the place told (R27)
                 ExprKind::Ident(_) if self.info.callees.contains_key(&(e.pos.offset, e.end)) => {
-                    let f = self.funcs[self.info.callees[&(e.pos.offset, e.end)].as_str()];
+                    let f = self.names.funcs[self.info.callees[&(e.pos.offset, e.end)].as_str()];
                     return self.fn_value(f, self.ty(e));
                 }
-                ExprKind::Ident(n) if self.funcs.contains_key(n.as_str()) => {
-                    return self.fn_value(self.funcs[n.as_str()], self.ty(e));
+                ExprKind::Ident(n) if self.names.funcs.contains_key(n.as_str()) => {
+                    return self.fn_value(self.names.funcs[n.as_str()], self.ty(e));
                 }
                 ExprKind::Field(base, v) if self.enum_of(base).is_some() => {
                     let eid = self.enum_of(base).unwrap_or(0);
@@ -1829,7 +1953,7 @@ impl<'a> Emitter<'a> {
             ExprKind::Rune(c) => format!("UINT32_C({c})"),
             ExprKind::Bool(b) => b.to_string(),
             ExprKind::Str(segs) => self.text(segs),
-            ExprKind::Ident(n) => format!("d_{n}()"),
+            ExprKind::Ident(n) => format!("{}()", self.names.consts[n.as_str()].1),
             ExprKind::Unary(op, x) => {
                 let t = self.ty(x);
                 let v = self.expr(x);
@@ -2217,7 +2341,7 @@ impl<'a> Emitter<'a> {
             let v = self.at(self.field_ty(name, &i.name), &i.value);
             let _ = write!(c, "{s}.f_{} = {v}; ", i.name);
         }
-        if let Some(decl) = self.structs.get(name) {
+        if let Some(decl) = self.names.structs.get(name) {
             for f in &decl.fields {
                 if let (Some(d), false) = (&f.default, inits.iter().any(|i| i.name == f.name)) {
                     let v = self.at(self.field_ty(name, &f.name), d);
@@ -2423,7 +2547,7 @@ impl<'a> Emitter<'a> {
             ExprKind::Ident(_) | ExprKind::TypeApp(..)
                 if self.info.callees.contains_key(&(e.pos.offset, e.end)) =>
             {
-                let func = self.funcs[self.info.callees[&(e.pos.offset, e.end)].as_str()];
+                let func = self.names.funcs[self.info.callees[&(e.pos.offset, e.end)].as_str()];
                 let items = self.args_of(func, args, None);
                 self.apply(
                     &self.cname(func),
@@ -2431,8 +2555,8 @@ impl<'a> Emitter<'a> {
                     (e.pos.line as usize, e.pos.col as usize),
                 )
             }
-            ExprKind::Ident(name) if self.funcs.contains_key(name.as_str()) => {
-                let func = self.funcs[name.as_str()];
+            ExprKind::Ident(name) if self.names.funcs.contains_key(name.as_str()) => {
+                let func = self.names.funcs[name.as_str()];
                 let items = self.args_of(func, args, None);
                 self.apply(
                     &self.cname(func),
@@ -2450,7 +2574,7 @@ impl<'a> Emitter<'a> {
         let Ty::Named(id) = self.ty(base) else {
             return self.builtin_method(e, base, m, args);
         };
-        let Some(&func) = self.methods.get(&(self.tname(id), m)) else {
+        let Some(&func) = self.names.methods.get(&(self.tname(id), m)) else {
             unreachable!("unknown method `{m}`");
         };
         let recv = if self.changes_self(func) {

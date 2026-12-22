@@ -1,0 +1,7 @@
+pub f64 dist(f64 x1, f64 y1, f64 x2, f64 y2) {
+	return length(x1 - x2, y1 - y2)
+}
+
+f64 length(f64 dx, f64 dy) {
+	return (dx * dx + dy * dy).sqrt()
+}

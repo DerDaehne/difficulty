@@ -37,6 +37,7 @@ fn ids_in_sources() -> BTreeSet<String> {
         "checker/lit",
         "checker/generic",
         "lib",
+        "checker/modules",
         "load",
         "diag",
     ] {

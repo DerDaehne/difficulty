@@ -410,3 +410,18 @@ die Unterschiede der Laufzeit (fib −6 %, push −5 %) sind Streuung, keines de
 ist langsamer. Dass eine Schleife über `range(…)` keine Liste baut, prüft `tests/run2c.rs`
 (`range_loop_builds_no_list`: kein Aufruf von
 `dif_range` im C, 10^9 Schritte unter einer Grenze von 64 MB Adressraum).
+
+## Eigene Module: 10 Dateien zu je 1 000 Zeilen
+
+Startdatei und neun Module (vier neben ihr, fünf in einem Unterordner), zusammen 10 922 Zeilen,
+1 000 Funktionen, erzeugt und nicht eingecheckt; dagegen dasselbe Programm in einer Datei.
+AMD Ryzen 7 7800X3D, gcc 16.2.0, `dif` als Release-Build, fünf Läufe, Median in ms:
+
+| Befehl | zehn Dateien | eine Datei |
+|---|---|---|
+| `dif check` | 29 | 28 |
+| `dif build` | 1 837 | 1 762 |
+| `dif run` | 1 795 | 1 753 |
+
+`check` bleibt unter dem Ziel von 100 ms. Die Aufteilung kostet beim Bauen rund 4 %. `run` liegt
+bei beiden Fassungen über 500 ms: die Zeit geht in den C-Compiler. Die Ausgaben sind gleich.
