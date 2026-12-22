@@ -18,7 +18,7 @@ mod generic;
 mod lit;
 mod p2c;
 mod place;
-use place::Site;
+use place::{Returns, Site};
 
 /// The sized number types of part 2c (R8); `int` is `Ty::Int`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -592,6 +592,8 @@ struct Checker<'a> {
     last_lit_effect: bool,
     /// The return type of the literal that `map` is about to check (its result type, §4.7).
     preset_ret: Option<Ty>,
+    /// The `return`s of the body being checked, for the hints that need all of them.
+    returns: Returns,
     /// Calls whose type mismatch is reported at the method name (`map`, §4.7).
     name_pos: HashMap<(u32, u32), Pos>,
     /// The generic declarations (R27), apart from the declarations of the module.
@@ -725,6 +727,7 @@ impl<'a> Checker<'a> {
             block_diags: Vec::new(),
             last_lit_effect: false,
             preset_ret: None,
+            returns: Returns::default(),
             name_pos: HashMap::new(),
             templates,
             stride,
@@ -1504,7 +1507,9 @@ impl<'a> Checker<'a> {
             self.declare(name, pos, t, false, Val::Runtime, Some(Slot::Param(k)));
         }
         self.param_defaults(f);
+        let outer = std::mem::take(&mut self.returns);
         self.block(&f.body);
+        self.hint_returns(outer);
         self.scopes.pop();
         if !self.no_value(ret) && ret != Ty::Err && !terminates(&f.body, &self.complete) {
             let msg = format!("`{}` does not return a value on every path", f.name);
@@ -4083,6 +4088,7 @@ impl<'a> Checker<'a> {
             }
             ExprKind::NoneVal => {
                 self.uses_2b = true;
+                self.note_none(site);
                 match want {
                     Ty::Opt(_) | Ty::Err => (want, Val::Known),
                     // `?T!E`: `none` is a `?T` that is not an error
@@ -4092,6 +4098,7 @@ impl<'a> Checker<'a> {
                     _ => {
                         let hint = self.none_hint(want, site);
                         self.wrong_place(want, "none", e, hint);
+                        self.wait_for_body(site, e, want, None);
                         (Ty::Err, Val::Runtime)
                     }
                 }
@@ -4102,6 +4109,7 @@ impl<'a> Checker<'a> {
                     Ty::Res(i) => {
                         let et = self.ress[i as usize].1;
                         let (_, v) = self.at_place(et, x, None);
+                        self.note_error(site, et);
                         (want, if v == Val::Runtime { v } else { Val::Known })
                     }
                     Ty::Err => {
@@ -4112,6 +4120,7 @@ impl<'a> Checker<'a> {
                         let (et, _) = self.rvalue(x);
                         let hint = self.err_hint(want, et, site);
                         self.wrong_place(want, "err(…)", e, hint);
+                        self.wait_for_body(site, e, want, Some(et));
                         (Ty::Err, Val::Runtime)
                     }
                 }

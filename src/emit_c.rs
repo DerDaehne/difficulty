@@ -1888,7 +1888,11 @@ impl<'a> Emitter<'a> {
             ExprKind::ListLit(items) => self.list_lit(e, items),
             ExprKind::MapLit(entries) => self.map_lit(e, entries),
             ExprKind::Index(base, idx, bp) => self.map_get(e, base, idx, *bp),
-            ExprKind::NoneVal => format!("(({}){{0}})", self.c_ty(self.ty(e))),
+            ExprKind::NoneVal => match self.ty(e) {
+                // at a `?T!E` place `none` is a success that holds no value
+                t @ Ty::Res(_) => format!("(({}){{.ok = true}})", self.c_ty(t)),
+                t => format!("(({}){{0}})", self.c_ty(t)),
+            },
             ExprKind::SomeVal(x) => match self.ty(e) {
                 t @ Ty::Opt(i) => {
                     let v = self.at(self.info.opts[i as usize], x);

@@ -342,7 +342,9 @@ impl<'a> Checker<'a> {
         for (p, (t, _)) in l.params.iter().zip(&ps) {
             self.declare(&p.name, p.pos, *t, false, Val::Runtime, None);
         }
+        let outer = std::mem::take(&mut self.returns);
         self.block(&l.body);
+        self.hint_returns(outer);
         self.scopes.pop();
         self.ctx = ctx;
         if !self.no_value(ret) && ret != Ty::Err && !terminates(&l.body, &self.complete) {

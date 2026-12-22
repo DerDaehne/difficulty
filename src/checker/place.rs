@@ -23,7 +23,60 @@ impl<'s> Site<'s> {
     }
 }
 
+/// What the `return`s of one body give. A hint that changes the return type has to fit all of
+/// them, so it is written once the body is checked.
+#[derive(Default)]
+pub(super) struct Returns {
+    none: bool,
+    /// The error types of the `return err(…)`, each once.
+    errors: Vec<Ty>,
+    /// The messages that wait for the end of the body: offset, type of the place, and the
+    /// error type for `err(…)`, `None` for `none`.
+    waiting: Vec<(u32, Ty, Option<Ty>)>,
+}
+
 impl<'a> Checker<'a> {
+    pub(super) fn note_none(&mut self, site: Site) {
+        self.returns.none |= matches!(site, Site::Return);
+    }
+
+    pub(super) fn note_error(&mut self, site: Site, et: Ty) {
+        if matches!(site, Site::Return) && et != Ty::Err && !self.returns.errors.contains(&et) {
+            self.returns.errors.push(et);
+        }
+    }
+
+    pub(super) fn wait_for_body(&mut self, site: Site, e: &Expr, want: Ty, error: Option<Ty>) {
+        if let Some(et) = error {
+            self.note_error(site, et);
+        }
+        if matches!(site, Site::Return) {
+            self.returns.waiting.push((e.pos.offset, want, error));
+        }
+    }
+
+    /// The body is checked: writes the waiting hints and goes back to the outer body.
+    pub(super) fn hint_returns(&mut self, outer: Returns) {
+        for (offset, want, error) in std::mem::take(&mut self.returns.waiting) {
+            let hint = match error {
+                Some(et) => self.err_hint(want, et, Site::Return),
+                None if want == Ty::Void => continue,
+                None => self.none_hint(want, Site::Return),
+            };
+            let message = self.diags.iter_mut().find(|d| {
+                d.pos.offset == offset
+                    && matches!(
+                        d.id,
+                        "R8.type_mismatch" | "R12.err_place" | "R12.none_place"
+                    )
+            });
+            if let Some(d) = message {
+                d.hint = hint;
+            }
+        }
+        self.returns = outer;
+    }
+
     pub(super) fn none_hint(&self, want: Ty, site: Site) -> Option<String> {
         let (ok, error) = match want {
             Ty::Res(i) => {
@@ -33,22 +86,24 @@ impl<'a> Checker<'a> {
             _ => (want, None),
         };
         match site {
-            Site::Decl(name) => Some(format!("declare it as ?{} {name}", self.tn(ok))),
+            Site::Decl(name) => Some(format!("declare it as {} {name}", self.optional(ok))),
             Site::Return => {
-                let other = if ok == Ty::Void {
-                    Some("write return without a value".to_string())
-                } else {
-                    self.retype(&format!("?{}", self.tn(ok)), false)
+                // an `err(…)` elsewhere in the body needs its `!E` to stay
+                let other = match self.returns.errors[..] {
+                    _ if ok == Ty::Void => Some("write return without a value".to_string()),
+                    [et] => {
+                        let both =
+                            (self.optional_result(ok, et)).unwrap_or_else(|| self.optional(ok));
+                        self.retype(&both, false)
+                    }
+                    _ => self.retype(&self.optional(ok), false),
                 };
                 let Some(e) = error else {
                     return other;
                 };
-                let e = self.tn(e);
-                let article = if e.starts_with(['a', 'e', 'i', 'o']) {
-                    "an"
-                } else {
-                    "a"
-                };
+                let e = self.code_ty(e);
+                let vowel = |c: char| "aeiouAEIOU".contains(c);
+                let article = if e.starts_with(vowel) { "an" } else { "a" };
                 let give = format!("return err(…) with {article} {e}");
                 Some(match other {
                     Some(other) => format!("{give}, or {other}"),
@@ -78,7 +133,13 @@ impl<'a> Checker<'a> {
                 })
             }
             Site::Return => {
-                let retype = result.and_then(|t| self.retype(&t, false));
+                // one return type serves one error type; a `none` elsewhere needs the `?`
+                let result = match self.returns.errors.len() {
+                    0 | 1 if self.returns.none && want != Ty::Void => self.optional_result(ok, et),
+                    0 | 1 => result,
+                    _ => None,
+                };
+                let retype = result.and_then(|t| self.retype(&t, want == Ty::Void));
                 if !optional {
                     return retype;
                 }
@@ -87,20 +148,36 @@ impl<'a> Checker<'a> {
                     None => "return none".to_string(),
                 })
             }
-            Site::Value if optional => {
-                Some(format!("write none; a {} holds no error", self.tn(want)))
-            }
+            Site::Value if optional => Some(format!(
+                "write none; a {} holds no error",
+                self.code_ty(want)
+            )),
             Site::Compare | Site::Value => None,
         }
     }
 
+    /// `?T`; a function type stands in parentheses there.
+    fn optional(&self, t: Ty) -> String {
+        match t {
+            Ty::Func(_) => format!("?({})", self.code_ty(t)),
+            _ => format!("?{}", self.code_ty(t)),
+        }
+    }
+
+    /// `?ok!error`, if that can be written.
+    fn optional_result(&self, ok: Ty, error: Ty) -> Option<String> {
+        let result = self.result_of(ok, error)?;
+        Some(format!("?{result}"))
+    }
+
     /// `ok!error`, if that can be written: after `!` stands no `?T`, no result and no function.
     fn result_of(&self, ok: Ty, error: Ty) -> Option<String> {
-        let unwritable = matches!(
-            error,
-            Ty::Opt(_) | Ty::Res(_) | Ty::Func(_) | Ty::Void | Ty::Err
-        );
-        (!unwritable).then(|| format!("{}!{}", self.tn(ok), self.tn(error)))
+        let unwritable = matches!(ok, Ty::Func(_))
+            || matches!(
+                error,
+                Ty::Opt(_) | Ty::Res(_) | Ty::Func(_) | Ty::Void | Ty::Err
+            );
+        (!unwritable).then(|| format!("{}!{}", self.code_ty(ok), self.code_ty(error)))
     }
 
     /// "change the return type of … to `ty`"; `main` can only return nothing or `void!E`.
@@ -134,10 +211,9 @@ impl<'a> Checker<'a> {
             ExprKind::ErrVal(x) => {
                 self.uses_2b = true;
                 let (et, _) = self.rvalue(x);
-                let result = self.result_of(Ty::Void, et);
-                let hint = result.and_then(|t| self.retype(&t, true));
                 let msg = "`err(…)` needs a place of type T!E";
-                self.err("R12.err_place", e.pos, msg, hint);
+                self.err("R12.err_place", e.pos, msg, None);
+                self.wait_for_body(Site::Return, e, Ty::Void, Some(et));
                 true
             }
             _ => false,

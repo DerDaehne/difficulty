@@ -548,3 +548,280 @@ fn test_the_result_of_a_void_call_is_no_error_type() {
         Some("return none"),
     );
 }
+
+/// The body of `half`: `first` for big numbers, then `second`, then the number.
+fn two(ret: &str, first: &str, second: &str) -> String {
+    format!(
+        "{ret} half(int n) {{\n\tif n > 5 {{\n\t\treturn {first}\n\t}}\n\twhile n > 1 {{\n\t\treturn {second}\n\t}}\n\treturn n\n}}\n\nvoid main() {{\n\tprint(half(3))\n}}\n"
+    )
+}
+
+#[test]
+fn test_a_body_with_none_and_err_is_offered_the_type_that_takes_both() {
+    let both = "change the return type of `half` to ?int!str";
+    for (first, second) in [("none", ERR), (ERR, "none")] {
+        let optional = format!("return none, or {both}");
+        let src = two("?int", first, second);
+        mismatch(&src, ERR, "expected ?int, found err(…)", Some(&optional));
+        let result = format!("return err(…) with a str, or {both}");
+        let src = two("int!str", first, second);
+        mismatch(&src, "none", "expected int!str, found none", Some(&result));
+        // a plain `T` gets the same type from both lines
+        let src = two("int", first, second);
+        let hints: Vec<_> = check_source(&src).into_iter().map(|d| d.hint).collect();
+        assert_eq!(
+            hints,
+            [Some(both.to_string()), Some(both.to_string())],
+            "{src}"
+        );
+        let shown = if second == ERR {
+            "err(\"odd\")\n"
+        } else {
+            "ok(none)\n"
+        };
+        prints(&two("?int!str", first, second), shown);
+    }
+    let src = literal_two("?int", "none", ERR);
+    let hint = "return none, or change the return type of the literal to ?int!str";
+    mismatch(&src, ERR, "expected ?int, found err(…)", Some(hint));
+    prints(&literal_two("?int!str", "none", ERR), "ok(none)\n");
+}
+
+fn literal_two(ret: &str, first: &str, second: &str) -> String {
+    format!(
+        "void main() {{\n\t{ret}(int) f = {ret}(int n) {{\n\t\tif n > 5 {{\n\t\t\treturn {first}\n\t\t}}\n\t\treturn {second}\n\t}}\n\tprint(f(9))\n}}\n"
+    )
+}
+
+#[test]
+fn test_the_returns_of_an_inner_literal_are_its_own() {
+    let src = "?int f() {\n\t?int() g = ?int() {\n\t\treturn none\n\t}\n\tprint(g())\n\treturn err(\"o\")\n}\n\nvoid main() {\n}\n";
+    let hint = "return none, or change the return type of `f` to int!str";
+    mismatch(src, "err", "expected ?int, found err(…)", Some(hint));
+    let src = "?int f() {\n\tint() g = int() {\n\t\treturn err(\"o\")\n\t}\n\tprint(g())\n\treturn none\n}\n\nvoid main() {\n}\n";
+    let hint = "change the return type of the literal to int!str";
+    mismatch(src, "err", "expected int, found err(…)", Some(hint));
+}
+
+#[test]
+fn test_two_error_types_name_none_of_them() {
+    // beside them a `none` is told `?int`, not the type of one of the errors
+    let three = "enum E {\n\tA\n}\n\nint f(int n) {\n\tif n > 2 {\n\t\treturn err(E.A)\n\t}\n\tif n > 1 {\n\t\treturn err(\"o\")\n\t}\n\treturn none\n}\n\nvoid main() {\n}\n";
+    let hint = "change the return type of `f` to ?int";
+    let got = check_source(three)
+        .into_iter()
+        .find(|d| d.pos.line == 12)
+        .and_then(|d| d.hint);
+    assert_eq!(got.as_deref(), Some(hint));
+    let src = |ret: &str| format!("enum E {{\n\tA\n}}\n\n{}", two(ret, "err(E.A)", ERR));
+    for (ret, hint) in [("?int", Some("return none")), ("int", None)] {
+        let hints: Vec<_> = check_source(&src(ret))
+            .into_iter()
+            .map(|d| d.hint)
+            .collect();
+        let want = hint.map(str::to_string);
+        assert_eq!(hints, [want.clone(), want], "{ret}");
+    }
+    let void = "enum E {\n\tA\n}\n\nvoid f(int n) {\n\tif n > 1 {\n\t\treturn err(E.A)\n\t}\n\treturn err(\"o\")\n}\n\nvoid main() {\n}\n";
+    let hints: Vec<_> = check_source(void).into_iter().map(|d| d.hint).collect();
+    assert_eq!(hints, [None, None]);
+}
+
+#[test]
+fn test_a_function_type_is_optional_in_parentheses_and_takes_no_bang() {
+    let f = |ret: &str, value: &str| {
+        format!("{ret} f(int(int) g) {{\n\treturn {value}\n}}\n\nvoid main() {{\n}}\n")
+    };
+    let hint = "change the return type of `f` to ?(int(int))";
+    mismatch(
+        &f("int(int)", "none"),
+        "none",
+        "expected int(int), found none",
+        Some(hint),
+    );
+    assert_eq!(check_source(&f("?(int(int))", "none")), []);
+    mismatch(
+        &f("int(int)", ERR),
+        ERR,
+        "expected int(int), found err(…)",
+        None,
+    );
+    mismatch(
+        &f("?(int(int))", ERR),
+        ERR,
+        "expected ?int(int), found err(…)",
+        Some("return none"),
+    );
+    let src = in_main("int(int) x = none\nprint(1)");
+    let got: Vec<_> = check_source(&src)
+        .into_iter()
+        .filter_map(|d| d.hint)
+        .collect();
+    assert_eq!(got, ["declare it as ?(int(int)) x"]);
+    assert_eq!(
+        check_source(&in_main("?(int(int)) x = none\nprint(x == none)")).len(),
+        0
+    );
+}
+
+#[test]
+fn test_the_article_fits_a_capital_vowel_and_a_renamed_module() {
+    let src = format!(
+        "enum AgeErr {{\n\tOld\n}}\n\n{}",
+        nothing("void!AgeErr", " none", "void", "print")
+    );
+    let hint = "return err(…) with an AgeErr, or write return without a value";
+    let got: Vec<_> = check_source(&src)
+        .into_iter()
+        .filter(|d| d.pos.line == 7)
+        .map(|d| d.hint)
+        .collect();
+    assert_eq!(got, [Some(hint.to_string())]);
+
+    let std = |ret: &str, value: &str| {
+        format!("use std.io as sio\n\n{ret} f(sio.IoErr e) {{\n\treturn {value}\n}}\n\nvoid main() {{\n}}\n")
+    };
+    let hint = "return err(…) with a sio.IoErr, or change the return type of `f` to ?int";
+    mismatch(
+        &std("int!sio.IoErr", "none"),
+        "none",
+        "expected int!io.IoErr, found none",
+        Some(hint),
+    );
+    let hint = "change the return type of `f` to int!sio.IoErr";
+    mismatch(
+        &std("int", "err(e)"),
+        "err",
+        "expected int, found err(…)",
+        Some(hint),
+    );
+    assert_eq!(check_source(&std("int!sio.IoErr", "err(e)")), []);
+}
+
+#[test]
+fn test_an_unknown_name_in_the_error_of_a_void_function_is_reported() {
+    let src = nothing("void", " err(zz)", "void", "half");
+    let want = [
+        diag(
+            &src,
+            "err",
+            "R12.err_place",
+            "`err(…)` needs a place of type T!E",
+            None,
+        ),
+        diag(&src, "zz", "R4.unknown_name", "unknown name `zz`", None),
+    ];
+    assert_eq!(check_source(&src), want);
+}
+
+/// The program after doing what the hint of `d` says: the return type changed, or the value of
+/// the line. `change` picks the change of the type where a hint offers both.
+fn follow(src: &str, ret: &str, d: &Diag, change: bool) -> Option<(String, String)> {
+    let hint = d.hint.as_deref()?;
+    let new_type = hint
+        .split_once("change the return type of `half` to ")
+        .map(|(_, t)| t);
+    let line = hint.split(", or ").find_map(|part| match part {
+        "return none" => Some("return none".to_string()),
+        "write return without a value" => Some("return".to_string()),
+        _ if part.starts_with("return err(…) with a str") => {
+            Some("return err(\"o\")".to_string())
+        }
+        _ if part.starts_with("return err(…) with an E") => Some("return err(E.A)".to_string()),
+        _ => None,
+    });
+    match (new_type, line) {
+        (Some(t), line) if change || line.is_none() => Some((
+            src.replacen(&format!("{ret} half("), &format!("{t} half("), 1),
+            t.to_string(),
+        )),
+        (_, Some(line)) => {
+            let mut lines: Vec<&str> = src.lines().collect();
+            let at = &mut lines[d.pos.line as usize - 1];
+            let fixed = format!("{}{line}", &at[..d.pos.col as usize - "return ".len() - 1]);
+            *at = &fixed;
+            Some((lines.join("\n") + "\n", ret.to_string()))
+        }
+        (_, None) => panic!("unknown hint {hint:?}"),
+    }
+}
+
+/// Follows the first hint until the program compiles: at most three steps, no program twice.
+/// A message without a hint ends it, which only a body with two error types may do.
+fn follow_to_the_end(start: &str, ret: &str, change: bool, two_errors: bool) {
+    let (mut src, mut ret) = (start.to_string(), ret.to_string());
+    let mut seen = vec![src.clone()];
+    for _ in 0..3 {
+        let diags = check_source(&src);
+        let Some(d) = diags.first() else { break };
+        let Some(next) = follow(&src, &ret, d, change) else {
+            assert!(
+                two_errors,
+                "no way on from {d:?} in\n{src}\nstarted at\n{start}"
+            );
+            return;
+        };
+        (src, ret) = next;
+        assert!(
+            !seen.contains(&src),
+            "back again:\n{src}\nstarted at\n{start}"
+        );
+        seen.push(src.clone());
+    }
+    assert_eq!(check_source(&src), [], "started at\n{start}");
+    assert!(dif::compile("main.dif", src.as_bytes()).is_ok(), "{src}");
+}
+
+#[test]
+fn test_following_the_hints_ends_in_a_program_that_compiles() {
+    let head = "enum E {\n\tA\n}\n\n";
+    let returns = ["int", "?int", "int!str", "int!E"];
+    let values = ["none", ERR, "err(E.A)", "n"];
+    for ret in returns {
+        for first in values {
+            for second in values {
+                // in `T!E` another error type is a wrong argument, not a wrong return type
+                let foreign = (ret == "int!str" && [first, second].contains(&"err(E.A)"))
+                    || (ret == "int!E" && [first, second].contains(&ERR));
+                if foreign {
+                    continue;
+                }
+                let two_errors = [ERR, "err(E.A)"]
+                    .iter()
+                    .all(|e| [first, second].contains(e));
+                let body = two(ret, first, second).replace("\tprint(half(3))\n", "");
+                for change in [true, false] {
+                    follow_to_the_end(&format!("{head}{body}"), ret, change, two_errors);
+                }
+            }
+        }
+    }
+    for ret in ["void", "void!str"] {
+        for first in ["", " none", " err(\"o\")"] {
+            for second in ["", " none", " err(\"o\")"] {
+                let src = format!("{ret} half(int n) {{\n\tif n > 5 {{\n\t\treturn{first}\n\t}}\n\tif n > 1 {{\n\t\treturn{second}\n\t}}\n\tprint(n)\n}}\n\nvoid main() {{\n}}\n");
+                for change in [true, false] {
+                    follow_to_the_end(&src, ret, change, false);
+                }
+            }
+        }
+    }
+    let ret = "int(int)";
+    for values in [("none", "g"), (ERR, "none"), ("none", "none")] {
+        let src = format!("{ret} half(int(int) g, int n) {{\n\tif n > 5 {{\n\t\treturn {}\n\t}}\n\treturn {}\n}}\n\nvoid main() {{\n}}\n", values.0, values.1);
+        // a function type has no `!E`, so an `err(…)` there has no hint
+        follow_to_the_end(&src, ret, true, values.0 == ERR);
+    }
+}
+
+/// `none` at a `?T!E` place is the empty value, not an error: the type the hints suggest.
+#[test]
+fn test_none_at_an_optional_result_is_no_error() {
+    let decls = "struct S {\n\t?int!str a = none\n}\n\n?int!str f() {\n\treturn (none)\n}\n\nvoid show(?int!str v) {\n\tprint(v)\n}\n\n";
+    let body = "print(f())\n?int!str x = none\nprint(x)\nx = none\nprint(x == none)\nshow(none)\nS s = S{}\nprint(s.a)\n[](?int!str) xs = [none, 1]\nprint(xs)";
+    let src = format!("{decls}{}", in_main(body));
+    prints(
+        &src,
+        "ok(none)\nok(none)\ntrue\nok(none)\nok(none)\n[ok(none), ok(some(1))]\n",
+    );
+}
