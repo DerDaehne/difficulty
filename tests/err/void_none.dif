@@ -1,0 +1,11 @@
+// expect: error[R12] 4:10
+void half(int n) {
+	if n % 2 != 0 {
+		return none
+	}
+	print("even")
+}
+
+void main() {
+	half(3)
+}

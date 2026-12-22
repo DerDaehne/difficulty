@@ -1,0 +1,11 @@
+// expect: error[R8] 4:10
+void!str half(int n) {
+	if n % 2 != 0 {
+		return none
+	}
+	print("even")
+}
+
+void!str main() {
+	try half(3)
+}

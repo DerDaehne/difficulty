@@ -1,0 +1,11 @@
+// expect: error[R8] 4:10
+int half(int n) {
+	if n % 2 != 0 {
+		return none
+	}
+	return n / 2
+}
+
+void main() {
+	print(half(3))
+}

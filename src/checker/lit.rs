@@ -65,7 +65,7 @@ impl<'a> Checker<'a> {
                 let hint = format!("return {}", self.zero(want));
                 self.err("R8.return_needs_value", p, msg, Some(hint));
             }
-            Some(e) if want == Ty::Void => {
+            Some(e) if want == Ty::Void && !self.no_result(e) => {
                 self.rvalue(e);
                 self.err(
                     "R8.return_void_value",
@@ -74,10 +74,10 @@ impl<'a> Checker<'a> {
                     None,
                 );
             }
-            Some(e) => {
-                self.at_place(want, e, None);
+            Some(e) if want != Ty::Void => {
+                self.at_site(want, e, Site::Return);
             }
-            None => {}
+            _ => {}
         }
     }
 

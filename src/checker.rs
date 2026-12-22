@@ -17,6 +17,8 @@ use crate::live::{self, CallChanges};
 mod generic;
 mod lit;
 mod p2c;
+mod place;
+use place::Site;
 
 /// The sized number types of part 2c (R8); `int` is `Ty::Int`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -2160,15 +2162,15 @@ impl<'a> Checker<'a> {
                 let hint = format!("return {}", self.zero(want));
                 self.err("R8.return_needs_value", p, msg, Some(hint));
             }
-            Some(e) if want == Ty::Void => {
+            Some(e) if want == Ty::Void && !self.no_result(e) => {
                 self.rvalue(e);
                 let msg = format!("`{name}` returns nothing; remove the value");
                 self.err("R8.return_void_value", e.pos, msg, None);
             }
-            Some(e) => {
-                self.at_place(want, e, None);
+            Some(e) if want != Ty::Void => {
+                self.at_site(want, e, Site::Return);
             }
-            None => {}
+            _ => {}
         }
     }
 
@@ -2850,7 +2852,7 @@ impl<'a> Checker<'a> {
             }
             let (known, other) = if placeless(l) { (r, l) } else { (l, r) };
             let (kt, _) = self.rvalue(known);
-            let (ot, _) = self.at_place(kt, other, None);
+            let (ot, _) = self.at_site(kt, other, Site::Compare);
             if kt == Ty::Err || ot == Ty::Err {
                 return (Ty::Err, Val::Runtime);
             }
@@ -4058,6 +4060,12 @@ impl<'a> Checker<'a> {
     /// `some(…)` take their type from this place (R12). `decl` is the name of the
     /// variable being declared, for the hint. Returns the type found and its value.
     fn at_place(&mut self, want: Ty, e: &'a Expr, decl: Option<&str>) -> (Ty, Val) {
+        self.at_site(want, e, decl.map_or(Site::Value, Site::Decl))
+    }
+
+    /// `at_place`, told where the value stands for the hint of a misplaced one.
+    fn at_site(&mut self, want: Ty, e: &'a Expr, site: Site) -> (Ty, Val) {
+        let decl = site.decl();
         if want == Ty::Err {
             // the type of the place was reported; an empty literal needs no second message
             let empty = match &e.kind {
@@ -4071,7 +4079,7 @@ impl<'a> Checker<'a> {
         }
         let r = match &e.kind {
             ExprKind::Paren(x) if !matches!(x.kind, ExprKind::Missing) => {
-                self.at_place(want, x, decl)
+                self.at_site(want, x, site)
             }
             ExprKind::NoneVal => {
                 self.uses_2b = true;
@@ -4082,9 +4090,7 @@ impl<'a> Checker<'a> {
                         (want, Val::Known)
                     }
                     _ => {
-                        let hint = decl
-                            .filter(|_| !matches!(want, Ty::Res(_)))
-                            .map(|n| format!("declare it as ?{} {n}", self.code_ty(want)));
+                        let hint = self.none_hint(want, site);
                         self.wrong_place(want, "none", e, hint);
                         (Ty::Err, Val::Runtime)
                     }
@@ -4104,15 +4110,7 @@ impl<'a> Checker<'a> {
                     }
                     _ => {
                         let (et, _) = self.rvalue(x);
-                        let hint = decl
-                            .filter(|_| et != Ty::Err && !matches!(want, Ty::Opt(_)))
-                            .map(|n| {
-                                format!(
-                                    "declare it as {}!{} {n}",
-                                    self.code_ty(want),
-                                    self.code_ty(et)
-                                )
-                            });
+                        let hint = self.err_hint(want, et, site);
                         self.wrong_place(want, "err(…)", e, hint);
                         (Ty::Err, Val::Runtime)
                     }
