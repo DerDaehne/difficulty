@@ -1,0 +1,233 @@
+struct D {
+	?str!str a = none
+	?str!str c = some("def")
+	[](?str!str) b = [none, "q", some("r")]
+}
+
+struct S {
+	?int!str a
+}
+
+struct G[T] {
+	?T!str g
+}
+
+enum En {
+	V(?int!str x)
+	W
+}
+
+const ?int!str CONST = some(5)
+
+?int!str ret(int n) {
+	if n == 0 {
+		return none
+	}
+	if n == 1 {
+		return err("bad")
+	}
+	return n
+}
+
+?str!int rets(int n) {
+	if n == 0 {
+		return (none)
+	}
+	if n == 1 {
+		return err(7)
+	}
+	return "s{n}"
+}
+
+?T!str gen[T](T x, bool b) {
+	if b {
+		return none
+	}
+	return x
+}
+
+?int!str S.get() {
+	return none
+}
+
+?[]int!str rl(int n) {
+	if n == 0 {
+		return none
+	}
+	return [n]
+}
+
+?int inner(int n) {
+	if n == 0 {
+		return none
+	}
+	return n
+}
+
+void show(?int!str v) {
+	print(v)
+}
+
+?int!str pass(int n) {
+	?int v = try ret(n)
+	return v
+}
+
+?int!str pass2(int n) {
+	?int v = inner(n)
+	return v
+}
+
+void main() {
+	print(ret(0))
+	print(ret(1))
+	print(ret(2))
+	print(rets(0))
+	print(rets(1))
+	print(rets(2))
+	print(gen(1, true))
+	print(gen("x", true))
+	print(gen("x", false))
+	?int!str d = none
+	print(d)
+	d = 3
+	print(d)
+	d = none
+	print(d)
+	d = err("e")
+	print(d)
+	show(none)
+	show(4)
+	S s = S{a: none}
+	print(s.a)
+	print(s)
+	print(s.get())
+	s.a = err("f")
+	print(s.a)
+	s.a = none
+	print(s.a)
+	[](?int!str) xs = [none, 1, err("z"), none]
+	print(xs)
+	xs[1] = none
+	xs.push(none)
+	print(xs)
+	map[str](?int!str) m = {"k": none}
+	m["j"] = none
+	print(m)
+	?int!str(int) f = ?int!str(int n) {
+		if n == 0 {
+			return none
+		}
+		return n
+	}
+	print(f(0))
+	print(f(1))
+	print(rl(0))
+	print(rl(1))
+	print(pass(0))
+	print(pass(1))
+	print(pass(2))
+	print(pass2(0))
+	print(pass2(2))
+	print(ret(0) == none)
+	print(ret(1) == none)
+	print(ret(2) == none)
+	print(ret(0) ?? 9)
+	print(ret(1) ?? 9)
+	switch ret(0) {
+		case ok(v):
+			print("ok {v}")
+		case err(e):
+			print("err {e}")
+	}
+	switch rets(0) {
+		case ok(v):
+			print("ok {v}")
+		case err(e):
+			print("err {e}")
+	}
+	En en = En.V(none)
+	print(en)
+	D dd = D{}
+	print(dd)
+	?str!str h = "long {ret(2)}"
+	print(h)
+	h = none
+	print(h)
+	[](?str!str) hs = [none, h, err("w{ret(0)}")]
+	print(hs)
+	for ?str!str q in hs {
+		print(q == none)
+	}
+	somes()
+}
+
+?int!str sret(int n) {
+	if n == 0 {
+		return some(n)
+	}
+	return (some(n + 1))
+}
+
+?T!str sgen[T](T x) {
+	return some(x)
+}
+
+?int!str S.wrapped() {
+	return some(8)
+}
+
+?[]str!str sl(str s) {
+	return some([s])
+}
+
+void take[T](T x) {
+	print(x)
+}
+
+T same[T](T x) {
+	return x
+}
+
+void opt[T](?T x) {
+	print(x)
+}
+
+void somes() {
+	print("some")
+	?int!str d = some(3)
+	print(d)
+	d = some(4)
+	print(d)
+	print(sret(0))
+	print(sret(1))
+	show(some(6))
+	S s = S{a: some(7)}
+	print(s)
+	s.a = some(9)
+	print(s.a)
+	print(s.wrapped())
+	[](?str!str) xs = [some("a{d}"), none]
+	xs.push(some("b{1}"))
+	xs[1] = some("c{2}")
+	print(xs)
+	map[str](?[]int!str) m = {"k": some([1, 2])}
+	m["j"] = some([3])
+	print(m)
+	print(En.V(some(10)))
+	?str!str(str) f = ?str!str(str t) {
+		return some("lit {t}")
+	}
+	print(f("x"))
+	print(sgen(1))
+	print(sgen("g{2}"))
+	print(sgen([3]))
+	print(sl("s{3}"))
+	print(CONST)
+	print(ret(1) ?? some(11))
+	print(d == none)
+	take(some("t{4}"))
+	?int!str r = same(some(12))
+	print(r)
+	opt(some(13))
+}

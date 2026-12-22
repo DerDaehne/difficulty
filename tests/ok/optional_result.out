@@ -1,0 +1,70 @@
+ok(none)
+err("bad")
+ok(some(2))
+ok(none)
+err(7)
+ok(some("s2"))
+ok(none)
+ok(none)
+ok(some("x"))
+ok(none)
+ok(some(3))
+ok(none)
+err("e")
+ok(none)
+ok(some(4))
+ok(none)
+S{a: ok(none)}
+ok(none)
+err("f")
+ok(none)
+[ok(none), ok(some(1)), err("z"), ok(none)]
+[ok(none), ok(none), err("z"), ok(none), ok(none)]
+{"k": ok(none), "j": ok(none)}
+ok(none)
+ok(some(1))
+ok(none)
+ok(some([1]))
+ok(none)
+err("bad")
+ok(some(2))
+ok(none)
+ok(some(2))
+true
+false
+false
+none
+some(9)
+ok none
+ok none
+En.V(ok(none))
+D{a: ok(none), c: ok(some("def")), b: [ok(none), ok(some("q")), ok(some("r"))]}
+ok(some("long ok(some(2))"))
+ok(none)
+[ok(none), ok(none), err("wok(none)")]
+true
+true
+false
+some
+ok(some(3))
+ok(some(4))
+ok(some(0))
+ok(some(2))
+ok(some(6))
+S{a: ok(some(7))}
+ok(some(9))
+ok(some(8))
+[ok(some("aok(some(4))")), ok(some("c2")), ok(some("b1"))]
+{"k": ok(some([1, 2])), "j": ok(some([3]))}
+En.V(ok(some(10)))
+ok(some("lit x"))
+ok(some(1))
+ok(some("g2"))
+ok(some([3]))
+ok(some(["s3"]))
+ok(some(5))
+some(11)
+false
+some("t4")
+ok(some(12))
+some(13)

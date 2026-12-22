@@ -1888,18 +1888,23 @@ impl<'a> Emitter<'a> {
             ExprKind::ListLit(items) => self.list_lit(e, items),
             ExprKind::MapLit(entries) => self.map_lit(e, entries),
             ExprKind::Index(base, idx, bp) => self.map_get(e, base, idx, *bp),
-            ExprKind::NoneVal => match self.ty(e) {
-                // at a `?T!E` place `none` is a success that holds no value
-                t @ Ty::Res(_) => format!("(({}){{.ok = true}})", self.c_ty(t)),
-                t => format!("(({}){{0}})", self.c_ty(t)),
-            },
-            ExprKind::SomeVal(x) => match self.ty(e) {
-                t @ Ty::Opt(i) => {
-                    let v = self.at(self.info.opts[i as usize], x);
-                    format!("(({}){{.some = true, .v = {v}}})", self.c_ty(t))
-                }
-                _ => unreachable!("some(x) without an optional type"),
-            },
+            // at a `?T!E` place the checker records the result type: build the `?T`, then wrap it
+            ExprKind::NoneVal | ExprKind::SomeVal(_) => {
+                let t = self.ty(e);
+                let opt = match t {
+                    Ty::Res(i) => self.info.ress[i as usize].0,
+                    t => t,
+                };
+                let v = match (&e.kind, opt) {
+                    (ExprKind::SomeVal(x), Ty::Opt(i)) => {
+                        let v = self.at(self.info.opts[i as usize], x);
+                        format!("(({}){{.some = true, .v = {v}}})", self.c_ty(opt))
+                    }
+                    (ExprKind::NoneVal, _) => format!("(({}){{0}})", self.c_ty(opt)),
+                    _ => unreachable!("some(x) without an optional type"),
+                };
+                self.wrap(t, opt, v)
+            }
             ExprKind::ErrVal(x) => match self.ty(e) {
                 t @ Ty::Res(i) => {
                     let v = self.at(self.info.ress[i as usize].1, x);
