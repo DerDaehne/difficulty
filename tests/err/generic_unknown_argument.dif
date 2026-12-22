@@ -1,0 +1,9 @@
+// expect: error[R4] 7:13
+T id[T](T x) {
+	return x
+}
+
+void main() {
+	int x = id(foo)
+	print(x)
+}

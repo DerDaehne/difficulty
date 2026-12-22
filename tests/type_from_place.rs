@@ -383,3 +383,335 @@ fn hints_name_a_place() {
         assert_eq!(got, [(msg, Some(hint.as_str()))], "{stmt}");
     }
 }
+
+/// An old form that tells `f64`: the expression, its type with `T` for `f64`, and that type as
+/// a list element. Without its type arguments an `int` literal beside it would tell `T`.
+const TELLS_F64: &[(&str, &str, &str)] = &[
+    ("empty[f64]()", "[]T", "[]T"),
+    ("max[f64](3, 5)", "T", "T"),
+    ("Tree[f64].Empty", "Tree[T]", "Tree[T]"),
+    ("Tree[f64].Leaf(3)", "Tree[T]", "Tree[T]"),
+    ("id[f64]", "T(T)", "(T(T))"),
+    ("conv[f64](3)", "Pair[[]T, int]", "Pair[[]T, int]"),
+];
+
+/// Where the old form `{E}` stands: the parameters of `see` before its last `T d`, and the
+/// arguments for them. `{P}` is the type of the form, `{L}` the same as a list element.
+const WRAPPED: &[(&str, &str, &str)] = &[
+    ("alone", "{P} a", "{E}"),
+    ("two", "{P} a, {P} b", "{E}, {E}"),
+    ("in a list", "[]{L} a", "[{E}]"),
+    ("two in a list", "[]{L} a", "[{E}, {E}]"),
+    ("in a map", "map[str]{L} a", "{\"k\": {E}}"),
+    ("in a variant", "Tree[{P}] a", "Tree.Leaf({E})"),
+    ("in a function literal", "{L}() f", "{F}() { return {E} }"),
+    ("in a call", "{P} a", "id({E})"),
+    ("in a call, twice", "{P} a, {P} b", "id({E}), id(id({E}))"),
+];
+
+/// `print(see(…, 5) / 2)`: `2.5` where `T` is `f64`, `2` where it is `int`.
+fn seen(form: &(&str, &str, &str), params: &str, args: &str, main: &str) -> String {
+    let (e, ty, elem) = form;
+    let fill = |s: &str| {
+        s.replace("{A}", args)
+            .replace("{E}", e)
+            .replace("{P}", ty)
+            .replace("{L}", elem)
+            .replace("{F}", &elem.replace('T', "f64"))
+    };
+    format!(
+        "{DECLS}Pair[[]R, U] conv[R, U](U x) {{\n\treturn Pair{{first: [], second: x}}\n}}\n\nT see[T]({}, T d) {{\n\treturn d\n}}\n\nvoid main() {{\n{}}}\n",
+        fill(params),
+        fill(main)
+    )
+}
+
+/// The program after a user did what the first hint without a fix says: the declaration stands
+/// above `main`'s last line, its variable where the old form stood.
+fn follow_hint(src: &str, old: &str, k: usize) -> String {
+    let ds = dif::check_source(src);
+    let hint = ds[0].hint.as_deref().unwrap_or_default();
+    let decl = hint
+        .strip_prefix("declare a variable with the type first: ")
+        .unwrap_or_else(|| panic!("no declaration in {ds:#?}\n{src}"));
+    let (left, value) = decl.split_once(" = ").unwrap();
+    let ty = left.rsplit_once(' ').unwrap().0;
+    let line = src[..ds[0].pos.offset as usize].rfind('\n').unwrap() + 1;
+    let (above, rest) = src.split_at(line);
+    let rest = rest.replacen(old, &format!("v{k}"), 1);
+    format!("{above}\t{ty} v{k} = {value}\n{rest}")
+}
+
+/// Fixed as far as `dif fix` goes, then by its hints, until nothing is left to say.
+fn fixed_by_hand(src: &str, old: &str) -> String {
+    let mut cur = src.to_string();
+    for k in 0..5 {
+        let (out, left, _) = dif::fix_source("main.dif", &cur, false);
+        if left.is_empty() {
+            return out;
+        }
+        cur = follow_hint(&out, old, k);
+    }
+    panic!("the hints lead nowhere:\n{cur}");
+}
+
+/// The type arguments of old forms are removed only where every type stays: the program prints
+/// `2.5` after `dif fix`, and, where no fix is offered, after the user followed the hints.
+#[test]
+fn a_fix_keeps_every_type() {
+    let mains = [
+        // only the old forms tell `f64`: no fix
+        ("\tprint(see({A}, 5) / 2)\n", false),
+        // something else tells it, too
+        ("\tf64 d = 5\n\tprint(see({A}, d) / 2)\n", true),
+        ("\tf64 v = see({A}, 5)\n\tprint(v / 2)\n", true),
+        // in the head of a statement with statements of its own
+        (
+            "\tif see({A}, 5) / 2 > 2 {\n\t\tprint(2.5)\n\t} else {\n\t\tprint(2)\n\t}\n",
+            false,
+        ),
+    ];
+    let mut fixes = 0;
+    let mut failed = Vec::new();
+    for form in TELLS_F64 {
+        for (place, params, args) in WRAPPED {
+            // a literal's result type is no generic type and no function type in this position
+            if *place == "in a function literal" && form.2.contains(['[', '(']) && form.1 != "[]T" {
+                continue;
+            }
+            for (main, told) in mains {
+                let src = seen(form, params, args, main);
+                let (out, left, n) = dif::fix_source("main.dif", &src, false);
+                // a function literal names its result type itself
+                let told = told || *place == "in a function literal";
+                // the literal in it says `int` where the wrapper has no place of its own
+                let literal = form.0.contains('3');
+                let done = match (n, told) {
+                    (0, true) => literal,
+                    (0, false) => out == src && !left.is_empty(),
+                    (_, told) => told && left.is_empty(),
+                };
+                fixes += usize::from(n > 0);
+                let printed = run(&fixed_by_hand(&src, form.0));
+                if !done || printed.as_deref() != Ok("2.5\n") {
+                    failed.push(format!(
+                        "{} {place}: {n} fixed, {printed:?}\n{main}{left:#?}",
+                        form.0
+                    ));
+                }
+            }
+        }
+    }
+    assert!(fixes >= 60, "only {fixes} programs get a fix");
+    assert!(failed.is_empty(), "{}", failed.join("\n\n"));
+}
+
+/// The messages of a program: id, text and hint.
+fn messages(more: &str, main: &str) -> Vec<(&'static str, String, Option<String>)> {
+    let src = format!("{DECLS}{more}void main() {{\n{main}}}\n");
+    dif::check_source(&src)
+        .into_iter()
+        .map(|d| (d.id, d.msg, d.hint))
+        .collect()
+}
+
+/// An argument is looked at before it is checked; what the look found is still reported.
+#[test]
+fn an_error_in_an_argument_is_reported_once() {
+    let more = "Pair[A, B] mk[A, B](A a, B b) {\n\treturn Pair{first: a, second: b}\n}\n\nvoid run[T](T a, T(T) f) {\n\tprint(f(a))\n}\n\n";
+    for stmt in [
+        "int x = id(foo)",
+        "int x = id(id(foo))",
+        "int x = id(foo + 1)",
+        "[]int x = id([foo])",
+        "int x = id(foo(1))",
+        "int x = max(foo, 3)",
+        "Pair[int, str] x = mk(foo, \"a\")",
+        "Tree[int] x = Tree.Leaf(foo)",
+        "bool x = Tree.Leaf(1) == Tree.Leaf(foo)",
+        "bool x = Tree.Leaf(foo) == Tree.Leaf(1)",
+        "run(1, int(int a) { return foo })",
+        // no place: the unknown name is the reason, not the missing type
+        "print(id(foo))",
+        "print(Tree.Leaf(foo))",
+    ] {
+        let got = messages(more, &format!("\t{stmt}\n"));
+        let want = ("R4.unknown_name", "unknown name `foo`".to_string(), None);
+        assert_eq!(got, [want], "{stmt}");
+    }
+}
+
+/// A const is checked once, on first use; that use may be one that is only looked at.
+#[test]
+fn an_error_in_a_const_is_reported_from_a_look() {
+    let more = "struct Hold {\n\tTree[int] t = Tree.Leaf(C)\n}\n\nconst int C = foo\n\n";
+    let ids: Vec<_> = messages(more, "\tprint(Hold{})\n")
+        .into_iter()
+        .map(|m| m.0)
+        .collect();
+    assert_eq!(ids, ["R4.unknown_name"]);
+}
+
+/// Instances without end are reported also where the call is only looked at.
+#[test]
+fn endless_instances_in_an_argument_are_reported() {
+    let more = "int deep[T](T x, int n) {\n\treturn id(deep([x], n))\n}\n\n";
+    let ids: Vec<_> = messages(more, "\tprint(deep(1, 2))\n")
+        .into_iter()
+        .map(|m| m.0)
+        .collect();
+    assert_eq!(ids, ["R27.instance_depth"]);
+}
+
+/// Each operand of `==` and `!=` is the place of the other, whichever side it is on.
+#[test]
+fn equality_does_not_depend_on_the_order() {
+    let vars = "\t[]int e = []\n\t[]f64 fs = [1.5]\n";
+    let pairs = [
+        ("Tree.Leaf(3)", "Tree.Empty", "false"),
+        ("id(e)", "empty()", "true"),
+        ("e", "empty()", "true"),
+        ("max(3.0, 5.0)", "max(3, 5)", "true"),
+        ("Tree.Leaf(3)", "Tree.Leaf(3.5)", "false"),
+        ("Tree.Leaf(3)", "Tree.Leaf(fs[0])", "false"),
+    ];
+    for (a, b, equal) in pairs {
+        for (l, r) in [(a, b), (b, a)] {
+            let src =
+                format!("{DECLS}void main() {{\n{vars}\tprint(fs)\n\tprint({l} == {r})\n\tprint({l} != {r})\n}}\n");
+            let unequal = if equal == "true" { "false" } else { "true" };
+            let want = format!("[1.5]\n{equal}\n{unequal}\n");
+            assert_eq!(run(&src), Ok(want), "{l} == {r}");
+        }
+    }
+    // a literal is no place, on neither side
+    for stmt in ["print(max(3, 5) == 5.0)", "print(5.0 == max(3, 5))"] {
+        let ids: Vec<_> = messages("", &format!("\t{stmt}\n"))
+            .into_iter()
+            .map(|m| m.0)
+            .collect();
+        assert_eq!(ids, ["R8.binary_types"], "{stmt}");
+    }
+    // both sides told only by their own type arguments: removing them would compare `int`
+    let src = format!("{DECLS}void main() {{\n\tprint(max[f64](3, 5) == max[f64](5, 5))\n}}\n");
+    let (out, left, n) = dif::fix_source("main.dif", &src, false);
+    assert_eq!((out.as_str(), left.len(), n), (src.as_str(), 2, 0));
+}
+
+/// A place that does not fit the value: a literal of another kind, a type of another shape.
+#[test]
+fn a_place_of_another_kind_tells_nothing() {
+    let more = "Pair[T, T] twin[T]() {\n\treturn twin()\n}\n\n";
+    let first = "declare a variable with the type first: ";
+    let cases = [
+        (
+            "int k = id(2.5)",
+            "R27.infer_conflict",
+            "`T` is int from the place, found f64",
+            None,
+        ),
+        (
+            "Pair[int, str] p = twin()",
+            "R27.type_arg_missing",
+            "cannot infer `T` for `twin`: no place names the type",
+            Some(format!("{first}Pair[…, …] x = twin()")),
+        ),
+        (
+            "str(int) f = max",
+            "R8.type_mismatch",
+            "expected str(int), found T(T, T)",
+            None,
+        ),
+    ];
+    for (stmt, id, msg, hint) in cases {
+        let got = messages(more, &format!("\t{stmt}\n"));
+        assert_eq!(got, [(id, msg.to_string(), hint)], "{stmt}");
+    }
+}
+
+/// `conv[f64](3)` writes only the types no argument can tell; they count as if all stood there.
+#[test]
+fn type_arguments_for_the_result_only() {
+    let conv = "Pair[[]R, U] conv[R, U](U x) {\n\treturn Pair{first: [], second: x}\n}\n\nR pull[R, U](Pair[[]R, U] p, R d) {\n\treturn p.first.first() ?? d\n}\n\n";
+    let first = "declare a variable with the type first: ";
+    let cases = [
+        ("Pair[[]str, int] p = conv[str](3)", None),
+        (
+            "Pair[[]int, int] p = conv[str](3)",
+            Some("Pair[[]str, int] x = conv(3)"),
+        ),
+        ("print(conv[str](3))", Some("Pair[[]str, int] x = conv(3)")),
+        (
+            "print(pull(conv[f64](3), 5) / 2)",
+            Some("Pair[[]f64, int] x = conv(3)"),
+        ),
+    ];
+    for (stmt, hint) in cases {
+        let src = format!("{DECLS}{conv}void main() {{\n\t{stmt}\n}}\n");
+        let ds = dif::check_source(&src);
+        assert_eq!(ds.len(), 1, "{stmt}: {ds:#?}");
+        assert_eq!(ds[0].id, "R27.type_arg_inferred", "{stmt}");
+        assert_eq!(ds[0].fix.is_some(), hint.is_none(), "{stmt}");
+        let want = hint.map_or("conv(3)".to_string(), |h| format!("{first}{h}"));
+        assert_eq!(ds[0].hint.as_deref(), Some(want.as_str()), "{stmt}");
+    }
+}
+
+/// One mistake, one message: type arguments that do not fit the place, or none that could.
+#[test]
+fn type_arguments_that_do_not_fit_are_one_message() {
+    let first = "declare a variable with the type first: ";
+    let cases = [
+        ("[]int xs = empty[str]()", "[]str xs = empty()"),
+        ("Tree[int] t = Tree[str].Empty", "Tree[str] x = Tree.Empty"),
+        ("int(int, int) f = max[str]", "str(str, str) f = max"),
+        (
+            "Tree[int](int) f = Tree[str].Leaf",
+            "Tree[str](str) f = Tree.Leaf",
+        ),
+        ("print(id(Tree[int].Leaf))", "Tree[int](int) f = Tree.Leaf"),
+        // the literal would say `int`: its own variable gives it the written type
+        ("print(Tree[?int].Leaf(3))", "?int value = 3"),
+    ];
+    for (stmt, hint) in cases {
+        let src = format!("{DECLS}void main() {{\n\t{stmt}\n}}\n");
+        let ds = dif::check_source(&src);
+        let got: Vec<_> = ds
+            .iter()
+            .map(|d| (d.hint.clone().unwrap_or_default(), d.fix.is_some()))
+            .collect();
+        assert_eq!(got, [(format!("{first}{hint}"), false)], "{stmt}: {ds:#?}");
+    }
+}
+
+/// A statement with another error means nothing yet: its type arguments stay until it is right.
+#[test]
+fn no_fix_beside_another_error() {
+    let src = format!("{DECLS}void main() {{\n\tprint(max[int](foo, 3))\n\t[]int xs = empty[int]()\n\tprint(xs)\n}}\n");
+    let (out, left, n) = dif::fix_source("main.dif", &src, false);
+    assert_eq!(n, 1);
+    assert_eq!(out, src.replace("empty[int]", "empty"));
+    let ids: Vec<_> = left.iter().map(|d| d.id).collect();
+    assert_eq!(ids, ["R27.type_arg_inferred", "R4.unknown_name"]);
+}
+
+/// The error need not be in the argument: the whole statement is still wrong.
+#[test]
+fn no_fix_where_the_statement_does_not_fit() {
+    let src = format!(
+        "{DECLS}void main() {{\n\tint n = 1\n\tstr s = max(max[int](n, 3), n)\n\tprint(s)\n}}\n"
+    );
+    let (out, left, n) = dif::fix_source("main.dif", &src, false);
+    assert_eq!((out.as_str(), n), (src.as_str(), 0));
+    let ids: Vec<_> = left.iter().map(|d| d.id).collect();
+    assert_eq!(ids, ["R8.type_mismatch", "R27.type_arg_inferred"]);
+}
+
+/// Two statements that would ask for the same new instance: neither gets a fix.
+#[test]
+fn no_fix_in_a_second_statement_of_the_same_kind() {
+    let stmt = "\tprint(see([max[f64](3, 5)], d) / 2)\n";
+    let src = format!("{DECLS}T see[T]([]T a, T d) {{\n\treturn d\n}}\n\nvoid main() {{\n\tf64 d = 5\n{stmt}{stmt}}}\n");
+    let (out, left, n) = dif::fix_source("main.dif", &src, false);
+    assert_eq!((out.as_str(), left.len(), n), (src.as_str(), 2, 0));
+}

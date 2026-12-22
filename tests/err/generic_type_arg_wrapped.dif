@@ -1,0 +1,12 @@
+// expect: error[R27] 11:19
+[]T empty[T]() {
+	return []
+}
+
+T deep[T]([][]T a, T d) {
+	return a[0].first() ?? d
+}
+
+void main() {
+	print(deep([empty[f64]()], 5) / 2)
+}

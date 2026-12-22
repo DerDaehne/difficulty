@@ -512,8 +512,9 @@ written; every instance is its own type and code (`Pair[int, str]`).
 - **Type from the place:** what the arguments leave open comes from where the value goes, as
   for `none`, `[]`, `{}`: `[]int xs = empty()`, `Tree[int] t = Tree.Empty`,
   `int(int, int) f = max`, `Pair[int, str] p = Pair{first: 1, second: "a"}`. Type arguments
-  stand only in types: `max[int](3, 5)`, `Tree[int].Empty` are R27, fix removes them. Without
-  a place it is R27: declare a variable with the type first.
+  stand only in types: `max[int](3, 5)`, `Tree[int].Empty` are R27; the fix removes them if
+  every type stays the same. Else, and without a place (R27): declare a variable with the
+  type first. In `a == b` either side is the place of the other.
 
 ```dif
 T max[ordered T](T a, T b) {

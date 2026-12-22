@@ -417,20 +417,13 @@ fn name_of_a_generic_function_with_type_arguments_as_an_argument() {
     let src = format!(
         "T apply[T](T() f) {{\n\treturn f()\n}}\n\nvoid show(int() f) {{\n\tprint(f())\n}}\n\nvoid main() {{\n\tshow(apply[int]() {BODY})\n}}\n"
     );
-    // the call has the type `int`, which `show` does not take: its own message; the place
-    // tells `int()`, not the written `int`, so the type arguments keep their fix to the user
+    // the call has the type `int`, which `show` does not take: one message for the call; the
+    // place tells `int()`, not the written `int`, so the type arguments get no fix
     let ds = dif::check_source(&src);
     let ids: Vec<_> = ds.iter().map(|d| d.id).collect();
-    assert_eq!(
-        ids,
-        [
-            "R8.type_mismatch",
-            "R27.type_arg_inferred",
-            "R26.block_argument"
-        ]
-    );
-    assert!(ds[1].fix.is_none());
-    let d = &ds[2];
+    assert_eq!(ids, ["R27.type_arg_inferred", "R26.block_argument"]);
+    assert!(ds[0].fix.is_none());
+    let d = &ds[1];
     assert_eq!((d.pos.line, d.pos.col), (10, 20));
     assert!(d.fix.is_some());
 }

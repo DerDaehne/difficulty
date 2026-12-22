@@ -52,4 +52,7 @@ void main() {
 	// a constructor where a function is wanted
 	Tree[int](int) leaf = Tree.Leaf
 	print(leaf(7))
+	// either operand of == is the place of the other
+	print(Tree.Empty == Tree.Leaf(3))
+	print(max(3, 5) == max(3.0, 5.0))
 }

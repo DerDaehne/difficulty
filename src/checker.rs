@@ -9,7 +9,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::*;
-use crate::diag::{Diag, Pos};
+use crate::diag::{Diag, Fix, Pos};
 use crate::generics::{self, Request};
 use crate::lexer::Fmt;
 use crate::live::{self, CallChanges};
@@ -252,6 +252,13 @@ pub fn check(
     let derived = derive(&first.fns, &first.facts);
     let mut c = Checker::new(file, src, m, templates, stride, Some(derived));
     c.module();
+    let mut proven = HashMap::new();
+    if !c.old_forms.is_empty() {
+        let mut bare = Checker::new(file, src, m, templates, stride, None);
+        bare.bare = true;
+        bare.module();
+        proven = c.proven_old_forms(&bare);
+    }
     let hidden = c.hidden_types();
     let types = c
         .types
@@ -306,6 +313,16 @@ pub fn check(
     }
     let mut diags = c.diags;
     diags.extend(c.block_diags);
+    diags.extend(c.const_diags);
+    for d in &mut diags {
+        if !d.id.starts_with("R27.type_arg_inferred") {
+            continue;
+        }
+        if let Some((plain, fix)) = proven.remove(&d.pos.offset) {
+            d.hint = Some(plain);
+            d.fix = Some(Box::new(fix));
+        }
+    }
     (diags, info, c.requests)
 }
 
@@ -583,14 +600,41 @@ struct Checker<'a> {
     requested: HashSet<String>,
     /// How deep instances nest in the declaration being checked.
     depth: u32,
-    /// Expressions with written type arguments that alone tell the type of their place: the
-    /// place of such an expression tells nothing about it (R27, no fix).
-    own_targs: HashSet<(u32, u32)>,
+    /// Type arguments written where a value stands, by the place of their `[` (R27).
+    old_forms: HashMap<u32, OldForm>,
+    /// Checks as if no value had written type arguments: what the program means once `dif fix`
+    /// removed them.
+    bare: bool,
+    /// Expressions whose last check found no type. Their place may stand in `exprs` instead.
+    untyped: HashSet<(u32, u32)>,
+    /// The span of the expressions checked so far in the current statement.
+    extent: Option<(u32, u32)>,
+    /// Errors of global consts, apart from `diags`: a const is checked once, on first use, also
+    /// when that use is only looked at (`quiet`).
+    const_diags: Vec<Diag>,
     /// The argument being looked at for the inference of an outer generic call.
     peek_at: Option<(u32, u32)>,
+    /// The errors a look at an argument dropped, by its span.
+    look_errors: HashMap<(u32, u32), Vec<Diag>>,
     callees: HashMap<(u32, u32), String>,
     enum_bases: HashMap<(u32, u32), u32>,
     aliases: HashMap<String, String>,
+}
+
+/// Type arguments written where a value stands: `[int]` in `empty[int]()`.
+struct OldForm {
+    end: u32,
+    /// The expression without them.
+    plain: String,
+    /// The span of the innermost statement around them.
+    statement: Option<(u32, u32)>,
+}
+
+/// How much was reported at some point (`Checker::reported`).
+struct Reported {
+    diags: usize,
+    hints: usize,
+    unknown: usize,
 }
 
 /// A generic `struct` or `enum` with its methods.
@@ -684,12 +728,33 @@ impl<'a> Checker<'a> {
             requests: Vec::new(),
             requested: HashSet::new(),
             depth: 0,
-            own_targs: HashSet::new(),
+            old_forms: HashMap::new(),
+            bare: false,
+            untyped: HashSet::new(),
+            extent: None,
+            const_diags: Vec::new(),
             peek_at: None,
+            look_errors: HashMap::new(),
             callees: HashMap::new(),
             enum_bases: HashMap::new(),
             aliases: HashMap::new(),
         }
+    }
+
+    fn reported(&self) -> Reported {
+        Reported {
+            diags: self.diags.len(),
+            hints: self.hints.len(),
+            unknown: self.unknown.len(),
+        }
+    }
+
+    /// Drops what was reported since `mark`; a name reported since then is reported again when
+    /// it is met again.
+    fn unreport(&mut self, mark: &Reported) {
+        self.diags.truncate(mark.diags);
+        self.hints.truncate(mark.hints);
+        self.unknown.truncate(mark.unknown);
     }
 
     fn err(&mut self, code: &'static str, pos: Pos, msg: impl Into<String>, hint: Option<String>) {
@@ -1180,7 +1245,9 @@ impl<'a> Checker<'a> {
             .collect();
         for (ty, d) in list {
             self.in_default = true;
-            self.at_place(ty, d, None);
+            self.statement(|c| {
+                c.at_place(ty, d, None);
+            });
             self.in_default = false;
         }
     }
@@ -1256,6 +1323,7 @@ impl<'a> Checker<'a> {
                 self.consts.insert(key, ConstState::Todo(d));
                 if !self.const_too_deep {
                     self.const_too_deep = true;
+                    let before = self.diags.len();
                     let msg =
                         format!("`{key}` depends on more than {MAX_CONST_DEPTH} consts in a row");
                     self.err(
@@ -1264,6 +1332,7 @@ impl<'a> Checker<'a> {
                         msg,
                         Some("compute it in fewer steps".into()),
                     );
+                    self.const_diags.extend(self.diags.drain(before..));
                 }
                 Some((Ty::Err, Val::Known))
             }
@@ -1271,13 +1340,14 @@ impl<'a> Checker<'a> {
                 self.consts.insert(key, ConstState::Busy);
                 let scopes = std::mem::take(&mut self.scopes);
                 let cur = self.cur.take();
+                let before = self.diags.len();
                 let ty = self.ty(&d.ty, false);
                 self.const_depth += 1;
-                let (t, v) = self.at_place(ty, &d.value, None);
+                let (mut t, mut v) = (Ty::Err, Val::Known);
+                self.statement(|c| (t, v) = c.at_place(ty, &d.value, None));
                 self.const_depth -= 1;
                 self.scopes = scopes;
                 self.cur = cur;
-                let mut v = v;
                 if t == Ty::Err {
                     v = Val::Known; // reported; its users need no second message
                 } else if v == Val::Runtime {
@@ -1285,6 +1355,7 @@ impl<'a> Checker<'a> {
                     self.err("R4.const_runtime", d.value.pos, msg, None);
                     v = Val::Known;
                 }
+                self.const_diags.extend(self.diags.drain(before..));
                 let v = self.mask(ty, v);
                 self.consts.insert(key, ConstState::Done(ty, v, d.pos));
                 Some((ty, v))
@@ -1788,17 +1859,45 @@ impl<'a> Checker<'a> {
     }
 
     fn stmt(&mut self, s: &'a Stmt) {
+        let inner = self.statement(|c| c.stmt_kind(s));
+        if let Some((from, to)) = inner {
+            self.extend(from, to);
+        }
+    }
+
+    /// Checks one statement, or an expression that stands alone (a const, a field default), and
+    /// notes its span at the old forms in it. Returns the span of its expressions.
+    fn statement(&mut self, check: impl FnOnce(&mut Self)) -> Option<(u32, u32)> {
+        let outer = self.extent.take();
+        check(self);
+        let inner = std::mem::replace(&mut self.extent, outer);
+        if let Some((from, to)) = inner {
+            // the head of an `if` or `switch` belongs to the statement around this one
+            let inside = self.old_forms.iter_mut();
+            for (_, f) in inside.filter(|(at, _)| (from..to).contains(at)) {
+                f.statement = f.statement.or(inner);
+            }
+        }
+        inner
+    }
+
+    fn extend(&mut self, from: u32, to: u32) {
+        let (a, b) = self.extent.unwrap_or((from, to));
+        self.extent = Some((a.min(from), b.max(to)));
+    }
+
+    fn stmt_kind(&mut self, s: &'a Stmt) {
         match s {
             Stmt::Var(v) => {
                 let before = self.diags.len();
                 let ty = self.ty(&v.ty, false);
-                let typed = self.diags.len();
+                let typed = self.reported();
                 self.declaring = Some(v.name.clone());
                 let (_, val) = self.at_place(ty, &v.value, Some(&v.name));
                 self.declaring = None;
-                if typed > before {
+                if typed.diags > before {
                     // the type was reported: no second message for the value
-                    self.diags.truncate(typed);
+                    self.unreport(&typed);
                 }
                 let val = self.mask(ty, val);
                 self.declare(&v.name, v.pos, ty, v.is_const, val, None);
@@ -2501,6 +2600,7 @@ impl<'a> Checker<'a> {
             self.last_callee = None;
             self.last_effect = None;
         }
+        self.extend(e.pos.offset, e.end);
         let r = self.expr_kind(e, place);
         if matches!(e.kind, ExprKind::Call(..)) && self.call_effect(e) {
             if let Some(fr) = self.frames.last_mut() {
@@ -2508,6 +2608,11 @@ impl<'a> Checker<'a> {
             }
         }
         self.exprs.insert((e.pos.offset, e.end), r.0);
+        if r.0 == Ty::Err {
+            self.untyped.insert((e.pos.offset, e.end));
+        } else {
+            self.untyped.remove(&(e.pos.offset, e.end));
+        }
         if self.is_2c(r.0) {
             self.uses_2c = true;
         }
@@ -2720,10 +2825,27 @@ impl<'a> Checker<'a> {
     }
 
     /// `t == Tree.Empty`: a generic operand takes its type parameters from the other operand,
-    /// as from any place (R27); a literal operand tells no type and leaves both as they are.
+    /// as from any place (R27). Of two generic operands the one that tells the type of the
+    /// other is the place, whichever side it is on.
     fn equal_generic(&mut self, op: &str, l: &'a Expr, r: &'a Expr, opos: Pos) -> (Ty, Val) {
-        let left_known = !self.types_from_other_operand(l) || self.types_from_other_operand(r);
-        let (known, other) = if left_known { (l, r) } else { (r, l) };
+        let left_is_place = !self.types_from_other_operand(l)
+            || self.types_from_other_operand(r) && {
+                let (_, errors) = self.quiet(|c| c.equal_at(op, l, r, opos, false));
+                !errors.is_empty()
+            };
+        self.equal_at(op, l, r, opos, left_is_place)
+    }
+
+    /// One operand checked as the place of the other; a literal operand tells no type.
+    fn equal_at(
+        &mut self,
+        op: &str,
+        l: &'a Expr,
+        r: &'a Expr,
+        opos: Pos,
+        left_is_place: bool,
+    ) -> (Ty, Val) {
+        let (known, other) = if left_is_place { (l, r) } else { (r, l) };
         let (kt, kv) = self.expr(known);
         if kt == Ty::Err {
             return (Ty::Err, Val::Runtime);
@@ -2731,15 +2853,10 @@ impl<'a> Checker<'a> {
         let (ot, ov) = if kt.is_lit() {
             self.expr(other)
         } else {
-            if generic::targs_site(known).is_some() {
-                if let Some(site) = generic::targs_site(other) {
-                    self.own_targs.insert((site.pos.offset, site.end));
-                }
-            }
             self.at_place(kt, other, None)
         };
         let (k, o) = ((known, kt, kv), (other, ot, ov));
-        let (a, b) = if left_known { (k, o) } else { (o, k) };
+        let (a, b) = if left_is_place { (k, o) } else { (o, k) };
         self.arith(op, op, a, b, opos)
     }
 

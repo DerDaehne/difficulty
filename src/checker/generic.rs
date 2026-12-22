@@ -184,8 +184,31 @@ fn strip(e: &Expr) -> &Expr {
     }
 }
 
+/// A literal that has no type yet can be a value of type `to`.
+fn lit_fits_type(lit: Ty, to: Ty) -> bool {
+    match lit {
+        Ty::IntLit => to.is_number(),
+        Ty::FloatLit => to.is_float(),
+        _ => false,
+    }
+}
+
 fn plural(n: usize) -> String {
     format!("{n} type argument{}", if n == 1 { "" } else { "s" })
+}
+
+/// What inference and hints need to know about a generic function or variant: its type
+/// parameters, its parameters (type and name), the type of its value, and how the value is
+/// written without type arguments.
+struct Shape<'s> {
+    names: Vec<&'s str>,
+    params: Vec<(&'s str, &'s str)>,
+    pats: Vec<Pat>,
+    ret: Pat,
+    ret_text: String,
+    plain: String,
+    /// The variable of a hint; empty for the usual one.
+    var: &'static str,
 }
 
 impl<'a> Checker<'a> {
@@ -448,12 +471,8 @@ impl<'a> Checker<'a> {
 
     /// A type written in the spelling of keys, without reporting anything.
     fn ty_text(&mut self, s: &str) -> Ty {
-        let (d, h) = (self.diags.len(), self.hints.len());
-        let mut rest = s;
-        let t = self.ty_top(&mut rest, Pos::default(), false, true);
-        self.diags.truncate(d);
-        self.hints.truncate(h);
-        t
+        self.quiet(|c| c.ty_top(&mut { s }, Pos::default(), false, true))
+            .0
     }
 
     /// Can `<` compare values of this type: numbers, `rune`, `str` and `ordered` type parameters.
@@ -558,7 +577,8 @@ impl<'a> Checker<'a> {
         args: Vec<String>,
         pos: Pos,
     ) {
-        if !self.requested.insert(key.clone()) {
+        // `bare` needs every place that asks (`proven_old_forms`)
+        if self.requested.contains(&key) && !self.bare {
             return;
         }
         let depth = self.depth + 1;
@@ -567,6 +587,7 @@ impl<'a> Checker<'a> {
             self.err("R27.instance_depth", pos, msg, None);
             return;
         }
+        self.requested.insert(key.clone());
         self.requests.push(Request {
             is_type,
             generic: generic.to_string(),
@@ -586,13 +607,26 @@ impl<'a> Checker<'a> {
         if typeless(inner) || self.generic_struct_lit(inner) {
             return None;
         }
-        let (d, h) = (self.diags.len(), self.hints.len());
         let outer = self.peek_at.replace((inner.pos.offset, inner.end));
-        let (t, _) = self.expr(inner);
+        let ((t, _), found) = self.quiet(|c| c.expr(inner));
         self.peek_at = outer;
-        self.diags.truncate(d);
-        self.hints.truncate(h);
+        let at = (inner.pos.offset, inner.end);
+        if found.is_empty() {
+            self.look_errors.remove(&at);
+        } else {
+            self.look_errors.insert(at, found);
+        }
         Some(t)
+    }
+
+    /// Checks without reporting: what `check` reports is dropped, and a name it reported counts
+    /// as unreported again. Also returns the dropped errors.
+    pub(super) fn quiet<T>(&mut self, check: impl FnOnce(&mut Self) -> T) -> (T, Vec<Diag>) {
+        let mark = self.reported();
+        let r = check(self);
+        let dropped = self.diags.split_off(mark.diags);
+        self.unreport(&mark);
+        (r, dropped)
     }
 
     /// A literal of a generic struct: like `[]`, it has no type without its place (R27).
@@ -627,17 +661,12 @@ impl<'a> Checker<'a> {
         if b == t {
             return Ok(());
         }
-        let fits = |lit: Ty, to: Ty| match lit {
-            Ty::IntLit => to.is_number(),
-            Ty::FloatLit => to.is_float(),
-            _ => false,
-        };
-        if t.is_lit() && (fits(t, b) || b.is_lit()) {
+        if t.is_lit() && (lit_fits_type(t, b) || b.is_lit()) {
             if b == Ty::IntLit && t == Ty::FloatLit {
                 binds[i] = Some((t, f));
             }
             Ok(())
-        } else if b.is_lit() && fits(b, t) {
+        } else if b.is_lit() && lit_fits_type(b, t) {
             binds[i] = Some((t, from));
             Ok(())
         } else {
@@ -725,7 +754,7 @@ impl<'a> Checker<'a> {
     }
 
     /// Infers the type parameters from the arguments and reports a conflict between two of
-    /// them. Returns the type of each argument that has one, with its parameter.
+    /// them (`false`).
     fn infer(
         &mut self,
         tps: &[TParam],
@@ -733,11 +762,9 @@ impl<'a> Checker<'a> {
         pairs: &[(usize, &'a Expr)],
         names: &[&str],
         binds: &mut Binds,
-    ) -> Option<Vec<(usize, Ty)>> {
-        let mut tys = Vec::new();
+    ) -> bool {
         for (j, a) in pairs {
             let Some(t) = self.peek_ty(a) else { continue };
-            tys.push((*j, t));
             if let Err((i, b, from)) = self.unify(&pats[*j], t, *j, binds) {
                 let msg = format!(
                     "`{}` is {} from `{}`, found {}",
@@ -747,10 +774,10 @@ impl<'a> Checker<'a> {
                     self.tn(t)
                 );
                 self.err("R27.infer_conflict", strip(a).pos, msg, None);
-                return None;
+                return false;
             }
         }
-        Some(tys)
+        true
     }
 
     /// What the place says about the type parameters: `ret` (the type the expression has,
@@ -774,12 +801,7 @@ impl<'a> Checker<'a> {
             match binds[i] {
                 None => binds[i] = Some((pt, usize::MAX)),
                 Some((b, from)) if b.is_lit() => {
-                    let fits = if b == Ty::IntLit {
-                        pt.is_number()
-                    } else {
-                        pt.is_float()
-                    };
-                    if !fits {
+                    if !lit_fits_type(b, pt) {
                         return Err((i, pt, b, from));
                     }
                     binds[i] = Some((pt, from));
@@ -815,15 +837,6 @@ impl<'a> Checker<'a> {
         );
         self.err("R27.infer_conflict", at.unwrap_or_default(), msg, None);
         false
-    }
-
-    /// The place of `e` is unknown when its own type arguments told it (`own_targs`).
-    fn own_place(&self, e: &Expr, place: Ty) -> Ty {
-        if self.own_targs.contains(&(e.pos.offset, e.end)) {
-            Ty::Err
-        } else {
-            place
-        }
     }
 
     /// `text` with each type parameter replaced by its type, or by `…` where none is known.
@@ -869,74 +882,145 @@ impl<'a> Checker<'a> {
         format!("declare a variable with the type first: {ty} {var} = {value}")
     }
 
-    /// The hint for a call whose parameters `open` neither arguments nor place tell: a
-    /// variable takes the result where the return type names them, else an argument.
-    fn call_hint(
+    /// The hint where the type parameters `open` of `s` have no type, or without the written
+    /// type arguments not the one in `binds`: a variable takes the value where its type tells
+    /// them, else the argument that does. `told` is what the arguments tell.
+    fn place_hint(
         &self,
-        g: &Func,
+        s: &Shape,
         pairs: &[(usize, &Expr)],
+        told: &Binds,
         binds: &Binds,
         open: &[usize],
-        call: &str,
     ) -> String {
-        let names: Vec<&str> = g.tparams.iter().map(|p| p.name.as_str()).collect();
-        let tells = |text: &str| {
-            let p = pat(text, &names);
-            open.iter().any(|i| mentions(&p, *i))
+        let untold_by_result = |i: usize| {
+            let fits = |b: Ty| binds[i].is_some_and(|(t, _)| lit_fits_type(b, t));
+            !mentions(&s.ret, i) || told[i].is_some_and(|(b, _)| !fits(b))
         };
-        let arg = pairs
-            .iter()
-            .find(|(j, _)| tells(&g.params[*j].ty.name))
-            .filter(|_| !tells(&g.ret.name));
+        let arg = open.iter().find(|i| untold_by_result(**i)).and_then(|&i| {
+            let from = told[i].map(|(_, j)| j);
+            pairs
+                .iter()
+                .find(|(j, _)| from.map_or(mentions(&s.pats[*j], i), |f| f == *j))
+        });
         match arg {
             Some((j, a)) => {
-                let p = &g.params[*j];
-                self.declare_first(&p.ty.name, &names, binds, &p.name, self.text(a))
+                let (ty, name) = s.params[*j];
+                self.declare_first(ty, &s.names, binds, name, self.text(strip(a)))
             }
-            None => self.declare_first(&g.ret.name, &names, binds, "", call),
+            None => self.declare_first(&s.ret_text, &s.names, binds, s.var, &s.plain),
         }
     }
 
+    /// The types written at `ts` by type parameter: all of them, or only those of `result_only`,
+    /// the parameters no argument can tell (`decode[Config](text)`). `None` for another count or
+    /// a type that is wrong itself.
+    fn written_types(
+        &mut self,
+        ts: &'a [TypeRef],
+        n: usize,
+        result_only: &[usize],
+    ) -> Option<Binds> {
+        let written: Vec<Ty> = ts.iter().map(|t| self.ty(t, false)).collect();
+        let all: Vec<usize> = (0..n).collect();
+        let params = if written.len() == n {
+            &all[..]
+        } else {
+            result_only
+        };
+        if written.len() != params.len() || written.contains(&Ty::Err) {
+            return None;
+        }
+        let mut binds: Binds = vec![None; n];
+        for (i, t) in params.iter().zip(written) {
+            binds[*i] = Some((t, usize::MAX));
+        }
+        Some(binds)
+    }
+
     /// Type arguments where a value stands (`empty[int]()`, `Tree[int].Empty`, `max[int]`):
-    /// they are written only in types (R27). `inferred` is what the arguments and the place
-    /// tell without them; the fix removes them only when that is complete and, for as many
-    /// types as the declaration has, the same, so the fixed program means the same.
-    /// Returns the written types when they can stand in for the inferred ones.
-    fn written_targs(
+    /// they are written only in types (R27). `binds` are the types with them, `told` what the
+    /// arguments tell. The fix comes once the whole statement is proven to mean the same
+    /// without them (`prove_old_forms`); until then the hint names a place.
+    fn old_form(
         &mut self,
         id: &'static str,
-        ts: &'a [TypeRef],
         (from, to): (u32, u32),
-        inferred: &Binds,
-        plain: &str,
-        hint: impl Fn(&Self, &Binds) -> String,
-    ) -> Option<Vec<Ty>> {
-        let written: Vec<Ty> = ts.iter().map(|t| self.ty(t, false)).collect();
-        let n = inferred.len();
-        let complete = inferred.iter().all(|b| b.is_some());
-        let same = written.len() == n
-            && inferred
-                .iter()
-                .zip(&written)
-                .all(|(b, w)| b.is_some_and(|b| self.lit_default(b.0) == *w));
-        let fix = complete && (same || written.len() != n);
-        let hint = if fix {
-            plain.to_string()
-        } else if written.len() == n && !written.contains(&Ty::Err) {
-            hint(self, &written.iter().map(|t| Some((*t, 0))).collect())
-        } else {
-            hint(self, inferred)
-        };
+        s: &Shape,
+        pairs: &[(usize, &Expr)],
+        told: &Binds,
+        binds: &Binds,
+    ) {
+        let differs = |i: &usize| told[*i].map(|b| self.lit_default(b.0)) != binds[*i].map(|b| b.0);
+        let mut open: Vec<usize> = (0..binds.len()).filter(differs).collect();
+        if open.is_empty() {
+            open = (0..binds.len()).collect();
+        }
+        let hint = self.place_hint(s, pairs, told, binds, &open);
+        self.report_old_form(id, (from, to), hint);
+        self.old_forms.insert(
+            from,
+            OldForm {
+                end: to,
+                plain: s.plain.clone(),
+                statement: None,
+            },
+        );
+    }
+
+    fn report_old_form(&mut self, id: &'static str, (from, to): (u32, u32), hint: String) {
         let msg = format!(
             "type arguments are written only in types; remove `{}`",
             self.span(from, to)
         );
-        let mut d = Diag::new(id, self.pos_at(from), msg).hint(hint);
-        if fix {
-            d = d.fix(from, to, "");
+        self.err(id, self.pos_at(from), msg, Some(hint));
+    }
+
+    /// Type arguments that name no types for the parameters (another count, an unknown type):
+    /// what they mean is open, so there is no fix.
+    fn unusable_old_form(
+        &mut self,
+        id: &'static str,
+        span: (u32, u32),
+        s: &Shape,
+        pairs: &[(usize, &Expr)],
+        binds: &Binds,
+    ) {
+        let open: Vec<usize> = (0..binds.len()).filter(|i| binds[*i].is_none()).collect();
+        let hint = if open.is_empty() {
+            s.plain.clone()
+        } else {
+            self.place_hint(s, pairs, binds, binds, &open)
+        };
+        self.report_old_form(id, span, hint);
+    }
+
+    /// Reports the errors of an argument that no type could cure (an unknown name, an old form)
+    /// instead of the type parameter it leaves open.
+    fn argument_errors(&mut self, pats: &[Pat], pairs: &[(usize, &'a Expr)], open: usize) -> bool {
+        let incurable = |d: &Diag| {
+            d.id.starts_with("R4.")
+                || d.id.starts_with("R16.")
+                || d.id.starts_with("R27.type_arg_inferred")
+        };
+        for (j, a) in pairs {
+            if !mentions(&pats[*j], open) || typeless(strip(a)) {
+                continue;
+            }
+            let a = strip(a);
+            let found = self.look_errors.get(&(a.pos.offset, a.end));
+            let Some(found) = found.filter(|f| !f.is_empty() && f.iter().all(incurable)) else {
+                continue;
+            };
+            if self.peek_at.is_some() {
+                // only looked at: another check here would double the work at every level
+                self.diags.extend(found.clone());
+            } else {
+                self.expr(a);
+            }
+            return true;
         }
-        self.diags.push(d);
-        (written.len() == n && !written.contains(&Ty::Err)).then_some(written)
+        false
     }
 
     /// A call of a generic function: `max(3, 5)`, `[]int xs = empty()`. The arguments tell the
@@ -953,50 +1037,69 @@ impl<'a> Checker<'a> {
         let Some(&g) = self.gen_funcs.get(name) else {
             return (Ty::Err, Val::Runtime);
         };
-        let names: Vec<&str> = g.tparams.iter().map(|p| p.name.as_str()).collect();
-        let pnames: Vec<&str> = g.params.iter().map(|p| p.name.as_str()).collect();
-        let pats: Vec<Pat> = g.params.iter().map(|p| pat(&p.ty.name, &names)).collect();
-        let ret = pat(&g.ret.name, &names);
         let base = match &f.kind {
             ExprKind::TypeApp(b, _) => &**b,
             _ => f,
         };
-        let n = names.len();
-        let mut binds: Binds = vec![None; n];
-        let pairs = Self::arg_pairs(&g.params, args);
-        let Some(arg_tys) = self.infer(&g.tparams, &pats, &pairs, &pnames, &mut binds) else {
-            return (Ty::Err, Val::Runtime);
+        let names: Vec<&str> = g.tparams.iter().map(|p| p.name.as_str()).collect();
+        let pnames: Vec<&str> = g.params.iter().map(|p| p.name.as_str()).collect();
+        let shape = Shape {
+            params: (g.params.iter())
+                .map(|p| (p.ty.name.as_str(), p.name.as_str()))
+                .collect(),
+            pats: g.params.iter().map(|p| pat(&p.ty.name, &names)).collect(),
+            ret: pat(&g.ret.name, &names),
+            ret_text: g.ret.name.clone(),
+            plain: format!(
+                "{}{}",
+                self.span(e.pos.offset, base.end),
+                self.span(f.end, e.end)
+            ),
+            var: "",
+            names,
         };
-        let place = self.own_place(e, place);
-        if !self.fill_from_place(&ret, place, &names, &pairs, &mut binds) {
+        let (names, pats, ret) = (&shape.names, &shape.pats, &shape.ret);
+        let n = names.len();
+        let targs = targs.filter(|_| !self.bare);
+        let result_only: Vec<usize> = (0..n)
+            .filter(|i| !pats.iter().any(|p| mentions(p, *i)))
+            .collect();
+        let written = targs.and_then(|ts| self.written_types(ts, n, &result_only));
+        let all_written = written.iter().flatten().filter(|b| b.is_some()).count() == n;
+        let pairs = Self::arg_pairs(&g.params, args);
+        let mut told: Binds = vec![None; n];
+        if all_written {
+            self.quiet(|c| c.infer(&g.tparams, pats, &pairs, &pnames, &mut told));
+        } else if !self.infer(&g.tparams, pats, &pairs, &pnames, &mut told) {
             return (Ty::Err, Val::Runtime);
         }
-        let call = format!(
-            "{}{}",
-            self.span(e.pos.offset, base.end),
-            self.span(f.end, e.end)
-        );
+        let mut binds = told.clone();
+        for (b, w) in binds.iter_mut().zip(written.iter().flatten()) {
+            *b = w.or(*b);
+        }
+        if !self.fill_from_place(ret, place, names, &pairs, &mut binds) {
+            return (Ty::Err, Val::Runtime);
+        }
         // a parameter that is never used has its own message already
         let used = generics::mentioned(&Decl::Func(g.clone()));
         if names.iter().any(|p| !used.contains(&p.to_string())) {
             return (Ty::Err, Val::Runtime);
         }
-        if let Some(ts) = targs {
-            let open: Vec<usize> = (0..n).collect();
-            let hint = |c: &Self, b: &Binds| c.call_hint(g, &pairs, b, &open, &call);
-            let span = (base.end, f.end);
-            let id = "R27.type_arg_inferred";
-            let Some(written) = self.written_targs(id, ts, span, &binds, &call, hint) else {
+        if targs.is_some() {
+            let (id, span) = ("R27.type_arg_inferred", (base.end, f.end));
+            if written.is_none() {
+                self.unusable_old_form(id, span, &shape, &pairs, &binds);
                 return (Ty::Err, Val::Runtime);
-            };
-            binds = written.into_iter().map(|t| Some((t, usize::MAX))).collect();
+            }
+            self.old_form(id, span, &shape, &pairs, &told, &binds);
         }
         let open: Vec<usize> = (0..n).filter(|i| binds[*i].is_none()).collect();
         if let Some(&i) = open.first() {
             // the function literal for the block would tell it
             let func = matches!(pats.last(), Some(Pat::Func(..)));
             if self.block_stands_for(args.len(), pats.len(), func)
-                || self.struct_lit_without_place(&pats, &pairs, &open)
+                || self.struct_lit_without_place(pats, &pairs, &open)
+                || self.argument_errors(pats, &pairs, i)
             {
                 return (Ty::Err, Val::Runtime);
             }
@@ -1004,7 +1107,7 @@ impl<'a> Checker<'a> {
                 "cannot infer `{}` for `{name}`: no place names the type",
                 names[i]
             );
-            let hint = self.call_hint(g, &pairs, &binds, &open, &call);
+            let hint = self.place_hint(&shape, &pairs, &told, &binds, &open);
             self.err("R27.type_arg_missing", base.pos, msg, Some(hint));
             return (Ty::Err, Val::Runtime);
         }
@@ -1023,13 +1126,12 @@ impl<'a> Checker<'a> {
         // stays a literal, so the place of the outer call can still tell it
         // (`f64 v = id(max(3, 5))`); its own place comes with the outer instance
         if self.peek_at == Some((e.pos.offset, e.end)) {
-            if let Pat::Param(i) = ret {
+            if let Pat::Param(i) = *ret {
                 if let Some((t, _)) = binds[i].filter(|b| b.0.is_lit()) {
                     return (t, Val::Runtime);
                 }
             }
         }
-        self.mark_derived(&pats, &pairs, &arg_tys, &ret, place, &tys);
         let keys: Vec<String> = tys.iter().map(|t| self.tk(*t)).collect();
         let key = format!("{name}[{}]", keys.join(","));
         let Some(&id) = self.funcs.get(key.as_str()) else {
@@ -1050,36 +1152,16 @@ impl<'a> Checker<'a> {
         self.effect_in_default(e, Some(id));
         self.last_callee = Some(id);
         self.last_effect = None;
+        if written.is_some() && self.misses(place, ret) {
+            return (Ty::Err, Val::Runtime);
+        }
         (ret, Val::Runtime)
     }
 
-    /// An argument with written type arguments may be the only thing that tells the type of
-    /// its own place (`print(id(empty[int]()))`): removing them would leave nothing to tell, or
-    /// tell another type. Such an argument gets no fix (`own_place`).
-    fn mark_derived(
-        &mut self,
-        pats: &[Pat],
-        pairs: &[(usize, &'a Expr)],
-        arg_tys: &[(usize, Ty)],
-        ret: &Pat,
-        place: Ty,
-        tys: &[Ty],
-    ) {
-        for (j, a) in pairs {
-            let Some(site) = targs_site(a) else { continue };
-            let mut without: Binds = vec![None; tys.len()];
-            for (k, t) in arg_tys.iter().filter(|(k, _)| k != j) {
-                let _ = self.unify(&pats[*k], *t, *k, &mut without);
-            }
-            let told = self.place_says(ret, place, tys.len());
-            let _ = Self::merge_place(&mut without, &told);
-            let changes = (0..tys.len()).any(|i| {
-                mentions(&pats[*j], i) && without[i].map(|b| self.lit_default(b.0)) != Some(tys[i])
-            });
-            if changes {
-                self.own_targs.insert((site.pos.offset, site.end));
-            }
-        }
+    /// A value with written type arguments that does not fit its place: their message is the
+    /// only one.
+    fn misses(&self, place: Ty, t: Ty) -> bool {
+        place != Ty::Err && self.peeled(t) != place
     }
 
     /// A literal that settled nothing is an `int` or an `f64`.
@@ -1133,49 +1215,69 @@ impl<'a> Checker<'a> {
         let pnames: Vec<&str> = v.fields.iter().map(|p| p.name.as_str()).collect();
         let whole = Pat::App(name.to_string(), (0..n).map(Pat::Param).collect());
         let mut ty_text = format!("{name}[{}]", names.join(","));
-        let ctor = args.is_none() && !v.fields.is_empty() && matches!(place, Ty::Func(_));
-        let ret = if ctor {
+        let no_values = args.is_none() && !v.fields.is_empty();
+        let ctor = no_values && matches!(place, Ty::Func(_));
+        if no_values {
             let fields: Vec<&str> = v.fields.iter().map(|p| p.ty.name.as_str()).collect();
             ty_text = format!("{ty_text}({})", fields.join(","));
+        }
+        let ret = if ctor {
             Pat::Func(Box::new(whole), pats.clone())
         } else {
             whole
         };
-        let mut binds: Binds = vec![None; n];
+        let shape = Shape {
+            params: (v.fields.iter())
+                .map(|p| (p.ty.name.as_str(), p.name.as_str()))
+                .collect(),
+            pats,
+            ret,
+            ret_text: ty_text,
+            plain: format!("{name}{}", self.span(base.end, e.end)),
+            var: if no_values { "f" } else { "" },
+            names,
+        };
+        let (names, pats) = (&shape.names, &shape.pats);
+        let targs = match &base.kind {
+            ExprKind::TypeApp(b, ts) if !self.bare => Some((b.end, ts)),
+            _ => None,
+        };
+        let written = targs.and_then(|(_, ts)| self.written_types(ts, n, &[]));
         let pairs: Vec<(usize, &'a Expr)> = args
             .unwrap_or_default()
             .iter()
             .enumerate()
             .filter(|(k, _)| *k < pats.len())
             .collect();
-        if self
-            .infer(tps, &pats, &pairs, &pnames, &mut binds)
-            .is_none()
-        {
+        let mut told: Binds = vec![None; n];
+        if written.is_some() {
+            self.quiet(|c| c.infer(tps, pats, &pairs, &pnames, &mut told));
+        } else if !self.infer(tps, pats, &pairs, &pnames, &mut told) {
             return Some((Ty::Err, Val::Runtime));
         }
-        let place = self.own_place(e, place);
-        if !self.fill_from_place(&ret, place, &names, &pairs, &mut binds) {
+        let mut binds = written.clone().unwrap_or_else(|| told.clone());
+        if !self.fill_from_place(&shape.ret, place, names, &pairs, &mut binds) {
             return Some((Ty::Err, Val::Runtime));
         }
-        let plain = format!("{name}{}", self.span(base.end, e.end));
-        let var = if ctor { "f" } else { "" };
-        if let ExprKind::TypeApp(b, ts) = &base.kind {
-            let hint = |c: &Self, bs: &Binds| c.declare_first(&ty_text, &names, bs, var, &plain);
-            let id = "R27.type_arg_inferred_variant";
-            let span = (b.end, base.end);
-            let Some(written) = self.written_targs(id, ts, span, &binds, &plain, hint) else {
+        if let Some((from, _)) = targs {
+            let (id, span) = ("R27.type_arg_inferred_variant", (from, base.end));
+            if written.is_none() {
+                self.unusable_old_form(id, span, &shape, &pairs, &binds);
                 return Some((Ty::Err, Val::Runtime));
-            };
-            binds = written.into_iter().map(|t| Some((t, usize::MAX))).collect();
+            }
+            self.old_form(id, span, &shape, &pairs, &told, &binds);
+            if no_values && !ctor {
+                return Some((Ty::Err, Val::Runtime));
+            }
         }
-        if let Some(i) = binds.iter().position(|b| b.is_none()) {
+        let open: Vec<usize> = (0..n).filter(|k| binds[*k].is_none()).collect();
+        if let Some(&i) = open.first() {
             // the function literal for a block after the call would tell it
             let func = matches!(pats.last(), Some(Pat::Func(..)));
             let given = args.map_or(0, |a| a.len());
-            let open: Vec<usize> = (0..n).filter(|k| binds[*k].is_none()).collect();
             if self.block_stands_for(given, pats.len(), func)
-                || self.struct_lit_without_place(&pats, &pairs, &open)
+                || self.struct_lit_without_place(pats, &pairs, &open)
+                || self.argument_errors(pats, &pairs, i)
             {
                 return Some((Ty::Err, Val::Runtime));
             }
@@ -1183,7 +1285,7 @@ impl<'a> Checker<'a> {
                 "cannot infer `{}` for `{name}.{m}`: no place names the type",
                 names[i]
             );
-            let hint = self.declare_first(&ty_text, &names, &binds, var, &plain);
+            let hint = self.place_hint(&shape, &pairs, &told, &binds, &open);
             self.err("R27.type_arg_missing", base.pos, msg, Some(hint));
             return Some((Ty::Err, Val::Runtime));
         }
@@ -1210,9 +1312,14 @@ impl<'a> Checker<'a> {
         self.enum_bases.insert((base.pos.offset, base.end), eid);
         if ctor {
             let t = self.ctor_of(eid, m).unwrap_or(Ty::Err);
-            return Some((t, Val::Runtime));
+            let missed = written.is_some() && self.misses(place, t);
+            return Some((if missed { Ty::Err } else { t }, Val::Runtime));
         }
-        Some(self.variant(e, eid, m, args))
+        let r = self.variant(e, eid, m, args);
+        if written.is_some() && self.misses(place, r.0) {
+            return Some((Ty::Err, Val::Runtime));
+        }
+        Some(r)
     }
 
     /// The type a struct literal builds: the place says which instance of a generic struct.
@@ -1345,19 +1452,28 @@ impl<'a> Checker<'a> {
         let n = names.len();
         let params: Vec<&str> = g.params.iter().map(|p| p.ty.name.as_str()).collect();
         let fty = format!("{}({})", g.ret.name, params.join(","));
-        let whole = pat(&fty, &names);
-        let mut binds: Binds = vec![None; n];
-        let place = self.own_place(e, place);
-        let told = self.place_says(&whole, place, n);
-        let _ = Self::merge_place(&mut binds, &told);
-        if let Some(ts) = targs {
-            let hint = |c: &Self, b: &Binds| c.declare_first(&fty, &names, b, "f", name);
-            let span = (base.end, e.end);
-            let id = "R27.type_arg_inferred";
-            let Some(written) = self.written_targs(id, ts, span, &binds, name, hint) else {
+        let shape = Shape {
+            params: Vec::new(),
+            pats: Vec::new(),
+            ret: pat(&fty, &names),
+            ret_text: fty,
+            plain: name.clone(),
+            var: "f",
+            names,
+        };
+        let (names, fty) = (&shape.names, &shape.ret_text);
+        let targs = targs.filter(|_| !self.bare);
+        let written = targs.and_then(|ts| self.written_types(ts, n, &[]));
+        let told: Binds = vec![None; n];
+        let mut binds = written.clone().unwrap_or_else(|| told.clone());
+        self.fill_from_place(&shape.ret, place, names, &[], &mut binds);
+        if targs.is_some() {
+            let (id, span) = ("R27.type_arg_inferred", (base.end, e.end));
+            if written.is_none() {
+                self.unusable_old_form(id, span, &shape, &[], &binds);
                 return (Ty::Err, Val::Runtime);
-            };
-            binds = written.into_iter().map(|t| Some((t, usize::MAX))).collect();
+            }
+            self.old_form(id, span, &shape, &[], &told, &binds);
         }
         if let Some(i) = binds.iter().position(|b| b.is_none()) {
             if matches!(place, Ty::Func(_)) {
@@ -1373,7 +1489,7 @@ impl<'a> Checker<'a> {
                     "cannot infer `{}` for `{name}`: no place names the type",
                     names[i]
                 );
-                let hint = self.declare_first(&fty, &names, &binds, "f", name);
+                let hint = self.declare_first(fty, names, &binds, "f", name);
                 self.err("R27.type_arg_missing", base.pos, msg, Some(hint));
             }
             return (Ty::Err, Val::Runtime);
@@ -1397,7 +1513,8 @@ impl<'a> Checker<'a> {
         match self.named_fn_value(&key) {
             Some(t) => {
                 self.callees.insert((e.pos.offset, e.end), key);
-                (t, Val::Runtime)
+                let missed = written.is_some() && self.misses(place, t);
+                (if missed { Ty::Err } else { t }, Val::Runtime)
             }
             None => (Ty::Err, Val::Runtime),
         }
@@ -1430,18 +1547,53 @@ impl<'a> Checker<'a> {
     }
 }
 
-/// The expression that carries written type arguments where a value stands: a call
-/// `empty[int]()`, a variant `Tree[int].Empty`, a value `max[int]`.
-pub(super) fn targs_site(e: &Expr) -> Option<&Expr> {
-    match &e.kind {
-        ExprKind::Paren(x) | ExprKind::Mut(x) | ExprKind::Named(_, x) => targs_site(x),
-        ExprKind::TypeApp(..) => Some(e),
-        ExprKind::Field(b, _) if matches!(b.kind, ExprKind::TypeApp(..)) => Some(e),
-        ExprKind::Call(f, _) => match &f.kind {
-            ExprKind::TypeApp(..) => Some(e),
-            ExprKind::Field(b, _) if matches!(b.kind, ExprKind::TypeApp(..)) => Some(e),
-            _ => None,
-        },
-        _ => None,
+impl<'a> Checker<'a> {
+    /// The fixes of the old forms, by the place of the diagnostic. All old forms of a statement
+    /// are removed together, so they are proven together: `bare` checked the same module as if
+    /// no value had type arguments, and every expression of the statement has the same type and
+    /// calls the same instance there. A statement with another error means nothing yet and gets
+    /// no fix.
+    pub(super) fn proven_old_forms(&self, bare: &Checker) -> HashMap<u32, (String, Fix)> {
+        let mut doubts: Vec<u32> = (self.diags.iter().chain(&self.const_diags))
+            .filter(|d| !d.id.starts_with("R27.type_arg_inferred"))
+            .map(|d| d.pos.offset)
+            .collect();
+        doubts.extend(self.untyped.iter().map(|k| k.0));
+        // an instance only `bare` asks for: a type is another one there
+        doubts.extend(bare.requests.iter().map(|r| r.pos.offset));
+        let (with, without) = (self.meanings(), bare.meanings());
+        let differs = |(k, m): (&(u32, u32), _)| (without.get(k) != Some(m)).then_some(k.0);
+        doubts.extend(with.iter().filter_map(differs));
+        let proven = |f: &OldForm| {
+            let (from, to) = f.statement.unwrap_or((0, u32::MAX));
+            !doubts.iter().any(|o| (from..to).contains(o))
+        };
+        self.old_forms
+            .iter()
+            .filter(|(_, f)| proven(f))
+            .map(|(&from, f)| {
+                let fix = Fix {
+                    offset: from,
+                    end: f.end,
+                    text: String::new(),
+                };
+                (from, (f.plain.clone(), fix))
+            })
+            .collect()
+    }
+
+    /// What each expression means, by span: its type and the instance it calls or builds.
+    fn meanings(&self) -> HashMap<(u32, u32), [String; 3]> {
+        let mut out: HashMap<(u32, u32), [String; 3]> = HashMap::new();
+        for (k, t) in &self.exprs {
+            out.entry(*k).or_default()[0] = self.tk(*t);
+        }
+        for (k, c) in &self.callees {
+            out.entry(*k).or_default()[1] = c.clone();
+        }
+        for (k, id) in &self.enum_bases {
+            out.entry(*k).or_default()[2] = self.types[*id as usize].key.to_string();
+        }
+        out
     }
 }
