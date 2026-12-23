@@ -1,0 +1,6 @@
+// expect: error[R16] 2:1
+pub use std.io
+
+void main() {
+	io.eprint("a")
+}

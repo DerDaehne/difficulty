@@ -1,0 +1,12 @@
+// expect: error[R16] 6:1
+pub struct Point {
+	int x
+}
+
+pub int Point.get() {
+	return self.x
+}
+
+void main() {
+	print(Point{x: 1}.get())
+}

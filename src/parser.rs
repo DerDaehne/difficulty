@@ -901,11 +901,23 @@ impl<'a> Parser<'a> {
 
     /// `T name(` starts a function; inside a block that means a missing `}`.
     fn func_start(&self) -> bool {
+        // a `pub` in front of it changes nothing about that
+        let at = usize::from(self.is_kw("pub"));
+        self.type_end(at).is_some_and(|k| {
+            !self.word_at(at, FOREIGN_FUNC)
+                && matches!(self.peek_n(k), Tok::Ident(_))
+                && *self.peek_n(k + 1) == Tok::Op("(")
+        })
+    }
+
+    /// `R T.name(` starts a method.
+    fn method_start(&self) -> bool {
         let k = self.type_len();
-        k > 0
-            && !self.word_at(0, FOREIGN_FUNC)
-            && matches!(self.peek_n(k), Tok::Ident(_))
-            && *self.peek_n(k + 1) == Tok::Op("(")
+        if k == 0 || !matches!(self.peek_n(k), Tok::Ident(_)) {
+            return false;
+        }
+        let dot = self.type_end(k).unwrap_or(k + 1);
+        *self.peek_n(dot) == Tok::Op(".") && self.name_at(dot + 1)
     }
 
     // ---- module and declarations ----
@@ -938,7 +950,8 @@ impl<'a> Parser<'a> {
     }
 
     /// `pub` before a `struct`, `enum`, `const`, `typedef` or a function without a receiver
-    /// (R16): reads it away and reports true. Anywhere else it stays an error of its own.
+    /// (R16), or before another language's form of one, which gets its own message: reads it
+    /// away and reports true.
     fn takes_pub(&mut self) -> bool {
         let pub_at = self.i;
         self.bump();
@@ -948,14 +961,76 @@ impl<'a> Parser<'a> {
         let keyword = ["struct", "enum", "const", "typedef"]
             .iter()
             .any(|w| self.is_kw(w));
-        if !function && !keyword {
+        let foreign = self.name_at(1)
+            && (self.word_at(0, FOREIGN_FUNC)
+                || self.word_at(0, FOREIGN_VAR)
+                || (self.word_at(0, &["type"]) && *self.peek_n(2) == Tok::Op("=")));
+        let taken = keyword || foreign || (function && !self.method_start());
+        if !taken {
             self.i = pub_at;
         }
-        function || keyword
+        taken
+    }
+
+    fn method_behind_pub(&mut self) -> bool {
+        let at = self.i;
+        self.i += 1;
+        let method = self.method_start();
+        self.i = at;
+        method
+    }
+
+    /// The message for the `pub` at the cursor (R16); its fix removes the word and the blanks
+    /// behind it, so a comment stays.
+    fn misplaced_pub(&self, inner: bool) -> Diag {
+        let (id, msg, hint) = if inner {
+            (
+                "R16.pub_inner",
+                "`pub` goes only before a top-level declaration",
+                "fields and methods of a pub type are visible; remove pub",
+            )
+        } else {
+            (
+                "R16.pub_target",
+                "`pub` goes before a struct, enum, function, const or typedef",
+                "remove pub",
+            )
+        };
+        let word = self.tok(0);
+        let rest = self.text(word.end, self.src.len() as u32);
+        let blanks = rest.len() - rest.trim_start_matches([' ', '\t']).len();
+        Diag::new(id, word.pos, msg)
+            .hint(hint)
+            .fix(word.pos.offset, word.end + blanks as u32, "")
+    }
+
+    /// Each `pub` before a field, a variant, a parameter, a case or a loop variable gets its
+    /// own message.
+    fn drop_inner_pubs(&mut self) -> bool {
+        let found = self.is_kw("pub");
+        while self.is_kw("pub") {
+            let d = self.misplaced_pub(true);
+            self.emit(d);
+            self.bump();
+        }
+        found
     }
 
     fn decl(&mut self) -> Option<Decl> {
-        if self.is_kw("pub") && self.takes_pub() {
+        let mut public = false;
+        while !public && self.is_kw("pub") {
+            public = self.takes_pub();
+            if !public {
+                let method = self.method_behind_pub();
+                let d = self.misplaced_pub(method);
+                self.report(d);
+                self.bump();
+            }
+        }
+        if matches!(self.peek(), Tok::Nl | Tok::Eof) {
+            return None; // a `pub` alone on its line
+        }
+        if public {
             let d = self.decl();
             let name = d.as_ref().map(|d| match d {
                 Decl::Const(v) => &v.name,
@@ -999,18 +1074,14 @@ impl<'a> Parser<'a> {
             self.type_alias(start);
             return None;
         }
-        // `R T.name(` is a method
-        let k = self.type_len();
-        if k > 0 && matches!(self.peek_n(k), Tok::Ident(_)) {
-            let r = self.type_end(k).unwrap_or(k + 1);
-            if *self.peek_n(r) == Tok::Op(".") && self.name_at(r + 1) {
-                return self.func().map(Decl::Func);
-            }
+        if self.method_start() {
+            return self.func().map(Decl::Func);
         }
         if self.is_kw("test") {
             return self.test_decl().map(Decl::Test);
         }
         if self.decl_start() {
+            let k = self.type_len();
             let generic = matches!(self.peek_n(k), Tok::Ident(n) if self.generics.contains(n))
                 && *self.peek_n(k + 1) == Tok::Op("[");
             if generic || matches!(self.peek_n(k + 1), Tok::Op("(" | "{")) {
@@ -1022,14 +1093,17 @@ impl<'a> Parser<'a> {
             self.err("R4.var_outside_fn", v.pos, msg, Some(hint));
             return Some(Decl::Const(v));
         }
-        // A statement at the top level: its R1 replaces whatever the statement reports.
+        // A statement at the top level: its R1 replaces whatever the statement reports, but not
+        // the message of a `pub` in front of it.
         self.silent += 1;
         let _ = self.stmt();
         self.silent -= 1;
         let d = Diag::new("R1.stmt_outside_fn", start, "statement outside a function")
             .hint("move it into a function, e.g. void main() { … }");
         if let Some(f) = self.frames.last_mut() {
-            *f = Some((d, start.offset));
+            if !f.as_ref().is_some_and(|(d, _)| d.code == "R16") {
+                *f = Some((d, start.offset));
+            }
         }
         None
     }
@@ -1884,6 +1958,7 @@ impl<'a> Parser<'a> {
             // `name: T` and `-> T` from other languages: one R2 with the whole header
             let mut foreign: Option<(Pos, &'static str, &str)> = None;
             while !self.is_op(")") {
+                self.drop_inner_pubs();
                 if self.is_kw("mut") && *self.peek_n(1) == Tok::Kw("self") {
                     let p = self.pos();
                     if recv.is_some() && params.is_empty() && mut_self.is_none() {
@@ -2155,6 +2230,7 @@ impl<'a> Parser<'a> {
     fn stmt(&mut self) -> Option<Stmt> {
         let p = self.pos();
         match self.peek() {
+            Tok::Kw("pub") => self.pub_stmt(),
             Tok::Kw("if") => self.if_stmt(),
             Tok::Kw("switch") => self.switch_stmt(),
             Tok::Kw("while") => {
@@ -2224,6 +2300,19 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// `pub` inside a block: reported, then the statement behind it is read as without it.
+    fn pub_stmt(&mut self) -> Option<Stmt> {
+        while self.is_kw("pub") {
+            let d = self.misplaced_pub(true);
+            self.report(d);
+            self.bump();
+        }
+        if matches!(self.peek(), Tok::Nl | Tok::Eof | Tok::Op("}")) {
+            return None;
+        }
+        self.stmt()
+    }
+
     fn if_stmt(&mut self) -> Option<Stmt> {
         let pos = self.pos();
         self.bump();
@@ -2291,6 +2380,7 @@ impl<'a> Parser<'a> {
         let mut vars = Vec::new();
         let mut untyped = None;
         loop {
+            self.drop_inner_pubs();
             let ty = if matches!(self.peek(), Tok::Ident(_))
                 && matches!(self.peek_n(1), Tok::Kw("in") | Tok::Op(","))
             {
@@ -2966,6 +3056,10 @@ impl<'a> Parser<'a> {
         }
         self.skip_nl();
         while !self.is_op("}") && *self.peek() != Tok::Eof {
+            if self.drop_inner_pubs() {
+                self.skip_nl();
+                continue;
+            }
             let ty = self.type_ref();
             let Some((fname, fpos)) = self.name() else {
                 return self.bail();
@@ -3008,6 +3102,10 @@ impl<'a> Parser<'a> {
         self.skip_nl();
         let mut variants = Vec::new();
         while !self.is_op("}") && *self.peek() != Tok::Eof {
+            if self.drop_inner_pubs() {
+                self.skip_nl();
+                continue;
+            }
             let Some((vname, vpos)) = self.name() else {
                 return self.bail();
             };
@@ -3016,6 +3114,7 @@ impl<'a> Parser<'a> {
                 let open = self.pos();
                 self.bump();
                 while !self.is_op(")") {
+                    self.drop_inner_pubs();
                     let ty = self.type_ref();
                     let Some((n, p)) = self.name() else {
                         return self.bail();
@@ -3345,6 +3444,10 @@ impl<'a> Parser<'a> {
         let mut cases = Vec::new();
         let mut default: Option<(Block, Pos)> = None;
         loop {
+            if self.drop_inner_pubs() {
+                self.skip_nl();
+                continue;
+            }
             match self.peek() {
                 Tok::Op("}") => {
                     self.bump();

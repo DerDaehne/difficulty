@@ -307,19 +307,19 @@ fn what_cannot_be_done_with_a_name_of_the_start_file_cannot_be_done_with_one_of_
 }
 
 #[test]
-fn pub_before_a_declaration_is_read_and_elsewhere_stays_an_error() {
+fn pub_before_a_declaration_is_read_and_elsewhere_has_its_own_message() {
     let ok = "pub struct P {\n\tint x\n}\n\npub enum E {\n\tA\n}\n\npub typedef int Id\n\npub const Id N = 1\n\npub int f() {\n\treturn N\n}\n\nvoid main() {\n\tprint(f())\n}\n";
     prints(&[("main.dif", ok)], "1\n");
     let head = "struct P {\n\tint x\n}\n\n";
     let tail = "\nvoid main() {\n}\n";
     for (decl, id) in [
-        ("pub int P.f() {\n\treturn 1\n}\n", "R1.stmt_outside_fn"),
-        ("pub use std.io\n", "R1.stmt_outside_fn"),
-        ("pub test \"t\" {\n}\n", "R1.stmt_outside_fn"),
-        ("struct Q {\n\tpub int x\n}\n", "S1.expected_type"),
+        ("pub int P.f() {\n\treturn 1\n}\n", "R16.pub_inner"),
+        ("pub use std.io\n", "R16.pub_target"),
+        ("pub test \"t\" {\n}\n", "R16.pub_target"),
+        ("struct Q {\n\tpub int x\n}\n", "R16.pub_inner"),
         (
             "void g() {\n\tpub int x = 1\n\tprint(x)\n}\n",
-            "S1.expected_expr",
+            "R16.pub_inner",
         ),
     ] {
         let src = format!("{head}{decl}{tail}");

@@ -328,6 +328,8 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R16.not_imported` |  | `…` is not imported |
 | `R16.not_public` |  | `…` is not public in module `…` |
 | `R16.private_in_pub` |  | `…` is public but its type `…` is not |
+| `R16.pub_inner` | ja | `pub` goes only before a top-level declaration |
+| `R16.pub_target` | ja | `pub` goes before a struct, enum, function, const or typedef |
 | `R16.unknown_module` |  | unknown standard module `…` |
 | `R16.use_cycle` |  | `use` makes a cycle: … |
 | `R16.use_order` |  | `use` comes before all other declarations |
@@ -2303,7 +2305,7 @@ main.dif:3:10: error[R15]: if as a value needs else
 
 **Regel.** Eine Datei ist ein Modul. `use name` lädt `name.dif` aus dem Ordner der Startdatei, `use ordner.name` die Datei `ordner/name.dif` darunter, `use std.x` die Standardbibliothek, `use c "x.h"` einen C-Header; `as` gibt jedem Modul einen anderen Namen; zyklische `use` sind ein Fehler. `pub` vor Typen, Funktionen und Konstanten macht sie sichtbar; Felder und Methoden eines `pub`-Typs sind es mit ihm. Funktionen ohne `self` gehören in ein Modul, nicht an einen Typ (`c.to_str(p)`, `chan.new[int](64)`).
 
-*Ausgearbeitet sind das Laden sowie Funktionen, `const` und Typen anderer Module; Generics anderer Module, die Meldungen zu `pub` an Feldern und Methoden und `use c` folgen.*
+*Ausgearbeitet sind das Laden sowie Funktionen, `const` und Typen anderer Module; Generics anderer Module und `use c` folgen.*
 
 ```ebnf
 use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;   (* use c folgt *)
@@ -2333,7 +2335,8 @@ use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;   (*
 
 **Namen aus Modulen.**
 
-- `pub` steht vor `struct`, `enum`, `const`, `typedef` und vor einer Funktion ohne Empfänger. Außerhalb ihrer Datei sind nur so deklarierte Namen zu nennen, und zwar immer mit dem gebundenen Modulnamen davor: `geo.dist(x, y)`, `geo.LIMIT`, `geo.dist` als Funktionswert. Eine `pub const` ist auch dort ein Wert, der beim Kompilieren feststeht. `pub` an jeder anderen Stelle ist ein Syntaxfehler.
+- `pub` steht vor `struct`, `enum`, `const`, `typedef` und vor einer Funktion ohne Empfänger. Außerhalb ihrer Datei sind nur so deklarierte Namen zu nennen, und zwar immer mit dem gebundenen Modulnamen davor: `geo.dist(x, y)`, `geo.LIMIT`, `geo.dist` als Funktionswert. Eine `pub const` ist auch dort ein Wert, der beim Kompilieren feststeht.
+- `pub` an jeder anderen Stelle ist `R16` am `pub`, eine Meldung je Wort; der Fix entfernt es mit den Leerzeichen dahinter. Vor einem Feld, einer Variante, einem Parameter, einer Methode und in einem Block: `` `pub` goes only before a top-level declaration ``, Hinweis `fields and methods of a pub type are visible; remove pub`. Sonst auf oberster Ebene (vor `use`, `test`, einer Variablen, einem weiteren `pub` …): `` `pub` goes before a struct, enum, function, const or typedef ``, Hinweis `remove pub`. Vor der Form einer anderen Sprache (`fn`, `let`, `type A = …`) steht nur deren `R2`.
 - Modulnamen gelten nur in der Datei mit dem `use`; sie werden nicht weitergereicht. Zwei Module dürfen dieselben Namen deklarieren.
 - Ein Name ohne `pub` ist `R16` am Modulnamen, Meldung `` `length` is not public in module `net.geo` ``, Hinweis `add pub before the declaration at net/geo.dif:5:1`.
 - Ein Name, den das Modul nicht hat, ist `R4` am Modulnamen: beim Aufruf `` `geo` has no function `dst` ``, sonst `` `geo` has no name `LIMT` ``; vorgeschlagen werden nur `pub`-Namen. Eine generische Funktion oder ein generischer Typ eines anderen Moduls ist noch `R16`.

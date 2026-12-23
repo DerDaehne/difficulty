@@ -1438,7 +1438,7 @@ M3b, gebaute Formen (alt → neu):
 | 11 | `+% -% *%` | Methoden `a.wrap_add(b)`, `a.wrap_sub(b)`, `a.wrap_mul(b)` |
 | 12 | Typen in Mustern `case ok(ed.Reply r):`, `case Shape.Rect(int w, int h):` | ohne Typen: `case ok(r):`, `case Shape.Rect(w, h):`; im Übergang gelten beide, `dif fmt` schreibt die neue |
 | 13 | lange Funktionstypen `map[str](void(mut Ed, []str))` | neues Wort `typedef` wie in C, für jeden Typ: `typedef void(mut Ed, []str) Command`, dann `map[str]Command` |
-| 14 | `pub` vor Typen, Funktionen, Feldern und Methoden (R16, noch nicht gebaut) | `pub` nur vor Deklarationen auf oberster Ebene; Felder und Methoden eines `pub`-Typs sind sichtbar |
+| 14 | `pub` vor Typen, Funktionen, Feldern und Methoden (R16) | `pub` nur vor Deklarationen auf oberster Ebene; Felder und Methoden eines `pub`-Typs sind sichtbar |
 
 Geplante Formen, die so nicht kommen: `use c … link … pkg … source … impl … load … strip … release … with … send` (→ `use "x.h"` und `dif.build`, M5), `unsafe`, `*T`, `p.is_null()`, `xs.ptr()` (→ Abbildung im Import, M5), `user: mut app` im struct-Literal (→ Parameterpaar, M5), `export` (→ `pub` und `--lib`, v0.4), `json.decode[T]` (→ `T.from_json`, v0.4), `spawn`, `parallel for … yield` (→ `task.start`, `par_map`, v1.x), Builder-Griff mit Block-Argument für UI (→ Baum aus Werten, M7). `defer` wertet seine Argumente sofort aus (M4).
 

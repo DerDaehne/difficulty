@@ -1,0 +1,8 @@
+// expect: error[R16] 3:2
+struct Point {
+	pub int x
+}
+
+void main() {
+	print(Point{x: 1})
+}
