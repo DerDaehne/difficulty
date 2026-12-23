@@ -1,0 +1,223 @@
+-- ?int
+some(some(1))
+none
+some(some(1))
+ok(some(1))
+err(some(1))
+some(err(some(1)))
+[none, some(some(1)), some(some(1))]
+{"a": none, "b": some(some(1))}
+some(some(1)) none err(some(1))
+some(1)
+some(1)
+some some(1)
+none
+ok some(1)
+err some(1)
+En.V(err(some(1)))
+En.V(ok(2))
+En.W(some(some(1)))
+En.W(none)
+Box{v: some(some(1)), e: err(some(1))}
+Box{v: none, e: ok(3)}
+some(some(1))
+some(some(1))
+none
+some(some(1))
+some(none)
+some(some(1))
+ok(some(1))
+err("bad some(1)")
+err(some(1))
+ok(1)
+ok(some(1))
+true
+false
+true
+true
+true
+true
+-- ?int none
+some(none)
+none
+some(none)
+ok(none)
+err(none)
+some(err(none))
+[none, some(none), some(none)]
+{"a": none, "b": some(none)}
+some(none) none err(none)
+none
+none
+some none
+none
+ok none
+err none
+En.V(err(none))
+En.V(ok(2))
+En.W(some(none))
+En.W(none)
+Box{v: some(none), e: err(none)}
+Box{v: none, e: ok(3)}
+some(none)
+some(none)
+none
+some(none)
+some(none)
+some(none)
+ok(none)
+err("bad none")
+err(none)
+ok(1)
+ok(none)
+true
+false
+true
+true
+true
+true
+-- int!str
+some(ok(4))
+none
+some(ok(4))
+ok(ok(4))
+err(ok(4))
+some(err(ok(4)))
+[none, some(ok(4)), some(ok(4))]
+{"a": none, "b": some(ok(4))}
+some(ok(4)) none err(ok(4))
+ok(4)
+ok(4)
+some ok(4)
+none
+ok ok(4)
+err ok(4)
+En.V(err(ok(4)))
+En.V(ok(2))
+En.W(some(ok(4)))
+En.W(none)
+Box{v: some(ok(4)), e: err(ok(4))}
+Box{v: none, e: ok(3)}
+some(ok(4))
+some(ok(4))
+none
+some(ok(4))
+some(none)
+some(ok(4))
+ok(ok(4))
+err("bad ok(4)")
+err(ok(4))
+ok(1)
+ok(ok(4))
+true
+false
+true
+true
+true
+true
+-- int!str err
+some(err("e"))
+none
+some(err("e"))
+ok(err("e"))
+err(err("e"))
+some(err(err("e")))
+[none, some(err("e")), some(err("e"))]
+{"a": none, "b": some(err("e"))}
+some(err("e")) none err(err("e"))
+err("e")
+err("e")
+some err("e")
+none
+ok err("e")
+err err("e")
+En.V(err(err("e")))
+En.V(ok(2))
+En.W(some(err("e")))
+En.W(none)
+Box{v: some(err("e")), e: err(err("e"))}
+Box{v: none, e: ok(3)}
+some(err("e"))
+some(err("e"))
+none
+some(err("e"))
+some(none)
+some(err("e"))
+ok(err("e"))
+err("bad err(\"e\")")
+err(err("e"))
+ok(1)
+ok(err("e"))
+true
+false
+true
+true
+true
+true
+-- fn
+some(fn@main.dif:184:13)
+none
+some(fn@main.dif:184:13)
+ok(fn@main.dif:184:13)
+err(fn@main.dif:184:13)
+some(err(fn@main.dif:184:13))
+[none, some(fn@main.dif:184:13), some(fn@main.dif:184:13)]
+{"a": none, "b": some(fn@main.dif:184:13)}
+some(fn@main.dif:184:13) none err(fn@main.dif:184:13)
+fn@main.dif:184:13
+fn@main.dif:184:13
+some fn@main.dif:184:13
+none
+ok fn@main.dif:184:13
+err fn@main.dif:184:13
+En.V(err(fn@main.dif:184:13))
+En.V(ok(2))
+En.W(some(fn@main.dif:184:13))
+En.W(none)
+Box{v: some(fn@main.dif:184:13), e: err(fn@main.dif:184:13)}
+Box{v: none, e: ok(3)}
+some(fn@main.dif:184:13)
+some(fn@main.dif:184:13)
+none
+some(fn@main.dif:184:13)
+some(none)
+some(fn@main.dif:184:13)
+ok(fn@main.dif:184:13)
+err("bad fn@main.dif:184:13")
+err(fn@main.dif:184:13)
+ok(1)
+ok(fn@main.dif:184:13)
+-- kinds
+none
+{some(1): 1}
+Pair{a: some(some(1)), b: ok(some(1))}
+Pair{a: [some(some(1))], b: {"k": err(some(1))}}
+7
+none
+{ok(4): 1}
+Pair{a: some(ok(4)), b: ok(ok(4))}
+Pair{a: [some(ok(4))], b: {"k": err(ok(4))}}
+7
+none
+{fn@main.dif:184:13: 1}
+Pair{a: some(fn@main.dif:184:13), b: ok(fn@main.dif:184:13)}
+Pair{a: [some(fn@main.dif:184:13)], b: {"k": err(fn@main.dif:184:13)}}
+7
+true
+3
+-- built-in
+some(none)
+some(none)
+some(some(4))
+some(some(4))
+[none]
+some(err("e"))
+some(err("e"))
+-- typed by name
+none
+some(some(1))
+err(none)
+some(err("e"))
+Box{v: none, e: ok(1)}
+Box{v: some(ok(4)), e: err(err("e"))}
+Box{v: some(fn@main.dif:184:13), e: err(fn@main.dif:184:13)}

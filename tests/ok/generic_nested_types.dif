@@ -1,0 +1,232 @@
+// types that only a type parameter or a type name can build, `??int` among them
+typedef ?int Oi
+typedef int!str Res
+typedef int(int) Fn
+
+struct Box[T] {
+	?T v
+	int!T e
+}
+
+enum En[T] {
+	V(int!T v)
+	W(?T w)
+}
+
+T same[T](T x) {
+	return x
+}
+
+?T wrapped[T](T x) {
+	return x
+}
+
+?T nothing[T](T x) {
+	return none
+}
+
+?T some_of[T](T x) {
+	return some(x)
+}
+
+?T head[T]([]T xs) {
+	if xs.len() == 0 {
+		return none
+	}
+	return xs[0]
+}
+
+T!str good[T](T x) {
+	return x
+}
+
+T!str bad[T](T x) {
+	return err("bad {x}")
+}
+
+int!T fail[T](T x) {
+	return err(x)
+}
+
+int!T pass[T](T x) {
+	return 1
+}
+
+T!str passed[T](T x) {
+	?T o = x
+	T y = o ?? x
+	T!str r = good(y)
+	T z = try r
+	return z
+}
+
+void show[T](T x) {
+	?T o = x
+	?T n = none
+	?T s = some(x)
+	T!str r = x
+	int!T f = err(x)
+	?(int!T) both = f
+	[]?T l = [n, x, some(x)]
+	map[str]?T m = {"a": n, "b": x}
+	print(o)
+	print(n)
+	print(s)
+	print(r)
+	print(f)
+	print(both)
+	print(l)
+	print(m)
+	print("{o} {n} {f}")
+	print(n ?? x)
+	print(o ?? x)
+	switch o {
+		case some(v):
+			print("some {v}")
+		case none:
+			print("none")
+	}
+	switch n {
+		case some(v):
+			print("some {v}")
+		case none:
+			print("none")
+	}
+	switch r {
+		case ok(v):
+			print("ok {v}")
+		case err(e):
+			print("err {e}")
+	}
+	switch f {
+		case ok(v):
+			print("ok {v}")
+		case err(e):
+			print("err {e}")
+	}
+	En[T] a = En.V(err(x))
+	En[T] b = En.V(2)
+	En[T] c = En.W(x)
+	En[T] d = En.W(none)
+	print(a)
+	print(b)
+	print(c)
+	print(d)
+	Box[T] box = Box{v: x, e: err(x)}
+	print(box)
+	box.v = none
+	box.e = 3
+	print(box)
+	print(same(o))
+	print(wrapped(x))
+	print(nothing(x))
+	print(some_of(x))
+	print(head([n, x]))
+	print(head([x]))
+	print(good(x))
+	print(bad(x))
+	print(fail(x))
+	print(pass(x))
+	print(passed(x))
+}
+
+void compare[T](T x) {
+	?T o = x
+	?T n = none
+	?T s = some(x)
+	int!T f = err(x)
+	print(o == s)
+	print(o == n)
+	print(n == none)
+	print(o != none)
+	print(f == err(x))
+	print(f != pass(x))
+}
+
+struct Pair[A, B] {
+	A a
+	B b
+}
+
+int(T) takes[T](T x) {
+	return int(T y) { return 7 }
+}
+
+void kinds[T](T x) {
+	?(T(int)) g = none
+	print(g)
+	map[T]int k = {x: 1}
+	print(k)
+	Pair[?T, T!str] p = Pair{a: x, b: x}
+	print(p)
+	Pair[[]?T, map[str](int!T)] q = Pair{a: [x], b: {"k": err(x)}}
+	print(q)
+	int(T) h = takes(x)
+	print(h(x))
+}
+
+// parentheses in a generic header, and a function that returns a function
+bool given[T](?(T(int)) g) {
+	return g != none
+}
+
+typedef Fn(str) Maker
+
+Fn adder(str s) {
+	return int(int n) { return n + s.len() }
+}
+
+void main() {
+	?int one = 1
+	?int no = none
+	Res good_int = 4
+	Res failed = err("e")
+	Fn twice = int(int n) { return 2 * n }
+	print("-- ?int")
+	show(one)
+	compare(one)
+	print("-- ?int none")
+	show(no)
+	compare(no)
+	print("-- int!str")
+	show(good_int)
+	compare(good_int)
+	print("-- int!str err")
+	show(failed)
+	compare(failed)
+	print("-- fn")
+	show(twice)
+	print("-- kinds")
+	kinds(one)
+	kinds(good_int)
+	kinds(twice)
+	print(given(twice))
+	Maker make = adder
+	Maker kept = same(make)
+	print(kept("ab")(1))
+	print("-- built-in")
+	[]?int xs = [none, 4]
+	print(xs.first())
+	print(head(xs))
+	print(xs.last())
+	print(xs.pop())
+	print(xs)
+	[]Res rs = [failed]
+	print(rs.first())
+	print(head(rs))
+	print("-- typed by name")
+	?Oi q = none
+	print(q)
+	q = one
+	print(q)
+	int!Oi w = err(no)
+	print(w)
+	?Res u = failed
+	print(u)
+	Box[?int] box = Box{v: none, e: 1}
+	print(box)
+	Box[int!str] res = Box{v: good_int, e: err(failed)}
+	print(res)
+	Box[int(int)] fns = Box{v: twice, e: err(twice)}
+	print(fns)
+}

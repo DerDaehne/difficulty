@@ -290,3 +290,54 @@ void main() {
     );
     assert!(d[0].hint.as_deref().unwrap_or("").contains("main.dif:"));
 }
+
+/// Every way to nest a type, three deep, reaches a type parameter unchanged: what the instance
+/// writes around the argument is read back as that type.
+#[test]
+fn a_nested_type_survives_the_way_into_an_instance() {
+    // a type built from `X`, the value built from `x`, and how the value prints
+    let ways = [
+        ("?X", "x", "some(*)"),
+        ("X!str", "x", "ok(*)"),
+        ("int!X", "err(x)", "err(*)"),
+        ("[]X", "[x]", "[*]"),
+        ("map[int]X", "{2: x}", "{2: *}"),
+    ];
+    let mut printed_of = vec!["1".to_string()];
+    let (mut decls, mut body, mut expected) = (String::new(), String::new(), String::new());
+    let mut level = vec![0];
+    for _ in 0..3 {
+        let mut next = Vec::new();
+        for of in level {
+            for (ty, value, text) in ways {
+                let n = printed_of.len();
+                let name = if of == 0 {
+                    "int".into()
+                } else {
+                    format!("T{of}")
+                };
+                decls += &format!("typedef {} T{n}\n", ty.replace('X', &name));
+                let from = if of == 0 {
+                    "1".into()
+                } else {
+                    format!("v{of}")
+                };
+                body += &format!(
+                    "\tT{n} v{n} = {}\n\tshow(v{n})\n",
+                    value.replace('x', &from)
+                );
+                let printed = text.replace('*', &printed_of[of]);
+                expected +=
+                    &format!("some({printed})\nerr({printed})\nok({printed})\n[{printed}]\n");
+                printed_of.push(printed);
+                next.push(n);
+            }
+        }
+        level = next;
+    }
+    let show =
+        "void show[T](T x) {\n\t?T o = x\n\tint!T e = err(x)\n\tT!str r = x\n\t[]T l = [x]\n\
+                \tprint(o)\n\tprint(e)\n\tprint(r)\n\tprint(l)\n}\n";
+    let (out, _) = build_run(&format!("{decls}{show}void main() {{\n{body}}}\n"));
+    assert_eq!(out, expected);
+}

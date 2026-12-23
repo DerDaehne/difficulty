@@ -597,14 +597,7 @@ impl<'a> Emitter<'a> {
         if opt {
             *s = &s[1..];
         }
-        let mut ty = if opt && s.starts_with('(') {
-            *s = &s[1..];
-            let t = self.parse_top(s, k);
-            *s = s.strip_prefix(')').unwrap_or(s);
-            t
-        } else {
-            self.parse_base(s, k)
-        };
+        let mut ty = self.parse_base(s, k);
         if opt {
             let i = self.info.opts.iter().position(|&x| x == ty);
             ty = i.map_or(Ty::Err, |i| Ty::Opt(i as u32));
@@ -656,6 +649,12 @@ impl<'a> Emitter<'a> {
     fn parse_base(&self, s: &mut &str, file: usize) -> Ty {
         if let Some((k, key)) = foreign_key(s) {
             return (self.type_id(key, k)).map_or(Ty::Err, |i| Ty::Named(i as u32));
+        }
+        if let Some(r) = s.strip_prefix('(') {
+            *s = r;
+            let t = self.parse_top(s, file);
+            *s = s.strip_prefix(')').unwrap_or(s);
+            return t;
         }
         if let Some(r) = s.strip_prefix("[]") {
             *s = r;

@@ -257,15 +257,7 @@ impl<'a> Checker<'a> {
         // `void(…)` is a function type: `void` is fine there, and only there
         let ret0 = ret;
         let ret = ret || top;
-        let mut ty = if opt && s.starts_with('(') {
-            // `?(void())`: an optional function (the `?` of `?void()` would be the result's)
-            *s = &s[1..];
-            let t = self.ty_top(s, pos, false, true);
-            *s = s.strip_prefix(')').unwrap_or(s);
-            t
-        } else {
-            self.ty_base(s, pos, ret)
-        };
+        let mut ty = self.ty_base(s, pos, ret);
         if opt {
             ty = self.opt_of(ty, pos);
         }
@@ -357,6 +349,13 @@ impl<'a> Checker<'a> {
         if let Some(rest) = s.strip_prefix(IO_ERR_KEY) {
             *s = rest;
             return self.standard_io_err().map_or(Ty::Err, Ty::Named);
+        }
+        // `(T)`: a compound type that is one part of another, `?(void())`, `int!(?int)`
+        if let Some(r) = s.strip_prefix('(') {
+            *s = r;
+            let t = self.ty_top(s, pos, false, true);
+            *s = s.strip_prefix(')').unwrap_or(s);
+            return t;
         }
         // the parser writes the removed `[N]T` as `[]T` (R5)
         if let Some(r) = s.strip_prefix("[]") {

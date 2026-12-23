@@ -38,14 +38,7 @@ impl PatParser<'_> {
 
     fn top(&mut self) -> Pat {
         let opt = self.eat('?');
-        let mut t = if opt && self.s.starts_with('(') {
-            self.eat('(');
-            let t = self.top();
-            self.eat(')');
-            t
-        } else {
-            self.base()
-        };
+        let mut t = self.base();
         if opt {
             t = Pat::Opt(Box::new(t));
         }
@@ -84,6 +77,11 @@ impl PatParser<'_> {
     }
 
     fn base(&mut self) -> Pat {
+        if self.eat('(') {
+            let t = self.top();
+            self.eat(')');
+            return t;
+        }
         if let Some(r) = self.s.strip_prefix("[]") {
             self.s = r;
             return Pat::List(Box::new(self.elem()));
@@ -444,13 +442,18 @@ impl<'a> Checker<'a> {
                     None => key.to_string(),
                 }
             }
+            // what would read differently as a part of a larger type stands in parentheses
             Ty::Opt(i) => match self.opts[i as usize] {
-                Ty::Func(_) => format!("?({})", self.tk(self.opts[i as usize])),
+                inner @ (Ty::Opt(_) | Ty::Res(_) | Ty::Func(_)) => format!("?({})", self.tk(inner)),
                 inner => format!("?{}", self.tk(inner)),
             },
             Ty::Res(i) => {
                 let (v, e) = self.ress[i as usize];
-                format!("{}!{}", self.tk(v), self.tk(e))
+                let error = match e {
+                    Ty::Opt(_) => format!("({})", self.tk(e)),
+                    _ => self.tk_elem(e),
+                };
+                format!("{}!{error}", self.tk_elem(v))
             }
             Ty::List(i) => format!("[]{}", self.tk_elem(self.lists[i as usize])),
             Ty::Map(i) => {
@@ -463,7 +466,11 @@ impl<'a> Checker<'a> {
                     .iter()
                     .map(|(t, m)| format!("{}{}", if *m { "mut " } else { "" }, self.tk(*t)))
                     .collect();
-                format!("{}({})", self.tk(*r), ps.join(","))
+                let r = match r {
+                    Ty::Func(_) => format!("({})", self.tk(*r)),
+                    _ => self.tk(*r),
+                };
+                format!("{r}({})", ps.join(","))
             }
             t => self.tn(t),
         }
@@ -833,6 +840,16 @@ impl<'a> Checker<'a> {
         binds: &mut Binds,
     ) -> bool {
         let told = self.place_says(ret, place, binds.len());
+        // in a copy an argument `x` of `?T` would tell one `?` less than the declaration's check
+        // saw, where `T` stands for any type: a place that knows the `?` decides
+        if self.depth > 0 {
+            for (b, t) in binds.iter_mut().zip(&told) {
+                let more = matches!((*b, *t), (Some((b, _)), Some((Ty::Opt(i), _))) if self.opts[i as usize] == b);
+                if more {
+                    *b = *t;
+                }
+            }
+        }
         let Err((i, pt, b, from)) = Self::merge_place(binds, &told) else {
             return true;
         };

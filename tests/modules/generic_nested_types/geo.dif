@@ -1,0 +1,17 @@
+pub struct Point {
+	int x
+}
+
+pub ?Point find(int x) {
+	if x == 0 {
+		return none
+	}
+	return Point{x: x}
+}
+
+pub Point!str load(int x) {
+	if x == 0 {
+		return err("no point")
+	}
+	return Point{x: x}
+}

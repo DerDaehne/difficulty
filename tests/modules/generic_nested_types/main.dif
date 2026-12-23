@@ -1,0 +1,51 @@
+use geo
+
+// a type of this file with the name of a module's
+struct Point {
+	str name
+}
+
+struct Box[T] {
+	?T v
+	int!T e
+}
+
+?T head[T]([]T xs) {
+	if xs.len() == 0 {
+		return none
+	}
+	return xs[0]
+}
+
+T!str good[T](T x) {
+	return x
+}
+
+int!T fail[T](T x) {
+	return err(x)
+}
+
+void show[T](T x) {
+	?T o = x
+	T!str r = x
+	int!T f = err(x)
+	Box[T] b = Box{v: x, e: err(x)}
+	print(o)
+	print(r)
+	print(f)
+	print(b)
+	print(head([o]))
+	print(good(x))
+	print(fail(x))
+}
+
+void main() {
+	show(geo.find(1))
+	show(geo.find(0))
+	show(geo.load(2))
+	show(geo.load(0))
+	show([geo.find(3)])
+	Point here = Point{name: "p"}
+	?Point local = here
+	show(local)
+}

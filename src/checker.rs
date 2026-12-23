@@ -4255,7 +4255,8 @@ impl<'a> Checker<'a> {
                 self.finish(t, v, x, inner_want)
             }
         };
-        if matches!(xt, Ty::Opt(_)) {
+        // in an instance (R27) `x` may be optional because its type parameter is
+        if matches!(xt, Ty::Opt(_)) && self.depth == 0 {
             let msg = format!("`some` needs a plain value, found {}", self.tn(xt));
             let hint = format!("use {} directly", self.text(x));
             self.err("R12.some_plain", e.pos, msg, Some(hint));

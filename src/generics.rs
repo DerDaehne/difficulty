@@ -333,8 +333,8 @@ pub fn idents(text: &str) -> Vec<String> {
     out
 }
 
-/// A type text with its type parameters replaced; a result or function type that lands next
-/// to `]` or `?` gets parentheses.
+/// A type text with its type parameters replaced; a compound type gets parentheses where a
+/// neighbour would bind into it.
 pub fn subst_text(s: &str, env: &[(String, String)]) -> String {
     let mut out = String::new();
     let chars: Vec<char> = s.chars().collect();
@@ -351,8 +351,10 @@ pub fn subst_text(s: &str, env: &[(String, String)]) -> String {
             match env.iter().find(|(n, _)| *n == word) {
                 Some((_, a)) if !after_dot => {
                     let prev = out.chars().last();
-                    let wrap = (a.contains('!') || a.contains('('))
-                        && (matches!(prev, Some(']') | Some('?')) || out.ends_with("map["));
+                    let wrap = a.contains(['?', '!', '('])
+                        && (matches!(prev, Some(']' | '?' | '!'))
+                            || out.ends_with("map[")
+                            || matches!(chars.get(i), Some('!' | '(')));
                     if wrap {
                         out.push('(');
                         out.push_str(a);
@@ -764,8 +766,8 @@ pub fn map_diags(diags: Vec<Diag>, stride: u32) -> Vec<Diag> {
         keep.retain(|(own, _)| *own);
     } else if let Some((_, d)) = keep.iter().find(|(_, d)| d.id != "R27.instance_depth") {
         panic!(
-            "internal error: an instance of generic text reports {}: {}",
-            d.id, d.msg
+            "internal error: an instance of generic text reports {} at {}:{}: {}",
+            d.id, d.pos.line, d.pos.col, d.msg
         );
     }
     keep.sort_by_key(|(own, _)| !own);
