@@ -25,22 +25,28 @@ pub fn parse(src: &str, toks: &[Token], lex: &[Diag]) -> (Module, Vec<Diag>) {
         .filter(|d| matches!(d.code, "L1" | "L5"))
         .map(|d| d.pos.offset)
         .collect();
-    let (toks, unclosed) = prepared(src, toks, Vec::new()).close_before_pubs(toks);
-    let mut p = prepared(src, &toks, breaks);
-    p.out = unclosed;
-    let m = p.module();
-    (m, p.out)
-}
-
-/// A parser that knows the names a file declares and uses.
-fn prepared<'a>(src: &'a str, toks: &'a [Token], breaks: Vec<u32>) -> Parser<'a> {
     let mut p = Parser::new(src, toks, breaks);
     p.generics = generic_names(toks);
     (p.types, p.consts) = declared_names(toks);
     (p.modules, p.io_names) = std_names(toks);
     p.own_modules = own_module_names(toks);
     p.modules.extend(p.own_modules.iter().cloned());
-    p
+    let m = p.module();
+    (m, p.out)
+}
+
+fn brackets_pair_up(toks: &[Token]) -> bool {
+    let mut closers = Vec::new();
+    for t in toks {
+        match t.tok {
+            Tok::Op("(") => closers.push(")"),
+            Tok::Op("[") => closers.push("]"),
+            Tok::Op("{") => closers.push("}"),
+            Tok::Op(c @ (")" | "]" | "}")) if closers.pop() != Some(c) => return false,
+            _ => {}
+        }
+    }
+    closers.is_empty()
 }
 
 /// The names of the generic declarations: `struct Name[`, `enum Name[` and a function header
@@ -282,6 +288,9 @@ struct Parser<'a> {
     definitions: Option<std::rc::Rc<Vec<Header<'a>>>>,
     /// Nesting of the look ahead into `[X]`.
     looking: std::cell::Cell<u8>,
+    /// All `{} () []` pair up. Without that nobody knows where a `pub` stands, so it gets no
+    /// message of its own (R16) and the bracket message stands alone.
+    balanced: bool,
     /// The names a standard type may be qualified with.
     modules: HashSet<String>,
     /// The names bound to modules of the program, and the `pub` declarations read so far.
@@ -318,6 +327,7 @@ impl<'a> Parser<'a> {
             outward: false,
             definitions: None,
             looking: Default::default(),
+            balanced: brackets_pair_up(t),
             modules: HashSet::new(),
             own_modules: HashSet::new(),
             public: HashSet::new(),
@@ -909,13 +919,11 @@ impl<'a> Parser<'a> {
 
     /// `T name(` starts a function; inside a block that means a missing `}`.
     fn func_start(&self) -> bool {
-        // a `pub` in front of it changes nothing about that
-        let at = usize::from(self.is_kw("pub"));
-        self.type_end(at).is_some_and(|k| {
-            !self.word_at(at, FOREIGN_FUNC)
-                && matches!(self.peek_n(k), Tok::Ident(_))
-                && *self.peek_n(k + 1) == Tok::Op("(")
-        })
+        let k = self.type_len();
+        k > 0
+            && !self.word_at(0, FOREIGN_FUNC)
+            && matches!(self.peek_n(k), Tok::Ident(_))
+            && *self.peek_n(k + 1) == Tok::Op("(")
     }
 
     /// `R T.name(` starts a method.
@@ -929,54 +937,6 @@ impl<'a> Parser<'a> {
     }
 
     // ---- module and declarations ----
-
-    /// A `pub` declaration in column 1 belongs to the top level: whatever is still open before
-    /// it gets its `}` here, with one message, if the file really lacks one (S1).
-    fn close_before_pubs(mut self, toks: &[Token]) -> (Vec<Token>, Vec<Diag>) {
-        let (mut out, mut open, mut diags) = (Vec::new(), Vec::new(), Vec::new());
-        let unclosed = toks.iter().fold(0usize, |depth, t| match t.tok {
-            Tok::Op("{") => depth + 1,
-            Tok::Op("}") => depth.saturating_sub(1),
-            _ => depth,
-        });
-        for (i, t) in toks.iter().enumerate() {
-            self.i = i;
-            if unclosed > 0 && !open.is_empty() && self.top_level_pub() {
-                let hint = format!("add `}}` before line {}", t.pos.line);
-                let at = open[open.len() - 1];
-                let msg = "this block is never closed";
-                diags.push(Diag::new("S1.block_unclosed", at, msg).hint(hint));
-                for _ in open.drain(..) {
-                    for tok in [Tok::Op("}"), Tok::Nl] {
-                        let end = t.pos.offset;
-                        out.push(Token {
-                            tok,
-                            pos: t.pos,
-                            end,
-                        });
-                    }
-                }
-            }
-            match t.tok {
-                Tok::Op("{") => open.push(t.pos),
-                Tok::Op("}") => drop(open.pop()),
-                _ => {}
-            }
-            out.push(t.clone());
-        }
-        (out, diags)
-    }
-
-    /// A `pub` in column 1 with a declaration it may stand before.
-    fn top_level_pub(&mut self) -> bool {
-        if !self.is_kw("pub") || self.pos().col != 1 {
-            return false;
-        }
-        let at = self.i;
-        let taken = self.takes_pub();
-        self.i = at;
-        taken
-    }
 
     fn module(&mut self) -> Module {
         let mut decls = Vec::new();
@@ -1021,7 +981,7 @@ impl<'a> Parser<'a> {
             && (self.word_at(0, FOREIGN_FUNC)
                 || self.word_at(0, FOREIGN_VAR)
                 || (self.word_at(0, &["type"]) && *self.peek_n(2) == Tok::Op("=")));
-        let taken = keyword || foreign || (function && !self.method_start());
+        let taken = keyword || foreign || (function && !(self.balanced && self.method_start()));
         if !taken {
             self.i = pub_at;
         }
@@ -1036,10 +996,40 @@ impl<'a> Parser<'a> {
         method
     }
 
+    /// A `pub` that may be reported as misplaced.
+    fn stray_pub(&self) -> bool {
+        self.balanced && self.is_kw("pub")
+    }
+
+    /// In column 1 a `pub` is removed only before what clearly takes none: anything else there
+    /// may be a declaration with a typo.
+    fn removable_pub(&mut self) -> bool {
+        if self.pos().col != 1 {
+            return true;
+        }
+        let at = self.i;
+        let declaration = self.takes_pub();
+        self.i = at + 1;
+        let mut end = 0;
+        while !matches!(self.peek_n(end), Tok::Nl | Tok::Eof) {
+            end += 1;
+        }
+        let line_opens_block = end > 0 && *self.peek_n(end - 1) == Tok::Op("{");
+        // what opens no block is no broken function, struct or enum
+        let target = !line_opens_block
+            || matches!(
+                self.peek(),
+                Tok::Kw("test" | "pub" | "if" | "for" | "while" | "switch")
+            )
+            || self.method_start();
+        self.i = at;
+        !declaration && target
+    }
+
     /// The message for the `pub` at the cursor (R16); its fix removes the word and the blanks
-    /// behind it, so a comment stays. A top-level `pub` has no fix: there the fault is around it.
+    /// behind it, so a comment stays.
     fn misplaced_pub(&mut self, inner: bool) -> Diag {
-        let keep = self.top_level_pub();
+        let removable = self.removable_pub();
         let (id, msg, hint) = if inner {
             (
                 "R16.pub_inner",
@@ -1057,7 +1047,7 @@ impl<'a> Parser<'a> {
         let rest = self.text(word.end, self.src.len() as u32);
         let blanks = rest.len() - rest.trim_start_matches([' ', '\t']).len();
         let d = Diag::new(id, word.pos, msg).hint(hint);
-        if keep {
+        if !removable {
             return d;
         }
         d.fix(word.pos.offset, word.end + blanks as u32, "")
@@ -1066,8 +1056,8 @@ impl<'a> Parser<'a> {
     /// Each `pub` before a field, a variant, a parameter, a case or a loop variable gets its
     /// own message.
     fn drop_inner_pubs(&mut self) -> bool {
-        let found = self.is_kw("pub");
-        while self.is_kw("pub") {
+        let found = self.stray_pub();
+        while self.stray_pub() {
             let d = self.misplaced_pub(true);
             self.emit(d);
             self.bump();
@@ -1080,6 +1070,9 @@ impl<'a> Parser<'a> {
         while !public && self.is_kw("pub") {
             public = self.takes_pub();
             if !public {
+                if !self.balanced {
+                    break;
+                }
                 let method = self.method_behind_pub();
                 let d = self.misplaced_pub(method);
                 self.report(d);
@@ -2291,7 +2284,7 @@ impl<'a> Parser<'a> {
     fn stmt(&mut self) -> Option<Stmt> {
         let p = self.pos();
         match self.peek() {
-            Tok::Kw("pub") => self.pub_stmt(),
+            Tok::Kw("pub") if self.balanced => self.pub_stmt(),
             Tok::Kw("if") => self.if_stmt(),
             Tok::Kw("switch") => self.switch_stmt(),
             Tok::Kw("while") => {

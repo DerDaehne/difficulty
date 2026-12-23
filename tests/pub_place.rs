@@ -176,10 +176,8 @@ fn pub_before_the_form_of_another_language_keeps_the_message_of_that_form() {
 }
 
 #[test]
-fn pub_before_a_function_behind_an_unclosed_block_reports_the_block() {
-    let src = "void main() {\n\tprint(1)\n\npub int f() {\n\treturn 1\n}\n";
-    let got: Vec<_> = check_source(src).iter().map(|d| d.id).collect();
-    assert_eq!(got, ["S1.block_unclosed"]);
+fn pub_before_a_function_behind_an_unclosed_block_is_not_reported_as_misplaced() {
+    pubs_are_left_alone("void main() {\n\tprint(1)\n\npub int f() {\n\treturn 1\n}\n");
 }
 
 #[test]
@@ -220,18 +218,19 @@ const PUB_DECLS: [&str; 6] = [
     "pub T g[T](T x) {\n\treturn x\n}\n",
 ];
 
-/// `open` lacks a `}`; whatever follows it, that is the only message and `fix` changes nothing.
+/// A file whose brackets do not pair up gets its messages but none about `pub`, and `fix`
+/// keeps every one.
 #[track_caller]
-fn only_the_missing_brace(open: &str, braces: usize) {
-    for decl in PUB_DECLS {
-        let src = format!("{open}{decl}\nvoid main() {{\n\tprint(1)\n}}\n");
-        let got: Vec<_> = check_source(&src).iter().map(|d| d.id).collect();
-        assert_eq!(got, ["S1.block_unclosed"], "{src}");
-        let (out, _, applied) = fix_source("main.dif", &src, false);
-        assert_eq!((out.as_str(), applied), (src.as_str(), 0));
-        let added = src.replacen(decl, &format!("{}{decl}", "}\n".repeat(braces)), 1);
-        assert_eq!(check_source(&added), vec![], "{added}");
-    }
+fn pubs_are_left_alone(src: &str) {
+    let got = check_source(src);
+    let about_pub = got.iter().any(|d| [INNER.0, TARGET.0].contains(&d.id));
+    assert!(!got.is_empty() && !about_pub, "{src}{got:?}");
+    let (out, _, _) = fix_source("main.dif", src, false);
+    assert_eq!(
+        out.matches("pub ").count(),
+        src.matches("pub ").count(),
+        "{src}"
+    );
 }
 
 #[test]
@@ -241,19 +240,111 @@ fn a_pub_declaration_behind_a_missing_brace_keeps_its_pub() {
         "void h() {\n\tif true {\n\t\tprint(1)\n}\n\n",
         "struct S {\n\tint x\n\n",
         "enum S {\n\tA\n\n",
-        "void h() {\n\tint i = 1\n\tswitch i {\n\tcase 0:\n\t\tprint(1)\n\tdefault:\n\t\tprint(2)\n\t}\n\n",
+        "void h() {\n\tint i = 1\n\tswitch i {\n\tcase 0:\n\t\tprint(1)\n\n",
         "struct P {\n\tint x\n}\n\nvoid P.m() {\n\tprint(self.x)\n\n",
         "test \"a\" {\n\texpect(true)\n\n",
-        "void h() {\n\tvoid() f = void() {\n\t\tprint(1)\n\t}\n\tf()\n\n",
+        "void h() {\n\tvoid() f = void() {\n\t\tprint(1)\n\n",
+        "void a() {\n}\n}\n\nvoid h() {\n\n",
     ] {
-        only_the_missing_brace(open, 1);
+        for between in ["", "void k() {\n\tprint(2)\n}\n\n"] {
+            for decl in PUB_DECLS {
+                pubs_are_left_alone(&format!(
+                    "{open}{between}{decl}\nvoid main() {{\n\tprint(1)\n}}\n"
+                ));
+            }
+        }
     }
-    only_the_missing_brace("void h() {\n\tif true {\n\t\tprint(1)\n\n", 2);
-    only_the_missing_brace(
-        "void h() {\n\tint i = 1\n\tswitch i {\n\tcase 0:\n\t\tprint(1)\n\tdefault:\n\t\tprint(2)\n\n",
-        2,
+}
+
+#[test]
+fn a_function_behind_the_gap_leaves_one_message_about_the_missing_brace() {
+    for (open, line) in [
+        ("void h() {\n\tprint(1)\n\n", 4),
+        ("void h() {\n\tif true {\n\t\tprint(1)\n}\n\n", 6),
+    ] {
+        let src = format!(
+            "{open}void k() {{\n\tprint(2)\n}}\n\npub const int N = 1\n\nvoid main() {{\n\tprint(1)\n}}\n"
+        );
+        let got: Vec<_> = check_source(&src)
+            .into_iter()
+            .map(|d| (d.id, (d.pos.line, d.pos.col), d.hint.unwrap_or_default()))
+            .collect();
+        let hint = format!("add `}}` before line {line}");
+        assert_eq!(got, [("S1.block_unclosed", (1, 10), hint)], "{src}");
+    }
+}
+
+#[test]
+fn a_surplus_or_lost_brace_keeps_the_pub_of_a_generic_return_type() {
+    let decls = "pub struct Maybe[T] {\n\tbool has\n\tT v\n}\n\npub Maybe[T] wrap[T](T x) {\n\treturn Maybe{has: true, v: x}\n}\n\npub Maybe[int] three() {\n\treturn wrap(3)\n}\n";
+    let main = "use box\n\nvoid main() {\n\tprint(box.three().v)\n}\n";
+    for one in [
+        "int one() {\n\treturn 1\n}\n}\n\n",
+        "int one()\n\treturn 1\n}\n\n",
+    ] {
+        let broken = format!("{one}{decls}");
+        let (out, _, _) = fix_source("box.dif", &broken, false);
+        assert_eq!(out, broken);
+        let repaired = format!("int one() {{\n\treturn 1\n}}\n\n{decls}");
+        let files = HashMap::from([("box.dif".to_string(), repaired.into_bytes())]);
+        let start = Start::single("main.dif", main.as_bytes());
+        assert_eq!(
+            dif::check_program(&start, &Memory(files), false).diags,
+            vec![]
+        );
+    }
+}
+
+/// Every form `pub` stands before, generic return types included.
+const EVERY_PUB_FORM: &str = "pub struct P {\n\tint x\n}\n\npub struct Maybe[T] {\n\tbool has\n\tT v\n}\n\npub enum E {\n\tA(int n),\n\tB\n}\n\npub enum Opt[T] {\n\tSome(T v),\n\tNone\n}\n\npub const []int L = [1, 2]\n\npub typedef int Id\n\npub int f(int x) {\n\treturn (x + 1) * 2\n}\n\npub T g[T](T x) {\n\treturn x\n}\n\npub Maybe[T] wrap[T](T x) {\n\treturn Maybe{has: true, v: x}\n}\n\npub Maybe[int] three() {\n\treturn wrap(3)\n}\n\npub []int list() {\n\treturn [L[0]]\n}\n\npub map[str]int table() {\n\treturn {\"a\": 1}\n}\n\npub int!str may() {\n\treturn 1\n}\n\nint P.get() {\n\treturn self.x\n}\n";
+
+/// Each bracket of each file deleted once and doubled once.
+#[test]
+fn one_bracket_too_few_or_too_many_never_costs_a_pub() {
+    assert_eq!(check_source(EVERY_PUB_FORM), vec![]);
+    for src in [
+        EVERY_PUB_FORM,
+        include_str!("modules/functions_across_files/net/geo.dif"),
+        include_str!("modules/functions_across_files/util.dif"),
+        include_str!("modules/generic_nested_types/geo.dif"),
+        include_str!("modules/types_across_files/net/geo.dif"),
+    ] {
+        for (at, bracket) in src.match_indices(['{', '}', '(', ')', '[', ']']) {
+            let (head, tail) = (&src[..at], &src[at + 1..]);
+            pubs_are_left_alone(&format!("{head}{tail}"));
+            pubs_are_left_alone(&format!("{head}{bracket}{bracket}{tail}"));
+        }
+    }
+}
+
+#[test]
+fn a_header_with_a_typo_keeps_its_pub() {
+    for header in ["pub int add int a {", "pub add(int a, int b) {"] {
+        let src = format!("{header}\n\treturn a\n}}\n\nvoid main() {{\n}}\n");
+        let got = check_source(&src);
+        assert_eq!(got[0].id, TARGET.0, "{src}");
+        assert!(got[0].fix.is_none(), "{src}");
+        assert_eq!(fix_source("main.dif", &src, false).0, src);
+    }
+}
+
+#[test]
+fn pub_in_column_1_before_a_method_or_a_statement_is_removed() {
+    let types = "struct P {\n\tbool x\n}\n\n";
+    let method = format!("{types}void P.m() {{\n}}\n\nvoid main() {{\n}}\n");
+    misplaced(
+        &method.replace("void P.m", "pub void P.m"),
+        INNER,
+        &[(5, 1)],
+        &method,
     );
-    only_the_missing_brace("void h() {\n\tvoid() f = void() {\n\t\tprint(1)\n\n", 2);
+    let body = "pub if true {\n\t}\npub for int i in range(2) {\n\t\tprint(i)\n\t}\npub while false {\n\t}\npub switch 1 {\n\tcase 1:\n\t\tprint(1)\n\tdefault:\n\t\tprint(2)\n\t}\npub print(1)\n";
+    misplaced(
+        &main_of(body),
+        INNER,
+        &[(2, 1), (4, 1), (7, 1), (9, 1), (15, 1)],
+        &main_of(&body.replace("pub ", "")),
+    );
 }
 
 #[test]
@@ -323,4 +414,11 @@ fn pub_in_the_middle_of_an_expression_stays_a_syntax_error() {
     let got = check_source(&main_of("\tint x = pub 1\n"));
     assert_eq!(got.iter().map(|d| d.code).collect::<Vec<_>>(), ["S1"]);
     assert!(got[0].fix.is_none());
+}
+
+#[test]
+fn a_surplus_brace_behind_a_generic_method_with_pub_is_the_only_message() {
+    let src = "struct B[T] {\n\tT x\n}\n\npub T B[T].get() {\n\treturn self.x\n}\n}\n\nvoid main() {\n}\n";
+    let got: Vec<_> = check_source(src).iter().map(|d| d.id).collect();
+    assert_eq!(got, ["S1.stray_rbrace"]);
 }
