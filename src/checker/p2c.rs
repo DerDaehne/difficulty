@@ -3,6 +3,7 @@
 //! results (R2, R5, R8, R11, R14, R16, R28–R31, §4).
 
 use super::*;
+use crate::files::foreign_key;
 
 /// The standard modules (R16).
 pub const STD_MODULES: &[&str] = &["io", "os"];
@@ -335,6 +336,11 @@ impl<'a> Checker<'a> {
     }
 
     fn ty_base(&mut self, s: &mut &str, pos: Pos, ret: bool) -> Ty {
+        if let Some((k, key)) = foreign_key(s) {
+            let found = (0..self.types.len() as u32)
+                .find(|&id| self.types[id as usize].key == key && self.module_of_type(id) == k);
+            return found.map_or(Ty::Err, Ty::Named);
+        }
         // the parser writes the removed `[N]T` as `[]T` (R5)
         if let Some(r) = s.strip_prefix("[]") {
             *s = r;

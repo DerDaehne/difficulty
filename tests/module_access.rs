@@ -649,3 +649,210 @@ fn following_the_hint_for_none_and_err_in_a_module_gives_a_program_that_runs() {
     let followed = geo.replace("pub int half", "pub ?int!Bad half");
     prints(&[("main.dif", main), ("net/geo.dif", &followed)], "done\n");
 }
+
+/// Types a module hands out and another file cannot name.
+const SHAPES: &str = "pub struct Point {
+\tint x = 3
+}
+
+int Point.norm() {
+\treturn self.x
+}
+
+void Point.show() {
+\tprint(self.x)
+}
+
+pub enum Color {
+\tRed
+\tBlue
+}
+
+int Color.num() {
+\treturn 1
+}
+
+pub Point mk() {
+\treturn Point{x: 5}
+}
+
+pub Color red() {
+\treturn Color.Red
+}
+
+pub []Point many() {
+\treturn [Point{x: 1}, Point{x: 2}]
+}
+
+pub map[str]Point named() {
+\tmap[str]Point m = {}
+\tm[\"a\"] = Point{x: 4}
+\treturn m
+}
+";
+
+const USES: &str = "T same[T](T v) {
+\treturn v
+}
+
+struct Box[T] {
+\tT v
+}
+
+Box[T] wrap[T](T v) {
+\treturn Box{v: v}
+}
+
+void main() {
+\tprint(geo.mk().norm())
+\tgeo.mk().show()
+\tprint(geo.red().num())
+\tprint(geo.mk().x)
+\tprint(same(geo.mk()).norm())
+\tprint(same(geo.many()).len())
+\tprint(same(geo.red()).num())
+\tprint(wrap(geo.mk()).v.norm())
+\tprint(wrap(wrap(geo.mk())).v.v.x)
+\tprint(geo.many()[1].norm())
+\tprint(geo.named())
+\tprint(geo.named()[\"a\"])
+\tprint(geo.mk() == geo.mk())
+\tprint(\"{geo.mk()} {geo.red()}\")
+\tswitch geo.mk().x {
+\tcase 5:
+\t\tprint(geo.many())
+\tdefault:
+\t\tprint(0)
+\t}
+}
+";
+
+const SHAPES_OUT: &str =
+    "5\n5\n1\n5\n5\n2\n1\n5\n5\n2\n{\"a\": Point{x: 4}}\nsome(Point{x: 4})\ntrue\nPoint{x: 5} Color.Red\n[Point{x: 1}, Point{x: 2}]\n";
+
+#[test]
+fn a_value_of_a_type_of_a_module_works_without_naming_the_type() {
+    let main = format!("use geo\n\n{USES}");
+    prints(&[("main.dif", &main), ("geo.dif", SHAPES)], SHAPES_OUT);
+}
+
+const OWN: &str = "struct Point {
+\tstr x
+}
+
+str Point.norm() {
+\treturn self.x
+}
+
+void Point.show() {
+\tprint(self.x)
+}
+
+enum Color {
+\tRed
+}
+
+str Color.num() {
+\treturn \"own\"
+}
+";
+
+#[test]
+fn an_equally_named_type_of_the_start_file_is_another_type() {
+    let own = "\tprint(same(Point{x: \"mine\"}).norm())\n\tprint(wrap(Color.Red).v.num())\n\tprint(geo.mk().norm())";
+    let main = format!("use geo\n\n{OWN}\n{USES}").replacen("\tprint(geo.mk().norm())", own, 1);
+    let want = format!("mine\nown\n{SHAPES_OUT}");
+    prints(&[("main.dif", &main), ("geo.dif", SHAPES)], &want);
+}
+
+#[test]
+fn a_message_tells_two_equally_named_types_apart() {
+    let main = "use geo\n\nstruct Point {\n\tint x\n}\n\nvoid main() {\n\tPoint p = geo.mk()\n\tprint(p)\n}\n";
+    let want = diag(
+        "R8.type_mismatch",
+        "main.dif",
+        at(main, "geo.mk", 0),
+        "expected Point, found geo.Point",
+        None,
+    );
+    assert_eq!(check(&[("main.dif", main), ("geo.dif", SHAPES)]), [want]);
+}
+
+#[test]
+fn a_module_cannot_be_assigned_to() {
+    for line in ["geo = 1", "geo += 1"] {
+        broken(
+            line,
+            line,
+            "R8.module_as_value",
+            "`geo` is a module, not a value",
+            Some("write geo.name(…)"),
+        );
+    }
+    let main = "use std.io\n\nvoid main() {\n\tio = 1\n}\n";
+    let diags = check(&[("main.dif", main)]);
+    let got: Vec<_> = diags.iter().map(|d| (d.id, d.pos.line)).collect();
+    assert_eq!(got, [("R8.module_as_value", 4)], "{diags:?}");
+}
+
+#[test]
+fn the_same_unknown_name_is_reported_in_every_file() {
+    let main = "use a\n\nvoid main() {\n\tprint(nope)\n\ta.f()\n}\n";
+    let a = "pub void f() {\n\tprint(nope)\n}\n";
+    let want = |file, src| {
+        diag(
+            "R4.unknown_name",
+            file,
+            at(src, "nope", 0),
+            "unknown name `nope`",
+            None,
+        )
+    };
+    assert_eq!(
+        check(&[("main.dif", main), ("a.dif", a)]),
+        [want("main.dif", main), want("a.dif", a)]
+    );
+}
+
+#[test]
+fn a_private_generic_function_is_not_public() {
+    let main = "use geo\n\nvoid main() {\n\tprint(geo.same(1))\n}\n";
+    let geo = "T same[T](T v) {\n\treturn v\n}\n";
+    let want = diag(
+        "R16.not_public",
+        "main.dif",
+        at(main, "geo.same", 0),
+        "`same` is not public in module `geo`",
+        Some("add pub before the declaration at geo.dif:1:1"),
+    );
+    assert_eq!(check(&[("main.dif", main), ("geo.dif", geo)]), [want]);
+}
+
+#[test]
+fn a_field_default_of_a_module_may_use_its_private_const() {
+    let main = "use a\n\nvoid main() {\n\ta.f()\n}\n";
+    let a = "const int K = 3\n\nstruct S {\n\tint x = K\n}\n\npub void f() {\n\tS s = S{}\n\tprint(s.x)\n}\n";
+    prints(&[("main.dif", main), ("a.dif", a)], "3\n");
+}
+
+#[test]
+fn the_standard_error_type_is_one_type_in_all_files() {
+    let main = "use std.io\nuse a\n\nvoid main() {\n\tstr!io.IoErr r = a.rd()\n\tprint(r)\n}\n";
+    let a = "use std.io as sio\n\npub str!sio.IoErr rd() {\n\treturn \"x\"\n}\n";
+    prints(&[("main.dif", main), ("a.dif", a)], "ok(\"x\")\n");
+}
+
+#[test]
+fn a_case_of_an_own_enum_does_not_match_the_enum_of_a_module() {
+    let main = "use geo\n\nenum Color {\n\tRed\n}\n\nvoid main() {\n\tswitch geo.red() {\n\tcase Color.Red:\n\t\tprint(1)\n\tdefault:\n\t\tprint(2)\n\t}\n}\n";
+    let diags = check(&[("main.dif", main), ("geo.dif", SHAPES)]);
+    let got: Vec<_> = diags.iter().map(|d| (d.pos.line, d.msg.clone())).collect();
+    assert_eq!(
+        got,
+        [(
+            9,
+            "case Color.Red is Color, the switch is over geo.Color".to_string()
+        )],
+        "{diags:?}"
+    );
+}

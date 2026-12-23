@@ -805,7 +805,13 @@ impl<'a> Checker<'a> {
             Ty::Num(n) => n.name().into(),
             Ty::FloatLit => "f64".into(),
             Ty::Rune => "rune".into(),
-            Ty::Named(id) => self.types[id as usize].name.into(),
+            Ty::Named(id) => {
+                let name = self.types[id as usize].name;
+                match self.foreign(id) {
+                    Some(k) => format!("{}.{name}", self.whole.files.list[k].dotted),
+                    None => name.into(),
+                }
+            }
             Ty::Opt(i) => format!("?{}", self.tn(self.opts[i as usize])),
             Ty::Res(i) => {
                 let (t, e) = self.ress[i as usize];
@@ -2077,6 +2083,10 @@ impl<'a> Checker<'a> {
                 } else if self.funcs.contains_key(name.as_str()) {
                     let msg = format!("cannot assign to function `{name}`");
                     self.err("R8.assign_fn", place.pos, msg, None);
+                } else if self.user_module(name).is_some() || self.std_bound(name).is_some() {
+                    // a module is not assignable: said as where it is read
+                    self.rvalue(value);
+                    self.rvalue(place);
                 } else if name.contains('.') {
                     self.rvalue(value);
                     self.unknown_name(name, place.pos);
@@ -4429,7 +4439,8 @@ impl<'a> Checker<'a> {
                         );
                         let hint = match f {
                             Ty::Named(id)
-                                if self.enum_id(self.types[id as usize].key).is_some() =>
+                                if self.foreign(id).is_none()
+                                    && self.enum_id(self.types[id as usize].key).is_some() =>
                             {
                                 format!("translate it with try … or {}.V(…)", self.code_ty(f))
                             }

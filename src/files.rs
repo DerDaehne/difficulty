@@ -13,6 +13,27 @@ pub struct FileAt {
     pub line: u32,
 }
 
+/// Reads `#1#Point`, the key of the type `Point` of file 1 where another file names it. No
+/// source text holds a `#`. An instance of a generic type ends with its `]`.
+pub(crate) fn foreign_key<'s>(s: &mut &'s str) -> Option<(usize, &'s str)> {
+    let (k, rest) = s.strip_prefix('#')?.split_once('#')?;
+    let mut depth = 0;
+    let end = rest.find(|c: char| match c {
+        '[' => {
+            depth += 1;
+            false
+        }
+        ']' if depth > 0 => {
+            depth -= 1;
+            false
+        }
+        c => depth == 0 && !(c.is_alphanumeric() || matches!(c, '_' | '.' | '$')),
+    });
+    let (key, rest) = rest.split_at(end.unwrap_or(rest.len()));
+    *s = rest;
+    Some((k.parse().ok()?, key))
+}
+
 #[derive(Default)]
 pub struct Files {
     /// Every source, each but a single one closed by a newline.

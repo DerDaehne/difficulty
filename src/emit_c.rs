@@ -2,6 +2,7 @@
 //! Names get the prefix `d_`; `#line` points every statement at the `.dif` source.
 //! The runtime `rt/dif_rt.h` is embedded into the file.
 
+use crate::files::foreign_key;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
@@ -287,7 +288,6 @@ pub struct Unit<'a> {
 #[derive(Default)]
 struct Names<'a> {
     funcs: HashMap<&'a str, &'a Func>,
-    methods: HashMap<(&'a str, &'a str), &'a Func>,
     structs: HashMap<&'a str, &'a StructDecl>,
     /// Type and C name of each `const`.
     consts: HashMap<&'a str, (Ty, String)>,
@@ -305,6 +305,7 @@ fn emitter<'a>(unit: &Unit<'a>) -> Emitter<'a> {
         files: unit.files,
         cur: 0,
         names: Names::default(),
+        methods: HashMap::new(),
         stored: unit.modules.iter().map(|_| Names::default()).collect(),
         src,
         line_starts,
@@ -340,6 +341,8 @@ struct Emitter<'a> {
     /// The file whose names are in `names`; those of the others wait in `stored`.
     cur: usize,
     names: Names<'a>,
+    /// By the type, not its name: the types of two files may be called alike.
+    methods: HashMap<(usize, &'a str), &'a Func>,
     stored: Vec<Names<'a>>,
     src: &'a str,
     /// Byte offset of the start of every line, for the positions of aborts.
@@ -644,6 +647,9 @@ impl<'a> Emitter<'a> {
     }
 
     fn parse_base(&self, s: &mut &str, file: usize) -> Ty {
+        if let Some((k, key)) = foreign_key(s) {
+            return (self.type_id(key, k)).map_or(Ty::Err, |i| Ty::Named(i as u32));
+        }
         if let Some(r) = s.strip_prefix("[]") {
             *s = r;
             let el = self.parse_elem(s, file);
@@ -945,7 +951,9 @@ impl<'a> Emitter<'a> {
             match d {
                 Decl::Func(f) => match &f.recv {
                     Some(r) => {
-                        self.names.methods.insert((&r.name, &f.name), f);
+                        if let Some(id) = self.type_id(&r.name, self.cur) {
+                            self.methods.insert((id, &f.name), f);
+                        }
                     }
                     None => {
                         if f.name.contains('[') {
@@ -2574,7 +2582,7 @@ impl<'a> Emitter<'a> {
         let Ty::Named(id) = self.ty(base) else {
             return self.builtin_method(e, base, m, args);
         };
-        let Some(&func) = self.names.methods.get(&(self.tname(id), m)) else {
+        let Some(&func) = self.methods.get(&(id as usize, m)) else {
             unreachable!("unknown method `{m}`");
         };
         let recv = if self.changes_self(func) {

@@ -102,6 +102,18 @@ impl<'a> Checker<'a> {
         }
     }
 
+    pub(super) fn module_of_type(&self, id: u32) -> usize {
+        let offset = self.types[id as usize].pos.offset % self.stride;
+        self.whole.files.of_offset(offset)
+    }
+
+    /// The other file a type is from. A standard type, which has a dot in its name, is of none.
+    pub(super) fn foreign(&self, id: u32) -> Option<usize> {
+        let name = self.types[id as usize].name;
+        let standard = name.split('[').next().is_some_and(|n| n.contains('.'));
+        Some(self.module_of_type(id)).filter(|&k| k != self.cur_mod && !standard)
+    }
+
     /// Keeps what the files that use this one may ask about, and forgets the names.
     fn leave(&mut self, k: usize) {
         let types = self.type_ids.drain();

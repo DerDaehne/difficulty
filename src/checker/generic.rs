@@ -437,7 +437,13 @@ impl<'a> Checker<'a> {
     /// The type as an instance key spells it: no spaces, the keys of the types.
     pub(super) fn tk(&self, t: Ty) -> String {
         match t {
-            Ty::Named(id) => self.types[id as usize].key.to_string(),
+            Ty::Named(id) => {
+                let key = self.types[id as usize].key;
+                match self.foreign(id) {
+                    Some(k) => format!("#{k}#{key}"),
+                    None => key.to_string(),
+                }
+            }
             Ty::Opt(i) => match self.opts[i as usize] {
                 Ty::Func(_) => format!("?({})", self.tk(self.opts[i as usize])),
                 inner => format!("?{}", self.tk(inner)),
@@ -724,7 +730,10 @@ impl<'a> Checker<'a> {
                 _ => Ok(()),
             },
             Pat::App(name, qs) => match t {
-                Ty::Named(id) if generics::base_of(self.types[id as usize].key) == name => {
+                Ty::Named(id)
+                    if self.foreign(id).is_none()
+                        && generics::base_of(self.types[id as usize].key) == name =>
+                {
                     let key = self.types[id as usize].key;
                     for (q, a) in qs.iter().zip(key_args(key)) {
                         let at = self.ty_text(a);
@@ -1371,7 +1380,12 @@ impl<'a> Checker<'a> {
     /// `T` is a generic enum named in a pattern (`Tree.Leaf(x)`): the type of the `switch`.
     pub(super) fn generic_enum_of(&self, name: &str, over: Ty) -> Option<u32> {
         match over {
-            Ty::Named(id) if generics::base_of(self.types[id as usize].key) == name => Some(id),
+            Ty::Named(id)
+                if self.foreign(id).is_none()
+                    && generics::base_of(self.types[id as usize].key) == name =>
+            {
+                Some(id)
+            }
             _ => None,
         }
     }
