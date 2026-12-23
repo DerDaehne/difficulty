@@ -221,3 +221,16 @@ some(err("e"))
 Box{v: none, e: ok(1)}
 Box{v: some(ok(4)), e: err(err("e"))}
 Box{v: some(fn@main.dif:184:13), e: err(fn@main.dif:184:13)}
+-- calls inside a generic body
+err("new")
+none
+none
+2
+some(some(1))
+En.W(some(some(1)))
+some(none)
+En.W(some(none))
+1
+some(1)
+none
+ok(ok(2))

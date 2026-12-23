@@ -15,3 +15,15 @@ pub Point!str load(int x) {
 	}
 	return Point{x: x}
 }
+
+?U wrap[U](?U x) {
+	return x
+}
+
+str text_of[T](T x) {
+	return "geo {wrap(x)}"
+}
+
+pub str described(int x) {
+	return text_of(find(x))
+}

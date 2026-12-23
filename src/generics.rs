@@ -215,6 +215,18 @@ impl Templates {
         out
     }
 
+    /// What the opaque types of a generic declaration stand for in the instance `r`.
+    pub fn opaque_args(&self, r: &Request) -> Vec<(String, String)> {
+        let found = self.decls.iter().find(|d| match d {
+            Decl::Func(f) => !r.is_type && f.recv.is_none() && f.name == r.generic,
+            _ => r.is_type && type_name(d) == r.generic,
+        });
+        let params = found.map_or(&[][..], tparams_of);
+        (params.iter().zip(&r.args))
+            .map(|(p, a)| (opaque_key(&r.generic, p), a.clone()))
+            .collect()
+    }
+
     /// The declarations for one request of the checker.
     pub fn instance(&self, r: &Request, shift: u32) -> Vec<Decl> {
         let inst = Inst {
@@ -341,9 +353,9 @@ pub fn subst_text(s: &str, env: &[(String, String)]) -> String {
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
-        if c.is_alphabetic() || c == '_' {
+        if c.is_alphabetic() || matches!(c, '_' | '$') {
             let start = i;
-            while i < chars.len() && (chars[i].is_alphanumeric() || chars[i] == '_') {
+            while i < chars.len() && (chars[i].is_alphanumeric() || matches!(chars[i], '_' | '$')) {
                 i += 1;
             }
             let word: String = chars[start..i].iter().collect();

@@ -274,11 +274,13 @@ fn check_modules(
     let decls: Vec<Vec<ast::Decl>> = templates.iter().map(|t| t.decls.clone()).collect();
     let mut done = std::collections::HashSet::new();
     let mut serial = 0u32;
+    let mut copies = Vec::new();
     loop {
         let whole = checker::Whole {
             files,
             modules: &modules,
             templates: &decls,
+            copies: &copies,
             imports,
             order,
         };
@@ -313,6 +315,7 @@ fn check_modules(
                 );
                 return Err(vec![Diag::new("R27.instance_count", at, msg).hint(hint)]);
             };
+            copies.push(templates[module].opaque_args(&r));
             modules[module]
                 .decls
                 .extend(templates[module].instance(&r, shift));

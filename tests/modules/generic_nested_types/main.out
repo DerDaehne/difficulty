@@ -40,3 +40,8 @@ Box{v: some(some(Point{name: "p"})), e: err(some(Point{name: "p"}))}
 some(some(some(Point{name: "p"})))
 ok(some(Point{name: "p"}))
 err(some(Point{name: "p"}))
+[some(some(Point{name: "p"}))]
+[some(some(Point{x: 1}))]
+[some(none)]
+geo some(some(Point{x: 1}))
+geo some(none)

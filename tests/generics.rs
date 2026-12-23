@@ -28,7 +28,8 @@ fn build_run(src: &str) -> (String, f64) {
     std::fs::write(&c_file, c).unwrap();
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
     let built = Command::new(cc)
-        .args(["-std=c11", "-O2", "-ffp-contract=off", "-o"])
+        .args(["-std=c11", "-Wall", "-Wextra", "-Werror", "-O2"])
+        .args(["-ffp-contract=off", "-o"])
         .arg(&exe)
         .arg(&c_file)
         .arg("-lm")
@@ -81,6 +82,25 @@ fn hint_stands_once_at_the_declaration() {
     assert_eq!(hints.len(), 1, "{hints:?}");
     let hint = hints[0].hint.as_deref().unwrap_or("");
     assert!(hint.contains("bump[T](mut []T xs, int k, T v)"), "{hint}");
+}
+
+/// Whether a copy costs something depends on `T`; the hint speaks of the generic text only, so
+/// an instance with a list for `T` adds none.
+#[test]
+fn an_instance_adds_no_hint_of_its_own() {
+    let src = "T last[T](T x, T y) {
+    x = y
+    return x
+}
+
+void main() {
+    []int a = [1]
+    print(last(a, [2]))
+    print(a)
+}
+";
+    let hints = dif::check_hints("main.dif", src.as_bytes());
+    assert_eq!(hints.len(), 0, "{hints:?}");
 }
 
 /// R6 and R13 hold in the generic text and for the callers: each cause is one message.
@@ -340,4 +360,65 @@ fn a_nested_type_survives_the_way_into_an_instance() {
                 \tprint(o)\n\tprint(e)\n\tprint(r)\n\tprint(l)\n}\n";
     let (out, _) = build_run(&format!("{decls}{show}void main() {{\n{body}}}\n"));
     assert_eq!(out, expected);
+}
+
+/// A generic body means the same for every type: with `?int`, `??int`, results, functions or
+/// lists for `T` it prints what it prints with a plain struct, except for the values themselves.
+#[test]
+fn a_generic_body_means_the_same_for_every_type() {
+    let bodies = include_str!("generic_bodies.dif");
+    let program = |ty: &str, x: &str, y: &str| {
+        format!(
+            "{bodies}
+struct S {{
+	int a
+}}
+typedef ?int Oi
+typedef ?Oi Ooi
+typedef int!str Rs
+typedef int!bool Rb
+typedef ?Rs Ors
+typedef int!Oi Roi
+typedef int(int) Fn
+typedef []?int L
+
+int twice(int n) {{
+	return 2 * n
+}}
+
+int half(int n) {{
+	return n / 2
+}}
+
+void main() {{
+	Oi missing = none
+	Rs failed_before = err(\"e\")
+	{ty} x = {x}
+	{ty} y = {y}
+	print(missing)
+	print(failed_before)
+	all(x, y)
+}}
+"
+        )
+    };
+    let print_head = "none\nerr(\"e\")\n";
+    let (plain, _) = build_run(&program("S", "S{a: 1}", "S{a: 2}"));
+    assert!(plain.starts_with(print_head) && plain.ends_with("unused_results\nS{a: 1}\nS{a: 2}\n"));
+    // the type, the values of `x` and `y`, and how they print
+    let types = [
+        ("Oi", "1", "none", "some(1)", "none"),
+        ("Ooi", "missing", "none", "some(none)", "none"),
+        ("Rs", "1", "err(\"e\")", "ok(1)", "err(\"e\")"),
+        ("Rb", "err(true)", "2", "err(true)", "ok(2)"),
+        ("Ors", "failed_before", "none", "some(err(\"e\"))", "none"),
+        ("Roi", "1", "err(missing)", "ok(1)", "err(none)"),
+        ("Fn", "twice", "half", "twice", "half"),
+        ("L", "[missing, 1]", "[]", "[none, some(1)]", "[]"),
+    ];
+    for (ty, x, y, x_text, y_text) in types {
+        let (out, _) = build_run(&program(ty, x, y));
+        let expected = plain.replace("S{a: 1}", x_text).replace("S{a: 2}", y_text);
+        assert_eq!(out, expected, "with {ty} for T");
+    }
 }

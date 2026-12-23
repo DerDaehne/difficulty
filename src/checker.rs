@@ -640,6 +640,9 @@ struct Checker<'a> {
     /// The errors a look at an argument dropped, by its span.
     look_errors: HashMap<(u32, u32), Vec<Diag>>,
     callees: HashMap<(u32, u32), String>,
+    /// The keys of the type arguments of each generic call and variant outside
+    /// the copies, by span: the copies take them from here (R27).
+    chosen: HashMap<(u32, u32), Vec<String>>,
     enum_bases: HashMap<(u32, u32), u32>,
     aliases: HashMap<String, String>,
 }
@@ -762,6 +765,7 @@ impl<'a> Checker<'a> {
             peek_at: None,
             look_errors: HashMap::new(),
             callees: HashMap::new(),
+            chosen: HashMap::new(),
             enum_bases: HashMap::new(),
             aliases: HashMap::new(),
         }
@@ -1570,7 +1574,9 @@ impl<'a> Checker<'a> {
                 .enumerate()
                 .filter_map(|(k, p)| p.mut_pos.filter(|_| !d[id].changes[k]).map(|mp| (k, mp)))
                 .collect();
-            let copies: Vec<usize> = (0..f.params.len())
+            // a hint speaks of the generic text, not of one instance (R27)
+            let hinted = if f.inst.depth == 0 { f.params.len() } else { 0 };
+            let copies: Vec<usize> = (0..hinted)
                 .filter(|&k| {
                     let (p, ty) = (&f.params[k], self.fns[id].params[k].ty);
                     p.mut_pos.is_none() && d[id].changes[k] && self.counted(ty, 0)
@@ -2065,7 +2071,9 @@ impl<'a> Checker<'a> {
                     _ => self.last_effect.unwrap_or(true),
                 };
                 let effect = effect || self.lit_effect_in(e);
-                if matches!(t, Ty::Opt(_) | Ty::Res(_)) {
+                // in a copy (R27) the declaration decided: there it may be the plain `T`
+                let must_use = matches!(t, Ty::Opt(_) | Ty::Res(_)) && !self.in_copy(e);
+                if must_use {
                     let text = flat(self.text(e));
                     let msg = format!("result of `{text}` is never used");
                     let hint = format!(
@@ -4256,7 +4264,7 @@ impl<'a> Checker<'a> {
             }
         };
         // in an instance (R27) `x` may be optional because its type parameter is
-        if matches!(xt, Ty::Opt(_)) && self.depth == 0 {
+        if matches!(xt, Ty::Opt(_)) && !self.in_copy(e) {
             let msg = format!("`some` needs a plain value, found {}", self.tn(xt));
             let hint = format!("use {} directly", self.text(x));
             self.err("R12.some_plain", e.pos, msg, Some(hint));

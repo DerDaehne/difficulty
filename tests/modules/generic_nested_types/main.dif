@@ -39,6 +39,15 @@ void show[T](T x) {
 	print(fail(x))
 }
 
+// also a name of the module, with another meaning
+[]?U wrap[U](?U x) {
+	return [x]
+}
+
+void inner_calls[T](T x) {
+	print(wrap(x))
+}
+
 void main() {
 	show(geo.find(1))
 	show(geo.find(0))
@@ -48,4 +57,9 @@ void main() {
 	Point here = Point{name: "p"}
 	?Point local = here
 	show(local)
+	inner_calls(local)
+	inner_calls(geo.find(1))
+	inner_calls(geo.find(0))
+	print(geo.described(1))
+	print(geo.described(0))
 }

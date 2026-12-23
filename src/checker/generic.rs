@@ -2,7 +2,8 @@
 //! at calls, and the requests for instances. A generic body is checked once, with opaque types
 //! for its type parameters; an instance is a copy of the declaration that the driver writes
 //! when the checker asks for it (`generics.rs`), so the code below never substitutes inside a
-//! body.
+//! body. The type arguments of a call or variant in a copy are those chosen in the declaration
+//! (`copied_args`); a function value has the exact type of its place and is read again.
 
 use super::*;
 use crate::generics::{self, Request, MAX_DEPTH};
@@ -614,6 +615,39 @@ impl<'a> Checker<'a> {
         });
     }
 
+    /// `e` stands in a copy of generic text, not in the source or in the copy that stands for the
+    /// declaration itself.
+    pub(super) fn in_copy(&self, e: &Expr) -> bool {
+        e.pos.offset >= self.stride
+    }
+
+    /// Keeps the type arguments chosen at `e` for the copies of the text around it.
+    fn choose(&mut self, e: &Expr, tys: &[Ty]) {
+        let keys = tys.iter().map(|t| self.tk(*t)).collect();
+        self.chosen.insert((e.pos.offset, e.end), keys);
+    }
+
+    /// The type arguments at `e` in a copy: those chosen in the declaration, with the copy's own
+    /// types for the type parameters. Inferring them again would read a `T` that is `?int` as a
+    /// `?U`. `None` while the declaration has none or an instance is still to be written.
+    fn copied_args(&mut self, e: &Expr, name: &str, pos: Pos) -> Option<Vec<Ty>> {
+        let whole = self.whole;
+        let env = &whole.copies[(e.pos.offset / self.stride) as usize - 1];
+        let at = (e.pos.offset % self.stride, e.end % self.stride);
+        let Some(keys) = self.chosen.get(&at).cloned() else {
+            // counts only if the declaration has no message of its own
+            let msg = format!("cannot infer the type arguments of `{name}`");
+            self.err("R27.type_arg_missing", pos, msg, None);
+            return None;
+        };
+        let mut tys = Vec::new();
+        for key in keys {
+            let text = generics::subst_text(&key, env);
+            tys.push(self.ty_top(&mut text.as_str(), pos, false, true));
+        }
+        (!tys.contains(&Ty::Err)).then_some(tys)
+    }
+
     // ---- calls ----
 
     /// The type of an argument for inference, without anything it reports.
@@ -840,16 +874,6 @@ impl<'a> Checker<'a> {
         binds: &mut Binds,
     ) -> bool {
         let told = self.place_says(ret, place, binds.len());
-        // in a copy an argument `x` of `?T` would tell one `?` less than the declaration's check
-        // saw, where `T` stands for any type: a place that knows the `?` decides
-        if self.depth > 0 {
-            for (b, t) in binds.iter_mut().zip(&told) {
-                let more = matches!((*b, *t), (Some((b, _)), Some((Ty::Opt(i), _))) if self.opts[i as usize] == b);
-                if more {
-                    *b = *t;
-                }
-            }
-        }
         let Err((i, pt, b, from)) = Self::merge_place(binds, &told) else {
             return true;
         };
@@ -1070,6 +1094,12 @@ impl<'a> Checker<'a> {
             ExprKind::TypeApp(b, _) => &**b,
             _ => f,
         };
+        if self.in_copy(e) {
+            return match self.copied_args(e, name, base.pos) {
+                Some(tys) => self.call_instance(e, name, tys, args, base.pos),
+                None => (Ty::Err, Val::Runtime),
+            };
+        }
         let names: Vec<&str> = g.tparams.iter().map(|p| p.name.as_str()).collect();
         let pnames: Vec<&str> = g.params.iter().map(|p| p.name.as_str()).collect();
         let shape = Shape {
@@ -1151,6 +1181,7 @@ impl<'a> Checker<'a> {
                 return (Ty::Err, Val::Runtime);
             }
         }
+        self.choose(e, &tys);
         // an argument looked at for the inference of an outer call: a result only literals told
         // stays a literal, so the place of the outer call can still tell it
         // (`f64 v = id(max(3, 5))`); its own place comes with the outer instance
@@ -1161,6 +1192,22 @@ impl<'a> Checker<'a> {
                 }
             }
         }
+        let r = self.call_instance(e, name, tys, args, base.pos);
+        if written.is_some() && self.misses(place, r.0) {
+            return (Ty::Err, Val::Runtime);
+        }
+        r
+    }
+
+    /// The call `e` of the instance `name[tys]`, which the driver may still have to write.
+    fn call_instance(
+        &mut self,
+        e: &'a Expr,
+        name: &str,
+        tys: Vec<Ty>,
+        args: &'a [Expr],
+        pos: Pos,
+    ) -> (Ty, Val) {
         let keys: Vec<String> = tys.iter().map(|t| self.tk(*t)).collect();
         let key = format!("{name}[{}]", keys.join(","));
         let Some(&id) = self.funcs.get(key.as_str()) else {
@@ -1170,7 +1217,7 @@ impl<'a> Checker<'a> {
             }
             let shown: Vec<String> = tys.iter().map(|t| self.tn(*t)).collect();
             let display = format!("{name}[{}]", shown.join(", "));
-            self.want(false, name, key, display, keys, base.pos);
+            self.want(false, name, key, display, keys, pos);
             return (Ty::Err, Val::Runtime);
         };
         self.callees.insert((e.pos.offset, e.end), key);
@@ -1181,9 +1228,6 @@ impl<'a> Checker<'a> {
         self.effect_in_default(e, Some(id));
         self.last_callee = Some(id);
         self.last_effect = None;
-        if written.is_some() && self.misses(place, ret) {
-            return (Ty::Err, Val::Runtime);
-        }
         (ret, Val::Runtime)
     }
 
@@ -1227,6 +1271,12 @@ impl<'a> Checker<'a> {
         place: Ty,
     ) -> Option<(Ty, Val)> {
         let name = self.generic_enum_name(base)?;
+        if self.in_copy(e) {
+            return Some(match self.copied_args(e, name, base.pos) {
+                Some(tys) => self.variant_instance(e, base, (name, m), tys, args, place),
+                None => (Ty::Err, Val::Runtime),
+            });
+        }
         let g = &self.gen_types[name];
         let (Decl::Enum(en), tps) = (g.decl, g.tparams) else {
             return None;
@@ -1322,6 +1372,25 @@ impl<'a> Checker<'a> {
             .iter()
             .map(|b| self.lit_default(b.map_or(Ty::Err, |b| b.0)))
             .collect();
+        self.choose(e, &tys);
+        let r = self.variant_instance(e, base, (name, m), tys, args, place);
+        if written.is_some() && self.misses(place, r.0) {
+            return Some((Ty::Err, Val::Runtime));
+        }
+        Some(r)
+    }
+
+    /// The variant `m` of the instance `name[tys]`: its value, or at a place of a function type
+    /// its constructor.
+    fn variant_instance(
+        &mut self,
+        e: &'a Expr,
+        base: &'a Expr,
+        (name, m): (&str, &'a str),
+        tys: Vec<Ty>,
+        args: Option<&'a [Expr]>,
+        place: Ty,
+    ) -> (Ty, Val) {
         let raw = format!(
             "{name}[{}]",
             tys.iter()
@@ -1336,19 +1405,15 @@ impl<'a> Checker<'a> {
                     self.peek_ty(a);
                 }
             }
-            return Some((Ty::Err, Val::Runtime));
+            return (Ty::Err, Val::Runtime);
         };
         self.enum_bases.insert((base.pos.offset, base.end), eid);
-        if ctor {
-            let t = self.ctor_of(eid, m).unwrap_or(Ty::Err);
-            let missed = written.is_some() && self.misses(place, t);
-            return Some((if missed { Ty::Err } else { t }, Val::Runtime));
+        if args.is_none() && matches!(place, Ty::Func(_)) {
+            if let Some(t) = self.ctor_of(eid, m) {
+                return (t, Val::Runtime);
+            }
         }
-        let r = self.variant(e, eid, m, args);
-        if written.is_some() && self.misses(place, r.0) {
-            return Some((Ty::Err, Val::Runtime));
-        }
-        Some(r)
+        self.variant(e, eid, m, args)
     }
 
     /// The type a struct literal builds: the place says which instance of a generic struct.

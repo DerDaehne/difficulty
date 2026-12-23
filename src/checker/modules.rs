@@ -11,6 +11,9 @@ pub struct Whole<'a> {
     pub modules: &'a [Module],
     /// The generic declarations by file index.
     pub templates: &'a [Vec<Decl>],
+    /// By copy, in the order they were written: what the opaque types of the generic declaration
+    /// stand for (`Templates::opaque_args`).
+    pub copies: &'a [Vec<(String, String)>],
     /// The `pub` names each file may write, by file index.
     pub imports: &'a [Vec<Import>],
     /// The file indices, every module before the files that use it.

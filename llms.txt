@@ -263,7 +263,8 @@ void main() {
 Output: `some(4)`, `-1`, `err(AgeErr.Negative)`, `ok 8`
 
 - **Types (R12).** `?T` is a `T` or `none`; `T!E` is a `T` or an error `E` (any type);
-  `void!E` is nothing or an error. Type names and parameters may nest further (`??int`).
+  `void!E` is nothing or an error. Written, a type has one `?` and
+  one `!E`; a `typedef` or type parameter may add more.
   Success is returned plainly: `return n`; failure is
   `return none` or `return err(AgeErr.Negative)`. `none`, `err(e)` take their type from
   the place they stand in (declaration, argument, `return`, the other side of `==`); alone

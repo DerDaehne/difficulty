@@ -1,0 +1,355 @@
+// Generic bodies that `tests/generics.rs` runs with many types for `T`: the check of a body
+// knows nothing about `T`, so the output may differ only in the text of `x` and `y`.
+
+enum En[T] {
+	V(int!T v)
+	W(?T w)
+	R(T!str r)
+}
+
+struct Box[T] {
+	?T v
+	T!str r
+}
+
+struct Defaults[T] {
+	?T v = opt(none)
+	En[T] e = En.W(none)
+	int n = 1
+}
+
+?U opt[U](?U y) {
+	return y
+}
+
+U!str res[U](U!str y) {
+	return y
+}
+
+int!U failing[U](int!U y) {
+	return y
+}
+
+?U never[U](?U y) {
+	print(y)
+	return none
+}
+
+U!str failed[U](U!str y) {
+	print(y)
+	return err("new")
+}
+
+int count[U](?U y) {
+	if y == none {
+		return 0
+	}
+	return 1
+}
+
+U either[U](?U a, U b) {
+	return a ?? b
+}
+
+void two[U](?U a, ?U b) {
+	print(a)
+	print(b)
+}
+
+void list_and_optional[U]([]U a, ?U b) {
+	print(a)
+	print(b)
+}
+
+?U first_of[U]([]?U xs) {
+	return xs[0]
+}
+
+[]?U listed[U](?U a) {
+	return [a, none]
+}
+
+map[int]?U mapped[U](?U a) {
+	return {1: a}
+}
+
+int!U swapped[U](?U y) {
+	switch y {
+		case some(v):
+			return err(v)
+		case none:
+			return 0
+	}
+}
+
+U id[U](U y) {
+	return y
+}
+
+U noisy[U](U y) {
+	print(y)
+	return y
+}
+
+void without_place[T](T x, T y) {
+	print("without_place")
+	print(opt(x))
+	print("{opt(y)} {res(y)}")
+	print(res(x))
+	int!T bad = err(y)
+	print(failing(bad))
+	print(count(x) + count(y))
+	print(swapped(y))
+	print(first_of([x, y]))
+	print(id(opt(y)))
+	print(opt(id(y)))
+	print([opt(y), y])
+	print({1: opt(y)})
+	print(listed(y))
+	print(mapped(y))
+	if opt(y) == none {
+		print("empty")
+	}
+	switch opt(y) {
+		case some(v):
+			print(v)
+		case none:
+			print("empty")
+	}
+}
+
+?T returned[T](T x) {
+	return never(x)
+}
+
+T!str returned_error[T](T x) {
+	return failed(x)
+}
+
+void with_place[T](T x, T y) {
+	print("with_place")
+	?T o = never(x)
+	print(o)
+	o = never(y)
+	print(o)
+	o = opt(y)
+	print(o)
+	T!str r = failed(y)
+	print(r)
+	r = res(y)
+	print(r)
+	int!T s = swapped(y)
+	print(s)
+	Box[T] b = Box{v: never(y), r: failed(x)}
+	print(b)
+	b = Box{v: opt(y), r: res(y)}
+	print(b)
+	[]?T l = [never(y), opt(y), none]
+	l.push(opt(x))
+	print(l)
+	map[str]?T m = {"a": opt(y)}
+	m["b"] = never(x)
+	print(m)
+	print(returned(y))
+	print(returned_error(y))
+}
+
+void operands[T](T x, T y) {
+	print("operands")
+	print(opt(y) ?? x)
+	print(either(y, x))
+	print(either(none, y))
+	print(opt(y) == some(y))
+	print(some(y) == opt(y))
+	print(opt(x) == opt(y))
+	two(x, y)
+	two(y, opt(x))
+	list_and_optional([x], y)
+	print(if x == y { opt(x) } else { opt(y) })
+}
+
+void variants[T](T x, T y) {
+	print("variants")
+	print(En.W(y))
+	print(En.R(y))
+	print(opt(En.W(y)))
+	En[T] e = En.W(never(y))
+	print(e)
+	e = En.W(y)
+	print(e == En.W(y))
+	print(En.W(y) == e)
+	print(e == En.W(none))
+	En[T](?T) make = En.W
+	print(make(y))
+	En[T](T!str) make_result = En.R
+	print(make_result(y))
+	Defaults[T] d = Defaults{n: 2}
+	print(d)
+	d.v = opt(y)
+	print(d)
+}
+
+?A level_one[A](?A a) {
+	print(a)
+	return a
+}
+
+?B level_two[B](?B b) {
+	print(level_one(b))
+	return level_one(b)
+}
+
+?C level_three[C](C c) {
+	return level_two(c)
+}
+
+B!str result_two[B](B b) {
+	print(res(b))
+	return failed(b)
+}
+
+C!str result_three[C](C c) {
+	return result_two(c)
+}
+
+void levels[T](T x, T y) {
+	print("levels")
+	print(level_three(x))
+	print(level_three(y))
+	print(level_one(level_two(level_three(y))))
+	print(level_three(level_three(y)))
+	print(result_three(y))
+}
+
+?U down[U](?U a, int n) {
+	print(a)
+	if n == 0 {
+		return a
+	}
+	return down(a, n - 1)
+}
+
+?U down_plain[U](U a, int n) {
+	if n == 0 {
+		return none
+	}
+	?U before = down_plain(a, n - 1)
+	print(before)
+	return a
+}
+
+int even[U](?U a, U b, int n) {
+	if n == 0 {
+		return count(a)
+	}
+	return odd(b, a, n - 1)
+}
+
+int odd[U](U a, ?U b, int n) {
+	if n == 0 {
+		return count(a) + count(b)
+	}
+	return even(a, a, n - 1)
+}
+
+void recursion[T](T x, T y) {
+	print("recursion")
+	print(down(x, 1))
+	print(down(y, 1))
+	print(down_plain(y, 2))
+	print(even(none, y, 1))
+	print(even(y, x, 2))
+}
+
+struct Slot[A, B] {
+	?A a
+	B!str b
+}
+
+?A Slot[A, B].get() {
+	return opt(self.a)
+}
+
+?B Slot[A, B].wrap(B b) {
+	print(opt(b))
+	return opt(b)
+}
+
+?X Slot[X, Y].turned(X x) {
+	Slot[Y, X] s = Slot{a: none, b: x}
+	print(s.wrap(x))
+	return opt(x)
+}
+
+void Slot[A, B].set(mut self, A a) {
+	self.a = opt(a)
+}
+
+void methods[T](T x, T y) {
+	print("methods")
+	Slot[T, T] s = Slot{a: y, b: y}
+	print(s.get())
+	print(s.wrap(y))
+	print(s.turned(y))
+	s.set(x)
+	print(s)
+	Slot[?T, T!str] nested = Slot{a: opt(y), b: res(y)}
+	print(nested.get())
+	print(nested.wrap(y))
+}
+
+?U called[U](?U(?U) f, U a) {
+	return f(a)
+}
+
+void function_values[T](T x, T y) {
+	print("function_values")
+	?T(?T) f = opt
+	print(f(y))
+	T!str(T!str) g = res
+	print(g(y))
+	?T([]?T) h = first_of
+	print(h([y]))
+	T(?T, T) e = either
+	print(e(y, x))
+	print(called(opt, y))
+	?T o = called(opt, x)
+	print(o)
+}
+
+void function_literals[T](T x, T y) {
+	print("function_literals")
+	void() outer = void() {
+		print(opt(y))
+		?T o = never(y)
+		print(o)
+		print(En.R(y))
+		void() inner = void() {
+			print(res(y))
+			print(opt(y) == some(y))
+		}
+		inner()
+	}
+	outer()
+	print([x, y].map(?T(T a) { return opt(a) }))
+}
+
+void unused_results[T](T x, T y) {
+	print("unused_results")
+	noisy(x)
+	noisy(y)
+	_ = opt(y)
+}
+
+void all[T](T x, T y) {
+	without_place(x, y)
+	with_place(x, y)
+	operands(x, y)
+	variants(x, y)
+	levels(x, y)
+	recursion(x, y)
+	methods(x, y)
+	function_values(x, y)
+	function_literals(x, y)
+	unused_results(x, y)
+}

@@ -229,4 +229,68 @@ void main() {
 	print(res)
 	Box[int(int)] fns = Box{v: twice, e: err(twice)}
 	print(fns)
+	print("-- calls inside a generic body")
+	print(through(good_int))
+	print(none_of(1))
+	print(none_of(one))
+	print(present([none, one]))
+	shown(one)
+	shown(no)
+	print(pick(1, 2))
+	print(pick(one, none))
+	print(pick(no, one))
+	int!bool two = 2
+	print(as_result(two))
+}
+
+U!str failed_new[U](U!str y) {
+	return err("new")
+}
+
+T!str through[T](T x) {
+	return failed_new(x)
+}
+
+?U never[U](?U y) {
+	return none
+}
+
+?T none_of[T](T x) {
+	?T o = never(x)
+	return o
+}
+
+?U optional[U](?U y) {
+	return y
+}
+
+int present[T]([]T xs) {
+	int n = 0
+	for T x in xs {
+		if optional(x) != none {
+			n += 1
+		}
+	}
+	return n
+}
+
+void shown[T](T x) {
+	print(optional(x))
+	print(En.W(x))
+}
+
+U either[U](?U a, U b) {
+	return a ?? b
+}
+
+T pick[T](T x, T y) {
+	return either(x, y)
+}
+
+U!str result[U](U!str y) {
+	return y
+}
+
+T!str as_result[T](T x) {
+	return result(x)
 }
