@@ -326,9 +326,9 @@ fn names_are_escaped_blank_output_lines_are_bare_and_build_cleans_up() {
 }
 
 #[test]
-fn wordcount_and_textparser_examples_test() {
+fn example_programs_pass_their_tests() {
     let d = Dir::new("examples-test");
-    for (name, n) in [("wordcount", 2), ("textparser", 3)] {
+    for (name, n) in [("wordcount", 2), ("textparser", 3), ("lager", 1)] {
         let path = format!("{}/examples/{name}.dif", env!("CARGO_MANIFEST_DIR"));
         let (out, _, code) = d.dif(&["test", &path]);
         assert!(

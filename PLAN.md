@@ -1442,7 +1442,7 @@ M3b, gebaute Formen (alt → neu):
 
 Geplante Formen, die so nicht kommen: `use c … link … pkg … source … impl … load … strip … release … with … send` (→ `use "x.h"` und `dif.build`, M5), `unsafe`, `*T`, `p.is_null()`, `xs.ptr()` (→ Abbildung im Import, M5), `user: mut app` im struct-Literal (→ Parameterpaar, M5), `export` (→ `pub` und `--lib`, v0.4), `json.decode[T]` (→ `T.from_json`, v0.4), `spawn`, `parallel for … yield` (→ `task.start`, `par_map`, v1.x), Builder-Griff mit Block-Argument für UI (→ Baum aus Werten, M7). `defer` wertet seine Argumente sofort aus (M4).
 
-Offen, zur Entscheidung: `mut` auch am Methodenaufruf (`mut b.scale(2)`), damit jede Änderung am Aufruf steht. Bis dahin sagt das README ehrlich, dass eine ändernde Methode `mut self` in ihrer Signatur trägt. Ebenfalls offen: ein Export, der eine Rückruf-Funktion aus C als Funktionswert bekommt.
+Entschieden (2026-12-23): Am Methodenaufruf steht kein `mut`; `b.scale(2)` bleibt. Dass eine Methode ändert, zeigt `mut self` in ihrer Signatur, so sagt es auch das README. Offen: ein Export, der eine Rückruf-Funktion aus C als Funktionswert bekommt.
 
 Nicht übernommen (das Gutachten rät selbst ab): Bit-Zuweisungen streichen, `as`, `0b` und `_` in Zahlen streichen, `test` als Funktion, `try … or` als Methode, Methoden ganz durch Funktionen ersetzen, `while` streichen.
 
@@ -1477,7 +1477,7 @@ Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate)
 | Variablen | immer expliziter Typ (`int n = 0`), `const` für Unveränderliches, keine Inferenz |
 | Methoden | `Rückgabetyp Typ.name(…)`; `self` ist in jeder Methode der Ort, an dem sie aufgerufen wird; ändert sie ihn, steht `mut self` als erster Parameter |
 | Übergabe | `mut` in Signatur und Aufruf (`void shift(mut Point p, int dx)`, `shift(mut p, 5)`); Parameter ohne `mut` sind lokale Kopien wie in C; eine nie gelesene Änderung ist ein Fehler (R6) |
-| Methodenaufruf | `hall.book(3, 5)` ohne `mut` (auch bei `mut self`): `self` ist der Ort vor dem Punkt; ein Aufruf ohne Wirkung ist ein Fehler (R13); `mut` am Methodenaufruf ist offen (ADR 017) |
+| Methodenaufruf | `hall.book(3, 5)` ohne `mut` (auch bei `mut self`): `self` ist der Ort vor dem Punkt; ein Aufruf ohne Wirkung ist ein Fehler (R13); kein `mut` am Methodenaufruf (entschieden, ADR 017) |
 | Syntax-Umfang | ADR 017 (§10): eine Form je Sache, nichts, was C nicht braucht; Block-Argument, benannte Parameter, Formatangaben, `[N]T`, `///`, `+%`, Typen in Mustern, `unsafe`/`*T`, `export`, `spawn`/`parallel`/`yield` entfallen; neu ist nur `typedef` |
 | Regeln | Design-Grundsätze und Regeln R1–R31 ohne Sonderfälle (§3); Fehlercodes = Regelnummern |
 | Fehler | `int!AgeErr parse_age(str s)`, `void!BookErr`, `?str`; `try`, `err(...)` |

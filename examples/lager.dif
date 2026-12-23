@@ -1,0 +1,61 @@
+// Stock list ("Lager"): own error type, `try … or`, a map, `sort_by`, `switch` on a result.
+// `dif run examples/lager.dif` prints the totals and one reported error;
+// `dif test examples/lager.dif` runs the test.
+enum ParseErr {
+	BadLine(str line)
+	BadAmount(str text)
+}
+
+struct Item {
+	str name
+	int amount
+}
+
+Item!ParseErr parse_item(str line) {
+	[]str parts = line.split(" ")
+	if parts.len() != 2 {
+		return err(ParseErr.BadLine(line))
+	}
+	int amount = try parts[1].parse_int() or ParseErr.BadAmount(parts[1])
+	return Item{name: parts[0], amount: amount}
+}
+
+// Sums the amounts per name, largest first.
+[]Item!ParseErr totals([]str lines) {
+	map[str]int sums = {}
+	for str line in lines {
+		Item item = try parse_item(line)
+		sums.add(item.name, item.amount)
+	}
+	[]Item items = []
+	for str name, int amount in sums {
+		items.push(Item{name: name, amount: amount})
+	}
+	items.sort_by(bool(Item a, Item b) { return a.amount > b.amount })
+	return items
+}
+
+void report([]str lines) {
+	switch totals(lines) {
+	case ok(items):
+		for Item item in items {
+			print("{item.name.pad_right(6)} {item.amount}")
+		}
+	case err(e):
+		switch e {
+		case ParseErr.BadLine(line):
+			print("bad line: {line}")
+		case ParseErr.BadAmount(text):
+			print("bad amount: {text}")
+		}
+	}
+}
+
+void main() {
+	report(["apple 3", "pear 5", "apple 4"])
+	report(["apple 3", "pear x"])
+}
+
+test "sums per name" {
+	expect(try totals(["a 1", "b 5", "a 2"]) == [Item{name: "b", amount: 5}, Item{name: "a", amount: 3}])
+}
