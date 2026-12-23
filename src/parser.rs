@@ -853,11 +853,17 @@ impl<'a> Parser<'a> {
     }
 
     /// The one place a written `M.T` is resolved, by what `use` binds `M` to: the standard type
-    /// is `io.IoErr` under any name; anything else is `_.M.T`, which names no type and which no
-    /// source can write. The checker and the emitter read these as they are.
+    /// is `io.IoErr` under any name, a type of a module of the program stays `M.T`; anything
+    /// else is `_.M.T`, which names no type and which no source can write. The checker and the
+    /// emitter read these as they are.
     fn type_key(&self, module: &str, name: &str) -> String {
         if name == "IoErr" && self.io_names.contains(module) {
             "io.IoErr".into()
+        // with `std.io` in the file, `io.IoErr` is its key and no module's
+        } else if self.own_modules.contains(module)
+            && (module, name, self.io_names.is_empty()) != ("io", "IoErr", false)
+        {
+            format!("{module}.{name}")
         } else {
             format!("_.{module}.{name}")
         }
@@ -2749,7 +2755,16 @@ impl<'a> Parser<'a> {
             Tok::Op("{") if !self.header => return self.map_lit(),
             Tok::Kw("true") => ExprKind::Bool(true),
             Tok::Kw("false") => ExprKind::Bool(false),
-            Tok::Ident(_) if *self.peek_n(1) == Tok::Op("{") && self.literal_here() => {
+            Tok::Ident(_) if *self.peek_n(1) == Tok::Op("{") && self.literal_here(1) => {
+                return self.struct_lit();
+            }
+            // `geo.Point{…}`
+            Tok::Ident(m)
+                if self.own_modules.contains(m)
+                    && self.qualified_at(0)
+                    && *self.peek_n(3) == Tok::Op("{")
+                    && self.literal_here(3) =>
+            {
                 return self.struct_lit();
             }
             Tok::Kw("self") => ExprKind::SelfRef,
@@ -3030,19 +3045,28 @@ impl<'a> Parser<'a> {
 
     /// `T {` is a struct literal outside headers; inside a header only when it
     /// clearly is one (`T{name: …` or `T{}`), and then it is reported (R3).
-    fn literal_here(&self) -> bool {
+    /// May the `{` at `open` start a struct literal here (R3)?
+    fn literal_here(&self, open: usize) -> bool {
         !self.header
-            || *self.peek_n(2) == Tok::Op("}")
-            || (matches!(self.peek_n(2), Tok::Ident(_)) && *self.peek_n(3) == Tok::Op(":"))
+            || *self.peek_n(open + 1) == Tok::Op("}")
+            || (matches!(self.peek_n(open + 1), Tok::Ident(_))
+                && *self.peek_n(open + 2) == Tok::Op(":"))
     }
 
     fn struct_lit(&mut self) -> Expr {
         let p = self.pos();
-        let name = match self.peek() {
+        let mut name = match self.peek() {
             Tok::Ident(n) => n.clone(),
             _ => String::new(),
         };
         self.bump(); // name
+        if self.is_op(".") {
+            self.bump();
+            if let Tok::Ident(n) = self.peek() {
+                name = format!("{name}.{n}");
+            }
+            self.bump();
+        }
         let open = self.pos();
         self.bump(); // {
         let in_header = std::mem::replace(&mut self.header, false);

@@ -30,7 +30,8 @@ pub(super) struct Names<'a> {
     pub(super) funcs: HashMap<&'a str, usize>,
     consts: HashMap<&'a str, ConstState<'a>>,
     gen_funcs: HashMap<&'a str, &'a Func>,
-    types: HashMap<&'a str, Pos>,
+    /// Where each type is declared and what its name stands for; a generic one stands for none.
+    types: HashMap<&'a str, (Pos, Option<Ty>)>,
 }
 
 /// `dst` for `dist`.
@@ -116,19 +117,14 @@ impl<'a> Checker<'a> {
 
     /// Keeps what the files that use this one may ask about, and forgets the names.
     fn leave(&mut self, k: usize) {
-        let types = self.type_ids.drain();
-        let types = types.map(|(n, id)| (n, self.types[id as usize].pos));
-        let mut types: HashMap<&'a str, Pos> = types.collect();
-        types.extend(self.typedefs.drain().map(|(n, t)| (n, t.pos)));
-        types.extend(self.gen_types.drain().map(|(n, g)| (n, g.pos)));
+        self.typedef_names[k] = self.names_of_types();
         self.exports[k] = Names {
+            types: self.declared_types(),
             funcs: std::mem::take(&mut self.funcs),
             consts: std::mem::take(&mut self.consts),
             gen_funcs: std::mem::take(&mut self.gen_funcs),
-            types,
         };
-        let typedefs = self.typedef_tys.drain().filter(|(_, t)| *t != Ty::Err);
-        self.typedef_names[k] = typedefs.map(|(n, t)| (n.to_string(), t)).collect();
+        self.typedef_tys.clear();
         self.alias_names[k] = std::mem::take(&mut self.aliases);
         self.uses.clear();
         self.imports.clear();
@@ -137,7 +133,29 @@ impl<'a> Checker<'a> {
         self.requested.clear();
     }
 
-    /// The `pub` functions and consts of the used modules, under the names the file writes.
+    /// Every name of this file that stands for a type, `m.T` among them, for the emitter.
+    fn names_of_types(&self) -> HashMap<String, Ty> {
+        let taken = self.type_ids.iter().filter(|(n, _)| n.contains('.'));
+        let taken = taken.map(|(n, &id)| (n.to_string(), Ty::Named(id)));
+        let typedefs = self.typedef_tys.iter().filter(|(_, t)| **t != Ty::Err);
+        let typedefs = typedefs.map(|(n, &t)| (n.to_string(), t));
+        taken.chain(typedefs).collect()
+    }
+
+    /// The types this file declares, taken out of its names.
+    fn declared_types(&mut self) -> HashMap<&'a str, (Pos, Option<Ty>)> {
+        let own = self.type_ids.drain().filter(|(n, _)| !n.contains('.'));
+        let mut types: HashMap<&'a str, (Pos, Option<Ty>)> = own
+            .map(|(n, id)| (n, (self.types[id as usize].pos, Some(Ty::Named(id)))))
+            .collect();
+        let typedefs = &self.typedef_tys;
+        let aliased = self.typedefs.drain();
+        types.extend(aliased.map(|(n, t)| (n, (t.pos, typedefs.get(n).copied()))));
+        types.extend(self.gen_types.drain().map(|(n, g)| (n, (g.pos, None))));
+        types
+    }
+
+    /// The `pub` functions, consts and types of the used modules, under the names the file writes.
     pub(super) fn import_names(&mut self) {
         let whole = self.whole;
         for import in &whole.imports[self.cur_mod] {
@@ -152,6 +170,16 @@ impl<'a> Checker<'a> {
             if let Some(state) = names.consts.get(import.name.as_str()) {
                 let state = state.clone();
                 self.consts.insert(&import.qualified, state);
+            }
+            match names.types.get(import.name.as_str()) {
+                Some(&(_, Some(Ty::Named(id)))) if self.types[id as usize].key == import.name => {
+                    // never over the standard `io.IoErr`
+                    self.type_ids.entry(&import.qualified).or_insert(id);
+                }
+                Some(&(_, Some(ty))) => {
+                    self.typedef_tys.insert(&import.qualified, ty);
+                }
+                _ => {}
             }
         }
     }
@@ -169,18 +197,16 @@ impl<'a> Checker<'a> {
         self.unknown.push(written.clone());
         let names = &self.exports[target];
         let public = &self.whole.modules[target].public;
-        let dotted = &self.whole.files.list[target].dotted;
+        let generic =
+            names.gen_funcs.contains_key(name) || matches!(names.types.get(name), Some((_, None)));
         let declared = self.declared_at(names, name);
-        if names.types.contains_key(name) {
+        if generic && public.contains(name) {
+            self.generic_import(name, pos);
+        } else if let Some(at) = declared.filter(|_| !public.contains(name)) {
+            self.not_public(target, name, at, pos);
+        } else if names.types.contains_key(name) {
             let msg = format!("unknown type `{written}`");
             self.err("R4.unknown_type", pos, msg, None);
-        } else if names.gen_funcs.contains_key(name) && public.contains(name) {
-            let msg = format!("`{name}` is generic; another module cannot use it yet");
-            self.err("R16.generic_import", pos, msg, None);
-        } else if let Some(at) = declared {
-            let msg = format!("`{name}` is not public in module `{dotted}`");
-            let hint = format!("add pub before the declaration at {}", self.line_start(at));
-            self.err("R16.not_public", pos, msg, Some(hint));
         } else {
             let visible = names.funcs.keys().chain(names.consts.keys()).copied();
             let visible = visible.filter(|n| public.contains(*n));
@@ -199,6 +225,109 @@ impl<'a> Checker<'a> {
         }
     }
 
+    fn generic_import(&mut self, name: &str, pos: Pos) {
+        let msg = format!("`{name}` is generic; another module cannot use it yet");
+        self.err("R16.generic_import", pos, msg, None);
+    }
+
+    /// `name` of file `target`, declared at `at`, is not `pub`.
+    fn not_public(&mut self, target: usize, name: &str, at: Pos, pos: Pos) {
+        let dotted = &self.whole.files.list[target].dotted;
+        let msg = format!("`{name}` is not public in module `{dotted}`");
+        let hint = format!("add pub before the declaration at {}", self.line_start(at));
+        self.err("R16.not_public", pos, msg, Some(hint));
+    }
+
+    /// Reports `bound.name` at a type place when `bound` is a module of the program and this
+    /// file may not name the type; `false` if it is none of that.
+    pub(super) fn no_module_type(&mut self, written: &str, pos: Pos) -> bool {
+        let Some((bound, name)) = written.split_once('.') else {
+            return false;
+        };
+        let Some(target) = self.user_module(bound).and_then(|u| u.target) else {
+            return false;
+        };
+        let names = &self.exports[target];
+        let public = &self.whole.modules[target].public;
+        let found = names.types.get(name).copied();
+        if matches!(found, Some((_, Some(_)))) && public.contains(name) {
+            return false;
+        }
+        if self.unknown.iter().any(|n| n == written) {
+            return true;
+        }
+        self.unknown.push(written.to_string());
+        match found {
+            Some((at, _)) if !public.contains(name) => {
+                let pos = self.word_from(pos, bound);
+                self.not_public(target, name, at, pos);
+            }
+            Some(_) => self.generic_import(name, pos),
+            None => self.unknown_module_type(target, written, pos),
+        }
+        true
+    }
+
+    /// `bound.name` where file `target` has no type `name`; only its `pub` types are offered.
+    fn unknown_module_type(&mut self, target: usize, written: &str, pos: Pos) {
+        let public = &self.whole.modules[target].public;
+        let bound = written.split('.').next().unwrap_or(written);
+        let types = self.exports[target].types.iter();
+        let usable = types.filter(|(n, (_, t))| t.is_some() && public.contains(**n));
+        let mut usable: Vec<String> = usable.map(|(n, _)| format!("{bound}.{n}")).collect();
+        usable.sort_unstable();
+        let hint = closest(written, usable.iter().map(String::as_str));
+        let hint = hint.map(|c| format!("did you mean {c}?"));
+        let msg = format!("unknown type `{written}`");
+        self.err("R4.unknown_type", pos, msg, hint);
+    }
+
+    /// The place of the first whole word `word` on the line from `from` on.
+    pub(super) fn word_from(&self, from: Pos, word: &str) -> Pos {
+        let rest = &self.whole.files.src[self.off(from.offset)..];
+        let line = rest.split('\n').next().unwrap_or(rest);
+        let part = |c: char| c.is_alphanumeric() || c == '_';
+        let whole = |&(i, _): &(usize, &str)| {
+            !line[..i].ends_with(part) && !line[i + word.len()..].starts_with(part)
+        };
+        let Some((i, _)) = line.match_indices(word).find(whole) else {
+            return from;
+        };
+        Pos {
+            line: from.line,
+            col: from.col + line[..i].chars().count() as u32,
+            offset: from.offset + i as u32,
+        }
+    }
+
+    /// The module path of the file a type is from, or in a hint the name the file binds it to.
+    fn owner(&self, k: usize, pasted: bool) -> &str {
+        let bound = self.uses.iter().find(|u| u.target == Some(k));
+        match bound.filter(|_| pasted) {
+            Some(u) => u.bound().0,
+            None => &self.whole.files.list[k].dotted,
+        }
+    }
+
+    /// The name of a type as a message or, `pasted`, as a hint writes it: with its module when
+    /// it is from another file.
+    pub(super) fn type_text(&self, id: u32, pasted: bool) -> String {
+        let name = self.types[id as usize].name;
+        match self.foreign(id) {
+            Some(k) => format!("{}.{name}", self.owner(k, pasted)),
+            None => name.into(),
+        }
+    }
+
+    /// `type_text` without the type arguments of an instance: what stands before a variant.
+    pub(super) fn said(&self, id: u32) -> String {
+        generics::base_of(&self.type_text(id, false)).to_string()
+    }
+
+    pub(super) fn pasted(&self, id: u32) -> String {
+        self.spell(generics::base_of(&self.type_text(id, true)))
+    }
+
     fn declared_at(&self, names: &Names<'a>, name: &str) -> Option<Pos> {
         let func = names.funcs.get(name).map(|&id| self.fns[id].decl.ret.pos);
         let generic = names.gen_funcs.get(name).map(|f| f.ret.pos);
@@ -207,7 +336,8 @@ impl<'a> Checker<'a> {
             ConstState::Done(_, _, p) => Some(*p),
             ConstState::Busy => None,
         });
-        func.or(generic).or(constant)
+        let ty = names.types.get(name).map(|&(at, _)| at);
+        func.or(generic).or(constant).or(ty)
     }
 
     /// Where `pub` goes: the first word of the line of the declaration around `p`.
@@ -235,4 +365,77 @@ impl<'a> Checker<'a> {
             ))
         }
     }
+}
+
+/// A `pub` declaration: its name, how the hint keeps it from others and the types it shows.
+struct Shown<'a> {
+    name: String,
+    keep: String,
+    types: Vec<&'a TypeRef>,
+}
+
+/// What `d` shows to other files, if it is `pub`; a method of a `pub` type is as public as it.
+fn shown<'a>(d: &'a Decl, public: &std::collections::HashSet<String>) -> Option<Shown<'a>> {
+    let (owner, types): (&str, Vec<&TypeRef>) = match d {
+        Decl::Func(f) => {
+            let types = std::iter::once(&f.ret).chain(f.params.iter().map(|p| &p.ty));
+            let owner = f.recv.as_ref().map_or(f.name.as_str(), |r| r.name.as_str());
+            (owner, types.collect())
+        }
+        Decl::Struct(s) => (&s.name, s.fields.iter().map(|f| &f.ty).collect()),
+        Decl::Enum(e) => {
+            let fields = e.variants.iter().flat_map(|v| &v.fields);
+            (&e.name, fields.map(|f| &f.ty).collect())
+        }
+        Decl::Const(v) => (&v.name, vec![&v.ty]),
+        Decl::Typedef(t) => (&t.name, vec![&t.ty]),
+        Decl::Test(_) | Decl::Use(_) => return None,
+    };
+    if !public.contains(owner) {
+        return None;
+    }
+    let (name, keep) = match d {
+        Decl::Func(f) if f.recv.is_some() => (
+            format!("{owner}.{}", f.name),
+            format!("make {} a function without pub", f.name),
+        ),
+        _ => (owner.to_string(), format!("keep {owner} private")),
+    };
+    Some(Shown { name, keep, types })
+}
+
+impl<'a> Checker<'a> {
+    /// A type without `pub` in what another file sees could not be named there (R16); said
+    /// once per declaration and type.
+    pub(super) fn private_in_pub(&mut self) {
+        let m = self.m;
+        for shown in m.decls.iter().filter_map(|d| shown(d, &m.public)) {
+            let mut said: Vec<&str> = Vec::new();
+            for (t, w) in shown.types.iter().flat_map(|t| words(t)) {
+                if !self.hidden_type(w) || said.contains(&w) {
+                    continue;
+                }
+                said.push(w);
+                let pos = self.word_from(t.pos, w);
+                let msg = format!("`{}` is public but its type `{w}` is not", shown.name);
+                let hint = format!("add pub to {w} or {}", shown.keep);
+                self.err("R16.private_in_pub", pos, msg, Some(hint));
+            }
+        }
+    }
+
+    /// A type of this file without `pub`; a dotted name is of another file, and only a `pub`
+    /// one can be written there.
+    fn hidden_type(&self, name: &str) -> bool {
+        let own = self.type_ids.contains_key(name)
+            || self.typedefs.contains_key(name)
+            || self.gen_types.contains_key(name);
+        own && !name.contains('.') && !self.m.public.contains(name)
+    }
+}
+
+/// The names a written type is made of.
+fn words(t: &TypeRef) -> impl Iterator<Item = (&TypeRef, &str)> {
+    let part = |c: char| c.is_alphanumeric() || c == '_' || c == '.';
+    t.name.split(move |c| !part(c)).map(move |w| (t, w))
 }

@@ -1,0 +1,31 @@
+const f64 ZERO = 0.0
+
+pub struct Point {
+	f64 x
+	f64 y = ZERO
+}
+
+pub enum Shape {
+	Circle(f64 r)
+	Rect(f64 w, f64 h)
+	Empty
+}
+
+f64 Point.norm() {
+	return (self.x * self.x + self.y * self.y).sqrt()
+}
+
+void Point.shift(mut self, f64 dx) {
+	self.x += dx
+}
+
+f64 Shape.area() {
+	switch self {
+	case Shape.Circle(r):
+		return 3.0 * r * r
+	case Shape.Rect(w, h):
+		return w * h
+	case Shape.Empty:
+		return 0.0
+	}
+}

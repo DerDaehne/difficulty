@@ -308,20 +308,6 @@ fn what_cannot_be_done_with_a_name_of_the_start_file_cannot_be_done_with_one_of_
 
 /// Types of other modules come with a later part: this holds the state until then.
 #[test]
-fn a_type_of_a_module_is_still_unknown() {
-    let main = "use net.geo\n\nvoid show(geo.Point p) {\n\tprint(1)\n}\n\nvoid main() {\n}\n";
-    let geo = "pub struct Point {\n\tint x\n}\n";
-    let want = diag(
-        "R4.unknown_type",
-        "main.dif",
-        at(main, "geo.Point", 0),
-        "unknown type `geo.Point`",
-        None,
-    );
-    assert_eq!(check(&[("main.dif", main), ("net/geo.dif", geo)]), [want]);
-}
-
-#[test]
 fn pub_before_a_declaration_is_read_and_elsewhere_stays_an_error() {
     let ok = "pub struct P {\n\tint x\n}\n\npub enum E {\n\tA\n}\n\npub typedef int Id\n\npub const Id N = 1\n\npub int f() {\n\treturn N\n}\n\nvoid main() {\n\tprint(f())\n}\n";
     prints(&[("main.dif", ok)], "1\n");
@@ -617,12 +603,12 @@ fn a_wrong_name_of_a_module_is_said_at_every_place_it_can_stand() {
 }
 
 #[test]
-fn a_type_of_a_module_named_as_a_value_is_an_unknown_type() {
+fn a_type_of_a_module_is_not_a_value() {
     broken(
         "print(geo.Point)",
         "geo.Point",
-        "R4.unknown_type",
-        "unknown type `geo.Point`",
+        "R8.type_as_value",
+        "`geo.Point` is a type, not a value",
         None,
     );
 }
@@ -888,4 +874,524 @@ fn a_pattern_of_an_own_generic_enum_does_not_match_the_one_of_a_module() {
     let ids: Vec<_> = got.iter().map(|d| (d.id, d.pos.line)).collect();
     let foreign = [("R10.switch_missing", 9), ("R4.not_enum", 10)];
     assert!(ids.starts_with(&foreign), "{got:#?}");
+}
+
+/// The declarations of a module of the matrix; `{N}` tells the modules apart.
+const DECLS: &str = r#"const int START = {N}
+
+int start() {
+	return START
+}
+
+pub struct P {
+	int x = start()
+	int y = 0
+}
+
+pub struct Holder {
+	P p
+	[]P ps
+	?P maybe
+}
+
+pub enum E {
+	One
+	Two(int n)
+	Wrapped(P p)
+}
+
+pub typedef int Id
+
+pub typedef P Alias
+
+pub const P ORIGIN = P{x: 0, y: 0}
+
+pub P mk(int x) {
+	return P{x: x}
+}
+
+int P.sum() {
+	return self.x + self.y
+}
+
+void P.bump(mut self) {
+	self.x += 1
+}
+
+int E.num() {
+	switch self {
+	case E.One:
+		return START
+	case E.Two(n):
+		return n
+	case E.Wrapped(p):
+		return p.x
+	}
+}
+"#;
+
+/// Every place a type name can stand in; `{q}` is what stands before it, `{n}` the block.
+const PLACES: &str = r#"{q}P f{n}({q}P p, []{q}P ps, mut {q}P m) {
+	m.bump()
+	return {q}P{x: p.x + ps.len(), y: m.x}
+}
+
+?{q}P opt{n}(bool b) {
+	if b {
+		return {q}P{}
+	}
+	return none
+}
+
+{q}P!{q}E res{n}(bool b) {
+	if b {
+		return {q}mk(5)
+	}
+	return err({q}E.Two(9))
+}
+
+struct Box{n} {
+	{q}P one = {q}P{y: 3}
+	{q}E e = {q}E.One
+	[]{q}P many = []
+	map[str]{q}P byName = {}
+	?{q}P maybe = none
+	{q}Id id = 4
+}
+
+typedef {q}P Mine{n}
+
+typedef []{q}E Es{n}
+
+const {q}P C{n} = {q}P{x: 7, y: 0}
+
+const {q}E K{n} = {q}E.Two(3)
+
+void run{n}() {
+	{q}P p = {q}P{x: 2, y: 5}
+	Box{n} b = Box{n}{}
+	b.one.x += 10
+	b.many.push(p)
+	b.byName["k"] = p
+	b.maybe = p
+	print(b)
+	{q}P m = p
+	print(f{n}(p, [p, m], mut m))
+	print(m)
+	print(opt{n}(true))
+	print(opt{n}(false))
+	switch res{n}(true) {
+	case ok(v):
+		print(v.sum())
+	case err(x):
+		print(x.num())
+	}
+	switch res{n}(false) {
+	case ok(v):
+		print(v.sum())
+	case err(x):
+		print(x)
+	}
+	map[{q}P]str names = {p: "p"}
+	print(names[p] ?? "-")
+	map[str]{q}E es = {"a": {q}E.Wrapped(p)}
+	for str k, {q}E v in es {
+		print("{k} {v} {v.num()}")
+	}
+	?{q}P maybe = some(p)
+	print(maybe)
+	{q}E(int) two = {q}E.Two
+	print(two(8))
+	print([1, 2].map({q}E.Two))
+	{q}P({q}P, []{q}P, mut {q}P) fun = f{n}
+	print(fun(p, [], mut m))
+	print(m)
+	int(int) dbl = int(int x) { return {q}mk(x).x * 2 }
+	print(dbl(3))
+	Mine{n} mine = {q}P{x: 4}
+	mine.bump()
+	print(mine)
+	{q}Alias al = {q}mk(6)
+	print(al.sum())
+	Es{n} list = [{q}E.One, {q}E.Two(1)]
+	for {q}E e in list {
+		switch e {
+		case {q}E.One:
+			print("one")
+		case {q}E.Two(n):
+			print(n)
+		case {q}E.Wrapped:
+			print("w")
+		}
+	}
+	if p == ({q}P{x: 2, y: 5}) {
+		print("eq")
+	}
+	for {q}P h in [{q}P{x: 1}] {
+		print(h)
+	}
+	switch {q}E.Two(2) {
+	case {q}E.Two(n):
+		print(n)
+	default:
+		print("d")
+	}
+	print(C{n})
+	print(K{n})
+	print({q}ORIGIN)
+	{q}Holder h = {q}Holder{p: p, ps: [p], maybe: none}
+	h.p.x = 100
+	h.ps[0].bump()
+	print(h)
+	[]{q}P sorted = [{q}P{x: 3}, {q}P{x: 1}]
+	sorted.sort_by(bool({q}P u, {q}P v) { return u.x < v.x })
+	print(sorted)
+	print(sorted.contains({q}P{x: 3}))
+}
+
+test "types of {n}" {
+	{q}P p = {q}P{x: 1}
+	expect(p == {q}mk(1))
+}
+
+"#;
+
+/// What `PLACES` prints where `x` of a new `P` is `n`.
+fn places_print(block: &str, n: u32) -> String {
+    let lines = [
+        "BoxA{one: P{x: 11, y: 3}, e: E.One, many: [P{x: 2, y: 5}], byName: {\"k\": P{x: 2, y: 5}}, maybe: some(P{x: 2, y: 5}), id: 4}",
+        "P{x: 4, y: 3}",
+        "P{x: 3, y: 5}",
+        "some(P{x: 1, y: 0})",
+        "none",
+        "5",
+        "E.Two(9)",
+        "p",
+        "a E.Wrapped(P{x: 2, y: 5}) 2",
+        "some(P{x: 2, y: 5})",
+        "E.Two(8)",
+        "[E.Two(1), E.Two(2)]",
+        "P{x: 2, y: 4}",
+        "P{x: 4, y: 5}",
+        "6",
+        "P{x: 5, y: 0}",
+        "6",
+        "one",
+        "1",
+        "eq",
+        "P{x: 1, y: 0}",
+        "2",
+        "P{x: 7, y: 0}",
+        "E.Two(3)",
+        "P{x: 0, y: 0}",
+        "Holder{p: P{x: 100, y: 5}, ps: [P{x: 3, y: 5}], maybe: none}",
+        "[P{x: 1, y: 0}, P{x: 3, y: 0}]",
+        "true",
+    ];
+    let mut out = lines.join("\n") + "\n";
+    out = out.replacen(
+        "BoxA{one: P{x: 11",
+        &format!("Box{block}{{one: P{{x: {}", 10 + n),
+        1,
+    );
+    out.replace("some(P{x: 1, y: 0})", &format!("some(P{{x: {n}, y: 0}})"))
+}
+
+/// Own types, two modules with types of the same names, one in a folder under an alias.
+#[test]
+fn a_type_is_one_type_in_every_place_it_can_stand() {
+    let block = |q: &str, n: &str| PLACES.replace("{q}", q).replace("{n}", n);
+    let own = DECLS.replace("pub ", "").replace("{N}", "3");
+    let main = format!(
+        "use a\nuse net.geo as g\n\n{}\n{}\n{own}\n{}\nvoid main() {{\n\trunA()\n\trunG()\n\trunO()\n}}\n",
+        block("a.", "A"),
+        block("g.", "G"),
+        block("", "O"),
+    );
+    let (a, geo) = (DECLS.replace("{N}", "1"), DECLS.replace("{N}", "2"));
+    let want = [("A", 1), ("G", 2), ("O", 3)].map(|(b, n)| places_print(b, n));
+    let files = [
+        ("main.dif", main.as_str()),
+        ("a.dif", &a),
+        ("net/geo.dif", &geo),
+    ];
+    prints(&files, &want.concat());
+}
+
+/// One line per diagnostic: place, id, message and hint.
+fn told(files: Files) -> Vec<String> {
+    check(files)
+        .iter()
+        .map(|d| {
+            let hint = d.hint.as_deref().unwrap_or("");
+            let (line, col) = (d.pos.line, d.pos.col);
+            format!("{}:{line}:{col} {} {} | {hint}", d.file, d.id, d.msg)
+        })
+        .collect()
+}
+
+const HIDES: &str = "struct Hidden {
+\tint x = 1
+}
+
+typedef int Id
+
+pub struct Point {
+\tint x = 1
+}
+
+Hidden Point.raw() {
+\treturn Hidden{}
+}
+
+void Point.set(mut self, Hidden h) {
+\tself.x = h.x
+}
+
+int!Hidden Point.fail() {
+\treturn self.x
+}
+
+pub struct S {
+\tHidden h
+\t[]?Hidden more
+}
+
+pub enum En {
+\tA(Hidden h)
+\tB
+}
+
+pub const Hidden H = Hidden{x: 1}
+
+pub typedef map[str]Hidden Name
+
+pub []Hidden all() {
+\treturn []
+}
+
+pub void ids(Id a, void(Hidden) f) {
+}
+
+typedef Point Own
+
+pub ?Own own() {
+\treturn none
+}
+
+pub typedef int Idx
+
+pub void more(void(Idx, Id) f) {
+}
+";
+
+#[test]
+fn a_type_without_pub_in_what_others_see_is_said_once_at_the_declaration() {
+    let shows = |line: u32, col: u32, name: &str, ty: &str, keep: &str| {
+        format!(
+            "geo.dif:{line}:{col} R16.private_in_pub `{name}` is public but its type `{ty}` is not | add pub to {ty} or {keep}"
+        )
+    };
+    let main = "use geo\n\nvoid main() {\n\tprint(geo.all())\n\tprint(geo.own())\n}\n";
+    assert_eq!(
+        told(&[("main.dif", main), ("geo.dif", HIDES)]),
+        [
+            shows(
+                11,
+                1,
+                "Point.raw",
+                "Hidden",
+                "make raw a function without pub"
+            ),
+            shows(
+                15,
+                26,
+                "Point.set",
+                "Hidden",
+                "make set a function without pub"
+            ),
+            shows(
+                19,
+                5,
+                "Point.fail",
+                "Hidden",
+                "make fail a function without pub"
+            ),
+            shows(24, 2, "S", "Hidden", "keep S private"),
+            shows(29, 4, "En", "Hidden", "keep En private"),
+            shows(33, 11, "H", "Hidden", "keep H private"),
+            shows(35, 21, "Name", "Hidden", "keep Name private"),
+            shows(37, 7, "all", "Hidden", "keep all private"),
+            shows(41, 14, "ids", "Id", "keep ids private"),
+            shows(41, 25, "ids", "Hidden", "keep ids private"),
+            shows(46, 6, "own", "Own", "keep own private"),
+            shows(52, 25, "more", "Id", "keep more private"),
+        ]
+    );
+}
+
+#[test]
+fn a_type_without_pub_may_stand_in_what_stays_in_its_file() {
+    let geo = "struct Hidden {\n\tint x = 1\n}\n\nstruct Keeps {\n\tHidden h = Hidden{}\n}\n\nHidden Keeps.get() {\n\treturn self.h\n}\n\nHidden take(Hidden h) {\n\treturn h\n}\n\npub int f() {\n\tKeeps k = Keeps{}\n\tHidden h = take(k.get())\n\treturn h.x\n}\n";
+    let main = "use geo\n\nvoid main() {\n\tprint(geo.f())\n}\n";
+    prints(&[("main.dif", main), ("geo.dif", geo)], "1\n");
+}
+
+const PUBLIC: &str = "pub struct Point {
+\tint x = 1
+\tint y
+}
+
+pub enum Shape {
+\tCircle(int r)
+\tEmpty
+}
+
+struct Secret {
+\tint x = 1
+}
+
+pub Point mk() {
+\treturn Point{y: 0}
+}
+";
+
+#[test]
+fn a_type_without_pub_cannot_be_named_outside_its_file() {
+    let main = "use net.geo\n\nvoid show([]geo.Secret s) {\n}\n\nvoid geo.Secret.f() {\n}\n\nvoid main() {\n\t_ = geo.Secret{}\n}\n";
+    let want = |line: u32, col: u32| {
+        format!("main.dif:{line}:{col} R16.not_public `Secret` is not public in module `net.geo` | add pub before the declaration at net/geo.dif:11:1")
+    };
+    assert_eq!(
+        told(&[("main.dif", main), ("net/geo.dif", PUBLIC)]),
+        [want(3, 13)]
+    );
+    let main = "use net.geo\n\nvoid geo.Secret.f() {\n}\n\nvoid main() {\n}\n";
+    assert_eq!(
+        told(&[("main.dif", main), ("net/geo.dif", PUBLIC)]),
+        [want(3, 6)]
+    );
+}
+
+#[test]
+fn an_unknown_type_of_a_module_suggests_a_public_one() {
+    let main = "use net.geo\n\nvoid main() {\n\tgeo.Pont p = geo.mk()\n\tprint(p)\n}\n";
+    assert_eq!(
+        told(&[("main.dif", main), ("net/geo.dif", PUBLIC)]),
+        ["main.dif:4:2 R4.unknown_type unknown type `geo.Pont` | did you mean geo.Point?"]
+    );
+    // the name of a private type is never offered
+    let main = "use net.geo\n\nvoid main() {\n\tgeo.Secrt s = 1\n}\n";
+    let got = told(&[("main.dif", main), ("net/geo.dif", PUBLIC)]);
+    assert!(!got.concat().contains("geo.Secret"), "{got:?}");
+}
+
+#[test]
+fn a_method_is_declared_in_the_file_of_its_type() {
+    let main = "use net.geo\nuse std.io as sio\n\nint geo.Point.twice() {\n\treturn 2\n}\n\nint sio.IoErr.twice() {\n\treturn 2\n}\n\nvoid main() {\n}\n";
+    let want = |line: u32, place: &str| {
+        format!("main.dif:{line}:5 R16.foreign_method methods are declared in the module of their type | put twice in {place}")
+    };
+    assert_eq!(
+        told(&[("main.dif", main), ("net/geo.dif", PUBLIC)]),
+        [want(4, "net/geo.dif"), want(8, "the module of the type")]
+    );
+}
+
+#[test]
+fn a_message_names_a_type_by_its_module_path_and_a_hint_by_the_bound_name() {
+    let main = "use a.x\nuse b.x as bx\n\nvoid main() {\n\tx.Point p = bx.Point{y: 0}\n\tx.Shape s = x.Shape.Empty\n\tswitch s {\n\tcase x.Shape.Empty:\n\t\tprint(1)\n\t}\n\tswitch s {\n\tcase x.Shape.Empt:\n\t\tprint(1)\n\tcase Empty:\n\t\tprint(1)\n\tdefault:\n\t\tprint(1)\n\t}\n\tx.Point q = x.Point{}\n\tprint(q.z)\n\tbx.Shape t = s\n\tprint(x.Shape.Cirle(1))\n}\n";
+    let files = [("main.dif", main), ("a/x.dif", PUBLIC), ("b/x.dif", PUBLIC)];
+    assert_eq!(
+        told(&files),
+        [
+            "main.dif:5:14 R8.type_mismatch expected a.x.Point, found b.x.Point | ",
+            "main.dif:7:2 R10.switch_missing switch does not handle a.x.Shape.Circle | add case x.Shape.Circle: …, or default:",
+            "main.dif:12:7 R4.no_variant `a.x.Shape` has no variant `Empt` | did you mean x.Shape.Empty?",
+            "main.dif:14:7 R10.variant_qualified variants are written with their type | case x.Shape.Empty:",
+            "main.dif:19:14 R5.missing_fields `a.x.Point` needs a value for `y` | x.Point{y: 0}",
+            "main.dif:20:8 R4.no_field `a.x.Point` has no field `z` | did you mean x?",
+            "main.dif:21:15 R8.type_mismatch expected b.x.Shape, found a.x.Shape | ",
+            "main.dif:22:8 R4.no_variant `a.x.Shape` has no variant `Cirle` | did you mean x.Shape.Circle?",
+        ]
+    );
+}
+
+/// Each hint is put into the program as it stands, until nothing is left to say.
+#[test]
+fn following_the_hints_about_types_of_a_module_gives_a_program_that_runs() {
+    let geo = PUBLIC;
+    let start = "use net.geo\n\nvoid main() {\n\tp = geo.mk()\n\tgeo.Pont q = geo.Point{}\n\tgeo.Shape s = geo.Shape.Empty\n\tswitch s {\n\t}\n\tprint(p)\n\tprint(q)\n}\n";
+    let steps = [
+        ("p = geo.mk()", "geo.Point p = geo.mk()"),
+        ("geo.Pont", "geo.Point"),
+        ("geo.Point{}", "geo.Point{y: 0}"),
+        (
+            "switch s {\n",
+            "switch s {\n\tcase geo.Shape.Circle:\n\tdefault:\n\t\tprint(2)\n",
+        ),
+    ];
+    let mut main = start.to_string();
+    for (from, to) in steps {
+        let got = told(&[("main.dif", &main), ("net/geo.dif", geo)]);
+        assert!(!got.is_empty(), "{main}");
+        main = main.replace(from, to);
+    }
+    let files = [("main.dif", main.as_str()), ("net/geo.dif", geo)];
+    prints(&files, "2\nPoint{x: 1, y: 0}\nPoint{x: 1, y: 0}\n");
+}
+
+/// `main` has a value of a type of a module it does not use itself.
+#[test]
+fn a_value_of_a_type_of_a_module_that_is_not_used_keeps_its_type() {
+    let a = "use net.geo\n\nstruct W[T] {\n\tT v\n}\n\npub geo.Point mk() {\n\tW[geo.Point] w = W{v: geo.Point{y: 2}}\n\treturn w.v\n}\n\npub typedef geo.Point Spot\n";
+    let main = "use a\n\nvoid main() {\n\ta.Spot s = a.mk()\n\tprint(s)\n\tprint(a.mk().y)\n}\n";
+    let files = [("main.dif", main), ("a.dif", a), ("net/geo.dif", PUBLIC)];
+    prints(&files, "Point{x: 1, y: 2}\n2\n");
+    let wrong = main.replace("a.Spot s", "int s");
+    let files = [
+        ("main.dif", wrong.as_str()),
+        ("a.dif", a),
+        ("net/geo.dif", PUBLIC),
+    ];
+    let got = told(&files);
+    assert_eq!(
+        got,
+        ["main.dif:4:10 R8.type_mismatch expected int, found net.geo.Point | "]
+    );
+}
+
+#[test]
+fn types_of_modules_stand_in_a_generic_and_in_the_result_of_main() {
+    let a = "pub struct P {\n\tint n\n}\n\npub enum Bad {\n\tNo(P p)\n}\n";
+    let main = "use a\n\nstruct Box[T] {\n\tT v\n\t[]T more = []\n}\n\nT first[T](T v, T w) {\n\tif v == w {\n\t\treturn w\n\t}\n\treturn v\n}\n\nvoid!a.Bad main() {\n\tBox[a.P] b = Box{v: a.P{n: 1}}\n\tb.more.push(first(b.v, a.P{n: 2}))\n\tprint(b)\n\tmap[a.P]Box[a.P] m = {b.v: b}\n\tprint(m)\n\treturn err(a.Bad.No(b.v))\n}\n";
+    let files = [("main.dif", main), ("a.dif", a)];
+    let want = (
+        "Box{v: P{n: 1}, more: [P{n: 1}]}\n{P{n: 1}: Box{v: P{n: 1}, more: [P{n: 1}]}}\n",
+        "error: Bad.No(P{n: 1})\n",
+        1,
+    );
+    let got = dif(&files, &["run", "main.dif"]);
+    assert_eq!((got.0.as_str(), got.1.as_str(), got.2), want);
+}
+
+#[test]
+fn the_standard_type_is_named_without_the_module_that_brought_it_first() {
+    let a =
+        "use std.io\n\npub int f(io.IoErr e) {\n\tswitch e {\n\tdefault:\n\t\treturn 1\n\t}\n}\n";
+    let main = "use std.io\nuse a\n\nint g(io.IoErr e) {\n\treturn e\n}\n\nvoid main() {\n}\n";
+    assert_eq!(
+        told(&[("main.dif", main), ("a.dif", a)]),
+        ["main.dif:5:9 R8.type_mismatch expected int, found io.IoErr | "]
+    );
+}
+
+#[test]
+fn a_type_of_a_module_called_io_never_takes_the_place_of_the_standard_one() {
+    let main = "use std.io as sio\nuse io\n\nvoid main() {\n\tsio.IoErr e = sio.IoErr.NotFound(\"a\")\n\tprint(e)\n}\n";
+    let io = "pub enum IoErr {\n\tMine\n}\n";
+    prints(
+        &[("main.dif", main), ("io.dif", io)],
+        "IoErr.NotFound(\"a\")\n",
+    );
 }

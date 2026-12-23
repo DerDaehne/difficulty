@@ -392,9 +392,14 @@ impl<'a> Checker<'a> {
     }
 
     fn named_ty(&mut self, n: &str, pos: Pos) -> Ty {
-        match self.type_ids.get(n) {
-            Some(&id) => Ty::Named(id),
+        match self.type_ids.get(n).copied() {
+            Some(id) => Ty::Named(id),
             None if self.typedefs.contains_key(n) => self.typedef_ty(n),
+            // `m.T` for a `pub typedef` of a module
+            None if self.typedef_tys.contains_key(n) => {
+                *self.typedef_tys.get(n).unwrap_or(&Ty::Err)
+            }
+            None if self.no_module_type(n, pos) => Ty::Err,
             None => {
                 let prims = ["int", "bool", "str", "rune", "f64", "u8", "i32"];
                 let names = prims.into_iter().chain(self.type_ids.keys().copied());
@@ -436,7 +441,10 @@ impl<'a> Checker<'a> {
     }
 
     pub(super) fn code_ty(&self, t: Ty) -> String {
-        self.spell(&self.tn(t))
+        let outer = self.pasting.replace(true);
+        let text = self.tn(t);
+        self.pasting.set(outer);
+        self.spell(&text)
     }
 
     /// The type a `typedef` name stands for (R2), resolved on first use. A name met again while

@@ -1,0 +1,20 @@
+use net.geo
+
+void main() {
+	geo.Point p = geo.Point{x: 3.0}
+	p.shift(1.0)
+	print(p)
+	print(p.norm())
+	[]geo.Shape ss = [geo.Shape.Rect(2.0, 3.0), geo.Shape.Empty]
+	for geo.Shape s in ss {
+		switch s {
+		case geo.Shape.Rect(w, h):
+			print(s.area())
+		case geo.Shape.Circle(r):
+			print(r)
+		case geo.Shape.Empty:
+			print("empty")
+		}
+	}
+	print(ss[0])
+}

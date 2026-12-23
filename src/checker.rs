@@ -563,6 +563,8 @@ struct Checker<'a> {
     uses_2c: bool,
     /// Standard modules brought in by `use` (R16).
     imports: Vec<&'a str>,
+    /// Set while a type is written for a hint: the file names a module by what it binds.
+    pasting: std::cell::Cell<bool>,
     /// The accepted `use` lines: each binds one name of the file.
     uses: Vec<&'a UseDecl>,
     /// The type of the place an expression is read for (a list literal, `repeat`).
@@ -714,6 +716,7 @@ impl<'a> Checker<'a> {
             maps: Vec::new(),
             uses_2c: false,
             imports: Vec::new(),
+            pasting: Default::default(),
             uses: Vec::new(),
             place_ty: Ty::Err,
             lost_hints: HashMap::new(),
@@ -805,13 +808,7 @@ impl<'a> Checker<'a> {
             Ty::Num(n) => n.name().into(),
             Ty::FloatLit => "f64".into(),
             Ty::Rune => "rune".into(),
-            Ty::Named(id) => {
-                let name = self.types[id as usize].name;
-                match self.foreign(id) {
-                    Some(k) => format!("{}.{name}", self.whole.files.list[k].dotted),
-                    None => name.into(),
-                }
-            }
+            Ty::Named(id) => self.type_text(id, self.pasting.get()),
             Ty::Opt(i) => format!("?{}", self.tn(self.opts[i as usize])),
             Ty::Res(i) => {
                 let (t, e) = self.ress[i as usize];
@@ -1076,6 +1073,7 @@ impl<'a> Checker<'a> {
         self.use_names_against_declarations();
         self.check_templates();
         self.containment();
+        self.private_in_pub();
         // 4. bodies
         self.defaults();
         for (k, d) in m.decls.iter().enumerate() {
@@ -1190,11 +1188,17 @@ impl<'a> Checker<'a> {
         let Some(recv) = &f.recv else { return false };
         self.method_tparams(f);
         let Some(&tid) = self.type_ids.get(recv.name.as_str()) else {
+            if self.no_module_type(&recv.name, recv.pos) {
+                return false;
+            }
             let msg = format!("`{}` is not a struct or enum of this module", recv.name);
             let hint = "methods are declared for struct and enum types of this module".to_string();
             self.err("R7.method_receiver", recv.pos, msg, Some(hint));
             return false;
         };
+        if self.foreign_method(tid, f, recv.pos) {
+            return false;
+        }
         let t = &self.types[tid as usize];
         let field_pos = match &t.kind {
             Kind::Struct(fs) => fs.iter().find(|x| x.name == f.name).map(|x| x.pos),
@@ -1211,6 +1215,23 @@ impl<'a> Checker<'a> {
         }
         let id = self.add_fn(f, Some(tid));
         self.types[tid as usize].methods.insert(&f.name, id);
+        true
+    }
+
+    /// A method of a type of another file, a standard one included.
+    fn foreign_method(&mut self, tid: u32, f: &Func, pos: Pos) -> bool {
+        let standard = self.types[tid as usize].name.contains('.');
+        let file = self.foreign(tid);
+        if file.is_none() && !standard {
+            return false;
+        }
+        let place = match file {
+            Some(k) => self.whole.files.list[k].path.clone(),
+            None => "the module of the type".into(),
+        };
+        let msg = "methods are declared in the module of their type";
+        let hint = format!("put {} in {place}", f.name);
+        self.err("R16.foreign_method", pos, msg, Some(hint));
         true
     }
 
@@ -2266,13 +2287,7 @@ impl<'a> Checker<'a> {
                     Some(Ty::Named(id)) => match &self.types[id as usize].kind {
                         Kind::Enum(vs) => vs
                             .iter()
-                            .map(|v| {
-                                format!(
-                                    "{}.{}",
-                                    generics::base_of(self.types[id as usize].key),
-                                    v.name
-                                )
-                            })
+                            .map(|v| format!("{}.{}", self.said(id), v.name))
                             .collect(),
                         Kind::Struct(_) => Vec::new(),
                     },
@@ -2287,7 +2302,12 @@ impl<'a> Checker<'a> {
                     (Some(first), None) => {
                         let list: Vec<&str> = missing.iter().map(|s| s.as_str()).collect();
                         let msg = format!("switch does not handle {}", list.join(", "));
-                        let case = self.spell(first);
+                        let case = match (over, first.rsplit_once('.')) {
+                            (Some(Ty::Named(id)), Some((_, v))) => {
+                                format!("{}.{v}", self.pasted(id))
+                            }
+                            _ => first.to_string(),
+                        };
                         let hint = format!("add case {case}: …, or default:");
                         self.err("R10.switch_missing", pos, msg, Some(hint));
                     }
@@ -2361,10 +2381,7 @@ impl<'a> Checker<'a> {
                     let is_variant = matches!(&self.types[id as usize].kind,
                         Kind::Enum(vs) if vs.iter().any(|v| v.name == n));
                     if is_variant {
-                        let hint = format!(
-                            "case {}.{n}:",
-                            self.spell(generics::base_of(self.types[id as usize].key))
-                        );
+                        let hint = format!("case {}.{n}:", self.pasted(id));
                         self.err(
                             "R10.variant_qualified",
                             *p,
@@ -2398,6 +2415,9 @@ impl<'a> Checker<'a> {
                 }
                 let found = self.enum_id(ty).or_else(|| self.generic_enum_of(ty, over));
                 let Some(eid) = found else {
+                    if self.no_module_type(ty, *pos) {
+                        return None;
+                    }
                     let written = ty.strip_prefix("_.").unwrap_or(ty);
                     let msg = format!("`{written}` is not an enum of this module");
                     self.err("R4.not_enum", *pos, msg, None);
@@ -2409,11 +2429,11 @@ impl<'a> Checker<'a> {
                         None => {
                             let names: Vec<&str> = vs.iter().map(|v| v.name).collect();
                             let hint = closest(name, names.into_iter())
-                                .map(|c| format!("did you mean {}.{c}?", self.spell(ty)));
+                                .map(|c| format!("did you mean {}.{c}?", self.pasted(eid)));
                             self.err(
                                 "R4.no_variant",
                                 *pos,
-                                format!("`{ty}` has no variant `{name}`"),
+                                format!("`{}` has no variant `{name}`", self.said(eid)),
                                 hint,
                             );
                             return None;
@@ -2421,7 +2441,8 @@ impl<'a> Checker<'a> {
                     },
                     Kind::Struct(_) => return None,
                 };
-                let key = format!("{ty}.{name}");
+                let key = format!("{}.{name}", self.said(eid));
+                let code = format!("{}.{name}", self.pasted(eid));
                 if over != Ty::Err && over != Ty::Named(eid) {
                     return wrong(self, key, Ty::Named(eid), *pos);
                 }
@@ -2437,7 +2458,7 @@ impl<'a> Checker<'a> {
                             "R10.nothing_bound",
                             *pos,
                             msg,
-                            Some(format!("case {}:", self.spell(&key))),
+                            Some(format!("case {code}:")),
                         );
                         return Some((key, *pos));
                     }
@@ -2469,7 +2490,7 @@ impl<'a> Checker<'a> {
                             self.declare(&p.name, p.pos, *t, false, Val::Runtime, None);
                         }
                     }
-                    self.pattern_types(&key, bs);
+                    self.pattern_types(&code, bs);
                 }
                 Some((key, *pos))
             }
@@ -2498,7 +2519,7 @@ impl<'a> Checker<'a> {
             .map(|b| b.as_ref().map_or("_", |b| b.name.as_str()))
             .collect();
         let d = Diag::new("H2.pattern_type", first, "the pattern needs no types")
-            .hint(format!("case {}({}):", self.spell(key), names.join(", ")))
+            .hint(format!("case {key}({}):", names.join(", ")))
             .fix(first.offset, to, text);
         self.hints.push(d);
     }
@@ -3166,7 +3187,7 @@ impl<'a> Checker<'a> {
                             self.method_not_value(name, e.pos);
                             return (Ty::Err, Val::Runtime);
                         }
-                        let tname = self.types[id as usize].name;
+                        let tname = self.type_text(id, false);
                         let names: Vec<&str> = fs.iter().map(|f| f.name).collect();
                         let hint =
                             closest(name, names.into_iter()).map(|c| format!("did you mean {c}?"));
@@ -3201,14 +3222,14 @@ impl<'a> Checker<'a> {
         name: &str,
         args: Option<&'a [Expr]>,
     ) -> (Ty, Val) {
-        let tname = generics::base_of(self.types[eid as usize].key);
+        let (tname, code) = (self.said(eid), self.pasted(eid));
         let Kind::Enum(vs) = &self.types[eid as usize].kind else {
             return (Ty::Err, Val::Runtime);
         };
         let Some(v) = vs.iter().find(|v| v.name == name) else {
             let names: Vec<&str> = vs.iter().map(|v| v.name).collect();
             let hint =
-                closest(name, names.into_iter()).map(|c| format!("did you mean {tname}.{c}?"));
+                closest(name, names.into_iter()).map(|c| format!("did you mean {code}.{c}?"));
             self.err(
                 "R4.no_variant",
                 e.pos,
@@ -3277,6 +3298,9 @@ impl<'a> Checker<'a> {
             self.type_ids.get(name).copied()
         };
         let Some(id) = id else {
+            if self.no_module_type(name, e.pos) {
+                return (Ty::Err, Val::Runtime);
+            }
             let hint =
                 closest(name, self.type_ids.keys().copied()).map(|c| format!("did you mean {c}?"));
             self.err(
@@ -3309,7 +3333,7 @@ impl<'a> Checker<'a> {
                 self.err(
                     "R4.no_field",
                     i.pos,
-                    format!("`{name}` has no field `{}`", i.name),
+                    format!("`{}` has no field `{}`", self.type_text(id, false), i.name),
                     hint,
                 );
                 ok = false;
@@ -3342,7 +3366,8 @@ impl<'a> Checker<'a> {
                     .map(|(n, t)| format!("{n}: {}", self.zero(*t))),
             );
             let hint = format!("{name}{{{}}}", parts.join(", "));
-            let msg = format!("`{name}` needs a value for {}", list.join(", "));
+            let shown = self.type_text(id, false);
+            let msg = format!("`{shown}` needs a value for {}", list.join(", "));
             self.err("R5.missing_fields", e.pos, msg, Some(hint));
         }
         if fields
@@ -3719,7 +3744,7 @@ impl<'a> Checker<'a> {
             let t = &self.types[tid as usize];
             let names: Vec<&str> = t.methods.keys().copied().collect();
             let hint = closest(m, names.into_iter()).map(|c| format!("did you mean {c}?"));
-            let msg = format!("`{}` has no method `{m}`", t.name);
+            let msg = format!("`{}` has no method `{m}`", self.type_text(tid, false));
             self.err("R4.no_method", e.pos, msg, hint);
             return (Ty::Err, Val::Runtime);
         };
@@ -4309,8 +4334,7 @@ impl<'a> Checker<'a> {
                     .find(|v| v.name == name)
                     .filter(|v| !v.fields.is_empty())
                 {
-                    let full =
-                        format!("{}.{name}", generics::base_of(self.types[eid as usize].key));
+                    let full = format!("{}.{name}", self.said(eid));
                     let (id, msg) = match v.fields[..] {
                         [(t, _)] if t == c => return,
                         [(t, _)] => (
@@ -4439,8 +4463,7 @@ impl<'a> Checker<'a> {
                         );
                         let hint = match f {
                             Ty::Named(id)
-                                if self.foreign(id).is_none()
-                                    && self.enum_id(self.types[id as usize].key).is_some() =>
+                                if matches!(self.types[id as usize].kind, Kind::Enum(_)) =>
                             {
                                 format!("translate it with try … or {}.V(…)", self.code_ty(f))
                             }

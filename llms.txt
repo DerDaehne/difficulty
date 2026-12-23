@@ -401,8 +401,9 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
   value at the start; writes to `xs` in the body do not show. `for T x in try rs` unpacks a
   list of `T!E` like `try`.
 - **Modules (R16).** `use geo` loads `geo.dif` from the start file's folder, `use net.http` `net/http.dif`
-  (named `http`); `as` renames; cycles are errors. Only `pub` functions and `const`s are seen
-  outside, as `http.get()`, `http.PORT`; a module's `main` is ordinary.
+  (named `http`); `as` renames; cycles are errors. Only `pub` names are seen outside, as
+  `http.get()`, `http.Req{n: 1}`, `http.Code.Ok`; a `pub` signature needs `pub` types. Methods
+  stay in their type's module. Text forms drop the module; a module's `main` is ordinary.
 - **`io`, `os` (R16).** `use std.io` / `use std.os` first in the file. `io.lines()` (only as
   `for str l in try io.lines()`), `io.read_line()`, `io.read_file(p)`, `io.write_file(p, s)`,
   `io.read_lines(p)`, `io.write_lines(p, ls)`, `io.eprint(x)`, `os.args()`, `os.env(name)`, `os.exit(code)`. Errors are `io.IoErr`:
@@ -628,5 +629,5 @@ Nesting deeper than 256 levels or 1024 operators in one expression is S1: split 
 
 ## Not yet
 
-Types and generics of own modules, C import,
+Generics of own modules, C import,
 handles, sharing: later parts (PLAN.md); using them is an error that says so.

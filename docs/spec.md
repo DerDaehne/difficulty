@@ -2,7 +2,7 @@
 
 Stand: 2026-11-25 · Version: v0, Teil 1 („Hallo, nativ“), Teil 2a (Daten), Teil 2b (Fehler und Tests), Teil 2c (Sammlungen, Zahlen, Text, Ein- und Ausgabe) und Teil 2d (Funktionsliterale) · Begründungen und Fahrplan: [PLAN.md](../PLAN.md)
 
-Diese Spezifikation ist nach den Regeln R1–R31 gegliedert. Ausgearbeitet sind R1–R15, R18, R25–R31 und von R16 das Laden der Module (`use`, `as`) sowie Funktionen und `const` über Dateigrenzen (`pub`). Alle übrigen stehen mit ihrem vollständigen Wortlaut da und werden mit den nächsten Teilen ausgearbeitet.
+Diese Spezifikation ist nach den Regeln R1–R31 gegliedert. Ausgearbeitet sind R1–R15, R18, R25–R31 und von R16 das Laden der Module (`use`, `as`) sowie Funktionen, `const` und Typen über Dateigrenzen (`pub`). Alle übrigen stehen mit ihrem vollständigen Wortlaut da und werden mit den nächsten Teilen ausgearbeitet.
 
 ## 0. Wie diese Spezifikation zu lesen ist
 
@@ -321,11 +321,13 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R15.branch_no_value` |  | this branch of if gives no value |
 | `R15.if_needs_else` |  | if as a value needs else |
 | `R15.no_branch_value` |  | no branch of this if gives a value |
+| `R16.foreign_method` |  | methods are declared in the module of their type |
 | `R16.generic_import` |  | `…` is generic; another module cannot use it yet |
 | `R16.module_not_found` |  | module `…` not found |
 | `R16.module_unreadable` |  | cannot read module `…`: … |
 | `R16.not_imported` |  | `…` is not imported |
 | `R16.not_public` |  | `…` is not public in module `…` |
+| `R16.private_in_pub` |  | `…` is public but its type `…` is not |
 | `R16.unknown_module` |  | unknown standard module `…` |
 | `R16.use_cycle` |  | `use` makes a cycle: … |
 | `R16.use_order` |  | `use` comes before all other declarations |
@@ -1220,7 +1222,7 @@ Ein Methodenaufruf `x.name(…)` ist ein `postfix` aus §2.
 
 Teil 2a legt fest:
 
-- Methoden gibt es für die `struct`- und `enum`-Typen des Moduls und, eingebaut, für `str`, `rune`, Zahlen, Listen und Maps (§4); eigene Methoden an anderen Typen sind `R7`. Der Name steht in der Form `Typ.name`, darum findet `grep "Point.scale"` die Definition. Außer `mut self` steht `self` nie in der Parameterliste; `mut self` ist nur der erste Parameter einer Methode, sonst `R7`, Meldung `` `mut self` is only the first parameter of a method ``.
+- Methoden gibt es für die `struct`- und `enum`-Typen des Moduls und, eingebaut, für `str`, `rune`, Zahlen, Listen und Maps (§4); eigene Methoden an anderen Typen sind `R7`, an Typen anderer Module `R16`. Der Name steht in der Form `Typ.name`, darum findet `grep "Point.scale"` die Definition. Außer `mut self` steht `self` nie in der Parameterliste; `mut self` ist nur der erste Parameter einer Methode, sonst `R7`, Meldung `` `mut self` is only the first parameter of a method ``.
 - In der Methode ist `self` der Ort, auf dem sie aufgerufen wird, vom Typ `Typ`. Sie darf ihn lesen; ändern darf sie ihn nur mit `mut self` (`self.x *= k`, `self = Point{x: 0, y: 0}`). `self` außerhalb einer Methode ist `R7`.
 - `mut self` steht in der Signatur wie `mut` an einem Parameter (R6); aus dem Rumpf wird es nicht abgeleitet, eine Änderung im Rumpf bricht also nie fremde Aufrufe. Eine Methode ändert `self`, wenn sie (R6) einen Ort mit der Wurzel `self` ändert, etwa `self.x = 1`, `shift(mut self.pos, 1)` oder `self.inner.bump()` mit einer Methode `bump(mut self)`. Dann gilt wie bei Parametern: ohne `mut self` ist die Änderung verloren, `R6` an der Änderung, Meldung `` the change to `self.x` is lost: `self` is a copy ``, Hinweis `take it as mut: void Point.move(mut self, int dx)`; ein `mut self`, das nie ändert, ist `R6` an `mut`, Meldung `` `self` is never changed; remove mut ``, Hinweis die Signatur ohne `mut self`.
 - Eine Methode mit `mut self` braucht vor dem Punkt einen Ort (R6), dessen Wurzel keine `const`-Variable ist; auch Teilorte wie `scene.player.move(1)`. Vor einem anderen Ausdruck ist sie `R7` am Aufruf, Meldung `` `Counter.inc` changes self and needs a variable ``, Hinweis `store the value in a variable first`. Am Aufruf steht kein `mut`: der Methodenaufruf zeigt schon, dass der Ort vor dem Punkt gemeint ist. Für R6 zählt der Aufruf als Lesen und Ändern dieses Ortes.
@@ -2299,9 +2301,9 @@ main.dif:3:10: error[R15]: if as a value needs else
 
 ### R16 — Module
 
-**Regel.** Eine Datei ist ein Modul. `use name` lädt `name.dif` aus dem Ordner der Startdatei, `use ordner.name` die Datei `ordner/name.dif` darunter, `use std.x` die Standardbibliothek, `use c "x.h"` einen C-Header; `as` gibt jedem Modul einen anderen Namen; zyklische `use` sind ein Fehler. `pub` vor Typen, Funktionen, Feldern und Methoden macht sie sichtbar. Funktionen ohne `self` gehören in ein Modul, nicht an einen Typ (`c.to_str(p)`, `chan.new[int](64)`).
+**Regel.** Eine Datei ist ein Modul. `use name` lädt `name.dif` aus dem Ordner der Startdatei, `use ordner.name` die Datei `ordner/name.dif` darunter, `use std.x` die Standardbibliothek, `use c "x.h"` einen C-Header; `as` gibt jedem Modul einen anderen Namen; zyklische `use` sind ein Fehler. `pub` vor Typen, Funktionen und Konstanten macht sie sichtbar; Felder und Methoden eines `pub`-Typs sind es mit ihm. Funktionen ohne `self` gehören in ein Modul, nicht an einen Typ (`c.to_str(p)`, `chan.new[int](64)`).
 
-*Ausgearbeitet sind das Laden sowie Funktionen und `const` anderer Module; Typen und Generics anderer Module, `pub` an Feldern und Methoden und `use c` folgen.*
+*Ausgearbeitet sind das Laden sowie Funktionen, `const` und Typen anderer Module; Generics anderer Module, die Meldungen zu `pub` an Feldern und Methoden und `use c` folgen.*
 
 ```ebnf
 use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;   (* use c folgt *)
@@ -2334,10 +2336,19 @@ use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;   (*
 - `pub` steht vor `struct`, `enum`, `const`, `typedef` und vor einer Funktion ohne Empfänger. Außerhalb ihrer Datei sind nur so deklarierte Namen zu nennen, und zwar immer mit dem gebundenen Modulnamen davor: `geo.dist(x, y)`, `geo.LIMIT`, `geo.dist` als Funktionswert. Eine `pub const` ist auch dort ein Wert, der beim Kompilieren feststeht. `pub` an jeder anderen Stelle ist ein Syntaxfehler.
 - Modulnamen gelten nur in der Datei mit dem `use`; sie werden nicht weitergereicht. Zwei Module dürfen dieselben Namen deklarieren.
 - Ein Name ohne `pub` ist `R16` am Modulnamen, Meldung `` `length` is not public in module `net.geo` ``, Hinweis `add pub before the declaration at net/geo.dif:5:1`.
-- Ein Name, den das Modul nicht hat, ist `R4` am Modulnamen: beim Aufruf `` `geo` has no function `dst` ``, sonst `` `geo` has no name `LIMT` ``; vorgeschlagen werden nur `pub`-Namen. Ein Typ eines anderen Moduls ist noch `R4` `unknown type`, eine generische Funktion noch `R16`.
+- Ein Name, den das Modul nicht hat, ist `R4` am Modulnamen: beim Aufruf `` `geo` has no function `dst` ``, sonst `` `geo` has no name `LIMT` ``; vorgeschlagen werden nur `pub`-Namen. Eine generische Funktion oder ein generischer Typ eines anderen Moduls ist noch `R16`.
 - Das Modul allein ist kein Wert (`R8`, Hinweis `write geo.name(…)`). Nach `use net.geo as g` heißt es nur `g` (Hinweis `` `geo` is imported as `g` ``); `net.geo.dist` ist kein Zugriff, `net` ist unbekannt (Hinweis `` `use net.geo` makes the name `geo`: write geo.name(…) ``).
 - `main` eines geladenen Moduls ist eine gewöhnliche Funktion: mit Parametern und Rückgabe nach Wahl, von außen nur mit `pub`. Ist die Datei selbst Startdatei (`dif run net/geo.dif`), gelten für sie die Regeln aus R1.
 - Ein Abbruch, die Textform eines Funktionsliterals (`fn@net/geo.dif:5:9`) und jede Meldung nennen die Datei, in der die Stelle steht.
+
+**Typen aus Modulen.**
+
+- Ein `struct`, `enum` oder `typedef` mit `pub` heißt außerhalb seiner Datei `geo.Point` und steht so überall, wo ein Typ steht (`[]geo.Point`, `map[str]geo.Point`, `?geo.Point`, `geo.Point!geo.Err`). Werte schreibt man `geo.Point{x: 1.0}` (in Kopfzeilen gilt R3 wie für `Point{…}`), `geo.Shape.Rect(2.0, 3.0)` und `geo.Unit.Meter`, Muster `case geo.Shape.Rect(w, h):`. Ein Typ ist Modul und Name: gleich benannte Typen zweier Module sind verschieden. Einen Wert, dessen Typ die Datei nicht nennt, benutzt sie wie jeden anderen.
+- Ein `pub`-Typ zeigt alles: jede Datei, die einen Wert hat, liest und schreibt seine Felder, ruft seine Methoden und kennt alle Varianten. Feld-Vorgaben gelten mit den Namen der Datei des `struct`.
+- Methoden stehen in der Datei ihres Typs. Eine Methode an einem Typ einer anderen Datei oder der Standardbibliothek ist `R16` am Typ, Meldung `methods are declared in the module of their type`, Hinweis `put scale in net/geo.dif` (bei `std`: `put scale in the module of the type`).
+- Ein Typ ohne `pub` ist von außen `R16` am Modulnamen, `` `Hidden` is not public in module `net.geo` ``; ein unbekannter ist `R4` `unknown type`, vorgeschlagen werden nur `pub`-Typen.
+- Was eine andere Datei sieht, zeigt keinen Typ ohne `pub`: nicht Parameter, Rückgabe und Fehlertyp einer `pub`-Funktion oder einer Methode eines `pub`-Typs, nicht Felder eines `pub struct`, Varianten eines `pub enum`, der Typ einer `pub const` oder das Ziel eines `pub typedef`, auch nicht verschachtelt (`[]Hidden`) oder als `typedef` ohne `pub`. Das ist `R16` am Typ, einmal je Deklaration und Typ, Meldung `` `make` is public but its type `Hidden` is not ``, Hinweis `add pub to Hidden or keep make private` (bei einer Methode `Point.raw` und `add pub to Hidden or make raw a function without pub`).
+- Die Textform nennt den Typ ohne Modul (`Point{x: 1, y: 0}`, R28). Meldungen nennen den Typ einer anderen Datei mit dem Modulpfad (`net.geo.Point`, `a.x.Point` gegen `b.x.Point`); was ein Hinweis zum Einsetzen schreibt, nennt den gebundenen Namen (`geo.Point`), ohne `use` des Moduls den Pfad.
 
 ```dif file net/http.dif
 pub const int PORT = 8000 + OFFSET
@@ -2355,6 +2366,67 @@ use net.http
 void!sio.IoErr main() {
 	print(http.get(1))
 }
+```
+
+```dif file shapes.dif
+pub struct Point {
+	int x
+	int y = ORIGIN
+}
+
+pub enum Shape {
+	Dot(Point at)
+	Empty
+}
+
+const int ORIGIN = 0
+
+int Point.sum() {
+	return self.x + self.y
+}
+```
+
+```dif
+use shapes
+
+void main() {
+	shapes.Point p = shapes.Point{x: 3}
+	shapes.Shape s = shapes.Shape.Dot(p)
+	switch s {
+	case shapes.Shape.Dot(at):
+		print(at.sum())
+	case shapes.Shape.Empty:
+		print("empty")
+	}
+	print(s)
+}
+```
+
+```
+3
+Shape.Dot(Point{x: 3, y: 0})
+```
+
+```dif file shapes.dif
+struct Hidden {
+	int x
+}
+
+pub Hidden make() {
+	return Hidden{x: 1}
+}
+```
+
+```dif error R16
+use shapes
+
+void main() {
+}
+```
+
+```
+shapes.dif:5:5: error[R16]: `make` is public but its type `Hidden` is not
+  hint: add pub to Hidden or keep make private
 ```
 
 ```dif error R16
@@ -3304,7 +3376,7 @@ Teil 2c ergänzt Zahlen, `rune`, Listen und Maps:
 
 - **Fähigkeiten.** Alle Zahlentypen und `rune` sind `equal`, `text`, `ordered` und `hashable` (auch `rune` ist `ordered`); `bool` und `str` bleiben, wie sie waren. `[]T` und `map[K]V` sind `equal`, `text` und `hashable`, wenn ihre Elemente es sind, aber nie `ordered`.
 - **Gleichheit.** `==` an `f64` ist IEEE (`NaN != NaN`, `0.0 == -0.0`). Listen sind gleich bei gleicher Länge und gleichen Elementen in Reihenfolge, Maps bei gleichen Schlüsseln mit gleichen Werten, gleich in welcher Reihenfolge. Weil `NaN != NaN`, ist eine Liste mit `NaN` nie gleich zu sich selbst.
-- **Text.** `int` und die anderen Ganzzahltypen dezimal. `f64`: R29. `rune` allein ausgegeben (`print(r)`, `"{r}"`) ist das Zeichen unverändert, in einer Textform (Liste, Struct, `some(…)`) steht es in `'`: `['a', 'b']`. Listen `[1, 2, 3]` (leer `[]`), Maps `{"a": 1, "b": 2}` in der Reihenfolge der Einfügung (leer `{}`), die Elemente jeweils in ihrer Textform. Ein `str` in einer Textform steht in `"`; maskiert werden `"`, `\`, Zeilenumbruch, Tabulator, Wagenrücklauf (`\"`, `\\`, `\n`, `\t`, `\r`), NUL (`\0`) und die übrigen Steuerzeichen unter 0x20 als `\u{…}`; Klammern bleiben unmaskiert. Ein `rune` in einer Textform maskiert dasselbe, statt `"` aber `'`.
+- **Text.** Ein Typ steht ohne sein Modul da (`Point{…}`, R16). `int` und die anderen Ganzzahltypen dezimal. `f64`: R29. `rune` allein ausgegeben (`print(r)`, `"{r}"`) ist das Zeichen unverändert, in einer Textform (Liste, Struct, `some(…)`) steht es in `'`: `['a', 'b']`. Listen `[1, 2, 3]` (leer `[]`), Maps `{"a": 1, "b": 2}` in der Reihenfolge der Einfügung (leer `{}`), die Elemente jeweils in ihrer Textform. Ein `str` in einer Textform steht in `"`; maskiert werden `"`, `\`, Zeilenumbruch, Tabulator, Wagenrücklauf (`\"`, `\\`, `\n`, `\t`, `\r`), NUL (`\0`) und die übrigen Steuerzeichen unter 0x20 als `\u{…}`; Klammern bleiben unmaskiert. Ein `rune` in einer Textform maskiert dasselbe, statt `"` aber `'`.
 - **Schlüssel.** Zwei Schlüssel einer Map sind gleich, wenn `==` sie gleich nennt; `NaN` ist kein Schlüssel (R14).
 - **Sortieren.** `sort` braucht `ordered`; andere Typen sind `R28`, Meldung `` `sort` needs an ordered element type, found P ``, Hinweis `only numbers, rune and str can be sorted`. `contains`, `index_of` und `count` verlangen `equal`; das ist in Teil 2c jeder Typ; Funktionswerte (R26) sind es nach Teil 2d. Beispiel in §4.4.
 

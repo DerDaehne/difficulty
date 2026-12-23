@@ -288,7 +288,6 @@ pub struct Unit<'a> {
 #[derive(Default)]
 struct Names<'a> {
     funcs: HashMap<&'a str, &'a Func>,
-    structs: HashMap<&'a str, &'a StructDecl>,
     /// Type and C name of each `const`.
     consts: HashMap<&'a str, (Ty, String)>,
     /// The standard modules used, by the name the file calls them (`sio` -> `io`).
@@ -306,6 +305,7 @@ fn emitter<'a>(unit: &Unit<'a>) -> Emitter<'a> {
         cur: 0,
         names: Names::default(),
         methods: HashMap::new(),
+        structs: HashMap::new(),
         stored: unit.modules.iter().map(|_| Names::default()).collect(),
         src,
         line_starts,
@@ -342,6 +342,8 @@ struct Emitter<'a> {
     cur: usize,
     names: Names<'a>,
     /// By the type, not its name: the types of two files may be called alike.
+    /// The declaration of each `struct`, by type id: a literal may be of another file.
+    structs: HashMap<usize, &'a StructDecl>,
     methods: HashMap<(usize, &'a str), &'a Func>,
     stored: Vec<Names<'a>>,
     src: &'a str,
@@ -575,8 +577,12 @@ impl<'a> Emitter<'a> {
         self.parse_top(&mut s, self.cur)
     }
 
-    /// The type called `name` in file `k`; a standard type has one entry for every file.
+    /// The type called `name` in file `k`, `m.T` and a `typedef` included; a standard type
+    /// has one entry for every file.
     fn type_id(&self, name: &str, k: usize) -> Option<usize> {
+        if let Some(&Ty::Named(id)) = self.info.typedefs[k].get(name) {
+            return Some(id as usize);
+        }
         let types = self.info.types.iter().zip(&self.info.type_modules);
         let own = types.clone().position(|(d, &m)| m == k && d.name == name);
         own.or_else(|| {
@@ -800,14 +806,14 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    fn field_ty(&self, sname: &str, field: &str) -> Ty {
-        let body = self.type_id(sname, self.cur).map(|i| &self.info.types[i]);
-        match body.map(|d| &d.body) {
-            Some(TypeBody::Struct(fs)) => match fs.iter().find(|f| f.0 == field) {
+    fn field_ty(&self, id: u32, field: &str) -> Ty {
+        let d = &self.info.types[id as usize];
+        match &d.body {
+            TypeBody::Struct(fs) => match fs.iter().find(|f| f.0 == field) {
                 Some(f) => f.1,
-                None => unreachable!("struct `{sname}` has no field `{field}`"),
+                None => unreachable!("struct `{}` has no field `{field}`", d.name),
             },
-            _ => unreachable!("`{sname}` is not a struct"),
+            TypeBody::Enum(_) => unreachable!("`{}` is not a struct", d.name),
         }
     }
 
@@ -969,7 +975,9 @@ impl<'a> Emitter<'a> {
                     self.names.consts.insert(&v.name, (t, c));
                 }
                 Decl::Struct(s) => {
-                    self.names.structs.insert(&s.name, s);
+                    if let Some(id) = self.type_id(&s.name, self.cur) {
+                        self.structs.insert(id, s);
+                    }
                 }
                 Decl::Use(u) => {
                     if let Some(module) = u.std_module() {
@@ -1183,10 +1191,6 @@ impl<'a> Emitter<'a> {
             c.push_str("    __builtin_unreachable();\n");
         }
         c
-    }
-
-    fn tname(&self, id: u32) -> &'a str {
-        &self.info.types[id as usize].name
     }
 
     /// The C name of a function or method. An instance of a generic declaration has a name that
@@ -2343,19 +2347,22 @@ impl<'a> Emitter<'a> {
         let Ty::Named(id) = self.ty(e) else {
             unreachable!("a struct literal has the type of its struct")
         };
-        let name = self.tname(id);
         let (s, mut c, end) = self.building(Ty::Named(id));
         for i in inits {
-            let v = self.at(self.field_ty(name, &i.name), &i.value);
+            let v = self.at(self.field_ty(id, &i.name), &i.value);
             let _ = write!(c, "{s}.f_{} = {v}; ", i.name);
         }
-        if let Some(decl) = self.names.structs.get(name) {
+        if let Some(&decl) = self.structs.get(&(id as usize)) {
+            // a default is written with the names of the file of the struct
+            let here = self.cur;
+            self.enter(self.info.type_modules[id as usize]);
             for f in &decl.fields {
                 if let (Some(d), false) = (&f.default, inits.iter().any(|i| i.name == f.name)) {
-                    let v = self.at(self.field_ty(name, &f.name), d);
+                    let v = self.at(self.field_ty(id, &f.name), d);
                     let _ = write!(c, "{s}.f_{} = {v}; ", f.name);
                 }
             }
+            self.enter(here);
         }
         c.push_str(&end);
         c
