@@ -110,13 +110,11 @@ pub struct TParam {
     pub bound: Option<(String, Pos)>,
 }
 
-/// What a generated copy of a generic declaration knows about itself (R27): how deep the
-/// instances nest, and whether it is the copy that stands for the declaration itself, whose
-/// diagnostics count. An ordinary declaration has depth 0.
+/// Whether a declaration was generated for an instance (R27); `false` for the text of the program
+/// and for the copy that stands for a generic declaration itself, whose diagnostics count.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Inst {
-    pub depth: u32,
-    pub primary: bool,
+    pub copy: bool,
 }
 
 /// A function, or a method `R T.name(…)` when `recv` names the type.

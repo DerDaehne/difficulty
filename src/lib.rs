@@ -275,6 +275,10 @@ fn check_modules(
     let mut done = std::collections::HashSet::new();
     let mut serial = 0u32;
     let mut copies = Vec::new();
+    let mut growth = generics::Growth::default();
+    let mut text = Text::default();
+    // the module and the declaration of each copy
+    let mut written: Vec<(usize, String)> = Vec::new();
     loop {
         let whole = checker::Whole {
             files,
@@ -284,47 +288,99 @@ fn check_modules(
             imports,
             order,
         };
-        let (cdiags, mut info, requests) = checker::check(&whole, stride);
-        let module_of = |r: &generics::Request| files.of_offset(r.pos.offset % stride);
-        let fresh: Vec<_> = requests
-            .into_iter()
-            .filter(|r| done.insert((module_of(r), r.key.clone())))
+        let (cdiags, mut info, asked) = checker::check(&whole, stride);
+        if let Some((generic, pos)) = asked.oversized {
+            return Err(vec![too_much_text(&generic, pos, stride)]);
+        }
+        let module_of = |pos: diag::Pos| files.of_offset(pos.offset % stride);
+        let known = growth.known();
+        for flow in asked.flows {
+            let module = module_of(flow.pos);
+            growth.add(flow, module, &templates[module]);
+        }
+        if growth.known() > known {
+            growth.update();
+        }
+        let fresh: Vec<_> = (asked.requests.into_iter())
+            .filter(|r| {
+                let copy = (r.pos.offset / stride) as usize;
+                let asker = copy.checked_sub(1).map(|k| &written[k]);
+                !asker.is_some_and(|(module, generic)| growth.stops(*module, generic))
+            })
+            .filter(|r| done.insert((module_of(r.pos), r.key.clone())))
             .collect();
         if fresh.is_empty() {
-            info.hints = generics::map_diags(std::mem::take(&mut info.hints), stride);
-            let cdiags = generics::map_diags(cdiags, stride);
+            let endless = growth.diags(&templates);
+            info.hints = generics::map_diags(std::mem::take(&mut info.hints), stride, false);
+            let mut cdiags = generics::map_diags(cdiags, stride, !endless.is_empty());
+            cdiags.extend(endless);
+            cdiags.sort_by_key(|d| d.pos.offset);
             if cdiags.is_empty() {
                 return Ok((modules, info));
             }
             return Err(cdiags);
         }
+        text.read += text.used;
         for r in fresh {
+            let module = module_of(r.pos);
             serial += 1;
             let shift = serial
                 .checked_mul(stride)
                 .filter(|_| serial <= MAX_INSTANCES);
-            let module = module_of(&r);
             let Some(shift) = shift else {
-                // instances that ask for more instances without end, wider than deep
-                let msg = format!("`{}` needs more than {MAX_INSTANCES} instances", r.generic);
-                let mut at = r.pos;
-                at.offset %= stride;
-                let hint = format!(
-                    "the call at {} asks for new types without end",
-                    files.place(at.line, at.col)
-                );
-                return Err(vec![Diag::new("R27.instance_count", at, msg).hint(hint)]);
+                return Err(vec![too_many(&r, files, stride)]);
             };
+            if !text.has_room(&r, &templates[module]) {
+                let (generic, pos, _) = text.longest;
+                return Err(vec![too_much_text(&generic, pos, stride)]);
+            }
             copies.push(templates[module].opaque_args(&r));
             modules[module]
                 .decls
                 .extend(templates[module].instance(&r, shift));
+            written.push((module, r.generic));
         }
     }
 }
 
 /// Most instances of generic declarations in one program.
 const MAX_INSTANCES: u32 = 4000;
+
+fn too_many(r: &generics::Request, files: &files::Files, stride: u32) -> Diag {
+    let msg = format!("`{}` needs more than {MAX_INSTANCES} instances", r.generic);
+    let mut at = r.pos;
+    at.offset %= stride;
+    let place = files.place(at.line, at.col);
+    let hint = format!("the type or call at {place} is one of too many different ones");
+    Diag::new("R27.instance_count", at, msg).hint(hint)
+}
+
+/// The text of the types of all instances so far, how much of it was read, and the longest type
+/// arguments: the declaration, the place and the length.
+#[derive(Default)]
+struct Text {
+    used: usize,
+    read: usize,
+    longest: (String, diag::Pos, usize),
+}
+
+impl Text {
+    fn has_room(&mut self, r: &generics::Request, templates: &generics::Templates) -> bool {
+        self.used += templates.text_of(r);
+        if r.key.len() > self.longest.2 {
+            self.longest = (r.generic.clone(), r.pos, r.key.len());
+        }
+        self.read + self.used <= generics::MAX_TEXT
+    }
+}
+
+fn too_much_text(generic: &str, mut at: diag::Pos, stride: u32) -> Diag {
+    at.offset %= stride;
+    let max = generics::MAX_TEXT;
+    let msg = format!("reading the types of all instances takes more than {max} characters");
+    let hint = format!("`{generic}` has the longest type arguments, from here");
+    Diag::new("R27.instance_size", at, msg).hint(hint)
+}
 
 /// Parser, checker and emitter recurse once per nesting level (bounded by the
 /// S1/R4 limits); their own thread gives that depth room in debug builds too.

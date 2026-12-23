@@ -1,0 +1,13 @@
+// expect: error[R27] 6:1
+struct W[T] {
+	T v
+}
+
+W[W[T]] W[T].deep() {
+	return W{v: self}
+}
+
+void main() {
+	W[int] a = W{v: 1}
+	print(a.deep())
+}

@@ -6,7 +6,7 @@
 //! (`copied_args`); a function value has the exact type of its place and is read again.
 
 use super::*;
-use crate::generics::{self, Request, MAX_DEPTH};
+use crate::generics::{self, Flow, Request, MAX_TEXT};
 
 /// A written type with holes: the type parameters of a generic declaration are `Param(i)`.
 #[derive(Clone, Debug)]
@@ -477,6 +477,56 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// The type arguments of `generic` at a place as keys, and what they are made of there; `None`
+    /// if they are too long to be written.
+    fn arg_keys(&mut self, generic: &str, tys: &[Ty], pos: Pos) -> Option<Vec<String>> {
+        let mut room = MAX_TEXT;
+        if !tys.iter().all(|t| self.fits(*t, &mut room)) {
+            self.oversized
+                .get_or_insert_with(|| (generic.to_string(), pos));
+            return None;
+        }
+        let args: Vec<String> = tys.iter().map(|t| self.tk(*t)).collect();
+        // a text read back from a key has no place
+        if pos.line > 0 && pos.offset < self.stride {
+            self.flows.push(Flow {
+                generic: generic.to_string(),
+                args: args.clone(),
+                pos,
+            });
+        }
+        Some(args)
+    }
+
+    /// Takes about the length of the key of `t` from `room`, without writing it.
+    fn fits(&self, t: Ty, room: &mut usize) -> bool {
+        let own = match t {
+            Ty::Named(id) => self.types[id as usize].key.len(),
+            _ => 1,
+        };
+        let Some(left) = room.checked_sub(own) else {
+            return false;
+        };
+        *room = left;
+        match t {
+            Ty::Opt(i) => self.fits(self.opts[i as usize], room),
+            Ty::List(i) => self.fits(self.lists[i as usize], room),
+            Ty::Res(i) => {
+                let (v, e) = self.ress[i as usize];
+                self.fits(v, room) && self.fits(e, room)
+            }
+            Ty::Map(i) => {
+                let (k, v) = self.maps[i as usize];
+                self.fits(k, room) && self.fits(v, room)
+            }
+            Ty::Func(i) => {
+                let (r, ps) = &self.ftys[i as usize];
+                self.fits(*r, room) && ps.iter().all(|p| self.fits(p.0, room))
+            }
+            _ => true,
+        }
+    }
+
     fn tk_elem(&self, t: Ty) -> String {
         match t {
             Ty::Res(_) | Ty::Func(_) => format!("({})", self.tk(t)),
@@ -559,7 +609,9 @@ impl<'a> Checker<'a> {
                 return Ty::Err;
             }
         }
-        let args: Vec<String> = tys.iter().map(|t| self.tk(*t)).collect();
+        let Some(args) = self.arg_keys(n, &tys, pos) else {
+            return Ty::Err;
+        };
         let key = format!("{n}[{}]", args.join(","));
         if raw != key {
             self.aliases.insert(raw.to_string(), key.clone());
@@ -597,12 +649,6 @@ impl<'a> Checker<'a> {
         if self.requested.contains(&key) && !self.bare {
             return;
         }
-        let depth = self.depth + 1;
-        if depth > MAX_DEPTH {
-            let msg = format!("the instances of `{generic}` nest deeper than {MAX_DEPTH} levels");
-            self.err("R27.instance_depth", pos, msg, None);
-            return;
-        }
         self.requested.insert(key.clone());
         self.requests.push(Request {
             is_type,
@@ -611,7 +657,6 @@ impl<'a> Checker<'a> {
             display,
             args,
             pos,
-            depth,
         });
     }
 
@@ -641,6 +686,12 @@ impl<'a> Checker<'a> {
             return None;
         };
         let mut tys = Vec::new();
+        let words = keys.iter().flat_map(|k| generics::idents(k));
+        if generics::replaced_len(words, env) > MAX_TEXT {
+            self.oversized
+                .get_or_insert_with(|| (name.to_string(), pos));
+            return None;
+        }
         for key in keys {
             let text = generics::subst_text(&key, env);
             tys.push(self.ty_top(&mut text.as_str(), pos, false, true));
@@ -1208,7 +1259,9 @@ impl<'a> Checker<'a> {
         args: &'a [Expr],
         pos: Pos,
     ) -> (Ty, Val) {
-        let keys: Vec<String> = tys.iter().map(|t| self.tk(*t)).collect();
+        let Some(keys) = self.arg_keys(name, &tys, pos) else {
+            return (Ty::Err, Val::Runtime);
+        };
         let key = format!("{name}[{}]", keys.join(","));
         let Some(&id) = self.funcs.get(key.as_str()) else {
             // the arguments may still ask for instances of their own
@@ -1601,7 +1654,9 @@ impl<'a> Checker<'a> {
                 return (Ty::Err, Val::Runtime);
             }
         }
-        let keys: Vec<String> = tys.iter().map(|t| self.tk(*t)).collect();
+        let Some(keys) = self.arg_keys(name, &tys, base.pos) else {
+            return (Ty::Err, Val::Runtime);
+        };
         let key = format!("{name}[{}]", keys.join(","));
         if !self.funcs.contains_key(key.as_str()) {
             let shown: Vec<String> = tys.iter().map(|t| self.tn(*t)).collect();

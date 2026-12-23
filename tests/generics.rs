@@ -281,25 +281,19 @@ void main() {
     assert_eq!(ids(src), ["R27.type_param_unused 1:15"]);
 }
 
-/// Instantiation that grows without end in width has its own message.
+/// Two new types at each of twelve steps are too many instances, although they end.
 #[test]
 fn instance_cap_has_its_own_id() {
-    let src = "struct P[A] {
-    A x
-}
-
-P[T] wrap[T](T x) {
-    return P{x: x}
-}
-
-int f[T](T x) {
-    return f(wrap(x)) + f([x])
-}
-
-void main() {
-    print(f(1))
-}
-";
+    let step = |i| {
+        format!(
+            "int f{i}[T](T x) {{\n\treturn f{0}([x]) + f{0}({{1: x}})\n}}\n\n",
+            i + 1
+        )
+    };
+    let steps: String = (1..12).map(step).collect();
+    let src = &format!(
+        "{steps}int f12[T](T x) {{\n\treturn 1\n}}\n\nvoid main() {{\n\tprint(f1(1))\n}}\n"
+    );
     let d = dif::check_source(src);
     assert_eq!(d.len(), 1, "{d:?}");
     assert_eq!(d[0].id, "R27.instance_count");
@@ -420,5 +414,296 @@ void main() {{
         let (out, _) = build_run(&program(ty, x, y));
         let expected = plain.replace("S{a: 1}", x_text).replace("S{a: 2}", y_text);
         assert_eq!(out, expected, "with {ty} for T");
+    }
+}
+
+/// The messages of a program, failing instead of waiting for a check that does not end.
+fn messages_in_time(src: String) -> Vec<String> {
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let of = |d: &dif::diag::Diag| format!("{}:{} {}", d.pos.line, d.pos.col, d.msg);
+        send.send(dif::check_source(&src).iter().map(of).collect())
+    });
+    let limit = std::time::Duration::from_secs(60);
+    receive.recv_timeout(limit).expect("the check does not end")
+}
+
+fn deeper(at: &str, name: &str) -> Vec<String> {
+    vec![format!(
+        "{at} the instances of `{name}` nest deeper than 16 levels"
+    )]
+}
+
+const NO_MAIN: &str = "\nvoid main() {\n}\n";
+
+/// The growing type stands in the return type or in a parameter of a method nobody calls.
+#[test]
+fn a_method_with_a_growing_type_is_one_message() {
+    let w = "struct W[T] {\n\tT v\n}\n\n";
+    let own = "struct S {\n\tint x\n}\n\n";
+    for grown in ["?T", "[]T", "W[T]", "T!str", "T!S", "T(int)", "map[int]T"] {
+        let ret = format!("{own}{w}W[{grown}] W[T].deep() {{\n\treturn self.deep()\n}}\n");
+        assert_eq!(
+            messages_in_time(ret + NO_MAIN),
+            deeper("9:1", "W"),
+            "{grown}"
+        );
+        let param = format!("{own}{w}int W[T].eat(W[{grown}] o) {{\n\treturn 1\n}}\n");
+        let found = messages_in_time(param + NO_MAIN);
+        assert_eq!(found, deeper("9:14", "W"), "{grown}");
+    }
+    let e = "enum E[T] {\n\tA(T v)\n\tB\n}\n\nE[E[T]] E[T].up() {\n\treturn E.A(self)\n}\n";
+    assert_eq!(
+        messages_in_time(e.to_string() + NO_MAIN),
+        deeper("6:1", "E")
+    );
+}
+
+#[test]
+fn a_growing_method_says_to_write_a_function() {
+    let w = "struct W[T] {\n\tT v\n}\n\n";
+    let uses = "\nvoid main() {\n\tW[int] a = W{v: 1}\n";
+    let method = "W[W[T]] W[T].deep() {\n\treturn W{v: self}\n}\n";
+    let d = dif::check_source(&format!("{w}{method}{uses}\tprint(a.deep())\n}}\n"));
+    let hints: Vec<_> = d.iter().map(|d| (d.id, d.hint.as_deref())).collect();
+    let hint =
+        "every type has all its methods; write `deep` as a function, made only where it is called";
+    assert_eq!(hints, [("R27.instance_depth", Some(hint))]);
+    let param = "int W[T].deep(W[W[T]] o) {\n\treturn 1\n}\n";
+    let d = dif::check_source(&format!("{w}{param}{NO_MAIN}"));
+    assert_eq!(d[0].hint.as_deref(), Some(hint));
+    let body = "str W[T].show() {\n\tW[W[T]] x = W{v: self}\n\treturn \"{x}\"\n}\n";
+    let d = dif::check_source(&format!("{w}{body}{NO_MAIN}"));
+    let told = d[0].hint.as_deref().unwrap_or("");
+    assert!(told.contains("write `show` as a function"), "{told}");
+    let function = "W[W[T]] deep[T](W[T] w) {\n\treturn W{v: w}\n}\n";
+    let (out, _) = build_run(&format!("{w}{function}{uses}\tprint(deep(deep(a)))\n}}\n"));
+    assert_eq!(out, "W{v: W{v: W{v: 1}}}\n");
+}
+
+/// Declarations that ask for each other give one message, where a type grows.
+#[test]
+fn a_circle_of_declarations_is_one_message() {
+    let two = "int f[T](T x) {\n\treturn g(x)\n}\n\nint g[T](T x) {\n\treturn f([x])\n}\n";
+    assert_eq!(
+        messages_in_time(two.to_string() + NO_MAIN),
+        deeper("6:9", "f")
+    );
+    let both = "int f[T](T x) {\n\treturn g([x])\n}\n\nint g[T](T x) {\n\treturn f([x])\n}\n";
+    assert_eq!(
+        messages_in_time(both.to_string() + NO_MAIN),
+        deeper("2:9", "g")
+    );
+    let three = "int f[T](T x) {\n\treturn g(x)\n}\n\nint g[T](T x) {\n\treturn h([x])\n}\n\nint h[T](T x) {\n\treturn f(x)\n}\n\nvoid main() {\n\tprint(f(1))\n}\n";
+    assert_eq!(messages_in_time(three.into()), deeper("6:9", "h"));
+    let methods = "struct A[T] {\n\tT v\n}\n\nstruct B[T] {\n\tT v\n}\n\nA[T] B[T].back() {\n\treturn A{v: self.v}\n}\n\nB[[]T] A[T].next() {\n\treturn B{v: [self.v]}\n}\n";
+    let found = messages_in_time(methods.to_string() + NO_MAIN);
+    assert_eq!(found, deeper("13:1", "B"));
+    // the type in the first line only follows from the growing call, also where it is larger
+    for follows in ["W[T] p = W{v: v}", "?W[[]T] p = none"] {
+        let wrap = format!("struct W[T] {{\n\tT v\n}}\n\nint wrap[T](T v) {{\n\t{follows}\n\tprint(p)\n\treturn wrap([v])\n}}\n");
+        let found = messages_in_time(wrap + NO_MAIN);
+        assert_eq!(found, deeper("8:9", "wrap"), "{follows}");
+    }
+}
+
+#[test]
+fn a_growing_call_or_field_is_one_message() {
+    for grown in ["?T", "[]T", "T!str", "T(int)", "map[int]T"] {
+        let call = format!("int f[T](T x) {{\n\t{grown} z = made(x)\n\treturn f(z)\n}}\n");
+        let made = format!("\n{grown} made[T](T x) {{\n\treturn made(x)\n}}\n");
+        let found = messages_in_time(call + &made + NO_MAIN);
+        assert_eq!(found, deeper("3:9", "f"), "{grown}");
+        let field = format!("struct A[T] {{\n\tT v\n\t[]A[{grown}] next\n}}\n");
+        let found = messages_in_time(field + NO_MAIN);
+        assert_eq!(found, deeper("3:2", "A"), "{grown}");
+        let variant = format!("enum E[T] {{\n\tLeaf(T v)\n\tNode([]E[{grown}] kids)\n}}\n");
+        let found = messages_in_time(variant + NO_MAIN);
+        assert_eq!(found, deeper("3:7", "E"), "{grown}");
+    }
+}
+
+/// A type that doubles or more at each step would fill the memory after a few steps.
+#[test]
+fn growth_that_multiplies_is_one_message() {
+    let growing = [
+        "map[T]T",
+        "T(T, T, T)",
+        "map[map[T]T]map[T]T",
+        "map[int]T(T, T)",
+        "T!str(T)",
+    ];
+    let mut fields = String::new();
+    for grown in growing {
+        fields += &format!("\t[]Q[{grown}] f{}\n", fields.len());
+        let found = messages_in_time(format!("struct Q[T] {{\n{fields}}}\n{NO_MAIN}"));
+        assert_eq!(found, deeper("2:2", "Q"), "{grown}");
+    }
+    let nested = "int f[T](T x) {\n\treturn f(two(two(two(two(two(two(x)))))))\n}\n\nmap[T]T two[T](T x) {\n\treturn {x: x}\n}\n";
+    assert_eq!(
+        messages_in_time(nested.to_string() + NO_MAIN),
+        deeper("2:9", "f")
+    );
+}
+
+/// `n` functions that each call the next one with a map of its argument, the last one `last`.
+fn doubling(n: usize, last: &str) -> String {
+    let step = |i| format!("int d{i}[T](T v) {{\n\treturn d{}({{v: v}})\n}}\n\n", i + 1);
+    let steps: String = (1..n).map(step).collect();
+    let end = format!("int d{n}[T](T v) {{\n\treturn {last}\n}}\n");
+    format!("{steps}{end}\nvoid main() {{\n\tprint(d1(1))\n}}\n")
+}
+
+#[test]
+fn a_long_circle_of_doubling_functions_is_one_message() {
+    for n in [16, 32] {
+        let found = messages_in_time(doubling(n, "d1({v: v})"));
+        assert_eq!(found, deeper("2:9", "d2"), "{n}");
+    }
+}
+
+/// Such a chain ends, so only the length of its types counts.
+#[test]
+fn a_chain_of_doubling_functions_is_accepted() {
+    assert_eq!(messages_in_time(doubling(16, "5")), [""; 0]);
+}
+
+/// A type that grows 41-fold three times and is then only passed on: every level of instances
+/// reads it again.
+#[test]
+fn a_chain_with_too_much_text_is_one_message() {
+    let wide = format!("?T({})", ["T"; 40].join(", "));
+    let step = |i| {
+        let (declared, arg) = match i {
+            1..=3 => (format!("\t{wide} w = none\n"), "w"),
+            _ => (String::new(), "v"),
+        };
+        format!(
+            "int d{i}[T](T v) {{\n{declared}\treturn d{}({arg})\n}}\n\n",
+            i + 1
+        )
+    };
+    let steps: String = (1..14).map(step).collect();
+    let end = "int d14[T](T v) {\n\treturn 5\n}\n\nvoid main() {\n\tprint(d1(1))\n}\n";
+    let found = messages_in_time(steps + end);
+    let told = "reading the types of all instances takes more than 30000000 characters";
+    assert!(found.len() == 1 && found[0].ends_with(told), "{found:?}");
+}
+
+/// The nearest repeat of a declaration only swaps its arguments; the growth is one further.
+#[test]
+fn growth_behind_swapped_arguments_is_one_message() {
+    let f = "int f[A, B](A a, B b) {\n\treturn f(b, a) + g({a: a}, {b: [b]})\n}\n\nint g[A, B](A a, B b) {\n\treturn g(b, a) + f({a: a}, {b: [b]})\n}\n";
+    assert_eq!(
+        messages_in_time(f.to_string() + NO_MAIN),
+        deeper("2:19", "g")
+    );
+    let ty = |a, b| {
+        format!("struct {a}[A, B] {{\n\tA a\n\tB b\n}}\n\n{a}[B, A] {a}[A, B].swap() {{\n\treturn self.swap()\n}}\n\n{b}[A(A, A, A), B(B, B)] {a}[A, B].up() {{\n\treturn self.up()\n}}\n\n")
+    };
+    let methods = ty("F", "G") + &ty("G", "F");
+    assert_eq!(messages_in_time(methods + NO_MAIN), deeper("10:1", "G"));
+    let three = "int f[A, B, C](A a, B b, C c) {\n\treturn f(b, c, a) + f(c, {a: a}, b)\n}\n";
+    let found = messages_in_time(three.to_string() + NO_MAIN);
+    assert_eq!(found, deeper("2:22", "f"));
+}
+
+/// A large program without growth: 700 types with long names, 1400 instances.
+#[test]
+fn many_instances_are_accepted() {
+    let generic = "struct Shell[T] {\n\tT v\n}\n\nT Shell[T].value() {\n\treturn self.v\n}\n\nint take[T](Shell[T] s) {\n\tprint(s.value())\n\treturn 1\n}\n\n";
+    let name = |i| format!("CustomerAdministrationEntryNumber{i}");
+    let types: String = (0..700)
+        .map(|i| format!("struct {} {{\n\tint x\n}}\n\n", name(i)))
+        .collect();
+    let uses: String = (0..700)
+        .map(|i| {
+            format!(
+                "\tShell[{0}] s{i} = Shell{{v: {0}{{x: {i}}}}}\n\tn += take(s{i})\n",
+                name(i)
+            )
+        })
+        .collect();
+    let src = format!("{generic}{types}void main() {{\n\tint n = 0\n{uses}\tprint(n)\n}}\n");
+    assert_eq!(messages_in_time(src), [""; 0]);
+}
+
+#[test]
+fn growths_that_do_not_meet_have_a_message_each() {
+    let src = "int f[T](T x) {\n\treturn f([x])\n}\n\nint g[T](T x) {\n\treturn g({1: x})\n}\n\nvoid main() {\n\tprint(nope)\n}\n";
+    let mut expected = deeper("2:9", "f");
+    expected.extend(deeper("6:9", "g"));
+    expected.push("10:8 unknown name `nope`".into());
+    assert_eq!(messages_in_time(src.into()), expected);
+}
+
+#[test]
+fn growth_in_width_is_one_message() {
+    let src = "struct P[T] {\n\tT v\n}\n\nint f[T](T x) {\n\t?P[T] o = none\n\tprint(o)\n\treturn f([x]) + f({1: x}) + f(o)\n}\n";
+    assert_eq!(
+        messages_in_time(src.to_string() + NO_MAIN),
+        deeper("8:9", "f")
+    );
+}
+
+/// A chain of different declarations ends by itself, also when it swaps arguments at its end.
+#[test]
+fn a_long_chain_of_instances_that_ends_is_accepted() {
+    let mut src = String::from("struct S20[A, B] {\n\t?A v\n\t?B w\n}\n\nS20[B, A] S20[A, B].swap() {\n\treturn S20{v: self.w, w: self.v}\n}\n\n");
+    let mut calls = String::from("int c20[T](T v) {\n\treturn 5\n}\n\n");
+    for i in 1..20 {
+        let next = i + 1;
+        src += &format!("struct S{i}[A, B] {{\n\tA v\n\t?B w\n}}\n\nS{next}[A, B] S{i}[A, B].next() {{\n\treturn S{next}{{v: self.v, w: self.w}}\n}}\n\n");
+        calls += &format!("int c{i}[T](T v) {{\n\treturn c{next}([v])\n}}\n\n");
+    }
+    src += &calls;
+    src += "void main() {\n\tS1[int, str] a = S1{v: 7, w: none}\n\tprint(a.next().next().v + c1(true))\n}\n";
+    assert_eq!(messages_in_time(src.clone()), [""; 0]);
+    assert_eq!(build_run(&src).0, "12\n");
+}
+
+/// Runs `dif` in `dir` and stops it after a minute: its exit code and all it printed.
+fn dif_in_time(dir: &std::path::Path, args: &[&str]) -> (Option<i32>, String) {
+    let log = dir.join("log");
+    let out = std::fs::File::create(&log).unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_dif"))
+        .args(args)
+        .current_dir(dir)
+        .stderr(out.try_clone().unwrap())
+        .stdout(out)
+        .spawn()
+        .unwrap();
+    let end = Instant::now() + std::time::Duration::from_secs(60);
+    while child.try_wait().unwrap().is_none() && Instant::now() < end {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    // fails for a child that has ended
+    let _ = child.kill();
+    let code = child.wait().unwrap().code();
+    (code, std::fs::read_to_string(log).unwrap())
+}
+
+#[test]
+fn every_command_ends_with_the_same_message() {
+    let dir = std::env::temp_dir().join(format!("dif-growth-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let src = "struct W[T] {\n\tT v\n}\n\nW[W[T]] W[T].deep() {\n\treturn W{v: self}\n}\n\nvoid main() {\n}\n\ntest \"t\" {\n\tprint(1)\n}\n";
+    std::fs::write(dir.join("main.dif"), src).unwrap();
+    let commands: [&[&str]; 6] = [
+        &["check"],
+        &["check", "--json"],
+        &["run"],
+        &["build"],
+        &["test"],
+        &["fix"],
+    ];
+    let results = commands.map(|c| dif_in_time(&dir, &[c, &["main.dif"]].concat()));
+    std::fs::remove_dir_all(&dir).unwrap();
+    for (command, (code, out)) in commands.iter().zip(results) {
+        // `dif test` tells a program that does not compile (2) from a failed test (1)
+        let failed = if command[0] == "test" { 2 } else { 1 };
+        assert_eq!(code, Some(failed), "{command:?}: {out}");
+        let told = out.matches("the instances of `W` nest deeper than 16 levels");
+        assert_eq!(told.count(), 1, "{command:?}: {out}");
     }
 }

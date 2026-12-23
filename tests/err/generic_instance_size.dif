@@ -1,0 +1,34 @@
+// expect: error[R27] 14:2
+struct D1[T] {
+	T v
+	[]D2[T(T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T)] n
+}
+
+struct D2[T] {
+	T v
+	[]D3[T(T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T)] n
+}
+
+struct D3[T] {
+	T v
+	[]D4[T(T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T)] n
+}
+
+struct D4[T] {
+	T v
+	[]D5[T(T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T)] n
+}
+
+struct D5[T] {
+	T v
+	[]D6[T(T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T, T)] n
+}
+
+struct D6[T] {
+	T v
+}
+
+void main() {
+	D1[int] a = D1{v: 1, n: []}
+	print(a.v)
+}

@@ -1,0 +1,14 @@
+use geo
+
+struct W[T] {
+	T v
+}
+
+W[?T] W[T].deep() {
+	return W{v: self.v}
+}
+
+void main() {
+	W[geo.Point] w = W{v: geo.Point{x: 1}}
+	print(w.v.x + geo.size(2))
+}

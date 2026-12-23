@@ -7,12 +7,13 @@
 //! (R6, R7, R13). The second pass reports, using those derived facts.
 
 use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
 
 use crate::ast::*;
 use crate::diag::{Diag, Fix, Pos};
 use crate::files::Files;
 use crate::files::IO_ERR_KEY;
-use crate::generics::{self, Request};
+use crate::generics::{self, Flow, Request};
 use crate::lexer::Fmt;
 use crate::live::{self, CallChanges};
 use crate::parser::written_as;
@@ -250,7 +251,14 @@ pub struct LitInfo {
     pub captures: Vec<(String, Ty)>,
 }
 
-pub fn check(whole: &Whole, stride: u32) -> (Vec<Diag>, Info, Vec<Request>) {
+/// What a round of the checker asks of the driver (R27).
+pub struct Asked {
+    pub requests: Vec<Request>,
+    pub flows: Vec<Flow>,
+    pub oversized: Option<(String, Pos)>,
+}
+
+pub fn check(whole: &Whole, stride: u32) -> (Vec<Diag>, Info, Asked) {
     let mut first = Checker::new(whole, stride, None);
     first.program();
     let derived = derive(&first.fns, &first.facts);
@@ -331,7 +339,12 @@ pub fn check(whole: &Whole, stride: u32) -> (Vec<Diag>, Info, Vec<Request>) {
             d.fix = Some(Box::new(fix));
         }
     }
-    (diags, info, c.requests)
+    let asked = Asked {
+        requests: c.requests,
+        flows: c.flows,
+        oversized: c.oversized,
+    };
+    (diags, info, asked)
 }
 
 /// `void main()` for `dif run`/`dif build` (R1); `dif check` of a library does not need it.
@@ -392,6 +405,23 @@ struct TypeInfo<'a> {
     methods: HashMap<&'a str, usize>,
 }
 
+#[derive(Default)]
+struct TypeIndex {
+    opts: HashMap<Ty, u32>,
+    ress: HashMap<(Ty, Ty), u32>,
+    lists: HashMap<Ty, u32>,
+    maps: HashMap<(Ty, Ty), u32>,
+    ftys: HashMap<(Ty, Vec<(Ty, bool)>), u32>,
+}
+
+/// The place of `item` in `all`, where it is added if it is new.
+fn interned<T: Clone + Eq + Hash>(all: &mut Vec<T>, index: &mut HashMap<T, u32>, item: T) -> u32 {
+    *index.entry(item).or_insert_with_key(|item| {
+        all.push(item.clone());
+        all.len() as u32 - 1
+    })
+}
+
 struct ParamInfo<'a> {
     ty: Ty,
     is_mut: bool,
@@ -443,18 +473,10 @@ fn derive(fns: &[FnInfo], facts: &[Facts]) -> Vec<Derived> {
         })
         .collect();
     for (i, f) in facts.iter().enumerate() {
-        for &c in &f.calls {
-            d[i].reaches[c] = true;
-        }
-    }
-    for k in 0..d.len() {
-        for i in 0..d.len() {
-            if d[i].reaches[k] {
-                for j in 0..d.len() {
-                    if d[k].reaches[j] {
-                        d[i].reaches[j] = true;
-                    }
-                }
+        let mut open = f.calls.clone();
+        while let Some(c) = open.pop() {
+            if !std::mem::replace(&mut d[i].reaches[c], true) {
+                open.extend(&facts[c].calls);
             }
         }
     }
@@ -564,6 +586,8 @@ struct Checker<'a> {
     opts: Vec<Ty>,
     ress: Vec<(Ty, Ty)>,
     lists: Vec<Ty>,
+    /// The places of the types in `opts`, `ress`, `lists`, `maps` and `ftys`.
+    index: TypeIndex,
     maps: Vec<(Ty, Ty)>,
     uses_2c: bool,
     /// Standard modules brought in by `use` (R16).
@@ -621,8 +645,10 @@ struct Checker<'a> {
     /// Instances the program needs that the module does not have yet.
     requests: Vec<Request>,
     requested: HashSet<String>,
-    /// How deep instances nest in the declaration being checked.
-    depth: u32,
+    /// The type arguments the program itself writes or infers, also for instances it already has.
+    flows: Vec<Flow>,
+    /// The first generic declaration whose type arguments are too long to be written.
+    oversized: Option<(String, Pos)>,
     /// Type arguments written where a value stands, by the place of their `[` (R27).
     old_forms: HashMap<u32, OldForm>,
     /// Checks as if no value had written type arguments: what the program means once `dif fix`
@@ -723,6 +749,7 @@ impl<'a> Checker<'a> {
             opts: Vec::new(),
             ress: Vec::new(),
             lists: Vec::new(),
+            index: TypeIndex::default(),
             maps: Vec::new(),
             uses_2c: false,
             imports: Vec::new(),
@@ -756,7 +783,8 @@ impl<'a> Checker<'a> {
             gen_types: HashMap::new(),
             requests: Vec::new(),
             requested: HashSet::new(),
-            depth: 0,
+            flows: Vec::new(),
+            oversized: None,
             old_forms: HashMap::new(),
             bare: false,
             untyped: HashSet::new(),
@@ -886,11 +914,7 @@ impl<'a> Checker<'a> {
             return t;
         }
         self.uses_2b = true;
-        let i = self.opts.iter().position(|&x| x == t).unwrap_or_else(|| {
-            self.opts.push(t);
-            self.opts.len() - 1
-        });
-        Ty::Opt(i as u32)
+        Ty::Opt(interned(&mut self.opts, &mut self.index.opts, t))
     }
 
     /// `t!e`.
@@ -899,15 +923,7 @@ impl<'a> Checker<'a> {
             return Ty::Err;
         }
         self.uses_2b = true;
-        let i = self
-            .ress
-            .iter()
-            .position(|&x| x == (t, e))
-            .unwrap_or_else(|| {
-                self.ress.push((t, e));
-                self.ress.len() - 1
-            });
-        Ty::Res(i as u32)
+        Ty::Res(interned(&mut self.ress, &mut self.index.ress, (t, e)))
     }
 
     /// `[]t`.
@@ -916,11 +932,7 @@ impl<'a> Checker<'a> {
             return t;
         }
         self.uses_2c = true;
-        let i = self.lists.iter().position(|&x| x == t).unwrap_or_else(|| {
-            self.lists.push(t);
-            self.lists.len() - 1
-        });
-        Ty::List(i as u32)
+        Ty::List(interned(&mut self.lists, &mut self.index.lists, t))
     }
 
     /// `r(ps)`.
@@ -928,13 +940,7 @@ impl<'a> Checker<'a> {
         if r == Ty::Err || ps.iter().any(|p| p.0 == Ty::Err) {
             return Ty::Err;
         }
-        let i = (self.ftys.iter())
-            .position(|x| x.0 == r && x.1 == ps)
-            .unwrap_or_else(|| {
-                self.ftys.push((r, ps));
-                self.ftys.len() - 1
-            });
-        Ty::Func(i as u32)
+        Ty::Func(interned(&mut self.ftys, &mut self.index.ftys, (r, ps)))
     }
 
     /// `map[k]v`.
@@ -943,15 +949,7 @@ impl<'a> Checker<'a> {
             return Ty::Err;
         }
         self.uses_2c = true;
-        let i = self
-            .maps
-            .iter()
-            .position(|&x| x == (k, v))
-            .unwrap_or_else(|| {
-                self.maps.push((k, v));
-                self.maps.len() - 1
-            });
-        Ty::Map(i as u32)
+        Ty::Map(interned(&mut self.maps, &mut self.index.maps, (k, v)))
     }
 
     /// The `T` of `?T` and `T!E`.
@@ -1125,7 +1123,6 @@ impl<'a> Checker<'a> {
     }
 
     fn struct_fields(&mut self, s: &'a StructDecl) {
-        self.depth = s.inst.depth;
         let mut fields: Vec<FieldInfo<'a>> = Vec::new();
         for f in &s.fields {
             let ty = self.ty(&f.ty, false);
@@ -1143,11 +1140,9 @@ impl<'a> Checker<'a> {
         }
         let id = self.type_ids[s.name.as_str()] as usize;
         self.types[id].kind = Kind::Struct(fields);
-        self.depth = 0;
     }
 
     fn enum_variants(&mut self, e: &'a EnumDecl) {
-        self.depth = e.inst.depth;
         let mut variants: Vec<VariantInfo<'a>> = Vec::new();
         let mut seen: Vec<(&str, Pos)> = Vec::new();
         for v in &e.variants {
@@ -1169,7 +1164,6 @@ impl<'a> Checker<'a> {
         }
         let id = self.type_ids[e.name.as_str()] as usize;
         self.types[id].kind = Kind::Enum(variants);
-        self.depth = 0;
     }
 
     fn add_fn(&mut self, f: &'a Func, recv: Option<u32>) -> usize {
@@ -1282,8 +1276,8 @@ impl<'a> Checker<'a> {
         };
         for t in own..n as u32 {
             // reported once per cycle, at its first type
-            let earlier = (0..t).any(|u| reaches(t, u) && reaches(u, t));
-            if reaches(t, t) && !earlier {
+            let earlier = || (0..t).any(|u| reaches(t, u) && reaches(u, t));
+            if reaches(t, t) && !earlier() {
                 let (name, pos) = (self.types[t as usize].name, self.types[t as usize].pos);
                 let hint = "a value has a fixed size; keep linked values in a list".to_string();
                 self.err(
@@ -1543,7 +1537,6 @@ impl<'a> Checker<'a> {
         };
         let ret = self.fns[id].ret;
         self.cur = Some(id);
-        self.depth = f.inst.depth;
         self.fn_locals.clear();
         let errors_before = self.diags.len();
         self.scopes.push(Vec::new());
@@ -1575,7 +1568,7 @@ impl<'a> Checker<'a> {
                 .filter_map(|(k, p)| p.mut_pos.filter(|_| !d[id].changes[k]).map(|mp| (k, mp)))
                 .collect();
             // a hint speaks of the generic text, not of one instance (R27)
-            let hinted = if f.inst.depth == 0 { f.params.len() } else { 0 };
+            let hinted = if !f.inst.copy { f.params.len() } else { 0 };
             let copies: Vec<usize> = (0..hinted)
                 .filter(|&k| {
                     let (p, ty) = (&f.params[k], self.fns[id].params[k].ty);
@@ -1621,7 +1614,6 @@ impl<'a> Checker<'a> {
             }
         }
         self.cur = None;
-        self.depth = 0;
     }
 
     /// Parameters have no defaults (R25): one `R25.default_param` per declaration at the

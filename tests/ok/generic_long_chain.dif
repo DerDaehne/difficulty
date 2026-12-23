@@ -1,0 +1,158 @@
+struct P[A, B] {
+	A a
+	B b
+}
+
+P[B, map[str][]int] P[A, B].mark() {
+	return P{a: self.b, b: {"k": [1]}}
+}
+
+G1[A] P[A, B].go() {
+	return G1{v: self.a}
+}
+
+struct G1[T] {
+	T v
+}
+
+G2[T] G1[T].next() {
+	return G2{v: self.v}
+}
+
+struct G2[T] {
+	T v
+}
+
+G3[T] G2[T].next() {
+	return G3{v: self.v}
+}
+
+struct G3[T] {
+	T v
+}
+
+G4[T] G3[T].next() {
+	return G4{v: self.v}
+}
+
+struct G4[T] {
+	T v
+}
+
+G5[T] G4[T].next() {
+	return G5{v: self.v}
+}
+
+struct G5[T] {
+	T v
+}
+
+G6[T] G5[T].next() {
+	return G6{v: self.v}
+}
+
+struct G6[T] {
+	T v
+}
+
+G7[T] G6[T].next() {
+	return G7{v: self.v}
+}
+
+struct G7[T] {
+	T v
+}
+
+G8[T] G7[T].next() {
+	return G8{v: self.v}
+}
+
+struct G8[T] {
+	T v
+}
+
+G9[T] G8[T].next() {
+	return G9{v: self.v}
+}
+
+struct G9[T] {
+	T v
+}
+
+G10[T] G9[T].next() {
+	return G10{v: self.v}
+}
+
+struct G10[T] {
+	T v
+}
+
+G11[T] G10[T].next() {
+	return G11{v: self.v}
+}
+
+struct G11[T] {
+	T v
+}
+
+G12[T] G11[T].next() {
+	return G12{v: self.v}
+}
+
+struct G12[T] {
+	T v
+}
+
+G13[T] G12[T].next() {
+	return G13{v: self.v}
+}
+
+struct G13[T] {
+	T v
+}
+
+G14[T] G13[T].next() {
+	return G14{v: self.v}
+}
+
+struct G14[T] {
+	T v
+}
+
+G15[T] G14[T].next() {
+	return G15{v: self.v}
+}
+
+struct G15[T] {
+	T v
+}
+
+G16[T] G15[T].next() {
+	return G16{v: self.v}
+}
+
+struct G16[T] {
+	T v
+}
+
+G17[T] G16[T].next() {
+	return G17{v: self.v}
+}
+
+struct G17[T] {
+	T v
+}
+
+G18[T] G17[T].next() {
+	return G18{v: self.v}
+}
+
+struct G18[T] {
+	T v
+}
+
+void main() {
+	P[int, int] p = P{a: 7, b: 8}
+	print(p.b)
+	print(p.go().next().next().v)
+}
