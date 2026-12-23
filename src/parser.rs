@@ -1001,29 +1001,17 @@ impl<'a> Parser<'a> {
         self.balanced && self.is_kw("pub")
     }
 
-    /// In column 1 a `pub` is removed only before what clearly takes none: anything else there
+    /// In column 1 a `pub` is removed only before what can never be public: anything else there
     /// may be a declaration with a typo.
     fn removable_pub(&mut self) -> bool {
         if self.pos().col != 1 {
             return true;
         }
-        let at = self.i;
-        let declaration = self.takes_pub();
-        self.i = at + 1;
-        let mut end = 0;
-        while !matches!(self.peek_n(end), Tok::Nl | Tok::Eof) {
-            end += 1;
-        }
-        let line_opens_block = end > 0 && *self.peek_n(end - 1) == Tok::Op("{");
-        // what opens no block is no broken function, struct or enum
-        let target = !line_opens_block
-            || matches!(
-                self.peek(),
-                Tok::Kw("test" | "pub" | "if" | "for" | "while" | "switch")
-            )
+        self.i += 1;
+        let never_public = matches!(self.peek(), Tok::Kw("use" | "test" | "extern" | "pub"))
             || self.method_start();
-        self.i = at;
-        !declaration && target
+        self.i -= 1;
+        never_public
     }
 
     /// The message for the `pub` at the cursor (R16); its fix removes the word and the blanks

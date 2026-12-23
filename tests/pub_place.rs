@@ -122,37 +122,20 @@ fn pub_before_something_at_top_level_that_is_no_target_is_reported_once() {
         &[(1, 1)],
         "pub int f() {\n\treturn 1\n}\n",
     );
-    misplaced(
-        "void main() {\n}\npub",
-        TARGET,
-        &[(3, 1)],
-        "void main() {\n}\n",
-    );
-    misplaced(
-        "pub\nstruct P {\n}\n\nvoid main() {\n}\n",
-        TARGET,
-        &[(1, 1)],
-        "\nstruct P {\n}\n\nvoid main() {\n}\n",
-    );
 }
 
-/// The `pub` is one message; what is wrong without it is reported once it is gone.
 #[test]
-fn pub_before_a_broken_top_level_line_reports_only_the_pub_first() {
-    for (rest, after) in [
-        ("int x = 1\n", "R4.var_outside_fn"),
-        ("print(1)\n", "R1.stmt_outside_fn"),
-        ("extern \"x.h\"\n", "R1.stmt_outside_fn"),
-    ] {
-        let got: Vec<_> = check_source(&format!("pub {rest}"))
-            .iter()
-            .map(|d| d.id)
-            .collect();
-        assert_eq!(got, [TARGET.0], "{rest}");
-        let (out, left, _) = fix_source("main.dif", &format!("pub {rest}"), false);
-        assert_eq!(out, rest);
-        assert_eq!(left.iter().map(|d| d.id).collect::<Vec<_>>(), [after]);
-    }
+fn pub_before_extern_is_removed_and_the_broken_line_reported_next() {
+    let rest = "extern \"x.h\"\n";
+    let got: Vec<_> = check_source(&format!("pub {rest}"))
+        .iter()
+        .map(|d| d.id)
+        .collect();
+    assert_eq!(got, [TARGET.0]);
+    let (out, left, _) = fix_source("main.dif", &format!("pub {rest}"), false);
+    assert_eq!(out, rest);
+    let left: Vec<_> = left.iter().map(|d| d.id).collect();
+    assert_eq!(left, ["R1.stmt_outside_fn"]);
 }
 
 #[test]
@@ -318,32 +301,44 @@ fn one_bracket_too_few_or_too_many_never_costs_a_pub() {
 }
 
 #[test]
-fn a_header_with_a_typo_keeps_its_pub() {
-    for header in ["pub int add int a {", "pub add(int a, int b) {"] {
-        let src = format!("{header}\n\treturn a\n}}\n\nvoid main() {{\n}}\n");
-        let got = check_source(&src);
-        assert_eq!(got[0].id, TARGET.0, "{src}");
-        assert!(got[0].fix.is_none(), "{src}");
-        assert_eq!(fix_source("main.dif", &src, false).0, src);
+fn pub_in_column_1_before_anything_else_is_reported_and_kept() {
+    for src in [
+        "pub int add int a {\n\treturn a\n}\n",
+        "pub add(int a, int b) {\n\treturn a\n}\n",
+        "pub cosnt int N = 1\n",
+        "pub strcut P {\n\tint x\n}\n",
+        "pub enmu E {\n\tA\n}\n",
+        "pub int x = 1\n",
+        "pub print(1)\n",
+        "pub\nstruct P {\n}\n",
+        "void main() {\n}\npub",
+        "void h() {\n\tprint(1)\n\npub struct Maybe[T] {\n\tT v\n}\n\npub Maybe[int] two() { return Maybe{v: 3} }\n}\n",
+    ] {
+        let got = check_source(src);
+        assert!(!got.is_empty(), "{src}");
+        assert_eq!(fix_source("main.dif", src, false).0, src);
     }
 }
 
 #[test]
-fn pub_in_column_1_before_a_method_or_a_statement_is_removed() {
-    let types = "struct P {\n\tbool x\n}\n\n";
-    let method = format!("{types}void P.m() {{\n}}\n\nvoid main() {{\n}}\n");
+fn a_bracket_closed_by_another_kind_leaves_pub_alone() {
+    for src in [
+        "void main() {\n\tpub print(1)\n)\n",
+        "void main() {\n\tpub print(1]\n}\n",
+        "void main() {\n\tpub int x = [1)\n}\n",
+    ] {
+        pubs_are_left_alone(src);
+    }
+}
+
+#[test]
+fn pub_in_column_1_before_a_method_is_removed() {
+    let method = "struct P {\n\tbool x\n}\n\nvoid P.m() {\n}\n\nvoid main() {\n}\n";
     misplaced(
         &method.replace("void P.m", "pub void P.m"),
         INNER,
         &[(5, 1)],
-        &method,
-    );
-    let body = "pub if true {\n\t}\npub for int i in range(2) {\n\t\tprint(i)\n\t}\npub while false {\n\t}\npub switch 1 {\n\tcase 1:\n\t\tprint(1)\n\tdefault:\n\t\tprint(2)\n\t}\npub print(1)\n";
-    misplaced(
-        &main_of(body),
-        INNER,
-        &[(2, 1), (4, 1), (7, 1), (9, 1), (15, 1)],
-        &main_of(&body.replace("pub ", "")),
+        method,
     );
 }
 
