@@ -416,6 +416,25 @@ fn a_const_in_brackets_before_a_parenthesis_is_a_length() {
 }
 
 #[test]
+fn a_const_length_before_a_parenthesis_is_no_type_parameter_at_any_place() {
+    for (_, template) in PLACES {
+        let src =
+            template.replace("$T", "[N](int!str)").replace("$V", "[]") + "\nconst int N = 0\n";
+        array(&src, "[N]", "[](int!str)", false);
+    }
+    // such a header must not turn `N` into a type for the rest of the file
+    let src = "[N](int!str) f() {\n\treturn []\n}\n\nvoid main() {\n\t[N]int b = []\n\tprint(\"{f()} {b}\")\n}\n\nconst int N = 0\n";
+    let ids: Vec<_> = dif::check_source(src).iter().map(|d| d.id).collect();
+    assert_eq!(ids, ["R5.array_type", "R5.array_type"]);
+}
+
+#[test]
+fn a_field_behind_a_constant_is_not_fixed() {
+    let src = "const int K = 1\n\nstruct R {\n\t[2]int c = [1, 2]\n}\n\nvoid main() {\n\tprint(R{c: [K]})\n}\n";
+    array(src, "[2]", "[]int", false);
+}
+
+#[test]
 fn a_fix_never_glues_the_type_to_the_next_word() {
     for (written, after) in [
         ("int []P.f", "[]int P.f"),

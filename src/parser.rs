@@ -147,7 +147,9 @@ fn type_params(words: &[&Tok]) -> Vec<String> {
     let Some(close) = words.iter().position(|t| **t == Tok::Op("]")) else {
         return Vec::new();
     };
-    if close < open || words.get(close + 1) != Some(&&Tok::Op("(")) {
+    // without a name before it, `[N](int!str)` is a type
+    let named = matches!(words.get(open.wrapping_sub(1)), Some(Tok::Ident(_)));
+    if !named || close < open || words.get(close + 1) != Some(&&Tok::Op("(")) {
         return Vec::new();
     }
     (open + 1..close)
