@@ -25,14 +25,22 @@ pub fn parse(src: &str, toks: &[Token], lex: &[Diag]) -> (Module, Vec<Diag>) {
         .filter(|d| matches!(d.code, "L1" | "L5"))
         .map(|d| d.pos.offset)
         .collect();
+    let (toks, unclosed) = prepared(src, toks, Vec::new()).close_before_pubs(toks);
+    let mut p = prepared(src, &toks, breaks);
+    p.out = unclosed;
+    let m = p.module();
+    (m, p.out)
+}
+
+/// A parser that knows the names a file declares and uses.
+fn prepared<'a>(src: &'a str, toks: &'a [Token], breaks: Vec<u32>) -> Parser<'a> {
     let mut p = Parser::new(src, toks, breaks);
     p.generics = generic_names(toks);
     (p.types, p.consts) = declared_names(toks);
     (p.modules, p.io_names) = std_names(toks);
     p.own_modules = own_module_names(toks);
     p.modules.extend(p.own_modules.iter().cloned());
-    let m = p.module();
-    (m, p.out)
+    p
 }
 
 /// The names of the generic declarations: `struct Name[`, `enum Name[` and a function header
@@ -922,6 +930,54 @@ impl<'a> Parser<'a> {
 
     // ---- module and declarations ----
 
+    /// A `pub` declaration in column 1 belongs to the top level: whatever is still open before
+    /// it gets its `}` here, with one message, if the file really lacks one (S1).
+    fn close_before_pubs(mut self, toks: &[Token]) -> (Vec<Token>, Vec<Diag>) {
+        let (mut out, mut open, mut diags) = (Vec::new(), Vec::new(), Vec::new());
+        let unclosed = toks.iter().fold(0usize, |depth, t| match t.tok {
+            Tok::Op("{") => depth + 1,
+            Tok::Op("}") => depth.saturating_sub(1),
+            _ => depth,
+        });
+        for (i, t) in toks.iter().enumerate() {
+            self.i = i;
+            if unclosed > 0 && !open.is_empty() && self.top_level_pub() {
+                let hint = format!("add `}}` before line {}", t.pos.line);
+                let at = open[open.len() - 1];
+                let msg = "this block is never closed";
+                diags.push(Diag::new("S1.block_unclosed", at, msg).hint(hint));
+                for _ in open.drain(..) {
+                    for tok in [Tok::Op("}"), Tok::Nl] {
+                        let end = t.pos.offset;
+                        out.push(Token {
+                            tok,
+                            pos: t.pos,
+                            end,
+                        });
+                    }
+                }
+            }
+            match t.tok {
+                Tok::Op("{") => open.push(t.pos),
+                Tok::Op("}") => drop(open.pop()),
+                _ => {}
+            }
+            out.push(t.clone());
+        }
+        (out, diags)
+    }
+
+    /// A `pub` in column 1 with a declaration it may stand before.
+    fn top_level_pub(&mut self) -> bool {
+        if !self.is_kw("pub") || self.pos().col != 1 {
+            return false;
+        }
+        let at = self.i;
+        let taken = self.takes_pub();
+        self.i = at;
+        taken
+    }
+
     fn module(&mut self) -> Module {
         let mut decls = Vec::new();
         self.skip_nl();
@@ -981,8 +1037,9 @@ impl<'a> Parser<'a> {
     }
 
     /// The message for the `pub` at the cursor (R16); its fix removes the word and the blanks
-    /// behind it, so a comment stays.
-    fn misplaced_pub(&self, inner: bool) -> Diag {
+    /// behind it, so a comment stays. A top-level `pub` has no fix: there the fault is around it.
+    fn misplaced_pub(&mut self, inner: bool) -> Diag {
+        let keep = self.top_level_pub();
         let (id, msg, hint) = if inner {
             (
                 "R16.pub_inner",
@@ -999,9 +1056,11 @@ impl<'a> Parser<'a> {
         let word = self.tok(0);
         let rest = self.text(word.end, self.src.len() as u32);
         let blanks = rest.len() - rest.trim_start_matches([' ', '\t']).len();
-        Diag::new(id, word.pos, msg)
-            .hint(hint)
-            .fix(word.pos.offset, word.end + blanks as u32, "")
+        let d = Diag::new(id, word.pos, msg).hint(hint);
+        if keep {
+            return d;
+        }
+        d.fix(word.pos.offset, word.end + blanks as u32, "")
     }
 
     /// Each `pub` before a field, a variant, a parameter, a case or a loop variable gets its
@@ -1958,7 +2017,9 @@ impl<'a> Parser<'a> {
             // `name: T` and `-> T` from other languages: one R2 with the whole header
             let mut foreign: Option<(Pos, &'static str, &str)> = None;
             while !self.is_op(")") {
-                self.drop_inner_pubs();
+                if self.drop_inner_pubs() {
+                    continue;
+                }
                 if self.is_kw("mut") && *self.peek_n(1) == Tok::Kw("self") {
                     let p = self.pos();
                     if recv.is_some() && params.is_empty() && mut_self.is_none() {
@@ -3114,7 +3175,9 @@ impl<'a> Parser<'a> {
                 let open = self.pos();
                 self.bump();
                 while !self.is_op(")") {
-                    self.drop_inner_pubs();
+                    if self.drop_inner_pubs() {
+                        continue;
+                    }
                     let ty = self.type_ref();
                     let Some((n, p)) = self.name() else {
                         return self.bail();

@@ -201,8 +201,126 @@ fn fields_and_methods_of_a_pub_type_are_used_from_another_module() {
 }
 
 #[test]
-fn pub_before_a_declaration_inside_a_block_is_the_only_message() {
-    let src = main_of("\tpub struct Q {\n\t}\n");
-    let got: Vec<_> = check_source(&src).iter().map(|d| d.id).collect();
-    assert_eq!(got, [INNER.0]);
+fn pub_before_an_indented_declaration_in_a_block_is_reported_and_removed() {
+    misplaced(
+        &main_of("\tpub const int N = 1\n"),
+        INNER,
+        &[(2, 2)],
+        &main_of("\tconst int N = 1\n"),
+    )
+}
+
+/// Every kind of declaration `pub` may stand before.
+const PUB_DECLS: [&str; 6] = [
+    "pub struct Q {\n\tint x\n}\n",
+    "pub enum Q {\n\tA\n}\n",
+    "pub const int N = 1\n",
+    "pub typedef int Id\n",
+    "pub int g() {\n\treturn 1\n}\n",
+    "pub T g[T](T x) {\n\treturn x\n}\n",
+];
+
+/// `open` lacks a `}`; whatever follows it, that is the only message and `fix` changes nothing.
+#[track_caller]
+fn only_the_missing_brace(open: &str, braces: usize) {
+    for decl in PUB_DECLS {
+        let src = format!("{open}{decl}\nvoid main() {{\n\tprint(1)\n}}\n");
+        let got: Vec<_> = check_source(&src).iter().map(|d| d.id).collect();
+        assert_eq!(got, ["S1.block_unclosed"], "{src}");
+        let (out, _, applied) = fix_source("main.dif", &src, false);
+        assert_eq!((out.as_str(), applied), (src.as_str(), 0));
+        let added = src.replacen(decl, &format!("{}{decl}", "}\n".repeat(braces)), 1);
+        assert_eq!(check_source(&added), vec![], "{added}");
+    }
+}
+
+#[test]
+fn a_pub_declaration_behind_a_missing_brace_keeps_its_pub() {
+    for open in [
+        "void h() {\n\tprint(1)\n\n",
+        "void h() {\n\tif true {\n\t\tprint(1)\n}\n\n",
+        "struct S {\n\tint x\n\n",
+        "enum S {\n\tA\n\n",
+        "void h() {\n\tint i = 1\n\tswitch i {\n\tcase 0:\n\t\tprint(1)\n\tdefault:\n\t\tprint(2)\n\t}\n\n",
+        "struct P {\n\tint x\n}\n\nvoid P.m() {\n\tprint(self.x)\n\n",
+        "test \"a\" {\n\texpect(true)\n\n",
+        "void h() {\n\tvoid() f = void() {\n\t\tprint(1)\n\t}\n\tf()\n\n",
+    ] {
+        only_the_missing_brace(open, 1);
+    }
+    only_the_missing_brace("void h() {\n\tif true {\n\t\tprint(1)\n\n", 2);
+    only_the_missing_brace(
+        "void h() {\n\tint i = 1\n\tswitch i {\n\tcase 0:\n\t\tprint(1)\n\tdefault:\n\t\tprint(2)\n\n",
+        2,
+    );
+    only_the_missing_brace("void h() {\n\tvoid() f = void() {\n\t\tprint(1)\n\n", 2);
+}
+
+#[test]
+fn a_brace_missing_in_the_last_declaration_is_reported() {
+    for decl in PUB_DECLS.iter().filter(|d| d.ends_with("}\n")) {
+        let src = format!(
+            "void main() {{\n}}\n\n{}",
+            decl.strip_suffix("}\n").unwrap()
+        );
+        let (out, left, _) = fix_source("main.dif", &src, false);
+        assert_eq!(out, src);
+        assert!(
+            !left.is_empty() && !left.iter().any(|d| d.code == "R16"),
+            "{left:?}"
+        );
+    }
+}
+
+/// With every brace in place the `pub` in column 1 is reported, but never removed.
+#[test]
+fn a_top_level_pub_declaration_is_never_removed() {
+    let src = main_of("pub const int N = 1\n\tprint(N)\n");
+    let got = check_source(&src);
+    assert_eq!(got.iter().map(|d| d.id).collect::<Vec<_>>(), [INNER.0]);
+    assert!(got[0].fix.is_none());
+    assert_eq!(fix_source("main.dif", &src, false).0, src);
+}
+
+#[test]
+fn a_module_keeps_its_pubs_and_runs_once_the_brace_is_added() {
+    let geo = "pub void show(int x) {\n\tif x > 0 {\n\t\tprint(x)\n}\n\npub struct Point {\n\tint x\n}\n\npub const int LIMIT = 3\n";
+    let main =
+        "use geo\n\nvoid main() {\n\tgeo.Point p = geo.Point{x: geo.LIMIT}\n\tgeo.show(p.x)\n}\n";
+    let (fixed, _, applied) = fix_source("geo.dif", geo, false);
+    assert_eq!((fixed.as_str(), applied), (geo, 0));
+    let added = fixed.replace("}\n\npub struct", "}\n}\n\npub struct");
+    let files = HashMap::from([("geo.dif".to_string(), added.into_bytes())]);
+    let start = Start::single("main.dif", main.as_bytes());
+    assert_eq!(
+        dif::check_program(&start, &Memory(files), false).diags,
+        vec![]
+    );
+}
+
+#[test]
+fn a_trailing_pub_in_a_parameter_list_is_the_only_message() {
+    misplaced(
+        "void f(int x, pub) {\n\tprint(x)\n}\n\nenum E {\n\tA(int x, pub)\n}\n\nvoid main() {\n}\n",
+        INNER,
+        &[(1, 15), (6, 11)],
+        "void f(int x, ) {\n\tprint(x)\n}\n\nenum E {\n\tA(int x, )\n}\n\nvoid main() {\n}\n",
+    );
+}
+
+#[test]
+fn the_fix_removes_every_blank_behind_pub() {
+    misplaced(
+        "struct P {\n\tpub  int x\n\tpub \t int y\n}\n\nvoid main() {\n}\n",
+        INNER,
+        &[(2, 2), (3, 2)],
+        "struct P {\n\tint x\n\tint y\n}\n\nvoid main() {\n}\n",
+    );
+}
+
+#[test]
+fn pub_in_the_middle_of_an_expression_stays_a_syntax_error() {
+    let got = check_source(&main_of("\tint x = pub 1\n"));
+    assert_eq!(got.iter().map(|d| d.code).collect::<Vec<_>>(), ["S1"]);
+    assert!(got[0].fix.is_none());
 }
