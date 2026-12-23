@@ -179,6 +179,8 @@ struct Forms {
     array: Option<(Diag, bool)>,
     /// A fix of the whole type would lose a length or a second mark.
     lossy: bool,
+    /// How many lengths the type writes, in front of or behind its elements.
+    lengths: usize,
     /// A `[]` suffix behind `?` or a map value: it may belong inside or outside.
     ambiguous: bool,
 }
@@ -257,6 +259,8 @@ struct Parser<'a> {
     last_end: u32,
     /// Inside the header of `if`/`while`/`for`/`switch`: `T {` starts the body (R3).
     header: bool,
+    /// The next type is the one of a variable or constant, so a value may follow its name.
+    declaring: bool,
     /// Offsets of lexical errors that break the token stream.
     breaks: Vec<u32>,
     /// First error of each open unit, with the offset up to which it was seen.
@@ -309,6 +313,7 @@ impl<'a> Parser<'a> {
             i: 0,
             last_end: 0,
             header: false,
+            declaring: false,
             breaks,
             frames: Vec::new(),
             silent: 0,
@@ -770,9 +775,16 @@ impl<'a> Parser<'a> {
         if *self.peek_n(e) != Tok::Op("]") {
             return None;
         }
-        let form = if !self.element_at(e + 1) {
+        let name_only = e == j + 1 && !self.type_at(j);
+        // `[N](int!Err)`: no name follows a `(`, but a `const` in brackets is a length
+        let const_length = name_only
+            && matches!(self.peek_n(j), Tok::Ident(n) if self.consts.contains(n))
+            && *self.peek_n(e + 1) == Tok::Op("(");
+        let form = if const_length {
+            Bracket::Length
+        } else if !self.element_at(e + 1) {
             Bracket::List
-        } else if e == j + 1 && !self.type_at(j) {
+        } else if name_only {
             Bracket::Length
         } else {
             Bracket::Map
@@ -1219,6 +1231,7 @@ impl<'a> Parser<'a> {
         self.type_start = self.i;
         self.forms = Forms::default();
         let (first, before) = (self.i, self.last_end);
+        let declaring = std::mem::take(&mut self.declaring);
         if !self.type_top(&mut name, &mut nested) {
             return TypeRef {
                 name: "?".into(),
@@ -1226,6 +1239,9 @@ impl<'a> Parser<'a> {
             };
         }
         self.forms.lossy |= nested;
+        if !(declaring && self.length_counts_value(first, &name)) {
+            self.keep_length();
+        }
         self.report_forms(&name, (first, before), p);
         if nested {
             let hint = "a type has at most one ? and one !E".to_string();
@@ -1243,6 +1259,31 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Is the only length of the type at token `first` the outer one, and does it count the
+    /// elements of the list literal behind the declared name?
+    fn length_counts_value(&self, mut first: usize, name: &str) -> bool {
+        while matches!(self.t[first].tok, Tok::Op("?" | "??")) {
+            first += 1;
+        }
+        // the value of a function type is no list
+        let function = name.ends_with(')') && element_name(name.to_string()) != name;
+        match self.t.get(first..first + 3) {
+            Some([open, length, close]) if !function && self.forms.lengths == 1 => {
+                matches!((&open.tok, &length.tok, &close.tok),
+                    (Tok::Op("["), Tok::Int(n), Tok::Op("]")) if self.literal_len() == Some(*n))
+            }
+            _ => false,
+        }
+    }
+
+    /// No fix may drop a length that nothing shows to be the number of values.
+    fn keep_length(&mut self) {
+        if let Some((array, _)) = &mut self.forms.array {
+            array.fix = None;
+            self.forms.lossy = true;
+        }
+    }
+
     /// The one message for the foreign forms of the type written from `p`, whose name is `name`.
     fn report_forms(&mut self, name: &str, start: (usize, u32), p: Pos) {
         let forms = std::mem::take(&mut self.forms);
@@ -1257,6 +1298,7 @@ impl<'a> Parser<'a> {
         if forms.ambiguous {
             hint = format!("{hint} or {}", self.read_outward(start));
         }
+        let text = self.unglued(name, self.last_end);
         let mut d = Diag::new(
             if forms.map {
                 "R5.map_form"
@@ -1269,9 +1311,15 @@ impl<'a> Parser<'a> {
         .hint(hint);
         let unclear = forms.map || forms.ambiguous || forms.lossy;
         if !unclear && !self.has_comment(p.offset, self.last_end) {
-            d = d.fix(p.offset, self.last_end, name);
+            d = d.fix(p.offset, self.last_end, text);
         }
         self.report(d);
+    }
+
+    /// `text` to put in front of `end`, with a space where it would run into the next word.
+    fn unglued(&self, text: &str, end: u32) -> String {
+        let glued = self.src[end as usize..].starts_with(|c: char| c.is_alphanumeric() || c == '_');
+        format!("{text}{}", if glued { " " } else { "" })
     }
 
     /// The type at token `start` once more, its ambiguous suffixes bound around the whole.
@@ -1479,6 +1527,7 @@ impl<'a> Parser<'a> {
             return false;
         }
         if sized {
+            self.forms.lengths += 1;
             self.note_array(open, close, &name[from..], unknown, fixable);
         }
         true
@@ -1588,6 +1637,7 @@ impl<'a> Parser<'a> {
             all => all.iter().all(Option::is_none),
         };
         self.forms.lossy |= !kept;
+        self.forms.lengths += lengths.iter().flatten().count();
     }
 
     /// The number of elements if the rest of the line is `name = [a, b, c]`.
@@ -1632,7 +1682,11 @@ impl<'a> Parser<'a> {
         // C ignores the first length of a parameter; any further one is part of the type
         let lossy = lengths.iter().skip(1).any(Option::is_some);
         if !lossy && !self.has_comment(ty.pos.offset, self.last_end) {
-            d = d.fix(ty.pos.offset, self.last_end, text);
+            d = d.fix(
+                ty.pos.offset,
+                self.last_end,
+                self.unglued(&text, self.last_end),
+            );
         }
         self.report(d);
     }
@@ -2095,6 +2149,7 @@ impl<'a> Parser<'a> {
         if is_const {
             self.bump();
         }
+        self.declaring = true;
         let ty = self.type_ref();
         let (name, pos) = self.name()?;
         if !self.is_op("=") {

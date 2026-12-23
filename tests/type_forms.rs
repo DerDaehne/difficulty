@@ -290,34 +290,148 @@ fn a_bracket_name_that_is_neither_type_nor_const_is_never_dropped() {
     }
 }
 
-#[test]
-fn arrays_stay_array_type_with_a_fix() {
-    for (written, length, list) in [
-        ("[3]int", "[3]", "[]int"),
-        ("[N]int", "[N]", "[]int"),
-        ("[N]bool", "[N]", "[]bool"),
-        ("[2]Seat", "[2]", "[]Seat"),
-    ] {
-        for (place, template) in PLACES {
-            if *place == "type argument" {
-                continue;
-            }
-            let src =
-                template.replace("$T", written).replace("$V", "[]") + SEAT + "\nconst int N = 3\n";
-            let at = src.find(written).unwrap_or_else(|| panic!("{place}"));
-            let want = diag(
-                &src,
-                "R5.array_type",
-                at,
-                ARRAY,
-                &format!("use a list: {list}"),
-            )
-            .fix(at as u32, (at + length.len()) as u32, "[]");
-            assert_eq!(dif::check_source(&src), [want], "{src}");
-            let (out, _, n) = dif::fix_source("main.dif", &src, false);
-            assert_eq!((out, n), (src.replacen(length, "[]", 1), 1), "{src}");
-        }
+/// One `R5.array_type` at the first length; `dif fix` writes `after`, and nothing without a fix.
+fn array(src: &str, length: &str, list: &str, fixed: bool) {
+    let at = src.find(length).unwrap_or_else(|| panic!("{src}"));
+    let mut want = diag(
+        src,
+        "R5.array_type",
+        at,
+        ARRAY,
+        &format!("use a list: {list}"),
+    );
+    let mut after = src.to_string();
+    if fixed {
+        want = want.fix(at as u32, (at + length.len()) as u32, "[]");
+        after = src.replacen(length, "[]", 1);
     }
+    check(src, want, &after);
+}
+
+fn local(declaration: &str) -> String {
+    format!("void main() {{\n\t{declaration}\n\tprint(a)\n}}\n")
+}
+
+#[test]
+fn an_array_is_fixed_when_the_literal_has_as_many_elements_as_the_length() {
+    for (declaration, length, list) in [
+        ("[3]int a = [1, 2, 3]", "[3]", "[]int"),
+        ("[2]int a = [\n\t\t1,\n\t\t2,\n\t]", "[2]", "[]int"),
+        ("[0]int a = []", "[0]", "[]int"),
+        ("?[2]int a = [1, 2]", "[2]", "[]int"),
+        ("[2][]int a = [[1, 2], []]", "[2]", "[][]int"),
+        ("[2](int!str) a = [1, 2]", "[2]", "[](int!str)"),
+        (
+            "[2]map[str]int a = [{\"a\": 1, \"b\": 2}, {}]",
+            "[2]",
+            "[]map[str]int",
+        ),
+    ] {
+        array(&local(declaration), length, list, true);
+    }
+    let constant = "const [2]int A = [1, 2]\n\nvoid main() {\n\tprint(A)\n}\n";
+    array(constant, "[2]", "[]int", true);
+}
+
+#[test]
+fn an_array_is_not_fixed_when_the_literal_counts_differently_or_is_missing() {
+    for value in [
+        "[1, 2]",
+        "[1, 2, 3, 4]",
+        "[]",
+        "repeat(0, 3)",
+        "[1, 2] + [3]",
+        "other",
+    ] {
+        let src = local(&format!("[3]int a = {value}"));
+        let at = src.find("[3]").unwrap();
+        let want = diag(&src, "R5.array_type", at, ARRAY, "use a list: []int");
+        assert_eq!(dif::check_source(&src)[..1], [want], "{src}");
+        let (out, _, n) = dif::fix_source("main.dif", &src, false);
+        assert_eq!((out, n), (src, 0));
+    }
+    let src = "void main() {\n\t[3]int a\n}\n";
+    let (out, diags, n) = dif::fix_source("main.dif", src, false);
+    assert_eq!((out.as_str(), n), (src, 0), "{diags:?}");
+    let constant = local("[N]int a = [1, 2, 3]") + "\nconst int N = 3\n";
+    array(&constant, "[N]", "[]int", false);
+}
+
+#[test]
+fn an_array_outside_a_variable_or_constant_is_not_fixed() {
+    for (place, template) in PLACES {
+        if matches!(*place, "local" | "constant" | "element" | "map value") {
+            continue;
+        }
+        let value = if *place == "type argument" {
+            "[1]"
+        } else {
+            "[7]"
+        };
+        let src = template.replace("$T", "[1]int").replace("$V", value);
+        array(&src, "[1]", "[]int", false);
+    }
+    // the value of a function type is no list
+    let src = local("[2]int(int) a = [1, 2]");
+    let (out, diags, n) = dif::fix_source("main.dif", &src, false);
+    assert_eq!((out.as_str(), n), (src.as_str(), 0), "{diags:?}");
+}
+
+#[test]
+fn an_array_with_an_inner_or_second_length_is_not_fixed() {
+    for (declaration, length, list) in [
+        ("[2][3]int a = [[1, 2, 3], [4, 5, 6]]", "[3]", "[]int"),
+        ("[][3]int a = [[1, 2, 3]]", "[3]", "[]int"),
+        ("[][1]int a = [[1, 2]]", "[1]", "[]int"),
+        ("map[str][1]int a = {\"k\": [1]}", "[1]", "[]int"),
+    ] {
+        array(&local(declaration), length, list, false);
+    }
+    // a suffix behind the elements is a second length, also next to an outer one that counts
+    for declaration in ["[2]int[2] a = [1, 2]", "[3][int] a = [[1], [2]]"] {
+        let src = local(declaration);
+        let (out, diags, n) = dif::fix_source("main.dif", &src, false);
+        assert_eq!((out.as_str(), n), (src.as_str(), 0), "{diags:?}");
+        assert_eq!(diags.len(), 1, "{diags:?}");
+    }
+    let src = local("[2][int] a = [[1], [2]]");
+    let (out, rest, _) = dif::fix_source("main.dif", &src, false);
+    assert_eq!((out, rest), (src.replace("[2][int]", "[][]int"), vec![]));
+}
+
+#[test]
+fn a_const_in_brackets_before_a_parenthesis_is_a_length() {
+    for declaration in ["[N](int!str) a = []", "[][N](int!str) a = []"] {
+        let src = local(declaration) + "\nconst int N = 0\n";
+        array(&src, "[N]", "[](int!str)", false);
+    }
+    // a type or an unknown name in brackets stays the list of another language
+    for declaration in ["[int](int!str) a = []", "[x](int!str) a = []"] {
+        let src = local(declaration) + "\nconst int N = 0\n";
+        assert_eq!(dif::check_source(&src)[0].id, "R5.list_form", "{src}");
+    }
+    // so does a `const` with no `(` behind it
+    let src = "void f([N] xs) {\n}\n\nconst int N = 0\n";
+    assert_eq!(dif::check_source(src)[0].id, "R5.list_form");
+}
+
+#[test]
+fn a_fix_never_glues_the_type_to_the_next_word() {
+    for (written, after) in [
+        ("int []P.f", "[]int P.f"),
+        ("int[]P.f", "[]int P.f"),
+        ("[int]P.f", "[]int P.f"),
+    ] {
+        let src = format!("struct P {{\n\tint x\n}}\n\n{written}() {{\n\treturn [self.x]\n}}\n\nvoid main() {{\n\tprint(P{{x: 1}}.f())\n}}\n");
+        let (out, rest, _) = dif::fix_source("main.dif", &src, false);
+        assert_eq!((out, rest), (src.replace(written, after), vec![]));
+    }
+    let src = "void f(int xs[]y) {\n}\n";
+    let fix = dif::check_source(src)[0].fix.clone().unwrap();
+    assert_eq!(fix.text, "[]int xs ");
+    let src = local("int[]a = [1]");
+    let (out, rest, _) = dif::fix_source("main.dif", &src, false);
+    assert_eq!((out, rest), (local("[]int a = [1]"), vec![]));
 }
 
 #[test]

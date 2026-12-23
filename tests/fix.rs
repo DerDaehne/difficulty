@@ -565,18 +565,42 @@ fn named_arguments_become_positional() {
     );
 }
 
-/// The removed `[N]T` (R5) at every type place: `dif fix` makes each one a list `[]T`.
+/// The removed `[N]T` (R5): `dif fix` makes it a list `[]T` where the values count the length.
 #[test]
 fn arrays_become_lists() {
-    let old = "struct Row {\n\t[3]int cells\n}\n\n[2]int pair([2]int p) {\n\treturn p\n}\n\nvoid main() {\n\t[][2]int grid = [[1, 2]]\n\tRow r = Row{cells: [0, 7, 0]}\n\tprint(\"{pair([1, 2])} {grid} {r.cells}\")\n}\n";
-    let new = old.replace("[3]", "[]").replace("[2]", "[]");
-    let ids: Vec<_> = dif::check_source(old).iter().map(|d| d.id).collect();
-    assert!(
-        !ids.is_empty() && ids.iter().all(|&i| i == "R5.array_type"),
-        "{ids:?}"
-    );
-    let (out, diags, _) = dif::fix_source("main.dif", old, false);
-    assert_eq!((out.as_str(), diags), (new.as_str(), vec![]));
+    let old = "const [1]str NAMES = [\"a\"]\n\nvoid main() {\n\t[2][]int grid = [[1, 2], [4]]\n\t[3]int row = [\n\t\t0,\n\t\t7,\n\t\t0,\n\t]\n\tprint(\"{NAMES} {grid} {row}\")\n}\n";
+    let new = old
+        .replace("[1]str", "[]str")
+        .replace("[2][]", "[][]")
+        .replace("[3]", "[]");
+    let (out, diags, n) = dif::fix_source("main.dif", old, false);
+    assert_eq!((out.as_str(), diags, n), (new.as_str(), vec![], 3));
+}
+
+#[test]
+fn an_array_of_another_length_keeps_its_line_next_to_other_fixes() {
+    let old = "void main() {\n\t[10]int a = [1, 2]\n\tint b = 1;\n\tprint(\"{a}{b}\")\n}\n";
+    let d = Dir::new("array");
+    d.file("a.dif", old.as_bytes());
+    let message =
+        "a.dif:2:2: error[R5]: fixed-size arrays `[N]T` do not exist\n  hint: use a list: []int\n";
+    let (json, _, code) = d.dif(&["check", "--json", "a.dif"]);
+    assert_eq!(code, 1);
+    assert!(json.contains("R5"), "{json}");
+    let array = json.lines().find(|l| l.contains("R5")).unwrap();
+    assert!(!array.contains("\"fix\""), "{json}");
+    for (command, exit) in [("check", 1), ("run", 1), ("build", 1), ("test", 2)] {
+        let (out, err, code) = d.dif(&[command, "a.dif"]);
+        assert_eq!(code, exit, "{command}: {err}");
+        assert!(
+            format!("{out}{err}").contains(message),
+            "{command}: {out}{err}"
+        );
+    }
+    let (out, err, code) = d.dif(&["fix", "a.dif"]);
+    assert_eq!(code, 1, "{out}{err}");
+    assert!(format!("{out}{err}").contains(message), "{out}{err}");
+    assert_eq!(d.read("a.dif"), old.replace(';', "").into_bytes());
 }
 
 /// A declaration keeps its defaults while a call still passes names or leaves values out: a

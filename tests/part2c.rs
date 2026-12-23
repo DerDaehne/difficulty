@@ -51,7 +51,7 @@ fn types_of_part_2c() {
         diags("void f(f32 a) {\n    print(a)\n}\n"),
         ["1:8 S1 `f32` is not available in v0 | use f64"]
     );
-    // the removed `[N]T` (R5): one message at its `[` with `[]` as fix, at every type place
+    // the removed `[N]T` (R5): one message at its `[`, at every type place
     let arr = |line_col: &str, list: &str| {
         format!("{line_col} R5 fixed-size arrays `[N]T` do not exist | use a list: {list}")
     };
