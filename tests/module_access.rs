@@ -856,3 +856,36 @@ fn a_case_of_an_own_enum_does_not_match_the_enum_of_a_module() {
         "{diags:?}"
     );
 }
+
+#[test]
+fn equally_named_types_of_two_modules_are_two_instances_of_a_generic() {
+    let main = "use a\nuse b\n\nT same[T](T v) {\n\treturn v\n}\n\nvoid main() {\n\tprint(same(a.mk()))\n\tprint(same(b.mk()))\n}\n";
+    let a = "pub struct P {\n\tint x\n}\n\npub P mk() {\n\treturn P{x: 1}\n}\n";
+    let b = "pub struct P {\n\tstr y\n}\n\npub P mk() {\n\treturn P{y: \"b\"}\n}\n";
+    let files = [("main.dif", main), ("a.dif", a), ("b.dif", b)];
+    prints(&files, "P{x: 1}\nP{y: \"b\"}\n");
+}
+
+const BOXES: &str = "pub struct Box[T] {\n\tT v\n}\n\npub enum Tree[T] {\n\tLeaf(T v)\n\tEmpty\n}\n\npub Box[int] bx() {\n\treturn Box{v: 1}\n}\n\npub Tree[int] tr() {\n\treturn Tree.Leaf(2)\n}\n";
+
+#[test]
+fn a_generic_type_of_a_module_is_not_the_own_one_of_the_same_name() {
+    let main = "use a\n\nstruct Box[T] {\n\tT v\n}\n\nT un[T](Box[T] b) {\n\treturn b.v\n}\n\nvoid main() {\n\tprint(un(a.bx()))\n}\n";
+    let want = diag(
+        "R27.type_arg_missing",
+        "main.dif",
+        at(main, "un(a", 0),
+        "cannot infer `T` for `un`: no place names the type",
+        Some("declare a variable with the type first: … x = un(a.bx())"),
+    );
+    assert_eq!(check(&[("main.dif", main), ("a.dif", BOXES)]), [want]);
+}
+
+#[test]
+fn a_pattern_of_an_own_generic_enum_does_not_match_the_one_of_a_module() {
+    let main = "use a\n\nenum Tree[T] {\n\tLeaf(T v)\n\tEmpty\n}\n\nvoid main() {\n\tswitch a.tr() {\n\tcase Tree.Leaf(v):\n\t\tprint(v)\n\tcase Tree.Empty:\n\t\tprint(0)\n\t}\n}\n";
+    let got = check(&[("main.dif", main), ("a.dif", BOXES)]);
+    let ids: Vec<_> = got.iter().map(|d| (d.id, d.pos.line)).collect();
+    let foreign = [("R10.switch_missing", 9), ("R4.not_enum", 10)];
+    assert!(ids.starts_with(&foreign), "{got:#?}");
+}
