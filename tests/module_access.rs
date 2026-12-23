@@ -1705,3 +1705,68 @@ fn a_type_of_a_module_in_a_value_or_message_is_named_as_the_file_writes_it() {
         ]
     );
 }
+
+/// `told`, failing instead of waiting for a check that does not end.
+fn told_in_time(files: [(&'static str, String); 2]) -> Vec<String> {
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let files = [(files[0].0, &*files[0].1), (files[1].0, &*files[1].1)];
+        send.send(told(&files))
+    });
+    let limit = std::time::Duration::from_secs(20);
+    receive.recv_timeout(limit).expect("the check does not end")
+}
+
+#[test]
+fn a_type_of_a_module_with_arguments_is_one_message_in_every_nesting() {
+    let geo = "pub struct Box[T] {\n\tT v\n}\n\nstruct Hidden[T] {\n\tT v\n}\n\npub struct P {\n\tint x\n}\n";
+    let types = [
+        ("g.Box", "R16.generic_import"),
+        ("g.Hidden", "R16.not_public"),
+        ("g.P", "R5.list_form"),
+        ("g.Nope", "R4.unknown_type"),
+    ];
+    let nestings = [
+        "void h(T x) {\n}",
+        "void h(void(T) f) {\n}",
+        "void h(void(mut T, int) f) {\n}",
+        "void(T) h() {\n}",
+        "T() h() {\n}",
+        "struct S {\n\tvoid(T) f\n}",
+        "void h() {\n\tvoid(T) f = h\n}",
+        "typedef void(T) F",
+        "void h([]T x) {\n}",
+        "void h(map[T]str x) {\n}",
+        "void h(map[str]T x) {\n}",
+        "void h(?T x) {\n}",
+        "void h(int!T x) {\n}",
+        "struct B[U] {\n\tU v\n}\n\nvoid h(B[T] x) {\n}",
+        "struct B[U] {\n\tU v\n}\n\nvoid h(B[void(T)] x) {\n}",
+        "void h(map[str][](void(?T)) x) {\n}",
+    ];
+    // in an own generic the argument is its parameter
+    let generic = [
+        "void h[U](U u, void(T) f) {\n}",
+        "void h[U](U u) {\n\tvoid(T) f = h\n}",
+    ];
+    for (name, id) in types {
+        let plain = nestings.map(|n| n.replace('T', &format!("{name}[int]")));
+        let own = generic.map(|n| n.replace('T', &format!("{name}[U]")));
+        for text in plain.iter().chain(&own) {
+            let main = format!("use g\n\n{text}\n\nvoid main() {{\n}}\n");
+            let got = told_in_time([("main.dif", main), ("g.dif", geo.to_string())]);
+            assert_eq!(got.len(), 1, "{text}: {got:#?}");
+            assert!(got[0].contains(id), "{text}: {got:#?}");
+        }
+    }
+}
+
+#[test]
+fn the_standard_type_is_of_no_file_to_put_a_method_in() {
+    let main = "use a\nuse std.io\n\nint io.IoErr.f() {\n\treturn 1\n}\n\nvoid main() {\n}\n";
+    let a = "use std.io\n\npub int g(io.IoErr e) {\n\treturn 1\n}\n";
+    assert_eq!(
+        told(&[("main.dif", main), ("a.dif", a)]),
+        ["main.dif:4:5 R16.foreign_method methods are declared in the module of their type | put f in the module of the type"]
+    );
+}

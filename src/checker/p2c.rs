@@ -278,6 +278,7 @@ impl<'a> Checker<'a> {
             *s = &s[1..];
             let mut ps = Vec::new();
             while !s.is_empty() && !s.starts_with(')') {
+                let unread = s.len();
                 let m = s.strip_prefix("mut ");
                 if let Some(r) = m {
                     *s = r;
@@ -285,6 +286,8 @@ impl<'a> Checker<'a> {
                 let t = self.ty_top(s, pos, false, true);
                 ps.push((t, m.is_some()));
                 *s = s.strip_prefix(',').unwrap_or(s);
+                // standing still would fill the memory: rather end with an error
+                assert!(s.len() < unread, "a type text is not read: `{s}`");
             }
             *s = s.strip_prefix(')').unwrap_or(s);
             return self.func_ty(ty, ps);
@@ -403,13 +406,16 @@ impl<'a> Checker<'a> {
             n if Num::from_name(n).is_some() => Ty::Num(Num::from_name(n).unwrap_or(Num::F64)),
             n => {
                 let found = self.named_ty(n, pos);
-                // the parser reads arguments after any type of a module: this one takes none
-                if found != Ty::Err && s.starts_with('[') {
+                // the parser reads arguments after any type of a module; none takes them here
+                if !s.starts_with('[') {
+                    return found;
+                }
+                skip_arguments(s);
+                if found != Ty::Err {
                     let msg = "a list type is written `[]T`";
                     self.err("R5.list_form", pos, msg, Some(format!("[]{n}")));
-                    return Ty::Err;
                 }
-                found
+                Ty::Err
             }
         }
     }
@@ -1473,4 +1479,14 @@ impl<'a> Checker<'a> {
     pub(super) fn builtin_changes(&mut self, bt: Ty, m: &str) -> bool {
         self.builtin_sig(bt, m).is_some_and(|s| s.changes)
     }
+}
+
+/// Drops the `[…]` at the start of `s`.
+fn skip_arguments(s: &mut &str) {
+    let mut depth = 0;
+    let end = s.find(|c| {
+        depth += i32::from(c == '[') - i32::from(c == ']');
+        depth == 0
+    });
+    *s = end.map_or("", |end| &s[end + 1..]);
 }
