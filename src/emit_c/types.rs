@@ -7,6 +7,7 @@ use std::fmt::Write;
 
 use super::Emitter;
 use crate::checker::{Num, Ty, TypeBody};
+use crate::files::{IO_ERR, IO_ERR_KEY};
 
 /// A C identifier from a type name (`io.IoErr` is `io_IoErr`).
 pub(super) fn cid(name: &str) -> String {
@@ -15,6 +16,8 @@ pub(super) fn cid(name: &str) -> String {
 
 /// A name for use in C: every letter and digit stays, the rest is `_`.
 pub(super) fn sanitize(name: &str) -> String {
+    // the key of the standard type reads in C like its name
+    let name = name.replace(IO_ERR_KEY, IO_ERR);
     name.chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
         .collect()
@@ -30,7 +33,7 @@ impl<'a> Emitter<'a> {
         let module = self.info.type_modules[id as usize];
         if name.contains('[') {
             format!("{id}_{}", sanitize(name))
-        } else if module == 0 || name.contains('.') {
+        } else if module == 0 || name == IO_ERR {
             cid(name)
         } else {
             // `d_1m_P`: no type of the start file starts with a digit

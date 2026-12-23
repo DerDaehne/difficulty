@@ -2,6 +2,7 @@
 //! uses, and a name of another module is `bound.name`, resolved by the file `use` names.
 
 use super::*;
+use crate::files::IO_ERR;
 
 /// A program as the checker reads it.
 pub struct Whole<'a> {
@@ -108,11 +109,10 @@ impl<'a> Checker<'a> {
         self.whole.files.of_offset(offset)
     }
 
-    /// The other file a type is from. A standard type, which has a dot in its name, is of none.
+    /// The other file a type is from; the standard type is of none.
     pub(super) fn foreign(&self, id: u32) -> Option<usize> {
-        let name = self.types[id as usize].name;
-        let standard = name.split('[').next().is_some_and(|n| n.contains('.'));
-        Some(self.module_of_type(id)).filter(|&k| k != self.cur_mod && !standard)
+        let file = Some(self.module_of_type(id));
+        file.filter(|&k| k != self.cur_mod && !self.is_standard(id))
     }
 
     /// Keeps what the files that use this one may ask about, and forgets the names.
@@ -135,7 +135,9 @@ impl<'a> Checker<'a> {
 
     /// Every name of this file that stands for a type, `m.T` among them, for the emitter.
     fn names_of_types(&self) -> HashMap<String, Ty> {
-        let taken = self.type_ids.iter().filter(|(n, _)| n.contains('.'));
+        // bound under another name than its key: taken from a module or the standard library
+        let taken = self.type_ids.iter();
+        let taken = taken.filter(|(n, &id)| **n != self.types[id as usize].key);
         let taken = taken.map(|(n, &id)| (n.to_string(), Ty::Named(id)));
         let typedefs = self.typedef_tys.iter().filter(|(_, t)| **t != Ty::Err);
         let typedefs = typedefs.map(|(n, &t)| (n.to_string(), t));
@@ -144,7 +146,9 @@ impl<'a> Checker<'a> {
 
     /// The types this file declares, taken out of its names.
     fn declared_types(&mut self) -> HashMap<&'a str, (Pos, Option<Ty>)> {
-        let own = self.type_ids.drain().filter(|(n, _)| !n.contains('.'));
+        let types = &self.types;
+        let own = self.type_ids.drain();
+        let own = own.filter(|(n, id)| *n == types[*id as usize].key);
         let mut types: HashMap<&'a str, (Pos, Option<Ty>)> = own
             .map(|(n, id)| (n, (self.types[id as usize].pos, Some(Ty::Named(id)))))
             .collect();
@@ -205,8 +209,8 @@ impl<'a> Checker<'a> {
         } else if let Some(at) = declared.filter(|_| !public.contains(name)) {
             self.not_public(target, name, at, pos);
         } else if names.types.contains_key(name) {
-            let msg = format!("unknown type `{written}`");
-            self.err("R4.unknown_type", pos, msg, None);
+            let msg = format!("`{written}` is a type, not a value");
+            self.err("R8.type_as_value", pos, msg, None);
         } else {
             let visible = names.funcs.keys().chain(names.consts.keys()).copied();
             let visible = visible.filter(|n| public.contains(*n));
@@ -241,6 +245,7 @@ impl<'a> Checker<'a> {
     /// Reports `bound.name` at a type place when `bound` is a module of the program and this
     /// file may not name the type; `false` if it is none of that.
     pub(super) fn no_module_type(&mut self, written: &str, pos: Pos) -> bool {
+        let written = generics::base_of(written);
         let Some((bound, name)) = written.split_once('.') else {
             return false;
         };
@@ -312,14 +317,43 @@ impl<'a> Checker<'a> {
     /// The name of a type as a message or, `pasted`, as a hint writes it: with its module when
     /// it is from another file.
     pub(super) fn type_text(&self, id: u32, pasted: bool) -> String {
+        if self.is_standard(id) {
+            return self.standard_text(pasted);
+        }
         let name = self.types[id as usize].name;
+        let name = match self.inst_args.get(&id) {
+            // an argument of another file is written like any type of it
+            Some(args) => {
+                let args: Vec<String> = args.iter().map(|&t| self.tn(t)).collect();
+                format!("{}[{}]", generics::base_of(name), args.join(", "))
+            }
+            None => name.into(),
+        };
         match self.foreign(id) {
             Some(k) => format!("{}.{name}", self.owner(k, pasted)),
-            None => name.into(),
+            None => name,
+        }
+    }
+
+    /// `io.IoErr`; `std.io.IoErr` where a module `io` of the program has an `IoErr` too.
+    fn standard_text(&self, pasted: bool) -> String {
+        if pasted {
+            return self.spell(IO_ERR);
+        }
+        match self.a_module_shows_io_err() {
+            true => format!("std.{IO_ERR}"),
+            false => IO_ERR.into(),
         }
     }
 
     /// `type_text` without the type arguments of an instance: what stands before a variant.
+    /// Has a module `io` of the program a `pub` type `IoErr`?
+    pub(super) fn a_module_shows_io_err(&self) -> bool {
+        let files = self.whole.files.list.iter().zip(self.whole.modules);
+        let mut io = files.filter(|(file, _)| file.dotted == "io").map(|f| f.1);
+        io.any(|m| m.public.contains("IoErr") && m.decls.iter().any(declares_io_err))
+    }
+
     pub(super) fn said(&self, id: u32) -> String {
         generics::base_of(&self.type_text(id, false)).to_string()
     }
@@ -424,13 +458,13 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// A type of this file without `pub`; a dotted name is of another file, and only a `pub`
-    /// one can be written there.
+    /// A type of this file without `pub`.
     fn hidden_type(&self, name: &str) -> bool {
-        let own = self.type_ids.contains_key(name)
-            || self.typedefs.contains_key(name)
-            || self.gen_types.contains_key(name);
-        own && !name.contains('.') && !self.m.public.contains(name)
+        // another name than the key is bound to a type of a module, which is `pub`
+        let declared = self.type_ids.get(name);
+        let declared = declared.is_some_and(|&id| self.types[id as usize].key == name);
+        let own = declared || self.typedefs.contains_key(name) || self.gen_types.contains_key(name);
+        own && !self.m.public.contains(name)
     }
 }
 
@@ -438,4 +472,15 @@ impl<'a> Checker<'a> {
 fn words(t: &TypeRef) -> impl Iterator<Item = (&TypeRef, &str)> {
     let part = |c: char| c.is_alphanumeric() || c == '_' || c == '.';
     t.name.split(move |c| !part(c)).map(move |w| (t, w))
+}
+
+/// Does `d` declare a type called `IoErr`?
+fn declares_io_err(d: &Decl) -> bool {
+    let name = match d {
+        Decl::Struct(s) => &s.name,
+        Decl::Enum(e) => &e.name,
+        Decl::Typedef(t) => &t.name,
+        _ => return false,
+    };
+    name == "IoErr"
 }

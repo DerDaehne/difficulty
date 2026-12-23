@@ -3,7 +3,7 @@
 //! results (R2, R5, R8, R11, R14, R16, R28–R31, §4).
 
 use super::*;
-use crate::files::foreign_key;
+use crate::files::{foreign_key, IO_ERR, IO_ERR_KEY};
 
 /// The standard modules (R16).
 pub const STD_MODULES: &[&str] = &["io", "os"];
@@ -145,15 +145,15 @@ impl<'a> Checker<'a> {
             ];
             // one type for the program, however many files use `std.io`
             let id = self.types.len() as u32;
-            if let Some(known) = self.types.iter().position(|t| t.key == "io.IoErr") {
-                self.type_ids.insert("io.IoErr", known as u32);
+            if let Some(known) = self.standard_io_err() {
+                self.type_ids.insert(IO_ERR, known);
                 return;
             }
-            self.type_ids.insert("io.IoErr", id);
+            self.type_ids.insert(IO_ERR, id);
             self.types.push(TypeInfo {
-                key: "io.IoErr",
+                key: IO_ERR_KEY,
                 opaque: None,
-                name: "io.IoErr",
+                name: IO_ERR,
                 pos: u.pos,
                 kind: Kind::Enum(variants),
                 methods: HashMap::new(),
@@ -335,11 +335,25 @@ impl<'a> Checker<'a> {
         }
     }
 
+    fn standard_io_err(&self) -> Option<u32> {
+        let at = self.types.iter().position(|t| t.key == IO_ERR_KEY);
+        at.map(|id| id as u32)
+    }
+
+    pub(super) fn is_standard(&self, id: u32) -> bool {
+        self.types[id as usize].key == IO_ERR_KEY
+    }
+
     fn ty_base(&mut self, s: &mut &str, pos: Pos, ret: bool) -> Ty {
         if let Some((k, key)) = foreign_key(s) {
             let found = (0..self.types.len() as u32)
                 .find(|&id| self.types[id as usize].key == key && self.module_of_type(id) == k);
             return found.map_or(Ty::Err, Ty::Named);
+        }
+        // only an instance key names it so
+        if let Some(rest) = s.strip_prefix(IO_ERR_KEY) {
+            *s = rest;
+            return self.standard_io_err().map_or(Ty::Err, Ty::Named);
         }
         // the parser writes the removed `[N]T` as `[]T` (R5)
         if let Some(r) = s.strip_prefix("[]") {
@@ -387,7 +401,16 @@ impl<'a> Checker<'a> {
                 Ty::Err
             }
             n if Num::from_name(n).is_some() => Ty::Num(Num::from_name(n).unwrap_or(Num::F64)),
-            n => self.named_ty(n, pos),
+            n => {
+                let found = self.named_ty(n, pos);
+                // the parser reads arguments after any type of a module: this one takes none
+                if found != Ty::Err && s.starts_with('[') {
+                    let msg = "a list type is written `[]T`";
+                    self.err("R5.list_form", pos, msg, Some(format!("[]{n}")));
+                    return Ty::Err;
+                }
+                found
+            }
         }
     }
 
@@ -407,6 +430,13 @@ impl<'a> Checker<'a> {
                 let written = n.strip_prefix("_.").unwrap_or(n);
                 let hint = closest(written, spelled.iter().map(String::as_str))
                     .map(|c| format!("did you mean {c}?"));
+                // with `std.io` in the file, `io.IoErr` is the standard type and no module's
+                let hint = match written {
+                    IO_ERR if self.a_module_shows_io_err() => {
+                        Some("give the module `io` another name with `as`".into())
+                    }
+                    _ => hint,
+                };
                 if !self.unimported(n, pos) {
                     let msg = format!("unknown type `{written}`");
                     self.err("R4.unknown_type", pos, msg, hint);
@@ -1250,10 +1280,7 @@ impl<'a> Checker<'a> {
         self.uses_2c = true;
         let funcs = if module == "io" { IO_FUNCS } else { OS_FUNCS };
         let (int, st) = (Ty::Int, Ty::Str);
-        let io_err = self
-            .type_ids
-            .get("io.IoErr")
-            .map_or(Ty::Err, |&i| Ty::Named(i));
+        let io_err = self.type_ids.get(IO_ERR).map_or(Ty::Err, |&i| Ty::Named(i));
         // (parameters, result, effect)
         let spec: Option<(Vec<Ty>, Ty, bool)> = match (module, name) {
             ("io", "lines") => {
@@ -1353,10 +1380,7 @@ impl<'a> Checker<'a> {
             if let Some(id) = self.cur {
                 self.facts[id].prints = true;
             }
-            let io_err = self
-                .type_ids
-                .get("io.IoErr")
-                .map_or(Ty::Err, |&i| Ty::Named(i));
+            let io_err = self.type_ids.get(IO_ERR).map_or(Ty::Err, |&i| Ty::Named(i));
             elem = Some(self.res(Ty::Str, io_err));
         } else {
             // a list, also `range(…)` (a list of int that the loop never builds), or a map

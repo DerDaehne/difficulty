@@ -406,7 +406,8 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
   stay in their type's module. Text forms drop the module; a module's `main` is ordinary.
 - **`io`, `os` (R16).** `use std.io` / `use std.os` first in the file. `io.lines()` (only as
   `for str l in try io.lines()`), `io.read_line()`, `io.read_file(p)`, `io.write_file(p, s)`,
-  `io.read_lines(p)`, `io.write_lines(p, ls)`, `io.eprint(x)`, `os.args()`, `os.env(name)`, `os.exit(code)`. Errors are `io.IoErr`:
+  `io.read_lines(p)`, `io.write_lines(p, ls)`, `io.eprint(x)`, `os.args()`, `os.env(name)`, `os.exit(code)`. Errors are `io.IoErr` (beside an own
+  `pub io.IoErr`, `use io as m`):
   `NotFound(path)`, `NoPermission(path)`, `InvalidUtf8(path)`, `Other(path, reason)`. A line
   loses a trailing `\r`. A `str` is always valid UTF-8.
 - **Text (R28).** `[1, 2]`, `["a"]`, `{"k": 1}`, `['a']`: `str` and `rune` inside are quoted;

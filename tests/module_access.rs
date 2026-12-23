@@ -306,7 +306,6 @@ fn what_cannot_be_done_with_a_name_of_the_start_file_cannot_be_done_with_one_of_
     }
 }
 
-/// Types of other modules come with a later part: this holds the state until then.
 #[test]
 fn pub_before_a_declaration_is_read_and_elsewhere_stays_an_error() {
     let ok = "pub struct P {\n\tint x\n}\n\npub enum E {\n\tA\n}\n\npub typedef int Id\n\npub const Id N = 1\n\npub int f() {\n\treturn N\n}\n\nvoid main() {\n\tprint(f())\n}\n";
@@ -1393,5 +1392,316 @@ fn a_type_of_a_module_called_io_never_takes_the_place_of_the_standard_one() {
     prints(
         &[("main.dif", main), ("io.dif", io)],
         "IoErr.NotFound(\"a\")\n",
+    );
+}
+
+const CROSS: &str = r#"use std.io
+use net.geo
+
+struct Own {
+	int y
+}
+
+struct Box[T] {
+	T v
+}
+
+T Box[T].get() {
+	return self.v
+}
+
+void Box[T].set(mut self, T v) {
+	self.v = v
+}
+
+enum Opt[T] {
+	None
+	Some(T v)
+}
+
+Opt[T] Opt[T].same() {
+	return self
+}
+
+Box[T] mk[T](T v) {
+	return Box{v: v}
+}
+
+T first[T]([]T xs) {
+	return xs[0]
+}
+
+typedef Box[geo.P] Pb
+typedef Box[io.IoErr] Eb
+
+const Box[geo.P] C = Box{v: geo.P{x: 7}}
+
+void own() {
+	Box[Own] b = Box{v: Own{y: 1}}
+	b.set(Own{y: 2})
+	Box[Box[Own]] n = Box{v: b}
+	[]Box[Own] l = [b]
+	map[str]Box[Own] m = {"a": b}
+	Opt[Box[Own]] o = Opt.Some(b)
+	print(b.get())
+	print(n.get().get().y)
+	print(first(l))
+	print(m)
+	print(o.same())
+	print(b == mk(Own{y: 2}))
+}
+
+void foreign() {
+	Box[geo.P] b = Box{v: geo.mk()}
+	b.set(geo.P{x: 2})
+	Box[Box[geo.P]] n = Box{v: b}
+	[]Box[geo.P] l = [b]
+	map[str]Box[geo.P] m = {"a": b}
+	Opt[Box[geo.P]] o = Opt.Some(b)
+	Box[geo.E] e = Box{v: geo.E.B(4)}
+	Pb t = mk(geo.mk())
+	?Box[geo.P] q = some(t)
+	print(b.get())
+	print(n.get().get().x)
+	print(first(l))
+	print(m)
+	print(o.same())
+	print(e.get())
+	print(t)
+	print(q)
+	print(C.get())
+	print(b == mk(geo.P{x: 2}))
+	switch o {
+	case Opt.Some(v):
+		print(v.get().x)
+	case Opt.None:
+		print("none")
+	}
+	switch e.get() {
+	case geo.E.B(k):
+		print(k)
+	case geo.E.A:
+		print("a")
+	}
+}
+
+void standard() {
+	Box[io.IoErr] b = Box{v: io.IoErr.NotFound("s")}
+	Box[Box[io.IoErr]] n = Box{v: b}
+	[]Box[io.IoErr] l = [b]
+	map[str]Box[io.IoErr] m = {"a": b}
+	Opt[Box[io.IoErr]] o = Opt.Some(b)
+	Eb t = mk(io.IoErr.NotFound("t"))
+	Opt[io.IoErr] p = Opt.Some(b.get())
+	print(b.get())
+	print(n.get().get())
+	print(first(l))
+	print(m)
+	print(o.same())
+	print(t)
+	print(p)
+	print(b == mk(io.IoErr.NotFound("s")))
+	switch b.get() {
+	case io.IoErr.NotFound(path):
+		print(path)
+	default:
+		print("other")
+	}
+}
+
+void main() {
+	own()
+	foreign()
+	standard()
+}
+"#;
+
+const CROSS_GEO: &str = r#"pub struct P {
+	int x
+}
+
+int P.twice() {
+	return self.x
+}
+
+pub enum E {
+	A
+	B(int n)
+}
+
+pub P mk() {
+	return P{x: 9}
+}
+"#;
+
+#[test]
+fn a_generic_type_takes_own_foreign_and_standard_types_nested_too() {
+    prints(
+        &[("main.dif", CROSS), ("net/geo.dif", CROSS_GEO)],
+        r#"Own{y: 2}
+2
+Box{v: Own{y: 2}}
+{"a": Box{v: Own{y: 2}}}
+Opt.Some(Box{v: Own{y: 2}})
+true
+P{x: 2}
+2
+Box{v: P{x: 2}}
+{"a": Box{v: P{x: 2}}}
+Opt.Some(Box{v: P{x: 2}})
+E.B(4)
+Box{v: P{x: 9}}
+some(Box{v: P{x: 9}})
+P{x: 7}
+true
+2
+4
+IoErr.NotFound("s")
+IoErr.NotFound("s")
+Box{v: IoErr.NotFound("s")}
+{"a": Box{v: IoErr.NotFound("s")}}
+Opt.Some(Box{v: IoErr.NotFound("s")})
+Box{v: IoErr.NotFound("t")}
+Opt.Some(IoErr.NotFound("s"))
+true
+s
+"#,
+    );
+}
+
+#[test]
+fn a_method_of_an_own_generic_type_stays_own_with_a_standard_argument() {
+    let main = "use std.io\n\nstruct Box[T] {\n\tT v\n}\n\nenum Opt[T] {\n\tSome(T v)\n}\n\nT Box[T].get() {\n\treturn self.v\n}\n\nOpt[T] Opt[T].same() {\n\treturn self\n}\n\nvoid main() {\n\tBox[io.IoErr] b = Box{v: io.IoErr.NotFound(\"a\")}\n\tOpt[io.IoErr] o = Opt.Some(b.get())\n\tprint(o.same())\n}\n";
+    prints(&[("main.dif", main)], "Opt.Some(IoErr.NotFound(\"a\"))\n");
+
+    // the key that tells the standard type apart stays out of the C names
+    let start = Start::single("main.dif", main.as_bytes());
+    let c = dif::compile_program(&start, &memory(&[("main.dif", main)])).unwrap();
+    assert!(c.contains("io_IoErr") && !c.contains("0io"));
+}
+
+/// Every `declare it with a type: …` hint of `main`, pasted over the line it is for.
+fn paste_declarations(files: Files) -> String {
+    let mut lines: Vec<String> = files[0].1.lines().map(String::from).collect();
+    for d in check(files) {
+        if let Some(decl) = d
+            .hint
+            .as_deref()
+            .and_then(|h| h.strip_prefix("declare it with a type: "))
+        {
+            lines[d.pos.line as usize - 1] = format!("\t{decl}");
+        }
+    }
+    lines.join("\n") + "\n"
+}
+
+#[test]
+fn a_pasted_instance_names_its_arguments_as_the_file_binds_them() {
+    let main = "use net.geo\n\nstruct Box[T] {\n\tT v\n}\n\nBox[T] mk[T](T v) {\n\treturn Box{v: v}\n}\n\nvoid main() {\n\tb = mk(mk(geo.mk()))\n\tprint(b)\n}\n";
+    let pasted = paste_declarations(&[("main.dif", main), ("net/geo.dif", CROSS_GEO)]);
+    assert!(pasted.contains("\tBox[Box[geo.P]] b = "), "{pasted}");
+    prints(
+        &[("main.dif", &pasted), ("net/geo.dif", CROSS_GEO)],
+        "Box{v: Box{v: P{x: 9}}}\n",
+    );
+
+    let main = "use c as b\nuse b as c\n\nstruct Box[T] {\n\tT v\n}\n\nvoid main() {\n\tBox[b.P] q = Box{v: b.mk()}\n\tx = q\n\tprint(x)\n}\n";
+    let other = "pub struct P {\n\tstr s\n}\n";
+    let files = [("main.dif", main), ("c.dif", CROSS_GEO), ("b.dif", other)];
+    let pasted = paste_declarations(&files);
+    assert!(pasted.contains("\tBox[b.P] x = q"), "{pasted}");
+    let files = [("main.dif", pasted.as_str()), files[1], files[2]];
+    prints(&files, "Box{v: P{x: 9}}\n");
+}
+
+#[test]
+fn a_generic_type_of_a_module_is_reported_once_wherever_it_is_written() {
+    let written = [
+        "void f(geo.Box[int] b) {\n}",
+        "struct S {\n\tgeo.Box[int] b\n}",
+        "typedef geo.Box[int] A",
+        "struct B[T] {\n\tT v\n}\n\nvoid f(B[geo.Box[int]] b) {\n}",
+        "void f() {\n\tgeo.Box[int] b = geo.Box{v: 1}\n\tprint(b)\n}",
+        "void f[T](T v) {\n\tgeo.Box[T] b = geo.Box{v: v}\n}",
+        "T geo.Box[T].f() {\n\treturn self.v\n}",
+    ];
+    for text in written {
+        let main = format!("use geo\n\n{text}\n\nvoid main() {{\n}}\n");
+        let generic = told(&[("main.dif", &main), ("geo.dif", BOXES)]);
+        assert_eq!(generic.len(), 1, "{text}: {generic:#?}");
+        assert!(generic[0].contains("R16.generic_import"), "{generic:#?}");
+        let private = told(&[
+            ("main.dif", &main),
+            ("geo.dif", "struct Box[T] {\n\tT v\n}\n"),
+        ]);
+        assert_eq!(private.len(), 1, "{text}: {private:#?}");
+        assert!(private[0].contains("R16.not_public"), "{private:#?}");
+    }
+}
+
+#[test]
+fn arguments_after_a_type_of_a_module_that_takes_none_are_reported() {
+    let main = "use geo\n\nvoid f(geo.P[int] p) {\n}\n\nvoid main() {\n}\n";
+    assert_eq!(
+        told(&[("main.dif", main), ("geo.dif", CROSS_GEO)]),
+        ["main.dif:3:8 R5.list_form a list type is written `[]T` | []geo.P"]
+    );
+}
+
+#[test]
+fn a_changing_method_of_a_module_is_named_with_its_module() {
+    let geo = "pub struct P {\n\tint x\n}\n\nvoid P.inc(mut self) {\n\tself.x += 1\n}\n\npub P mk() {\n\treturn P{x: 1}\n}\n";
+    let main = "use geo\n\nvoid main() {\n\tgeo.mk().inc()\n}\n";
+    assert_eq!(
+        told(&[("main.dif", main), ("geo.dif", geo)]),
+        ["main.dif:4:2 R7.changes_self_needs_var `geo.P.inc` changes self and needs a variable | store the value in a variable first"]
+    );
+}
+
+const OWN_IO: &str = "pub enum IoErr {\n\tMine\n}\n\npub int f() {\n\treturn 1\n}\n";
+
+#[test]
+fn with_std_io_an_own_pub_io_err_is_reached_under_another_name() {
+    let main =
+        "use std.io as sio\nuse io\n\nvoid main() {\n\tio.IoErr m = io.IoErr.Mine\n\tprint(m)\n}\n";
+    let files = [("main.dif", main), ("io.dif", OWN_IO)];
+    assert_eq!(
+        told(&files)[0],
+        "main.dif:5:2 R4.unknown_type unknown type `io.IoErr` | give the module `io` another name with `as`"
+    );
+    let named = main
+        .replace("use io\n", "use io as mine\n")
+        .replace("io.IoErr m = io.", "mine.IoErr m = mine.");
+    prints(&[("main.dif", &named), ("io.dif", OWN_IO)], "IoErr.Mine\n");
+}
+
+const GIVES_STD: &str = "use std.io\n\npub io.IoErr g() {\n\treturn io.IoErr.NotFound(\"q\")\n}\n";
+
+#[test]
+fn an_own_io_err_and_the_standard_one_are_two_instances_of_a_generic() {
+    let main = "use b\nuse io\n\nT same[T](T v) {\n\treturn v\n}\n\nvoid main() {\n\tprint(io.f())\n\tprint(same(b.g()))\n\tprint(same(io.IoErr.Mine))\n}\n";
+    let files = [("main.dif", main), ("io.dif", OWN_IO), ("b.dif", GIVES_STD)];
+    prints(&files, "1\nIoErr.NotFound(\"q\")\nIoErr.Mine\n");
+
+    let main = "use b\nuse io\n\nstruct Box[T] {\n\tT v\n}\n\nBox[T] mk[T](T v) {\n\treturn Box{v: v}\n}\n\nvoid main() {\n\tBox[io.IoErr] x = mk(b.g())\n}\n";
+    let files = [("main.dif", main), ("io.dif", OWN_IO), ("b.dif", GIVES_STD)];
+    assert_eq!(
+        told(&files),
+        ["main.dif:13:20 R8.type_mismatch expected Box[io.IoErr], found Box[std.io.IoErr] | "]
+    );
+}
+
+#[test]
+fn a_type_of_a_module_in_a_value_or_message_is_named_as_the_file_writes_it() {
+    let geo = "pub struct P {\n\tint x\n}\n\npub enum E {\n\tOne\n\tTwo(int n)\n}\n";
+    let main =
+        "use net.geo\n\nvoid main() {\n\tgeo.P = 3\n\tprint(geo.E.Two)\n\tprint(geo.E.One())\n}\n";
+    assert_eq!(
+        told(&[("main.dif", main), ("net/geo.dif", geo)]),
+        [
+            "main.dif:4:2 R8.type_as_value `geo.P` is a type, not a value | ",
+            "main.dif:5:8 R8.variant_needs_values `net.geo.E.Two` needs its values: geo.E.Two(int n) | ",
+            "main.dif:6:8 R8.variant_no_values `net.geo.E.One` has no values; write geo.E.One | ",
+        ]
     );
 }

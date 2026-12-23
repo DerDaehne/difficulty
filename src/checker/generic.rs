@@ -557,6 +557,7 @@ impl<'a> Checker<'a> {
             self.aliases.insert(raw.to_string(), key.clone());
         }
         if let Some(&id) = self.type_ids.get(key.as_str()) {
+            self.inst_args.insert(id, tys);
             return Ty::Named(id);
         }
         let shown: Vec<String> = tys.iter().map(|t| self.tn(*t)).collect();

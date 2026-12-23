@@ -708,7 +708,10 @@ impl<'a> Parser<'a> {
                 }
                 self.elem_end(j + 1)
             }
-            Tok::Ident(m) if self.modules.contains(m) && self.qualified_at(k) => Some(k + 3),
+            Tok::Ident(m) if self.modules.contains(m) && self.qualified_at(k) => {
+                let targs = self.own_modules.contains(m) && self.module_targs(k + 3);
+                Some(self.targs_end(k + 3).filter(|_| targs).unwrap_or(k + 3))
+            }
             Tok::Ident(n) if self.generics.contains(n) => {
                 Some(self.targs_end(k + 1).unwrap_or(k + 1))
             }
@@ -1267,34 +1270,12 @@ impl<'a> Parser<'a> {
             Tok::Ident(n) if self.generics.contains(n) && *self.peek_n(1) == Tok::Op("[") => {
                 name.push_str(n);
                 self.bump();
-                let open = self.pos();
-                self.bump();
-                name.push('[');
-                let mut first = true;
-                while !self.is_op("]") && *self.peek() != Tok::Eof {
-                    if !first {
-                        name.push(',');
-                    }
-                    first = false;
-                    let mut arg = String::new();
-                    if !self.type_top(&mut arg, nested) {
-                        return false;
-                    }
-                    name.push_str(&arg);
-                    if !self.is_op(",") {
-                        break;
-                    }
-                    self.bump();
-                }
-                if !self.close(open, "]") {
-                    return false;
-                }
-                name.push(']');
-                true
+                self.type_args(name, nested)
             }
             Tok::Ident(n) => {
                 name.push_str(n);
                 let qualified = self.modules.contains(n) && self.qualified_at(0);
+                let own = self.own_modules.contains(n);
                 self.bump();
                 if qualified {
                     self.bump();
@@ -1303,6 +1284,9 @@ impl<'a> Parser<'a> {
                         name.push_str(q);
                     }
                     self.bump();
+                    if own && self.module_targs(0) {
+                        return self.type_args(name, nested);
+                    }
                 }
                 true
             }
@@ -1317,6 +1301,39 @@ impl<'a> Parser<'a> {
                 false
             }
         }
+    }
+
+    /// `[T, U]` after the name of a generic type.
+    fn type_args(&mut self, name: &mut String, nested: &mut bool) -> bool {
+        let open = self.pos();
+        self.bump(); // [
+        name.push('[');
+        let mut first = true;
+        while !self.is_op("]") && *self.peek() != Tok::Eof {
+            if !first {
+                name.push(',');
+            }
+            first = false;
+            let mut arg = String::new();
+            if !self.type_top(&mut arg, nested) {
+                return false;
+            }
+            name.push_str(&arg);
+            if !self.is_op(",") {
+                break;
+            }
+            self.bump();
+        }
+        if !self.close(open, "]") {
+            return false;
+        }
+        name.push(']');
+        true
+    }
+
+    /// Do type arguments start at `k`, after a type of a module? `[]` and `[3]` are lists.
+    fn module_targs(&self, k: usize) -> bool {
+        self.targs_end(k).is_some()
     }
 
     /// `[]T`, and the removed `[N]T` (R5): read as `[]T`, with one message and `[]` as fix.
@@ -3043,9 +3060,8 @@ impl<'a> Parser<'a> {
         })
     }
 
-    /// `T {` is a struct literal outside headers; inside a header only when it
-    /// clearly is one (`T{name: …` or `T{}`), and then it is reported (R3).
-    /// May the `{` at `open` start a struct literal here (R3)?
+    /// May the `{` at `open` start a struct literal here? Outside headers it does; inside one
+    /// only when it clearly is one (`T{name: …` or `T{}`), and then it is reported (R3).
     fn literal_here(&self, open: usize) -> bool {
         !self.header
             || *self.peek_n(open + 1) == Tok::Op("}")
@@ -3886,7 +3902,7 @@ pub(crate) fn written_as(text: &str, io: &str) -> String {
     rewrite_dotted(text, |module, name| {
         match (module, name.split('.').next()) {
             ("_", _) => name.into(),
-            ("io", Some("IoErr")) => format!("{io}.{name}"),
+            ("io" | "0io", Some("IoErr")) => format!("{io}.{name}"),
             _ => format!("{module}.{name}"),
         }
     })

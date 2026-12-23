@@ -13,6 +13,12 @@ pub struct FileAt {
     pub line: u32,
 }
 
+/// The standard error type as programs and messages write it.
+pub(crate) const IO_ERR: &str = "io.IoErr";
+
+/// Its key, which no source can write: a module of the program may be called `io` too.
+pub(crate) const IO_ERR_KEY: &str = "0io.IoErr";
+
 /// Reads `#1#Point`, the key of the type `Point` of file 1 where another file names it. No
 /// source text holds a `#`. An instance of a generic type ends with its `]`.
 pub(crate) fn foreign_key<'s>(s: &mut &'s str) -> Option<(usize, &'s str)> {

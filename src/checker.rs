@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 use crate::ast::*;
 use crate::diag::{Diag, Fix, Pos};
 use crate::files::Files;
+use crate::files::IO_ERR_KEY;
 use crate::generics::{self, Request};
 use crate::lexer::Fmt;
 use crate::live::{self, CallChanges};
@@ -267,7 +268,11 @@ pub fn check(whole: &Whole, stride: u32) -> (Vec<Diag>, Info, Vec<Request>) {
         .types
         .iter()
         .map(|t| TypeDef {
-            name: t.key.to_string(),
+            // the backend writes the standard type as programs do
+            name: match t.key {
+                IO_ERR_KEY => t.name.to_string(),
+                key => key.to_string(),
+            },
             base: generics::base_of(t.key).to_string(),
             body: match &t.kind {
                 Kind::Struct(fs) => {
@@ -565,6 +570,8 @@ struct Checker<'a> {
     imports: Vec<&'a str>,
     /// Set while a type is written for a hint: the file names a module by what it binds.
     pasting: std::cell::Cell<bool>,
+    /// The type arguments of each instance of a generic type, to write it anywhere.
+    inst_args: HashMap<u32, Vec<Ty>>,
     /// The accepted `use` lines: each binds one name of the file.
     uses: Vec<&'a UseDecl>,
     /// The type of the place an expression is read for (a list literal, `repeat`).
@@ -717,6 +724,7 @@ impl<'a> Checker<'a> {
             uses_2c: false,
             imports: Vec::new(),
             pasting: Default::default(),
+            inst_args: HashMap::new(),
             uses: Vec::new(),
             place_ty: Ty::Err,
             lost_hints: HashMap::new(),
@@ -1220,7 +1228,7 @@ impl<'a> Checker<'a> {
 
     /// A method of a type of another file, a standard one included.
     fn foreign_method(&mut self, tid: u32, f: &Func, pos: Pos) -> bool {
-        let standard = self.types[tid as usize].name.contains('.');
+        let standard = self.is_standard(tid);
         let file = self.foreign(tid);
         if file.is_none() && !standard {
             return false;
@@ -1517,7 +1525,10 @@ impl<'a> Checker<'a> {
         let f = self.fns[id].decl;
         let name = generics::base_of(&f.name);
         match &f.recv {
-            Some(r) => format!("{}.{name}", generics::base_of(&r.name)),
+            Some(r) => match self.fns[id].recv {
+                Some(t) => format!("{}.{name}", self.said(t)),
+                None => format!("{}.{name}", generics::base_of(&r.name)),
+            },
             None => name.to_string(),
         }
     }
@@ -3246,13 +3257,14 @@ impl<'a> Checker<'a> {
         let full = format!("{tname}.{name}");
         match args {
             None if !fields.is_empty() => {
-                let msg = format!("`{full}` needs its values: {full}({})", list.join(", "));
+                let values = list.join(", ");
+                let msg = format!("`{full}` needs its values: {code}.{name}({values})");
                 self.err("R8.variant_needs_values", e.pos, msg, None);
                 (Ty::Err, Val::Runtime)
             }
             None => (Ty::Named(eid), Val::Known),
             Some(_) if fields.is_empty() => {
-                let msg = format!("`{full}` has no values; write {full}");
+                let msg = format!("`{full}` has no values; write {code}.{name}");
                 self.err("R8.variant_no_values", e.pos, msg, None);
                 (Ty::Err, Val::Runtime)
             }

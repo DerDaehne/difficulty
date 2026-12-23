@@ -2,7 +2,7 @@
 //! Names get the prefix `d_`; `#line` points every statement at the `.dif` source.
 //! The runtime `rt/dif_rt.h` is embedded into the file.
 
-use crate::files::foreign_key;
+use crate::files::{foreign_key, IO_ERR, IO_ERR_KEY};
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
@@ -341,9 +341,9 @@ struct Emitter<'a> {
     /// The file whose names are in `names`; those of the others wait in `stored`.
     cur: usize,
     names: Names<'a>,
-    /// By the type, not its name: the types of two files may be called alike.
     /// The declaration of each `struct`, by type id: a literal may be of another file.
     structs: HashMap<usize, &'a StructDecl>,
+    /// By the type, not its name: the types of two files may be called alike.
     methods: HashMap<(usize, &'a str), &'a Func>,
     stored: Vec<Names<'a>>,
     src: &'a str,
@@ -586,8 +586,9 @@ impl<'a> Emitter<'a> {
         let types = self.info.types.iter().zip(&self.info.type_modules);
         let own = types.clone().position(|(d, &m)| m == k && d.name == name);
         own.or_else(|| {
+            let standard = name == IO_ERR || name == IO_ERR_KEY;
             let mut types = types;
-            types.position(|(d, _)| d.name == name && name.contains('.'))
+            types.position(|(d, _)| standard && d.name == IO_ERR)
         })
     }
 
