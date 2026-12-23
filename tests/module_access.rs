@@ -1751,8 +1751,9 @@ fn a_type_of_a_module_with_arguments_is_one_message_in_every_nesting() {
     ];
     for (name, id) in types {
         let plain = nestings.map(|n| n.replace('T', &format!("{name}[int]")));
+        let nested = nestings.map(|n| n.replace('T', &format!("{name}[{name}[int]]")));
         let own = generic.map(|n| n.replace('T', &format!("{name}[U]")));
-        for text in plain.iter().chain(&own) {
+        for text in plain.iter().chain(&nested).chain(&own) {
             let main = format!("use g\n\n{text}\n\nvoid main() {{\n}}\n");
             let got = told_in_time([("main.dif", main), ("g.dif", geo.to_string())]);
             assert_eq!(got.len(), 1, "{text}: {got:#?}");
