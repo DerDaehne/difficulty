@@ -1,0 +1,11 @@
+int twice(int n) {
+	return n * 2
+}
+
+void main() {
+	int limit = 3
+	int x = twice(limit)
+	if x > limit {
+		print(x)
+	}
+}

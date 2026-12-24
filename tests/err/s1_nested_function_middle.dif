@@ -1,0 +1,13 @@
+// expect: error[S1] 5:6
+void main() {
+	int limit = 3
+
+	int twice(int n) {
+		return n * 2
+	}
+
+	int x = twice(limit)
+	if x > limit {
+		print(x)
+	}
+}

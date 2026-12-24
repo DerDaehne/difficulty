@@ -266,6 +266,16 @@ fn is_binary(e: &Expr, ops: &[&str]) -> bool {
     matches!(&e.kind, ExprKind::Binary(op, _, _, _) if ops.contains(op))
 }
 
+/// The function or test around the block being read.
+struct Outer {
+    /// `None` for a test.
+    name: Option<String>,
+    /// Blanks before its header.
+    indent: usize,
+    /// The token at which its body starts.
+    body: usize,
+}
+
 struct Parser<'a> {
     src: &'a str,
     t: &'a [Token],
@@ -287,6 +297,8 @@ struct Parser<'a> {
     ops: u32,
     expr_level: u32,
     unclosed: bool,
+    /// The function or test that holds the block being read.
+    outer: Option<Outer>,
     /// Reserved words already reported as names; their uses are not reported again.
     reserved: Vec<&'static str>,
     /// Reading the return type of a function literal: a `(` after it is its parameter list.
@@ -338,6 +350,7 @@ impl<'a> Parser<'a> {
             ops: 0,
             expr_level: 0,
             unclosed: false,
+            outer: None,
             reserved: Vec::new(),
             no_fn: false,
             generics: HashSet::new(),
@@ -975,6 +988,97 @@ impl<'a> Parser<'a> {
             && *self.peek_n(k + 1) == Tok::Op("(")
     }
 
+    /// Remembers the outermost function or test, whose body starts here.
+    fn enclose(&mut self, header: u32, name: Option<&str>) {
+        if self.outer.is_some() {
+            return;
+        }
+        self.outer = Some(Outer {
+            name: name.map(str::to_string),
+            indent: self.indent(header),
+            body: self.i,
+        });
+    }
+
+    /// The blanks at the start of the line that holds `offset`.
+    fn indent(&self, offset: u32) -> usize {
+        let before = &self.src[..offset as usize];
+        let line = &self.src[before.rfind('\n').map_or(0, |i| i + 1)..];
+        line.len() - line.trim_start_matches([' ', '\t']).len()
+    }
+
+    /// A function written inside a function is one message and is read past. Without this
+    /// shape a `func_start` in a block stays a missing `}` (§0.1).
+    fn nested_function(&mut self) -> bool {
+        if !self.func_start() {
+            return false;
+        }
+        let Some(outer) = &self.outer else {
+            return false;
+        };
+        let k = self.type_len();
+        let Tok::Ident(name) = self.peek_n(k) else {
+            return false;
+        };
+        let inside = self.indent(self.pos().offset) > outer.indent
+            && self.body_is_closed(outer.body)
+            && self.has_body(k + 1);
+        if !inside {
+            return false;
+        }
+        let from = match &outer.name {
+            Some(outer) => format!("`{outer}`"),
+            None => "the test".to_string(),
+        };
+        let hint = format!(
+            "move `{name}` out of {from} and pass the variables it uses as parameters \
+             (mut if it changes them)"
+        );
+        let msg = "functions cannot be nested";
+        self.emit(Diag::new("S1.nested_function", self.tok(k).pos, msg).hint(hint));
+        let _ = self.unit(|p| p.func());
+        true
+    }
+
+    /// Has the first `{` from token `from` on a matching `}`?
+    fn body_is_closed(&self, from: usize) -> bool {
+        let braces = self.t[from..].iter().skip_while(|t| t.tok != Tok::Op("{"));
+        let mut depth = 0usize;
+        for t in braces {
+            match t.tok {
+                Tok::Op("{") => depth += 1,
+                Tok::Op("}") => depth -= 1,
+                _ => continue,
+            }
+            if depth == 0 {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Does a `{` follow the parameter list that opens at token `open`, here or on a later line?
+    fn has_body(&self, open: usize) -> bool {
+        let mut depth = 0usize;
+        let mut k = open;
+        loop {
+            match self.peek_n(k) {
+                Tok::Eof => return false,
+                Tok::Op("(") => depth += 1,
+                Tok::Op(")") => depth -= 1,
+                _ => {}
+            }
+            k += 1;
+            if depth == 0 {
+                break;
+            }
+        }
+        while *self.peek_n(k) == Tok::Nl {
+            k += 1;
+        }
+        *self.peek_n(k) == Tok::Op("{")
+    }
+
     /// `R T.name(` starts a method.
     fn method_start(&self) -> bool {
         let k = self.type_len();
@@ -1001,6 +1105,7 @@ impl<'a> Parser<'a> {
                 continue;
             }
             self.unclosed = false;
+            self.outer = None;
             if let Some(d) = self.unit(|p| p.decl()) {
                 decls.push(d);
             }
@@ -2166,6 +2271,7 @@ impl<'a> Parser<'a> {
                 self.err(id, p, msg, Some(hint));
             }
         }
+        self.enclose(header, Some(&name));
         let body = self.body("function", header)?;
         Some(Func {
             ret,
@@ -2323,6 +2429,10 @@ impl<'a> Parser<'a> {
             if self.is_op("}") {
                 self.bump();
                 break;
+            }
+            if self.nested_function() {
+                cut = false;
+                continue;
             }
             if *self.peek() == Tok::Eof || self.func_start() {
                 // a statement cut off by the end of the file was reported already
@@ -3683,6 +3793,9 @@ impl<'a> Parser<'a> {
             self.peek(),
             Tok::Kw("case" | "default") | Tok::Op("}") | Tok::Eof
         ) {
+            if self.nested_function() {
+                continue;
+            }
             let before = self.i;
             if let Some(s) = self.unit(|p| p.stmt()) {
                 stmts.push(s);
@@ -3968,6 +4081,7 @@ impl<'a> Parser<'a> {
             self.err("R18.test_needs_name", name_pos, "a test needs a name", None);
         }
         let old = self.panics_head();
+        self.enclose(pos.offset, None);
         let body = self.body("test", pos.offset)?;
         if let Some((at, text)) = old {
             let d = self.panics_diag(at, &text, Some(&body));

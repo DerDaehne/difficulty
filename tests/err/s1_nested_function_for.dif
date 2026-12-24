@@ -1,0 +1,9 @@
+// expect: error[S1] 4:7
+void main() {
+	for int i in range(3) {
+		int twice(int n) {
+			return n * 2
+		}
+		print(twice(i))
+	}
+}

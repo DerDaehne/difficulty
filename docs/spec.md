@@ -44,7 +44,7 @@ Jede Meldung nennt Datei, Zeile und Spalte (beide ab 1; Spalten zählen Zeichen,
 - Jede Anweisung und jede Deklaration meldet höchstens einen Syntaxfehler. Die Anweisungen eines Blocks darin zählen für sich.
 - Lexikfehler werden immer gemeldet. Zerreißt einer den Token-Strom (`L1`, `L5`), entfällt der Syntaxfehler, den er in seiner Anweisung auslöst.
 - Fehlt eine `)` oder `]` und geht es in der nächsten Zeile weiter, steht die Meldung an der öffnenden Klammer.
-- Beginnt in einem Block eine Funktionsdeklaration (`T name(`), fehlt davor eine `}`: gemeldet wird einmal am innersten offenen Block, die Funktion wird normal gelesen.
+- Beginnt in einem Block eine Funktionsdeklaration (`T name(`), ist es eine **verschachtelte Funktion**, wenn (a) die `{` der äußersten umgebenden Funktion oder des `test`-Blocks eine passende `}` hat, (b) die Zeile ihres Kopfs weiter eingerückt ist als dessen Kopfzeile und (c) nach der Parameterliste eine `{` folgt, auch in der nächsten Zeile. Das ist genau eine Meldung `S1.nested_function` am Namen, ohne Fix; die innere Funktion wird samt Rumpf gelesen (Fehler darin werden normal gemeldet), der äußere Block geht danach weiter. Das gilt auch in einem Funktionsliteral (der Hinweis nennt die umgebende benannte Funktion) und in einem `case`-Rumpf. Sonst fehlt davor eine `}`: gemeldet wird einmal am innersten offenen Block, die Funktion wird normal gelesen (in einem `case`-Rumpf wird sie wie eine Anweisung gelesen).
 - Verschachtelung tiefer als 256 Ebenen (Blöcke und Ausdrücke) ist `S1`, ebenso ein Ausdruck mit mehr als 1024 binären Operatoren und eine Kette von mehr als 256 globalen `const`, die einander verwenden (dort `R4`).
 
 ```
@@ -164,6 +164,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `S1.interp_extra` |  | an interpolation holds one expression; found … after it |
 | `S1.interp_forbidden` |  | `…` inside an interpolation |
 | `S1.needs_value` |  | `…` needs a value: …(x) |
+| `S1.nested_function` |  | functions cannot be nested |
 | `S1.rbrace_missing` |  | expected `}` to close `{`, found … |
 | `S1.reserved_name` |  | `…` is a reserved word and cannot be a name |
 | `S1.stray_rbrace` |  | unexpected `}` |

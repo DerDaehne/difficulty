@@ -1,0 +1,8 @@
+// expect: error[S1] 3:6
+void main() {
+	int twice(int n) {
+		return n * 2
+	}
+
+	print(twice(3))
+}
