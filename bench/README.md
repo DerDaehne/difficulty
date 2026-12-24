@@ -10,3 +10,49 @@ nix develop -c nix shell nixpkgs#python3 -c bench/run.sh
 
 A word is a run of ASCII letters, lower-cased; the top 20 are printed by count descending,
 then alphabetically, followed by `total N distinct M`.
+
+## Build time
+
+`build_time.sh` generates programs of a fixed shape (structs, enums, generics, lists, maps, text,
+function literals; every unit is new code) and times the steps of `dif build` and `dif run`:
+
+```sh
+nix develop -c bench/build_time.sh 1 100 500 1000 3000 10900
+nix develop -c nix shell nixpkgs#python3 -c bench/build_time.sh runtime
+```
+
+gcc 16.2.0, 16 cores, median of 5 runs in ms. The two largest sizes ran while other work used
+the machine (load 5 to 17), so read them as rough values.
+
+| Lines | `check` | check and write C | C compiler `-O2` | `-O1` | `-O0` | link |
+|---|---|---|---|---|---|---|
+| 1 | 2 | 10 | 65 | 66 | 99 | 36 |
+| 104 | 2 | 11 | 510 | 323 | 189 | 32 |
+| 465 | 4 | 13 | 1 092 | 682 | 300 | 31 |
+| 949 | 6 | 17 | 1 895 | 1 106 | 446 | 30 |
+| 2 941 | 15 | 30 | 4 487 | 2 822 | 1 180 | 32 |
+| 10 871 | 67 | 127 | 17 414 | 11 118 | 3 874 | 38 |
+
+The code is dense: a program of 10 900 lines with 1 000 small functions builds in 1.8 s
+(`docs/measurements.md`, "Eigene Module"). The checked-in programs, `dif build` as a whole:
+
+| Program | Lines | `-O2` | `-O1` | `-O0` |
+|---|---|---|---|---|
+| `examples/hello.dif` | 3 | 97 | 95 | 136 |
+| `examples/shapes.dif` | 62 | 246 | 190 | 142 |
+| `examples/wordcount.dif` | 72 | 824 | 453 | 190 |
+| `examples/ledger.dif` | 85 | 293 | 268 | 158 |
+| `eval/tasks/records/ref.dif` | 104 | 1 018 | 516 | 208 |
+| `examples/textparser.dif` | 129 | 855 | 555 | 216 |
+| `eval/tasks/calc/ref.dif` | 153 | 782 | 468 | 196 |
+| `examples/kino.dif` | 206 | 858 | 558 | 255 |
+
+Speed of the built program:
+
+| Program | `-O2` | `-O1` | `-O0` |
+|---|---|---|---|
+| `wc.dif`, 10 MB | 64 | 69 | 188 |
+| fib(30) | 4.7 | 5.4 | 6.6 |
+
+`dif build` uses `-O2`; `dif run` and `dif test` use `-O1`, which saves about a third of the
+time and costs little speed.

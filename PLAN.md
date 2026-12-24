@@ -1229,14 +1229,14 @@ test "abschluss und befehle" {
         └──────────────── dif check (ohne C-Compiler-Lauf, Ziel < 100 ms / 10k Zeilen) ─┘
 ```
 
-Ausgabe in v0: **ein C-File pro Programm** (Unity-Build). cc optimiert über alles, jede Generic-Instanz entsteht genau einmal, es gibt keine erzeugten Header. Erst wenn `dif run` das Kriterium aus §6.2 reißt (> 500 ms bei typischen Programmen), kommt ein C-File pro Modul mit Cache.
+Ausgabe in v0: **ein C-File pro Programm** (Unity-Build). cc optimiert über alles, jede Generic-Instanz entsteht genau einmal, es gibt keine erzeugten Header. `dif run` und `dif test` übersetzen mit `-O1`, `dif build` mit `-O2`. `dif run` soll bis 10 000 Zeilen unter 500 ms bleiben; das reißt schon bei rund 200 Zeilen dichtem Code, deshalb kommt als Nächstes ein Umbau, z. B. ein C-File pro Modul mit Cache.
 
 ### 6.2 Backend: C11 an den System-C-Compiler
 
 | | LLVM | Cranelift | QBE | **C11 → gcc/clang** |
 |---|---|---|---|---|
 | Laufzeit des Ergebnisses | sehr gut | mittel (wenig Optimierung) | gut („70 % der Leistung industrieller Compiler in 10 % des Codes“) | **sehr gut** (gcc/clang `-O2`) |
-| Compile-Zeit | langsam | sehr schnell | schnell | mittel, vom C-Compiler bestimmt (zu messen) |
+| Compile-Zeit | langsam | sehr schnell | schnell | mittel, vom C-Compiler bestimmt (Programme mit 60 bis 200 Zeilen: `-O2` meist 0,55–1,0 s, `-O1` 0,36–0,56 s; `bench/README.md`) |
 | Binary-Größe | klein | klein | klein | **klein** |
 | FFI zu C | C-ABI für structs selbst nachbauen, je Plattform | teils selbst | C-ABI inkl. structs | **exakt und gratis**, echte Header prüfen Signaturen |
 | Plattformen | alle | x86_64, arm64, riscv64, s390x | amd64, arm64, riscv64 | **alles mit C-Compiler**, auch WASM (clang) und Mikrocontroller |
@@ -1252,7 +1252,7 @@ Risiken und Gegenmittel:
 - *C-Fehler beim Nutzer*: per Definition ein Compilerbug; CI kompiliert mit `-Wall -Wextra -Werror`.
 - *Abhängigkeit von `cc`*: `dif` nennt beim Fehlen klar, welcher Compiler gesucht wurde (CC-Umgebungsvariable, `gcc`, `clang`).
 
-Wann wir neu entscheiden: Wenn `dif run` bei typischen Programmen über 500 ms liegt, kommt tcc als schneller Entwicklungs-Compiler oder QBE als zweites Backend dazu. Die IR (die wir für das Lowering der Referenzzählung ohnehin brauchen) hält diese Tür offen.
+Wann wir neu entscheiden: Wenn `dif run` auch mit diesem Umbau (§6.1) über 500 ms liegt, kommt tcc als schneller Entwicklungs-Compiler oder QBE als zweites Backend dazu. Die IR (die wir für das Lowering der Referenzzählung ohnehin brauchen) hält diese Tür offen.
 
 ### 6.3 Compiler in Rust
 
