@@ -1098,7 +1098,7 @@ impl<'a> Checker<'a> {
     /// Type arguments where a value stands (`empty[int]()`, `Tree[int].Empty`, `max[int]`):
     /// they are written only in types (R27). `binds` are the types with them, `told` what the
     /// arguments tell. The fix comes once the whole statement is proven to mean the same
-    /// without them (`prove_old_forms`); until then the hint names a place.
+    /// without them (`proven_old_forms`); until then the hint names a place.
     fn old_form(
         &mut self,
         id: &'static str,
@@ -1774,7 +1774,7 @@ impl<'a> Checker<'a> {
     /// are removed together, so they are proven together: `bare` checked the same module as if
     /// no value had type arguments, and every expression of the statement has the same type and
     /// calls the same instance there. A statement with another error means nothing yet and gets
-    /// no fix.
+    /// no fix; the body of a block is not part of its head.
     pub(super) fn proven_old_forms(&self, bare: &Checker) -> HashMap<u32, (String, Fix)> {
         let mut doubts: Vec<u32> = (self.diags.iter().chain(&self.const_diags))
             .filter(|d| !d.id.starts_with("R27.type_arg_inferred"))

@@ -2017,25 +2017,21 @@ impl<'a> Checker<'a> {
     }
 
     fn stmt(&mut self, s: &'a Stmt) {
-        let inner = self.statement(|c| c.stmt_kind(s));
-        if let Some((from, to)) = inner {
-            self.extend(from, to);
-        }
+        self.statement(|c| c.stmt_kind(s));
     }
 
     /// Checks one statement, or an expression that stands alone (a const, a field default), and
-    /// notes its span at the old forms in it. Returns the span of its expressions.
-    fn statement(&mut self, check: impl FnOnce(&mut Self)) -> Option<(u32, u32)> {
+    /// notes the span of its expressions at its old forms; the body of a block is not part of it.
+    fn statement(&mut self, check: impl FnOnce(&mut Self)) {
         let outer = self.extent.take();
         check(self);
         let inner = std::mem::replace(&mut self.extent, outer);
         if let Some((from, to)) = inner {
-            // the head of an `if` or `switch` belongs to the statement around this one
+            // a form in a body statement has its span already
             for f in self.old_forms.range_mut(from..to).map(|(_, f)| f) {
                 f.statement = f.statement.or(inner);
             }
         }
-        inner
     }
 
     fn extend(&mut self, from: u32, to: u32) {
@@ -2071,7 +2067,11 @@ impl<'a> Checker<'a> {
                 ..
             } => {
                 for (k, (c, b)) in branches.iter().enumerate() {
-                    self.cond(c, if k == 0 { "if" } else { "else if" });
+                    let what = if k == 0 { "if" } else { "else if" };
+                    // each head of the chain stands alone: a body before it is not part of it
+                    self.statement(|checker| {
+                        checker.cond(c, what);
+                    });
                     self.block(b);
                 }
                 if let Some(b) = otherwise {

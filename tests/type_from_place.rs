@@ -727,3 +727,114 @@ fn no_fix_in_a_second_statement_of_the_same_kind() {
     let (out, left, n) = dif::fix_source("main.dif", &src, false);
     assert_eq!((out.as_str(), left.len(), n), (src.as_str(), 2, 0));
 }
+
+/// The heads of a statement around `{E}`; `{B}` is the body of the block.
+const HEADS: &[&str] = &[
+    "if see({E}) {\n{B}\t}\n",
+    "if see({N}) {\n\t} else if see({E}) {\n{B}\t}\n",
+    "if see({N}) {\n{B}\t} else if see({E}) {\n\t}\n",
+    "while see({E}) {\n{B}\t\tbreak\n\t}\n",
+    "for {L} w in one({E}) {\n\t\tprint(see(w))\n{B}\t}\n",
+    "switch count({E}) {\n\tcase 1:\n{B}\tdefault:\n\t\tprint(0)\n\t}\n",
+    "for int k in 0..count({E}) {\n\t\tprint(k)\n{B}\t}\n",
+    "if count({E}) > 1 {\n\t\tprint(2)\n\t} else {\n{B}\t}\n",
+];
+
+/// Lines a block body cannot have.
+const BODY_ERRORS: &[&str] = &[
+    "\t\tprint(nope)\n",
+    "\t\tMissing m = 1\n",
+    "\t\tint q = \"a\"\n",
+    "\t\tprint(see(nope))\n",
+    "\t\tif true {\n\t\t\tprint(nope)\n\t\t}\n",
+    "\t\tprint(max[int](nope, 3))\n",
+    "\t\treturn 1\n",
+    "\t\tif see(nope) {\n\t\t}\n",
+    "\t\tprint(1 + \"a\")\n",
+    "\t\tnope = 1\n",
+];
+
+/// The body of a block is not part of its head: an error there does not stop the fix in the
+/// head, and the program means the same as if the body had been right.
+#[test]
+fn an_error_in_a_body_does_not_stop_the_fix_in_the_head() {
+    let (mut programs, mut fixes) = (0, 0);
+    for f in FORMS {
+        let Some(old) = f.old else { continue };
+        let top = "bool see({T} v) {\n\treturn true\n}\n\nint count({T} v) {\n\treturn 1\n}\n\n[]{L} one({T} v) {\n\treturn [v]\n}\n\n";
+        for head in HEADS {
+            let body = |line: &str| format!("\t{}", head.replace("{B}", line));
+            let right = program(f, top, &body("\t\tprint(1)\n"), old, false);
+            let (fixed, _, n) = dif::fix_source("main.dif", &right, false);
+            for error in BODY_ERRORS {
+                let wrong = program(f, top, &body(&format!("\t\tprint(1)\n{error}")), old, false);
+                let (out, left, _) = dif::fix_source("main.dif", &wrong, false);
+                let at = format!("{}: {head:?} {error:?}\n{out}\n{left:#?}", f.name);
+                // the error line is not the only line that may read `see(…)`
+                assert_eq!(out.replacen(error, "", 1), fixed, "{at}");
+                assert!(!left.is_empty(), "{at}");
+                programs += 1;
+                fixes += usize::from(n > 0);
+            }
+            if n == 0 {
+                continue;
+            }
+            let new = program(f, top, &body("\t\tprint(1)\n"), f.new, false);
+            assert_eq!(run(&fixed), run(&new), "{}: {head:?}", f.name);
+        }
+    }
+    assert!(programs >= 400, "only {programs} programs");
+    assert!(fixes >= 320, "only {fixes} programs with a fix in the head");
+}
+
+#[test]
+fn a_fix_in_the_head_keeps_the_error_in_the_body() {
+    // a loop alone names no type for `empty()`: there an argument beside it does
+    let two = "[]T two[T]([]T a, []T b) {\n\treturn a\n}\n\n";
+    for head in [
+        "if z == empty[int]()",
+        "while z != empty[int]()",
+        "for int x in two(z, empty[int]())",
+    ] {
+        let src = format!(
+            "{DECLS}{two}void main() {{\n\t[]int z = []\n\tprint(z)\n\t{head} {{\n\t\tprint(nope)\n\t}}\n}}\n"
+        );
+        let (out, left, n) = dif::fix_source("main.dif", &src, false);
+        assert_eq!((out, n), (src.replace("empty[int]", "empty"), 1), "{head}");
+        let ids: Vec<_> = left.iter().map(|d| d.id).collect();
+        assert_eq!(ids, ["R4.unknown_name"], "{head}");
+    }
+}
+
+/// A function literal written in a head is part of it.
+#[test]
+fn an_error_in_a_literal_in_the_head_stops_the_fix() {
+    let more = "bool both([]int xs, int() f) {\n\treturn xs.len() == f()\n}\n\n";
+    let src = format!(
+        "{DECLS}{more}void main() {{\n\tif both(empty[int](), int() {{ return nope }}) {{\n\t\tprint(1)\n\t}}\n}}\n"
+    );
+    let (out, _, n) = dif::fix_source("main.dif", &src, false);
+    assert_eq!((out, n), (src, 0));
+}
+
+#[test]
+fn a_const_with_another_error_gets_no_fix() {
+    let src =
+        format!("{DECLS}const []int Z = empty[int]() + nope\n\nvoid main() {{\n\tprint(Z)\n}}\n");
+    let (out, left, n) = dif::fix_source("main.dif", &src, false);
+    assert_eq!((out.as_str(), n), (src.as_str(), 0));
+    let ids: Vec<_> = left.iter().map(|d| d.id).collect();
+    assert_eq!(ids, ["R27.type_arg_inferred", "R4.unknown_name"]);
+}
+
+/// A declaration with an unknown type does not hide what a later line gets wrong.
+#[test]
+fn an_unknown_type_does_not_hide_a_later_use_of_the_name() {
+    let got = messages("", "\tFoo a = bar\n\tint c = bar\n");
+    let got: Vec<_> = got.into_iter().map(|m| (m.0, m.1)).collect();
+    let want = [
+        ("R4.unknown_type", "unknown type `Foo`".to_string()),
+        ("R4.unknown_name", "unknown name `bar`".to_string()),
+    ];
+    assert_eq!(got, want);
+}
