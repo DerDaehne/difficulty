@@ -1,0 +1,10 @@
+// expect: error[R2] 8:12
+struct Point {
+	int x
+}
+typedef Point P
+
+void main() {
+	Point a = P{x: 1}
+	print(a)
+}

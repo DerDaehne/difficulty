@@ -1533,7 +1533,7 @@ impl<'a> Checker<'a> {
 }
 
 /// Does `T(x)` exist for a target and a source type (R31)?
-fn convertible(target: Ty, s: Ty) -> bool {
+pub(super) fn convertible(target: Ty, s: Ty) -> bool {
     match target {
         t if t.is_int() => s.is_int() || s.is_float() || s == Ty::Rune,
         t if t.is_float() => s.is_int(),

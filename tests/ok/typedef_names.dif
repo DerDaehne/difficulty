@@ -1,0 +1,21 @@
+struct Point {
+	int x
+}
+typedef Point P
+typedef P Q
+
+enum Color {
+	Red
+}
+typedef Color C
+
+typedef int Id
+
+void main() {
+	Q a = Point{x: 1}
+	C c = Color.Red
+	Id() f = Id() { return int(1.0) }
+	print(a)
+	print(c)
+	print(f())
+}

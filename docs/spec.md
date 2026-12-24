@@ -190,6 +190,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R2.not_declared` |  | `…` is not declared |
 | `R2.return_first` |  | the return type comes first |
 | `R2.type_first` |  | the type comes before the name |
+| `R2.typedef_as_value` | ja | `…` is a typedef; write the type it names: `…` |
 | `R2.typedef_cycle` |  | `…` is defined by itself |
 | `R2.typedef_form` | ja | a type gets a second name with typedef |
 | `R3.body_expected_brace` |  | expected `{` to start the body of `…`, found … |
@@ -657,6 +658,7 @@ typedef_decl = "typedef" type IDENT ;                 (* zweiter Name für einen
 - Schleifenvariablen ohne Typ (`for i in range(10)`) sind `R2`, Hinweis `for int i in range(10)`.
 - Eine Zuweisung an einen unbekannten Namen ist `R2`, Hinweis `declare it with a type: int x = …`.
 - **`typedef T Name`** gibt einem Typ einen zweiten Namen, wie in C: `typedef int(int, int) Op`, dann `map[str]Op`. Es ist eine Deklaration auf oberster Ebene (R1), in beliebiger Reihenfolge zu ihren Benutzungen, auch auf einen anderen typedef. `Name` ist kein neuer Typ: Werte beider Schreibweisen sind ohne Umwandlung zuweisbar (R8), Meldungen und Textformen zeigen den Typ ausgeschrieben. Erlaubt ist jeder Typ, der an einer Variablen stehen darf (`void` ist `R8` wie dort); ein typedef hat keine Typparameter (`typedef []T List[T]` ist `S1` an der `[`, Meldung `a typedef has no type parameters`). Für Funktionstypen als Elementtyp ist er der lesbare Ausweg zu `map[str](int(int, int))`. Der Name folgt R4 (schon vergeben: `R4.already_declared`, vordefiniert: `R4.predefined_name`).
+- Ein typedef-Name ist kein Wert. Wo der Typ selbst stehen muss (`P{x: 1}`, `C.Red`, `C.Rgb(1)`, `case C.Red:`, `int P.get()`, `Id(x)`, auch `geo.Pt{…}` für ein `pub typedef` eines Moduls) oder ein Wert, ist das `R2` am Namen, Meldung `` `P` is a typedef; write the type it names: `Point` ``. Der Hinweis ist die Stelle mit diesem Typ (`Point{x: 1}`), der Fix ersetzt den Namen; bei einer Instanz ohne Typargumente (`typedef Box[int] IB`: `Box{v: 1}`) nur, wenn die Stelle denselben Typ verlangt. Ohne Fix bleibt die Meldung, wenn der Typ so nicht stehen kann (`?Point`, `[]int`, Funktionstyp, `S(1)` mit `typedef str S`, eine Methode an keinem eigenen `struct` oder `enum`, `P.zero()`). Muster zählen für das `switch`, ihre Bindungen gelten, und die Methode gehört zum Typ. Im Funktionsliteral `P() { … }` steht `P` an einer Typstelle und bleibt (R26). Trägt eine lokale Variable den Namen (`R4.already_declared`), meinen ihre Benutzungen sie.
 - `type Op = int(int, int)` (Go, Rust) ist `R2` am `type`, Meldung `a type gets a second name with typedef`, Hinweis und Fix `typedef int(int, int) Op`. Ein Kreis (`typedef []B A` und `typedef A B`) ist `R2` am Namen der späteren Deklaration im Kreis, Meldung `` `B` is defined by itself ``.
 
 ```dif

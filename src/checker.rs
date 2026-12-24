@@ -25,6 +25,7 @@ mod modules;
 use modules::Names;
 mod p2c;
 mod place;
+mod typedef;
 pub use modules::{imports, order, Import, Whole};
 use place::{Returns, Site};
 
@@ -1241,12 +1242,22 @@ impl<'a> Checker<'a> {
             if self.no_module_type(&recv.name, recv.pos) {
                 return false;
             }
+            if let Some(t) = self.typedef_of(&recv.name) {
+                // checked as a method of the type, so that its calls add no message
+                let own = self.typedef_receiver(f, recv, t);
+                return own.is_some_and(|tid| self.method_of(tid, f, recv.pos));
+            }
             let msg = format!("`{}` is not a struct or enum of this module", recv.name);
             let hint = "methods are declared for struct and enum types of this module".to_string();
             self.err("R7.method_receiver", recv.pos, msg, Some(hint));
             return false;
         };
-        if self.foreign_method(tid, f, recv.pos) {
+        self.method_of(tid, f, recv.pos)
+    }
+
+    /// Declares the method `f` of type `tid`; `false` if it is rejected.
+    fn method_of(&mut self, tid: u32, f: &'a Func, recv_pos: Pos) -> bool {
+        if self.foreign_method(tid, f, recv_pos) {
             return false;
         }
         let t = &self.types[tid as usize];
@@ -1801,6 +1812,10 @@ impl<'a> Checker<'a> {
         }
         if let Some(prev) = prev {
             self.already(name, pos, prev);
+            if self.typedefs.contains_key(name) {
+                // what is meant is this local, not the type the `typedef` names
+                self.declare_broken(name, pos);
+            }
             return;
         }
         let local = Local {
@@ -1857,6 +1872,10 @@ impl<'a> Checker<'a> {
             return;
         }
         self.unknown.push(name.to_string());
+        if let Some(t) = self.typedef_of(name) {
+            self.report_typedef(name, pos, t, None, None);
+            return;
+        }
         let hint = if self.declaring.as_deref() == Some(name) && !self.frames.is_empty() {
             Some("a function literal cannot call itself; use a named function".to_string())
         } else {
@@ -2522,8 +2541,13 @@ impl<'a> Checker<'a> {
                 if self.unimported(ty, *pos) {
                     return None;
                 }
-                let found = self.enum_id(ty).or_else(|| self.generic_enum_of(ty, over));
+                let found = (self.enum_id(ty))
+                    .or_else(|| self.generic_enum_of(ty, over))
+                    .or_else(|| self.typedef_pattern(ty, name, binds, *pos, over));
                 let Some(eid) = found else {
+                    if self.typedef_of(ty).is_some() {
+                        return None;
+                    }
                     if self.no_module_type(ty, *pos) {
                         return None;
                     }
@@ -2956,6 +2980,9 @@ impl<'a> Checker<'a> {
             ExprKind::Call(f, args) => self.call(e, f, args, place),
             ExprKind::Field(base, name) => {
                 if let Some(r) = self.generic_variant(e, base, name, None, place) {
+                    return r;
+                }
+                if let Some(r) = self.typedef_variant(e, base, name, None, place) {
                     return r;
                 }
                 let ctor = matches!(place, Ty::Func(_))
@@ -3494,7 +3521,14 @@ impl<'a> Checker<'a> {
                 None => return (Ty::Err, Val::Runtime),
             }
         } else {
-            self.type_ids.get(name).copied()
+            match (self.type_ids.get(name), self.typedef_of(name)) {
+                (Some(&id), _) => Some(id),
+                (None, Some(t)) => match self.typedef_literal(e, name, t, place) {
+                    Some(id) => Some(id),
+                    None => return (Ty::Err, Val::Runtime),
+                },
+                (None, None) => None,
+            }
         };
         let Some(id) = id else {
             if self.no_module_type(name, e.pos) {
@@ -3674,6 +3708,11 @@ impl<'a> Checker<'a> {
                 }
                 if let Some(eid) = self.enum_of(base) {
                     let r = self.variant(e, eid, m, Some(args));
+                    self.last_callee = None;
+                    self.last_effect = Some(false);
+                    return r;
+                }
+                if let Some(r) = self.typedef_variant(e, base, m, Some(args), place) {
                     self.last_callee = None;
                     self.last_effect = Some(false);
                     return r;
@@ -3859,6 +3898,9 @@ impl<'a> Checker<'a> {
             return self.generic_call(e, f, name, None, args, place);
         }
         let Some(&id) = self.funcs.get(name) else {
+            if let Some(t) = self.typedef_of(name) {
+                return self.typedef_conversion(e, f, name, args, t);
+            }
             if self.consts.contains_key(name) {
                 let msg = format!("`{name}` is a const, not a function");
                 self.err("R8.const_not_fn", f.pos, msg, None);
