@@ -1,13 +1,43 @@
-// the ways the hints for `s[i]` name
+// `s[i]` is the rune that starts at byte `i`
+str join(str a, str b) {
+	print("join")
+	return a + b
+}
+
+int at(int i) {
+	print("at {i}")
+	return i
+}
+
+int cut(mut str s) {
+	s = "zz"
+	return 1
+}
+
+void show(rune r) {
+	print(r)
+}
+
 void main() {
-	str s = "añb"
-	int i = 1
-	[]rune cs = s.runes()
-	print(cs[i])
-	print(cs.len())
-	print(cs[0])
-	print(s.slice(1, 3).runes()[0])
-	[]rune changed = s.runes()
-	changed[0] = 'x'
-	print(changed.map(str(rune r) { return str(r) }).join(""))
+	str s = "hallo"
+	print(s[1])
+	print("häß"[1])
+	print(s[0] == 'h')
+	show(s[4])
+	switch s[2] {
+		case 'l':
+			print("l")
+		default:
+			print("?")
+	}
+	str all = "a€𐍈"
+	print("{all[0]}{all[1]}{all[4]}")
+	// left to right, temporaries released
+	print(join("é", "f")[at(2)])
+	print((s + "cd")[at(5)])
+	str m = "q{s}"
+	print(m[cut(mut m)])
+	print(m)
+	[]str xs = [s + "1"]
+	print(xs[0][at(5)])
 }

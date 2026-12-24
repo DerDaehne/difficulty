@@ -385,69 +385,68 @@ fn conversions() {
     );
 }
 
-/// The hint for reading the character `i` of `s`, with `cs` as the free name.
-fn char_hint(cs: &str, s: &str, i: &str) -> String {
-    format!("[]rune {cs} = {s}.runes(), then {cs}[{i}]; the length is {cs}.len(), {s}.len() counts bytes")
-}
-
 #[test]
-fn an_index_on_a_str_names_runes() {
-    for (body, at, s, i) in [
-        ("str s = \"x\"\nrune c = s[0]", "3:14", "s", "0"),
-        (
-            "int i = 0\nprint(\"abc\"[i + 1])",
-            "3:11",
-            "\"abc\"",
-            "i + 1",
-        ),
-        ("str s = \"x\"\nprint(s[0] == 'a')", "3:11", "s", "0"),
-        (
-            "[]str xs = [\"x\"]\nprint(\"{xs[0][1]}\")",
-            "3:13",
-            "xs[0]",
-            "1",
-        ),
-        ("str s = \"x\"\nprint(s.trim()[0])", "3:11", "s.trim()", "0"),
+fn an_index_on_a_str_is_a_rune() {
+    ok(&in_main(
+        "str s = \"ab\"\nrune c = s[1]\nint i = 0\nprint(int(s[i]) + int(c))",
+    ));
+    bad(
+        "str s = \"ab\"\nu8 i = 0\nprint(s[i])",
+        "4:13 R8 expected int, found u8 | int(i)",
+    );
+    bad(
+        "str s = \"ab\"\nstr c = s[0]",
+        "3:13 R8 expected str, found rune | str(s[0])",
+    );
+    for (cmp, hint) in [
+        ("s[0] == \"a\"", "str(s[0]) == \"a\""),
+        ("\"a\" != s[0]", "\"a\" != str(s[0])"),
     ] {
-        let want = format!("{at} R8 cannot index str | {}", char_hint("cs", s, i));
-        bad(body, &want);
+        let found = diags(&in_main(&format!("str s = \"ab\"\nprint({cmp})")));
+        assert!(found[0].ends_with(hint), "{found:?}");
     }
+    ok(&in_main(
+        "str s = \"ab\"\nstr c = str(s[0])\nprint(str(s[0]) == c && \"a\" != str(s[0]))",
+    ));
 }
 
 #[test]
-fn a_character_method_on_a_str_names_runes() {
+fn a_character_method_on_a_str_names_the_index() {
     for m in ["rune", "char_at", "at", "charAt", "char", "get"] {
         let want = format!(
-            "3:11 R4 `str` has no method `{m}` | {}",
-            char_hint("cs", "s", "1")
+            "3:11 R4 `str` has no method `{m}` | s[1], the character that starts at byte 1"
         );
         bad(&format!("str s = \"ab\"\nprint(s.{m}(1))"), &want);
     }
     bad(
         "str s = \"ab\"\nprint(s.slice(0, 1).rune())",
-        "3:11 R4 `str` has no method `rune` | s.slice(0, 1).runes()[0]",
+        "3:11 R4 `str` has no method `rune` | s.slice(0, 1)[0]",
     );
+    ok(&in_main(
+        "str s = \"ab\"\nprint(s[1])\nprint(s.slice(0, 1)[0])",
+    ));
 }
 
 #[test]
-fn an_assignment_to_a_character_says_to_build_a_new_str() {
+fn a_character_of_a_str_is_no_place() {
     let hint =
         "a str is not changed in place: change []rune cs = s.runes() and build a new str from cs";
     for line in ["s[0] = 'x'", "s[0] += 'x'"] {
         let want = format!("3:5 R8 cannot index str | {hint}");
         bad(&format!("str s = \"ab\"\n{line}"), &want);
     }
+    for f in ["set", "any"] {
+        let src = format!("void set(mut rune r) {{\n    r = 'x'\n}}\n\nvoid any[T](mut T v, T w) {{\n    v = w\n}}\n\nvoid main() {{\n    str s = \"ab\"\n    {f}(mut s[0]{})\n    print(s)\n}}\n", if f == "any" { ", 'x'" } else { "" });
+        assert_eq!(diags(&src), [format!("11:13 R8 cannot index str | {hint}")]);
+    }
 }
 
 #[test]
-fn the_name_in_the_hint_is_not_used_by_the_source() {
+fn the_name_in_the_write_hint_is_not_used_by_the_source() {
     for (taken, free) in [("int cs = 1", "cs2"), ("int cs = 1\nint cs2 = 2", "cs3")] {
-        let body = format!("str s = \"x\"\n{taken}\nprint(s[0])");
+        let body = format!("str s = \"x\"\n{taken}\ns[0] = 'y'");
         let line = body.lines().count() + 1;
-        let want = format!(
-            "{line}:11 R8 cannot index str | {}",
-            char_hint(free, "s", "0")
-        );
+        let want = format!("{line}:5 R8 cannot index str | a str is not changed in place: change []rune {free} = s.runes() and build a new str from {free}");
         bad(&body, &want);
     }
 }

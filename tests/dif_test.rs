@@ -975,3 +975,15 @@ test \"x\" {
     let want = r#""values":[{"expr":"id(\"a = b\")","value":"\"a = b\""}]"#;
     assert!(json.contains(want), "{json}");
 }
+
+#[test]
+fn an_expect_shows_the_character_of_a_str_operand() {
+    let d = Dir::new("str-index-value");
+    d.file(
+        "c.dif",
+        "test \"value\" {\n    str s = \"häß\"\n    expect(s[1] == 'b')\n}\n",
+    );
+    let (out, _, code) = d.dif(&["test", "c.dif"]);
+    assert!(out.contains("s[1] = 'ä'"), "{out}");
+    assert_eq!(code, 1);
+}

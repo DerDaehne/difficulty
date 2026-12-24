@@ -204,7 +204,7 @@ void main() {
 | `i8 i16 i32 u8 u16 u32 u64` | feste Breiten |
 | `f64 f32` | Gleitkomma; Ausgabe in der kürzesten Form, die beim Zurücklesen denselben Wert ergibt (`5`, `22.5`, `0.30000000000000004`); feste Nachkommastellen per `x.fixed(2)` |
 | `bool` | `true`/`false`; nur `bool` darf in `if`/`while` stehen |
-| `str` | UTF-8, unveränderlich; `s.len()` in Bytes, `s.runes()` zum Iterieren |
+| `str` | UTF-8, unveränderlich; `s.len()` in Bytes, `s[i]` liest das Zeichen am Byte `i`, `s.runes()` zum Iterieren |
 | `rune` | Unicode-Codepoint, Literal `'ä'` |
 | `[]T` | Liste, wächst, Copy-on-Write |
 | `map[K]V` | Map in Einfügereihenfolge (deterministische Ausgabe) |
@@ -1407,7 +1407,7 @@ Makros · Klassen, Vererbung, Objekte · Exceptions · Operator-Überladung (v0)
 | v0 | M0 Spec | Spezifikation entlang R1–R31, ADRs akzeptiert |
 | v0 | M1 „Hallo, nativ“ ✓ | `int`, `bool`, `str`-Literale, Funktionen, `const`, `if`/`while`/`for`, `print` → hello und fib als native Binaries, Größe und Laufzeit gemessen (`docs/measurements.md`) |
 | v0 | M2 „Kino“ ✓ | in fünf Scheiben, jede lauffähig: **a** `struct`, Methoden, `mut`, `enum`, `switch`, `if` als Ausdruck · **b** `?T`, `T!E`, `try`, `??`, `test`/`expect`/`dif test` · **c** Runtime mit RC und Copy-on-Write, `str`, `rune`, feste Ganzzahlbreiten, `f64`, `[]T`, `[N]T`, `map`, `io`, `os`, Formatangaben · **d** Funktionsliterale an Aufrufen (R26; das Block-Argument ist mit M3b entfallen) und die allgemeine std v0 (Text, Zahlen, Listen mit `filter`/`map`/`sort_by`/`any`/`all`, Maps, Dateien, Argumente), eingebaut vom Compiler, bevor es eigene Generics gibt · **e** `kino.dif` aus §5 läuft, Tests grün; **erste Agenten-Messung** (Haiku und Sonnet, danach Opus) |
-| v0 | M3 „Ausdruck“ | benannte Parameter, Funktionswerte als eigene Werte, eigene Generics, eigene Module (R16, `use name`, `pub`), std in difficulty selbst geschrieben → Aufgabenliste aus §4.11 ohne UI läuft. Dazu in der std: eine Spalten-Einheit für Text (`s.rune_count()`, Umrechnung Rune ↔ Byte für `slice`) und ein Zugriff auf das i-te Zeichen, der Agenten nicht in `s[i]` oder `s.rune(i)` laufen lässt (häufigste Falle der Agenten-Messung vom 2026-11-28), `os.mtime`, `io.copy_file`, `os.cache_dir` |
+| v0 | M3 „Ausdruck“ | benannte Parameter, Funktionswerte als eigene Werte, eigene Generics, eigene Module (R16, `use name`, `pub`), std in difficulty selbst geschrieben → Aufgabenliste aus §4.11 ohne UI läuft. Dazu in der std: eine Spalten-Einheit für Text (`s.rune_count()`, Umrechnung Rune ↔ Byte für `slice`); `s[i]` liest das Zeichen, das am Byte `i` beginnt (häufigste Falle der Agenten-Messung vom 2026-11-28; mitten im Zeichen bricht es ab, statt still ein anderes zu liefern), `os.mtime`, `io.copy_file`, `os.cache_dir` |
 | v0 | M3b „Schlank“ | Syntax-Verschlankung nach ADR 017 (unten): gebaute Formen fallen weg oder werden einfacher, `dif fix` schreibt alten Code um. Ziel: die Roadmap ohne Zuwachs an Syntax liefern |
 | v0 | M3c „Meldungen“ | Lehren aus der Agenten-Messung vom 2026-11-28 (unten): Hinweise für die häufigsten Meldungen, die heute ohne Hinweis kommen, Gewohnheiten aus C erkennen, Folgemeldungen dämpfen, `llms.txt` an den Stellen schärfen, an denen Modelle scheitern |
 | v0 | M4 „Werkzeug-Kern“ | `extern` und Linken über `dif.build`, `defer` (Argumente werden sofort ausgewertet, wie in Go), `dif check --json`, `fmt`, `fix` |
@@ -1452,7 +1452,7 @@ Nicht übernommen (das Gutachten rät selbst ab): Bit-Zuweisungen streichen, `as
 |---|---|---|
 | `err(…)` aus einer Funktion mit `?T` (`R8.type_mismatch` „expected ?int, found err(…)“, ohne Hinweis) | 70 von 92 `R8.type_mismatch` | Hinweis, der `?T` und `T!E` unterscheidet und die passende Rückgabe zeigt (`return none` oder Rückgabetyp `int!E`) |
 | Rechnen oder Vergleichen mit `?int`, `-` auf zwei `rune` (`R8.binary_types`, meist ohne Hinweis) | 48, davon 40 ohne Hinweis | Hinweis auf `??`, `switch` bzw. `int(r)` |
-| Zeichenzugriff `s[i]` (`R8.index_str`) und `s.rune(i)` (`R4.no_method`) | 21 und 48 (ein Lauf) | Hinweis mit der Form, die geht, und Zeichenzugriff in M3 (oben) |
+| Zeichenzugriff `s[i]` (`R8.index_str`) und `s.rune(i)` (`R4.no_method`) | 21 und 48 (ein Lauf) | `s[i]` liest das Zeichen am Byte `i`; `s.rune(i)` bekommt den Hinweis darauf (M3, oben) |
 | C-Gewohnheiten: `int *p`, `int a[10]`, `str[] xs`, Prototypen mit `;`, globale Variablen (`S1.expected_name`, `R3.body_expected_brace`, `R4.var_outside_fn`) | S1.expected_name 24, alle ohne Hinweis | Einträge in der Gewohnheitstabelle mit Hinweis (`[]int a`, „Funktionen brauchen keine Vorab-Deklaration“) |
 | Funktion in einer Funktion: eine Ursache, sieben Meldungen (`S1.block_unclosed` plus Folgen) | mehrfach | die Ursache in einem Satz melden („functions cannot be nested“), Folgemeldungen derselben Ursache unterdrücken |
 | falscher Hinweis bei `Hall hall` ohne Wert (`R2.needs_value` schlägt `Hall hall = 0` vor) | 5 | Hinweis nach Typ: `Hall hall = Hall{}`, `[]int xs = []`, `?T x = none` |

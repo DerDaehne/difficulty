@@ -387,8 +387,8 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
 - **Conversions (R31).** `T(x)` is exact or aborts (`u8(300)`: `300 does not fit in u8`;
   `int(2.5)`: `2.5 is not an exact int`): between ints, `f64(n)`, `int(x.round())`, `rune(n)`,
   `str(r)`. `n.to_u8()` gives `?u8`. Nothing converts by itself, `str` and numbers never.
-- **`str` and `rune`.** `'a'` is a `rune`; no `s[i]`: `s.slice(a, b)` counts bytes, `s.runes()`,
-  `len()`. Methods: `split lines trim trim_start trim_end lower upper contains starts_with
+- **`str` and `rune`.** `'a'` is a `rune`; `s[i]` is the rune at byte `i` (mid-rune: abort).
+  `len()`, `find`, `slice(a, b)` count bytes; `s.runes()` lists all. Methods: `split lines trim trim_start trim_end lower upper contains starts_with
   ends_with find replace repeat pad_left pad_right parse_int parse_f64 is_empty`; `rune`: `is_digit is_letter is_space to_digit` (`?int`, only `0`–`9`).
 - **Lists `[]T` (R5); no fixed-size `[N]T`.** Values: `ys = xs` copies, a write to one never shows
   in the other (copy-on-write inside, `push` is O(1)). `xs[i]` is checked (abort, R14);

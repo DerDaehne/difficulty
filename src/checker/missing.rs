@@ -214,6 +214,8 @@ impl<'a> Checker<'a> {
             ),
             (Ty::Int, Ty::Rune) if op == "-" => Some(format!("{a} - int({b})")),
             (Ty::Int, Ty::Rune) if op == "+" => Some(format!("rune({a} + int({b}))")),
+            (Ty::Rune, Ty::Str) if compared => Some(format!("str({a}) {op} {b}")),
+            (Ty::Str, Ty::Rune) if compared => Some(format!("{a} {op} str({b})")),
             (Ty::Rune, Ty::Int) if compared => Some(format!("int({a}) {op} {b}")),
             (Ty::Int, Ty::Rune) if compared => Some(format!("{a} {op} int({b})")),
             _ => None,

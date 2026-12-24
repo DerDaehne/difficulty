@@ -1477,6 +1477,15 @@ DIF_FN dif_list *dif_str_runes(dif_str s) {
     if (!r->len) return free(r), NULL;
     return r;
 }
+// `s[i]`: the rune that starts at byte `i` (R14)
+DIF_FN uint32_t dif_str_at(dif_str s, int64_t i, int l, int c) {
+    unsigned char first = (unsigned char)s.p[dif_idx(i, s.n, l, c)];
+    if (first < 0x80) return first;
+    if (dif_is_cont(s.p[i])) dif_panicf(l, c, "index %" PRId64 " is not on a character boundary", i);
+    uint32_t cp;
+    dif_utf8_step(s.p + i, s.n - i, &cp);
+    return cp;
+}
 
 // Unicode tables (dif_unicode.h): binary search for the last row with lo <= cp
 DIF_FN const uint32_t *dif_uc_row(const void *t, size_t n, size_t stride, uint32_t cp) {

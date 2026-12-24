@@ -1,6 +1,5 @@
-// expect: error[R8] 4:11
+// expect: error[R8] 4:2
 void main() {
 	str s = "añb"
-	rune c = s[1]
-	print(c)
+	s[1] = 'x'
 }

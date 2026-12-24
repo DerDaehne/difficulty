@@ -2049,6 +2049,11 @@ impl<'a> Emitter<'a> {
             ExprKind::TypeApp(..) | ExprKind::Missing | ExprKind::BlockAfterCall => "0".into(),
             ExprKind::ListLit(items) => self.list_lit(e, items),
             ExprKind::MapLit(entries) => self.map_lit(e, entries),
+            ExprKind::Index(base, idx, bp) if self.ty(base) == Ty::Str => {
+                let (pre, v) = self.ordered(&[Arg::Ref(base), Arg::Val(idx, Ty::Int)]);
+                let at = format!("dif_str_at({}, {}, {}, {})", v[0], v[1], bp.line, bp.col);
+                Self::with_pre(pre, at)
+            }
             ExprKind::Index(base, idx, bp) => self.map_get(e, base, idx, *bp),
             // at a `?T!E` place the checker records the result type: build the `?T`, then wrap it
             ExprKind::NoneVal | ExprKind::SomeVal(_) => {

@@ -608,7 +608,8 @@ impl<'a> Checker<'a> {
     pub(super) fn conv_hint(&self, want: Ty, got: Ty, e: &Expr) -> Option<String> {
         let ok = (want.is_int() && (got.is_number() || got == Ty::Rune))
             || (want.is_float() && got.is_int())
-            || (want == Ty::Rune && got.is_int());
+            || (want == Ty::Rune && got.is_int())
+            || (want == Ty::Str && got == Ty::Rune);
         ok.then(|| format!("{}({})", self.tn(want), self.text(e)))
     }
 
@@ -824,15 +825,13 @@ impl<'a> Checker<'a> {
                 self.at_place(k, idx, None);
                 (self.opt(v), Val::Runtime)
             }
+            Ty::Str if !written => {
+                self.at_place(Ty::Int, idx, None);
+                (Ty::Rune, Val::Runtime)
+            }
             Ty::Str => {
                 self.rvalue(idx);
-                let hint = if written {
-                    let (cs, s) = (self.free_name("cs"), self.text(base));
-                    format!("a str is not changed in place: change []rune {cs} = {s}.runes() and build a new str from {cs}")
-                } else {
-                    self.char_hint(base, idx)
-                };
-                self.err("R8.index_str", e.pos, "cannot index str", Some(hint));
+                self.str_write_error(e.pos, base);
                 (Ty::Err, Val::Runtime)
             }
             t => {
@@ -844,10 +843,24 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// How to reach the character `i` of the `str` `base`, which has no index.
-    fn char_hint(&self, base: &Expr, i: &Expr) -> String {
-        let (cs, s, i) = (self.free_name("cs"), self.text(base), self.text(i));
-        format!("[]rune {cs} = {s}.runes(), then {cs}[{i}]; the length is {cs}.len(), {s}.len() counts bytes")
+    fn str_write_error(&mut self, pos: Pos, base: &Expr) {
+        let (cs, s) = (self.free_name("cs"), self.text(base));
+        let hint = format!("a str is not changed in place: change []rune {cs} = {s}.runes() and build a new str from {cs}");
+        self.err("R8.index_str", pos, "cannot index str", Some(hint));
+    }
+
+    /// Reports `s[i]` of a `str` passed with `mut`: it can be read but is no place.
+    pub(super) fn str_char_passed_mut(&mut self, e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::Index(base, _, _)
+                if self.exprs.get(&(base.pos.offset, base.end)) == Some(&Ty::Str) =>
+            {
+                self.str_write_error(e.pos, base);
+                true
+            }
+            ExprKind::Paren(x) => self.str_char_passed_mut(x),
+            _ => false,
+        }
     }
 
     /// `stem`, or `stem2` and so on if any word of the source is already that name.
@@ -862,9 +875,10 @@ impl<'a> Checker<'a> {
     /// The way to a method that a `str` or a list does not have, if another form does it.
     fn access_hint(&self, bt: Ty, base: &Expr, m: &str, args: &[Expr]) -> Option<String> {
         match (bt, m, args) {
-            (Ty::Str, "rune", []) => Some(format!("{}.runes()[0]", self.text(base))),
+            (Ty::Str, "rune", []) => Some(format!("{}[0]", self.text(base))),
             (Ty::Str, "rune" | "char_at" | "at" | "charAt" | "char" | "get", [i]) => {
-                Some(self.char_hint(base, i))
+                let (s, i) = (self.text(base), self.text(i));
+                Some(format!("{s}[{i}], the character that starts at byte {i}"))
             }
             (Ty::List(_), "at" | "get", [i]) => {
                 Some(format!("{}[{}]", self.text(base), self.text(i)))

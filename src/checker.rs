@@ -4226,6 +4226,9 @@ impl<'a> Checker<'a> {
                         continue;
                     }
                     let (t, _) = self.expr(inner);
+                    if self.str_char_passed_mut(inner) {
+                        continue;
+                    }
                     if self.map_entry(inner) {
                         self.map_place_error(inner);
                         continue;

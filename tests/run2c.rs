@@ -166,6 +166,26 @@ fn aborts_of_part_2c() {
             "slice 1..2 is not on character boundaries (main.dif:2:16)",
         ),
         (
+            "str s = \"hallo\"\nprint(s[5])",
+            "index 5 out of bounds for length 5 (main.dif:3:12)",
+        ),
+        (
+            "str s = \"hallo\"\nint i = -1\nprint(s[i])",
+            "index -1 out of bounds for length 5 (main.dif:4:12)",
+        ),
+        (
+            "str s = \"\"\nprint(s[0])",
+            "index 0 out of bounds for length 0 (main.dif:3:12)",
+        ),
+        (
+            "print(\"häß\"[2])",
+            "index 2 is not on a character boundary (main.dif:2:16)",
+        ),
+        (
+            "print(\"a€\"[3])",
+            "index 3 is not on a character boundary (main.dif:2:15)",
+        ),
+        (
             "print(repeat(0, -1))",
             "repeat count -1 is negative (main.dif:2:11)",
         ),
