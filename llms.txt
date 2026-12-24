@@ -559,7 +559,7 @@ Built into the compiler; no import except `use std.io` / `use std.os`. `f` is a 
 
 - **Functions:** `print(x)`, `range(a, b)` (`[]int`), `repeat(x, n)`, `expect(c)`, `expect_panic(text, f)` (tests),
   `assert(c)`, conversions `int(x) f64(x) str(r) u8(x) rune(n) …`.
-- **Numbers:** `abs min max pad wrap_add wrap_sub wrap_mul to_u8 to_i8 … to_u64` (`?T`); `f64`: `round trunc floor ceil sqrt abs min max fixed`.
+- **Numbers** (methods: `a.min(b)`, not `min(a, b)`): `abs min max pad wrap_add wrap_sub wrap_mul to_u8 to_i8 … to_u64` (`?T`); `f64`: `round trunc floor ceil sqrt abs min max fixed`.
 - **Methods of `str`, `rune`, lists, maps, `io`, `os`:** listed in part 2c. With a function: `filter(bool(T))
   map(R(T)) sort_by(bool(T, T)) any(bool(T)) all(bool(T))`.
 
