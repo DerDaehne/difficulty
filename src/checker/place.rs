@@ -156,10 +156,10 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `?T`; a function type stands in parentheses there.
-    fn optional(&self, t: Ty) -> String {
+    /// `?T`; a function type and a `T!E` stand in parentheses there.
+    pub(super) fn optional(&self, t: Ty) -> String {
         match t {
-            Ty::Func(_) => format!("?({})", self.code_ty(t)),
+            Ty::Func(_) | Ty::Res(_) => format!("?({})", self.code_ty(t)),
             _ => format!("?{}", self.code_ty(t)),
         }
     }
@@ -171,7 +171,11 @@ impl<'a> Checker<'a> {
     }
 
     /// `ok!error`, if that can be written: after `!` stands no `?T`, no result and no function.
-    fn result_of(&self, ok: Ty, error: Ty) -> Option<String> {
+    pub(super) fn result_of(&self, ok: Ty, error: Ty) -> Option<String> {
+        if let Ty::Res(i) = ok {
+            // only one `!` can be written: the result itself, if it has this error
+            return (self.ress[i as usize].1 == error).then(|| self.code_ty(ok));
+        }
         let unwritable = matches!(ok, Ty::Func(_))
             || matches!(
                 error,

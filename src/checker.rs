@@ -870,7 +870,7 @@ impl<'a> Checker<'a> {
             Ty::FloatLit => "f64".into(),
             Ty::Rune => "rune".into(),
             Ty::Named(id) => self.type_text(id, self.pasting.get()),
-            Ty::Opt(i) => format!("?{}", self.tn(self.opts[i as usize])),
+            Ty::Opt(i) => format!("?{}", self.tn_elem(self.opts[i as usize])),
             Ty::Res(i) => {
                 let (t, e) = self.ress[i as usize];
                 format!("{}!{}", self.tn(t), self.tn(e))
@@ -895,7 +895,7 @@ impl<'a> Checker<'a> {
     /// An element type: a result needs parentheses (`[](int!E)`).
     fn tn_elem(&self, t: Ty) -> String {
         match t {
-            Ty::Res(_) => format!("({})", self.tn(t)),
+            Ty::Res(_) | Ty::Func(_) => format!("({})", self.tn(t)),
             _ => self.tn(t),
         }
     }
@@ -4648,10 +4648,14 @@ impl<'a> Checker<'a> {
             Ty::Opt(i) => {
                 if let Some(o) = or {
                     let msg = "`or` needs a function that returns U!F";
-                    let hint = format!(
-                        "remove the or part, or return {}!F",
-                        self.code_ty(self.opts[i as usize])
-                    );
+                    let hint = match self.opts[i as usize] {
+                        // no second `!` can be written
+                        t @ Ty::Res(_) => {
+                            format!("remove the or part, or return {}", self.code_ty(t))
+                        }
+                        Ty::Func(_) => "remove the or part".to_string(),
+                        t => format!("remove the or part, or return {}!F", self.code_ty(t)),
+                    };
                     self.err("R12.or_needs_result_fn", o.pos, msg, Some(hint));
                     return (Ty::Err, Val::Runtime);
                 }
@@ -4667,17 +4671,16 @@ impl<'a> Checker<'a> {
             }
             _ => {
                 let want = match xt {
-                    Ty::Res(i) => {
-                        let error = self.ress[i as usize].1;
-                        format!("{}!{}", self.code_ty(ret), self.code_ty(error))
-                    }
-                    _ => format!("?{}", self.code_ty(ret)),
+                    Ty::Res(i) => self.result_of(ret, self.ress[i as usize].1),
+                    // ?void does not exist
+                    _ => (ret != Ty::Void).then(|| self.optional(ret)),
                 };
                 let msg = "`try` needs a function that returns T!E or ?T";
-                let hint = if ret == Ty::Void && matches!(xt, Ty::Opt(_)) {
-                    "use ?? or switch".to_string() // ?void does not exist
-                } else {
-                    format!("change the return type to {want}, or use ?? or switch")
+                let hint = match want {
+                    Some(want) => {
+                        format!("change the return type to {want}, or use ?? or switch")
+                    }
+                    None => "use ?? or switch".to_string(),
                 };
                 self.err("R12.try_needs_result_fn", e.pos, msg, Some(hint));
                 return (Ty::Err, Val::Runtime);

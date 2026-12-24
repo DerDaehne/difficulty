@@ -1,0 +1,10 @@
+T id[T](T x) {
+	return x
+}
+
+void main() {
+	?(int!str) a = some(1)
+	?int!str b = 2
+	print(id(a))
+	print(id(b))
+}

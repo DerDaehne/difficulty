@@ -649,7 +649,7 @@ fn test_a_function_type_is_optional_in_parentheses_and_takes_no_bang() {
     mismatch(
         &f("?(int(int))", ERR),
         ERR,
-        "expected ?int(int), found err(…)",
+        "expected ?(int(int)), found err(…)",
         Some("return none"),
     );
     let src = in_main("int(int) x = none\nprint(1)");
@@ -824,4 +824,148 @@ fn test_none_at_an_optional_result_is_no_error() {
         &src,
         "ok(none)\nok(none)\ntrue\nok(none)\nok(none)\n[ok(none), ok(some(1))]\n",
     );
+}
+
+/// `?(int!str) a = <value>` in `main`, after `enum E`.
+fn declared(value: &str) -> String {
+    format!("enum E {{\n\tA\n}}\n\nvoid main() {{\n\t?(int!str) a = {value}\n\tprint(a)\n}}\n")
+}
+
+#[test]
+fn test_err_at_an_optional_result_declares_the_result_itself() {
+    let msg = "expected ?(int!str), found err(…)";
+    let hint = "write none, or declare it as int!str a";
+    mismatch(&declared(ERR), "err", msg, Some(hint));
+    mismatch(&declared("err(E.A)"), "err", msg, Some("write none"));
+    prints(&declared("none"), "none\n");
+    prints(
+        &declared(ERR).replace("?(int!str)", "int!str"),
+        "err(\"odd\")\n",
+    );
+}
+
+/// `f` of type `?(int!str)` with the body `body`; `main` prints `f(1)`.
+fn optional_result_fn(body: &str) -> String {
+    format!("?(int!str) f(int n) {{\n{body}}}\n\nvoid main() {{\n\tprint(f(1))\n}}\n")
+}
+
+#[test]
+fn test_return_err_in_an_optional_result_function_names_a_type_that_can_be_written() {
+    let msg = "expected ?(int!str), found err(…)";
+    let plain = optional_result_fn("\treturn err(\"odd\")\n");
+    let hint = "return none, or change the return type of `f` to int!str";
+    mismatch(&plain, "err", msg, Some(hint));
+    prints(&plain.replace("?(int!str)", "int!str"), "err(\"odd\")\n");
+
+    let other = optional_result_fn("\treturn err(3)\n");
+    mismatch(&other, "err", msg, Some("return none"));
+    prints(&other.replace("err(3)", "none"), "none\n");
+
+    let with_none =
+        optional_result_fn("\tif n == 0 {\n\t\treturn none\n\t}\n\treturn err(\"odd\")\n");
+    let hint = "return none, or change the return type of `f` to ?int!str";
+    mismatch(&with_none, "err", msg, Some(hint));
+    prints(
+        &with_none.replace("?(int!str)", "?int!str"),
+        "err(\"odd\")\n",
+    );
+}
+
+#[test]
+fn test_err_as_argument_and_field_value_names_the_optional_result_in_parentheses() {
+    let types = "struct S {\n\t?(int!str) v\n}\n\nvoid g(?(int!str) x) {\n\tprint(x)\n}\n\n";
+    let msg = "expected ?(int!str), found err(…)";
+    let hint = "write none; a ?(int!str) holds no error";
+    for body in [
+        "g(@)",
+        "print(S{v: @})",
+        "S s = S{v: none}\ns.v = @\nprint(s)",
+    ] {
+        let src = format!("{types}{}", in_main(&body.replace('@', ERR)));
+        mismatch(&src, "err", msg, Some(hint));
+        let fixed = format!("{types}{}", in_main(&body.replace('@', "none")));
+        assert_eq!(check_source(&fixed), [], "{fixed}");
+    }
+}
+
+#[test]
+fn test_nested_types_stand_in_messages_as_they_are_written() {
+    let head = "int inc(int x) {\n\treturn x + 1\n}\n\nstruct Box[T] {\n\tT v\n}\n\n";
+    let cases = [
+        ("?(int(int))", "inc"),
+        ("?(int!str)", "some(1)"),
+        ("[](int(int))", "[inc]"),
+        ("map[str](int(int))", "{\"a\": inc}"),
+        ("map[(int(int))]int", "{}"),
+        ("Box[?(int!str)]", "Box{v: some(1)}"),
+        ("[](int!str)", "[1]"),
+        ("map[(int!str)]int", "{}"),
+        ("[]?int", "[1]"),
+        ("?int!str", "1"),
+        ("?int(int)", "lookup"),
+        ("Box[int(int)]", "Box{v: inc}"),
+        ("Box[int!str]", "Box{v: 1}"),
+    ];
+    for (ty, value) in cases {
+        let value = if value == "lookup" {
+            "[1].first"
+        } else {
+            value
+        };
+        let src = format!(
+            "{head}{}",
+            in_main(&format!("{ty} a = {value}\nbool b = a"))
+        );
+        let got: Vec<_> = check_source(&src).into_iter().map(|d| d.msg).collect();
+        assert_eq!(
+            got.last(),
+            Some(&format!("expected bool, found {ty}")),
+            "{src}"
+        );
+    }
+    let src = format!(
+        "int!str g() {{\n\treturn 1\n}}\n\n?int!str f() {{\n\treturn g()\n}}\n\n{}",
+        in_main("?(int!str) a = some(1)\n?int!str b = f()\na = b")
+    );
+    let msg = "expected ?(int!str), found ?int!str";
+    assert_eq!(
+        check_source(&src).pop().map(|d| d.msg),
+        Some(msg.to_string())
+    );
+}
+
+/// `f` of type `ret` with the body `body`, next to `inc` and `g`, which gives an `int!str`.
+fn beside_g(ret: &str, body: &str) -> String {
+    format!(
+        "typedef int(int) Fn\n\nint inc(int x) {{\n\treturn x + 1\n}}\n\nint!str g() {{\n\treturn 1\n}}\n\n{ret} f(?int a) {{\n{body}}}\n\nvoid main() {{\n}}\n"
+    )
+}
+
+fn first_hint(src: &str) -> Option<String> {
+    check_source(src).into_iter().find_map(|d| d.hint)
+}
+
+#[test]
+fn test_try_hint_writes_a_return_type_that_compiles() {
+    let body = "\tint n = try a\n\tprint(n)\n\treturn inc\n";
+    let hint = "change the return type to ?(int(int)), or use ?? or switch";
+    assert_eq!(first_hint(&beside_g("Fn", body)), Some(hint.to_string()));
+    assert_eq!(check_source(&beside_g("?(int(int))", body)), []);
+    let body = "\tint n = try g()\n\tprint(n)\n\treturn inc\n";
+    let hint = Some("use ?? or switch".to_string());
+    assert_eq!(first_hint(&beside_g("Fn", body)), hint);
+}
+
+#[test]
+fn test_or_hint_writes_no_second_bang() {
+    let body = "\treturn try g() or 2\n";
+    let hint = "remove the or part, or return int!str";
+    assert_eq!(
+        first_hint(&beside_g("?(int!str)", body)),
+        Some(hint.to_string())
+    );
+    assert_eq!(check_source(&beside_g("int!str", "\treturn try g()\n")), []);
+    let body = "\tint n = try g() or 2\n\tprint(n)\n\treturn inc\n";
+    let hint = Some("remove the or part".to_string());
+    assert_eq!(first_hint(&beside_g("?(int(int))", body)), hint);
 }

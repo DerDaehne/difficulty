@@ -1,0 +1,6 @@
+// expect: error[R8] 4:17
+// the hint is `write none, or declare it as int!str a`
+void main() {
+	?(int!str) a = err("a")
+	print(a)
+}
