@@ -1,0 +1,19 @@
+U min_of[ordered U](U a, U b) {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+U id[U](U y) {
+	return y
+}
+
+void half[T](T x) {
+	f64 v = id(min_of(7, 9))
+	print(v / 2)
+}
+
+void main() {
+	half("s")
+}

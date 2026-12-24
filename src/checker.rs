@@ -1576,6 +1576,23 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// The hint of H1: a call that assigns the result back is named only if the result has the
+    /// parameter's type.
+    fn copy_hint(&self, id: usize, k: usize) -> String {
+        let info = &self.fns[id];
+        let (f, take) = (info.decl, self.signature(id, Some(k)));
+        if info.ret != info.params[k].ty {
+            return format!("take it as mut: {take}");
+        }
+        let param = &f.params[k].name;
+        let receiver = if f.recv.is_some() { "…." } else { "" };
+        let before = if k > 0 { "…, " } else { "" };
+        let after = if k + 1 < f.params.len() { ", …" } else { "" };
+        let name = generics::base_of(&f.name);
+        let call = format!("{receiver}{name}({before}{param}{after})");
+        format!("pass the last use (`{param} = {call}`), or take it as mut: {take}")
+    }
+
     fn func(&mut self, f: &'a Func) {
         let Some(id) = self.fns.iter().position(|x| std::ptr::eq(x.decl, f)) else {
             return;
@@ -1626,12 +1643,7 @@ impl<'a> Checker<'a> {
                     "`{}` is changed here but taken without mut: every call copies it unless the caller passes its last use",
                     p.name
                 );
-                let hint = format!(
-                    "pass the last use (`{0} = {1}({0}, …)`), or take it as mut: {2}",
-                    p.name,
-                    f.name,
-                    self.signature(id, Some(k))
-                );
+                let hint = self.copy_hint(id, k);
                 self.hints
                     .push(Diag::new("H1.param_copy", p.pos, msg).hint(hint));
             }

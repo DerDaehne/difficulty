@@ -165,3 +165,116 @@ fn hints_are_notes_and_do_not_fail_the_check() {
     assert_eq!(bad.status.code(), Some(1));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Changes its list, with every kind of head the hint has to write a call for: the program with
+/// `CALL` for a call, the call today's header takes, the call a `mut` header takes, the hint.
+const HEADS: [(&str, &str, &str, &str); 5] = [
+    (
+        "[]T add[T]([]T xs, T x) {\n\txs.push(x)\n\treturn xs\n}\n\nvoid main() {\n\t[]int xs = [1]\n\tCALL\n\tprint(xs)\n}\n",
+        "xs = add(xs, 1)",
+        "_ = add(mut xs, 1)",
+        "pass the last use (`xs = add(xs, …)`), or take it as mut: []T add[T](mut []T xs, T x)",
+    ),
+    (
+        "[]int two(int k, []int xs) {\n\txs.push(k)\n\treturn xs\n}\n\nvoid main() {\n\t[]int xs = [1]\n\tCALL\n\tprint(xs)\n}\n",
+        "xs = two(1, xs)",
+        "_ = two(1, mut xs)",
+        "pass the last use (`xs = two(…, xs)`), or take it as mut: []int two(int k, mut []int xs)",
+    ),
+    (
+        "struct Box {\n\tint n\n}\n\n[]int Box.grow([]int ys) {\n\tys.push(self.n)\n\treturn ys\n}\n\nvoid main() {\n\tBox b = Box{n: 1}\n\t[]int ys = [1]\n\tCALL\n\tprint(ys)\n}\n",
+        "ys = b.grow(ys)",
+        "_ = b.grow(mut ys)",
+        "pass the last use (`ys = ….grow(ys)`), or take it as mut: []int Box.grow(mut []int ys)",
+    ),
+    (
+        "int size[T]([]T xs, T x) {\n\txs.push(x)\n\treturn xs.len()\n}\n\nvoid main() {\n\t[]int xs = [1]\n\tCALL\n\tprint(xs)\n}\n",
+        "_ = size(xs, 1)",
+        "_ = size(mut xs, 1)",
+        "take it as mut: int size[T](mut []T xs, T x)",
+    ),
+    (
+        "int plain([]int xs) {\n\txs.push(1)\n\treturn xs.len()\n}\n\nvoid main() {\n\t[]int xs = [1]\n\tCALL\n\tprint(xs)\n}\n",
+        "_ = plain(xs)",
+        "_ = plain(mut xs)",
+        "take it as mut: int plain(mut []int xs)",
+    ),
+];
+
+fn hint_texts(src: &str) -> Vec<String> {
+    let found = dif::check_hints("main.dif", src.as_bytes());
+    found.into_iter().filter_map(|d| d.hint).collect()
+}
+
+#[test]
+fn hint_names_a_call_only_where_the_result_is_the_parameter() {
+    for (program, call, _, hint) in HEADS {
+        let src = program.replace("CALL", call);
+        assert_eq!(hint_texts(&src), [hint], "{src}");
+    }
+}
+
+/// The program with the forms of the hint written in: the named call, then the `mut` header.
+#[test]
+fn every_form_of_the_hint_compiles() {
+    for (program, call, mut_call, _) in HEADS {
+        let hint = hint_texts(&program.replace("CALL", call)).concat();
+        if let Some((_, rest)) = hint.split_once('`') {
+            let (call, _) = rest.split_once('`').unwrap();
+            let src = program.replace("CALL", &call.replace("….", "b.").replace('…', "1"));
+            assert_eq!(dif::check_source(&src), [], "{src}");
+        }
+        let (_, header) = hint.split_once("take it as mut: ").unwrap();
+        let old = header.replace("mut ", "");
+        assert!(program.contains(&old), "{old}");
+        let src = program.replace(&old, header).replace("CALL", mut_call);
+        assert_eq!(dif::check_source(&src), [], "{src}");
+        assert!(hint_texts(&src).is_empty(), "{src}");
+    }
+}
+
+/// A generic function of another module is named as its own file writes it, and the form
+/// compiles there.
+#[test]
+fn hint_writes_the_name_of_a_module_as_its_file_does() {
+    let dir = work("module");
+    let util = "pub []T add[T]([]T xs, T x) {\n\txs.push(x)\n\treturn xs\n}\n";
+    std::fs::write(dir.join("util.dif"), util).unwrap();
+    let main = "use util\n\nvoid main() {\n\tprint(util.add([1], 2))\n}\n";
+    std::fs::write(dir.join("main.dif"), main).unwrap();
+    let dif = |args: &[&str]| {
+        let mut run = Command::new(env!("CARGO_BIN_EXE_dif"));
+        run.current_dir(&dir).args(args).output().unwrap()
+    };
+    let hinted = dif(&["check", "--hints", "main.dif"]);
+    let err = String::from_utf8_lossy(&hinted.stderr);
+    assert!(err.contains("(`xs = add(xs, …)`)"), "{err}");
+    let followed = "\npub []int more([]int xs) {\n\txs = add(xs, 3)\n\treturn xs\n}\n";
+    std::fs::write(dir.join("util.dif"), format!("{util}{followed}")).unwrap();
+    let checked = dif(&["check", "main.dif"]);
+    assert_eq!(checked.status.code(), Some(0), "{checked:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn json_carries_the_hint_and_a_plain_check_is_silent() {
+    let dir = work("json");
+    let file = dir.join("main.dif");
+    let (program, call, _, hint) = HEADS[0];
+    std::fs::write(&file, program.replace("CALL", call)).unwrap();
+    let check = |args: &[&str]| {
+        let mut run = Command::new(env!("CARGO_BIN_EXE_dif"));
+        run.arg("check").args(args).arg(&file).output().unwrap()
+    };
+    let json = check(&["--hints", "--json"]);
+    let out = String::from_utf8_lossy(&json.stdout);
+    assert_eq!(json.status.code(), Some(0), "{out}");
+    assert!(out.contains(&format!("\"hint\":\"{hint}\"")), "{out}");
+    let plain = check(&[]);
+    assert_eq!(plain.status.code(), Some(0));
+    assert!(
+        plain.stdout.is_empty() && plain.stderr.is_empty(),
+        "{plain:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
