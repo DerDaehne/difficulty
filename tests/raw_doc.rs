@@ -453,9 +453,20 @@ fn dif_fix_keeps_the_output() {
         err.contains("error[L10]") && err.contains("error[L2]"),
         "{err}"
     );
+    let shown = "main.dif:1
+  - /// Sums two numbers.
+  + // Sums two numbers.
+main.dif:7
+  - \tstr one = `{\"n\": 3}`
+  + \tstr one = \"\\{\\\"n\\\": 3\\}\"
+main.dif:9
+  - \tprint(`C:\\temp`.len()) /// 7
+  + \tprint(\"C:\\\\temp\".len()) // 7
+fixed 4 in main.dif
+";
     assert_eq!(
         d.dif(&["fix", "main.dif"]),
-        ("fixed 4 in main.dif\n".into(), String::new(), 0)
+        (shown.into(), String::new(), 0)
     );
     assert_eq!(std::fs::read_to_string(&file).unwrap(), new);
     assert_eq!(

@@ -506,17 +506,29 @@ fn fix_writes_only_the_file_named_and_never_moves_a_fix_to_another() {
 
 #[test]
 fn fix_of_a_folder_writes_every_file_and_then_reports_the_end_state() {
-    // `a.dif` comes first and its fix needs `z.dif` without syntax errors
+    // `a.dif` comes first and its second fix needs `z.dif` without syntax errors: `a.dif` is
+    // written twice and shown once, against its first content
     let dir = folder_with(&[
         (
             "a.dif",
-            "use z\n\nbool more[T](T a, T b) {\n\treturn a > b\n}\n\nvoid main() {\n\tprint(more(2, 1))\n}\n",
+            "use z\n\nbool more[T](T a, T b) {\n\treturn a > b;\n}\n\nvoid main() {\n\tprint(more(2, 1))\n}\n",
         ),
         ("z.dif", "int f() {\n\treturn 1;\n}\n"),
     ]);
     let (out, err, code) = dif(&dir, &["fix", "."]);
     assert_eq!((err.as_str(), code), ("", 0), "{out}");
-    assert_eq!(out, "fixed 1 in a.dif\nfixed 1 in z.dif\n");
+    let shown = "a.dif:3
+  - bool more[T](T a, T b) {
+  - \treturn a > b;
+  + bool more[ordered T](T a, T b) {
+  + \treturn a > b
+fixed 2 in a.dif
+z.dif:2
+  - \treturn 1;
+  + \treturn 1
+fixed 1 in z.dif
+";
+    assert_eq!(out, shown);
     std::fs::remove_dir_all(dir).unwrap();
 }
 

@@ -1874,7 +1874,11 @@ fn type_arguments_at_a_value_of_a_module_are_removed_only_in_the_file_of_the_cal
         let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap();
         let (main, after) = (read("main.dif"), read("util.dif"));
         std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(String::from_utf8_lossy(&r.stdout), "fixed 1 in main.dif\n");
+        // only the first of the lines changes
+        let first = |s: &'static str| s.split('\n').next().unwrap_or(s);
+        let (was, is) = (first(old), first(new));
+        let shown = format!("main.dif:4\n  - \t{was}\n  + \t{is}\nfixed 1 in main.dif\n");
+        assert_eq!(String::from_utf8_lossy(&r.stdout), shown);
         assert_eq!((main, after), (program(new), util));
         assert_eq!(
             told(&[("main.dif", &program(new)), ("util.dif", UTIL)]),

@@ -9,6 +9,11 @@ const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 const BEFORE: &str = "void main() {\n\tvar x = 5;\n\tprint(x)\n}\n";
 const AFTER: &str = "void main() {\n\tint x = 5\n\tprint(x)\n}\n";
 
+/// What `dif fix` prints for `BEFORE`.
+fn fixed_before(file: &str) -> String {
+    format!("{file}:2\n  - \tvar x = 5;\n  + \tint x = 5\nfixed 2 in {file}\n")
+}
+
 /// Only a hint remains in this program (`H1.param_copy`): it has no fix.
 const HINT: &str = "[]int bump([]int xs) {\n\txs[0] = xs[0] + 1\n\treturn xs\n}\n\nvoid main() {\n\t[]int xs = [1]\n\txs = bump(xs)\n\tprint(xs[0])\n}\n";
 
@@ -261,7 +266,7 @@ fn command_fixes_a_file() {
     d.file("main.dif", BEFORE.as_bytes());
     assert_eq!(
         d.dif(&["fix", "main.dif"]),
-        ("fixed 2 in main.dif\n".into(), String::new(), 0)
+        (fixed_before("main.dif"), String::new(), 0)
     );
     assert_eq!(d.read("main.dif"), AFTER.as_bytes());
     // nothing to do: no output, file untouched, no temp file left
@@ -287,9 +292,53 @@ fn command_leaves_a_file_without_fix_alone() {
     // fixed part written, rest reported
     d.file("main.dif", b"void main() {\n\tprint(y);\n}\n");
     let (out, err, code) = d.dif(&["fix", "main.dif"]);
-    assert_eq!((out.as_str(), code), ("fixed 1 in main.dif\n", 1));
+    let want = "main.dif:2\n  - \tprint(y);\n  + \tprint(y)\nfixed 1 in main.dif\n";
+    assert_eq!((out.as_str(), code), (want, 1));
     assert!(err.contains("error[R4]"), "{err}");
     assert_eq!(d.read("main.dif"), src.as_bytes());
+}
+
+#[test]
+fn command_shows_joined_lines_as_one_block_numbered_in_the_new_file() {
+    let d = Dir::new("shown-join");
+    let old = "void main()\n{\n\tvar x = 5;\n\tif x > 1 {\n\t\tprint(x);\n\t}\n\telse {\n\t\tprint(0)\n\t}\n}\n";
+    d.file("brace.dif", old.as_bytes());
+    let shown = "brace.dif:1
+  - void main()
+  - {
+  - \tvar x = 5;
+  + void main() {
+  + \tint x = 5
+brace.dif:4
+  - \t\tprint(x);
+  - \t}
+  - \telse {
+  + \t\tprint(x)
+  + \t} else {
+fixed 5 in brace.dif
+";
+    assert_eq!(
+        d.dif(&["fix", "brace.dif"]),
+        (shown.into(), String::new(), 0)
+    );
+}
+
+#[test]
+fn command_shows_only_the_first_and_the_last_state_of_several_rounds() {
+    let d = Dir::new("shown-rounds");
+    d.file("main.dif", CHAIN.as_bytes());
+    let shown = "main.dif:6
+  - int f(int a, int b = 2, int d = 3) {
+  + int f(int a, int b, int d) {
+main.dif:12
+  - \tprint(f(1, d: bump(x), b: 5))
+  + \tprint(f(1, 5, bump(mut x)))
+fixed 3 in main.dif
+";
+    assert_eq!(
+        d.dif(&["fix", "main.dif"]),
+        (shown.into(), String::new(), 0)
+    );
 }
 
 #[test]
@@ -332,7 +381,7 @@ fn command_directory_is_recursive_and_sorted() {
     d.file("sub/ok.dif", AFTER.as_bytes());
     d.file("sub/notes.txt", b"var x = 1;");
     names.sort();
-    let want: String = names.iter().map(|n| format!("fixed 2 in {n}\n")).collect();
+    let want: String = names.iter().map(|n| fixed_before(n)).collect();
     assert_eq!(d.dif(&["fix", "."]), (want, String::new(), 0));
     assert_eq!(d.read("sub/a.dif"), AFTER.as_bytes());
     assert_eq!(d.read("sub/notes.txt"), b"var x = 1;");
@@ -340,7 +389,7 @@ fn command_directory_is_recursive_and_sorted() {
     d.file("sub/bad.dif", b"void main() {\n\tprint(y)\n}\n");
     d.file("c.dif", BEFORE.as_bytes());
     let (out, err, code) = d.dif(&["fix", "."]);
-    assert_eq!((out.as_str(), code), ("fixed 2 in c.dif\n", 1));
+    assert_eq!((out, code), (fixed_before("c.dif"), 1));
     assert!(err.starts_with("sub/bad.dif:2:8: error[R4]"), "{err}");
 }
 
@@ -407,7 +456,7 @@ mod unix {
         // in a folder run the other files are still fixed
         d.file("ok.dif", BEFORE.as_bytes());
         let (out, _, code) = d.dif(&["fix", "."]);
-        assert_eq!((out.as_str(), code), ("fixed 2 in ok.dif\n", 2));
+        assert_eq!((out, code), (fixed_before("ok.dif"), 2));
     }
 
     #[test]
@@ -417,7 +466,7 @@ mod unix {
         symlink("real/t.dif", d.0.join("link.dif")).unwrap();
         assert_eq!(
             d.dif(&["fix", "link.dif"]),
-            ("fixed 2 in link.dif\n".into(), String::new(), 0)
+            (fixed_before("link.dif"), String::new(), 0)
         );
         // the link stays a link; the file it points to has the fixes
         let link = std::fs::symlink_metadata(d.0.join("link.dif")).unwrap();
@@ -476,9 +525,20 @@ fn command_rewrites_the_old_test_head_and_a_second_run_changes_nothing() {
     let old = "test \"overflow\" panics \"integer overflow\" {\n\tint big = 9223372036854775807\n\tprint(big + 1)\n}\n";
     let new = "test \"overflow\" {\n\texpect_panic(\"integer overflow\", void() {\n\t\tint big = 9223372036854775807\n\t\tprint(big + 1)\n\t})\n}\n";
     d.file("main.dif", old.as_bytes());
+    let shown = "main.dif:1
+  - test \"overflow\" panics \"integer overflow\" {
+  - \tint big = 9223372036854775807
+  - \tprint(big + 1)
+  + test \"overflow\" {
+  + \texpect_panic(\"integer overflow\", void() {
+  + \t\tint big = 9223372036854775807
+  + \t\tprint(big + 1)
+  + \t})
+fixed 1 in main.dif
+";
     assert_eq!(
         d.dif(&["fix", "main.dif"]),
-        ("fixed 1 in main.dif\n".into(), String::new(), 0)
+        (shown.into(), String::new(), 0)
     );
     assert_eq!(d.read("main.dif"), new.as_bytes());
     assert_eq!(
@@ -498,9 +558,17 @@ fn command_rewrites_expect_panic_with_a_block_and_a_second_run_changes_nothing()
     // the block is the only message: the call lacks just the function
     assert_eq!(ids(&dif::check_source(old)), ["R26.block_argument"]);
     d.file("main.dif", old.as_bytes());
+    let shown = "main.dif:2
+  - \texpect_panic(\"integer overflow\") {
+  + \texpect_panic(\"integer overflow\", void() {
+main.dif:5
+  - \t}
+  + \t})
+fixed 1 in main.dif
+";
     assert_eq!(
         d.dif(&["fix", "main.dif"]),
-        ("fixed 1 in main.dif\n".into(), String::new(), 0)
+        (shown.into(), String::new(), 0)
     );
     assert_eq!(d.read("main.dif"), new.as_bytes());
     assert_eq!(

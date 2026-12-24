@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 mod dif_test;
+mod fix_diff;
 
 const USAGE: &str = "usage: dif check [--json] [--hints] <file.dif>
        dif fix [--hints] <file.dif | dir>
@@ -130,10 +131,8 @@ fn fix(args: &[String]) -> Result<ExitCode, ExitCode> {
     // 2 beats 1 beats 0; notes do not fail, as in `dif check`
     let mut code = fix_all(&mut files, base.as_deref(), hints);
     let mut reported = dif::Reported::default();
-    for f in &files {
-        if f.fixed > 0 {
-            println!("fixed {} in {}", f.fixed, f.name);
-        }
+    for f in files.iter().filter(|f| f.fixed > 0) {
+        show_fixed(f);
     }
     for f in files.iter().filter(|f| !f.failed) {
         let checked = match std::fs::read(&f.path) {
@@ -162,6 +161,8 @@ struct FixFile {
     name: String,
     fixed: usize,
     failed: bool,
+    /// The content before the first write and after the last one.
+    written: Option<(Vec<u8>, String)>,
 }
 
 impl FixFile {
@@ -172,6 +173,7 @@ impl FixFile {
             path,
             fixed: 0,
             failed: false,
+            written: None,
         }
     }
 
@@ -182,6 +184,18 @@ impl FixFile {
             base,
         }
     }
+}
+
+/// The changed lines of a written file and its `fixed` line, on stdout.
+fn show_fixed(f: &FixFile) {
+    use std::io::Write;
+    let mut out = Vec::new();
+    if let Some((before, after)) = &f.written {
+        out = fix_diff::shown(&f.name, before, after.as_bytes());
+    }
+    out.extend(format!("fixed {} in {}\n", f.fixed, f.name).into_bytes());
+    // a reader that stops early must not end the run before the diagnostics
+    let _ = std::io::stdout().write_all(&out);
 }
 
 /// Passes over all files until none changes: a module that still has syntax errors holds back
@@ -212,12 +226,14 @@ fn fix_all(files: &mut [FixFile], base: Option<&str>, hints: bool) -> u8 {
 
 /// Fixes one file and returns the number of fixes; writes it only if it changed (see
 /// `replace_file`).
-fn fix_file(f: &FixFile, base: Option<&str>, hints: bool) -> Result<usize, String> {
+fn fix_file(f: &mut FixFile, base: Option<&str>, hints: bool) -> Result<usize, String> {
     let file = &f.name;
     let bytes = std::fs::read(&f.path).map_err(|e| format!("cannot read {file}: {e}"))?;
     let (fixed, _, n) = dif::fix_program(&f.start(&bytes, base), &dif::Disk, hints);
     if n > 0 && fixed.as_bytes() != bytes {
         replace_file(&f.path, &fixed).map_err(|e| format!("cannot write {file}: {e}"))?;
+        let before = f.written.take().map_or(bytes, |(before, _)| before);
+        f.written = Some((before, fixed));
         return Ok(n);
     }
     Ok(0)
