@@ -1095,3 +1095,163 @@ fn a_type_parameter_is_a_type_in_a_map_form() {
     let at = src.find("[T]int").unwrap();
     check(src, diag(src, "R5.map_form", at, MAP, "map[T]int"), src);
 }
+
+#[test]
+fn a_suffix_behind_a_parenthesised_map_value_names_both_readings() {
+    for (written, inner, outer) in [
+        (
+            "map[str](int!Err)[]",
+            "map[str][](int!Err)",
+            "[]map[str](int!Err)",
+        ),
+        (
+            "map[str](int(int))[]",
+            "map[str][](int(int))",
+            "[]map[str](int(int))",
+        ),
+        ("map[str](int)[]", "map[str][]int", "[]map[str]int"),
+        (
+            "map[str](map[str](int))[]",
+            "map[str]map[str][]int",
+            "[]map[str]map[str]int",
+        ),
+    ] {
+        let program = |t: &str, value: &str| {
+            format!(
+                "enum Err {{\n\tBad\n}}\n\nvoid main() {{\n\t{t} a = {value}\n\tprint(a.len())\n}}\n"
+            )
+        };
+        let src = program(written, "{}");
+        let at = src.rfind("[]").unwrap();
+        let hint = format!("{inner} or {outer}");
+        check(&src, diag(&src, "R5.list_form", at, LIST, &hint), &src);
+        assert_eq!(run("reading", &program(inner, "{}")), "0\n");
+        assert_eq!(run("reading", &program(outer, "[]")), "0\n");
+    }
+}
+
+#[test]
+fn a_suffix_behind_parentheses_that_hold_no_bare_map_value_is_fixed() {
+    for (written, fixed) in [
+        ("[](int!Err)[]", "[][](int!Err)"),
+        ("[](map[str](int))[]", "[][]map[str]int"),
+    ] {
+        let src = format!(
+            "enum Err {{\n\tBad\n}}\n\nvoid main() {{\n\t{written} a = []\n\tprint(a.len())\n}}\n"
+        );
+        let at = src.find(written).unwrap() + written.len() - 2;
+        let after = src.replace(written, fixed);
+        let want = diag(&src, "R5.list_form", at, LIST, fixed);
+        let start = src.find(written).unwrap() as u32;
+        check(
+            &src,
+            want.fix(start, start + written.len() as u32, fixed),
+            &after,
+        );
+    }
+}
+
+#[test]
+fn a_length_behind_a_list_is_never_fixed() {
+    for declaration in [
+        "[]int[2] a = [[1, 2, 3], [4, 5, 6]]",
+        "[]int[2] a = [[1, 2], [4, 5]]",
+    ] {
+        let src = local(declaration);
+        let at = src.find("[2]").unwrap();
+        check(&src, diag(&src, "R5.list_form", at, LIST, "[][]int"), &src);
+    }
+    for (declaration, written, fixed) in [
+        ("int[2] a = [1, 2]", "int[2]", "[]int"),
+        ("[]int[] a = [[1], [2]]", "[]int[]", "[][]int"),
+    ] {
+        let src = local(declaration);
+        let start = src.find(written).unwrap();
+        let at = start + written.rfind('[').unwrap();
+        let want = diag(&src, "R5.list_form", at, LIST, fixed).fix(
+            start as u32,
+            (start + written.len()) as u32,
+            fixed,
+        );
+        check(&src, want, &src.replace(written, fixed));
+    }
+}
+
+#[test]
+fn a_prototype_behind_other_text_keeps_its_line() {
+    for stray in ["}", "$"] {
+        let src = format!("{TWICE}\n{stray} int twice(int n);\n");
+        let (out, diags, n) = dif::fix_source("main.dif", &src, false);
+        assert_eq!((out.as_str(), n), (src.as_str(), 0), "{stray}");
+        let found: Vec<_> = diags
+            .iter()
+            .map(|d| (d.id, d.pos, d.fix.is_some()))
+            .collect();
+        let first = match stray {
+            "}" => "S1.stray_rbrace",
+            _ => "L1.unexpected_char",
+        };
+        let line = src.rfind(stray).unwrap();
+        let name = src.rfind("twice").unwrap();
+        assert_eq!(
+            found,
+            [
+                (first, pos(&src, line), false),
+                ("R3.prototype", pos(&src, name), false)
+            ]
+        );
+    }
+}
+
+#[test]
+fn an_indented_prototype_is_still_removed() {
+    let line = "\tint twice(int n);";
+    let src = format!("{line}\n\n{TWICE}");
+    let want = prototype(&src, "twice").fix(0, line.len() as u32 + 1, "");
+    check(&src, want, &format!("\n{TWICE}"));
+}
+
+#[test]
+fn a_pointer_hint_shows_one_value_on_one_line() {
+    for (line, hint) in [
+        ("int *p = &a, *q = &b", "int p = a"),
+        ("int *r = &a,\n\t*s = &a", "int r = a"),
+        ("int *r = f(1,\n\t2)", "int r = …"),
+        ("int *p = f(1, 2), *q = 3", "int p = f(1, 2)"),
+        ("int *p = f(1, 2)", "int p = f(1, 2)"),
+    ] {
+        let src = format!("void main() {{\n\t{line}\n}}\n");
+        let hint = format!("a variable holds its own value: {hint}");
+        pointer(&src, "*", &hint);
+    }
+}
+
+#[test]
+fn one_array_form_without_a_fix_outweighs_one_with_a_fix() {
+    let src = local("[3][string]int a = []");
+    let at = src.find("[string]").unwrap();
+    let hint = "use a list: []int, or a map: map[string]int";
+    check(&src, diag(&src, "R5.array_type", at, ARRAY, hint), &src);
+}
+
+#[test]
+fn a_call_of_an_element_declares_no_type_name() {
+    let src = "typedef int(int) Op\ntypedef []Op Ops\n\n\
+               void g(Ops fs, int i, int k) { print(fs[i](3)) }\n\n\
+               void h(int i, int k) {\n\ti * k\n}\n";
+    let ids: Vec<_> = dif::check_source(src).iter().map(|d| d.id).collect();
+    assert_eq!(ids, ["S4.no_effect"]);
+}
+
+#[test]
+fn an_element_type_in_parentheses_gets_no_second_pair() {
+    let src = local("[[](int!str)] a = [[1]]");
+    let start = src.find("[[]").unwrap();
+    let written = "[[](int!str)]";
+    let want = diag(&src, "R5.list_form", start, LIST, "[][](int!str)").fix(
+        start as u32,
+        (start + written.len()) as u32,
+        "[][](int!str)",
+    );
+    check(&src, want, &src.replace(written, "[][](int!str)"));
+}

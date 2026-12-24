@@ -1785,12 +1785,19 @@ impl<'a> Parser<'a> {
         // `?int[]` and `map[str]int[]` read two ways, unless the `?` and the map are bounded
         let context = open_bracket(&name[..from]);
         let prefix = &name[context..from];
-        let ambiguous = prefix.contains('?') || prefix.contains("map[");
+        // only `map[K](V)[]` leaves a suffix behind a whole map: a bare `V` takes it itself
+        let behind_map = name[from..].starts_with("map[");
+        let ambiguous = behind_map || prefix.contains('?') || prefix.contains("map[");
+        let in_list = prefix.contains("[]");
+        let inner = match behind_map {
+            true => name.len() - unwrapped(&name[from..]).len(),
+            false => from,
+        };
         self.forms.ambiguous |= ambiguous;
-        let at = if self.outward { context } else { from };
+        let at = if self.outward { context } else { inner };
         name.insert_str(at, &"[]".repeat(lengths.len()));
         let kept = match lengths.as_slice() {
-            [Some(Tok::Int(n))] => self.literal_len() == Some(*n),
+            [Some(Tok::Int(n))] => !in_list && self.literal_len() == Some(*n),
             all => all.iter().all(Option::is_none),
         };
         self.forms.lossy |= !kept;
@@ -1915,7 +1922,7 @@ impl<'a> Parser<'a> {
             match self.peek_n(j) {
                 Tok::Eof => break,
                 Tok::Nl | Tok::Semi if depth == 0 => break,
-                Tok::Op("}") if depth == 0 => break,
+                Tok::Op("}" | ",") if depth == 0 => break,
                 Tok::Op("(" | "[" | "{") => depth += 1,
                 Tok::Op(")" | "]" | "}") => depth -= 1,
                 _ => {}
@@ -1925,7 +1932,7 @@ impl<'a> Parser<'a> {
         if j == first {
             return format!("{ty} {name} = …");
         }
-        match self.text(self.tok(first).pos.offset, self.tok(j - 1).end) {
+        match one_line(self.text(self.tok(first).pos.offset, self.tok(j - 1).end)) {
             "NULL" | "nullptr" | "null" => format!("?{} {name} = none", ty.trim_start_matches('?')),
             value => format!("{ty} {name} = {value}"),
         }
@@ -2156,8 +2163,9 @@ impl<'a> Parser<'a> {
             .find('\n')
             .map_or(self.src.len(), |i| rest + i + 1);
         let text = &self.src[line..next];
-        // nothing stands before a header: `} int f();` is two statements
-        let alone = matches!(self.peek(), Tok::Nl | Tok::Eof)
+        // `} int f();` and `$ int f();` hold more than the prototype
+        let alone = self.src[line..start].trim().is_empty()
+            && matches!(self.peek(), Tok::Nl | Tok::Eof)
             && !text.contains("//")
             && !text.contains("/*");
         alone.then_some((line as u32, next as u32))
