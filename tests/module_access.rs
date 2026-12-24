@@ -554,7 +554,10 @@ fn a_test_that_aborts_in_a_module_names_its_file_and_offset() {
 fn a_folder_run_runs_the_tests_of_each_file_once() {
     let main = "use net.geo\n\ntest \"main\" {\n\texpect(geo.at(0) == 1)\n}\n";
     let geo = format!("{FAILING}\ntest \"geo\" {{\n\texpect(at(0) == 1)\n}}\n");
-    let (out, err, code) = dif(&[("main.dif", main), ("net/geo.dif", &geo)], &["test", "."]);
+    let (out, err, code) = dif(
+        &[("main.dif", main), ("net/geo.dif", &geo)],
+        &["test", ".", "--all"],
+    );
     assert_eq!(code, 0, "{out}{err}");
     assert_eq!(out.matches("test \"geo\"").count(), 1, "{out}");
     assert_eq!(out.matches("test \"main\"").count(), 1, "{out}");

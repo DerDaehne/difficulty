@@ -1,4 +1,4 @@
-//! `dif test [path] [filter] [--json]` (R18): every test runs as its own process of a
+//! `dif test [path] [filter] [--all] [--json]` (R18): every test runs as its own process of a
 //! test binary built from the C of its file (`./prog <k>` runs test `k`).
 
 use std::io::Read;
@@ -45,9 +45,10 @@ pub fn run(
     work_dir: impl Fn() -> Result<PathBuf, ExitCode>,
     report: impl Fn(&[dif::diag::Diag], bool),
 ) -> Result<ExitCode, ExitCode> {
-    let (mut json, mut words) = (false, Vec::new());
+    let (mut all, mut json, mut words) = (false, false, Vec::new());
     for a in args {
         match a.as_str() {
+            "--all" => all = true,
             "--json" => json = true,
             s if s.starts_with('-') => return Err(usage(&format!("unknown option {s}"))),
             _ => words.push(a.as_str()),
@@ -167,7 +168,8 @@ pub fn run(
             let (u, t) = (&units[i], &units[i].tests[k]);
             let head = format!("{}:{} test \"{}\"", u.file, t.line, escape(&t.name));
             match r {
-                Ok(()) => out.push_str(&format!("ok   {head}\n")),
+                Ok(()) if all => out.push_str(&format!("ok   {head}\n")),
+                Ok(()) => {}
                 Err(f) => {
                     out.push_str(&format!("FAIL {head}\n"));
                     match f.place {

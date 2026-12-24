@@ -224,7 +224,8 @@ main.dif:6:2: error[R13]: result of `square(3)` is never used
 ### Tests gehören zur Sprache
 
 `test`-Blöcke stehen neben dem Code. `dif test` startet jeden Test in einem eigenen Prozess
-und zeigt bei einem Fehlschlag die Werte der Teilausdrücke.
+und zeigt bei einem Fehlschlag die Werte der Teilausdrücke; bestandene Tests zählt es nur
+(`--all` listet auch sie).
 
 ```dif test
 int add(int a, int b) {
@@ -242,7 +243,6 @@ test "wrong sum" {
 ```
 
 ```
-ok   main.dif:5 test "addition"
 FAIL main.dif:9 test "wrong sum"
     main.dif:11:2: expect failed: a + 2 == 5
         a + 2 = 4

@@ -7,7 +7,7 @@ const USAGE: &str = "usage: dif check [--json] [--hints] <file.dif>
        dif fix [--hints] <file.dif | dir>
        dif run <file.dif>
        dif build <file.dif> [-o <output>]
-       dif test [path] [filter] [--json]
+       dif test [path] [filter] [--all] [--json]
        dif version";
 
 fn main() -> ExitCode {

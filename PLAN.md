@@ -412,7 +412,7 @@ test "index außerhalb" {
 ```
 
 ```
-$ dif test math.dif
+$ dif test math.dif --all
 FAIL math.dif:10 test "addition"
     expect(add(2, 3) == 6)
            add(2, 3) = 5
@@ -426,7 +426,7 @@ ok   math.dif:3  doc-test add
 | `test "name" { }` | Testblock neben dem Code; `try` im Test lässt ihn bei Fehler mit Position scheitern |
 | `expect(cond)` | zeigt bei Fehlschlag die Werte der Teilausdrücke |
 | `expect_panic("text", void() { … })` | besteht nur, wenn die Panic-**Meldung** des Blocks den Text enthält (nie gegen den Quelltext); der Block läuft in einem Kindprozess, der Test danach weiter |
-| `dif test [pfad] [filter] [--json]` | jeder Test in eigenem Kindprozess: Panics, Segfaults in C-Code und Timeouts treffen nur diesen Test; parallel per Default (keine veränderlichen Globalen → nichts geteilt) |
+| `dif test [pfad] [filter] [--all] [--json]` | jeder Test in eigenem Kindprozess: Panics, Segfaults in C-Code und Timeouts treffen nur diesen Test; parallel per Default (keine veränderlichen Globalen → nichts geteilt) |
 | `dif test --coverage` | nicht getestete Zeilen und Zweige, auf `.dif`-Zeilen abgebildet (gcov über `#line`) |
 | `dif test --sanitize` | AddressSanitizer + UBSan, wichtig für C- und `unsafe`-Code, Fundstellen als `.dif`-Position |
 | Doc-Tests | Codeblöcke im `//`-Block über einer Deklaration und in Markdown (`llms.txt`, `docs/`) laufen als Tests, in drei Arten: ` ```dif ` ist ein ganzes Modul, ` ```dif snippet ` wird in `void main()` eingebettet, ` ```dif error R13 ` erwartet genau diese Diagnose. Doku kann nicht veralten |
@@ -1288,7 +1288,7 @@ Wann wir neu entscheiden: Wenn `dif run` bei typischen Programmen über 500 ms l
 | `dif run f.dif [args]` | kompilieren und ausführen |
 | `dif build f.dif -o out [--static]` | natives Binary |
 | `dif check f.dif [--json]` | Parse + Typprüfung ohne C-Compiler-Lauf |
-| `dif test [pfad] [filter] [--json] [--coverage] [--sanitize]` | Tests inkl. Doc-Tests |
+| `dif test [pfad] [filter] [--all] [--json] [--coverage] [--sanitize]` | Tests inkl. Doc-Tests |
 | `dif fmt [--check]` | kanonische Form |
 | `dif fix f.dif` | wendet maschinenlesbare Fix-its an |
 | `dif doc <symbol>` | Signatur + Doku nachschlagen, auch für importierte C-Header: `dif doc sqlite3.open` |

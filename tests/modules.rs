@@ -406,7 +406,7 @@ fn test_runs_only_the_tests_of_the_start_file() {
         ("main.dif", "use m\n\ntest \"main\" {\n\texpect(true)\n}\n"),
         ("m.dif", "test \"module\" {\n\texpect(false)\n}\n"),
     ]);
-    let (out, err, code) = dif(&dir, &["test", "main.dif"]);
+    let (out, err, code) = dif(&dir, &["test", "main.dif", "--all"]);
     let want = "ok   main.dif:3 test \"main\"\ntest result: 1 passed, 0 failed\n";
     assert_eq!((out.as_str(), err.as_str(), code), (want, "", 0));
     std::fs::remove_dir_all(dir).unwrap();
@@ -426,7 +426,7 @@ fn folder_runs_resolve_from_the_folder_given() {
         (&dir, vec!["test", "proj"], "proj/"),
         (&dir, vec!["test", "./proj/"], "proj/"),
     ] {
-        let (out, err, code) = dif(cwd, &args);
+        let (out, err, code) = dif(cwd, &[&args[..], &["--all"]].concat());
         let want = format!(
             "ok   {prefix}log.dif:1 test \"log\"\nok   {prefix}net/http.dif:3 test \"http\"\n\
              test result: 2 passed, 0 failed\n"

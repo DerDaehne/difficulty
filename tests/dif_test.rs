@@ -60,6 +60,11 @@ fn passing_tests_exit_zero() {
     let d = Dir::new("pass");
     d.file("add.dif", ADD);
     let (out, err, code) = d.dif(&["test", "add.dif"]);
+    assert_eq!(
+        (out.as_str(), err.as_str(), code),
+        ("test result: 2 passed, 0 failed\n", "", 0)
+    );
+    let (out, err, code) = d.dif(&["test", "add.dif", "--all"]);
     let want = "ok   add.dif:5 test \"addition\"\nok   add.dif:9 test \"subtraction\"\ntest result: 2 passed, 0 failed\n";
     assert_eq!((out.as_str(), err.as_str(), code), (want, "", 0));
 }
@@ -69,6 +74,11 @@ fn filter_selects_by_name_and_needs_a_path() {
     let d = Dir::new("filter");
     d.file("add.dif", ADD);
     let (out, _, code) = d.dif(&["test", ".", "sub"]);
+    assert_eq!(
+        (out.as_str(), code),
+        ("test result: 1 passed, 0 failed\n", 0)
+    );
+    let (out, _, code) = d.dif(&["test", "--all", ".", "sub"]);
     let want = "ok   add.dif:9 test \"subtraction\"\ntest result: 1 passed, 0 failed\n";
     assert_eq!((out.as_str(), code), (want, 0));
     // case counts
@@ -111,9 +121,34 @@ fn directories_are_searched_in_path_order() {
     d.file("sub/m.dif", "test \"m\" {\n    expect(true)\n}\n");
     d.file("a.dif", "test \"a\" {\n    expect(true)\n}\n");
     d.file("notes.txt", "ignored");
-    let (out, _, code) = d.dif(&["test"]);
+    let (out, _, code) = d.dif(&["test", "--all"]);
     let want = "ok   a.dif:1 test \"a\"\nok   sub/m.dif:1 test \"m\"\nok   z.dif:1 test \"z\"\ntest result: 3 passed, 0 failed\n";
     assert_eq!((out.as_str(), code), (want, 0));
+}
+
+#[test]
+fn only_failed_tests_are_listed_and_all_adds_the_passed_ones() {
+    let d = Dir::new("only-failed");
+    d.file("a.dif", "test \"one\" {\n\texpect(true)\n}\n");
+    d.file(
+        "sub/b.dif",
+        "test \"two\" {\n\texpect(1 == 2)\n}\n\ntest \"three\" {\n\texpect(true)\n}\n",
+    );
+    let failure = "FAIL sub/b.dif:1 test \"two\"\n    sub/b.dif:2:2: expect failed: 1 == 2\n";
+    let result = "test result: 2 passed, 1 failed\n";
+    let (out, err, code) = d.dif(&["test"]);
+    assert_eq!(
+        (out, err, code),
+        (format!("{failure}{result}"), String::new(), 1)
+    );
+    let (out, _, code) = d.dif(&["test", "--all"]);
+    let all =
+        format!("ok   a.dif:1 test \"one\"\n{failure}ok   sub/b.dif:5 test \"three\"\n{result}");
+    assert_eq!((out, code), (all, 1));
+    // `--json` names every test anyway
+    let json = d.dif(&["test", "--json"]);
+    assert_eq!(d.dif(&["test", "--all", "--json"]), json);
+    assert!(json.0.contains("\"name\":\"three\""), "{}", json.0);
 }
 
 #[test]
@@ -151,7 +186,7 @@ test \"overflow\" {
 }
 ",
     );
-    let (out, _, code) = d.dif(&["test", "c.dif"]);
+    let (out, _, code) = d.dif(&["test", "c.dif", "--all"]);
     let want = "ok   c.dif:10 test \"fine\"
 FAIL c.dif:14 test \"stack\"
     stack overflow
@@ -408,7 +443,7 @@ fn at(src: &str, needle: &str) -> (usize, usize) {
 fn expect_panic_checks_the_message_and_the_test_goes_on() {
     let d = Dir::new("expect-panic");
     d.file("p.dif", EXPECT_PANIC);
-    let (out, err, code) = d.dif(&["test", "p.dif"]);
+    let (out, err, code) = d.dif(&["test", "p.dif", "--all"]);
     let want = "ok   p.dif:12 test \"contains\"
 ok   p.dif:24 test \"nested call\"
 FAIL p.dif:30 test \"wrong panic\"
@@ -793,7 +828,7 @@ test \"out of memory\" {
 }
 ",
     );
-    let (out, err, code) = d.dif(&["test", "f.dif"]);
+    let (out, err, code) = d.dif(&["test", "f.dif", "--all"]);
     // the verdict of every test; how the runner words a failure is not the point here
     let verdicts: Vec<&str> = out.lines().filter(|l| !l.starts_with("    ")).collect();
     let want = [
@@ -835,10 +870,7 @@ fn expect_panic_works_with_a_blocked_sigusr1() {
     let out = String::from_utf8_lossy(&r.stdout);
     assert_eq!(
         (&*out, r.status.code()),
-        (
-            "ok   b.dif:1 test \"panics\"\ntest result: 1 passed, 0 failed\n",
-            Some(0)
-        )
+        ("test result: 1 passed, 0 failed\n", Some(0))
     );
 }
 
@@ -859,9 +891,6 @@ fn expect_panic_works_with_an_ignored_sigusr1() {
     let out = String::from_utf8_lossy(&r.stdout);
     assert_eq!(
         (&*out, r.status.code()),
-        (
-            "ok   i.dif:1 test \"panics\"\ntest result: 1 passed, 0 failed\n",
-            Some(0)
-        )
+        ("test result: 1 passed, 0 failed\n", Some(0))
     );
 }

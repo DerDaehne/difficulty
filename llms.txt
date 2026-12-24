@@ -13,7 +13,7 @@ dif check --hints main.dif     # also notes (note[H1]): parameters copied on eve
 dif fix [--hints] path         # apply the `fix` of the diagnostics to a file or folder
 dif run main.dif               # compile via C11 and run
 dif build main.dif -o prog     # native program (needs cc, gcc or clang; or set CC)
-dif test [path] [filter] [--json]   # run the `test` blocks, see part 2b
+dif test [path] [filter] [--all] [--json]   # run the `test` blocks, see part 2b
 ```
 
 Exit codes: 0 ok, 1 diagnostics (or an error from `void!E main`), 2 usage error, no C compiler, a
@@ -311,10 +311,10 @@ void!HallErr main() {
 block panics with a message containing `text` (a non-empty literal); the test goes on.
 `try` in a test fails the test with `try failed: …`.
 
-`dif test [path] [filter] [--json]` runs every test in its own process; `path` is a file or
+`dif test [path] [filter] [--all] [--json]` runs every test in its own process; `path` is a file or
 directory (default `.`), `filter` selects tests whose name contains it. A failure shows the
 reason, the value of every non-literal operand, and what the test printed. Exit code 0 all
-passed, 1 a test failed or none was selected, 2 files do not compile. `--json`: docs/spec.md R18.
+passed, 1 a test failed or none was selected, 2 files do not compile. `--all` lists passed too. `--json`: docs/spec.md R18.
 
 ```dif test
 int add(int a, int b) {
@@ -332,7 +332,6 @@ test "wrong sum" {
 ```
 
 ```
-ok   main.dif:5 test "addition"
 FAIL main.dif:9 test "wrong sum"
     main.dif:11:2: expect failed: a + 2 == 5
         a + 2 = 4
