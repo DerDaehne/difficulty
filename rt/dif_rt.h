@@ -90,28 +90,35 @@ DIF_FN size_t dif_bytes(int64_t n, size_t size, size_t extra) {
 
 // ---------------------------------------------------------------------------------------
 // 2. Integer arithmetic (R14, R29). `int` is int64_t; i8 ... u64 have a suffix.
+// An overflow abort names the operands in their own type.
+DIF_COLD _Noreturn void dif_overflow_i(const char *op, int64_t a, int64_t b, int l, int c) {
+    dif_panicf(l, c, "integer overflow in %s: %" PRId64 " %s %" PRId64, op, a, op, b);
+}
+DIF_COLD _Noreturn void dif_overflow_u(const char *op, uint64_t a, uint64_t b, int l, int c) {
+    dif_panicf(l, c, "integer overflow in %s: %" PRIu64 " %s %" PRIu64, op, a, op, b);
+}
 DIF_FN int64_t dif_add(int64_t a, int64_t b, int l, int c) {
     int64_t r;
-    if (__builtin_add_overflow(a, b, &r)) dif_panic("integer overflow in +", l, c);
+    if (__builtin_add_overflow(a, b, &r)) dif_overflow_i("+", a, b, l, c);
     return r;
 }
 DIF_FN int64_t dif_sub(int64_t a, int64_t b, int l, int c) {
     int64_t r;
-    if (__builtin_sub_overflow(a, b, &r)) dif_panic("integer overflow in -", l, c);
+    if (__builtin_sub_overflow(a, b, &r)) dif_overflow_i("-", a, b, l, c);
     return r;
 }
 DIF_FN int64_t dif_mul(int64_t a, int64_t b, int l, int c) {
     int64_t r;
-    if (__builtin_mul_overflow(a, b, &r)) dif_panic("integer overflow in *", l, c);
+    if (__builtin_mul_overflow(a, b, &r)) dif_overflow_i("*", a, b, l, c);
     return r;
 }
 DIF_FN int64_t dif_neg(int64_t a, int l, int c) {
-    if (a == INT64_MIN) dif_panic("integer overflow in -", l, c);
+    if (a == INT64_MIN) dif_panicf(l, c, "integer overflow in -: -(%" PRId64 ")", a);
     return -a;
 }
 DIF_FN int64_t dif_div(int64_t a, int64_t b, int l, int c) {
     if (b == 0) dif_panic("division by zero", l, c);
-    if (a == INT64_MIN && b == -1) dif_panic("integer overflow in /", l, c);
+    if (a == INT64_MIN && b == -1) dif_overflow_i("/", a, b, l, c);
     return a / b;
 }
 DIF_FN int64_t dif_mod(int64_t a, int64_t b, int l, int c) {
@@ -134,30 +141,31 @@ DIF_FN int64_t dif_wsub(int64_t a, int64_t b) { return (int64_t)((uint64_t)a - (
 DIF_FN int64_t dif_wmul(int64_t a, int64_t b) { return (int64_t)((uint64_t)a * (uint64_t)b); }
 
 // The same for the other widths: dif_add_u8(a, b, l, c), dif_shl_i16(a, b, l, c), ...
-#define DIF_ARITH(S, T, BITS, MIN)                                                                  \
+#define DIF_ARITH(S, T, BITS, MIN, K)                                                               \
     DIF_FN T dif_add_##S(T a, T b, int l, int c) {                                                 \
         T r;                                                                                        \
-        if (__builtin_add_overflow(a, b, &r)) dif_panic("integer overflow in +", l, c);            \
+        if (__builtin_add_overflow(a, b, &r)) dif_overflow_##K("+", a, b, l, c);                   \
         return r;                                                                                   \
     }                                                                                               \
     DIF_FN T dif_sub_##S(T a, T b, int l, int c) {                                                 \
         T r;                                                                                        \
-        if (__builtin_sub_overflow(a, b, &r)) dif_panic("integer overflow in -", l, c);            \
+        if (__builtin_sub_overflow(a, b, &r)) dif_overflow_##K("-", a, b, l, c);                   \
         return r;                                                                                   \
     }                                                                                               \
     DIF_FN T dif_mul_##S(T a, T b, int l, int c) {                                                 \
         T r;                                                                                        \
-        if (__builtin_mul_overflow(a, b, &r)) dif_panic("integer overflow in *", l, c);            \
+        if (__builtin_mul_overflow(a, b, &r)) dif_overflow_##K("*", a, b, l, c);                   \
         return r;                                                                                   \
     }                                                                                               \
     DIF_FN T dif_neg_##S(T a, int l, int c) {                                                      \
         T r;                                                                                        \
-        if (__builtin_sub_overflow((T)0, a, &r)) dif_panic("integer overflow in -", l, c);         \
+        if (__builtin_sub_overflow((T)0, a, &r)) /* signed only: `-` on unsigned is R8 */            \
+            dif_panicf(l, c, "integer overflow in -: -(%lld)", (long long)a);                        \
         return r;                                                                                   \
     }                                                                                               \
     DIF_FN T dif_div_##S(T a, T b, int l, int c) {                                                 \
         if (b == 0) dif_panic("division by zero", l, c);                                           \
-        if ((T)-1 < 0 && a == MIN && b == (T)-1) dif_panic("integer overflow in /", l, c);         \
+        if ((T)-1 < 0 && a == MIN && b == (T)-1) dif_overflow_##K("/", a, b, l, c);                \
         return (T)(a / b);                                                                          \
     }                                                                                               \
     DIF_FN T dif_mod_##S(T a, T b, int l, int c) {                                                 \
@@ -181,13 +189,13 @@ DIF_FN int64_t dif_wmul(int64_t a, int64_t b) { return (int64_t)((uint64_t)a * (
     DIF_FN T dif_wadd_##S(T a, T b) { return (T)((uint64_t)a + (uint64_t)b); }                      \
     DIF_FN T dif_wsub_##S(T a, T b) { return (T)((uint64_t)a - (uint64_t)b); }                      \
     DIF_FN T dif_wmul_##S(T a, T b) { return (T)((uint64_t)a * (uint64_t)b); }
-DIF_ARITH(i8, int8_t, 8, INT8_MIN)
-DIF_ARITH(i16, int16_t, 16, INT16_MIN)
-DIF_ARITH(i32, int32_t, 32, INT32_MIN)
-DIF_ARITH(u8, uint8_t, 8, 0)
-DIF_ARITH(u16, uint16_t, 16, 0)
-DIF_ARITH(u32, uint32_t, 32, 0)
-DIF_ARITH(u64, uint64_t, 64, 0)
+DIF_ARITH(i8, int8_t, 8, INT8_MIN, i)
+DIF_ARITH(i16, int16_t, 16, INT16_MIN, i)
+DIF_ARITH(i32, int32_t, 32, INT32_MIN, i)
+DIF_ARITH(u8, uint8_t, 8, 0, u)
+DIF_ARITH(u16, uint16_t, 16, 0, u)
+DIF_ARITH(u32, uint32_t, 32, 0, u)
+DIF_ARITH(u64, uint64_t, 64, 0, u)
 
 // `assert(false)` and two `mut` arguments naming the same place (R6, R14)
 DIF_COLD _Noreturn void dif_assert_fail(const char *cond, int l, int c) { dif_panicf(l, c, "assertion failed: %s", cond); }
@@ -195,7 +203,7 @@ DIF_COLD _Noreturn void dif_overlap(int arg, int l, int c) { dif_panicf(l, c, "o
 
 // abs() of the signed types; the smallest value aborts (R14)
 DIF_FN int64_t dif_abs(int64_t a, int64_t min, int l, int c) {
-    if (a == min) dif_panic("integer overflow in abs", l, c);
+    if (a == min) dif_panicf(l, c, "integer overflow in abs: %" PRId64, a);
     return a < 0 ? -a : a;
 }
 

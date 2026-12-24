@@ -14,7 +14,7 @@ Rechner: x86_64, AMD Ryzen 7 7800X3D, Linux, gcc 16.2.0, `dif` als Release-Build
 | `dif check`, 10 000 Zeilen | < 100 ms | 10 ms (11 003 Zeilen, 1 000 Funktionen) | ja |
 | `dif run hello.dif` (gcc) | < 300 ms | 46 ms | ja |
 | Compiler-Binary `dif` | ≤ 5 MB | 680 912 B (0,65 MB) | ja |
-| fib(38) gegen C `-O2` (ohne Prüfung) | ≤ 1,5× | gcc 16.2: 2 ms gegen 37 ms (Rekursionsumformung); clang 21: 140–154 ms gegen 84–93 ms = 1,6–1,8× | gcc ja, clang nein |
+| fib(38) gegen C `-O2` (ohne Prüfung) | ≤ 1,5× | gcc 16.2: 77 ms gegen 46 ms = 1,7× (Abschnitt „Überlauf nennt die Werte“); clang 21: 140–154 ms gegen 84–93 ms = 1,6–1,8× | nein |
 | `kino`-Binary (`examples/kino.dif`, x86_64, dynamisch gegen libc, gestrippt) | ≤ 64 KB | 59 784 B (58,4 KB) | ja |
 | `llms.txt` | ≤ 24 KB | 21214 B | ja |
 | Agenten-pass@1 (Abschnitt „Agenten-Messung 1“) | ≥ Python | Haiku 4/5 gegen 4/5, Sonnet 4/5 gegen 5/5 | Haiku ja, Sonnet nein |
@@ -74,6 +74,22 @@ Prüfung am `+` braucht 124–142 ms). Fairer Vergleich mit gleicher Semantik: C
 `__builtin_*_overflow` überall liegt bei clang mit 127–150 ms auf dem Niveau des
 erzeugten C. Weiter wäre nur eine allgemeine Wertebereichsanalyse möglich (außerhalb
 dieses Tickets).
+
+### Überlauf nennt die Werte
+
+Der Abbruch bei Überlauf nennt beide Operanden (`integer overflow in +: 9223372036854775807 + 1`).
+Sobald ein Operand in den kalten Pfad geht, formt gcc die Rekursion von fib nicht mehr um; der
+Vorsprung aus dem vorigen Abschnitt entfällt, und fib liegt mit gcc wie mit clang über dem Ziel.
+Andere Programme werden nicht messbar langsamer. gcc 16.2, `-O2`, Wanduhr eines ganzen Prozesses,
+Bestwert aus sieben abwechselnden Läufen, Rechner nicht ruhig, ms:
+
+| Programm | ohne Werte | mit Werten |
+|---|---|---|
+| fib(38) (C ohne Prüfung: 46) | 4 | 77 |
+| Primzahlsieb bis 20 000 000 | 72 | 58 |
+| Matrixprodukt 300 × 300 | 28 | 23 |
+| `bench/push.dif` | 7,8 | 7,6 |
+| `bench/wc.dif` über 10 MB | 63 | 63 |
 
 ## Stand „Sammlungen“ (Teil 2c, Runtime `rt/dif_rt.h` eingebunden)
 

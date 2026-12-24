@@ -108,7 +108,7 @@ Raw string, only over several lines (line break after the opening backtick): no 
 Docs: the `//` block above a declaration; `///` is L2.doc_comment.
 
 **Abort.** A programming error stops the program with
-`panic: integer overflow in + (main.dif:3:15)` on stderr and exit code 2.
+`panic: integer overflow in +: 9223372036854775807 + 1 (main.dif:3:15)` on stderr and exit code 2.
 
 ```dif snippet
 int big = 9223372036854775807

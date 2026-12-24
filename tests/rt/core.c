@@ -30,16 +30,19 @@ static void test_int64(void) {
     CHECK(dif_wsub(INT64_MIN, 1) == INT64_MAX);
     CHECK(dif_wmul(INT64_MAX, 2) == -2);
     CHECK(dif_abs(-5, INT64_MIN, 0, 0) == 5);
-    EXPECT_PANIC("integer overflow in + (main.dif:3:15)", dif_add(INT64_MAX, 1, 3, 15));
-    EXPECT_PANIC("integer overflow in - (main.dif:1:1)", dif_sub(INT64_MIN, 1, 1, 1));
-    EXPECT_PANIC("integer overflow in * (main.dif:1:1)", dif_mul(INT64_MAX, 2, 1, 1));
-    EXPECT_PANIC("integer overflow in - (main.dif:1:1)", dif_neg(INT64_MIN, 1, 1));
+    EXPECT_PANIC("integer overflow in +: 9223372036854775807 + 1 (main.dif:3:15)", dif_add(INT64_MAX, 1, 3, 15));
+    EXPECT_PANIC("integer overflow in -: -9223372036854775808 - 1 (main.dif:1:1)", dif_sub(INT64_MIN, 1, 1, 1));
+    EXPECT_PANIC("integer overflow in *: 4000000000000000000 * 3 (main.dif:1:1)",
+                 dif_mul(4000000000000000000, 3, 1, 1));
+    EXPECT_PANIC("integer overflow in -: -(-9223372036854775808) (main.dif:1:1)", dif_neg(INT64_MIN, 1, 1));
     EXPECT_PANIC("division by zero (main.dif:1:1)", dif_div(1, 0, 1, 1));
     EXPECT_PANIC("division by zero (main.dif:1:1)", dif_mod(1, 0, 1, 1));
-    EXPECT_PANIC("integer overflow in / (main.dif:1:1)", dif_div(INT64_MIN, -1, 1, 1));
+    EXPECT_PANIC("integer overflow in /: -9223372036854775808 / -1 (main.dif:1:1)", dif_div(INT64_MIN, -1, 1, 1));
     EXPECT_PANIC("shift by 64 out of range 0..63 (main.dif:3:13)", dif_shl(1, 64, 3, 13));
     EXPECT_PANIC("shift by -1 out of range 0..63 (main.dif:1:1)", dif_shr(1, -1, 1, 1));
-    EXPECT_PANIC("integer overflow in abs (main.dif:1:1)", dif_abs(INT64_MIN, INT64_MIN, 1, 1));
+    EXPECT_PANIC("integer overflow in abs: -9223372036854775808 (main.dif:1:1)",
+                 dif_abs(INT64_MIN, INT64_MIN, 1, 1));
+    EXPECT_PANIC("integer overflow in abs: -128 (main.dif:1:1)", dif_abs(-128, INT8_MIN, 1, 1));
 }
 
 static void test_assert_overlap(void) {
@@ -64,15 +67,44 @@ static void test_widths(void) {
     CHECK(dif_shl_u64(1, 63, 0, 0) == 9223372036854775808u);
     CHECK(dif_add_u64(UINT64_MAX - 1, 1, 0, 0) == UINT64_MAX);
     CHECK(dif_neg_i32(5, 0, 0) == -5);
-    EXPECT_PANIC("integer overflow in + (main.dif:4:13)", dif_add_u8(200, 100, 4, 13));
-    EXPECT_PANIC("integer overflow in - (main.dif:1:1)", dif_sub_u8(0, 1, 1, 1));
-    EXPECT_PANIC("integer overflow in * (main.dif:1:1)", dif_mul_u32(65536, 65536, 1, 1));
-    EXPECT_PANIC("integer overflow in / (main.dif:1:1)", dif_div_i8(-128, -1, 1, 1));
-    EXPECT_PANIC("integer overflow in - (main.dif:1:1)", dif_neg_i8(-128, 1, 1));
+    EXPECT_PANIC("integer overflow in +: 200 + 100 (main.dif:4:13)", dif_add_u8(200, 100, 4, 13));
+    EXPECT_PANIC("integer overflow in -: 0 - 1 (main.dif:1:1)", dif_sub_u8(0, 1, 1, 1));
+    EXPECT_PANIC("integer overflow in *: 65536 * 65536 (main.dif:1:1)", dif_mul_u32(65536, 65536, 1, 1));
+    EXPECT_PANIC("integer overflow in /: -128 / -1 (main.dif:1:1)", dif_div_i8(-128, -1, 1, 1));
+    EXPECT_PANIC("integer overflow in -: -(-128) (main.dif:1:1)", dif_neg_i8(-128, 1, 1));
     EXPECT_PANIC("division by zero (main.dif:1:1)", dif_div_u16(1, 0, 1, 1));
     EXPECT_PANIC("shift by 8 out of range 0..7 (main.dif:1:1)", dif_shl_u8(1, 8, 1, 1));
     EXPECT_PANIC("shift by 32 out of range 0..31 (main.dif:1:1)", dif_shr_i32(1, 32, 1, 1));
     EXPECT_PANIC("shift by -1 out of range 0..15 (main.dif:1:1)", dif_shl_i16(1, -1, 1, 1));
+}
+
+// An overflow abort names both operands in their order and type.
+#define OVERFLOWS(S, op_s, name, a, b, text)                                                      \
+    EXPECT_PANIC("integer overflow in " op_s ": " text " (main.dif:1:1)",                         \
+                 dif_##name##_##S(a, b, 1, 1))
+
+static void test_overflow_values(void) {
+    OVERFLOWS(i8, "+", add, 100, 101, "100 + 101");
+    OVERFLOWS(i8, "-", sub, -100, 101, "-100 - 101");
+    OVERFLOWS(i8, "*", mul, 100, -3, "100 * -3");
+    OVERFLOWS(i16, "+", add, 32000, 1000, "32000 + 1000");
+    OVERFLOWS(i16, "-", sub, -32000, 1000, "-32000 - 1000");
+    OVERFLOWS(i16, "*", mul, 300, -400, "300 * -400");
+    OVERFLOWS(i32, "+", add, INT32_MAX, 2, "2147483647 + 2");
+    OVERFLOWS(i32, "-", sub, INT32_MIN, 3, "-2147483648 - 3");
+    OVERFLOWS(i32, "*", mul, 65536, -65537, "65536 * -65537");
+    OVERFLOWS(u8, "+", add, 200, 100, "200 + 100");
+    OVERFLOWS(u8, "-", sub, 1, 2, "1 - 2");
+    OVERFLOWS(u8, "*", mul, 100, 3, "100 * 3");
+    OVERFLOWS(u16, "+", add, UINT16_MAX, 2, "65535 + 2");
+    OVERFLOWS(u16, "-", sub, 3, 4, "3 - 4");
+    OVERFLOWS(u16, "*", mul, UINT16_MAX, 3, "65535 * 3");
+    OVERFLOWS(u32, "+", add, UINT32_MAX, 2, "4294967295 + 2");
+    OVERFLOWS(u32, "-", sub, 3, UINT32_MAX, "3 - 4294967295");
+    OVERFLOWS(u32, "*", mul, 65536, 65537, "65536 * 65537");
+    OVERFLOWS(u64, "+", add, UINT64_MAX, 2, "18446744073709551615 + 2");
+    OVERFLOWS(u64, "-", sub, 2, UINT64_MAX, "2 - 18446744073709551615");
+    OVERFLOWS(u64, "*", mul, UINT64_MAX, 3, "18446744073709551615 * 3");
 }
 
 // Shifts at the edges of every width: 0, BITS-1 and BITS. `top` is 1 << (BITS-1) in the type and
@@ -103,12 +135,14 @@ static void test_widths(void) {
     } while (0)
 
 // The signed minimum meets -1: negation, division and remainder.
-#define SIGNED_MIN(S, T, MIN)                                                                     \
-    do {                                                                                          \
-        EXPECT_PANIC("integer overflow in - (main.dif:1:1)", dif_neg_##S(MIN, 1, 1));            \
-        EXPECT_PANIC("integer overflow in / (main.dif:1:1)", dif_div_##S(MIN, (T)-1, 1, 1));     \
-        CHECK(dif_mod_##S(MIN, (T)-1, 0, 0) == 0);                                                \
-        CHECK(dif_neg_##S((T)(MIN + 1), 0, 0) == (T)-(MIN + 1));                                  \
+#define SIGNED_MIN(S, T, MIN, MIN_S)                                                               \
+    do {                                                                                           \
+        EXPECT_PANIC("integer overflow in -: -(" MIN_S ") (main.dif:1:1)",                         \
+                     dif_neg_##S(MIN, 1, 1));                                                      \
+        EXPECT_PANIC("integer overflow in /: " MIN_S " / -1 (main.dif:1:1)",                       \
+                     dif_div_##S(MIN, (T)-1, 1, 1));                                               \
+        CHECK(dif_mod_##S(MIN, (T)-1, 0, 0) == 0);                                                 \
+        CHECK(dif_neg_##S((T)(MIN + 1), 0, 0) == (T)-(MIN + 1));                                   \
     } while (0)
 
 static void test_shift_edges(void) {
@@ -123,9 +157,9 @@ static void test_shift_edges(void) {
     SHIFT_NEGATIVE(i8, "7");
     SHIFT_NEGATIVE(i16, "15");
     SHIFT_NEGATIVE(i32, "31");
-    SIGNED_MIN(i8, int8_t, INT8_MIN);
-    SIGNED_MIN(i16, int16_t, INT16_MIN);
-    SIGNED_MIN(i32, int32_t, INT32_MIN);
+    SIGNED_MIN(i8, int8_t, INT8_MIN, "-128");
+    SIGNED_MIN(i16, int16_t, INT16_MIN, "-32768");
+    SIGNED_MIN(i32, int32_t, INT32_MIN, "-2147483648");
     // the i64 path has its own check
     CHECK(dif_shl(1, 63, 0, 0) == INT64_MIN);
     CHECK(dif_shr(INT64_MIN, 63, 0, 0) == -1);
@@ -320,6 +354,7 @@ int main(void) {
     test_shift_edges();
     test_assert_overlap();
     test_widths();
+    test_overflow_values();
     test_str_rc();
     test_str_append();
     test_str_ops();

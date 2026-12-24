@@ -2169,9 +2169,10 @@ Teil 1 legt fest (alle für `int`, siehe R29):
 
 | Fall | Meldung |
 |---|---|
-| Überlauf bei `+ - *` und Vorzeichen `-` | `integer overflow in +` (bzw. `-`, `*`) |
+| Überlauf bei `+ - *`, auch `+=` usw. | `integer overflow in +: <a> + <b>` (bzw. `-`, `*`) |
+| Überlauf beim Vorzeichen `-` | `integer overflow in -: -(<a>)` |
 | Division oder `%` durch 0 | `division by zero` |
-| `INT_MIN / -1` | `integer overflow in /` |
+| `INT_MIN / -1` | `integer overflow in /: -9223372036854775808 / -1` |
 | Shift mit Weite < 0 oder ≥ 64 | `shift by <n> out of range 0..63` |
 
 - Die Position ist die des Operators. Der Abbruch läuft ohne `defer` (R23) und endet mit Exit-Code 2.
@@ -2179,13 +2180,15 @@ Teil 1 legt fest (alle für `int`, siehe R29):
 - `wrap_add`, `wrap_sub` und `wrap_mul` (§4.3) rechnen bewusst modulo 2⁶⁴ und brechen nie ab.
 - Steht der Abbruch schon beim Kompilieren fest (nur Literale und `const`, z. B. `1 / 0`, `1 << 64`), meldet ihn der Compiler als `error[R14]`. Ein Überlauf ist dort kein Abbruch: Konstanten rechnen exakt, und ein Ergebnis, das nicht in `int` passt (auch `INT_MIN / -1`), ist `R8` (siehe R8).
 
+Ein Überlauf nennt die Werte dezimal in ihrem Typ (`u64` ohne Vorzeichen).
+
 Teil 2c ergänzt (alle Meldungen auf englisch, wie in Teil 1; `<…>` sind die tatsächlichen Werte):
 
 | Fall | Meldung |
 |---|---|
-| Überlauf bei `+ - *`, Vorzeichen `-` und `/` in jedem Ganzzahltyp (`u8`: `200 + 100`, `i8`: `-128 / -1`) | `integer overflow in +` (bzw. `-`, `*`, `/`) |
+| Überlauf bei `+ - *`, Vorzeichen `-` und `/` in jedem Ganzzahltyp (`u8`: `200 + 100`, `i8`: `-128 / -1`) | wie oben: `integer overflow in +: 200 + 100`, `integer overflow in /: -128 / -1`, `integer overflow in -: -(-128)`; bei `map.add` `+: <alter Wert> + <x>`, ohne Schlüssel |
 | Shift mit Weite außerhalb `0 … Bits-1` des Typs | `shift by <n> out of range 0..<Bits-1>`, z. B. `shift by 8 out of range 0..7` |
-| `abs()` von `-128`, `-32768`, … und dem kleinsten `int` | `integer overflow in abs` |
+| `abs()` von `-128`, `-32768`, … und dem kleinsten `int` | `integer overflow in abs: -128` |
 | Index außerhalb einer Liste, auch `remove` | `index <i> out of bounds for length <n>` |
 | `insert` mit Index außerhalb `0 … n` | `insert index <i> out of bounds for length <n>` |
 | `slice(a, b)` mit `a < 0`, `a > b` oder `b > n` (Liste, `str`) | `slice <a>..<b> out of bounds for length <n>` |
@@ -2218,7 +2221,7 @@ print(big + 1)
 ```
 
 ```
-panic: integer overflow in + (main.dif:3:15)
+panic: integer overflow in +: 9223372036854775807 + 1 (main.dif:3:15)
 ```
 
 ### R15 — `if` als Ausdruck
@@ -3484,7 +3487,7 @@ panic: shift by 64 out of range 0..63 (main.dif:3:13)
 
 Teil 2c legt fest:
 
-- **`i8 … u64`** rechnen wie `int` auf ihrer Breite: `+ - *` und Vorzeichen `-` brechen ab, wenn das Ergebnis nicht in den Typ passt (`integer overflow in +`); `/` rundet Richtung 0, `%` hat das Vorzeichen des Dividenden, Division und `%` durch 0 brechen ab, ebenso `MIN / -1` (`-128 / -1` bei `i8`; `MIN % -1` ist `0`). `wrap_add`, `wrap_sub`, `wrap_mul` rechnen modulo 2^Bits des Typs. `~` kehrt die Bits des Typs um. `<<` und `>>` verschieben um `0 … Bits-1` Stellen, andere Weiten brechen ab (`shift by 8 out of range 0..7` bei `u8`); `<<` verliert Bits über der Breite ohne Abbruch, `>>` füllt bei Typen mit Vorzeichen mit dem Vorzeichen, bei `u8 … u64` mit 0. Die Weite hat den Typ des Operanden (R8).
+- **`i8 … u64`** rechnen wie `int` auf ihrer Breite: `+ - *` und Vorzeichen `-` brechen ab, wenn das Ergebnis nicht in den Typ passt (`integer overflow in +: 200 + 100`); `/` rundet Richtung 0, `%` hat das Vorzeichen des Dividenden, Division und `%` durch 0 brechen ab, ebenso `MIN / -1` (`-128 / -1` bei `i8`; `MIN % -1` ist `0`). `wrap_add`, `wrap_sub`, `wrap_mul` rechnen modulo 2^Bits des Typs. `~` kehrt die Bits des Typs um. `<<` und `>>` verschieben um `0 … Bits-1` Stellen, andere Weiten brechen ab (`shift by 8 out of range 0..7` bei `u8`); `<<` verliert Bits über der Breite ohne Abbruch, `>>` füllt bei Typen mit Vorzeichen mit dem Vorzeichen, bei `u8 … u64` mit 0. Die Weite hat den Typ des Operanden (R8).
 - **`f64`** ist IEEE 754 binary64 mit Rundung zum nächsten Wert, bei Gleichstand zum geraden. `+ - * /`, `%` (wie C `fmod`, Vorzeichen des Dividenden) und das Vorzeichen `-` brechen nie ab: ein Überlauf ist `inf` (ein Literal, das `inf` oder fälschlich 0 würde, ist dagegen `R8`, siehe dort), `1.0 / 0.0` ist `inf`, auch beim Kompilieren, `0.0 / 0.0` und `x % 0.0` sind `NaN`. Jede Operation rundet für sich auf `f64`: der Compiler fasst `a * b + c` nicht zusammen (kein FMA) und rechnet nie mit größerer Breite. Vergleiche mit `NaN` sind `false`, außer `!=`.
 - **Textform von `f64`:** die kürzeste Dezimalfolge, die beim Zurücklesen (Literal, `parse_f64`) denselben Wert ergibt. Hat der Wert die wissenschaftliche Schreibweise `d.ddd × 10^e`, steht er ohne Exponenten, wenn `-6 ≤ e ≤ 20` (`5`, `22.5`, `0.000001`, `100000000000000000000`), sonst als `d.ddde<e>` ohne `+` und führende Nullen (`1e21`, `1.5e-7`). Ein ganzer Wert hat keinen Dezimalpunkt. `0`, `-0`, `inf`, `-inf` und `NaN` stehen so da.
 - **`fixed`** (§4.3) schreibt einen `f64` mit `N` Nachkommastellen genau wie C `printf("%.Nf")`: der exakte Wert wird gerundet, bei genauer Mitte zur geraden Ziffer (`(2.5).fixed(0)` ist `2`); `inf`, `-inf` und `NaN` wie die Textform. Eine kürzeste Form mit `N` gültigen Ziffern (früher `{x:g}`) gibt es nicht; `{x}` schreibt die kürzeste genaue Form.
@@ -3514,7 +3517,7 @@ print(a + b)
 ```
 
 ```
-panic: integer overflow in + (main.dif:4:13)
+panic: integer overflow in +: 200 + 100 (main.dif:4:13)
 ```
 
 ```dif error S1
@@ -3945,7 +3948,7 @@ Für `map[K]V`; Literal, `m[k]` und `m[k] = v` stehen in R30.
 | `int map.len()` | Anzahl der Einträge | |
 | `bool map.has(K k)` | `k` kommt vor | |
 | `bool map[K]V.remove(K k)` | entfernt den Eintrag; `true`, wenn er da war | ändert |
-| `void map[K]V.add(K k, V x)` | nur für Zahlen-`V` (alle Ganzzahlbreiten und `f64`): addiert `x` zum Wert von `k`; fehlt `k`, beginnt die Summe bei 0 und der Eintrag wird hinten angefügt; ein Überlauf bricht ab wie `+` (R29, `integer overflow in +`, Position am Namen `add`); ein anderes `V` ist `R8` | ändert |
+| `void map[K]V.add(K k, V x)` | nur für Zahlen-`V` (alle Ganzzahlbreiten und `f64`): addiert `x` zum Wert von `k`; fehlt `k`, beginnt die Summe bei 0 und der Eintrag wird hinten angefügt; ein Überlauf bricht ab wie `+` (R29, `integer overflow in +: 200 + 100`, Position am Namen `add`); ein anderes `V` ist `R8` | ändert |
 | `[]K map.keys()` | die Schlüssel in Einfügereihenfolge | |
 | `[]V map.values()` | die Werte in derselben Reihenfolge | |
 
@@ -3973,7 +3976,7 @@ print(m)
 ```
 
 ```
-panic: integer overflow in + (main.dif:4:7)
+panic: integer overflow in +: 200 + 100 (main.dif:4:7)
 ```
 
 ```dif error R8

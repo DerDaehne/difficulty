@@ -116,7 +116,7 @@ fn panics() {
     let cases = [
         (
             "int big = 9223372036854775807\nprint(big + 1)",
-            "integer overflow in + (main.dif:3:15)",
+            "integer overflow in +: 9223372036854775807 + 1 (main.dif:3:15)",
         ),
         (
             "int w = 64\nprint(1 << w)",
@@ -132,15 +132,15 @@ fn panics() {
         ),
         (
             "int m = -9223372036854775807 - 1\nint d = -1\nprint(m / d)",
-            "integer overflow in / (main.dif:4:13)",
+            "integer overflow in /: -9223372036854775808 / -1 (main.dif:4:13)",
         ),
         (
             "int m = -9223372036854775807 - 1\nprint(-m)",
-            "integer overflow in - (main.dif:3:11)",
+            "integer overflow in -: -(-9223372036854775808) (main.dif:3:11)",
         ),
         (
             "int m = 3037000500\nprint(m * m)",
-            "integer overflow in * (main.dif:3:13)",
+            "integer overflow in *: 3037000500 * 3037000500 (main.dif:3:13)",
         ),
     ];
     for (k, (body, msg)) in cases.iter().enumerate() {
@@ -302,11 +302,14 @@ void main() {
 "#;
     let (out, err, code) = run("range", src);
     assert_eq!(out, "6765\n4611686018427387904\n");
-    assert_eq!(err, "panic: integer overflow in - (main.dif:20:14)\n");
+    assert_eq!(
+        err,
+        "panic: integer overflow in -: -9223372036854775808 - 1 (main.dif:20:14)\n"
+    );
     assert_eq!(code, 2);
     let (out, err, code) = run("range2", &src.replace("big(1)", "big(2)"));
     assert_eq!(out, "6765\n");
-    assert_eq!(err, "panic: integer overflow in + (main.dif:12:23)\n");
+    assert_eq!(err, "panic: integer overflow in +: 4611686018427387904 + 4611686018427387904 (main.dif:12:23)\n");
     assert_eq!(code, 2);
 }
 
@@ -331,7 +334,10 @@ void main() {
 "#;
     let (out, err, code) = run("rangemut", src);
     assert_eq!((out.as_str(), code), ("", 2));
-    assert_eq!(err, "panic: integer overflow in - (main.dif:10:14)\n");
+    assert_eq!(
+        err,
+        "panic: integer overflow in -: -9223372036854775808 - 1 (main.dif:10:14)\n"
+    );
 }
 
 /// `h.wrap_mul(31).wrap_add(i)` is a call that changes nothing: the C is the nested runtime

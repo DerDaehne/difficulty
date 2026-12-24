@@ -91,15 +91,15 @@ fn aborts_of_part_2c() {
     let cases = [
         (
             "u8 a = 200\nu8 b = 100\nprint(a + b)",
-            "integer overflow in + (main.dif:4:13)",
+            "integer overflow in +: 200 + 100 (main.dif:4:13)",
         ),
         (
             "i8 a = -128\ni8 b = -1\nprint(a / b)",
-            "integer overflow in / (main.dif:4:13)",
+            "integer overflow in /: -128 / -1 (main.dif:4:13)",
         ),
         (
             "i8 a = -128\nprint(-a)",
-            "integer overflow in - (main.dif:3:11)",
+            "integer overflow in -: -(-128) (main.dif:3:11)",
         ),
         (
             "u8 a = 1\nu8 w = 8\nprint(a << w)",
@@ -107,7 +107,15 @@ fn aborts_of_part_2c() {
         ),
         (
             "i32 m = -2147483648\nprint(m.abs())",
-            "integer overflow in abs (main.dif:3:13)",
+            "integer overflow in abs: -2147483648 (main.dif:3:13)",
+        ),
+        (
+            "u64 n = 18446744073709551615\nn -= 1\nn *= 3\nprint(n)",
+            "integer overflow in *: 18446744073709551614 * 3 (main.dif:4:7)",
+        ),
+        (
+            "int n = 4000000000000000000\nn *= 3\nprint(n)",
+            "integer overflow in *: 4000000000000000000 * 3 (main.dif:3:7)",
         ),
         (
             "int z = 0\nprint(10 / z)",
@@ -606,11 +614,11 @@ fn swap_and_map_add() {
         ),
         (
             "map[str]u8 m = {}\nm.add(\"a\", 200)\nm.add(\"a\", 100)\nprint(m)",
-            "integer overflow in + (main.dif:4:7)",
+            "integer overflow in +: 200 + 100 (main.dif:4:7)",
         ),
         (
             "map[str]int m = {\"a\": 9223372036854775807}\nm.add(\"a\", 1)\nprint(m)",
-            "integer overflow in + (main.dif:3:7)",
+            "integer overflow in +: 9223372036854775807 + 1 (main.dif:3:7)",
         ),
     ] {
         let r = run("swapabort", &in_main(body));
