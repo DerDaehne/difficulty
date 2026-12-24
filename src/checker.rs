@@ -2314,10 +2314,19 @@ impl<'a> Checker<'a> {
             }
         };
         let mut seen: Vec<(String, Pos)> = Vec::new();
+        // the first `ok` over `?T` (or `some` over `T!E`) is the one message for them all
+        let mut mixed_up = false;
         for case in cases {
             self.scopes.push(Vec::new());
             for pat in &case.pats {
                 let Some(over) = over else { continue };
+                let other_form = of_the_other_form(pat, over);
+                let over = if other_form && mixed_up {
+                    Ty::Err
+                } else {
+                    over
+                };
+                mixed_up |= other_form;
                 let found = self.pattern(pat, over, case.pats.len());
                 if found.is_none() {
                     self.bind_nothing(pat, over);
@@ -2361,7 +2370,7 @@ impl<'a> Checker<'a> {
                     .filter(|v| !seen.iter().any(|(k, _)| k == *v))
                     .collect();
                 match (missing.first(), default) {
-                    (Some(first), None) => {
+                    (Some(first), None) if !mixed_up => {
                         let list: Vec<&str> = missing.iter().map(|s| s.as_str()).collect();
                         let msg = format!("switch does not handle {}", list.join(", "));
                         let case = match (over, first.rsplit_once('.')) {
@@ -2614,6 +2623,44 @@ impl<'a> Checker<'a> {
         self.hints.push(d);
     }
 
+    /// The cases a switch over `?T`, `T!E` or `void!E` has.
+    fn cases_of(&self, over: Ty) -> Option<String> {
+        let (value, error) = match over {
+            Ty::Opt(_) => (Some(self.unused_name("n")), None),
+            Ty::Res(i) => {
+                let held = self.ress[i as usize].0 != Ty::Void;
+                let value = held.then(|| self.unused_name("n"));
+                (value, Some(self.unused_name("e")))
+            }
+            _ => return None,
+        };
+        let value_form = if error.is_some() { "ok" } else { "some" };
+        let value = match value {
+            Some(name) => format!("{value_form}({name})"),
+            None => value_form.to_string(),
+        };
+        let other = error.map_or("none".to_string(), |e| format!("err({e})"));
+        let name = self.tn(over);
+        let vowel = name.starts_with(['a', 'e', 'i', 'o', 'A', 'E', 'I', 'O', 'f']);
+        let article = if vowel { "an" } else { "a" };
+        Some(format!(
+            "{article} {name} has the cases {value} and {other}"
+        ))
+    }
+
+    /// `base`, or `base2`, `base3`, …: the first that a new binding here may take.
+    fn unused_name(&self, base: &str) -> String {
+        let taken = |name: &str| {
+            self.scopes.iter().flatten().any(|l| l.name == name)
+                || self.module_pos(name).is_some()
+                || self.uses.iter().any(|u| u.bound().0 == name)
+        };
+        std::iter::once(base.to_string())
+            .chain((2..).map(|i| format!("{base}{i}")))
+            .find(|name| !taken(name))
+            .unwrap_or_default()
+    }
+
     /// `ok`, `err`, `some`, `none` over `T!E` and `?T` (R10, R12).
     fn result_pattern(
         &mut self,
@@ -2648,7 +2695,8 @@ impl<'a> Checker<'a> {
                 "`{kind}` needs a switch over {form}, found {}",
                 self.tn(over)
             );
-            self.err("R8.switch_wrong_type", pos, msg, None);
+            let hint = self.cases_of(over);
+            self.err("R8.switch_wrong_type", pos, msg, hint);
             skip(self);
             return None;
         };
@@ -4921,4 +4969,16 @@ fn format_methods(spec: &str, t: Ty) -> Option<String> {
     }
     let side = if right { "left" } else { "right" };
     Some(format!("{out}.pad_{side}({w})"))
+}
+
+/// `ok` or `err` over `?T`, `some` or `none` over `T!E`.
+fn of_the_other_form(pat: &Pattern, over: Ty) -> bool {
+    let Pattern::Result { kind, .. } = pat else {
+        return false;
+    };
+    match over {
+        Ty::Opt(_) => matches!(*kind, "ok" | "err"),
+        Ty::Res(_) => matches!(*kind, "some" | "none"),
+        _ => false,
+    }
 }

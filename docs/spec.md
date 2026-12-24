@@ -152,7 +152,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `S1.expected_case` |  | expected `case` or `default`, found … |
 | `S1.expected_case_value` |  | expected a case value, found … |
 | `S1.expected_error_type` |  | expected the error type after `!`, found … |
-| `S1.expected_expr` |  | expected an expression, found … |
+| `S1.expected_expr` | ja | expected an expression, found … |
 | `S1.expected_in` |  | expected `in`, found … |
 | `S1.expected_name` |  | expected a name, found … |
 | `S1.expected_op` |  | expected `…`, found … |
@@ -285,6 +285,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R10.default_needed` |  | switch over … needs default |
 | `R10.default_not_last` |  | default at …:… must be the last branch |
 | `R10.default_unreachable` |  | default is never reached: every variant is handled |
+| `R10.nested_pattern` |  | a pattern does not look inside …(…) |
 | `R10.none_no_value` |  | `none` has no value |
 | `R10.nothing_bound` |  | nothing is bound |
 | `R10.ok_no_value` |  | `ok` has no value in … |
@@ -1511,7 +1512,8 @@ Teil 2a legt fest:
 
 Teil 2b ergänzt `switch` über `T!E` und `?T` (Beispiele bei R12):
 
-- `switch` geht auch über `T!E` (Muster `ok`, `err`) und `?T` (Muster `some`, `none`). Ein Muster der falschen Art (`case some:` über `T!E`, `case ok:` über `int`) ist `R8`, Meldung `` `some` needs a switch over ?T, found int!AgeErr ``.
+- `switch` geht auch über `T!E` (Muster `ok`, `err`) und `?T` (Muster `some`, `none`). Ein Muster der falschen Art (`case some:` über `T!E`, `case ok:` über `int`) ist `R8`, Meldung `` `some` needs a switch over ?T, found int!AgeErr ``. Über `T!E`, `void!E` und `?T` nennt der Hinweis die Fälle des Typs (`an int!AgeErr has the cases ok(n) and err(e)`, `a void!AgeErr has the cases ok and err(e)`, `a ?int has the cases some(n) and none`; ist `n` oder `e` vergeben, `n2` bzw. `e2`). Je `switch` steht diese Meldung einmal, am ersten falschen Fall, und daneben keine über fehlende Fälle.
+- Ein Muster sieht nicht in `ok`, `err` oder `some` hinein: `case err(E.V(x)):`, `case some(E.V):`, auch in der alten Form mit Typ, ist `R10` am Namen des `enum`, Meldung `a pattern does not look inside err(…)` (mit dem Wort des Musters), Hinweis `case err(e): then switch e { case E.V(x): … }` mit einem in der Datei noch unbenutzten Namen, einmal je `switch`. `case err(m.T e):` nennt einen Typ und ist kein solches Muster.
 - Mit Klammern bindet das Muster den Wert: `case ok(n):`, `case err(e):`, `case some(x):`; der Name hat den Typ des Werts von `T!E` bzw. `?T`, `_` überspringt, die alte Form mit Typ gilt bis M4 wie bei Varianten. Ohne Klammern passt es auf jeden Wert (`case err:`). Ein falscher Typ in der alten Form ist `R8`, Meldung `` `ok` holds an int `` (bzw. `err` holds an AgeErr, `some` holds an int), Hinweis das Muster ohne Typ (`case ok(s):`), an dem Typ im Muster, mit Fix (der Typ entfällt). `ok` bei `void!E` hat keinen Wert, `none` nie: Klammern dort sind `R10`, Meldung `` `ok` has no value in void!E `` (bzw. `` `none` has no value ``), Hinweis `case ok:` (bzw. `case none:`).
 - Vollständig ist ein `switch` über `T!E`, wenn `ok` und `err` behandelt sind, über `?T`, wenn `some` und `none` behandelt sind, sonst steht ein `default`. Sonst `R10` am `switch`, Meldung `switch does not handle none` (bzw. `err`; fehlen beide: `ok, err` bzw. `some, none`), Hinweis `add case none: …, or default:`. Doppelte Muster und ein überflüssiges `default` sind `R10` wie bei `enum`.
 
@@ -1705,7 +1707,7 @@ Teil 2b legt fest:
 - **Kanonisch** ist an einer `?T`-Stelle `x` statt `some(x)` (R31). `dif fmt` macht `some(x)` zu `x`, wenn die Stelle ein Ziel ist: Deklaration, Zuweisung, Argument, `return`. Nie als Operand von `==` und `!=`: dort bleibt `x == some(3)` stehen (`x == 3` wäre `R8`). Der Compiler meldet `some(x)` an einem Ziel nicht.
 - **`ok(x)`** gibt es nur als Muster in `switch`; als Ausdruck ist es `R12`, Meldung `` `ok` is only a pattern in switch ``, Hinweis `return the value directly: return 1`.
 - `void` steht auch in `int!void` nur als Rückgabetyp (R2); `?T!E` mit `?T` als Wert ist erlaubt.
-- **`try x`** hat den Typ `T`, wenn `x` ein `T!E` oder `?T` ist, und gilt nur in Funktionen und `test`-Blöcken (R18). Ist `x` ein Fehler oder `none`, kehrt die Funktion sofort mit genau diesem Fehler bzw. `none` zurück; sonst rechnet der Ausdruck mit dem Wert weiter. `try` bindet wie ein Vorzeichen (§2): `try f(a) + try f(b)` ist `(try f(a)) + (try f(b))`. Als Anweisung steht `try f()` für den Aufruf `f()` (R3); der Wert `T` zählt für R13 wie das Ergebnis eines Aufrufs.
+- **`try x`** hat den Typ `T`, wenn `x` ein `T!E` oder `?T` ist, und gilt nur in Funktionen und `test`-Blöcken (R18). Ist `x` ein Fehler oder `none`, kehrt die Funktion sofort mit genau diesem Fehler bzw. `none` zurück; sonst rechnet der Ausdruck mit dem Wert weiter. `try` bindet wie ein Vorzeichen (§2): `try f(a) + try f(b)` ist `(try f(a)) + (try f(b))`. Als Anweisung steht `try f()` für den Aufruf `f()` (R3); der Wert `T` zählt für R13 wie das Ergebnis eines Aufrufs. Ein Vorzeichen steht vor `try`, nicht dahinter: `try -x` (ebenso `~`, `!`) ist `S1`, Meldung `` expected an expression, found `-` ``, Hinweis `the sign goes before try: -try x`, mit Fix.
 
   | `x` | Funktion gibt | `try x` | `try x or e` |
   |---|---|---|---|

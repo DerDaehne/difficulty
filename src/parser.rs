@@ -3801,7 +3801,12 @@ impl<'a> Parser<'a> {
             self.skip_operand();
             return self.missing(p);
         }
-        let x = self.postfix();
+        let x = match self.peek() {
+            Tok::Op(sign @ ("-" | "~" | "!")) if self.sign_can_precede_try() => {
+                self.signed_try_operand(p, sign)
+            }
+            _ => self.postfix(),
+        };
         let mut or = None;
         if self.is_kw("or") {
             let at = self.pos();
@@ -3820,6 +3825,37 @@ impl<'a> Parser<'a> {
             pos: p,
             end: self.last_end,
         }
+    }
+
+    /// At the sign of `try -x`: does an operand follow it, and does no other sign precede `try`?
+    fn sign_can_precede_try(&self) -> bool {
+        let signed = self.i >= 2 && matches!(self.t[self.i - 2].tok, Tok::Op("-" | "~" | "!"));
+        !signed
+            && matches!(
+                self.peek_n(1),
+                Tok::Ident(_)
+                    | Tok::Int(_)
+                    | Tok::Float(_)
+                    | Tok::Kw("self" | "true" | "false")
+                    | Tok::Op("(")
+            )
+    }
+
+    /// `try -x`: the sign can only be meant for the value of the result, so it goes before `try`.
+    fn signed_try_operand(&mut self, try_pos: Pos, sign: &'static str) -> Expr {
+        let at = self.pos();
+        self.bump();
+        let from = self.pos().offset;
+        let x = self.postfix();
+        let msg = format!("expected an expression, found {}", describe(&Tok::Op(sign)));
+        let operand = self.text(from, self.last_end);
+        let hint = format!("the sign goes before try: {sign}try {operand}");
+        let mut d = Diag::new("S1.expected_expr", at, msg).hint(hint);
+        if !self.has_comment(try_pos.offset, from) {
+            d = d.fix(try_pos.offset, from, format!("{sign}try "));
+        }
+        self.report(d);
+        x
     }
 
     /// `err(E e):` after `or`, the removed binding of the cause (R12): told from the value
@@ -4009,12 +4045,99 @@ impl<'a> Parser<'a> {
         if self.is_op("(") {
             let open = self.pos();
             self.bump();
-            bind = Some(self.bind()?);
+            bind = Some(match self.nested_variant_len() {
+                Some(len) if *kind != "none" => {
+                    self.nested_pattern(kind, len)?;
+                    None
+                }
+                _ => self.bind()?,
+            });
             if !self.close(open, ")") {
                 return None;
             }
         }
         Some(Pattern::Result { kind, bind, pos })
+    }
+
+    /// The tokens of the variant path where `E.V)` or `E.V(a, b))` is next, with a module
+    /// before `E` if there is one; `err(io.IoErr e)` names a type and is none.
+    fn nested_variant_len(&self) -> Option<usize> {
+        let Tok::Ident(first) = self.peek() else {
+            return None;
+        };
+        let module = self.modules.contains(first) || self.own_modules.contains(first);
+        let len = if module { 5 } else { 3 };
+        let is_path = (1..len).all(|i| match self.peek_n(i) {
+            Tok::Op(".") => i % 2 == 1,
+            Tok::Ident(_) => i % 2 == 0,
+            _ => false,
+        });
+        let ends = match self.peek_n(len) {
+            Tok::Op(")") => true,
+            Tok::Op("(") => self.plain_binds_at(len),
+            _ => false,
+        };
+        (is_path && ends).then_some(len)
+    }
+
+    /// Do names (`_`, or a type and a name) and `))` follow the `(` at `open`?
+    fn plain_binds_at(&self, open: usize) -> bool {
+        // a name ends each binding; `E.V` there would be one more pattern
+        let named = |i: usize| {
+            matches!(self.peek_n(i - 1), Tok::Ident(_)) && *self.peek_n(i - 2) != Tok::Op(".")
+        };
+        let mut depth = 0;
+        for i in open.. {
+            match self.peek_n(i) {
+                Tok::Op("(" | "[") => depth += 1,
+                Tok::Op(")" | "]") if depth > 1 => depth -= 1,
+                Tok::Op(")") => {
+                    let complete = i == open + 1 || named(i);
+                    return complete && *self.peek_n(i + 1) == Tok::Op(")");
+                }
+                Tok::Op(",") if depth == 1 && !named(i) => break,
+                Tok::Eof | Tok::Nl | Tok::Str(_) | Tok::Float(_) | Tok::Rune(_) => break,
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// Reads `E.V(x)` inside `ok(…)`, `err(…)` or `some(…)` and shows the second `switch`
+    /// that takes it apart (R10).
+    fn nested_pattern(&mut self, kind: &str, path_len: usize) -> Option<()> {
+        let at = self.pos();
+        let path = self.text(at.offset, self.tok(path_len - 1).end);
+        let Pattern::Variant { binds, .. } = self.pattern()? else {
+            return None;
+        };
+        let names: Vec<&str> = (binds.iter().flatten())
+            .map(|b| b.as_ref().map_or("_", |b| b.name.as_str()))
+            .collect();
+        let inner = if names.iter().all(|n| *n == "_") {
+            path.to_string()
+        } else {
+            format!("{path}({})", names.join(", "))
+        };
+        let outer = self.unwritten_name(match kind {
+            "err" => "e",
+            "some" => "x",
+            _ => "n",
+        });
+        let msg = format!("a pattern does not look inside {kind}(…)");
+        let hint = format!("case {kind}({outer}): then switch {outer} {{ case {inner}: … }}");
+        self.err("R10.nested_pattern", at, msg, Some(hint));
+        Some(())
+    }
+
+    /// `base`, or `base2`, `base3`, …: the first that the file does not use.
+    fn unwritten_name(&self, base: &str) -> String {
+        let written =
+            |name: &str| (self.t.iter()).any(|t| matches!(&t.tok, Tok::Ident(w) if w == name));
+        std::iter::once(base.to_string())
+            .chain((2..).map(|i| format!("{base}{i}")))
+            .find(|name| !written(name))
+            .unwrap_or_default()
     }
 
     /// One binding of a pattern (R10): `_` (`None`), a name followed by `,` or `)`, or the old

@@ -467,7 +467,7 @@ fn switch_r10() {
         "R8",
         "14:10",
         "`some` needs a switch over ?T, found int!E",
-        "",
+        "an int!E has the cases ok(n) and err(e)",
     );
     bad(
         &in_main("int n = 1\nswitch n {\ncase ok:\n    print(1)\ndefault:\n    print(2)\n}"),

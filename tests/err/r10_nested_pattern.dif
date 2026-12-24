@@ -1,0 +1,20 @@
+// expect: error[R10] 15:11
+enum E {
+	Syntax(int col)
+	Zero
+}
+
+int!E f() {
+	return 1
+}
+
+void main() {
+	switch f() {
+	case ok(n):
+		print(n)
+	case err(E.Syntax(col)):
+		print(col)
+	case err(E.Zero):
+		print(0)
+	}
+}

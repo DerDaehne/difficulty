@@ -147,6 +147,7 @@ fn error_sources() -> Vec<(String, String)> {
     for src in [
         "void main() {\n\tint x\u{200B} = 1\n}\n",
         "void main() {\n\tprint(\"a\");\n}\n",
+        "?int f(str s) {\n\treturn try -s.parse_int()\n}\n\nvoid main() {\n\tprint(f(\"3\"))\n}\n",
         "void main() {\n\tprint(\"a}\")\n}\n",
         "void main() {\n\tprint(0X1F)\n}\n",
         "void main() {\n\tif true {\n\t\tprint(1)\n\t}\n\telse {\n\t\tprint(2)\n\t}\n}\n",
