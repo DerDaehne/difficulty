@@ -4011,7 +4011,7 @@ enum IoErr {
 | `io.lines()` | Quelle einer `for`-Schleife (R11) mit Elementen vom Typ `str!io.IoErr`: die Zeilen von stdin ohne `\n` (ein `\r` direkt vor dem Zeilenende entfällt in jeder Zeile, auch in der letzten ohne `\n`), bis zum Ende der Eingabe; eine letzte Zeile ohne Zeilenumbruch zählt; leere Eingabe gibt keine Durchläufe; eine Zeile mit ungültigem UTF-8 ist `err(IoErr.InvalidUtf8("<stdin>"))` und das letzte Element, danach endet die Schleife. Die Schleifenform steht in R11 („Folgen von Ergebnissen“): `for str line in try io.lines()` entpackt jedes Element, die Funktion muss `U!io.IoErr` liefern (auch `void!io.IoErr main()`); ohne `try` ist die Variable ein `str!io.IoErr` | |
 | `?str!io.IoErr io.read_line()` | die nächste Zeile von stdin wie bei `lines()`; `ok(none)` am Ende der Eingabe, `err(IoErr.InvalidUtf8("<stdin>"))` bei ungültigem UTF-8 | ändert die Eingabe |
 | `str!io.IoErr io.read_file(str path)` | der ganze Inhalt der Datei | |
-| `void!io.IoErr io.write_file(str path, str text)` | legt die Datei an oder überschreibt sie mit den Bytes von `text` | ändert die Datei |
+| `void!io.IoErr io.write_file(str path, str text)` | legt die Datei an oder ersetzt ihren Inhalt ganz durch die Bytes von `text`, oder gar nicht (siehe „Schreiben“ unten) | ändert die Datei |
 | `[]str!io.IoErr io.read_lines(str path)` | die Zeilen der Datei nach der Regel von `lines()`: ohne `\n`, ein `\r` direkt vor dem Zeilenende entfällt (auch in der letzten Zeile), eine letzte Zeile ohne `\n` zählt, eine leere Datei gibt `[]`; Fehler wie `read_file` (ungültiges UTF-8 ist `IoErr.InvalidUtf8(path)`) | |
 | `void!io.IoErr io.write_lines(str path, []str lines)` | schreibt jede Zeile gefolgt von `\n` (auch die letzte; eine leere Liste gibt eine leere Datei); sonst wie `write_file`; ein `\n` im Text einer Zeile bleibt, die Datei hat dann mehr Zeilen | ändert die Datei |
 | `void io.eprint(text T x)` | schreibt `"{x}"` und einen Zeilenumbruch auf stderr | ändert stderr |
@@ -4024,6 +4024,15 @@ enum IoErr {
 **Argumente und Umgebung.** Ein Argument oder ein Wert von `os.env`, der kein gültiges UTF-8 ist, bricht ab: `invalid UTF-8 in argument <i>` (Index ab 0 in `os.args()`) bzw. `invalid UTF-8 in environment variable <name>`. Der Abbruch geschieht im Aufruf von `os.args()` bzw. `os.env(name)` (Position und Meldung in der Tabelle von R14), nicht erst beim Benutzen des Wertes.
 
 `io.read_line`, `io.write_file`, `io.write_lines`, `io.eprint` und `os.exit` haben eine Wirkung (R13); `io.read_file`, `io.read_lines` und `os.args` nicht: ihr Ergebnis wird verwendet. Der Fehler `io.IoErr.NotFound(path)` entsteht, wenn die Datei fehlt, `NoPermission(path)`, wenn das Betriebssystem den Zugriff verweigert, `InvalidUtf8(path)`, wenn der Inhalt kein gültiges UTF-8 ist, sonst `Other(path, reason)`.
+
+**Schreiben.** Scheitern `io.write_file` oder `io.write_lines` an einer Datei, steht ihr alter Inhalt unverändert da, und es entsteht keine neue Datei; `reason` ist der Grund des ersten Fehlschlags.
+
+- **Ganz oder gar nicht.** Ist das Ziel eine reguläre Datei oder fehlt es, wird eine neue Datei `.dif-tmp.…` im selben Ordner geschrieben (eine vorhandene wird nie angefasst), auf die Platte gewartet (`fsync`) und dann über das Ziel umbenannt. Scheitert ein Schritt, wird die neue Datei gelöscht; nur ein von außen beendetes Programm kann sie hinterlassen. Lässt sich eine vorhandene Datei so nicht ersetzen (Ordner ohne Schreibrecht, fremde Datei in einem Ordner wie `/tmp`, einzeln eingehängte Datei), ist das ein Fehler; es wird nicht ersatzweise direkt geschrieben.
+- **Direkt geschrieben** wird alles andere: Geräte, Pipes, Ordner, ein leerer Pfad, ein Pfad mit `/` am Ende, Dateien von procfs, sysfs und cgroupfs und was über einen Link in `/proc` führt (`/dev/stdout`, auch in eine Datei umgeleitet). Ein Fehlschlag kann dort einen Teil geschrieben haben.
+- **Symbolischen Links** wird gefolgt: ersetzt wird die Datei am Ende, der Link bleibt, auch wenn sein Ziel noch fehlt.
+- **Harte Links:** die anderen Namen der Datei behalten den alten Inhalt.
+- **Rechte.** Eine vorhandene Datei, die nicht zum Schreiben geöffnet werden kann, wird nicht ersetzt (`NoPermission`). Sie behält ihre Rechte (`rwx` für Besitzer, Gruppe und andere) und, soweit das System es zulässt, Besitzer und Gruppe; ACL und erweiterte Attribute gehen verloren. Eine neue Datei bekommt `0666` ohne die Bits der `umask`.
+- **Grenze der Dateigröße** (`ulimit -f`): sie ergibt `Other(path, "File too large")`, das Programm wird dabei nicht vom Signal `SIGXFSZ` beendet.
 
 ```dif
 use std.io

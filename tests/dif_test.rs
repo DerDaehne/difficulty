@@ -610,18 +610,21 @@ test result: 0 passed, 2 failed
     assert_eq!((out.as_str(), err.as_str(), code), (want, "", 1));
 }
 
-/// Any other death by signal is a crash, also after a forged panic line: here the file size
-/// limit (SIGXFSZ) ends the block.
+/// Any other death by signal is a crash, also after a forged panic line: here a pipe whose
+/// reader is gone (SIGPIPE) ends the block.
 #[test]
 fn expect_panic_takes_no_other_signal_for_a_panic() {
     let d = Dir::new("expect-panic-other-signal");
     d.file(
         "x.dif",
-        "use std.io\n\ntest \"killed\" {\n\texpect_panic(\"overflow\", void() {\n\t\tio.eprint(\"panic: overflow (main.dif:1:1)\")\n\t\t_ = io.write_file(\"big\", \"0123456789abcdef\".repeat(500000))\n\t})\n}\n",
+        "use std.io\n\ntest \"killed\" {\n\texpect_panic(\"overflow\", void() {\n\t\tio.eprint(\"panic: overflow (main.dif:1:1)\")\n\t\t_ = io.write_file(\"pipe\", \"0123456789abcdef\".repeat(500000))\n\t})\n}\n",
     );
     let r = Command::new("sh")
         .current_dir(&d.0)
-        .args(["-c", "ulimit -f 4096; exec \"$0\" test x.dif"])
+        .args([
+            "-c",
+            "mkfifo pipe; timeout 60 head -c 1 pipe >/dev/null 2>&1 & exec \"$0\" test x.dif",
+        ])
         .arg(env!("CARGO_BIN_EXE_dif"))
         .output()
         .unwrap();
