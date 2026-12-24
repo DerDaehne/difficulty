@@ -906,3 +906,52 @@ fn format_colon_outside_brackets_and_runes() {
     );
     ok(&prog(r#"print("{q == '\''} {f(n)}")"#));
 }
+
+/// Behind `or`, `E.V` is a value of the error type when `V` holds nothing; with a
+/// payload it takes exactly the cause of a `T!E` (R12).
+#[test]
+fn or_variant_is_a_value_or_holds_the_cause() {
+    let src = |x: &str, v: &str| {
+        format!(
+            "enum E {{\n\tNone\n\tText(str s)\n\tNum(int n)\n\tTwo(str s, int n)\n}}\n\n\
+             int!E f({x} x) {{\n\treturn try x or E.{v}\n}}\n\n\
+             int!E g([]({x}) xs) {{\n\tfor int n in try xs or E.{v} {{\n\t\tprint(n)\n\t}}\n\treturn 0\n}}\n\n\
+             void main() {{\n\t_ = f(1)\n\t_ = g([1])\n}}\n"
+        )
+    };
+    ok(&src("?int", "None"));
+    ok(&src("int!str", "None"));
+    ok(&src("int!str", "Text"));
+    let hint = "handle the error with switch: case ok(…): … case err(…): …";
+    for (x, v, id, said) in [
+        (
+            "int!str",
+            "Num",
+            "R8",
+            format!("`E.Num` holds int, but the cause is str | {hint}"),
+        ),
+        (
+            "int!str",
+            "Two",
+            "R8",
+            format!("`E.Two` has 2 values, but the cause is one | {hint}"),
+        ),
+        ("?int", "Text", "R8", "`E.Text` needs its values: E.Text(str s)".into()),
+        ("?int", "Num", "R8", "`E.Num` needs its values: E.Num(int n)".into()),
+        (
+            "?int",
+            "Two",
+            "R8",
+            "`E.Two` needs its values: E.Two(str s, int n)".into(),
+        ),
+    ] {
+        assert_eq!(
+            diags(&src(x, v)),
+            [
+                format!("9:18 {id} {said}"),
+                format!("13:25 {id} {said}")
+            ],
+            "{x} {v}"
+        );
+    }
+}

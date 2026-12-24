@@ -2121,18 +2121,17 @@ impl<'a> Emitter<'a> {
                     ExprKind::Field(base, name) => self
                         .enum_of(base)
                         .filter(|&eid| Ty::Named(eid) == et)
-                        .map(|eid| (eid, name.as_str())),
+                        .map(|eid| (eid, self.variant_index(eid, name)))
+                        // without a payload `F.V` is a value, not a place for the cause
+                        .filter(|&(eid, k)| !self.variant_fields(eid, k).is_empty()),
                     _ => None,
                 };
                 let (alt, spent) = match short {
                     // `F.V`: the cause moves into the variant, nothing is left to release
-                    Some((eid, name)) => {
-                        let k = self.variant_index(eid, name);
-                        (
-                            self.variant_of(eid, k, vec![format!("{y}.e")]),
-                            String::new(),
-                        )
-                    }
+                    Some((eid, k)) => (
+                        self.variant_of(eid, k, vec![format!("{y}.e")]),
+                        String::new(),
+                    ),
                     None => (self.at(et, &o.alt), spent),
                 };
                 let rel = self.release_from(0, true, None);

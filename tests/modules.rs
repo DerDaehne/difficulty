@@ -581,3 +581,17 @@ fn a_long_chain_of_modules_loads() {
     files.insert("m5000.dif".into(), Vec::new());
     assert_eq!(check("m0.dif", &Memory(files)), vec![]);
 }
+
+#[test]
+fn a_variant_of_a_module_without_payload_is_the_value_behind_or() {
+    let dir = folder_with(&[
+        ("util.dif", "pub enum Bad {\n\tMissing\n}\n"),
+        (
+            "main.dif",
+            "use util\n\nint!util.Bad f(?int x) {\n\treturn try x or util.Bad.Missing\n}\n\n\
+             void main() {\n\tprint(f(none))\n}\n",
+        ),
+    ]);
+    let (out, err, code) = dif(&dir, &["run", "main.dif"]);
+    assert_eq!((out.as_str(), code), ("err(Bad.Missing)\n", 0), "{err}");
+}
