@@ -1998,3 +1998,28 @@ fn a_module_that_is_missing_leaves_the_brackets_after_its_names_alone() {
     let ids: Vec<&str> = diags.iter().map(|d| d.id).collect();
     assert_eq!(ids, ["R16.module_not_found"]);
 }
+
+/// `void` in the type arguments of a module's old form leaves that module readable, so the files
+/// that use it are still read with its generic names.
+#[test]
+fn a_void_type_argument_in_a_module_adds_no_message_to_its_user() {
+    let main = "use a\n\nvoid main() {\n\tprint(a.f[int](1))\n\ta.go()\n}\n";
+    let a = "use util\n\npub T f[T](T x) {\n\treturn x\n}\npub void go() {\n\tvoid(int) g = void(int a) { print(a) }\n\tutil.id[void(int)](g)(3)\n}\n";
+    let util = "pub T id[T](T a) {\n\treturn a\n}\n";
+    let diags = check(&[("main.dif", main), ("a.dif", a), ("util.dif", util)]);
+    let in_main: Vec<_> = (diags.iter())
+        .filter(|d| &*d.file == "main.dif")
+        .map(|d| (d.id, d.pos.line, d.pos.col, d.hint.as_deref()))
+        .collect();
+    assert_eq!(in_main, [("R27.type_arg_inferred", 4, 11, Some("a.f(1)"))]);
+}
+
+/// The generic names of a broken module are unknown: what follows its names stays as first read.
+#[test]
+fn a_broken_module_leaves_the_brackets_after_its_names_alone() {
+    let main = "use util\n\nvoid main() {\n\tprint(util.id[[]int]([1]))\n}\n";
+    let util = "pub T id[T](T a {\n\treturn a\n}\n";
+    let diags = check(&[("main.dif", main), ("util.dif", util)]);
+    let files: Vec<&str> = diags.iter().map(|d| &*d.file).collect();
+    assert_eq!(files, ["util.dif"], "{diags:#?}");
+}

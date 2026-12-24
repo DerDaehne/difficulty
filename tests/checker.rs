@@ -274,3 +274,29 @@ fn typedef_names_are_module_names() {
         assert_eq!((d.id, d.pos.line, d.pos.col), ("R4.already_declared", at.0, at.1), "{src}");
     }
 }
+
+/// Only the call from outside the cycle is reported, also where the cycle has three functions.
+#[test]
+fn a_cycle_of_three_functions_is_reported_from_outside_only() {
+    let src = "struct S {\n\tint n\n}\n\nvoid a(S s, int k) {\n\tif k > 0 {\n\t\tb(s, k - 1)\n\t}\n}\n\nvoid b(S s, int k) {\n\tc(s, k)\n}\n\nvoid c(S s, int k) {\n\ts.n += 1\n\ta(s, k)\n}\n\nvoid main() {\n\tS s = S{n: 1}\n\ta(s, 3)\n\tprint(s.n)\n}\n";
+    let found: Vec<_> = check_source(src)
+        .into_iter()
+        .map(|d| {
+            (
+                d.id,
+                d.pos.line,
+                d.pos.col,
+                d.msg,
+                d.hint.unwrap_or_default(),
+            )
+        })
+        .collect();
+    let want = (
+        "R13.no_effect",
+        22,
+        2,
+        "call of `a(s, 3)` has no effect".to_string(),
+        "remove the call, or return a result and use it".to_string(),
+    );
+    assert_eq!(found, [want]);
+}

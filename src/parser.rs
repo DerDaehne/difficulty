@@ -980,7 +980,7 @@ impl<'a> Parser<'a> {
             match self.peek_n(j) {
                 Tok::Op("[") if *next == Tok::Op("]") => return false,
                 Tok::Ident(m) if m == "map" && *next == Tok::Op("[") => return false,
-                Tok::Op("?" | "!") => return false,
+                Tok::Op("?" | "!") | Tok::Kw("void") => return false,
                 Tok::Op(",") if depth == 1 => return false,
                 Tok::Op("[" | "(") => depth += 1,
                 Tok::Op("]" | ")") => depth -= 1,

@@ -722,3 +722,17 @@ fn a_type_that_never_ends_leaves_the_places_of_the_program_their_types() {
         ]
     );
 }
+
+/// What a function value is called with grows the instance like a direct call does.
+#[test]
+fn growth_over_a_function_value_is_one_message() {
+    let src = "int f[T](T x, int n) {\n\tint([]T, int) g = f\n\treturn if n == 0 { 0 } else { g([x], n - 1) }\n}\n\nvoid main() {\n\tprint(f(1, 2))\n}\n";
+    assert_eq!(messages_in_time(src.to_string()), deeper("2:20", "f"));
+}
+
+#[test]
+fn each_of_two_growing_functions_has_its_message() {
+    let src = "int f[T](T x) {\n\treturn f([x]) + g(x)\n}\n\nint g[T](T x) {\n\treturn g({1: x})\n}\n\nvoid main() {\n\tprint(f(1))\n}\n";
+    let want = [deeper("2:9", "f"), deeper("6:9", "g")].concat();
+    assert_eq!(messages_in_time(src.to_string()), want);
+}

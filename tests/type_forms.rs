@@ -1087,3 +1087,11 @@ fn run(name: &str, src: &str) -> String {
     assert_eq!(r.status.code(), Some(0));
     String::from_utf8_lossy(&r.stdout).into_owned()
 }
+
+/// A type parameter of the head counts as a type in the forms of other languages.
+#[test]
+fn a_type_parameter_is_a_type_in_a_map_form() {
+    let src = "int f[T]([T]int m, T k) {\n\treturn m[k] ?? 0\n}\n\nvoid main() {\n\tprint(f({\"a\": 1}, \"a\"))\n}\n";
+    let at = src.find("[T]int").unwrap();
+    check(src, diag(src, "R5.map_form", at, MAP, "map[T]int"), src);
+}
