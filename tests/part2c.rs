@@ -385,6 +385,102 @@ fn conversions() {
     );
 }
 
+/// The hint for reading the character `i` of `s`, with `cs` as the free name.
+fn char_hint(cs: &str, s: &str, i: &str) -> String {
+    format!("[]rune {cs} = {s}.runes(), then {cs}[{i}]; the length is {cs}.len(), {s}.len() counts bytes")
+}
+
+#[test]
+fn an_index_on_a_str_names_runes() {
+    for (body, at, s, i) in [
+        ("str s = \"x\"\nrune c = s[0]", "3:14", "s", "0"),
+        (
+            "int i = 0\nprint(\"abc\"[i + 1])",
+            "3:11",
+            "\"abc\"",
+            "i + 1",
+        ),
+        ("str s = \"x\"\nprint(s[0] == 'a')", "3:11", "s", "0"),
+        (
+            "[]str xs = [\"x\"]\nprint(\"{xs[0][1]}\")",
+            "3:13",
+            "xs[0]",
+            "1",
+        ),
+        ("str s = \"x\"\nprint(s.trim()[0])", "3:11", "s.trim()", "0"),
+    ] {
+        let want = format!("{at} R8 cannot index str | {}", char_hint("cs", s, i));
+        bad(body, &want);
+    }
+}
+
+#[test]
+fn a_character_method_on_a_str_names_runes() {
+    for m in ["rune", "char_at", "at", "charAt", "char", "get"] {
+        let want = format!(
+            "3:11 R4 `str` has no method `{m}` | {}",
+            char_hint("cs", "s", "1")
+        );
+        bad(&format!("str s = \"ab\"\nprint(s.{m}(1))"), &want);
+    }
+    bad(
+        "str s = \"ab\"\nprint(s.slice(0, 1).rune())",
+        "3:11 R4 `str` has no method `rune` | s.slice(0, 1).runes()[0]",
+    );
+}
+
+#[test]
+fn an_assignment_to_a_character_says_to_build_a_new_str() {
+    let hint =
+        "a str is not changed in place: change []rune cs = s.runes() and build a new str from cs";
+    for line in ["s[0] = 'x'", "s[0] += 'x'"] {
+        let want = format!("3:5 R8 cannot index str | {hint}");
+        bad(&format!("str s = \"ab\"\n{line}"), &want);
+    }
+}
+
+#[test]
+fn the_name_in_the_hint_is_not_used_by_the_source() {
+    for (taken, free) in [("int cs = 1", "cs2"), ("int cs = 1\nint cs2 = 2", "cs3")] {
+        let body = format!("str s = \"x\"\n{taken}\nprint(s[0])");
+        let line = body.lines().count() + 1;
+        let want = format!(
+            "{line}:11 R8 cannot index str | {}",
+            char_hint(free, "s", "0")
+        );
+        bad(&body, &want);
+    }
+}
+
+#[test]
+fn at_and_get_on_a_list_name_the_index() {
+    for m in ["at", "get"] {
+        let want = format!("3:11 R4 `[]int` has no method `{m}` | xs[0]");
+        bad(&format!("[]int xs = [1]\nprint(xs.{m}(0))"), &want);
+    }
+}
+
+#[test]
+fn neighbours_of_the_character_access_keep_their_message() {
+    bad(
+        "str s = \"x\"\nprint(s.runs())",
+        "3:11 R4 `str` has no method `runs` | did you mean runes?",
+    );
+    bad(
+        "str s = \"x\"\nprint(s.rune_count())",
+        "3:11 R4 `str` has no method `rune_count`",
+    );
+    bad(
+        "str s = \"x\"\nprint(s.runes(1))",
+        "3:11 R8 `runes` takes 0 arguments, found 1",
+    );
+    bad(
+        "map[str]int m = {}\nprint(m.get(\"a\"))",
+        "3:11 R4 `map[str]int` has no method `get`",
+    );
+    bad("?str s = \"x\"\nprint(s[0])", "3:11 R8 cannot index ?str");
+}
+
 #[test]
 fn index_and_places() {
     ok(&in_main("[]int xs = [1, 2, 3]\nxs[0] = 5\nxs[1] += 2\n[][]int g = [[1, 2], [3, 4]]\ng[1][0] = 7\nprint(\"{xs[2]}{g}\")"));
@@ -394,10 +490,6 @@ fn index_and_places() {
     bad(
         "[]int a = [1]\nu8 i = 0\nprint(a[i])",
         "4:13 R8 expected int, found u8 | int(i)",
-    );
-    bad(
-        "str s = \"x\"\nprint(s[0])",
-        "3:11 R8 cannot index str | use s.slice(a, b) or s.runes()",
     );
     bad("int n = 1\nprint(n[0])", "3:11 R8 cannot index int");
     bad(

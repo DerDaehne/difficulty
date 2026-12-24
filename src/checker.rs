@@ -2188,7 +2188,7 @@ impl<'a> Checker<'a> {
                 }
                 return;
             }
-            (want, _) = self.index_of(place, bt, idx);
+            (want, _) = self.index_of(place, (b, bt), idx, true);
             self.exprs.insert((place.pos.offset, place.end), want);
             known_want = true;
         }
@@ -2853,7 +2853,7 @@ impl<'a> Checker<'a> {
             ExprKind::Try(x, or) => self.try_expr(e, x, or.as_ref()),
             ExprKind::Index(base, idx, _) => {
                 let (bt, _) = self.rvalue(base);
-                self.index_of(e, bt, idx)
+                self.index_of(e, (base, bt), idx, false)
             }
         }
     }

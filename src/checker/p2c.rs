@@ -795,7 +795,13 @@ impl<'a> Checker<'a> {
     // ---- index (R5, R6, R30) ----
 
     /// `base[idx]` with the type of `base` known; `bp` is the position of `[`.
-    pub(super) fn index_of(&mut self, e: &'a Expr, bt: Ty, idx: &'a Expr) -> (Ty, Val) {
+    pub(super) fn index_of(
+        &mut self,
+        e: &'a Expr,
+        (base, bt): (&'a Expr, Ty),
+        idx: &'a Expr,
+        written: bool,
+    ) -> (Ty, Val) {
         self.uses_2c = true;
         match bt {
             Ty::Err => {
@@ -813,7 +819,12 @@ impl<'a> Checker<'a> {
             }
             Ty::Str => {
                 self.rvalue(idx);
-                let hint = "use s.slice(a, b) or s.runes()".to_string();
+                let hint = if written {
+                    let (cs, s) = (self.free_name("cs"), self.text(base));
+                    format!("a str is not changed in place: change []rune {cs} = {s}.runes() and build a new str from {cs}")
+                } else {
+                    self.char_hint(base, idx)
+                };
                 self.err("R8.index_str", e.pos, "cannot index str", Some(hint));
                 (Ty::Err, Val::Runtime)
             }
@@ -823,6 +834,35 @@ impl<'a> Checker<'a> {
                 self.err("R8.index_type", e.pos, msg, None);
                 (Ty::Err, Val::Runtime)
             }
+        }
+    }
+
+    /// How to reach the character `i` of the `str` `base`, which has no index.
+    fn char_hint(&self, base: &Expr, i: &Expr) -> String {
+        let (cs, s, i) = (self.free_name("cs"), self.text(base), self.text(i));
+        format!("[]rune {cs} = {s}.runes(), then {cs}[{i}]; the length is {cs}.len(), {s}.len() counts bytes")
+    }
+
+    /// `stem`, or `stem2` and so on if any word of the source is already that name.
+    fn free_name(&self, stem: &str) -> String {
+        let word = |c: char| c.is_alphanumeric() || c == '_';
+        let taken = |name: &str| self.src.split(|c| !word(c)).any(|w| w == name);
+        let numbered = (2..).map(|n| format!("{stem}{n}"));
+        let mut names = std::iter::once(stem.to_string()).chain(numbered);
+        names.find(|n| !taken(n)).unwrap_or_default()
+    }
+
+    /// The way to a method that a `str` or a list does not have, if another form does it.
+    fn access_hint(&self, bt: Ty, base: &Expr, m: &str, args: &[Expr]) -> Option<String> {
+        match (bt, m, args) {
+            (Ty::Str, "rune", []) => Some(format!("{}.runes()[0]", self.text(base))),
+            (Ty::Str, "rune" | "char_at" | "at" | "charAt" | "char" | "get", [i]) => {
+                Some(self.char_hint(base, i))
+            }
+            (Ty::List(_), "at" | "get", [i]) => {
+                Some(format!("{}[{}]", self.text(base), self.text(i)))
+            }
+            _ => None,
         }
     }
 
@@ -1091,7 +1131,9 @@ impl<'a> Checker<'a> {
             }
             let names = Self::method_names(bt);
             let msg = format!("`{}` has no method `{m}`", self.tn(bt));
-            let hint = closest(m, names.iter().copied()).map(|c| format!("did you mean {c}?"));
+            let hint = self.access_hint(bt, base, m, args).or_else(|| {
+                closest(m, names.iter().copied()).map(|c| format!("did you mean {c}?"))
+            });
             self.err("R4.no_method", e.pos, msg, hint);
             return (Ty::Err, Val::Runtime);
         };

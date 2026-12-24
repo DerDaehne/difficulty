@@ -1,0 +1,13 @@
+// the ways the hints for `s[i]` name
+void main() {
+	str s = "añb"
+	int i = 1
+	[]rune cs = s.runes()
+	print(cs[i])
+	print(cs.len())
+	print(cs[0])
+	print(s.slice(1, 3).runes()[0])
+	[]rune changed = s.runes()
+	changed[0] = 'x'
+	print(changed.map(str(rune r) { return str(r) }).join(""))
+}
