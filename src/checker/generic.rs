@@ -1137,13 +1137,14 @@ impl<'a> Checker<'a> {
         self.report_old_form(id, span, hint);
     }
 
-    /// Reports the errors of an argument that no type could cure (an unknown name, an old form)
-    /// instead of the type parameter it leaves open.
+    /// Reports the errors of an argument that no type could cure (an unknown name, an old form,
+    /// `some` of a `?T`) instead of the type parameter it leaves open.
     fn argument_errors(&mut self, pats: &[Pat], pairs: &[(usize, &'a Expr)], open: usize) -> bool {
         let incurable = |d: &Diag| {
             d.id.starts_with("R4.")
                 || d.id.starts_with("R16.")
                 || d.id.starts_with("R27.type_arg_inferred")
+                || d.id == "R12.some_plain"
         };
         for (j, a) in pairs {
             if !mentions(&pats[*j], open) || typeless(strip(a)) {

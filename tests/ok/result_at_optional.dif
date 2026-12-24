@@ -1,0 +1,35 @@
+typedef ?int Oi
+
+int!str f() {
+	return 2
+}
+
+void!str g() {
+	?int x = try f()
+	print(x)
+}
+
+void h[T](?T x) {
+	print(x)
+}
+
+void main() {
+	?int y = f() ?? 0
+	print(y)
+	print(g())
+	switch f() {
+		case ok(n):
+			print(n)
+		case err(e):
+			print(e)
+	}
+	Oi a = 1
+	h(a)
+	?Oi q = a
+	switch q {
+		case some(n):
+			print(n == a)
+		case none:
+			print(false)
+	}
+}

@@ -4460,7 +4460,16 @@ impl<'a> Checker<'a> {
         (l, lt): (&Expr, Ty),
         (r, rt): (&Expr, Ty),
     ) -> Option<String> {
+        // `some` takes no `?T`: a `??T` is opened and its value compared
+        let in_switch = |other: &Expr| {
+            let (n, other) = (self.unused_name("n"), self.text(other));
+            Some(format!(
+                "use switch: in case some({n}), compare {n} with {other}"
+            ))
+        };
         match (lt, rt) {
+            (Ty::Opt(_), Ty::Opt(_)) if self.inner(lt) == Some(rt) => in_switch(r),
+            (Ty::Opt(_), Ty::Opt(_)) if self.inner(rt) == Some(lt) => in_switch(l),
             (Ty::Opt(_), t) if self.inner(lt) == Some(t) => {
                 Some(format!("{} {op} some({})", self.text(l), self.text(r)))
             }

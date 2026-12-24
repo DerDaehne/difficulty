@@ -1,0 +1,3 @@
+pub void f[T](?T x) {
+	print(x)
+}

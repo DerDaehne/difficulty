@@ -1,0 +1,6 @@
+use util
+
+void main() {
+	?int a = 1
+	util.f(some(a))
+}

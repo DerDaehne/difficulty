@@ -794,3 +794,137 @@ fn test_loop_variables_and_mut_arguments_get_no_fallback() {
     let src = "void main() {\n\t?int x = 1\n\tset(mut x)\n\tprint(x)\n}\n\nvoid set(mut int v) {\n\tv = 2\n}\n";
     assert_eq!(told(src), [("R8.type_mismatch", 3, 10, None)]);
 }
+
+// ---- a `T!E` where a `?T` is expected, `== none`, `some` of a `?T` ----
+
+/// `use` in a function of the given return type, or in a `test`, with `int!str f()`.
+fn with_result(head: &str, statements: &str) -> String {
+    format!("int!str f() {{\n\treturn 2\n}}\n\nvoid g(?int x) {{\n\tprint(x)\n}}\n\n{head} {{\n\t{statements}\n}}\n")
+}
+
+/// The one diagnostic of `src`: id, line, column and hint.
+#[track_caller]
+fn single(src: &str) -> (&'static str, u32, u32, Option<String>) {
+    let mut got = told(src);
+    assert_eq!(got.len(), 1, "{got:?}\n{src}");
+    got.remove(0)
+}
+
+#[test]
+fn test_a_result_at_an_optional_place_names_try_only_where_it_is_valid() {
+    let without = "a value may be missing: f() ?? …, or switch";
+    let plain = "a value may be missing: try f(), or f() ?? …, or switch";
+    let other = "a value may be missing: try f() or …, or f() ?? …, or switch";
+    let cases = [
+        ("void main()", "?int x = f()\n\tprint(x)", 11, without),
+        ("void main()", "g(f())", 4, without),
+        ("?int h()", "return f()", 9, without),
+        (
+            "int!str h()",
+            "?int x = f()\n\tprint(x)\n\treturn 1",
+            11,
+            plain,
+        ),
+        ("void!str h()", "g(f())", 4, plain),
+        ("void!int h()", "g(f())", 4, other),
+        ("test \"t\"", "g(f())", 4, plain),
+    ];
+    for (head, statements, col, hint) in cases {
+        let src = with_result(head, statements);
+        let got = single(&src);
+        assert_eq!(
+            got,
+            ("R8.type_mismatch", 10, col, Some(hint.into())),
+            "{src}"
+        );
+    }
+    let literal = with_result(
+        "void main()",
+        "void!str() w = void!str() {\n\t\t?int x = f()\n\t\tprint(x)\n\t}\n\tprint(w())",
+    );
+    assert_eq!(single(&literal).3.as_deref(), Some(plain), "{literal}");
+}
+
+#[test]
+fn test_the_forms_of_a_result_at_an_optional_place_run() {
+    let ok = "?int x = f() ?? 0\n\tprint(x)\n\tg(f() ?? 0)\n\tswitch f() {\n\t\tcase ok(n):\n\t\t\tg(n)\n\t\tcase err(e):\n\t\t\tprint(e)\n\t}";
+    prints(
+        &with_result("void main()", ok),
+        "some(2)\nsome(2)\nsome(2)\n",
+    );
+    let tried = "int!str h() {\n\t?int x = try f()\n\tg(try f())\n\tprint(x)\n\treturn 1\n}\n\nvoid!int i() {\n\tg(try f() or 3)\n}\n\nvoid main() {\n\tprint(h())\n\tprint(i())\n}";
+    let src = format!("{}{tried}\n", with_result("?int j()", "return f() ?? 0"));
+    prints(&src, "some(2)\nsome(2)\nok(1)\nsome(2)\nok\n");
+}
+
+#[test]
+fn test_an_optional_result_at_an_optional_place_takes_the_same_hint() {
+    let src = "?int!str f() {\n\treturn 2\n}\n\nvoid main() {\n\t?int x = f()\n\tprint(x)\n\tprint(f() == none)\n}\n";
+    let hint = "a value may be missing: f() ?? …, or switch";
+    assert_eq!(single(src), ("R8.type_mismatch", 6, 11, Some(hint.into())));
+    prints(&src.replace("= f()", "= f() ?? none"), "some(2)\nfalse\n");
+}
+
+#[test]
+fn test_a_result_whose_value_does_not_fit_the_optional_gets_no_hint() {
+    let src = with_result("void main()", "?str x = f()\n\tprint(x)");
+    assert_eq!(single(&src), ("R8.type_mismatch", 10, 11, None));
+    let void = "void!str w() {\n}\n\nvoid main() {\n\t?int x = w()\n\tprint(x)\n}\n";
+    assert_eq!(single(void), ("R8.type_mismatch", 5, 11, None));
+    let none = "void!str w() {\n}\n\nvoid main() {\n\tprint(w() == none)\n}\n";
+    assert_eq!(single(none), ("R8.type_mismatch", 5, 15, None));
+}
+
+#[test]
+fn test_comparing_a_result_with_none_names_the_switch() {
+    for (compared, col) in [("f() == none", 15), ("f() != none", 15), ("none == f()", 8)] {
+        let src = with_result("void main()", &format!("print({compared})"));
+        let hint = "use switch: an int!str has the cases ok(n) and err(e)";
+        let want = ("R8.type_mismatch", 10, col, Some(hint.into()));
+        assert_eq!(single(&src), want, "{src}");
+    }
+}
+
+#[test]
+fn test_some_of_an_optional_at_a_generic_function_says_to_use_it_directly() {
+    let src = "void f[T](?T x) {\n\tprint(x)\n}\n\nvoid main() {\n\t?int a = 1\n\tf(some(a))\n}\n";
+    let want = ("R12.some_plain", 7, 4, Some("use a directly".into()));
+    assert_eq!(single(src), want);
+    prints(&src.replace("some(a)", "a"), "some(1)\n");
+}
+
+/// `??int` as `q`, `?int` as `a`, and `compared` printed.
+fn nested(compared: &str) -> String {
+    format!("typedef ?int Oi\n\nvoid main() {{\n\tOi a = 1\n\t?Oi q = a\n\tprint({compared})\n}}\n")
+}
+
+#[test]
+fn test_comparing_a_nested_optional_names_the_switch_instead_of_some() {
+    let hint = "use switch: in case some(n), compare n with a";
+    for compared in ["q == a", "a == q", "q != a"] {
+        let got = single(&nested(compared));
+        assert_eq!((got.0, got.3.as_deref()), ("R8.binary_types", Some(hint)));
+    }
+    // `some(a)` leads to `a`, and `a` to the switch: nothing comes back
+    assert_eq!(
+        single(&nested("q == some(a)")).3.as_deref(),
+        Some("use a directly")
+    );
+    let listed = "void main() {\n\t[]?int xs = [1]\n\t?int a = 1\n\tprint(xs.first() == a)\n}\n";
+    assert_eq!(single(listed).3.as_deref(), Some(hint));
+    let switched = "switch q {\n\t\tcase some(n):\n\t\t\tprint(n == a)\n\t\tcase none:\n\t\t\tprint(false)\n\t}";
+    prints(&nested("q").replace("print(q)", switched), "true\n");
+}
+
+#[test]
+fn test_the_switch_for_a_nested_optional_binds_a_free_name() {
+    let src = nested("q == n").replace(" a", " n").replace("= a", "= n");
+    let hint = "use switch: in case some(n2), compare n2 with n";
+    assert_eq!(single(&src).3.as_deref(), Some(hint), "{src}");
+}
+
+#[test]
+fn test_a_plain_value_beside_an_optional_still_takes_some() {
+    let body = "?int a = 1\nprint(a == 1)";
+    one(body, "R8.binary_types", 10, Some("a == some(1)"));
+}

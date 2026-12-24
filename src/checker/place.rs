@@ -110,7 +110,8 @@ impl<'a> Checker<'a> {
                     None => give,
                 })
             }
-            Site::Compare | Site::Value => None,
+            Site::Compare => error.and_then(|_| self.switch_over(want)),
+            Site::Value => None,
         }
     }
 

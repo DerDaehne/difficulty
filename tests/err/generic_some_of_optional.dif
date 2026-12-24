@@ -1,0 +1,9 @@
+// expect: error[R12] 8:4
+void f[T](?T x) {
+	print(x)
+}
+
+void main() {
+	?int a = 1
+	f(some(a))
+}

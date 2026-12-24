@@ -94,10 +94,13 @@ impl<'a> Checker<'a> {
         format!("a value may be missing: {tried}{fallback}, or switch")
     }
 
-    /// The hint for a value `e` of type `got` where a plain `want` is needed.
+    /// The hint for a value `e` of type `got` where `want` is needed: a plain type, or a `?T`
+    /// for a `T!E`.
     pub(super) fn missing_value(&self, want: Ty, got: Ty, e: &Expr) -> Option<String> {
         let inner = self.inner(got)?;
-        let fits = self.inner(want).is_none() && self.fits_place(want, inner);
+        let takes_value =
+            self.inner(want).is_none() || matches!((want, got), (Ty::Opt(_), Ty::Res(_)));
+        let fits = takes_value && self.fits_place(want, inner);
         fits.then(|| self.missing_hint(&[got], |how| self.unwrapped(how, e, got, true)))
     }
 
@@ -121,13 +124,18 @@ impl<'a> Checker<'a> {
             let op = if ctx == "!" { "==" } else { "!=" };
             return Some(format!("test for a value: {x} {op} none"));
         }
+        self.switch_over(t)
+    }
+
+    /// The hint to take a `T!E` apart; a `void!E` has no value to look at.
+    pub(super) fn switch_over(&self, t: Ty) -> Option<String> {
         let name = self.tn(t);
         let article = if name.starts_with(['a', 'e', 'i', 'o', 'u']) {
             "an"
         } else {
             "a"
         };
-        (inner != Ty::Void)
+        (self.inner(t) != Some(Ty::Void))
             .then(|| format!("use switch: {article} {name} has the cases ok(n) and err(e)"))
     }
 
