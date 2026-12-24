@@ -1,0 +1,11 @@
+// expect: error[R8] 6:11
+?int add(str a, str b) {
+	?int x = a.parse_int()
+	?int y = b.parse_int()
+	// the sum of two values that may be missing
+	return x + y
+}
+
+void main() {
+	print(add("1", "2"))
+}

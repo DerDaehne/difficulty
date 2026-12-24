@@ -190,7 +190,7 @@ fn equality_r28() {
         "R8",
         "14:13",
         "cannot apply `<` to ?int and ?int",
-        "",
+        "a value may be missing: (x ?? …) < (x ?? …), or switch",
     );
     bad(
         &in_main("?int x = 4\n?str y = \"a\"\nprint(x == y)"),

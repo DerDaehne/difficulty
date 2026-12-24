@@ -936,8 +936,18 @@ fn or_variant_is_a_value_or_holds_the_cause() {
             "R8",
             format!("`E.Two` has 2 values, but the cause is one | {hint}"),
         ),
-        ("?int", "Text", "R8", "`E.Text` needs its values: E.Text(str s)".into()),
-        ("?int", "Num", "R8", "`E.Num` needs its values: E.Num(int n)".into()),
+        (
+            "?int",
+            "Text",
+            "R8",
+            "`E.Text` needs its values: E.Text(str s)".into(),
+        ),
+        (
+            "?int",
+            "Num",
+            "R8",
+            "`E.Num` needs its values: E.Num(int n)".into(),
+        ),
         (
             "?int",
             "Two",
@@ -947,10 +957,7 @@ fn or_variant_is_a_value_or_holds_the_cause() {
     ] {
         assert_eq!(
             diags(&src(x, v)),
-            [
-                format!("9:18 {id} {said}"),
-                format!("13:25 {id} {said}")
-            ],
+            [format!("9:18 {id} {said}"), format!("13:25 {id} {said}")],
             "{x} {v}"
         );
     }

@@ -20,6 +20,7 @@ use crate::parser::written_as;
 
 mod generic;
 mod lit;
+mod missing;
 mod modules;
 use modules::Names;
 mod p2c;
@@ -612,6 +613,8 @@ struct Checker<'a> {
     lit_float: bool,
     /// Inside a `test` block (R18).
     in_test: bool,
+    /// Inside `{…}` of a string, where no string literal can be written.
+    in_text: bool,
     uses_2b: bool,
     /// Names of the tests seen so far, for duplicates.
     tests: Vec<(&'a str, Pos)>,
@@ -764,6 +767,7 @@ impl<'a> Checker<'a> {
             last_effect: None,
             lit_float: false,
             in_test: false,
+            in_text: false,
             uses_2b: false,
             tests: Vec::new(),
             ftys: Vec::new(),
@@ -2632,9 +2636,14 @@ impl<'a> Checker<'a> {
 
     /// The type the context wants versus the type found (R8).
     fn expect(&mut self, want: Ty, got: Ty, e: &Expr) {
+        let hint = self.missing_value(want, got, e);
+        self.expect_or(hint, want, got, e);
+    }
+
+    fn expect_or(&mut self, hint: Option<String>, want: Ty, got: Ty, e: &Expr) {
         if !self.fits_place(want, got) && want != Ty::Err && got != Ty::Err {
             let msg = format!("expected {}, found {}", self.tn(want), self.tn(got));
-            let hint = self.conv_hint(want, got, e);
+            let hint = hint.or_else(|| self.conv_hint(want, got, e));
             let pos = (self.name_pos.get(&(e.pos.offset, e.end)))
                 .copied()
                 .unwrap_or(e.pos);
@@ -2682,7 +2691,7 @@ impl<'a> Checker<'a> {
             "R9.operand"
         };
         let mut d = Diag::new(id, e.pos, msg);
-        d.hint = hint;
+        d.hint = hint.or_else(|| self.missing_condition(t, ctx, e));
         if id == "R9.condition" {
             if let Some(c) = cmp {
                 d = d.fix(e.pos.offset, e.end, c);
@@ -2761,7 +2770,9 @@ impl<'a> Checker<'a> {
                         StrSeg::Lit(_) => {}
                         StrSeg::Expr(x) => {
                             known = false;
+                            let outer = std::mem::replace(&mut self.in_text, true);
                             let (t, _) = self.rvalue(x);
+                            self.in_text = outer;
                             if t == Ty::Void {
                                 let msg =
                                     format!("`{}` has no value to put into text", self.text(x));
@@ -2867,11 +2878,11 @@ impl<'a> Checker<'a> {
         if t == Ty::Err {
             return (t, Val::Runtime);
         }
-        let allowed = match op {
+        let allowed = |t: Ty| match op {
             "-" => (t.is_int() && t.signed()) || t.is_float(),
             _ => t.is_int(),
         };
-        if !allowed {
+        if !allowed(t) {
             let msg = format!("cannot apply `{op}` to {}", self.tn(t));
             let hint = match (op, t) {
                 ("-", t) if t.is_int() => Some(format!(
@@ -2881,7 +2892,12 @@ impl<'a> Checker<'a> {
                 (_, t) if t.is_float() => Some("use ints for bit operations".to_string()),
                 _ => None,
             };
-            self.err("R8.unary_type", pos, msg, hint);
+            let missing = self.inner(t).filter(|&inner| allowed(inner)).map(|_| {
+                self.missing_hint(&[t], |how| {
+                    format!("{op}{}", self.unwrapped(how, x, t, false))
+                })
+            });
+            self.err("R8.unary_type", pos, msg, hint.or(missing));
             return (Ty::Err, Val::Runtime);
         }
         match (op, v) {
@@ -2975,6 +2991,19 @@ impl<'a> Checker<'a> {
         self.arith(op, op, a, b, opos)
     }
 
+    /// The type of `l op r` for operands of these types, `None` if `op` does not take them.
+    fn op_result(&self, op: &str, lt: Ty, rt: Ty) -> Option<Ty> {
+        let same = lt == rt;
+        match op {
+            "+" if same && lt == Ty::Str => Some(Ty::Str),
+            "+" | "-" | "*" | "/" | "%" if same && lt.is_number() => Some(lt),
+            _ if is_int_op(op) && same && lt.is_int() => Some(lt),
+            "==" | "!=" if same && lt != Ty::Void => Some(Ty::Bool),
+            "<" | "<=" | ">" | ">=" if same && self.is_ordered(lt) => Some(Ty::Bool),
+            _ => None,
+        }
+    }
+
     /// `l op r` for already evaluated operands; `shown` is the operator in messages
     /// (`+=` for `x += y`). A literal operand takes the type of the other (R8).
     pub(super) fn arith(
@@ -2988,6 +3017,7 @@ impl<'a> Checker<'a> {
         if lt == Ty::Err || rt == Ty::Err {
             return (Ty::Err, Val::Runtime);
         }
+        let (l_lit, r_lit) = (lt.is_lit(), rt.is_lit());
         let (mut lt, mut lv, mut rt, mut rv) = (lt, lv, rt, rv);
         // literals: both literals, or one takes the type of the other
         match (lt.is_lit(), rt.is_lit()) {
@@ -3013,19 +3043,8 @@ impl<'a> Checker<'a> {
             return (Ty::Err, Val::Runtime);
         }
         let same = lt == rt;
-        let int_op = matches!(
-            op,
-            "wrap_add" | "wrap_sub" | "wrap_mul" | "&" | "|" | "^" | "<<" | ">>"
-        );
-        let ty = match op {
-            "+" if same && lt == Ty::Str => Some(Ty::Str),
-            "+" | "-" | "*" | "/" | "%" if same && lt.is_number() => Some(lt),
-            _ if int_op && same && lt.is_int() => Some(lt),
-            "==" | "!=" if same && lt != Ty::Void => Some(Ty::Bool),
-            "<" | "<=" | ">" | ">=" if same && self.is_ordered(lt) => Some(Ty::Bool),
-            _ => None,
-        };
-        let Some(ty) = ty else {
+        let int_op = is_int_op(op);
+        let Some(ty) = self.op_result(op, lt, rt) else {
             if matches!(op, "<" | "<=" | ">" | ">=") && same && self.unordered_param(lt) {
                 self.ordered_needed(lt, shown, opos);
                 return (Ty::Err, Val::Runtime);
@@ -3037,7 +3056,10 @@ impl<'a> Checker<'a> {
             );
             let (ltext, rtext) = (self.text(l), self.text(r));
             let arithmetic = matches!(op, "+" | "-" | "*" | "/" | "%") || int_op;
-            let hint = if op == "+" && (lt == Ty::Str || rt == Ty::Str) {
+            let missing = self.inner(lt).is_some() || self.inner(rt).is_some();
+            let fits = self.fits_unwrapped(op, (lt, lv, l_lit), (rt, rv, r_lit));
+            let rune = (op == shown).then(|| self.rune_hint(op, (l, lt), (r, rt)));
+            let hint = if op == "+" && !missing && (lt == Ty::Str || rt == Ty::Str) {
                 if lt == Ty::Rune || rt == Ty::Rune {
                     Some("build text with interpolation: \"{s}{r}\"".to_string())
                 } else {
@@ -3047,6 +3069,10 @@ impl<'a> Checker<'a> {
                 && self.equality_hint(op, (l, lt), (r, rt)).is_some()
             {
                 self.equality_hint(op, (l, lt), (r, rt))
+            } else if let Some(hint) = rune.flatten() {
+                Some(hint)
+            } else if fits {
+                self.missing_binary(op, shown, (l, lt), (r, rt))
             } else if lt.is_float() && rt.is_float() && int_op {
                 Some("use ints for bit operations".to_string())
             } else if lt == Ty::Rune && rt.is_int() && arithmetic {
@@ -3058,7 +3084,13 @@ impl<'a> Checker<'a> {
             } else {
                 None
             };
-            self.err("R8.binary_types", opos, msg, hint);
+            let fix = self.rune_fix(shown, (l, lt), (r, rt));
+            let mut d = Diag::new("R8.binary_types", opos, msg);
+            d.hint = hint;
+            if let Some(to) = fix {
+                d = d.fix(l.pos.offset, r.end, to);
+            }
+            self.diags.push(d);
             return (Ty::Err, Val::Runtime);
         };
         match (lv, rv) {
@@ -4059,7 +4091,8 @@ impl<'a> Checker<'a> {
                         self.map_place_error(inner);
                         continue;
                     }
-                    self.expect(pt, t, inner);
+                    // a `mut` argument is a place: no other value can be written there
+                    self.expect_or(None, pt, t, inner);
                     let changes = match callee {
                         Some(id) => {
                             if let (Some(cur), Some(slot)) = (self.cur, self.root_slot(inner)) {
@@ -4428,20 +4461,19 @@ impl<'a> Checker<'a> {
             }
             return (Ty::Err, Val::Runtime);
         };
-        let ret = if self.in_test && self.frames.is_empty() {
-            None
-        } else {
-            let cur = self.frames.last().map(|f| f.ret);
-            match cur.or_else(|| self.cur.map(|id| self.fns[id].ret)) {
-                Some(Ty::Err) => return (Ty::Err, Val::Runtime),
-                Some(r) => Some(r),
-                None => {
-                    let msg = "`try` needs a function that returns T!E or ?T";
-                    self.err("R12.try_needs_result_fn", e.pos, msg, None);
-                    return (Ty::Err, Val::Runtime);
-                }
+        let ret = match self.around() {
+            missing::Around::Test => None,
+            missing::Around::Returns(Ty::Err) => return (Ty::Err, Val::Runtime),
+            missing::Around::Returns(r) => Some(r),
+            missing::Around::Nowhere => {
+                let msg = "`try` needs a function that returns T!E or ?T";
+                self.err("R12.try_needs_result_fn", e.pos, msg, None);
+                return (Ty::Err, Val::Runtime);
             }
         };
+        if or.is_none() && self.try_fit(xt) == missing::Try::Plain {
+            return (value, Val::Runtime);
+        }
         let Some(ret) = ret else {
             // in a test any failure ends the test; there is no error type to translate to
             if let Some(o) = or {
@@ -4468,7 +4500,6 @@ impl<'a> Checker<'a> {
                         self.try_or(o, xt, f);
                         self.last_callee = callee;
                     }
-                    None if matches!(xt, Ty::Res(j) if self.ress[j as usize].1 == f) => {}
                     None => {
                         let msg = format!(
                             "`try` gives {from}, but the function returns {}",
@@ -4609,6 +4640,13 @@ impl<'a> Checker<'a> {
 /// The block after a call, which the parser reads as a last argument.
 fn is_block(e: &Expr) -> bool {
     matches!(e.kind, ExprKind::BlockAfterCall)
+}
+
+fn is_int_op(op: &str) -> bool {
+    matches!(
+        op,
+        "wrap_add" | "wrap_sub" | "wrap_mul" | "&" | "|" | "^" | "<<" | ">>"
+    )
 }
 
 fn is_place(e: &Expr) -> bool {

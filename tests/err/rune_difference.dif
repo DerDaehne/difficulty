@@ -1,0 +1,5 @@
+// expect: error[R8] 4:10
+void main() {
+	rune c = '7'
+	print(c - '0')
+}

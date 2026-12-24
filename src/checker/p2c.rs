@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::files::{foreign_key, IO_ERR, IO_ERR_KEY};
+use missing::interpolatable;
 
 /// The standard modules (R16).
 pub const STD_MODULES: &[&str] = &["io", "os"];
@@ -912,13 +913,7 @@ impl<'a> Checker<'a> {
         if st == target {
             return (target, sv);
         }
-        let ok = match (target, st) {
-            (t, s) if t.is_int() && (s.is_int() || s.is_float() || s == Ty::Rune) => true,
-            (t, s) if t.is_float() && s.is_int() => true,
-            (Ty::Rune, s) if s.is_int() => true,
-            (Ty::Str, Ty::Rune) => true,
-            _ => false,
-        };
+        let ok = convertible(target, st);
         let tname = if user {
             name.to_string()
         } else {
@@ -926,9 +921,29 @@ impl<'a> Checker<'a> {
         };
         if !ok || user {
             let text = self.text(a);
+            // a `str` shows any value, so there the value only has to be there
+            let takes = |v: Ty| v == target || target == Ty::Str || convertible(target, v);
             let hint = match (target, st) {
+                (_, Ty::Opt(_) | Ty::Res(_)) if !user => self
+                    .inner(st)
+                    .filter(|&v| takes(v))
+                    .map(|_| self.missing_hint(&[st], |how| self.unwrapped(how, a, st, true))),
                 (t, Ty::Str) if t.is_int() => Some(format!("use {text}.parse_int()")),
                 (t, Ty::Str) if t.is_float() => Some(format!("use {text}.parse_f64()")),
+                (Ty::Str, Ty::List(i)) if self.lists[i as usize] == Ty::Rune => {
+                    let (rs, r) = (self.operand_text(a), self.free_name("r"));
+                    let join = format!("{rs}.map(str(rune {r}) {{ return str({r}) }}).join(\"\")");
+                    Some(if self.in_text {
+                        let name = self.free_name("text");
+                        format!("store it in a variable first: str {name} = {join}, then \"{{{name}}}\"")
+                    } else {
+                        join
+                    })
+                }
+                (Ty::Str, _) if !interpolatable(text) => {
+                    let name = self.free_name("name");
+                    Some(format!("store it in a variable first, then \"{{{name}}}\""))
+                }
                 (Ty::Str, _) => Some(format!("build text with interpolation: \"{{{text}}}\"")),
                 (Ty::Bool, _) => Some(format!("compare explicitly: {text} != 0")),
                 (_, Ty::Bool) => Some(format!("use if {text} {{ 1 }} else {{ 0 }}")),
@@ -1506,6 +1521,17 @@ impl<'a> Checker<'a> {
             )
         });
         self.err("R8.type_mismatch", v.pos, msg, hint);
+    }
+}
+
+/// Does `T(x)` exist for a target and a source type (R31)?
+fn convertible(target: Ty, s: Ty) -> bool {
+    match target {
+        t if t.is_int() => s.is_int() || s.is_float() || s == Ty::Rune,
+        t if t.is_float() => s.is_int(),
+        Ty::Rune => s.is_int(),
+        Ty::Str => s == Ty::Rune,
+        _ => false,
     }
 }
 
