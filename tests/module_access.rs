@@ -563,20 +563,6 @@ fn a_folder_run_runs_the_tests_of_each_file_once() {
 
 /// Generic functions of a module come with a later part.
 #[test]
-fn a_generic_function_of_another_module_is_not_usable_yet() {
-    let main = "use geo\n\nvoid main() {\n\tprint(geo.same(1))\n}\n";
-    let geo = "pub T same[T](T v) {\n\treturn v\n}\n";
-    let want = diag(
-        "R16.generic_import",
-        "main.dif",
-        at(main, "geo.same", 0),
-        "`same` is generic; another module cannot use it yet",
-        None,
-    );
-    assert_eq!(check(&[("main.dif", main), ("geo.dif", geo)]), [want]);
-}
-
-#[test]
 fn a_name_of_a_module_works_in_an_interpolation_and_as_a_case_value() {
     let main = "use net.geo\n\nvoid main() {\n\tint n = 7\n\tswitch n {\n\tcase geo.UNIT:\n\t\tprint(\"is {geo.UNIT + 0}\")\n\tdefault:\n\t\tprint(2)\n\t}\n}\n";
     prints(&[("main.dif", main), ("net/geo.dif", GEO)], "is 7\n");
@@ -869,10 +855,14 @@ fn a_generic_type_of_a_module_is_not_the_own_one_of_the_same_name() {
 #[test]
 fn a_pattern_of_an_own_generic_enum_does_not_match_the_one_of_a_module() {
     let main = "use a\n\nenum Tree[T] {\n\tLeaf(T v)\n\tEmpty\n}\n\nvoid main() {\n\tswitch a.tr() {\n\tcase Tree.Leaf(v):\n\t\tprint(v)\n\tcase Tree.Empty:\n\t\tprint(0)\n\t}\n}\n";
-    let got = check(&[("main.dif", main), ("a.dif", BOXES)]);
-    let ids: Vec<_> = got.iter().map(|d| (d.id, d.pos.line)).collect();
-    let foreign = [("R10.switch_missing", 9), ("R4.not_enum", 10)];
-    assert!(ids.starts_with(&foreign), "{got:#?}");
+    assert_eq!(
+        told(&[("main.dif", main), ("a.dif", BOXES)]),
+        [
+            "main.dif:9:2 R10.switch_missing switch does not handle a.Tree.Leaf, a.Tree.Empty | add case a.Tree.Leaf: …, or default:",
+            "main.dif:10:7 R8.case_type case Tree.Leaf is Tree, the switch is over a.Tree[int] | ",
+            "main.dif:12:7 R8.case_type case Tree.Empty is Tree, the switch is over a.Tree[int] | ",
+        ]
+    );
 }
 
 /// The declarations of a module of the matrix; `{N}` tells the modules apart.
@@ -1615,21 +1605,19 @@ fn a_pasted_instance_names_its_arguments_as_the_file_binds_them() {
 }
 
 #[test]
-fn a_generic_type_of_a_module_is_reported_once_wherever_it_is_written() {
+fn a_generic_type_of_a_module_is_one_wherever_it_is_written() {
     let written = [
-        "void f(geo.Box[int] b) {\n}",
+        "void f(geo.Box[int] b) {\n\tprint(b.v)\n}",
         "struct S {\n\tgeo.Box[int] b\n}",
         "typedef geo.Box[int] A",
-        "struct B[T] {\n\tT v\n}\n\nvoid f(B[geo.Box[int]] b) {\n}",
+        "struct B[T] {\n\tT v\n}\n\nvoid f(B[geo.Box[int]] b) {\n\tprint(b.v.v)\n}",
         "void f() {\n\tgeo.Box[int] b = geo.Box{v: 1}\n\tprint(b)\n}",
-        "void f[T](T v) {\n\tgeo.Box[T] b = geo.Box{v: v}\n}",
-        "T geo.Box[T].f() {\n\treturn self.v\n}",
+        "void f[T](T v) {\n\tgeo.Box[T] b = geo.Box{v: v}\n\tprint(b)\n}",
     ];
     for text in written {
         let main = format!("use geo\n\n{text}\n\nvoid main() {{\n}}\n");
-        let generic = told(&[("main.dif", &main), ("geo.dif", BOXES)]);
-        assert_eq!(generic.len(), 1, "{text}: {generic:#?}");
-        assert!(generic[0].contains("R16.generic_import"), "{generic:#?}");
+        let public = told(&[("main.dif", &main), ("geo.dif", BOXES)]);
+        assert!(public.is_empty(), "{text}: {public:#?}");
         let private = told(&[
             ("main.dif", &main),
             ("geo.dif", "struct Box[T] {\n\tT v\n}\n"),
@@ -1719,9 +1707,9 @@ fn told_in_time(files: [(&'static str, String); 2]) -> Vec<String> {
 
 #[test]
 fn a_type_of_a_module_with_arguments_is_one_message_in_every_nesting() {
-    let geo = "pub struct Box[T] {\n\tT v\n}\n\nstruct Hidden[T] {\n\tT v\n}\n\npub struct P {\n\tint x\n}\n";
+    let geo = "pub struct Pair[A, B] {\n\tA a\n\tB b\n}\n\nstruct Hidden[T] {\n\tT v\n}\n\npub struct P {\n\tint x\n}\n";
     let types = [
-        ("g.Box", "R16.generic_import"),
+        ("g.Pair", "R27.type_arg_count"),
         ("g.Hidden", "R16.not_public"),
         ("g.P", "R5.list_form"),
         ("g.Nope", "R4.unknown_type"),
@@ -1770,4 +1758,236 @@ fn the_standard_type_is_of_no_file_to_put_a_method_in() {
         told(&[("main.dif", main), ("a.dif", a)]),
         ["main.dif:4:5 R16.foreign_method methods are declared in the module of their type | put f in the module of the type"]
     );
+}
+
+/// A generic function, `struct` and `enum` of a module, with an abort and a private helper.
+const UTIL: &str = "pub struct Box[T] {
+\tT v
+}
+
+pub enum Tree[T] {
+\tEmpty
+\tLeaf(T value)
+}
+
+pub T max[ordered T](T a, T b) {
+\treturn if bigger(a, b) { a } else { b }
+}
+
+bool bigger[ordered T](T a, T b) {
+\treturn a > b
+}
+
+pub T nth[T]([]T xs, int i) {
+\treturn xs[i]
+}
+
+pub Box[T] boxed[T](T v) {
+\treturn Box{v: v}
+}
+
+pub []T empty[T]() {
+\treturn []
+}
+
+pub const []int LIST = [2, 1, 0]
+";
+
+#[test]
+fn an_instance_two_files_ask_for_is_in_the_c_once() {
+    let main = "use util\nuse a\n\nvoid main() {\n\tprint(util.boxed(1) == a.one())\n}\n";
+    let a = "use util as u\n\npub u.Box[int] one() {\n\treturn u.boxed(1)\n}\n";
+    let files = [("main.dif", main), ("a.dif", a), ("util.dif", UTIL)];
+    prints(&files, "true\n");
+    let start = Start::single("main.dif", main.as_bytes());
+    let c = dif::compile_program(&start, &memory(&files)).unwrap();
+    let body = |l: &&str| l.contains("boxed") && l.ends_with('{') && !l.starts_with(' ');
+    assert_eq!(c.lines().filter(body).count(), 1);
+    let structs = c
+        .lines()
+        .filter(|l| l.starts_with("struct ") && l.contains("_Box_"));
+    assert_eq!(structs.count(), 1);
+}
+
+#[test]
+fn an_abort_in_an_instance_names_the_file_of_the_declaration() {
+    let main = "use lib.util\n\nvoid main() {\n\tprint(util.nth([\"a\"], 3))\n}\n";
+    let (out, err, code) = dif(
+        &[("main.dif", main), ("lib/util.dif", UTIL)],
+        &["run", "main.dif"],
+    );
+    let want = "panic: index 3 out of bounds for length 1 (lib/util.dif:19:11)\n";
+    assert_eq!((&*out, &*err, code), ("", want, 2));
+}
+
+/// `[` after a name of a module opens an index, except after a generic one.
+#[test]
+fn a_list_of_a_module_is_indexed_by_everything_that_reads_like_a_type() {
+    let main = "use util\n\nconst int I = 1\n\nint inc(int n) {\n\treturn n + 1\n}\n\nvoid main() {\n\tint i = 0\n\tprint([util.LIST[I], util.LIST[i], util.LIST[inc(i)]])\n\tprint([util.LIST[util.LIST[0]], util.LIST[util.LIST[I]]])\n\tprint([util.LIST[util.max(I, i)], util.LIST[inc(util.LIST[I])]])\n}\n";
+    prints(
+        &[("main.dif", main), ("util.dif", UTIL)],
+        "[1, 2, 1]\n[0, 1]\n[1, 0]\n",
+    );
+}
+
+#[test]
+fn type_arguments_at_a_value_of_a_module_are_removed_only_in_the_file_of_the_call() {
+    let lines = [
+        ("print(util.max[int](1, 3))", "print(util.max(1, 3))"),
+        (
+            "print(\"{util.max[int](1, 3)}\")",
+            "print(\"{util.max(1, 3)}\")",
+        ),
+        (
+            "[]int xs = util.empty[int]()\n\tprint(xs)",
+            "[]int xs = util.empty()\n\tprint(xs)",
+        ),
+        (
+            "util.Tree[int] t = util.Tree[int].Empty\n\tprint(t)",
+            "util.Tree[int] t = util.Tree.Empty\n\tprint(t)",
+        ),
+        (
+            "util.Tree[[]int] t = util.Tree[[]int].Leaf([1])\n\tprint(t)",
+            "util.Tree[[]int] t = util.Tree.Leaf([1])\n\tprint(t)",
+        ),
+        (
+            "util.Tree[util.Box[int]] t = util.Tree[util.Box[int]].Leaf(util.boxed(1))\n\tprint(t)",
+            "util.Tree[util.Box[int]] t = util.Tree.Leaf(util.boxed(1))\n\tprint(t)",
+        ),
+        (
+            "int(int, int) f = util.max[int]\n\tprint(f(1, 2))",
+            "int(int, int) f = util.max\n\tprint(f(1, 2))",
+        ),
+    ];
+    for (old, new) in lines {
+        let program = |line: &str| format!("use util\n\nvoid main() {{\n\t{line}\n}}\n");
+        let util = format!("{UTIL}\nvoid main() {{\n\tprint(max[int](1, 2))\n}}\n");
+        let dir = folder_with(&[("main.dif", &program(old)), ("util.dif", &util)]);
+        let r = Command::new(env!("CARGO_BIN_EXE_dif"))
+            .current_dir(&dir)
+            .args(["fix", "main.dif"])
+            .output()
+            .unwrap();
+        let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap();
+        let (main, after) = (read("main.dif"), read("util.dif"));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(String::from_utf8_lossy(&r.stdout), "fixed 1 in main.dif\n");
+        assert_eq!((main, after), (program(new), util));
+        assert_eq!(
+            told(&[("main.dif", &program(new)), ("util.dif", UTIL)]),
+            [""; 0]
+        );
+    }
+}
+
+/// The instances of all files count together, and the hint names the file that asks.
+#[test]
+fn the_cap_of_instances_names_the_file_of_the_call() {
+    let step = |i| {
+        format!(
+            "int f{i}[T](T x) {{\n\treturn f{0}(util.boxed(x)) + f{0}([x])\n}}\n\n",
+            i + 1
+        )
+    };
+    let steps: String = (1..12).map(step).collect();
+    let main = format!(
+        "use util\n\n{steps}int f12[T](T x) {{\n\treturn 1\n}}\n\nvoid main() {{\n\tprint(f1(1))\n}}\n"
+    );
+    let got = told(&[("main.dif", &main), ("util.dif", UTIL)]);
+    assert_eq!(got.len(), 1, "{got:#?}");
+    assert!(got[0].starts_with("main.dif:"), "{got:#?}");
+    assert!(
+        got[0].contains(" R27.instance_count ") && got[0].contains("at main.dif:"),
+        "{got:#?}"
+    );
+}
+
+/// Types of three files with one name, as arguments and as the generic type around them.
+#[test]
+fn a_message_tells_the_type_arguments_of_equal_names_apart() {
+    let geo = "pub struct P {\n\tint x\n}\n\npub struct Box[T] {\n\tT v\n}\n";
+    let main = "use net.geo as g\n\nstruct P {\n\tint x\n}\n\nstruct Bo[T] {\n\tT v\n}\n\nvoid f(Bo[g.Box[P]] a, Bo[g.Box[g.P]] b) {\n\tprint(a == b)\n}\n\nvoid main() {\n}\n";
+    assert_eq!(
+        told(&[("main.dif", main), ("net/geo.dif", geo)]),
+        ["main.dif:12:10 R8.binary_types cannot apply `==` to Bo[net.geo.Box[P]] and Bo[net.geo.Box[net.geo.P]] | "]
+    );
+}
+
+/// What a hint writes for a type of a module is what the file calls it.
+#[test]
+fn a_hint_for_a_generic_of_a_module_writes_the_bound_name() {
+    let main =
+        "use net.util as u\n\nvoid main() {\n\tprint(u.Tree.Empty)\n\tprint(u.boxed(u.empty()))\n}\n";
+    assert_eq!(
+        told(&[("main.dif", main), ("net/util.dif", UTIL)]),
+        [
+            "main.dif:4:8 R27.type_arg_missing cannot infer `T` for `net.util.Tree.Empty`: no place names the type | declare a variable with the type first: u.Tree[…] x = u.Tree.Empty",
+            "main.dif:5:8 R27.type_arg_missing cannot infer `T` for `boxed`: no place names the type | declare a variable with the type first: u.Box[…] x = u.boxed(u.empty())",
+        ]
+    );
+}
+
+/// `base` in a signature is the module that file uses, not what the caller calls `base`.
+#[test]
+fn a_type_in_a_generic_signature_is_that_of_the_file_of_the_declaration() {
+    let pair = "pub struct Pair[A, B] {\n\tA first\n\tB second\n}\n";
+    let util = "use base\n\npub base.Pair[T, T] twice[T](T v) {\n\treturn base.Pair{first: v, second: v}\n}\n\npub A left[A, B](base.Pair[A, B] p) {\n\treturn p.first\n}\n\npub base.Pair[A, B] open[A, B](A a) {\n\treturn open(a)\n}\n";
+    let main = "use util\nuse other.base\nuse base as b\n\nvoid main() {\n\tb.Pair[int, str] p = b.Pair{first: 1, second: \"x\"}\n\tprint(util.left(p))\n\tprint(util.left(util.twice(\"y\")))\n\tbase.Pair[int, int] q = base.Pair{first: 2, second: 3}\n\tprint(q)\n}\n";
+    let files = |main| {
+        [
+            ("main.dif", main),
+            ("util.dif", util),
+            ("base.dif", pair),
+            ("other/base.dif", pair),
+        ]
+    };
+    prints(&files(main), "1\ny\nPair{first: 2, second: 3}\n");
+    let open = main.replace("print(q)", "print(util.open(q.first))");
+    assert_eq!(
+        told(&files(&open)),
+        ["main.dif:10:8 R27.type_arg_missing cannot infer `B` for `open`: no place names the type | declare a variable with the type first: b.Pair[int, …] x = util.open(q.first)"]
+    );
+}
+
+#[test]
+fn brackets_after_a_name_of_a_module_that_is_not_generic_read_as_after_an_own_name() {
+    let decls =
+        "pub const []int xs = [1]\npub const int i = 1\npub int k(int n) {\n\treturn n\n}\n";
+    let seen = |diags: Vec<Diag>| -> Vec<(&str, String)> {
+        (diags.into_iter())
+            .map(|d| (d.id, d.msg.replace("util.", "")))
+            .collect()
+    };
+    let types = ["[]int", "?int", "int, int", "map[str]int"];
+    let uses = [
+        "print(N[T])",
+        "print(N[T](1))",
+        "int(int) g = N[T]\n\tprint(g(1))",
+    ];
+    for name in ["xs", "i", "k"] {
+        for t in types {
+            for line in uses {
+                let line = line.replace('T', t);
+                let body =
+                    |name: &str| format!("void main() {{\n\t{}\n}}\n", line.replace('N', name));
+                let single = body(name) + decls;
+                let main = format!("use util\n\n{}", body(&format!("util.{name}")));
+                let want = seen(check(&[("main.dif", &single)]));
+                assert!(!want.is_empty(), "{single}");
+                let got = seen(check(&[("main.dif", &main), ("util.dif", decls)]));
+                assert_eq!(got, want, "{main}");
+            }
+        }
+    }
+    // no module of the program is needed for it
+    let main = "use std.io\n\nvoid main() {\n\tprint(io.read_file[[]int])\n}\n";
+    assert_eq!(check(&[("main.dif", main)])[0].id, "S1.expected_op");
+}
+
+#[test]
+fn a_module_that_is_missing_leaves_the_brackets_after_its_names_alone() {
+    let main = "use nope\n\nvoid main() {\n\tprint(nope.max[[]int](1))\n}\n";
+    let diags = check(&[("main.dif", main)]);
+    let ids: Vec<&str> = diags.iter().map(|d| d.id).collect();
+    assert_eq!(ids, ["R16.module_not_found"]);
 }

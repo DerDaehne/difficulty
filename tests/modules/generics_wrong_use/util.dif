@@ -1,0 +1,20 @@
+pub T max[ordered T](T a, T b) {
+	return if bigger(a, b) { a } else { b }
+}
+
+bool bigger[ordered T](T a, T b) {
+	return a > b
+}
+
+pub enum Tree[T] {
+	Empty
+	Leaf(T value)
+}
+
+pub struct Box[T] {
+	T v
+}
+
+pub []T empty[T]() {
+	return []
+}

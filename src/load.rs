@@ -1,13 +1,13 @@
 //! Loading a program: the start file and every module its `use` lines name (R16). This is the
 //! one place that turns a module path into a file and gives each file its identity.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::{Error, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use crate::ast::{Decl, Module, UseDecl};
 use crate::diag::{Diag, Pos};
-use crate::{lexer, parser};
+use crate::{generics, lexer, parser};
 
 /// Where the files of a program come from; paths are built from the start file or base folder.
 pub trait Source: Sync {
@@ -79,6 +79,8 @@ pub(crate) struct File {
     pub dotted: String,
     pub src: String,
     pub module: Module,
+    /// The messages of the lexer and the parser; `load` moves them into `Program::diags`.
+    diags: Vec<Diag>,
     id: Option<PathBuf>,
 }
 
@@ -112,6 +114,10 @@ pub(crate) fn load(start: &Start, source: &dyn Source) -> Program {
     let id = source.identity(Path::new(start.path)).ok();
     loader.add(start.path.to_string(), start_name(start), start.bytes, id);
     loader.follow_uses();
+    loader.reread();
+    let diags = loader.out.files.iter_mut();
+    let diags = diags.flat_map(|f| std::mem::take(&mut f.diags));
+    loader.out.diags.extend(diags);
     loader.out
 }
 
@@ -126,14 +132,20 @@ fn start_name(start: &Start) -> String {
     name
 }
 
+/// Lexes and parses one file; `generics` as in `parser::parse_in`.
+fn parse(src: &str, generics: Option<HashSet<String>>) -> (Module, Vec<Diag>) {
+    let (toks, mut diags) = lexer::lex(src);
+    let (module, more) = parser::parse_in(src, &toks, &diags, generics);
+    diags.extend(more);
+    (module, diags)
+}
+
 impl Loader<'_> {
     /// Takes a file into the program and returns its index.
     fn add(&mut self, path: String, dotted: String, bytes: &[u8], id: Option<PathBuf>) -> usize {
         let (src, module, mut diags) = match lexer::decode(bytes) {
             Ok(src) => {
-                let (toks, mut diags) = lexer::lex(src);
-                let (module, more) = parser::parse(src, &toks, &diags);
-                diags.extend(more);
+                let (module, diags) = parse(src, None);
                 (src.to_string(), module, diags)
             }
             Err(d) => (String::new(), Module::default(), vec![d]),
@@ -141,7 +153,6 @@ impl Loader<'_> {
         for d in &mut diags {
             d.file = path.as_str().into();
         }
-        self.out.diags.append(&mut diags);
         let index = self.out.files.len();
         if let Some(id) = &id {
             self.known.insert(id.clone(), index);
@@ -151,9 +162,49 @@ impl Loader<'_> {
             dotted,
             src,
             module,
+            diags,
             id,
         });
         index
+    }
+
+    /// Reads each file with `use` lines once more, now that the generic names of its modules
+    /// are known: as after a name of its own, `[` after `m.name` opens type arguments where
+    /// `name` is generic and an index everywhere else (R27).
+    /// A module that is missing or broken leaves the names unknown.
+    fn reread(&mut self) {
+        let files = &self.out.files;
+        let names: Vec<_> = files
+            .iter()
+            .map(|f| generics::generic_decls(&f.module))
+            .collect();
+        let known = |u: &UseDecl| {
+            u.std_module().is_some() || u.target.is_some_and(|t| files[t].diags.is_empty())
+        };
+        let again: Vec<_> = (files.iter().enumerate())
+            .filter(|(_, f)| {
+                let mut uses = f.module.decls.iter().filter_map(|d| match d {
+                    Decl::Use(u) => Some(u),
+                    _ => None,
+                });
+                uses.clone().next().is_some() && uses.all(known)
+            })
+            .map(|(k, f)| (k, generics::qualified(&f.module, &names)))
+            .collect();
+        for (k, names) in again {
+            let file = &mut self.out.files[k];
+            let (mut module, mut diags) = parse(&file.src, Some(names));
+            for (new, old) in module.decls.iter_mut().zip(&file.module.decls) {
+                if let (Decl::Use(new), Decl::Use(old)) = (new, old) {
+                    new.target = old.target;
+                }
+            }
+            for d in &mut diags {
+                d.file = file.path.as_str().into();
+            }
+            file.module = module;
+            file.diags = diags;
+        }
     }
 
     /// Depth first from the start file, each file's `use` lines from top to bottom. The stack

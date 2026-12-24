@@ -18,12 +18,15 @@ enum Pat {
     Opt(Box<Pat>),
     Res(Box<Pat>, Box<Pat>),
     Func(Box<Pat>, Vec<Pat>),
-    App(String, Vec<Pat>),
+    /// A generic type by its file and name, and its arguments.
+    App((usize, String), Vec<Pat>),
 }
 
 struct PatParser<'s> {
     s: &'s str,
     names: &'s [&'s str],
+    /// The file and the name of the generic type that a name of the text stands for.
+    declared: &'s dyn Fn(&str) -> (usize, String),
 }
 
 impl PatParser<'_> {
@@ -107,17 +110,13 @@ impl PatParser<'_> {
                 self.eat(',');
             }
             self.eat(']');
-            return Pat::App(n.to_string(), args);
+            return Pat::App((self.declared)(n), args);
         }
         match self.names.iter().position(|x| *x == n) {
             Some(i) => Pat::Param(i),
             None => Pat::Name,
         }
     }
-}
-
-fn pat(text: &str, names: &[&str]) -> Pat {
-    PatParser { s: text, names }.top()
 }
 
 fn mentions(p: &Pat, i: usize) -> bool {
@@ -201,7 +200,7 @@ fn plural(n: usize) -> String {
 /// written without type arguments.
 struct Shape<'s> {
     names: Vec<&'s str>,
-    params: Vec<(&'s str, &'s str)>,
+    params: Vec<(String, &'s str)>,
     pats: Vec<Pat>,
     ret: Pat,
     ret_text: String,
@@ -211,6 +210,17 @@ struct Shape<'s> {
 }
 
 impl<'a> Checker<'a> {
+    /// `text` of a declaration of file `home` with the type parameters `names`.
+    fn pat(&self, home: usize, text: &str, names: &[&str]) -> Pat {
+        let declared = |n: &str| self.declaration(home, n);
+        let mut parser = PatParser {
+            s: text,
+            names,
+            declared: &declared,
+        };
+        parser.top()
+    }
+
     // ---- the generic declarations ----
 
     /// The names of the generic declarations, so the other names see them.
@@ -343,6 +353,7 @@ impl<'a> Checker<'a> {
             }
             let _ = name;
         }
+        // those of other modules stand here without their methods
         let list: Vec<(&str, &Func)> = self
             .gen_types
             .iter()
@@ -433,14 +444,19 @@ impl<'a> Checker<'a> {
 
     // ---- types ----
 
+    /// The key `key` of file `k` as every file spells it.
+    fn marked(&self, k: usize, key: &str) -> String {
+        format!("{}{key}", self.whole.files.mark(k))
+    }
+
     /// The type as an instance key spells it: no spaces, the keys of the types.
     pub(super) fn tk(&self, t: Ty) -> String {
         match t {
             Ty::Named(id) => {
                 let key = self.types[id as usize].key;
-                match self.foreign(id) {
-                    Some(k) => format!("#{k}#{key}"),
-                    None => key.to_string(),
+                match self.is_standard(id) {
+                    true => key.to_string(),
+                    false => self.marked(self.module_of_type(id), key),
                 }
             }
             // what would read differently as a part of a larger type stands in parentheses
@@ -477,9 +493,14 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// The type arguments of `generic` at a place as keys, and what they are made of there; `None`
-    /// if they are too long to be written.
-    fn arg_keys(&mut self, generic: &str, tys: &[Ty], pos: Pos) -> Option<Vec<String>> {
+    /// The type arguments of `generic` of file `module` at a place as keys, and what they are
+    /// made of there; `None` if they are too long to be written.
+    fn arg_keys(
+        &mut self,
+        (module, generic): (usize, &str),
+        tys: &[Ty],
+        pos: Pos,
+    ) -> Option<Vec<String>> {
         let mut room = MAX_TEXT;
         if !tys.iter().all(|t| self.fits(*t, &mut room)) {
             self.oversized
@@ -490,6 +511,7 @@ impl<'a> Checker<'a> {
         // a text read back from a key has no place
         if pos.line > 0 && pos.offset < self.stride {
             self.flows.push(Flow {
+                module,
                 generic: generic.to_string(),
                 args: args.clone(),
                 pos,
@@ -552,8 +574,15 @@ impl<'a> Checker<'a> {
         matches!(t, Ty::Named(id) if self.types[id as usize].opaque == Some(false))
     }
 
-    /// A generic type written with type arguments: `Pair[int, str]`; `s` is at its `[`.
-    pub(super) fn generic_application(&mut self, n: &'a str, s: &mut &str, pos: Pos) -> Ty {
+    /// A generic type written with type arguments: `Pair[int, str]`; `s` is at its `[`. `n` is
+    /// its name as file `k` writes it.
+    pub(super) fn generic_application(
+        &mut self,
+        k: usize,
+        n: &'a str,
+        s: &mut &str,
+        pos: Pos,
+    ) -> Ty {
         let mut raw = n.to_string();
         let mut args: Vec<String> = Vec::new();
         if s.starts_with('[') {
@@ -574,7 +603,10 @@ impl<'a> Checker<'a> {
             }
             let inner = &s[1..end.max(1)];
             args = split_top(inner).into_iter().map(String::from).collect();
-            raw = format!("{n}[{inner}]");
+            raw = match k == self.cur_mod {
+                true => format!("{n}[{inner}]"),
+                false => format!("{}[{inner}]", self.marked(k, n)),
+            };
             *s = s.get(end + 1..).unwrap_or("");
         }
         let tys: Vec<Ty> = args
@@ -584,17 +616,19 @@ impl<'a> Checker<'a> {
                 self.ty_top(&mut t, pos, false, true)
             })
             .collect();
-        self.generic_type(n, tys, &raw, pos)
+        self.generic_type(self.declaration(k, n), tys, &raw, pos)
     }
 
-    /// The instance `n[tys]` of a generic type: its type, or `Err` while the driver still has
-    /// to write it.
-    pub(super) fn generic_type(&mut self, n: &str, tys: Vec<Ty>, raw: &str, pos: Pos) -> Ty {
-        let Some(g) = self.gen_types.get(n) else {
+    /// The instance of the generic type `n` of file `k`: its type, or `Err` while the driver
+    /// still has to write it. `raw` is how the place writes it.
+    fn generic_type(&mut self, (k, n): (usize, String), tys: Vec<Ty>, raw: &str, pos: Pos) -> Ty {
+        let n = n.as_str();
+        let Some((_, g)) = self.generic_of_key(k, n) else {
             return Ty::Err;
         };
         let tps = g.tparams;
         if tys.len() != tps.len() {
+            let n = self.generic_text(k, n);
             let msg = format!("`{n}` takes {}, found {}", plural(tps.len()), tys.len());
             self.err("R27.type_arg_count", pos, msg, None);
             return Ty::Err;
@@ -609,20 +643,34 @@ impl<'a> Checker<'a> {
                 return Ty::Err;
             }
         }
-        let Some(args) = self.arg_keys(n, &tys, pos) else {
+        let Some(args) = self.arg_keys((k, n), &tys, pos) else {
             return Ty::Err;
         };
         let key = format!("{n}[{}]", args.join(","));
-        if raw != key {
-            self.aliases.insert(raw.to_string(), key.clone());
+        let own = k == self.cur_mod;
+        if raw != key || !own {
+            let meant = if own {
+                key.clone()
+            } else {
+                self.marked(k, &key)
+            };
+            self.aliases.insert(raw.to_string(), meant);
         }
-        if let Some(&id) = self.type_ids.get(key.as_str()) {
+        if let Some(id) = self.type_of_key(k, &key) {
             self.inst_args.insert(id, tys);
             return Ty::Named(id);
         }
         let shown: Vec<String> = tys.iter().map(|t| self.tn(*t)).collect();
         let display = format!("{n}[{}]", shown.join(", "));
-        self.want(true, n, key, display, args, pos);
+        self.want(Request {
+            is_type: true,
+            module: k,
+            generic: n.to_string(),
+            key,
+            display,
+            args,
+            pos,
+        });
         Ty::Err
     }
 
@@ -636,28 +684,14 @@ impl<'a> Checker<'a> {
     }
 
     /// Asks the driver for an instance.
-    fn want(
-        &mut self,
-        is_type: bool,
-        generic: &str,
-        key: String,
-        display: String,
-        args: Vec<String>,
-        pos: Pos,
-    ) {
+    fn want(&mut self, r: Request) {
+        // the driver may turn down a copy where it hears the program itself (`Growth::stops`)
+        let copy = r.pos.offset >= self.stride;
+        let first = (self.requested).insert((r.module, r.key.clone(), copy));
         // `bare` needs every place that asks (`proven_old_forms`)
-        if self.requested.contains(&key) && !self.bare {
-            return;
+        if first || self.bare {
+            self.requests.push(r);
         }
-        self.requested.insert(key.clone());
-        self.requests.push(Request {
-            is_type,
-            generic: generic.to_string(),
-            key,
-            display,
-            args,
-            pos,
-        });
     }
 
     /// `e` stands in a copy of generic text, not in the source or in the copy that stands for the
@@ -823,10 +857,7 @@ impl<'a> Checker<'a> {
                 _ => Ok(()),
             },
             Pat::App(name, qs) => match t {
-                Ty::Named(id)
-                    if self.foreign(id).is_none()
-                        && generics::base_of(self.types[id as usize].key) == name =>
-                {
+                Ty::Named(id) if self.is_instance_of(id, name) => {
                     let key = self.types[id as usize].key;
                     for (q, a) in qs.iter().zip(key_args(key)) {
                         let at = self.ty_text(a);
@@ -837,6 +868,13 @@ impl<'a> Checker<'a> {
                 _ => Ok(()),
             },
         }
+    }
+
+    /// Is the type an instance of the generic type `name` of file `k`?
+    fn is_instance_of(&self, id: u32, (k, name): &(usize, String)) -> bool {
+        let key = self.types[id as usize].key;
+        let instance = key.split_once('[').is_some_and(|(base, _)| base == name);
+        instance && self.module_of_type(id) == *k
     }
 
     /// `(parameter, argument)` pairs of a call by position and name.
@@ -953,7 +991,7 @@ impl<'a> Checker<'a> {
             }
             match names.iter().position(|n| *n == word) {
                 Some(i) => match binds[i] {
-                    Some((t, _)) => out.push_str(&self.tn(self.lit_default(t))),
+                    Some((t, _)) => out.push_str(&self.code_ty(self.lit_default(t))),
                     None => out.push('…'),
                 },
                 None => out.push_str(&word),
@@ -1009,7 +1047,7 @@ impl<'a> Checker<'a> {
         });
         match arg {
             Some((j, a)) => {
-                let (ty, name) = s.params[*j];
+                let (ty, name) = &s.params[*j];
                 self.declare_first(ty, &s.names, binds, name, self.text(strip(a)))
             }
             None => self.declare_first(&s.ret_text, &s.names, binds, s.var, &s.plain),
@@ -1153,13 +1191,16 @@ impl<'a> Checker<'a> {
         }
         let names: Vec<&str> = g.tparams.iter().map(|p| p.name.as_str()).collect();
         let pnames: Vec<&str> = g.params.iter().map(|p| p.name.as_str()).collect();
+        let home = self.module_at(g.pos);
         let shape = Shape {
             params: (g.params.iter())
-                .map(|p| (p.ty.name.as_str(), p.name.as_str()))
+                .map(|p| (self.text_from(home, &p.ty.name, &names), p.name.as_str()))
                 .collect(),
-            pats: g.params.iter().map(|p| pat(&p.ty.name, &names)).collect(),
-            ret: pat(&g.ret.name, &names),
-            ret_text: g.ret.name.clone(),
+            pats: (g.params.iter())
+                .map(|p| self.pat(home, &p.ty.name, &names))
+                .collect(),
+            ret: self.pat(home, &g.ret.name, &names),
+            ret_text: self.text_from(home, &g.ret.name, &names),
             plain: format!(
                 "{}{}",
                 self.span(e.pos.offset, base.end),
@@ -1214,8 +1255,8 @@ impl<'a> Checker<'a> {
                 return (Ty::Err, Val::Runtime);
             }
             let msg = format!(
-                "cannot infer `{}` for `{name}`: no place names the type",
-                names[i]
+                "cannot infer `{}` for `{}`: no place names the type",
+                names[i], g.name
             );
             let hint = self.place_hint(&shape, &pairs, &told, &binds, &open);
             self.err("R27.type_arg_missing", base.pos, msg, Some(hint));
@@ -1228,7 +1269,7 @@ impl<'a> Checker<'a> {
         for (p, t) in g.tparams.iter().zip(&tys) {
             let ordered = matches!(&p.bound, Some((b, _)) if b == "ordered");
             if ordered && !self.is_ordered(*t) {
-                self.ordered_missing(name, &p.name, *t, base.pos);
+                self.ordered_missing(&g.name, &p.name, *t, base.pos);
                 return (Ty::Err, Val::Runtime);
             }
         }
@@ -1259,21 +1300,14 @@ impl<'a> Checker<'a> {
         args: &'a [Expr],
         pos: Pos,
     ) -> (Ty, Val) {
-        let Some(keys) = self.arg_keys(name, &tys, pos) else {
-            return (Ty::Err, Val::Runtime);
-        };
-        let key = format!("{name}[{}]", keys.join(","));
-        let Some(&id) = self.funcs.get(key.as_str()) else {
+        let Some(id) = self.fn_instance(name, &tys, pos) else {
             // the arguments may still ask for instances of their own
             for a in args {
                 self.peek_ty(a);
             }
-            let shown: Vec<String> = tys.iter().map(|t| self.tn(*t)).collect();
-            let display = format!("{name}[{}]", shown.join(", "));
-            self.want(false, name, key, display, keys, pos);
             return (Ty::Err, Val::Runtime);
         };
-        self.callees.insert((e.pos.offset, e.end), key);
+        self.called(e, id);
         let ret = self.fns[id].ret;
         if !self.args(e, id, args, Vec::new()) {
             return (Ty::Err, Val::Runtime);
@@ -1282,6 +1316,35 @@ impl<'a> Checker<'a> {
         self.last_callee = Some(id);
         self.last_effect = None;
         (ret, Val::Runtime)
+    }
+
+    /// The instance of the generic function called `name` here for `tys`; `None` while the driver
+    /// still has to write it or cannot.
+    fn fn_instance(&mut self, name: &str, tys: &[Ty], pos: Pos) -> Option<usize> {
+        let (module, name) = self.declaration(self.cur_mod, name);
+        let args = self.arg_keys((module, &name), tys, pos)?;
+        let key = format!("{name}[{}]", args.join(","));
+        let found = self.fn_of_key(module, &key);
+        if found.is_none() {
+            let shown: Vec<String> = tys.iter().map(|t| self.tn(*t)).collect();
+            self.want(Request {
+                is_type: false,
+                module,
+                display: format!("{name}[{}]", shown.join(", ")),
+                generic: name,
+                key,
+                args,
+                pos,
+            });
+        }
+        found
+    }
+
+    /// Notes the instance of a generic function that `e` calls or names, for the backend.
+    fn called(&mut self, e: &Expr, id: usize) {
+        let f = self.fns[id].decl;
+        let key = self.marked(self.module_at(f.pos), &f.name);
+        self.callees.insert((e.pos.offset, e.end), key);
     }
 
     /// A value with written type arguments that does not fit its place: their message is the
@@ -1334,23 +1397,28 @@ impl<'a> Checker<'a> {
         let (Decl::Enum(en), tps) = (g.decl, g.tparams) else {
             return None;
         };
+        let (home, _) = self.declaration(self.cur_mod, name);
+        let said = self.generic_text(home, &en.name);
         let names: Vec<&str> = tps.iter().map(|p| p.name.as_str()).collect();
         let Some(v) = en.variants.iter().find(|v| v.name == m) else {
             let vs: Vec<&str> = en.variants.iter().map(|v| v.name.as_str()).collect();
             let hint = closest(m, vs.into_iter()).map(|c| format!("did you mean {name}.{c}?"));
-            let msg = format!("`{name}` has no variant `{m}`");
+            let msg = format!("`{said}` has no variant `{m}`");
             self.err("R4.no_variant", e.pos, msg, hint);
             return Some((Ty::Err, Val::Runtime));
         };
         let n = names.len();
-        let pats: Vec<Pat> = v.fields.iter().map(|p| pat(&p.ty.name, &names)).collect();
+        let fields = v.fields.iter();
+        let pats: Vec<Pat> = fields.map(|p| self.pat(home, &p.ty.name, &names)).collect();
+        let fields = v.fields.iter();
+        let fields = fields.map(|p| self.text_from(home, &p.ty.name, &names));
+        let fields: Vec<String> = fields.collect();
         let pnames: Vec<&str> = v.fields.iter().map(|p| p.name.as_str()).collect();
-        let whole = Pat::App(name.to_string(), (0..n).map(Pat::Param).collect());
+        let whole = Pat::App((home, en.name.clone()), (0..n).map(Pat::Param).collect());
         let mut ty_text = format!("{name}[{}]", names.join(","));
         let no_values = args.is_none() && !v.fields.is_empty();
         let ctor = no_values && matches!(place, Ty::Func(_));
         if no_values {
-            let fields: Vec<&str> = v.fields.iter().map(|p| p.ty.name.as_str()).collect();
             ty_text = format!("{ty_text}({})", fields.join(","));
         }
         let ret = if ctor {
@@ -1359,9 +1427,7 @@ impl<'a> Checker<'a> {
             whole
         };
         let shape = Shape {
-            params: (v.fields.iter())
-                .map(|p| (p.ty.name.as_str(), p.name.as_str()))
-                .collect(),
+            params: fields.into_iter().zip(pnames.iter().copied()).collect(),
             pats,
             ret,
             ret_text: ty_text,
@@ -1414,7 +1480,7 @@ impl<'a> Checker<'a> {
                 return Some((Ty::Err, Val::Runtime));
             }
             let msg = format!(
-                "cannot infer `{}` for `{name}.{m}`: no place names the type",
+                "cannot infer `{}` for `{said}.{m}`: no place names the type",
                 names[i]
             );
             let hint = self.place_hint(&shape, &pairs, &told, &binds, &open);
@@ -1451,7 +1517,7 @@ impl<'a> Checker<'a> {
                 .collect::<Vec<_>>()
                 .join(",")
         );
-        let t = self.generic_type(name, tys, &raw, base.pos);
+        let t = self.generic_type(self.declaration(self.cur_mod, name), tys, &raw, base.pos);
         let Ty::Named(eid) = t else {
             if let Some(args) = args {
                 for a in args {
@@ -1477,10 +1543,9 @@ impl<'a> Checker<'a> {
         inits: &'a [FieldInit],
         place: Ty,
     ) -> Option<u32> {
+        let generic = self.declaration(self.cur_mod, name);
         if let Ty::Named(id) = self.peeled(place) {
-            if generics::base_of(self.types[id as usize].key) == name
-                && self.types[id as usize].key != name
-            {
+            if self.is_instance_of(id, &generic) {
                 return Some(id);
             }
         }
@@ -1495,7 +1560,7 @@ impl<'a> Checker<'a> {
                 let Some(k) = s.fields.iter().position(|f| f.name == i.name) else {
                     continue;
                 };
-                let p = pat(&s.fields[k].ty.name, &names);
+                let p = self.pat(generic.0, &s.fields[k].ty.name, &names);
                 if let Some(t) = self.peek_ty(&i.value) {
                     let _ = self.unify(&p, t, k, &mut binds);
                 }
@@ -1503,7 +1568,7 @@ impl<'a> Checker<'a> {
         }
         let ts: Vec<String> = binds
             .iter()
-            .map(|b| b.map_or("…".to_string(), |b| self.tn(self.lit_default(b.0))))
+            .map(|b| b.map_or("…".to_string(), |b| self.code_ty(self.lit_default(b.0))))
             .collect();
         let hint = format!(
             "store it in a variable first: {name}[{}] p = {name}{{…}}",
@@ -1516,11 +1581,9 @@ impl<'a> Checker<'a> {
     /// `T` is a generic enum named in a pattern (`Tree.Leaf(x)`): the type of the `switch`.
     pub(super) fn generic_enum_of(&self, name: &str, over: Ty) -> Option<u32> {
         match over {
-            Ty::Named(id)
-                if self.foreign(id).is_none()
-                    && generics::base_of(self.types[id as usize].key) == name =>
-            {
-                Some(id)
+            Ty::Named(id) => {
+                let generic = self.declaration(self.cur_mod, name);
+                self.is_instance_of(id, &generic).then_some(id)
             }
             _ => None,
         }
@@ -1552,22 +1615,17 @@ impl<'a> Checker<'a> {
     /// The generic declaration a function or method of an instance was copied from; the
     /// function itself if it is no copy.
     pub(super) fn template_of(&self, f: &'a Func) -> &'a Func {
-        match &f.recv {
-            Some(r) if r.name.contains('[') => {
-                let base = generics::base_of(&r.name);
-                let found = self
-                    .gen_types
-                    .get(base)
-                    .and_then(|g| g.methods.iter().find(|m| m.name == f.name));
-                found.copied().unwrap_or(f)
-            }
-            None if f.name.contains('[') => self
-                .gen_funcs
-                .get(generics::base_of(&f.name))
-                .copied()
-                .unwrap_or(f),
-            _ => f,
+        let named = f.recv.as_ref().map_or(&f.name, |r| &r.name);
+        if !named.contains('[') {
+            return f;
         }
+        let templates = self.whole.templates[self.module_at(f.pos)].iter();
+        let mut funcs = templates.filter_map(|d| match d {
+            Decl::Func(t) => Some(t),
+            _ => None,
+        });
+        let at = f.pos.offset % self.stride;
+        funcs.find(|t| t.pos.offset == at).unwrap_or(f)
     }
 }
 
@@ -1596,6 +1654,10 @@ impl<'a> Checker<'a> {
             return (Ty::Err, Val::Runtime);
         };
         let Some(&g) = self.gen_funcs.get(name.as_str()) else {
+            // a private generic function of a module
+            if name.contains('.') && !self.gen_types.contains_key(name.as_str()) {
+                return self.rvalue(base);
+            }
             let msg = format!("`{}` is a type, not a value", self.text(e));
             self.err("R8.type_as_value", e.pos, msg, None);
             return (Ty::Err, Val::Runtime);
@@ -1604,11 +1666,12 @@ impl<'a> Checker<'a> {
         let n = names.len();
         let params: Vec<&str> = g.params.iter().map(|p| p.ty.name.as_str()).collect();
         let fty = format!("{}({})", g.ret.name, params.join(","));
+        let home = self.module_at(g.pos);
         let shape = Shape {
             params: Vec::new(),
             pats: Vec::new(),
-            ret: pat(&fty, &names),
-            ret_text: fty,
+            ret: self.pat(home, &fty, &names),
+            ret_text: self.text_from(home, &fty, &names),
             plain: name.clone(),
             var: "f",
             names,
@@ -1638,8 +1701,8 @@ impl<'a> Checker<'a> {
                 self.err("R8.type_mismatch", e.pos, msg, None);
             } else {
                 let msg = format!(
-                    "cannot infer `{}` for `{name}`: no place names the type",
-                    names[i]
+                    "cannot infer `{}` for `{}`: no place names the type",
+                    names[i], g.name
                 );
                 let hint = self.declare_first(fty, names, &binds, "f", name);
                 self.err("R27.type_arg_missing", base.pos, msg, Some(hint));
@@ -1650,28 +1713,17 @@ impl<'a> Checker<'a> {
         for (p, t) in g.tparams.iter().zip(&tys) {
             let ordered = matches!(&p.bound, Some((b, _)) if b == "ordered");
             if ordered && !self.is_ordered(*t) {
-                self.ordered_missing(name, &p.name, *t, base.pos);
+                self.ordered_missing(&g.name, &p.name, *t, base.pos);
                 return (Ty::Err, Val::Runtime);
             }
         }
-        let Some(keys) = self.arg_keys(name, &tys, base.pos) else {
+        let Some(id) = self.fn_instance(name, &tys, base.pos) else {
             return (Ty::Err, Val::Runtime);
         };
-        let key = format!("{name}[{}]", keys.join(","));
-        if !self.funcs.contains_key(key.as_str()) {
-            let shown: Vec<String> = tys.iter().map(|t| self.tn(*t)).collect();
-            let display = format!("{name}[{}]", shown.join(", "));
-            self.want(false, name, key, display, keys, base.pos);
-            return (Ty::Err, Val::Runtime);
-        }
-        match self.named_fn_value(&key) {
-            Some(t) => {
-                self.callees.insert((e.pos.offset, e.end), key);
-                let missed = written.is_some() && self.misses(place, t);
-                (if missed { Ty::Err } else { t }, Val::Runtime)
-            }
-            None => (Ty::Err, Val::Runtime),
-        }
+        self.called(e, id);
+        let t = self.fn_value_of(id);
+        let missed = written.is_some() && self.misses(place, t);
+        (if missed { Ty::Err } else { t }, Val::Runtime)
     }
 
     /// The name of a generic type where a value stands.

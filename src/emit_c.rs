@@ -307,6 +307,7 @@ fn emitter<'a>(unit: &Unit<'a>) -> Emitter<'a> {
         methods: HashMap::new(),
         structs: HashMap::new(),
         stored: unit.modules.iter().map(|_| Names::default()).collect(),
+        instances: HashMap::new(),
         src,
         line_starts,
         ret: Ty::Void,
@@ -346,6 +347,8 @@ struct Emitter<'a> {
     /// By the type, not its name: the types of two files may be called alike.
     methods: HashMap<(usize, &'a str), &'a Func>,
     stored: Vec<Names<'a>>,
+    /// The instances of generic functions, by `Info::callees`.
+    instances: HashMap<String, &'a Func>,
     src: &'a str,
     /// Byte offset of the start of every line, for the positions of aborts.
     line_starts: Vec<u32>,
@@ -699,6 +702,9 @@ impl<'a> Emitter<'a> {
         };
         *s = rest;
         let n = self.info.aliases[file].get(n).map_or(n, |k| k.as_str());
+        if n.starts_with('#') {
+            return self.parse_base(&mut { n }, file);
+        }
         if let Some(&t) = self.info.typedefs[file].get(n) {
             return t;
         }
@@ -780,9 +786,8 @@ impl<'a> Emitter<'a> {
     /// The enum a pattern `E.V` is over: the type of the switch, or the enum called `E`.
     fn enum_for(&self, ty: &str, over: Ty) -> u32 {
         match over {
-            Ty::Named(id) if crate::generics::base_of(&self.info.types[id as usize].name) == ty => {
-                id
-            }
+            // the checker let only a pattern of this enum through
+            Ty::Named(id) => id,
             _ => self.enum_named(ty).unwrap_or(0),
         }
     }
@@ -966,6 +971,8 @@ impl<'a> Emitter<'a> {
                         if f.name.contains('[') {
                             let n = self.fn_ords.len();
                             self.fn_ords.insert(f.pos.offset, n);
+                            let key = format!("{}{}", self.files.mark(self.cur), f.name);
+                            self.instances.insert(key, f);
                         }
                         self.names.funcs.insert(&f.name, f);
                     }
@@ -1937,7 +1944,7 @@ impl<'a> Emitter<'a> {
             match &e.kind {
                 // a generic function: the instance the place told (R27)
                 ExprKind::Ident(_) if self.info.callees.contains_key(&(e.pos.offset, e.end)) => {
-                    let f = self.names.funcs[self.info.callees[&(e.pos.offset, e.end)].as_str()];
+                    let f = self.instances[&self.info.callees[&(e.pos.offset, e.end)]];
                     return self.fn_value(f, self.ty(e));
                 }
                 ExprKind::Ident(n) if self.names.funcs.contains_key(n.as_str()) => {
@@ -2566,7 +2573,7 @@ impl<'a> Emitter<'a> {
             ExprKind::Ident(_) | ExprKind::TypeApp(..)
                 if self.info.callees.contains_key(&(e.pos.offset, e.end)) =>
             {
-                let func = self.names.funcs[self.info.callees[&(e.pos.offset, e.end)].as_str()];
+                let func = self.instances[&self.info.callees[&(e.pos.offset, e.end)]];
                 let items = self.args_of(func, args, None);
                 self.apply(
                     &self.cname(func),

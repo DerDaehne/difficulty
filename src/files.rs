@@ -62,6 +62,15 @@ impl Files {
         }
     }
 
+    /// What stands in a key before the name of a type or function of file `k`; a program of one
+    /// file needs nothing there.
+    pub fn mark(&self, k: usize) -> String {
+        match self.list.len() {
+            1 => String::new(),
+            _ => format!("#{k}#"),
+        }
+    }
+
     /// The file of a byte offset of `src`.
     pub fn of_offset(&self, offset: u32) -> usize {
         self.list.partition_point(|f| f.offset <= offset).max(1) - 1

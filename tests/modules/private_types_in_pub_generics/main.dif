@@ -1,0 +1,35 @@
+use util
+
+pub struct Box[T] {
+	T v
+}
+
+T Box[T].get() {
+	return self.v
+}
+
+pub enum Tree[T] {
+	Empty
+	Leaf(T value)
+}
+
+bool Tree[T].has(T v) {
+	switch self {
+	case Tree.Leaf(value):
+		return value == v
+	default:
+		return false
+	}
+}
+
+struct P {
+	int x
+}
+
+void main() {
+	Box[P] b = Box{v: P{x: 1}}
+	print(b.get())
+	Tree[P] t = Tree.Leaf(P{x: 2})
+	print(t.has(P{x: 2}))
+	print(util.twice())
+}

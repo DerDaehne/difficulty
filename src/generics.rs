@@ -6,6 +6,7 @@
 //! copy has spans of its own (the checker and the backend key their facts by span).
 
 use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
 
 use crate::ast::*;
 use crate::diag::{Diag, Pos};
@@ -15,6 +16,8 @@ use crate::diag::{Diag, Pos};
 pub struct Request {
     /// `true` for a type (with its methods), `false` for a function.
     pub is_type: bool,
+    /// The file of the generic declaration, which is the file of the instance.
+    pub module: usize,
     /// The name of the generic declaration.
     pub generic: String,
     /// The name of the instance as the checker looks it up: `max[int]`, `Pair[int,str]`.
@@ -31,6 +34,8 @@ pub struct Request {
 /// are their opaque types.
 #[derive(Debug)]
 pub struct Flow {
+    /// The file of the generic declaration.
+    pub module: usize,
     pub generic: String,
     pub args: Vec<String>,
     pub pos: Pos,
@@ -47,11 +52,15 @@ pub const MAX_TEXT: usize = 30_000_000;
 pub struct Growth {
     edges: Vec<Edge>,
     known: HashSet<(String, String, bool)>,
-    /// The declarations on such circles, by module.
-    stopped: HashSet<(usize, String)>,
+    /// The declarations on such circles.
+    stopped: HashSet<Owner>,
 }
 
+/// A generic declaration: the mark of its file (`Files::mark`) and its name.
+type Owner = (String, String);
+
 struct Edge {
+    /// The file of the place.
     module: usize,
     /// The opaque keys of the two type parameters.
     from: String,
@@ -61,15 +70,13 @@ struct Edge {
 }
 
 impl Growth {
+    /// `module` is the file of the place, `templates` those of the file of the declaration.
     pub fn add(&mut self, flow: Flow, module: usize, templates: &Templates) {
         let params = templates.opaque_keys(&flow.generic);
         for (to, arg) in params.iter().zip(&flow.args) {
-            for from in idents(arg).into_iter().filter(|w| w.starts_with('$')) {
+            for from in idents(arg).into_iter().filter(|w| w.contains('$')) {
                 let grows = *arg != from;
-                if self
-                    .known
-                    .insert((format!("{module} {from}"), to.clone(), grows))
-                {
+                if self.known.insert((from.clone(), to.clone(), grows)) {
                     self.edges.push(Edge {
                         module,
                         from,
@@ -90,26 +97,23 @@ impl Growth {
     pub fn update(&mut self) {
         let mut stopped = HashSet::new();
         for e in self.endless() {
-            stopped.extend(
-                self.circle(e)
-                    .into_iter()
-                    .map(|d| (e.module, d.to_string())),
-            );
+            let circle = self.circle(e).into_iter();
+            stopped.extend(circle.map(|(mark, name)| (mark.to_string(), name.to_string())));
         }
         self.stopped = stopped;
     }
 
     /// Whether an instance of `generic` gets nothing it asks for. The program itself still gets
     /// everything, so that its other messages stay true.
-    pub fn stops(&self, module: usize, generic: &str) -> bool {
-        self.stopped.contains(&(module, generic.to_string()))
+    pub fn stops(&self, templates: &Templates, generic: &str) -> bool {
+        (self.stopped).contains(&(templates.mark.clone(), generic.to_string()))
     }
 
     fn endless(&self) -> Vec<&Edge> {
         let circular = |e: &&Edge| {
             e.grows
                 && self
-                    .reached(e.module, &e.to, |e| (&e.from, &e.to))
+                    .reached(&*e.to, |e| (&*e.from, &*e.to))
                     .contains(&*e.from)
         };
         let mut found: Vec<&Edge> = self.edges.iter().filter(circular).collect();
@@ -118,29 +122,28 @@ impl Growth {
     }
 
     /// The declarations that ask for each other around `e`.
-    fn circle<'e>(&'e self, e: &'e Edge) -> HashSet<&'e str> {
+    fn circle<'e>(&'e self, e: &'e Edge) -> HashSet<(&'e str, &'e str)> {
         let (from, to) = (owner(&e.from), owner(&e.to));
-        let ahead = self.reached(e.module, to, |e| (owner(&e.from), owner(&e.to)));
-        let behind = self.reached(e.module, from, |e| (owner(&e.to), owner(&e.from)));
+        let ahead = self.reached(to, |e| (owner(&e.from), owner(&e.to)));
+        let behind = self.reached(from, |e| (owner(&e.to), owner(&e.from)));
         ahead.intersection(&behind).copied().collect()
     }
 
     /// All nodes that `start` leads to, itself included.
-    fn reached<'s>(
+    fn reached<'s, N: Copy + Eq + Hash>(
         &'s self,
-        module: usize,
-        start: &'s str,
-        ends: impl Fn(&'s Edge) -> (&'s str, &'s str),
-    ) -> HashSet<&'s str> {
-        let mut next: HashMap<&str, Vec<&str>> = HashMap::new();
-        for e in self.edges.iter().filter(|e| e.module == module) {
+        start: N,
+        ends: impl Fn(&'s Edge) -> (N, N),
+    ) -> HashSet<N> {
+        let mut next: HashMap<N, Vec<N>> = HashMap::new();
+        for e in &self.edges {
             let (from, to) = ends(e);
             next.entry(from).or_default().push(to);
         }
         let mut found = HashSet::from([start]);
         let mut open = vec![start];
         while let Some(node) = open.pop() {
-            let new = next.get(node).into_iter().flatten();
+            let new = next.get(&node).into_iter().flatten();
             open.extend(new.filter(|n| found.insert(**n)));
         }
         found
@@ -149,14 +152,14 @@ impl Growth {
     /// One message for the declarations that ask for each other, at the first place that makes a
     /// type larger.
     pub fn diags(&self, templates: &[Templates]) -> Vec<Diag> {
-        let mut told: HashSet<(usize, &str)> = HashSet::new();
+        let mut told = HashSet::new();
         let mut out = Vec::new();
         for e in self.endless() {
-            let name = owner(&e.to);
-            if told.contains(&(e.module, name)) {
+            let (_, name) = owner(&e.to);
+            if told.contains(&owner(&e.to)) {
                 continue;
             }
-            told.extend(self.circle(e).into_iter().map(|d| (e.module, d)));
+            told.extend(self.circle(e));
             let msg = format!("the instances of `{name}` nest deeper than 16 levels");
             let mut diag = Diag::new("R27.instance_depth", e.pos, msg);
             diag.hint = templates[e.module].method_at(e.pos.offset).map(|m| {
@@ -168,9 +171,11 @@ impl Growth {
     }
 }
 
-/// The declaration of an opaque key: `f` for `$f$T`.
-fn owner(key: &str) -> &str {
-    key.trim_start_matches('$').split('$').next().unwrap_or("")
+/// The declaration of a type parameter: the mark `#1#` and `f` for `#1#$f$T`.
+fn owner(key: &str) -> (&str, &str) {
+    let (mark, key) = key.split_at(key.find('$').unwrap_or(0));
+    let name = key.trim_start_matches('$').split('$').next();
+    (mark, name.unwrap_or(""))
 }
 
 /// The length of what replaces `words`.
@@ -187,6 +192,8 @@ pub fn replaced_len(words: impl IntoIterator<Item = String>, env: &[(String, Str
 #[derive(Default)]
 pub struct Templates {
     pub decls: Vec<Decl>,
+    /// `Files::mark` of the module.
+    pub mark: String,
 }
 
 /// The base name of a type `Pair[int,str]` or `Pair`.
@@ -194,9 +201,32 @@ pub fn base_of(name: &str) -> &str {
     name.split('[').next().unwrap_or(name)
 }
 
+/// The generic functions and types `m` declares.
+pub fn generic_decls(m: &Module) -> Vec<String> {
+    let method = |d: &Decl| matches!(d, Decl::Func(f) if f.recv.is_some());
+    let generic = |d: &&Decl| !tparams_of(d).is_empty() && !method(d);
+    let decls = m.decls.iter().filter(generic);
+    decls.map(|d| type_name(d).to_string()).collect()
+}
+
+/// The names `m` may call generic ones of its modules by: `util.max`. `generics` holds those of
+/// each file.
+pub fn qualified(m: &Module, generics: &[Vec<String>]) -> HashSet<String> {
+    let uses = m.decls.iter().filter_map(|d| match d {
+        Decl::Use(u) => u.target.map(|target| (u.bound().0, target)),
+        _ => None,
+    });
+    let names = uses.flat_map(|(bound, k)| {
+        generics[k]
+            .iter()
+            .map(move |name| format!("{bound}.{name}"))
+    });
+    names.collect()
+}
+
 /// Takes the generic declarations out of a module: a function or type with type parameters
 /// and the methods of such a type.
-pub fn split(m: Module) -> (Templates, Module) {
+pub fn split(m: Module, mark: String) -> (Templates, Module) {
     let generic: Vec<String> = m
         .decls
         .iter()
@@ -225,7 +255,7 @@ pub fn split(m: Module) -> (Templates, Module) {
     }
     let public = m.public;
     (
-        Templates { decls: t },
+        Templates { decls: t, mark },
         Module {
             decls: rest,
             public,
@@ -251,6 +281,11 @@ fn tparams_of(d: &Decl) -> &[TParam] {
 }
 
 impl Templates {
+    /// The type of a type parameter as a key names it anywhere: `#1#$f$T`.
+    fn opaque(&self, owner: &str, param: &TParam) -> String {
+        format!("{}{}", self.mark, opaque_key(owner, param))
+    }
+
     fn generic_type(&self, name: &str) -> Option<&Decl> {
         self.decls.iter().find(|d| match d {
             Decl::Struct(s) => s.name == name,
@@ -277,7 +312,7 @@ impl Templates {
                     let env: Vec<(String, String)> = f
                         .tparams
                         .iter()
-                        .map(|p| (p.name.clone(), opaque_key(&f.name, p)))
+                        .map(|p| (p.name.clone(), self.opaque(&f.name, p)))
                         .collect();
                     opaque_decls(&f.name, &f.tparams, &mut out);
                     let keys: Vec<&str> = env.iter().map(|e| e.1.as_str()).collect();
@@ -288,7 +323,7 @@ impl Templates {
                 Decl::Struct(_) | Decl::Enum(_) => {
                     let (name, tps) = (type_name(d), tparams_of(d));
                     opaque_decls(name, tps, &mut out);
-                    let args: Vec<String> = tps.iter().map(|p| opaque_key(name, p)).collect();
+                    let args: Vec<String> = tps.iter().map(|p| self.opaque(name, p)).collect();
                     let shown: Vec<&str> = tps.iter().map(|p| p.name.as_str()).collect();
                     out.extend(self.type_copy(d, &args, &shown.join(", "), 0));
                 }
@@ -376,7 +411,7 @@ impl Templates {
 
     fn opaque_keys(&self, generic: &str) -> Vec<String> {
         let params = self.find(generic).map_or(&[][..], tparams_of);
-        params.iter().map(|p| opaque_key(generic, p)).collect()
+        params.iter().map(|p| self.opaque(generic, p)).collect()
     }
 
     /// How much text the type arguments of `r` become in its copy.
@@ -403,7 +438,7 @@ impl Templates {
     pub fn opaque_args(&self, r: &Request) -> Vec<(String, String)> {
         let params = self.find(&r.generic).map_or(&[][..], tparams_of);
         (params.iter().zip(&r.args))
-            .map(|(p, a)| (opaque_key(&r.generic, p), a.clone()))
+            .map(|(p, a)| (self.opaque(&r.generic, p), a.clone()))
             .collect()
     }
 
@@ -498,19 +533,29 @@ pub fn mentioned(d: &Decl) -> Vec<String> {
     w.seen
 }
 
+/// The end of the name that starts at `i`, `#1#Point` of a key included; `None` if none does.
+fn name_end(chars: &[char], i: usize) -> Option<usize> {
+    let mut end = i;
+    if chars[i] == '#' {
+        end += 2 + chars[i + 1..].iter().position(|c| *c == '#')?;
+    }
+    let first = *chars.get(end)?;
+    if !(first.is_alphabetic() || matches!(first, '_' | '$')) {
+        return None;
+    }
+    let part = |c: &&char| c.is_alphanumeric() || matches!(c, '_' | '$');
+    Some(end + chars[end..].iter().take_while(part).count())
+}
+
 /// The names in a type text; a name after a `.` belongs to a module and is left out.
 pub fn idents(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let chars: Vec<char> = text.chars().collect();
     let mut i = 0;
     while i < chars.len() {
-        if chars[i].is_alphabetic() || chars[i] == '_' || chars[i] == '$' {
+        if let Some(end) = name_end(&chars, i) {
             let start = i;
-            while i < chars.len()
-                && (chars[i].is_alphanumeric() || chars[i] == '_' || chars[i] == '$')
-            {
-                i += 1;
-            }
+            i = end;
             if start == 0 || chars[start - 1] != '.' {
                 out.push(chars[start..i].iter().collect());
             }
@@ -529,11 +574,9 @@ pub fn subst_text(s: &str, env: &[(String, String)]) -> String {
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
-        if c.is_alphabetic() || matches!(c, '_' | '$') {
+        if let Some(end) = name_end(&chars, i) {
             let start = i;
-            while i < chars.len() && (chars[i].is_alphanumeric() || matches!(chars[i], '_' | '$')) {
-                i += 1;
-            }
+            i = end;
             let word: String = chars[start..i].iter().collect();
             let after_dot = start > 0 && chars[start - 1] == '.';
             match env.iter().find(|(n, _)| *n == word) {

@@ -1,0 +1,16 @@
+use a.util
+use b.util as other
+use c
+
+void main() {
+	util.Box[int] x = util.mk(1)
+	other.Box[int] y = other.mk(2)
+	print(x)
+	print(y)
+	print(x.who() + y.who())
+	x = c.f()
+	print(x)
+	util.Box[other.Box[int]] z = util.mk(y)
+	print(z)
+	print(util.mk(other.mk(util.mk("s"))).v.v.v)
+}

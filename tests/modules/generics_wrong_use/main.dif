@@ -1,0 +1,33 @@
+use util
+
+struct Point {
+	int x
+}
+
+enum Tree[T] {
+	Empty
+	Leaf(T value)
+}
+
+T util.Box[T].get() {
+	return self.v
+}
+
+void main() {
+	print(util.bigger(1, 2))
+	Point p = util.max(Point{x: 1}, Point{x: 2})
+	print(p)
+	print(util.max[int](1, 3))
+	util.Tree[int] t = util.Tree[int].Empty
+	switch t {
+	case Tree.Leaf(v):
+		print(v)
+	default:
+		print(0)
+	}
+	print(util.empty())
+	print(util.Box{v: p})
+	util.Box[int, int] b = util.Box{v: 1}
+	print(b)
+	util.max = 1
+}

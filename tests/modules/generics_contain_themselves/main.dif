@@ -1,0 +1,12 @@
+use util
+
+struct P {
+	util.Box[P] b
+}
+
+struct Fine {
+	util.Box[[]Fine] b
+}
+
+void main() {
+}

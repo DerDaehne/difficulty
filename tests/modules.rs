@@ -45,7 +45,7 @@ fn lines(diags: &[Diag], folder: &str) -> Vec<String> {
         .iter()
         .map(|d| {
             let file = d.file.strip_prefix(folder).unwrap_or(&d.file);
-            let hint = d.hint.as_deref().unwrap_or("");
+            let hint = d.hint.as_deref().unwrap_or("").replace(folder, "");
             format!("{} {file}:{}:{} | {hint}", d.id, d.pos.line, d.pos.col)
         })
         .collect()

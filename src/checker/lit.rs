@@ -147,6 +147,11 @@ impl<'a> Checker<'a> {
     /// The function value that the name of a function stands for (R26).
     pub(super) fn named_fn_value(&mut self, name: &str) -> Option<Ty> {
         let &id = self.funcs.get(name)?;
+        Some(self.fn_value_of(id))
+    }
+
+    /// The type of the function `id` as a value.
+    pub(super) fn fn_value_of(&mut self, id: usize) -> Ty {
         if let Some(cur) = self.cur {
             self.facts[cur].calls.push(id);
         }
@@ -154,7 +159,7 @@ impl<'a> Checker<'a> {
             .map(|p| (p.ty, p.is_mut))
             .collect();
         let r = self.fns[id].ret;
-        Some(self.func_ty(r, ps))
+        self.func_ty(r, ps)
     }
 
     /// A variant constructor `E.V(…)` as a function value (R26).

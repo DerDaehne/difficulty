@@ -1,0 +1,21 @@
+pub struct Box[T] {
+	T v
+}
+
+T Box[T].get() {
+	return self.v
+}
+
+void Box[T].set(mut self, T v) {
+	self.v = v
+}
+
+struct Q {
+	int y
+}
+
+pub int twice() {
+	Box[Q] b = Box{v: Q{y: 3}}
+	b.set(Q{y: 4})
+	return b.get().y * 2
+}

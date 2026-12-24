@@ -1,0 +1,2 @@
+R27.instance_depth main.dif:4:32 | 
+R27.instance_depth main.dif:11:1 | every type has all its methods; write `deep` as a function, made only where it is called

@@ -1,0 +1,10 @@
+R16.foreign_method main.dif:12:3 | put get in util.dif
+R16.not_public main.dif:17:8 | add pub before the declaration at util.dif:5:1
+R28.ordered_missing main.dif:18:12 | only numbers, rune and str are ordered
+R27.type_arg_inferred main.dif:20:16 | util.max(1, 3)
+R27.type_arg_inferred_variant main.dif:21:30 | util.Tree.Empty
+R8.case_type main.dif:23:7 | 
+R27.type_arg_missing main.dif:28:8 | declare a variable with the type first: []… xs = util.empty()
+R27.struct_needs_type main.dif:29:8 | store it in a variable first: util.Box[Point] p = util.Box{…}
+R27.type_arg_count main.dif:30:2 | 
+R8.assign_fn main.dif:32:2 | 

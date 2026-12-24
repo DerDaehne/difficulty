@@ -348,3 +348,17 @@ fn a_try_between_failure_types_names_the_enum_under_the_alias() {
         );
     }
 }
+
+#[test]
+fn the_type_arguments_of_a_struct_literal_are_shown_under_the_alias() {
+    for n in &NAMINGS {
+        broken(
+            n,
+            "struct Box[T] {\n\tT v\n}\n\nvoid main() {\n\tprint(Box{v: {s}.IoErr.NotFound(\"a\")})\n}\n",
+            "Box{",
+            "R27.struct_needs_type",
+            "the type arguments of `Box` come from the place on the left",
+            Some("store it in a variable first: Box[{s}.IoErr] p = Box{…}"),
+        );
+    }
+}

@@ -1,0 +1,37 @@
+use base
+
+pub struct Box[T] {
+	T v
+	int n = N
+}
+
+const int N = 1 + 1
+
+T Box[T].get() {
+	return self.v
+}
+
+void Box[T].set(mut self, T v) {
+	self.v = v
+	self.n += 1
+}
+
+pub Box[T] mk[T](T v) {
+	return hide(v)
+}
+
+Box[T] hide[T](T v) {
+	return Box{v: v}
+}
+
+pub []B conv[A, B]([]A xs, B(A) f) {
+	[]B out = []
+	for A x in xs {
+		out.push(f(x))
+	}
+	return out
+}
+
+pub base.Pair[T, T] twice[T](T v) {
+	return base.Pair{first: v, second: v}
+}

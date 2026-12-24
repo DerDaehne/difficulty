@@ -342,9 +342,13 @@ impl<'a> Checker<'a> {
 
     fn ty_base(&mut self, s: &mut &str, pos: Pos, ret: bool) -> Ty {
         if let Some((k, key)) = foreign_key(s) {
-            let found = (0..self.types.len() as u32)
-                .find(|&id| self.types[id as usize].key == key && self.module_of_type(id) == k);
-            return found.map_or(Ty::Err, Ty::Named);
+            // the arguments of an instance may just have been filled in: it may not exist yet
+            let base = generics::base_of(key);
+            let generic = self.generic_of_key(k, base).filter(|_| key != base);
+            if let Some((name, _)) = generic {
+                return self.generic_application(k, name, &mut &key[base.len()..], pos);
+            }
+            return self.type_of_key(k, key).map_or(Ty::Err, Ty::Named);
         }
         // only an instance key names it so
         if let Some(rest) = s.strip_prefix(IO_ERR_KEY) {
@@ -377,7 +381,7 @@ impl<'a> Checker<'a> {
         let (n, rest) = s.split_at(end);
         *s = rest;
         if let Some((&g, _)) = self.gen_types.get_key_value(n) {
-            return self.generic_application(g, s, pos);
+            return self.generic_application(self.cur_mod, g, s, pos);
         }
         match n {
             "int" => Ty::Int,
@@ -431,7 +435,9 @@ impl<'a> Checker<'a> {
             None if self.no_module_type(n, pos) => Ty::Err,
             None => {
                 let prims = ["int", "bool", "str", "rune", "f64", "u8", "i32"];
-                let names = prims.into_iter().chain(self.type_ids.keys().copied());
+                let written_so = |k: &&str| !k.contains('#');
+                let known = self.type_ids.keys().copied().filter(written_so);
+                let names = prims.into_iter().chain(known);
                 let spelled: Vec<String> = names.map(|k| self.spell(k)).collect();
                 let written = n.strip_prefix("_.").unwrap_or(n);
                 let hint = closest(written, spelled.iter().map(String::as_str))

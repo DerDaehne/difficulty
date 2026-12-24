@@ -1,0 +1,14 @@
+pub struct Point {
+	int x
+	int y = K
+}
+
+const int K = 4
+
+int Point.sum() {
+	return self.x + self.y
+}
+
+pub Point mk(int x) {
+	return Point{x: x}
+}

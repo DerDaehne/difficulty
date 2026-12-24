@@ -707,3 +707,18 @@ fn every_command_ends_with_the_same_message() {
         assert_eq!(told.count(), 1, "{command:?}: {out}");
     }
 }
+
+/// The copies of a type whose instances never end are given up; the program still gets the
+/// instances it writes itself, and no message that a place names no type.
+#[test]
+fn a_type_that_never_ends_leaves_the_places_of_the_program_their_types() {
+    let src = "struct Box[T] {\n\tT v\n\tBox[Box[T]] q\n}\n\nvoid main() {\n\tBox[Box[str]] b = Box{}\n\tprint(b)\n}\n";
+    assert_eq!(
+        ids(src),
+        [
+            "R5.contains_itself 1:8",
+            "R27.instance_depth 3:2",
+            "R5.missing_fields 7:20"
+        ]
+    );
+}

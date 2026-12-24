@@ -1,0 +1,6 @@
+Box{v: 1}
+Box{v: 2, w: 2}
+ab
+Box{v: 7}
+Box{v: Box{v: 2, w: 2}}
+s

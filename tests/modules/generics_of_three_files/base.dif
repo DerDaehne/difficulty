@@ -1,0 +1,21 @@
+pub struct Pair[A, B] {
+	A first
+	B second
+}
+
+pub enum Tree[T] {
+	Empty
+	Leaf(T value)
+	Node(Tree[T] left, Tree[T] right)
+}
+
+int Tree[T].count() {
+	switch self {
+	case Tree.Empty:
+		return 0
+	case Tree.Leaf(x):
+		return 1
+	case Tree.Node(l, r):
+		return l.count() + r.count()
+	}
+}

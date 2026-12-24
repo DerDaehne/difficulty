@@ -1,0 +1,25 @@
+use util
+use lib.util as u
+
+typedef util.Tree[u.Pair[int, str]] Mixed
+
+void main() {
+	print(util.max(1, 3))
+	util.Pair[str, int] p = util.Pair{first: "a", second: 2}
+	print(p.second)
+	util.Tree[int] t = util.Tree.Empty
+	print(t)
+	int(int, int) f = util.max
+	print(f(3, 5))
+	print(u.max("a", "b"))
+	u.Pair[int, str] q = u.Pair{first: 1, second: "x"}
+	Mixed m = util.Tree.Leaf(q)
+	switch m {
+	case util.Tree.Leaf(v):
+		print(v.second)
+	case util.Tree.Empty:
+		print("empty")
+	}
+	util.Tree[int](int) leaf = util.Tree.Leaf
+	print(leaf(7) == util.Tree.Leaf(7))
+}

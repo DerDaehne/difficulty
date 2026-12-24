@@ -1,0 +1,5 @@
+use a.util
+
+pub util.Box[int] f() {
+	return util.mk(7)
+}

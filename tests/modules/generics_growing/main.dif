@@ -1,0 +1,16 @@
+use util
+
+int down[T](T v, int n) {
+	return if n == 0 { 0 } else { down(util.mk(v), n - 1) }
+}
+
+struct W[T] {
+	T v
+}
+
+W[util.Box[T]] W[T].deep() {
+	return W{v: util.mk(self.v)}
+}
+
+void main() {
+}

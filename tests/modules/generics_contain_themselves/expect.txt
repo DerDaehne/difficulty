@@ -1,0 +1,1 @@
+R5.contains_itself main.dif:3:8 | a value has a fixed size; keep linked values in a list

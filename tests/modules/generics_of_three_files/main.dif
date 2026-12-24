@@ -1,0 +1,45 @@
+use util
+use geo
+use base as b
+
+struct Point {
+	str s
+}
+
+struct Box[T] {
+	T own
+}
+
+str show(geo.Point p) {
+	return "<{p.sum()}>"
+}
+
+void main() {
+	util.Box[geo.Point] bx = util.mk(geo.mk(1))
+	print(bx)
+	print(bx.get().sum())
+	bx.set(geo.Point{x: 5, y: 5})
+	print(bx)
+	util.Box[Point] own = util.Box{v: Point{s: "o"}}
+	print(own.get().s)
+	Box[util.Box[Point]] nest = Box{own: own}
+	print(nest)
+	print(util.conv([geo.mk(1), geo.mk(2)], show))
+	print(util.conv([1, 2], str(int n) { return "n{n}" }))
+	b.Pair[Point, Point] tw = util.twice(Point{s: "t"})
+	print(tw)
+	b.Tree[geo.Point] t = b.Tree.Node(b.Tree.Leaf(geo.mk(3)), b.Tree.Empty)
+	print(t.count())
+	switch t {
+	case b.Tree.Node(l, r):
+		print(l)
+		print(r == b.Tree.Empty)
+	default:
+		print("no")
+	}
+	b.Tree[int](int) leaf = b.Tree.Leaf
+	print(leaf(3))
+	map[str]util.Box[[]geo.Point] m = {"a": util.mk([geo.mk(9)])}
+	print(m)
+	print("in {util.mk(3).get()}")
+}

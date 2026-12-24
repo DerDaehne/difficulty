@@ -265,8 +265,9 @@ fn check_modules(
 ) -> Result<(Vec<ast::Module>, checker::Info), Vec<Diag>> {
     // Generic declarations are copied for every instance the checker asks for (R27, `generics.rs`);
     // each round checks the modules with the copies so far and may ask for more.
-    let (templates, mut modules): (Vec<_>, Vec<_>) =
-        modules.into_iter().map(generics::split).unzip();
+    let (templates, mut modules): (Vec<_>, Vec<_>) = (modules.into_iter().enumerate())
+        .map(|(k, m)| generics::split(m, files.mark(k)))
+        .unzip();
     let stride = files.src.len() as u32 + 1;
     for (t, m) in templates.iter().zip(&mut modules) {
         m.decls.extend(t.seed());
@@ -292,11 +293,10 @@ fn check_modules(
         if let Some((generic, pos)) = asked.oversized {
             return Err(vec![too_much_text(&generic, pos, stride)]);
         }
-        let module_of = |pos: diag::Pos| files.of_offset(pos.offset % stride);
         let known = growth.known();
         for flow in asked.flows {
-            let module = module_of(flow.pos);
-            growth.add(flow, module, &templates[module]);
+            let (at, target) = (files.of_offset(flow.pos.offset), flow.module);
+            growth.add(flow, at, &templates[target]);
         }
         if growth.known() > known {
             growth.update();
@@ -305,9 +305,9 @@ fn check_modules(
             .filter(|r| {
                 let copy = (r.pos.offset / stride) as usize;
                 let asker = copy.checked_sub(1).map(|k| &written[k]);
-                !asker.is_some_and(|(module, generic)| growth.stops(*module, generic))
+                !asker.is_some_and(|(module, generic)| growth.stops(&templates[*module], generic))
             })
-            .filter(|r| done.insert((module_of(r.pos), r.key.clone())))
+            .filter(|r| done.insert((r.module, r.key.clone())))
             .collect();
         if fresh.is_empty() {
             let endless = growth.diags(&templates);
@@ -322,7 +322,7 @@ fn check_modules(
         }
         text.read += text.used;
         for r in fresh {
-            let module = module_of(r.pos);
+            let module = r.module;
             serial += 1;
             let shift = serial
                 .checked_mul(stride)

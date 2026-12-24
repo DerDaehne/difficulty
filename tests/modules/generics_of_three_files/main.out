@@ -1,0 +1,14 @@
+Box{v: Point{x: 1, y: 4}, n: 2}
+5
+Box{v: Point{x: 5, y: 5}, n: 3}
+o
+Box{own: Box{v: Point{s: "o"}, n: 2}}
+["<5>", "<6>"]
+["n1", "n2"]
+Pair{first: Point{s: "t"}, second: Point{s: "t"}}
+1
+Tree.Leaf(Point{x: 3, y: 4})
+true
+Tree.Leaf(3)
+{"a": Box{v: [Point{x: 9, y: 4}], n: 2}}
+in 3

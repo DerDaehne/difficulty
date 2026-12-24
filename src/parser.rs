@@ -20,6 +20,16 @@ const MAX_DEPTH: u32 = 256;
 const MAX_OPS: u32 = 1024;
 
 pub fn parse(src: &str, toks: &[Token], lex: &[Diag]) -> (Module, Vec<Diag>) {
+    parse_in(src, toks, lex, None)
+}
+
+/// `foreign` holds the generic names of the used modules, `m.max`, once all files are loaded.
+pub fn parse_in(
+    src: &str,
+    toks: &[Token],
+    lex: &[Diag],
+    foreign: Option<HashSet<String>>,
+) -> (Module, Vec<Diag>) {
     let breaks = lex
         .iter()
         .filter(|d| matches!(d.code, "L1" | "L5"))
@@ -27,6 +37,8 @@ pub fn parse(src: &str, toks: &[Token], lex: &[Diag]) -> (Module, Vec<Diag>) {
         .collect();
     let mut p = Parser::new(src, toks, breaks);
     p.generics = generic_names(toks);
+    p.loaded = foreign.is_some();
+    p.generics.extend(foreign.into_iter().flatten());
     (p.types, p.consts) = declared_names(toks);
     (p.modules, p.io_names) = std_names(toks);
     p.own_modules = own_module_names(toks);
@@ -282,6 +294,8 @@ struct Parser<'a> {
     /// Names of the generic functions, structs and enums of the module (R27): after such a name
     /// a `[` opens type arguments.
     generics: HashSet<String>,
+    /// Read with the generic names of the used modules in `generics` (`parse_in`).
+    loaded: bool,
     types: HashSet<String>,
     consts: HashSet<String>,
     /// The first token of the type `type_ref` reads.
@@ -327,6 +341,7 @@ impl<'a> Parser<'a> {
             reserved: Vec::new(),
             no_fn: false,
             generics: HashSet::new(),
+            loaded: false,
             types: HashSet::new(),
             consts: HashSet::new(),
             type_start: 0,
@@ -923,6 +938,26 @@ impl<'a> Parser<'a> {
                 _ => return None,
             }
         }
+    }
+
+    /// Can the type arguments at the `[` at `k` be an index too, `[n]` or `[f(n)]`? After a name
+    /// of a module only the whole program tells, so this decides the first reading of a file.
+    fn index_like(&self, k: usize) -> bool {
+        let end = self.targs_end(k).unwrap_or(k);
+        let mut depth = 0;
+        for j in k..end {
+            let next = self.peek_n(j + 1);
+            match self.peek_n(j) {
+                Tok::Op("[") if *next == Tok::Op("]") => return false,
+                Tok::Ident(m) if m == "map" && *next == Tok::Op("[") => return false,
+                Tok::Op("?" | "!") => return false,
+                Tok::Op(",") if depth == 1 => return false,
+                Tok::Op("[" | "(") => depth += 1,
+                Tok::Op("]" | ")") => depth -= 1,
+                _ => {}
+            }
+        }
+        true
     }
 
     /// `T name` at the start of a statement: a declaration.
@@ -2893,8 +2928,14 @@ impl<'a> Parser<'a> {
                     continue;
                 }
                 Tok::Op("[")
-                    if matches!(&e.kind, ExprKind::Ident(n) if self.generics.contains(n))
-                        && self.targs_end(0).is_some() =>
+                    if self.targs_end(0).is_some()
+                        && match &e.kind {
+                            ExprKind::Ident(n) if n.contains('.') && !self.loaded => {
+                                !self.index_like(0)
+                            }
+                            ExprKind::Ident(n) => self.generics.contains(n),
+                            _ => false,
+                        } =>
                 {
                     self.bump();
                     let mut targs = Vec::new();
@@ -3030,6 +3071,7 @@ impl<'a> Parser<'a> {
                     let mut sub = Parser::new(self.src, toks, Vec::new());
                     sub.reserved = self.reserved.clone();
                     sub.generics = self.generics.clone();
+                    sub.loaded = self.loaded;
                     sub.own_modules = self.own_modules.clone();
                     let e = sub.expr();
                     if *sub.peek() != Tok::Eof {

@@ -1,0 +1,6 @@
+use util
+
+void main() {
+	print(util.biggest(1, 2))
+	print(util.biggest("a", "b"))
+}

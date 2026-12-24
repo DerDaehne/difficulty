@@ -105,7 +105,7 @@ Die Textausgabe ändert sich dadurch nicht. Beispiel (`var x = 5` in Zeile 2 von
 
 ### 0.5 Meldungs-IDs
 
-Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit dem Meldungstext (`…` steht für eingesetzte Namen, Typen und Werte). In der Spalte „Fix“ steht „ja“, wenn `--json` für diese Meldung einen `fix` liefert. Ein Test hält die Tabelle und den Compiler in Einklang: jede ID des Compilers steht hier und umgekehrt. Vorläufig ist `R16.generic_import`: sie entfällt, sobald ein Modul generische Funktionen eines anderen nutzen kann.
+Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit dem Meldungstext (`…` steht für eingesetzte Namen, Typen und Werte). In der Spalte „Fix“ steht „ja“, wenn `--json` für diese Meldung einen `fix` liefert. Ein Test hält die Tabelle und den Compiler in Einklang: jede ID des Compilers steht hier und umgekehrt.
 
 | ID | Fix | Meldung |
 |---|---|---|
@@ -322,7 +322,6 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R15.if_needs_else` |  | if as a value needs else |
 | `R15.no_branch_value` |  | no branch of this if gives a value |
 | `R16.foreign_method` |  | methods are declared in the module of their type |
-| `R16.generic_import` |  | `…` is generic; another module cannot use it yet |
 | `R16.module_not_found` |  | module `…` not found |
 | `R16.module_unreadable` |  | cannot read module `…`: … |
 | `R16.not_imported` |  | `…` is not imported |
@@ -2309,7 +2308,7 @@ main.dif:3:10: error[R15]: if as a value needs else
 
 **Regel.** Eine Datei ist ein Modul. `use name` lädt `name.dif` aus dem Ordner der Startdatei, `use ordner.name` die Datei `ordner/name.dif` darunter, `use std.x` die Standardbibliothek, `use c "x.h"` einen C-Header; `as` gibt jedem Modul einen anderen Namen; zyklische `use` sind ein Fehler. `pub` vor Typen, Funktionen und Konstanten macht sie sichtbar; Felder und Methoden eines `pub`-Typs sind es mit ihm. Funktionen ohne `self` gehören in ein Modul, nicht an einen Typ (`c.to_str(p)`, `chan.new[int](64)`).
 
-*Ausgearbeitet sind das Laden sowie Funktionen, `const` und Typen anderer Module; Generics anderer Module und `use c` folgen.*
+*Ausgearbeitet sind das Laden sowie Funktionen, `const`, Typen und Generics anderer Module; `use c` folgt.*
 
 ```ebnf
 use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;   (* use c folgt *)
@@ -2344,7 +2343,7 @@ use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;   (*
 - `R16` an `pub` gibt es nur, wenn alle Klammern `{} () []` der Datei paarweise stimmen (sonst steht die Klammermeldung ohne `R16`, die nach der Reparatur folgt), und in Spalte 1 hat es einen Fix nur vor `use`, `test`, `extern`, einem weiteren `pub` oder einer Methode.
 - Modulnamen gelten nur in der Datei mit dem `use`; sie werden nicht weitergereicht. Zwei Module dürfen dieselben Namen deklarieren.
 - Ein Name ohne `pub` ist `R16` am Modulnamen, Meldung `` `length` is not public in module `net.geo` ``, Hinweis `add pub before the declaration at net/geo.dif:5:1`.
-- Ein Name, den das Modul nicht hat, ist `R4` am Modulnamen: beim Aufruf `` `geo` has no function `dst` ``, sonst `` `geo` has no name `LIMT` ``; vorgeschlagen werden nur `pub`-Namen. Eine generische Funktion oder ein generischer Typ eines anderen Moduls ist noch `R16`.
+- Ein Name, den das Modul nicht hat, ist `R4` am Modulnamen: beim Aufruf `` `geo` has no function `dst` ``, sonst `` `geo` has no name `LIMT` ``; vorgeschlagen werden nur `pub`-Namen.
 - Das Modul allein ist kein Wert (`R8`, Hinweis `write geo.name(…)`). Nach `use net.geo as g` heißt es nur `g` (Hinweis `` `geo` is imported as `g` ``); `net.geo.dist` ist kein Zugriff, `net` ist unbekannt (Hinweis `` `use net.geo` makes the name `geo`: write geo.name(…) ``).
 - `main` eines geladenen Moduls ist eine gewöhnliche Funktion: mit Parametern und Rückgabe nach Wahl, von außen nur mit `pub`. Ist die Datei selbst Startdatei (`dif run net/geo.dif`), gelten für sie die Regeln aus R1.
 - Ein Abbruch, die Textform eines Funktionsliterals (`fn@net/geo.dif:5:9`) und jede Meldung nennen die Datei, in der die Stelle steht.
@@ -2357,6 +2356,14 @@ use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;   (*
 - Ein Typ ohne `pub` ist von außen `R16` am Modulnamen, `` `Hidden` is not public in module `net.geo` ``; ein unbekannter ist `R4` `unknown type`, vorgeschlagen werden nur `pub`-Typen.
 - Was eine andere Datei sieht, zeigt keinen Typ ohne `pub`: nicht Parameter, Rückgabe und Fehlertyp einer `pub`-Funktion oder einer Methode eines `pub`-Typs, nicht Felder eines `pub struct`, Varianten eines `pub enum`, der Typ einer `pub const` oder das Ziel eines `pub typedef`, auch nicht verschachtelt (`[]Hidden`) oder als `typedef` ohne `pub`. Das ist `R16` am Typ, einmal je Deklaration und Typ, Meldung `` `make` is public but its type `Hidden` is not ``, Hinweis `add pub to Hidden or keep make private` (bei einer Methode `Point.raw` und `add pub to Hidden or make raw a function without pub`).
 - Die Textform nennt den Typ ohne Modul (`Point{x: 1, y: 0}`, R28). Meldungen nennen den Typ einer anderen Datei mit dem Modulpfad (`net.geo.Point`, `a.x.Point` gegen `b.x.Point`); was ein Hinweis zum Einsetzen schreibt, nennt den gebundenen Namen (`geo.Point`), ohne `use` des Moduls den Pfad.
+
+**Generics aus Modulen.**
+
+- Eine generische Funktion und ein generischer Typ (R27) mit `pub` heißen außerhalb ihrer Datei wie alles andere: `util.max(1, 3)`, `util.max` als Funktionswert, `util.Pair[str, int] p = util.Pair{first: "a", second: 2}`, `util.Tree.Empty`, `case util.Tree.Leaf(v):`. Für Ableitung, Typargumente und Fähigkeiten gilt R27.
+- Der Rumpf und die Felder nennen die Namen ihrer eigenen Datei, auch die ohne `pub`; ein Typargument ist der Typ, den die Datei meint, die es schreibt. In `util.Box[Point]` ist `Point` deshalb der eigene Typ, auch wenn `util` selbst einen `Point` hat.
+- Eine Instanz ist Modul, Name und Typargumente: verlangen mehrere Dateien `util.Box[int]`, ist es ein Typ und ein C-Exemplar; `a.util.Box[int]` und `b.util.Box[int]` sind verschiedene Typen. Die Grenzen für Instanzen (R27) gelten für das ganze Programm.
+- Ein Fehler im Rumpf steht einmal in der Datei der Deklaration, gleich wie oft und mit welchen Typen sie benutzt wird; was am Aufruf fehlt (`ordered`, ein Typ aus der Stelle), steht in der Datei des Aufrufs. Ein Typ ohne `pub` in dem, was andere Dateien sehen, ist auch hier `R16` an der Deklaration, ob jemand sie benutzt oder nicht.
+- Nennt ein `case` einen anderen generischen `enum` als den des `switch` und ist einer der beiden aus einem Modul, ist das `R8`, Meldung `` case Tree.Leaf is Tree, the switch is over util.Tree[int] ``.
 
 ```dif file net/http.dif
 pub const int PORT = 8000 + OFFSET
@@ -2413,6 +2420,46 @@ void main() {
 ```
 3
 Shape.Dot(Point{x: 3, y: 0})
+```
+
+```dif file util.dif
+pub T max[ordered T](T a, T b) {
+	return if bigger(a, b) { a } else { b }
+}
+
+bool bigger[ordered T](T a, T b) {
+	return a > b
+}
+
+pub enum Tree[T] {
+	Empty
+	Leaf(T value)
+}
+```
+
+```dif
+use util
+
+struct Point {
+	int x
+}
+
+void main() {
+	int(int, int) f = util.max
+	print(f(3, 5))
+	util.Tree[Point] t = util.Tree.Leaf(Point{x: 1})
+	switch t {
+	case util.Tree.Leaf(p):
+		print(p.x)
+	case util.Tree.Empty:
+		print("empty")
+	}
+}
+```
+
+```
+5
+1
 ```
 
 ```dif file shapes.dif
@@ -3158,7 +3205,7 @@ named_type  = IDENT [ "." IDENT ] [ targs ] ;                     (* ergänzt R2
 - **Fähigkeiten generischer Typen** (R28). Eine Instanz von `struct` und `enum` hat die Fähigkeiten, die alle Feld- und Variantentypen nach dem Einsetzen haben; `ordered` nie. Ein Typparameter ist `equal`, `text` und `hashable` wie jeder Typ, `ordered` nur mit der Einschränkung; also hat `Pair[A, B]` im Rumpf die ersten drei immer. `[]T` und `map[K]V` folgen Teil 2c. Ein Funktionswert (R26) ist ein Typargument wie jeder andere Typ.
 - **Struct-Literal.** Der Typ kommt immer aus der Stelle: `Pair[int, str] p = Pair{first: 1, second: "a"}`; die Werte legen nichts fest. Ohne Stelle `R27` am Literal, Meldung `` the type arguments of `Pair` come from the place on the left ``, Hinweis `store it in a variable first: Pair[int, str] p = Pair{…}`.
 - **Generische `enum`.** Varianten gehören zum Typ: `Tree.Leaf(3)` leitet `T` aus den Werten ab wie ein Aufruf; eine Variante ohne Werte oder ohne `T` in ihren Werten nimmt ihn aus der Stelle: `Tree[int] t = Tree.Empty`. `Tree[int].Leaf(3)` und `Tree[int].Empty` sind `R27` am `[` mit derselben Meldung und demselben Fix wie am Aufruf (ID `R27.type_arg_inferred_variant`, Hinweis `Tree.Leaf(3)`). In `case` stehen sie nie (der Typ ist der des `switch`, R10).
-- **Schreibweise.** Typargumente stehen nur in einem Typ (`Pair[int, str]`, `Tree[int]`). Hinter dem Namen einer generischen Funktion, eines generischen `struct` oder `enum` liest der Parser `[` dennoch als Typargumente, damit die alte Form ihre Meldung mit Fix bekommt; hinter jedem anderen Namen öffnet `[` einen Index, und kein Name verdeckt einen anderen (R4). Zu viele oder zu wenige Typargumente in einem Typ sind `R27`, Meldung `` `Pair` takes 2 type arguments, found 1 ``.
+- **Schreibweise.** Typargumente stehen nur in einem Typ (`Pair[int, str]`, `Tree[int]`). Hinter dem Namen einer generischen Funktion, eines generischen `struct` oder `enum`, auch dem eines Moduls (`util.max[int]`), liest der Parser `[` dennoch als Typargumente, damit die alte Form ihre Meldung mit Fix bekommt; hinter jedem anderen Namen öffnet `[` einen Index, und kein Name verdeckt einen anderen (R4). Zu viele oder zu wenige Typargumente in einem Typ sind `R27`, Meldung `` `Pair` takes 2 type arguments, found 1 ``.
 - **Wirkung und Lebendigkeit.** R6 und R13 gelten im Rumpf einer generischen Funktion wie in jedem anderen; der Rumpf ist einmal geprüft, ein Aufruf hat die Wirkung dieses Rumpfs.
 
 ```dif

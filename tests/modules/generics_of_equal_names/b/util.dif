@@ -1,0 +1,12 @@
+pub struct Box[T] {
+	T v
+	T w
+}
+
+pub Box[T] mk[T](T v) {
+	return Box{v: v, w: v}
+}
+
+str Box[T].who() {
+	return "b"
+}
