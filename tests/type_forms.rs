@@ -650,6 +650,76 @@ fn address_and_dereference_are_one_message_per_statement() {
     );
 }
 
+/// Exactly these messages, as `line:col hint`, and `dif fix` leaves the file alone.
+fn pointer_messages(src: &str, want: &[&str]) {
+    let got: Vec<String> = (dif::check_source(src).iter())
+        .map(|d| {
+            let hint = d.hint.as_deref().unwrap_or_default();
+            format!("{}:{} {hint}", d.pos.line, d.pos.col)
+        })
+        .collect();
+    assert_eq!(got, want, "{src}");
+    let (out, _, n) = dif::fix_source("main.dif", src, false);
+    assert_eq!((out.as_str(), n), (src, 0));
+}
+
+const BODY_P: &str = "; in the body write p, not *p";
+const ADDRESS_N: &str = "mut n if the function changes it, else n";
+
+#[test]
+fn a_reported_pointer_parameter_silences_its_dereferences() {
+    let src = "void inc(int *p) {\n\t*p = *p + 1\n\tint r = *p\n\tprint(*p)\n\tnope(r)\n}\nvoid main() {\n\tint n = 1\n\tinc(&n)\n}\n";
+    let at_p = format!("1:14 int p, or mut int p{BY_REFERENCE}{BODY_P}");
+    let at_n = format!("9:6 {ADDRESS_N}");
+    pointer_messages(src, &[&at_p, &at_n]);
+    // other errors of the same statements stay
+    let other = src.replace("print(*p)", "print(*p, &r)");
+    let at_r = "4:12 mut r if the function changes it, else r";
+    pointer_messages(&other, &[&at_p, at_r, &at_n]);
+}
+
+#[test]
+fn a_reported_pointer_variable_is_one_message() {
+    let src = "void main() {\n\tint n = 1\n\tif true {\n\t\tint *p = &n\n\t\t*p = 2\n\t\tprint(**p)\n\t}\n}\n";
+    let want = format!("4:7 a variable holds its own value: int p = n{BODY_P}");
+    pointer_messages(src, &[&want]);
+}
+
+#[test]
+fn only_the_names_declared_with_a_star_are_silent() {
+    // another function, a second parameter that was not reported, a field
+    let src = "void f(int *p, int *q) {\n\t*p = 1\n\t*p = *q\n}\nvoid g(int p) {\n\t*p = 1\n}\nstruct S {\n\tint v\n}\nvoid S.h(int *o) {\n\tprint(*self.v)\n\tprint(*o.v)\n}\n";
+    let f = format!("1:12 int p, or mut int p{BY_REFERENCE}{BODY_P}");
+    let h = format!("11:14 int o, or mut int o{BY_REFERENCE}");
+    let want = [
+        &f,
+        "3:7 write q",
+        "6:2 write p",
+        &h,
+        "12:8 write self.v",
+        "13:8 write o.v",
+    ];
+    pointer_messages(src, &want);
+}
+
+#[test]
+fn a_function_literal_belongs_to_its_function() {
+    let src = "void f(int *p) {\n\tvoid() g = void() {\n\t\t*p = 1\n\t}\n\tg()\n}\n";
+    let want = format!("1:12 int p, or mut int p{BY_REFERENCE}{BODY_P}");
+    pointer_messages(src, &[&want]);
+}
+
+#[test]
+fn without_a_dereference_the_hint_is_unchanged_and_without_the_star_each_one_is_reported() {
+    let at_p = format!("1:12 int p, or mut int p{BY_REFERENCE}");
+    pointer_messages("void f(int *p) {\n\tprint(p)\n}\n", &[&at_p]);
+    let without = "void f(int p) {\n\t*p = 1\n\tprint(*p)\n}\n";
+    pointer_messages(without, &["2:2 write p", "3:8 write p"]);
+    // a return type with a star declares no pointer variable
+    let ret = "int *p() {\n\treturn *p\n}\n";
+    pointer_messages(ret, &["1:5 return the value: int p(…)", "2:9 write p"]);
+}
+
 #[test]
 fn following_the_parameter_hint_changes_the_callers_variable() {
     let src = "void bump(mut int b, mut int pos) {\n\tb += 1\n\tpos += 2\n}\n\nvoid main() {\n\tint b = 1\n\tint pos = 2\n\tbump(mut b, mut pos)\n\tprint(\"{b} {pos}\")\n}\n";

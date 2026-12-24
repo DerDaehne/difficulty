@@ -2523,7 +2523,7 @@ main.dif:1:5: error[R16]: module `geo` not found
 
 *Ausarbeitung mit M4 (`extern`) und v0.1 (`use c`).*
 
-**Zeiger in difficulty-Code** sind `R17`, ID `R17.pointer`, Meldung `pointers do not exist`, ohne Fix (ob Kopie oder `mut`, entscheidet der Autor), je Anweisung eine Meldung:
+**Zeiger in difficulty-Code** sind `R17`, ID `R17.pointer`, Meldung `pointers do not exist`, ohne Fix (ob Kopie oder `mut`, entscheidet der Autor), je Anweisung eine Meldung. Ist ein Parameter oder eine Variable `name` mit `*` deklariert und dort gemeldet, bleiben `*name` und `**name` in derselben Funktion (samt ihren Funktionsliteralen) still, und der Hinweis an der Deklaration endet dann mit `; in the body write name, not *name`:
 
 | Stelle | Meldung an | Hinweis |
 |---|---|---|

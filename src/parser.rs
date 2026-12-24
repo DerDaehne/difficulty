@@ -7,7 +7,7 @@
 //! lexical error that breaks the token stream (L1, L5) silences the parser error
 //! it causes in its unit.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::ast::*;
 use crate::checker::closest;
@@ -49,6 +49,7 @@ pub(crate) fn parse_in(
     p.own_modules = own_module_names(toks);
     p.modules.extend(p.own_modules.iter().cloned());
     let m = p.module();
+    p.point_to_the_body();
     (m, p.out, p.unfilled)
 }
 
@@ -348,6 +349,10 @@ struct Parser<'a> {
     out: Vec<Diag>,
     /// The hints that wait for the value of their type (`value_hint::fill`).
     unfilled: Vec<Unfilled>,
+    /// The names declared with `*` in this declaration and reported there, with the offset.
+    pointers: HashMap<String, u32>,
+    /// Declarations (by that offset) whose `*name` went unreported.
+    silenced: HashMap<u32, String>,
 }
 
 impl<'a> Parser<'a> {
@@ -362,6 +367,8 @@ impl<'a> Parser<'a> {
             breaks,
             frames: Vec::new(),
             silent: 0,
+            pointers: HashMap::new(),
+            silenced: HashMap::new(),
             depth: 0,
             too_deep: false,
             ops: 0,
@@ -1124,6 +1131,7 @@ impl<'a> Parser<'a> {
             }
             self.unclosed = false;
             self.outer = None;
+            self.pointers.clear();
             if let Some(d) = self.unit(|p| p.decl()) {
                 decls.push(d);
             }
@@ -1877,7 +1885,27 @@ impl<'a> Parser<'a> {
             stars += 1;
         }
         let hint = self.pointer_hint(ty, stars);
+        // only the first error of a statement is reported
+        let reported = self.silent == 0 && self.frames.last().is_none_or(Option::is_none);
         self.report(Diag::new("R17.pointer", at, "pointers do not exist").hint(hint));
+        // a `(` or `.` behind the name makes it a function
+        if let (true, Tok::Ident(name)) = (reported, self.peek()) {
+            if !matches!(self.peek_n(1), Tok::Op("(" | ".")) {
+                self.pointers.insert(name.clone(), at.offset);
+            }
+        }
+    }
+
+    /// The messages at the declarations say what to do with the `*p` they stand for.
+    fn point_to_the_body(&mut self) {
+        for d in self.out.iter_mut().filter(|d| d.id == "R17.pointer") {
+            let Some(name) = self.silenced.get(&d.pos.offset) else {
+                continue;
+            };
+            if let Some(hint) = &mut d.hint {
+                hint.push_str(&format!("; in the body write {name}, not *{name}"));
+            }
+        }
     }
 
     /// What to write instead of the pointer to `ty`; the next token is the declared name.
@@ -3280,6 +3308,12 @@ impl<'a> Parser<'a> {
             self.bump();
         }
         let e = self.postfix();
+        if let (true, ExprKind::Ident(name)) = (op == "*", &e.kind) {
+            if let Some(&declared) = self.pointers.get(name) {
+                self.silenced.insert(declared, name.clone());
+                return e;
+            }
+        }
         let text = self.expr_text(&e);
         let hint = if op == "*" {
             format!("write {text}")
