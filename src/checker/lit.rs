@@ -181,6 +181,8 @@ impl<'a> Checker<'a> {
 
     fn is_type_name(&self, n: &str) -> bool {
         self.type_ids.contains_key(n)
+            || self.typedef_tys.contains_key(n)
+            || self.gen_types.contains_key(generics::base_of(n))
             || matches!(n, "int" | "bool" | "str" | "rune")
             || Num::from_name(n).is_some()
     }
@@ -218,6 +220,19 @@ impl<'a> Checker<'a> {
     fn names_generic_fn(&self, l: &FuncLit) -> bool {
         let base = l.ret.name.split_once('[').map(|(b, _)| b);
         base.is_some_and(|b| self.gen_funcs.contains_key(b))
+    }
+
+    /// Whether `e` is a function literal and not a call with a block after it.
+    pub(super) fn is_literal(&self, e: &'a Expr) -> bool {
+        matches!(self.call_of(e).kind, ExprKind::FuncLit(_))
+    }
+
+    /// `Name() { … }` as a statement, where `Name` is a type: the parser reports every literal
+    /// that cannot be a call.
+    pub(super) fn literal_statement(&mut self, e: &Expr) {
+        let msg = format!("`{}` does nothing as a statement", self.text(e));
+        let hint = "use the value: assign it, pass it to a function, or return it";
+        self.err("S4.no_effect", e.pos, msg, Some(hint.into()));
     }
 
     /// A block after a call is not an argument (R26). With the call it follows, the call's

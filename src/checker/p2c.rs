@@ -1317,7 +1317,7 @@ impl<'a> Checker<'a> {
     /// a literal, a named function, a function parameter or a variant constructor.
     fn literal_ret(&mut self, a: &'a Expr) -> Option<Ty> {
         match &a.kind {
-            ExprKind::FuncLit(l) if l.alt.is_none() => {
+            ExprKind::FuncLit(l) if self.is_literal(a) => {
                 let r = self.ty(&l.ret, true);
                 self.preset_ret = Some(r);
                 Some(r)

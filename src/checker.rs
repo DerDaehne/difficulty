@@ -2119,6 +2119,9 @@ impl<'a> Checker<'a> {
             Stmt::Return(value, p) => self.ret(value.as_ref(), *p),
             Stmt::Call(e) => {
                 let e = self.call_of(e);
+                if self.is_literal(e) {
+                    return self.literal_statement(e);
+                }
                 let before = self.diags.len();
                 self.last_callee = None;
                 self.last_effect = None;
