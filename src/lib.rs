@@ -2,6 +2,7 @@
 
 pub mod ast;
 pub mod checker;
+mod comments;
 pub mod diag;
 pub mod emit_c;
 pub mod files;
@@ -206,10 +207,24 @@ impl Front {
     }
 }
 
-/// Loads the program and checks all its files; none is checked while any file has a load,
-/// lexical or syntax error.
+/// Loads the program and checks all its files. Every diagnostic leaves the check here, so
+/// here the fixes that would lose a comment are dropped.
 fn front(start: &Start, source: &dyn Source) -> Result<Front, Checked> {
     let program = load::load(start, source);
+    let texts: HashMap<String, String> = (program.files.iter())
+        .map(|f| (f.path.clone(), f.src.clone()))
+        .collect();
+    let mut checked = check_loaded(start, program);
+    let diags = match &mut checked {
+        Ok(program) => &mut program.hints,
+        Err(checked) => &mut checked.diags,
+    };
+    comments::keep(diags, |file| texts.get(file).map(String::as_str));
+    checked
+}
+
+/// None of the files is checked while any of them has a load, lexical or syntax error.
+fn check_loaded(start: &Start, program: load::Program) -> Result<Front, Checked> {
     let order = |d: &Diag| (*d.file != *start.path, d.file.clone());
     if !program.diags.is_empty() {
         let mut diags = program.diags;

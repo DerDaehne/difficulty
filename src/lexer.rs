@@ -110,6 +110,21 @@ pub fn lex(src: &str) -> (Vec<Token>, Vec<Diag>) {
     (lx.toks, lx.diags)
 }
 
+/// The byte ranges of the comments of `src` in source order, without the line end.
+pub fn comments(src: &str) -> Vec<(usize, usize)> {
+    let start = Pos {
+        line: 1,
+        col: 1,
+        offset: 0,
+    };
+    let mut lx = Lexer::new(src, start, false);
+    lx.run();
+    (lx.comments.iter())
+        .map(|&(from, to)| (from as usize, to as usize))
+        .map(|(from, to)| (from, from + src[from..to].trim_end_matches('\r').len()))
+        .collect()
+}
+
 struct Lexer<'a> {
     src: &'a str,
     chars: Vec<(usize, char)>,
@@ -124,6 +139,7 @@ struct Lexer<'a> {
     foreign_words: Vec<String>,
     toks: Vec<Token>,
     diags: Vec<Diag>,
+    comments: Vec<(u32, u32)>,
 }
 
 impl<'a> Lexer<'a> {
@@ -140,6 +156,7 @@ impl<'a> Lexer<'a> {
             foreign_words: Vec::new(),
             toks: Vec::new(),
             diags: Vec::new(),
+            comments: Vec::new(),
         }
     }
 
@@ -231,9 +248,7 @@ impl<'a> Lexer<'a> {
                             self.fix_last(p.offset, p.offset + 3, "//");
                         }
                     }
-                    while !matches!(self.peek(), None | Some('\n')) {
-                        self.adv();
-                    }
+                    self.line_comment();
                 }
                 '/' if self.peek_at(1) == Some('*') => self.block_comment(),
                 '"' => self.string(),
@@ -251,6 +266,14 @@ impl<'a> Lexer<'a> {
         }
         let p = self.pos();
         self.push(Tok::Eof, p);
+    }
+
+    fn line_comment(&mut self) {
+        let from = self.byte();
+        while !matches!(self.peek(), None | Some('\n')) {
+            self.adv();
+        }
+        self.comments.push((from, self.byte()));
     }
 
     fn newline(&mut self) {
@@ -313,9 +336,7 @@ impl<'a> Lexer<'a> {
         );
         if !self.src[self.chars[self.i].0..].contains("*/") {
             // never closed: it ends with its line instead of swallowing the file
-            while !matches!(self.peek(), None | Some('\n')) {
-                self.adv();
-            }
+            self.line_comment();
             return;
         }
         self.adv();
@@ -332,6 +353,7 @@ impl<'a> Lexer<'a> {
             }
             self.adv();
         }
+        self.comments.push((p.offset, self.byte()));
         // a comment over several lines ends its line like a line break
         if let Some(q) = line_break {
             self.line_end(q);
@@ -893,6 +915,7 @@ impl<'a> Lexer<'a> {
             let mut sub = Lexer::new(text, start, true);
             sub.run();
             self.diags.extend(sub.diags);
+            self.comments.extend(sub.comments);
             return None;
         }
         // a format after `:` no longer exists; it is kept for the checker's message
@@ -923,6 +946,7 @@ impl<'a> Lexer<'a> {
         let mut sub = Lexer::new(text, start, true);
         sub.run();
         self.diags.extend(sub.diags);
+        self.comments.extend(sub.comments);
         Some((sub.toks, fmt))
     }
 
