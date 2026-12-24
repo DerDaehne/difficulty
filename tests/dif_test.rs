@@ -894,3 +894,84 @@ fn expect_panic_works_with_an_ignored_sigusr1() {
         ("test result: 1 passed, 0 failed\n", Some(0))
     );
 }
+
+#[test]
+fn a_failed_assert_shows_its_values_cut_and_expect_shows_them_whole() {
+    let d = Dir::new("assert-values");
+    d.file(
+        "s.dif",
+        "void check(str name, []int xs) {
+    assert((name == \" = \" && xs.len() == 0) || xs == [7])
+}
+
+test \"in a program function\" {
+    check(\" = \", [1, 2])
+}
+
+test \"whole\" {
+    str long = \"é\".repeat(300)
+    expect(long == \"\")
+}
+
+test \"cut\" {
+    str long = \"é\".repeat(300)
+    assert(long == \"\")
+}
+
+test \"the message is only the first line\" {
+    expect_panic(\"assertion failed: xs == [7]\", void() {
+        []int xs = [4]
+        assert(xs == [7])
+    })
+    expect_panic(\"xs = \", void() {
+        []int xs = [4]
+        assert(xs == [7])
+    })
+}
+",
+    );
+    let (out, err, code) = d.dif(&["test", "s.dif"]);
+    let (long, cut) = ("é".repeat(300), "é".repeat(199));
+    let want = format!(
+        "FAIL s.dif:5 test \"in a program function\"
+    s.dif:2:5: panic: assertion failed: (name == \" = \" && xs.len() == 0) || xs == [7]
+        name = \" = \"
+        xs.len() = 2
+        xs = [1, 2]
+        [7] = [7]
+FAIL s.dif:9 test \"whole\"
+    s.dif:11:5: expect failed: long == \"\"
+        long = \"{long}\"
+FAIL s.dif:14 test \"cut\"
+    s.dif:16:5: panic: assertion failed: long == \"\"
+        long = \"{cut}…
+FAIL s.dif:19 test \"the message is only the first line\"
+    s.dif:24:5: expected a panic containing \"xs = \", got \"assertion failed: xs == [7]\"
+test result: 0 passed, 4 failed
+"
+    );
+    assert_eq!((out.as_str(), err.as_str(), code), (want.as_str(), "", 1));
+    let (json, _, _) = d.dif(&["test", "s.dif", "in a", "--json"]);
+    let want = r#""kind":"panic","line":2,"column":5,"offset":37,"message":"panic: assertion failed: (name == \" = \" && xs.len() == 0) || xs == [7]","values":[{"expr":"name","value":"\" = \""},{"expr":"xs.len()","value":"2"},{"expr":"xs","value":"[1, 2]"},{"expr":"[7]","value":"[7]"}]"#;
+    assert!(json.contains(want), "{json}");
+}
+
+/// A text form has no raw control character, so a separator in the source text does no harm.
+#[test]
+fn an_operand_with_the_separator_in_its_text_is_split_from_its_value() {
+    let d = Dir::new("assert-separator");
+    d.file(
+        "s.dif",
+        "str id(str s) {
+    return s
+}
+
+test \"x\" {
+    assert(id(\"a = b\") == \"\")
+}
+",
+    );
+    let (json, _, _) = d.dif(&["test", "s.dif", "--json"]);
+    let want = r#""values":[{"expr":"id(\"a = b\")","value":"\"a = b\""}]"#;
+    assert!(json.contains(want), "{json}");
+}

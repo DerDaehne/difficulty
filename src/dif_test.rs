@@ -387,7 +387,7 @@ fn run_test(exe: &Path, k: usize, u: &Unit) -> Outcome {
                     place: Some((l, c, at)),
                     elsewhere,
                     message: format!("panic: {msg}"),
-                    values: Vec::new(),
+                    values: shown_values(&stderr),
                     output,
                 })
             }
@@ -417,6 +417,17 @@ fn crash_kind(kind: &'static str, message: String, output: &str) -> Failure {
         values: Vec::new(),
         output: output.into(),
     }
+}
+
+/// The operands of a failed `assert`: the indented lines after the last panic line. A value has
+/// no raw control character, so the last separator (`DIF_VALUE_SEP`) is the right one.
+fn shown_values(stderr: &str) -> Vec<(String, String)> {
+    let lines: Vec<&str> = stderr.lines().collect();
+    let after = lines.iter().rposition(|l| l.starts_with("panic: "));
+    (lines[after.map_or(lines.len(), |k| k + 1)..].iter())
+        .filter_map(|l| l.strip_prefix("    ")?.rsplit_once('\u{1f}'))
+        .map(|(text, value)| (text.to_string(), value.to_string()))
+        .collect()
 }
 
 /// `msg (file:line:col)` of a panic line.

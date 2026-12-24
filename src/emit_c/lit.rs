@@ -19,7 +19,7 @@ struct FnState<'a> {
     derefs: HashSet<&'a str>,
     lows: HashMap<&'a str, i64>,
     steady: HashSet<&'a str>,
-    slots: Vec<String>,
+    operands: Vec<super::Operand>,
     idx_temps: HashMap<(u32, u32), String>,
     ret: Ty,
     in_test: bool,
@@ -40,7 +40,7 @@ impl<'a> Emitter<'a> {
             derefs: std::mem::take(&mut self.derefs),
             lows: std::mem::take(&mut self.lows),
             steady: std::mem::take(&mut self.steady),
-            slots: std::mem::take(&mut self.slots),
+            operands: std::mem::take(&mut self.operands),
             idx_temps: std::mem::take(&mut self.idx_temps),
             ret: self.ret,
             in_test: self.in_test,
@@ -60,7 +60,7 @@ impl<'a> Emitter<'a> {
         self.derefs = s.derefs;
         self.lows = s.lows;
         self.steady = s.steady;
-        self.slots = s.slots;
+        self.operands = s.operands;
         self.idx_temps = s.idx_temps;
         self.ret = s.ret;
         self.in_test = s.in_test;
@@ -337,6 +337,12 @@ impl<'a> Emitter<'a> {
     /// The finished program: the declarations of literals and wrappers where the marker
     /// stands, their definitions at the end.
     pub(super) fn finish(&self, c: String) -> String {
-        c.replacen(LITS_MARK, &self.lit_protos, 1) + &self.lit_defs
+        let head = if self.shows_values {
+            "#define DIF_ASSERT_VALUES\n"
+        } else {
+            ""
+        };
+        let body = c.replacen(LITS_MARK, &self.lit_protos, 1);
+        format!("{head}{body}{}", self.lit_defs)
     }
 }

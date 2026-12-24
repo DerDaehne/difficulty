@@ -240,7 +240,7 @@ fn aborts_of_part_2c() {
         ("assert(1 > 2)", "assertion failed: 1 > 2 (main.dif:2:5)"),
         (
             "int x = 3\nassert(x == 4 ||\n    x == 5)",
-            "assertion failed: x == 4 || x == 5 (main.dif:3:5)",
+            "assertion failed: x == 4 || x == 5 (main.dif:3:5)\n    x = 3",
         ),
         (
             "os.exit(256)",
@@ -813,4 +813,226 @@ void!io.IoErr main() {
     let r = run_with("capture-lines", src, b"a\nb\n", &[], &[]);
     assert_eq!(r.out, "a 7\nb 7\n");
     assert_eq!((r.err.as_str(), r.code), ("", 0));
+}
+
+fn assert_error(name: &str, src: &str) -> String {
+    let r = run(name, src);
+    assert_eq!((r.out.as_str(), r.code), ("", 2), "{}", r.err);
+    r.err
+}
+
+#[test]
+fn a_failed_assert_shows_each_evaluated_operand_once() {
+    let src = r#"struct P {
+    str name
+    int n
+}
+
+enum Shape {
+    Dot,
+    Named(str name),
+}
+
+enum E {
+    Bad,
+}
+
+int!E limit(bool fine) {
+    if fine {
+        return 7
+    }
+    return err(E.Bad)
+}
+
+void!E check(P p, map[str]int m, ?str o, Shape sh, rune r) {
+    []int xs = [1, 2]
+    u8 b = 200
+    assert(p.name != p.name || !(xs == [1, 2]) || m.len() > 1 || o == none || sh == Shape.Dot ||
+        p == P{name: "x", n: 0} || r == 'b' || b < 9 || m == {"k": 2} || (p.n > 5 && r != 'z') ||
+        try limit(true) == p.n || xs.contains(3))
+}
+
+void!E main() {
+    str s = "a\"{1 + 1}"
+    try check(P{name: s, n: 2}, {"k": 1}, some(s), Shape.Named(s), 'a')
+}
+"#;
+    let err = assert_error("assert-values", src);
+    let (line, values) = err.split_once('\n').unwrap();
+    assert!(
+        line.starts_with("panic: assertion failed: p.name != p.name || "),
+        "{line}"
+    );
+    assert!(line.ends_with(" (main.dif:25:5)"), "{line}");
+    assert_eq!(
+        values,
+        r#"    p.name = "a\"2"
+    xs = [1, 2]
+    [1, 2] = [1, 2]
+    m.len() = 1
+    o = some("a\"2")
+    sh = Shape.Named("a\"2")
+    Shape.Dot = Shape.Dot
+    p = P{name: "a\"2", n: 2}
+    P{name: "x", n: 0} = P{name: "x", n: 0}
+    r = 'a'
+    b = 200
+    m = {"k": 1}
+    {"k": 2} = {"k": 2}
+    p.n = 2
+    try limit(true) = 7
+    xs.contains(3) = false
+"#
+    );
+}
+
+#[test]
+fn an_assert_without_an_operand_to_show_stays_one_line() {
+    for (k, cond) in ["false", "1 > 2", "!true", "(\"a\" == \"b\") || false"]
+        .iter()
+        .enumerate()
+    {
+        let err = assert_error(
+            &format!("assert-lit{k}"),
+            &in_main(&format!("assert({cond})")),
+        );
+        assert_eq!(
+            err,
+            format!("panic: assertion failed: {cond} (main.dif:2:5)\n")
+        );
+    }
+}
+
+/// A place that a later operand changes is shown as it was compared, and every operand runs once.
+#[test]
+fn an_assert_evaluates_each_operand_once_and_keeps_its_value() {
+    let src = r#"int next(mut []str xs) {
+    print("next")
+    xs = ["new{xs.len()}"]
+    return xs.len()
+}
+
+void main() {
+    str part = "ol"
+    []str xs = ["{part}d", "x"]
+    assert(xs != ["q"] && next(mut xs) == 1 && xs.len() == 1)
+    assert(xs == ["new2"] && next(mut xs) == 2)
+    print(xs)
+}
+"#;
+    let r = run("assert-once", src);
+    assert_eq!((r.out.as_str(), r.code), ("next\nnext\n", 2));
+    assert_eq!(
+        r.err,
+        "panic: assertion failed: xs == [\"new2\"] && next(mut xs) == 2 (main.dif:11:5)\n    xs = [\"new2\"]\n    [\"new2\"] = [\"new2\"]\n    next(mut xs) = 1\n"
+    );
+}
+
+/// With `DIF_SAN=1` a leak or a double release of an operand fails here.
+#[test]
+fn a_passing_assert_releases_its_operands_also_when_try_leaves() {
+    let src = r#"struct P {
+    str name
+    []str tags
+}
+
+enum Shape {
+    Dot,
+    Named(str name),
+}
+
+enum E {
+    Bad(str why),
+}
+
+str!E load(int i) {
+    if i == 2 {
+        return err(E.Bad("no {i}"))
+    }
+    return "v{i}"
+}
+
+P make(int i) {
+    return P{name: "p{i}", tags: ["t{i}"]}
+}
+
+?str maybe(int i) {
+    if i == 1 {
+        return none
+    }
+    return some("m{i}")
+}
+
+int!E round(int i) {
+    str s = "s{i}"
+    P p = make(i)
+    map[str][]str m = {s: p.tags}
+    assert(make(i) == p && "v{i}" == try load(i) && m == {s: ["t{i}"]})
+    assert(s == "s0" || maybe(i) == none || Shape.Named(s) != Shape.Dot)
+    assert(s.len() == 2 && (p.tags == ["t{i}"] || make(i).tags == p.tags) && maybe(i) != some(s))
+    return s.len()
+}
+
+void main() {
+    for int i in range(3) {
+        print(round(i))
+    }
+}
+"#;
+    let r = run("assert-release", src);
+    assert_eq!(
+        (r.out.as_str(), r.err.as_str(), r.code),
+        ("ok(2)\nok(2)\nerr(E.Bad(\"no 2\"))\n", "", 0)
+    );
+}
+
+/// Every text form goes through `dif_put…` or `put` of a descriptor. The C of the passing path has
+/// neither; the function for the failure (`dfail…`) gets the descriptors.
+#[test]
+fn a_passing_assert_formats_nothing() {
+    let src = "void main() {\n    []int xs = [1]\n    assert(xs == [1] && xs.len() == 1)\n}\n";
+    let c = dif::compile("main.dif", src.as_bytes()).unwrap();
+    let failing = (c.lines())
+        .find(|l| l.contains("dif_assert_fail(\"xs == [1]"))
+        .unwrap();
+    assert!(
+        failing.starts_with("DIF_COLD _Noreturn void dfail"),
+        "{failing}"
+    );
+    assert!(
+        failing.contains("&dty_") && failing.contains("&dif_ty_int"),
+        "{failing}"
+    );
+    let passing = (c.lines())
+        .find(|l| l.contains("dif_list * xv") && !l.starts_with("DIF_COLD"))
+        .unwrap();
+    assert!(passing.contains(" dfail"), "{passing}");
+    for format in ["dif_put", "dif_buf", "put(", "put)"] {
+        assert!(!passing.contains(format), "{format}: {passing}");
+    }
+}
+
+#[test]
+fn an_assert_cuts_a_value_after_200_characters() {
+    // the text form of a `str` has two quotes: 198 characters still fit
+    let cases = [
+        ("\"é\".repeat(198)", format!("\"{}\"", "é".repeat(198))),
+        ("\"é\".repeat(199)", format!("\"{}…", "é".repeat(199))),
+        ("\"a🙂\".repeat(100)", format!("\"{}a…", "a🙂".repeat(99))),
+        ("\"🙂\".repeat(1000)", format!("\"{}…", "🙂".repeat(199))),
+        ("\"\\n\".repeat(300)", format!("\"{}\\…", "\\n".repeat(99))),
+    ];
+    for (k, (value, shown)) in cases.iter().enumerate() {
+        let src = in_main(&format!(
+            "str s = {value}\nint n = 3\nassert((s == \"\" && n == 0) || n == 4)"
+        ));
+        let err = assert_error(&format!("assert-cut{k}"), &src);
+        let want = format!("\n    s = {shown}\n    n = 3\n");
+        assert!(err.ends_with(&want), "{value}\n{err}");
+    }
+    let src = in_main("[]int xs = range(100000)\nint n = 3\nassert(xs.len() == n || xs == [n])");
+    let err = assert_error("assert-cut-list", &src);
+    let all = (0..100).map(|i| i.to_string()).collect::<Vec<_>>();
+    let start: String = format!("[{}", all.join(", ")).chars().take(200).collect();
+    assert!(err.contains(&format!("\n    xs = {start}…\n")), "{err}");
 }

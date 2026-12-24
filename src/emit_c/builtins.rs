@@ -50,12 +50,13 @@ impl<'a> Emitter<'a> {
     }
 
     pub(super) fn assert(&mut self, e: &'a Expr, a: &'a Expr) -> String {
-        let c = self.expr(a);
         let text = super::c_string(self.text_of(a).as_bytes());
-        format!(
-            "(({c}) ? (void)0 : dif_assert_fail({text}, {}, {}))",
-            e.pos.line, e.pos.col
-        )
+        self.checked(a, |operands, n| {
+            format!(
+                "dif_assert_fail({text}, {}, {}, {n}, {operands});",
+                e.pos.line, e.pos.col
+            )
+        })
     }
 
     pub(super) fn repeat(&mut self, e: &'a Expr, args: &'a [Expr]) -> String {

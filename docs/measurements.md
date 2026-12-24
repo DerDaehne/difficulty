@@ -409,6 +409,27 @@ dem Rechner, nicht das Programm. Eine unabhängige Nachmessung im Review (eine V
 Die Ausgaben sind je gleich (`md5sum`). Kein Programm ist mehr als 5 % langsamer (wc +1,8 %,
 innerhalb der Streuung); eine Inline-Ablage von Listen fester Länge ist darum nicht nötig.
 
+## `assert` nennt die Werte
+
+Ein `assert`, das hält, legt die Operanden nur in Variablen; Text entsteht erst beim Scheitern, in
+einer eigenen kalten C-Funktion je `assert`. Alter gegen neuen Compiler, abwechselnd, Minimum aus
+7 Läufen (die letzten zwei Zeilen: 21 Läufe) in ms, gcc 16.2 und clang 21, `-O2`:
+
+| Schleife mit einem `assert` | gcc vorher | gcc nachher | clang vorher | clang nachher |
+|---|---|---|---|---|
+| `assert(i >= 0)`, 10^9 Durchläufe | 630 | 628 | 639 | 635 |
+| `assert(xs.len() == 1000)`, 3 · 10^8 | 171 | 168 | 219 | 212 |
+| fib(42) mit `assert(n >= 0)` | 1 175 | 1 004 | 926 | 912 |
+| `assert(s != "none" && s.len() > 0)`, 10^8 | 127 | 142 | 159 | 161 |
+| Text bauen, dann `assert(s.len() > 9)`, 2 · 10^7 | 2 013 | 2 204 | 2 471 | 2 368 |
+
+Mit gcc kostet die vierte Schleife rund 12 %, das sind 0,15 ns je `assert`: gcc muss den Text für
+den kalten Pfad bereithalten. Die 10 % der letzten Zeile traten mit einem zweiten gcc derselben
+Version ohne die Härtungs-Schalter der Entwicklungsumgebung nicht auf (1 994 gegen 1 980).
+
+Größe mit gcc: ein Programm mit einem `assert` wächst um rund 2,9 KB Code und Daten, eines mit
+zehn um 6,6 KB; hello, fib und die übrigen Beispiele (ohne `assert`) bleiben gleich groß.
+
 ## `range` als gewöhnlicher Ausdruck
 
 `range(…)` ist eine Funktion mit dem Ergebnis `[]int`; eine Schleife direkt darüber zählt

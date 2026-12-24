@@ -414,7 +414,8 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
 - **Text (R28).** `[1, 2]`, `["a"]`, `{"k": 1}`, `['a']`: `str` and `rune` inside are quoted;
   `==` works on all, `<` only on numbers, `rune`, `str`.
 - **Aborts (R14).** Index or slice out of range, `T(x)` inexact, negative `repeat`, empty `split`
-  separator, `NaN` as a map key, two `mut` elements with the same index, `assert(false)`.
+  separator, `NaN` as a map key, two `mut` elements with the same index, `assert(false)` (shows
+  operand values like `expect`, 200 characters each).
   `out of memory` has no line.
 
 ```dif panic "index 3 out of bounds for length 3"

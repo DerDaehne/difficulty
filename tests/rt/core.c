@@ -1,4 +1,5 @@
 // Allocation, aborts, integer arithmetic, str, builder.
+#define DIF_ASSERT_VALUES
 #include "t.h"
 
 static void test_alloc(void) {
@@ -45,8 +46,20 @@ static void test_int64(void) {
     EXPECT_PANIC("integer overflow in abs: -128 (main.dif:1:1)", dif_abs(-128, INT8_MIN, 1, 1));
 }
 
+static void put_forever(const dif_ty *t, dif_buf *b, const void *v) {
+    (void)t;
+    for (;;) dif_put_c(b, v);
+}
+#define TEN(s) s s s s s s s s s s
+
 static void test_assert_overlap(void) {
-    EXPECT_PANIC("assertion failed: x > 1 && y (main.dif:9:5)", dif_assert_fail("x > 1 && y", 9, 5));
+    EXPECT_PANIC("assertion failed: x > 1 && y (main.dif:9:5)", dif_assert_fail("x > 1 && y", 9, 5, 0, NULL));
+    // a value stops being formatted once it holds what is shown
+    dif_ty endless = dif_ty_int;
+    endless.put = put_forever;
+    const dif_operand o[] = {{"skipped", &dif_ty_int, NULL, false}, {"v", &endless, "a\xc3\xa9", true}, {"v", &endless, "b", true}};
+    EXPECT_PANIC("assertion failed: v (main.dif:9:5)\n    v = " TEN(TEN("a\xc3\xa9")) "\xe2\x80\xa6",
+                 dif_assert_fail("v", 9, 5, 3, o));
     EXPECT_PANIC("overlapping mut arguments: index 1 (main.dif:2:3)", dif_overlap(1, 2, 3));
 }
 

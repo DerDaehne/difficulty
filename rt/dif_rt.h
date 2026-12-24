@@ -25,6 +25,7 @@
 #include <inttypes.h>
 #include <limits.h>
 #include <math.h>
+#include <setjmp.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -45,15 +46,21 @@
 #ifndef DIF_PANIC_EXIT
 #define DIF_PANIC_EXIT() DIF_EXIT(2) // the end of every panic (R14); the test build replaces it
 #endif
+#ifndef DIF_VALUE_SEP
+#define DIF_VALUE_SEP " = " // between an operand of `assert` and its value; the test build replaces it
+#endif
 #define DIF_FN static inline
 #define DIF_COLD static __attribute__((noinline, cold, unused))
 
 // ---------------------------------------------------------------------------------------
 // 1. Aborts and allocation
-DIF_COLD _Noreturn void dif_panic(const char *msg, int line, int col) {
+DIF_FN void dif_panic_line(const char *msg, int line, int col) {
     fflush(stdout);
     fprintf(stderr, "panic: %s (%s:%d:%d)\n", msg, dif_file, line, col);
     fflush(stderr);
+}
+DIF_COLD _Noreturn void dif_panic(const char *msg, int line, int col) {
+    dif_panic_line(msg, line, col);
     DIF_PANIC_EXIT();
 }
 DIF_COLD _Noreturn void dif_panicf(int line, int col, const char *fmt, ...) {
@@ -197,8 +204,7 @@ DIF_ARITH(u16, uint16_t, 16, 0, u)
 DIF_ARITH(u32, uint32_t, 32, 0, u)
 DIF_ARITH(u64, uint64_t, 64, 0, u)
 
-// `assert(false)` and two `mut` arguments naming the same place (R6, R14)
-DIF_COLD _Noreturn void dif_assert_fail(const char *cond, int l, int c) { dif_panicf(l, c, "assertion failed: %s", cond); }
+// two `mut` arguments naming the same place (R6, R14)
 DIF_COLD _Noreturn void dif_overlap(int arg, int l, int c) { dif_panicf(l, c, "overlapping mut arguments: index %d", arg); }
 
 // abs() of the signed types; the smallest value aborts (R14)
@@ -304,12 +310,23 @@ DIF_FN dif_str dif_cat(dif_str a, dif_str b) {
 
 // Text builder (interpolation, text forms). `dif_take` turns it into a str without a copy.
 typedef struct { char *p; int64_t n, cap; } dif_buf;
+// The buffer that takes no more than its room, and where a text form that does not fit goes on.
+static dif_buf *dif_cut_buf __attribute__((unused));
+static jmp_buf dif_cut_full __attribute__((unused));
+DIF_COLD _Noreturn void dif_cut_stop(dif_buf *b, const char *p) {
+    memcpy(b->p + b->n, p, (size_t)(b->cap - b->n));
+    b->n = b->cap;
+    longjmp(dif_cut_full, 1);
+}
 DIF_FN dif_buf dif_buf_new(void) { return (dif_buf){0, 0, 0}; }
 DIF_FN void dif_put(dif_buf *b, const char *p, int64_t n) {
     if (n <= 0) return;
     // invariant 0 <= n <= cap: without it gcc reads b->n as possibly negative (false stringop-overflow)
     if (b->n < 0 || b->n > b->cap) abort();  // invariant of the buffer; tells gcc the range of n
     if (b->n + n > b->cap) {
+#ifdef DIF_ASSERT_VALUES // only a program that shows values pays for the test
+        if (b == dif_cut_buf) dif_cut_stop(b, p);
+#endif
         int64_t cap = (b->n + n) * 2 + 16;
         if (!b->p) {
             b->p = DIF_DATA(dif_blk_new(cap));
@@ -466,6 +483,43 @@ struct dif_ty {
     uint64_t (*hash)(const dif_ty *, const void *);         // NULL: not hashable
 };
 #define DIF_CONST static const __attribute__((unused))
+
+// A failed `assert` (R14) shows the operands of its condition, each text once, formatted only now.
+typedef struct { const char *text; const dif_ty *ty; const void *v; bool done; } dif_operand;
+DIF_FN bool dif_is_shown(const dif_operand *o, int i) {
+    for (int j = 0; j < i; j++) {
+        if (o[j].done && strcmp(o[j].text, o[i].text) == 0) return false;
+    }
+    return o[i].done;
+}
+#define DIF_SHOWN_CHARS 200
+// Writes the first DIF_SHOWN_CHARS characters of the text form and builds little more than them.
+DIF_COLD void dif_eput_cut(const dif_ty *t, const void *v) {
+    static char room[4 * (DIF_SHOWN_CHARS + 1)]; // a character has at most 4 bytes
+    static dif_buf b; // static: keeps its value across the longjmp
+    b = (dif_buf){room, 0, sizeof room};
+    dif_cut_buf = &b;
+    if (setjmp(dif_cut_full) == 0) t->put(t, &b, v);
+    dif_cut_buf = NULL;
+    int64_t end = 0;
+    for (int chars = 0; end < b.n; end++) {
+        if (!dif_is_cont(b.p[end]) && ++chars > DIF_SHOWN_CHARS) break;
+    }
+    fwrite(b.p, 1, (size_t)end, stderr);
+    if (end < b.n) fputs("\xe2\x80\xa6", stderr);
+}
+DIF_COLD _Noreturn void dif_assert_fail(const char *cond, int l, int c, int n, const dif_operand *o) {
+    char m[512];
+    snprintf(m, sizeof m, "assertion failed: %s", cond);
+    dif_panic_line(m, l, c);
+    for (int i = 0; i < n; i++) {
+        if (!dif_is_shown(o, i)) continue;
+        fprintf(stderr, "    %s" DIF_VALUE_SEP, o[i].text);
+        dif_eput_cut(o[i].ty, o[i].v);
+        fputc('\n', stderr);
+    }
+    DIF_PANIC_EXIT();
+}
 
 DIF_FN void dif_inc(const dif_ty *t, const void *p) {
     if (t->inc) t->inc(t, p);

@@ -521,7 +521,8 @@ fn a_panic_in_a_module_names_its_file() {
             &[("main.dif", &calls(line)), ("net/geo.dif", FAILING)],
             &["run", "main.dif"],
         );
-        assert!(err.trim_end().ends_with(at), "{err}");
+        let line = err.lines().next().unwrap_or_default();
+        assert!(line.ends_with(at), "{err}");
         assert_eq!(code, 2);
     }
     let main = "use net.geo\n\nvoid main() {\n\tgeo.show()\n\tint() f = int() { return 1 }\n\tprint(f)\n\tint z = 0\n\tprint(1 / z)\n}\n";
