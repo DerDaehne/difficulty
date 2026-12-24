@@ -2,8 +2,7 @@
 
 > A compiled language that writes like a more pleasant C: C-like syntax, Python-like simplicity,
 > one way to write each thing, no silent fallbacks, diagnostics that say how to fix them.
-> Covers parts 1, 2a (values, methods), 2b (errors, tests), 2c (numbers, lists, maps, text,
-> io), 2d (function literals), stored function values (R26 part 3). Binding: docs/spec.md; codes are rule numbers (R1–R31) or lexical/syntax codes (L, S).
+> Binding: docs/spec.md; codes are rule numbers (R1–R31) or lexical/syntax codes (L, S).
 
 ## Tools
 
@@ -42,7 +41,8 @@ void main() {
 }
 ```
 
-- A program is functions and `const` declarations, in any order; it starts in `void main()`.
+- A program is functions and `const` declarations, in any order; it starts in `void main()`;
+  `try` there needs `void!E main()` (`std.io`: `void!io.IoErr main()`).
 - Statements only inside functions. No global variables, only global `const`.
 
 ## Rules of part 1
@@ -270,6 +270,7 @@ Output: `some(4)`, `-1`, `err(AgeErr.Negative)`, `ok 8`
   the place they stand in (declaration, argument, `return`, the other side of `==`); alone
   it is R12. `some(x)` is for comparing: `x == some(3)`; `x == 3` is R8. `ok(x)`
   exists only as a pattern.
+- `?T` has only `none`, `err(…)` needs `T!E`; before maths on a `?int`: `try`, `??` or `switch`.
 - **`try x`** (functions and tests only): the value of `x`, or the function returns at
   once with the same error or `none`. `try x or e` runs `e` only on failure and turns the
   error into the function's own type: `e` is such a value, or `F.V` alone when that variant
@@ -388,7 +389,7 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
   `int(2.5)`: `2.5 is not an exact int`): between ints, `f64(n)`, `int(x.round())`, `rune(n)`,
   `str(r)`. `n.to_u8()` gives `?u8`. Nothing converts by itself, `str` and numbers never.
 - **`str` and `rune`.** `'a'` is a `rune`; `s[i]` is the rune at byte `i` (mid-rune: abort).
-  `len()`, `find`, `slice(a, b)` count bytes; `s.runes()` lists all. Methods: `split lines trim trim_start trim_end lower upper contains starts_with
+  `len()`, `find`, `slice(a, b)` count bytes; `s.runes()` lists all (`s.runes()[i]`: the i-th). A digit `c`: `int(c) - int('0')`. Methods: `split lines trim trim_start trim_end lower upper contains starts_with
   ends_with find replace repeat pad_left pad_right parse_int parse_f64 is_empty`; `rune`: `is_digit is_letter is_space to_digit` (`?int`, only `0`–`9`).
 - **Lists `[]T` (R5); no fixed-size `[N]T`.** Values: `ys = xs` copies, a write to one never shows
   in the other (copy-on-write inside, `push` is O(1)). `xs[i]` is checked (abort, R14);
@@ -562,13 +563,9 @@ Built into the compiler; no import except `use std.io` / `use std.os`. `f` is a 
 - **Methods of `str`, `rune`, lists, maps, `io`, `os`:** listed in part 2c. With a function: `filter(bool(T))
   map(R(T)) sort_by(bool(T, T)) any(bool(T)) all(bool(T))`.
 
-The five methods with a function take a literal, a named function or a variant constructor.
-`filter` keeps the elements for which it is `true`; `map` gives `[]R` from the return type of the
-literal (`R` is any type but `void`: `?U` and `U!E` too); `any` stops at the first `true`, `all` at
-the first `false` (`[]` gives `false` and `true`); the function runs once per element, front to
-back. `sort_by(less)` sorts the variable in place, stable: a top-down merge sort that calls
-`less(right, left)` in a fixed order, so a literal with an effect gives the same output every run.
-The result of `filter`, `map`, `any`, `all` is a value (R13: use it); `sort_by` changes `self`.
+`filter` keeps the `true` ones; `map` takes any return type but `void`. `any`/`all` stop at the first `true`/`false` (`[]`:
+`false`/`true`); the function runs once per element, front to back. `sort_by(less)` sorts the
+variable in place, stable, calling `less` in a fixed order.
 
 ```dif
 struct Person {
@@ -590,9 +587,6 @@ void main() {
 
 Output: `["Ada"]`, `Bo Ada`, `true`, `false`
 
-Complete programs: `examples/wordcount.dif` (stdin, `map`, `sort_by`), `examples/textparser.dif`
-(`T!E`, `switch`, `sort_by`, tests).
-
 ## Habits from other languages and their fixes
 
 | written | code | write instead |
@@ -604,27 +598,13 @@ Complete programs: `examples/wordcount.dif` (stdin, `map`, `sort_by`), `examples
 | `elif`, `elsif` | R3 | `} else if … {` |
 | `while n {` | R9 | `while n != 0 {` |
 | `"n = " + n` | R8 | `"n = {n}"` |
+| `int *p`, `f(&n)` | R17 | `mut int p`, `f(mut n)` |
+| `int a[10]`, `str[] xs` | R5 | `[]int a = repeat(0, 10)`, `[]str xs` |
+| prototype `int f();`, nested function | R3, S1 | one top-level function, any order |
 | `f(x)` result unused | R13 | `int y = f(x)` or `_ = f(x)` |
 | `shift(b, 5)` when `shift` takes `mut` | R6 | `shift(mut b, 5)` |
 | `case Free:` in a `switch` over an enum | R10 | `case Seat.Free:` |
 | assignment to an undeclared name | R2 | declare it: `int x = …` |
-
-```dif error R2
-void main() {
-	var x = 5
-	print(x)
-}
-```
-
-```dif error R13
-int square(int n) {
-	return n * n
-}
-
-void main() {
-	square(3)
-}
-```
 
 ## Limits
 
