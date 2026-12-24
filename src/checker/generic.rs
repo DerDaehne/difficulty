@@ -741,16 +741,31 @@ impl<'a> Checker<'a> {
         if typeless(inner) || self.generic_struct_lit(inner) {
             return None;
         }
-        let outer = self.peek_at.replace((inner.pos.offset, inner.end));
+        let at = (inner.pos.offset, inner.end);
+        if let Some(look) = self.looked(at) {
+            return Some(look.ty);
+        }
+        let outer = self.peek_at.replace(at);
         let ((t, _), found) = self.quiet(|c| c.expr(inner));
         self.peek_at = outer;
-        let at = (inner.pos.offset, inner.end);
-        if found.is_empty() {
-            self.look_errors.remove(&at);
-        } else {
-            self.look_errors.insert(at, found);
-        }
+        self.keep_look(at, t, found);
         Some(t)
+    }
+
+    /// An earlier look at the span `at` that would find the same now.
+    pub(super) fn looked(&self, at: (u32, u32)) -> Option<&Look> {
+        let look = self.looks.get(&at);
+        look.filter(|l| l.unknown == self.unknown)
+    }
+
+    pub(super) fn keep_look(&mut self, at: (u32, u32), ty: Ty, errors: Vec<Diag>) {
+        let unknown = self.unknown.clone();
+        let look = Look {
+            ty,
+            errors,
+            unknown,
+        };
+        self.looks.insert(at, look);
     }
 
     /// Checks without reporting: what `check` reports is dropped, and a name it reported counts
@@ -1151,7 +1166,7 @@ impl<'a> Checker<'a> {
                 continue;
             }
             let a = strip(a);
-            let found = self.look_errors.get(&(a.pos.offset, a.end));
+            let found = self.looks.get(&(a.pos.offset, a.end)).map(|l| &l.errors);
             let Some(found) = found.filter(|f| !f.is_empty() && f.iter().all(incurable)) else {
                 continue;
             };
@@ -1771,9 +1786,11 @@ impl<'a> Checker<'a> {
         let (with, without) = (self.meanings(), bare.meanings());
         let differs = |(k, m): (&(u32, u32), _)| (without.get(k) != Some(m)).then_some(k.0);
         doubts.extend(with.iter().filter_map(differs));
+        doubts.sort_unstable();
         let proven = |f: &OldForm| {
             let (from, to) = f.statement.unwrap_or((0, u32::MAX));
-            !doubts.iter().any(|o| (from..to).contains(o))
+            let next = doubts.partition_point(|o| *o < from);
+            doubts.get(next).is_none_or(|o| *o >= to)
         };
         self.old_forms
             .iter()

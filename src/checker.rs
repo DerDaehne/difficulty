@@ -6,7 +6,7 @@
 //! functions change their `mut` parameters and `self` and which have an effect
 //! (R6, R7, R13). The second pass reports, using those derived facts.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::Hash;
 
 use crate::ast::*;
@@ -661,7 +661,7 @@ struct Checker<'a> {
     /// The first generic declaration whose type arguments are too long to be written.
     oversized: Option<(String, Pos)>,
     /// Type arguments written where a value stands, by the place of their `[` (R27).
-    old_forms: HashMap<u32, OldForm>,
+    old_forms: BTreeMap<u32, OldForm>,
     /// Checks as if no value had written type arguments: what the program means once `dif fix`
     /// removed them.
     bare: bool,
@@ -674,8 +674,9 @@ struct Checker<'a> {
     const_diags: Vec<Diag>,
     /// The argument being looked at for the inference of an outer generic call.
     peek_at: Option<(u32, u32)>,
-    /// The errors a look at an argument dropped, by its span.
-    look_errors: HashMap<(u32, u32), Vec<Diag>>,
+    /// The last look at each argument, by its span. It also holds when the body of a function
+    /// literal is checked again: every name in it has a written type.
+    looks: HashMap<(u32, u32), Look>,
     callees: HashMap<(u32, u32), String>,
     /// The keys of the type arguments of each generic call and variant outside
     /// the copies, by span: the copies take them from here (R27).
@@ -691,6 +692,14 @@ struct OldForm {
     plain: String,
     /// The span of the innermost statement around them.
     statement: Option<(u32, u32)>,
+}
+
+/// What a look at an argument found: its type and the errors it dropped.
+struct Look {
+    ty: Ty,
+    errors: Vec<Diag>,
+    /// `Checker::unknown` before the look: such a name is no error a second time.
+    unknown: Vec<String>,
 }
 
 /// How much was reported at some point (`Checker::reported`).
@@ -806,13 +815,13 @@ impl<'a> Checker<'a> {
             requested: HashSet::new(),
             flows: Vec::new(),
             oversized: None,
-            old_forms: HashMap::new(),
+            old_forms: BTreeMap::new(),
             bare: false,
             untyped: HashSet::new(),
             extent: None,
             const_diags: Vec::new(),
             peek_at: None,
-            look_errors: HashMap::new(),
+            looks: HashMap::new(),
             callees: HashMap::new(),
             chosen: HashMap::new(),
             enum_bases: HashMap::new(),
@@ -2022,8 +2031,7 @@ impl<'a> Checker<'a> {
         let inner = std::mem::replace(&mut self.extent, outer);
         if let Some((from, to)) = inner {
             // the head of an `if` or `switch` belongs to the statement around this one
-            let inside = self.old_forms.iter_mut();
-            for (_, f) in inside.filter(|(at, _)| (from..to).contains(at)) {
+            for f in self.old_forms.range_mut(from..to).map(|(_, f)| f) {
                 f.statement = f.statement.or(inner);
             }
         }
@@ -3094,12 +3102,21 @@ impl<'a> Checker<'a> {
     /// as from any place (R27). Of two generic operands the one that tells the type of the
     /// other is the place, whichever side it is on.
     fn equal_generic(&mut self, op: &str, l: &'a Expr, r: &'a Expr, opos: Pos) -> (Ty, Val) {
-        let left_is_place = !self.types_from_other_operand(l)
-            || self.types_from_other_operand(r) && {
-                let (_, errors) = self.quiet(|c| c.equal_at(op, l, r, opos, false));
-                !errors.is_empty()
-            };
-        self.equal_at(op, l, r, opos, left_is_place)
+        if !self.types_from_other_operand(l) {
+            return self.equal_at(op, l, r, opos, true);
+        }
+        // no expression has this span: a look with the right operand as the place failed
+        let at = (opos.offset, opos.offset);
+        if self.looked(at).is_none() {
+            let mark = self.reported();
+            let found = self.equal_at(op, l, r, opos, false);
+            if self.diags.len() == mark.diags || !self.types_from_other_operand(r) {
+                return found;
+            }
+            self.unreport(&mark);
+            self.keep_look(at, Ty::Err, Vec::new());
+        }
+        self.equal_at(op, l, r, opos, true)
     }
 
     /// One operand checked as the place of the other; a literal operand tells no type.

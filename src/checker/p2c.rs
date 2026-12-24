@@ -1334,19 +1334,7 @@ impl<'a> Checker<'a> {
 
     /// Line and column of a byte offset (for diagnostics only).
     pub(super) fn pos_at(&self, offset: u32) -> Pos {
-        let (mut line, mut col) = (1, 1);
-        let real = offset % self.stride;
-        for (i, c) in self.src.char_indices() {
-            if i as u32 >= real {
-                break;
-            }
-            if c == '\n' {
-                line += 1;
-                col = 1;
-            } else {
-                col += 1;
-            }
-        }
+        let (line, col) = self.whole.files.line_col(offset % self.stride);
         Pos { line, col, offset }
     }
 

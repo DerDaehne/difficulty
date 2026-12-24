@@ -695,6 +695,18 @@ fn no_fix_beside_another_error() {
     assert_eq!(ids, ["R27.type_arg_inferred", "R4.unknown_name"]);
 }
 
+/// The statements before and after it do not count.
+#[test]
+fn a_fix_between_two_wrong_statements() {
+    let wrong = "\tprint(foo)\n";
+    let old = "\t[]int xs = empty[int]()\n";
+    let src = format!("{DECLS}void main() {{\n{wrong}{old}\tprint(bar)\n\tprint(xs)\n}}\n");
+    let (out, left, n) = dif::fix_source("main.dif", &src, false);
+    assert_eq!((out, n), (src.replace("empty[int]", "empty"), 1));
+    let ids: Vec<_> = left.iter().map(|d| d.id).collect();
+    assert_eq!(ids, ["R4.unknown_name", "R4.unknown_name"]);
+}
+
 /// The error need not be in the argument: the whole statement is still wrong.
 #[test]
 fn no_fix_where_the_statement_does_not_fit() {

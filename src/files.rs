@@ -45,6 +45,8 @@ pub struct Files {
     /// Every source, each but a single one closed by a newline.
     pub src: String,
     pub list: Vec<FileAt>,
+    /// The offsets of the line breaks of `src`.
+    breaks: Vec<u32>,
 }
 
 impl Files {
@@ -53,13 +55,24 @@ impl Files {
             path,
             dotted,
             offset: self.src.len() as u32,
-            line: self.src.matches('\n').count() as u32,
+            line: self.breaks.len() as u32,
         };
+        let start = self.src.len();
         self.list.push(at);
         self.src.push_str(src);
         if !only {
             self.src.push('\n');
         }
+        let breaks = self.src[start..].match_indices('\n');
+        self.breaks.extend(breaks.map(|(i, _)| (start + i) as u32));
+    }
+
+    /// The line and column of a byte offset of `src`.
+    pub fn line_col(&self, offset: u32) -> (u32, u32) {
+        let line = self.breaks.partition_point(|b| *b < offset);
+        let start = line.checked_sub(1).map_or(0, |k| self.breaks[k] + 1);
+        let col = self.src[start as usize..offset as usize].chars().count();
+        (line as u32 + 1, col as u32 + 1)
     }
 
     /// What stands in a key before the name of a type or function of file `k`; a program of one
