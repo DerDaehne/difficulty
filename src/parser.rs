@@ -10,6 +10,7 @@
 use std::collections::HashSet;
 
 use crate::ast::*;
+use crate::checker::closest;
 use crate::diag::{Diag, Pos};
 use crate::lexer::{StrPart, Tok, Token};
 use crate::value_hint::Unfilled;
@@ -1201,6 +1202,15 @@ impl<'a> Parser<'a> {
                 "`pub` goes before a struct, enum, function, const or typedef",
                 "remove pub",
             )
+        };
+        let hint = match self.peek_n(1) {
+            Tok::Ident(word) if !removable && !inner && !self.types.contains(word) => {
+                closest(word, ["const", "typedef", "struct", "enum"].into_iter())
+                    .map_or(hint.to_string(), |keyword| {
+                        format!("did you mean {keyword}?")
+                    })
+            }
+            _ => hint.to_string(),
         };
         let word = self.tok(0);
         let rest = self.text(word.end, self.src.len() as u32);

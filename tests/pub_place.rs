@@ -417,3 +417,40 @@ fn a_surplus_brace_behind_a_generic_method_with_pub_is_the_only_message() {
     let got: Vec<_> = check_source(src).iter().map(|d| d.id).collect();
     assert_eq!(got, ["S1.stray_rbrace"]);
 }
+
+/// The one diagnostic of `line` in front of an empty `main`; `dif fix` leaves the file alone.
+fn only_of(line: &str) -> (&'static str, String) {
+    let src = format!("{line}\n\n{}", main_of(""));
+    let got = check_source(&src);
+    assert_eq!(got.len(), 1, "{line}: {got:#?}");
+    assert_eq!(fix_source("main.dif", &src, false).0, src, "{line}");
+    assert_eq!(got[0].fix, None, "{line}");
+    (got[0].id, got[0].hint.clone().unwrap_or_default())
+}
+
+#[test]
+fn pub_before_a_mistyped_keyword_names_that_keyword() {
+    for (typed, keyword, rest) in [
+        ("cosnt", "const", "int N = 1"),
+        ("typdef", "typedef", "int I"),
+    ] {
+        let want = ("R16.pub_target", format!("did you mean {keyword}?"));
+        assert_eq!(only_of(&format!("pub {typed} {rest}")), want);
+        let followed = format!("pub {keyword} {rest}\n\n{}", main_of(""));
+        assert_eq!(check_source(&followed), [], "{followed}");
+    }
+}
+
+#[test]
+fn pub_before_a_word_that_is_no_mistyped_keyword_is_to_be_removed() {
+    for line in ["pub foo", "pub int x = 1", "pub add(int a) {\n}"] {
+        let want = ("R16.pub_target", "remove pub".to_string());
+        assert_eq!(only_of(line), want);
+    }
+    // `Count` is as close to `const` as a typo, but it is a type of the file
+    let src = "struct Count {}\n\npub Count x = Count{}\n\nvoid main() {\n}\n";
+    let got = check_source(src);
+    assert_eq!(got[0].hint.as_deref(), Some("remove pub"), "{got:#?}");
+    let (id, hint) = only_of("pub strcut P {\n}");
+    assert_eq!((id, hint.as_str()), ("S1.fn_needs_params", "strcut P() {"));
+}

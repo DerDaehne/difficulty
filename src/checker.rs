@@ -4890,7 +4890,10 @@ fn breaks(b: &Block) -> bool {
 }
 
 /// The candidate with the smallest edit distance, if it is close enough.
-fn closest<'b>(name: &str, candidates: impl Iterator<Item = &'b str>) -> Option<&'b str> {
+pub(crate) fn closest<'b>(
+    name: &str,
+    candidates: impl Iterator<Item = &'b str>,
+) -> Option<&'b str> {
     // short names are too ambiguous: `min` is not `main`
     let limit = match name.chars().count() {
         1 | 2 => 1,

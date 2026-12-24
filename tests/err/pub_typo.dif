@@ -1,0 +1,6 @@
+// expect: error[R16] 3:1
+// pub before a typo of a keyword: the hint names the keyword
+pub cosnt int N = 1
+
+void main() {
+}
