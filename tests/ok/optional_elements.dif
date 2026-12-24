@@ -1,0 +1,103 @@
+// a plain value at a `?T` or `T!E` place of a builtin method or key is wrapped, as `push` does
+struct P {
+	str name
+}
+
+typedef ?int Oi
+
+str word() {
+	return "a{1}"
+}
+
+void numbers() {
+	[]?int l = [none, 1, 2, 1]
+	print(l.contains(1))
+	print(l.index_of(1))
+	print(l.count(1))
+	[]?Oi deep = [none, 3]
+	print(deep.contains(3))
+	print(deep.index_of(3))
+	print(deep.count(3))
+}
+
+void texts() {
+	[]?str l = [none, "a1", "b", "a1"]
+	str b = "b"
+	print(l.contains(b))
+	print(l.index_of(word()))
+	print(l.count("a{1}"))
+	[]?P ps = [none, P{name: "a1"}]
+	print(ps.contains(P{name: word()}))
+	print(ps.index_of(P{name: "a1"}))
+	print(ps.count(P{name: "z"}))
+}
+
+void results() {
+	[](int!str) l = [err("e"), 1]
+	print(l.contains(1))
+	print(l.index_of(1))
+	print(l.count(1))
+	[](?str!str) both = [none, word()]
+	print(both.contains(word()))
+	print(both.index_of("a1"))
+	print(both.count("a1"))
+}
+
+void keys() {
+	map[?int]int m = {none: 1, 2: 3}
+	print(m[2])
+	print(m.has(2))
+	print(m.remove(2))
+	print(m)
+	map[?str]str s = {none: "n", "a1": "x"}
+	print(s[word()])
+	print(s.has(word()))
+	print(s.remove(word()))
+	print(s)
+	map[(int!str)]int r = {err("e"): 1, 2: 3}
+	print(r[2])
+	print(r.has(2))
+	print(r.remove(2))
+	print(r)
+}
+
+int grow(mut []?int l, mut map[?int]int m) {
+	l.push(9)
+	m[9] = 1
+	return 9
+}
+
+// the receiver is read before a call in the argument changes it (R29)
+void order() {
+	[]?int l = [1]
+	map[?int]int m = {1: 1}
+	print(l.contains(grow(mut l, mut m)))
+	print(l.index_of(grow(mut l, mut m)))
+	print(l.count(grow(mut l, mut m)))
+	map[?int]int k = {1: 1}
+	print(k.has(grow(mut l, mut k)))
+	map[?int]int g = {1: 1}
+	print(g[grow(mut l, mut g)])
+	print(l)
+	print(m)
+	print(k)
+	print(g)
+}
+
+void find[T]([]?T l, map[?T]int m, T x) {
+	print(l.contains(x))
+	print(l.index_of(x))
+	print(l.count(x))
+	print(m[x])
+	print(m.has(x))
+}
+
+void main() {
+	numbers()
+	texts()
+	results()
+	keys()
+	order()
+	find([none, 4], {none: 1, 4: 2}, 4)
+	find([none, word()], {none: 1, word(): 2}, word())
+}

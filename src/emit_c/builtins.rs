@@ -155,7 +155,7 @@ impl<'a> Emitter<'a> {
             unreachable!("an index of a map")
         };
         let (kt, vt) = self.info.maps[i as usize];
-        let (pre, v) = self.ordered(&[Arg::Ref(base), Arg::Ref(idx)]);
+        let (pre, v) = self.ordered(&[Arg::Ref(base), Arg::RefAt(idx, kt)]);
         let copy = self.copy(vt, "*p_");
         let body = format!(
             "({{ {kc} k_ = {}; const {vc} *p_ = (const {vc} *)dif_map_get(&{}, &{}, {}, &k_, {}, {}); {} }})",
@@ -417,7 +417,7 @@ impl<'a> Emitter<'a> {
                 items.push(Arg::Val(&args[0], Ty::Int));
                 items.push(Arg::Val(&args[1], el));
             }
-            "contains" | "index_of" | "count" => items.push(Arg::Ref(&args[0])),
+            "contains" | "index_of" | "count" => items.push(Arg::RefAt(&args[0], el)),
             "filter" | "map" | "sort_by" | "any" | "all" => {
                 items.push(Arg::Ref(&args[0]));
             }
@@ -570,7 +570,7 @@ impl<'a> Emitter<'a> {
             items.push(Arg::Val(&args[0], kt));
             items.push(Arg::Val(&args[1], vt));
         } else {
-            items.extend(args.iter().map(Arg::Ref));
+            items.extend(args.iter().map(|a| Arg::RefAt(a, kt)));
         }
         let (pre, v) = self.ordered(&items);
         let kc = self.c_ty(kt);

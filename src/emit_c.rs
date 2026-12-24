@@ -548,12 +548,13 @@ impl Emitter<'_> {
 }
 
 /// An operand of a call: an owned value (with the type of its place, so `T` becomes
-/// `?T`/`T!E` there), a borrowed one (read only), or the address of a place (`mut`, a
-/// receiver that is changed).
+/// `?T`/`T!E` there), a borrowed one (read only; `RefAt` adapts it to its place like `Val`),
+/// or the address of a place (`mut`, a receiver that is changed).
 #[derive(Clone, Copy)]
 enum Arg<'a> {
     Val(&'a Expr, Ty),
     Ref(&'a Expr),
+    RefAt(&'a Expr, Ty),
     Addr(&'a Expr),
 }
 
@@ -2434,9 +2435,9 @@ impl<'a> Emitter<'a> {
     /// Operands left to right (R29): when one of them calls something, all of them go
     /// into temporaries first (a call can change a place another operand reads).
     fn ordered(&mut self, items: &[Arg<'a>]) -> (String, Vec<String>) {
-        let calls = items
-            .iter()
-            .any(|a| matches!(a, Arg::Val(e, _) | Arg::Ref(e) if self.has_call(e)));
+        let calls = items.iter().any(
+            |a| matches!(a, Arg::Val(e, _) | Arg::Ref(e) | Arg::RefAt(e, _) if self.has_call(e)),
+        );
         let mut pre = String::new();
         let mut vals = Vec::new();
         for a in items {
@@ -2460,22 +2461,26 @@ impl<'a> Emitter<'a> {
                         vals.push(v);
                     }
                 }
-                Arg::Ref(e) => {
+                Arg::Ref(e) | Arg::RefAt(e, _) => {
                     let t = self.ty(e);
-                    if calls && items.len() >= 2 && !self.plain(e) {
+                    let v = if calls && items.len() >= 2 && !self.plain(e) {
                         let v = self.expr(e);
                         if self.managed(t) {
                             let m = self.mtemp(t);
                             let _ = write!(pre, "{}, {m} = {v}, ", self.drop_e(t, &m));
-                            vals.push(m);
+                            m
                         } else {
                             let m = self.temp(self.c_ty(t), "t");
                             let _ = write!(pre, "{m} = {v}, ");
-                            vals.push(m);
+                            m
                         }
                     } else {
-                        vals.push(self.bor(e));
-                    }
+                        self.bor(e)
+                    };
+                    vals.push(match *a {
+                        Arg::RefAt(_, want) => self.wrap(want, t, v),
+                        _ => v,
+                    });
                 }
             }
         }

@@ -1,0 +1,49 @@
+true
+some(1)
+2
+true
+some(1)
+1
+true
+some(1)
+2
+true
+some(1)
+0
+true
+some(1)
+1
+true
+some(1)
+1
+some(3)
+true
+true
+{none: 1}
+some("x")
+true
+true
+{none: "n"}
+some(3)
+true
+true
+{err("e"): 1}
+false
+some(1)
+2
+false
+none
+[some(1), some(9), some(9), some(9), some(9), some(9)]
+{some(1): 1, some(9): 1}
+{some(1): 1, some(9): 1}
+{some(1): 1, some(9): 1}
+true
+some(1)
+1
+some(2)
+true
+true
+some(1)
+1
+some(2)
+true
