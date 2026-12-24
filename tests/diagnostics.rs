@@ -178,10 +178,9 @@ fn one_cause_one_message() {
     let d = one("let x = 5\n");
     assert_eq!((d.code, hint(&d)), ("R2", "const int x = 5"));
     let d = one("int x\n");
-    assert_eq!(
-        (d.code, hint(&d)),
-        ("R2", "give it a value: const int x = 0")
-    );
+    let moved =
+        "if it never changes: const int x = …; else declare it in main and pass it with mut";
+    assert_eq!((d.code, hint(&d)), ("R4", moved));
     let d = one("}\nvoid main() {\n}\n");
     assert_eq!((d.code, d.pos.line), ("S1", 1));
     assert_eq!(

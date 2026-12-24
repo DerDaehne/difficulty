@@ -1,0 +1,4 @@
+// expect: error[R5] 3:7
+void main() {
+	int a[10]
+}

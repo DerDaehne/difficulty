@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use crate::ast::{Decl, Module, UseDecl};
 use crate::diag::{Diag, Pos};
+use crate::value_hint::{self, Unfilled};
 use crate::{generics, lexer, parser};
 
 /// Where the files of a program come from; paths are built from the start file or base folder.
@@ -80,7 +81,9 @@ pub(crate) struct File {
     pub src: String,
     pub module: Module,
     /// The messages of the lexer and the parser; `load` moves them into `Program::diags`.
-    diags: Vec<Diag>,
+    pub diags: Vec<Diag>,
+    /// The hints of `diags` that wait for a value.
+    pub unfilled: Vec<Unfilled>,
     id: Option<PathBuf>,
 }
 
@@ -115,6 +118,7 @@ pub(crate) fn load(start: &Start, source: &dyn Source) -> Program {
     loader.add(start.path.to_string(), start_name(start), start.bytes, id);
     loader.follow_uses();
     loader.reread();
+    value_hint::fill(&mut loader.out.files);
     let diags = loader.out.files.iter_mut();
     let diags = diags.flat_map(|f| std::mem::take(&mut f.diags));
     loader.out.diags.extend(diags);
@@ -133,22 +137,19 @@ fn start_name(start: &Start) -> String {
 }
 
 /// Lexes and parses one file; `generics` as in `parser::parse_in`.
-fn parse(src: &str, generics: Option<HashSet<String>>) -> (Module, Vec<Diag>) {
+fn parse(src: &str, generics: Option<HashSet<String>>) -> (Module, Vec<Diag>, Vec<Unfilled>) {
     let (toks, mut diags) = lexer::lex(src);
-    let (module, more) = parser::parse_in(src, &toks, &diags, generics);
+    let (module, more, unfilled) = parser::parse_in(src, &toks, &diags, generics);
     diags.extend(more);
-    (module, diags)
+    (module, diags, unfilled)
 }
 
 impl Loader<'_> {
     /// Takes a file into the program and returns its index.
     fn add(&mut self, path: String, dotted: String, bytes: &[u8], id: Option<PathBuf>) -> usize {
-        let (src, module, mut diags) = match lexer::decode(bytes) {
-            Ok(src) => {
-                let (module, diags) = parse(src, None);
-                (src.to_string(), module, diags)
-            }
-            Err(d) => (String::new(), Module::default(), vec![d]),
+        let (src, (module, mut diags, unfilled)) = match lexer::decode(bytes) {
+            Ok(src) => (src.to_string(), parse(src, None)),
+            Err(d) => (String::new(), (Module::default(), vec![d], Vec::new())),
         };
         for d in &mut diags {
             d.file = path.as_str().into();
@@ -163,6 +164,7 @@ impl Loader<'_> {
             src,
             module,
             diags,
+            unfilled,
             id,
         });
         index
@@ -193,7 +195,7 @@ impl Loader<'_> {
             .collect();
         for (k, names) in again {
             let file = &mut self.out.files[k];
-            let (mut module, mut diags) = parse(&file.src, Some(names));
+            let (mut module, mut diags, unfilled) = parse(&file.src, Some(names));
             for (new, old) in module.decls.iter_mut().zip(&file.module.decls) {
                 if let (Decl::Use(new), Decl::Use(old)) = (new, old) {
                     new.target = old.target;
@@ -204,6 +206,7 @@ impl Loader<'_> {
             }
             file.module = module;
             file.diags = diags;
+            file.unfilled = unfilled;
         }
     }
 

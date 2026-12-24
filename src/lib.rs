@@ -10,6 +10,7 @@ pub mod lexer;
 pub mod live;
 pub mod load;
 pub mod parser;
+mod value_hint;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;

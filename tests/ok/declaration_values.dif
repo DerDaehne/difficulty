@@ -1,0 +1,45 @@
+struct Hall {
+	int rows = 1
+}
+
+struct Seat {
+	int row
+}
+
+struct Tree[T] {
+	[]T items = []
+}
+
+typedef Hall Room
+
+struct Box {
+	Hall h = Hall{}
+	Tree[int] t = Tree{}
+	[]int xs = repeat(0, 4)
+	[]Hall hs = repeat(Hall{}, 2)
+}
+
+void main() {
+	int a = 0
+	i8 b = 0
+	u64 c = 0
+	f64 d = 0
+	str e = ""
+	bool f = false
+	rune g = ' '
+	[]int h = []
+	map[str]int i = {}
+	?int j = none
+	?(int(int)) k = none
+	Hall l = Hall{}
+	Tree[int] m = Tree{}
+	Room n = Hall{}
+	[]int o = repeat(0, 3)
+	[][]int p = repeat(repeat(0, 4), 3)
+	[]Seat q = []
+	str r = ""
+	Box box = Box{}
+	print("{a} {b} {c} {d} <{e}> {f} <{g}> {h} {i} {j} {k == none}")
+	print("{l} {m} {n} {o} {p} {q} <{r}>")
+	print(box)
+}

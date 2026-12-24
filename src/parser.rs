@@ -12,6 +12,7 @@ use std::collections::HashSet;
 use crate::ast::*;
 use crate::diag::{Diag, Pos};
 use crate::lexer::{StrPart, Tok, Token};
+use crate::value_hint::Unfilled;
 
 /// Deepest nesting of blocks and expressions; deeper input is S1, not a stack overflow.
 const MAX_DEPTH: u32 = 256;
@@ -19,17 +20,20 @@ const MAX_DEPTH: u32 = 256;
 /// Most binary operators in one expression (a chain is a deep tree as well).
 const MAX_OPS: u32 = 1024;
 
+const NUMBER_TYPES: [&str; 9] = ["int", "i8", "i16", "i32", "u8", "u16", "u32", "u64", "f64"];
+
 pub fn parse(src: &str, toks: &[Token], lex: &[Diag]) -> (Module, Vec<Diag>) {
-    parse_in(src, toks, lex, None)
+    let (module, diags, _) = parse_in(src, toks, lex, None);
+    (module, diags)
 }
 
 /// `foreign` holds the generic names of the used modules, `m.max`, once all files are loaded.
-pub fn parse_in(
+pub(crate) fn parse_in(
     src: &str,
     toks: &[Token],
     lex: &[Diag],
     foreign: Option<HashSet<String>>,
-) -> (Module, Vec<Diag>) {
+) -> (Module, Vec<Diag>, Vec<Unfilled>) {
     let breaks = lex
         .iter()
         .filter(|d| matches!(d.code, "L1" | "L5"))
@@ -44,7 +48,7 @@ pub fn parse_in(
     p.own_modules = own_module_names(toks);
     p.modules.extend(p.own_modules.iter().cloned());
     let m = p.module();
-    (m, p.out)
+    (m, p.out, p.unfilled)
 }
 
 fn brackets_pair_up(toks: &[Token]) -> bool {
@@ -276,6 +280,16 @@ struct Outer {
     body: usize,
 }
 
+/// Where `int a[10]` stands.
+enum ArrayPlace {
+    Variable,
+    Const,
+    /// A variable or const at the top level.
+    Global,
+    /// A field of the named struct.
+    Field(String),
+}
+
 struct Parser<'a> {
     src: &'a str,
     t: &'a [Token],
@@ -331,6 +345,8 @@ struct Parser<'a> {
     /// Those of them that stand for `std.io`.
     io_names: HashSet<String>,
     out: Vec<Diag>,
+    /// The hints that wait for the value of their type (`value_hint::fill`).
+    unfilled: Vec<Unfilled>,
 }
 
 impl<'a> Parser<'a> {
@@ -368,6 +384,7 @@ impl<'a> Parser<'a> {
             public: HashSet::new(),
             io_names: HashSet::new(),
             out: Vec::new(),
+            unfilled: Vec::new(),
         }
     }
 
@@ -1282,9 +1299,7 @@ impl<'a> Parser<'a> {
                 return self.func().map(Decl::Func);
             }
             let v = self.var_decl(true)?;
-            let msg = format!("variable `{}` outside a function", v.name);
-            let hint = "make it const, or move it into a function".to_string();
-            self.err("R4.var_outside_fn", v.pos, msg, Some(hint));
+            self.global_var(&v);
             return Some(Decl::Const(v));
         }
         // A statement at the top level: its R1 replaces whatever the statement reports, but not
@@ -2295,21 +2310,27 @@ impl<'a> Parser<'a> {
         self.declaring = true;
         let ty = self.type_ref();
         let (name, pos) = self.name()?;
-        if !self.is_op("=") {
-            let default = match ty.name.as_str() {
-                "bool" => "false",
-                "str" => "\"\"",
-                _ => "0",
+        if self.c_array_ahead() {
+            let place = match (is_const, top) {
+                (_, true) => ArrayPlace::Global,
+                (true, false) => ArrayPlace::Const,
+                (false, false) => ArrayPlace::Variable,
             };
-            let c = if is_const || top { "const " } else { "" };
-            let written = self.written(&ty.name);
-            let hint = format!("give it a value: {c}{written} {name} = {default}");
-            self.err(
-                "R2.needs_value",
+            let (ty, value) = self.c_array(ty, &name, place)?;
+            let value = value.unwrap_or_else(|| self.missing(pos));
+            return Some(VarDecl {
+                is_const,
+                ty,
+                name,
                 pos,
-                format!("`{name}` needs a value"),
-                Some(hint),
-            );
+                value,
+            });
+        }
+        if !self.is_op("=") {
+            // a global that may change is reported for that, not for its value
+            if is_const || !top {
+                self.needs_value(&ty, &name, pos, is_const);
+            }
             let value = self.missing(pos);
             return Some(VarDecl {
                 is_const,
@@ -2328,6 +2349,280 @@ impl<'a> Parser<'a> {
             pos,
             value,
         })
+    }
+
+    fn needs_value(&mut self, ty: &TypeRef, name: &str, pos: Pos, is_const: bool) {
+        let c = if is_const { "const " } else { "" };
+        let before = format!("give it a value: {c}{} {name} = ", self.written(&ty.name));
+        let hint = format!("{before}…");
+        // nobody means a constant that is `0`: a const keeps the `…`
+        if !is_const {
+            self.unfilled.push(Unfilled {
+                at: pos,
+                before,
+                ty: ty.name.clone(),
+                lengths: Vec::new(),
+                owner: None,
+            });
+        }
+        let msg = format!("`{name}` needs a value");
+        self.err("R2.needs_value", pos, msg, Some(hint));
+    }
+
+    /// A variable at the top level: only `const` is global (R4).
+    fn global_var(&mut self, v: &VarDecl) {
+        let value = match self.is_constant(&v.value) {
+            true => one_line(self.expr_text(&v.value)),
+            false => "…",
+        };
+        let hint = format!(
+            "if it never changes: const {} {} = {value}; else declare it in main and pass it with mut",
+            self.written(&v.ty.name),
+            v.name
+        );
+        let msg = format!("variable `{}` outside a function", v.name);
+        self.err("R4.var_outside_fn", v.pos, msg, Some(hint));
+    }
+
+    /// Whether the value can be that of a global const. A call other than a conversion and a
+    /// struct literal cannot.
+    fn is_constant(&self, e: &Expr) -> bool {
+        let all = |es: &[Expr]| es.iter().all(|e| self.is_constant(e));
+        match &e.kind {
+            ExprKind::Int(_)
+            | ExprKind::Float(_)
+            | ExprKind::Rune(_)
+            | ExprKind::Bool(_)
+            | ExprKind::NoneVal => true,
+            ExprKind::Str(parts) => parts.iter().all(|p| matches!(p, StrSeg::Lit(_))),
+            ExprKind::Ident(n) => self.consts.contains(n),
+            // a variant or a const of a module
+            ExprKind::Field(..) => true,
+            ExprKind::Unary(_, x) | ExprKind::Paren(x) | ExprKind::SomeVal(x) => {
+                self.is_constant(x)
+            }
+            ExprKind::Binary(_, a, b, _) => self.is_constant(a) && self.is_constant(b),
+            ExprKind::ListLit(es) => all(es),
+            ExprKind::MapLit(es) => {
+                (es.iter()).all(|(k, v)| self.is_constant(k) && self.is_constant(v))
+            }
+            ExprKind::Call(f, args) => {
+                matches!(&f.kind, ExprKind::Ident(n) if NUMBER_TYPES.contains(&n.as_str()))
+                    && all(args)
+            }
+            _ => false,
+        }
+    }
+
+    /// `name[3]`, `name[]`, `name[3][4]` behind the name of a variable or field: groups that
+    /// close on their line, then a value or the end of the declaration.
+    fn c_array_ahead(&self) -> bool {
+        let mut k = 0;
+        while *self.peek_n(k) == Tok::Op("[") {
+            let mut depth = 0;
+            loop {
+                match self.peek_n(k) {
+                    Tok::Op("[") => depth += 1,
+                    Tok::Op("]") => depth -= 1,
+                    Tok::Nl | Tok::Eof => return false,
+                    _ => {}
+                }
+                k += 1;
+                if depth == 0 {
+                    break;
+                }
+            }
+        }
+        k > 0
+            && matches!(
+                self.peek_n(k),
+                Tok::Nl | Tok::Eof | Tok::Semi | Tok::Op("=" | "}")
+            )
+    }
+
+    /// The C form `int a[10]` (R5): one message with the list declaration, read on as that list.
+    fn c_array(
+        &mut self,
+        mut ty: TypeRef,
+        name: &str,
+        place: ArrayPlace,
+    ) -> Option<(TypeRef, Option<Expr>)> {
+        let open = self.pos();
+        let mut lengths = Vec::new();
+        while self.is_op("[") {
+            lengths.push(self.array_length()?);
+        }
+        let end = self.last_end;
+        let element = std::mem::take(&mut ty.name);
+        let lists = "[]".repeat(lengths.len());
+        ty.name = format!("{lists}{}", element_name(element.clone()));
+        let is_char = element == "char";
+        let typed = match is_char {
+            true => "str".to_string(),
+            false => self.written(&ty.name),
+        };
+        let c = match place {
+            ArrayPlace::Const | ArrayPlace::Global => "const ",
+            _ => "",
+        };
+        let before = format!("{c}{typed} {name} = ");
+
+        let (text, value) = if self.is_op("=") {
+            self.bump();
+            self.array_value(&element, lengths.len(), &place)
+        } else if is_char && matches!(place, ArrayPlace::Variable | ArrayPlace::Field(_)) {
+            ("\"\"".to_string(), None)
+        } else {
+            let text = self.unfilled_list(open, &before, element, &lengths, &place);
+            (text.to_string(), None)
+        };
+        let fixable = !is_char
+            && value
+                .as_ref()
+                .is_some_and(|v| self.keeps_length(v, &lengths));
+
+        let mut d = Diag::new("R5.list_form", open, LIST_FORM).hint(format!("{before}{text}"));
+        if fixable && !self.has_comment(ty.pos.offset, end) {
+            let written = format!("{typed} {name}");
+            d = d.fix(ty.pos.offset, end, self.unglued(&written, end));
+        }
+        self.report(d);
+        Some((ty, value))
+    }
+
+    /// The value behind `=` as the hint writes it, and as read unless it is C's braces.
+    fn array_value(
+        &mut self,
+        element: &str,
+        levels: usize,
+        place: &ArrayPlace,
+    ) -> (String, Option<Expr>) {
+        if self.is_op("{") {
+            return (self.brace_list(element, levels), None);
+        }
+        let value = self.expr();
+        let text = match element == "char" && matches!(value.kind, ExprKind::Str(_)) {
+            true => one_line(self.expr_text(&value)).to_string(),
+            false => self.list_text(&value, place),
+        };
+        (text, Some(value))
+    }
+
+    /// One `[…]`; the length as written, `None` for `[]`.
+    fn array_length(&mut self) -> Option<Option<(String, Option<u128>)>> {
+        self.bump(); // [
+        if self.is_op("]") {
+            self.bump();
+            return Some(None);
+        }
+        let number = match self.peek() {
+            Tok::Int(n) if *self.peek_n(1) == Tok::Op("]") => Some(*n),
+            _ => None,
+        };
+        let length = self.expr();
+        let text = self.expr_text(&length).to_string();
+        self.expect_op("]").then_some(Some((text, number)))
+    }
+
+    /// The value of a list declaration that has none: `repeat` with the lengths, filled in
+    /// later, and `[]` where a length is missing. A const and a global take neither.
+    fn unfilled_list(
+        &mut self,
+        at: Pos,
+        before: &str,
+        element: String,
+        lengths: &[Option<(String, Option<u128>)>],
+        place: &ArrayPlace,
+    ) -> &'static str {
+        if matches!(place, ArrayPlace::Const | ArrayPlace::Global) {
+            return "…";
+        }
+        let written: Option<Vec<String>> = (lengths.iter())
+            .map(|l| l.as_ref().map(|(text, _)| text.clone()))
+            .collect();
+        let Some(lengths) = written else {
+            return "[]";
+        };
+        let owner = match place {
+            ArrayPlace::Field(owner) => Some(owner.clone()),
+            _ => None,
+        };
+        self.unfilled.push(Unfilled {
+            at,
+            before: before.to_string(),
+            ty: element,
+            lengths,
+            owner,
+        });
+        "[]"
+    }
+
+    /// No fix may drop a length that the value does not show.
+    fn keeps_length(&self, value: &Expr, lengths: &[Option<(String, Option<u128>)>]) -> bool {
+        let unsized_form = lengths.iter().all(Option::is_none);
+        match (&value.kind, lengths) {
+            (ExprKind::ListLit(es), [Some((_, Some(n)))]) => *n == es.len() as u128,
+            (ExprKind::ListLit(_), _) => unsized_form,
+            (ExprKind::Ident(_) | ExprKind::Call(..) | ExprKind::Field(..), _) => unsized_form,
+            _ => false,
+        }
+    }
+
+    /// The written value behind `name =`; `…` where it cannot stand there as it is.
+    fn list_text(&self, value: &Expr, place: &ArrayPlace) -> String {
+        let could_be_list = matches!(
+            value.kind,
+            ExprKind::ListLit(_) | ExprKind::Ident(_) | ExprKind::Call(..) | ExprKind::Field(..)
+        );
+        let at_top = matches!(place, ArrayPlace::Global);
+        if !could_be_list || (at_top && !self.is_constant(value)) {
+            return "…".to_string();
+        }
+        one_line(self.expr_text(value)).to_string()
+    }
+
+    /// C's `{1, 2, 3}` as `[1, 2, 3]`: plain values in as many levels as there are lengths,
+    /// else `…`. Reads the braces, so that nothing else is reported for them.
+    fn brace_list(&mut self, element: &str, levels: usize) -> String {
+        let scalar = NUMBER_TYPES.contains(&element) || matches!(element, "bool" | "str" | "rune");
+        let (mut depth, mut deepest, mut plain) = (0, 0, scalar);
+        let mut text = String::new();
+        loop {
+            let token = self.tok(0);
+            match &token.tok {
+                Tok::Op("{") => {
+                    depth += 1;
+                    deepest = deepest.max(depth);
+                    text.push('[');
+                }
+                Tok::Op("}") => {
+                    depth -= 1;
+                    let kept = text.trim_end_matches(", ").len();
+                    text.truncate(kept);
+                    text.push(']');
+                }
+                Tok::Op(",") => text.push_str(", "),
+                Tok::Nl => {}
+                Tok::Eof => return "…".to_string(),
+                Tok::Int(_)
+                | Tok::Float(_)
+                | Tok::Rune(_)
+                | Tok::Str(_)
+                | Tok::Ident(_)
+                | Tok::Kw("true" | "false")
+                | Tok::Op("-") => text.push_str(self.text(token.pos.offset, token.end)),
+                _ => plain = false,
+            }
+            self.bump();
+            if depth == 0 {
+                break;
+            }
+        }
+        let empty = text == "[]";
+        match plain && (deepest == levels || empty) {
+            true => text,
+            false => "…".to_string(),
+        }
     }
 
     /// `var/let/auto x = v`: R2 with the derived type; it still counts as a declaration.
@@ -3315,11 +3610,16 @@ impl<'a> Parser<'a> {
             let Some((fname, fpos)) = self.name() else {
                 return self.bail();
             };
-            let default = if self.is_op("=") {
+            let (ty, default) = if self.c_array_ahead() {
+                let Some(list) = self.c_array(ty, &fname, ArrayPlace::Field(name.clone())) else {
+                    return self.bail();
+                };
+                list
+            } else if self.is_op("=") {
                 self.bump();
-                Some(self.expr())
+                (ty, Some(self.expr()))
             } else {
-                None
+                (ty, None)
             };
             fields.push(Field {
                 ty,
@@ -4461,10 +4761,17 @@ fn std_names(toks: &[Token]) -> (HashSet<String>, HashSet<String>) {
     (qualifiers, bound_to_io)
 }
 
-/// The name of a type as a list element: `!E` and a function type need parentheses there,
-/// unless they already stand in some.
-fn element_name(name: String) -> String {
-    let mut rest = name.as_str();
+/// A hint stays one line.
+fn one_line(text: &str) -> &str {
+    match text.contains('\n') {
+        true => "…",
+        false => text,
+    }
+}
+
+/// A written type without the `[]`, `?` and `map[K]` in front of it.
+pub(crate) fn unwrapped(name: &str) -> &str {
+    let mut rest = name;
     loop {
         if let Some(r) = rest.strip_prefix("[]").or_else(|| rest.strip_prefix('?')) {
             rest = r;
@@ -4474,8 +4781,19 @@ fn element_name(name: String) -> String {
             break;
         }
     }
-    let grouped = rest.starts_with('(') && closing(rest, '(', ')') + 1 == rest.len();
-    if rest.contains(['!', '(']) && !grouped {
+    rest
+}
+
+/// Whether the parentheses of `(…)` enclose all of `text`.
+pub(crate) fn grouped(text: &str) -> bool {
+    text.starts_with('(') && closing(text, '(', ')') + 1 == text.len()
+}
+
+/// The name of a type as a list element: `!E` and a function type need parentheses there,
+/// unless they already stand in some.
+fn element_name(name: String) -> String {
+    let rest = unwrapped(&name);
+    if rest.contains(['!', '(']) && !grouped(rest) {
         format!("({name})")
     } else {
         name

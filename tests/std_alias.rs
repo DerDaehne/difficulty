@@ -289,7 +289,7 @@ fn a_foreign_type_form_keeps_the_name_of_the_file() {
             ),
             (
                 "void main() {\n\t{s}.IoErr e\n\tprint(e)\n}\n",
-                "give it a value: {s}.IoErr e = 0",
+                "give it a value: {s}.IoErr e = {s}.IoErr.…",
             ),
         ] {
             let src = source(n.uses, body, n.s);

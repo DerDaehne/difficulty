@@ -1,0 +1,6 @@
+// expect: error[R4] 2:5
+int counter
+
+void main() {
+	counter = 1
+}
