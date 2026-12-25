@@ -291,7 +291,7 @@ fn build(args: &[String]) -> Result<ExitCode, ExitCode> {
             .file_stem()
             .map_or("a.out".into(), |s| s.to_string_lossy().into_owned())
     });
-    let built = compile(&o.file, Path::new(&out));
+    let built = compile(&o.file, Path::new(&out), "-O2");
     let _ = std::fs::remove_dir_all(work_dir()?);
     built?;
     Ok(ExitCode::SUCCESS)
@@ -301,7 +301,8 @@ fn run(args: &[String]) -> Result<ExitCode, ExitCode> {
     let o = opts(args, false, false)?;
     let dir = work_dir()?;
     let exe = dir.join("program");
-    let built = compile(&o.file, &exe);
+    // starting soon matters more here than the last bit of speed; `dif test` does the same
+    let built = compile(&o.file, &exe, "-O1");
     let status = built.and_then(|()| {
         Command::new(&exe).status().map_err(|e| {
             eprintln!("dif: cannot start the program: {e}");
@@ -326,8 +327,8 @@ fn work_dir() -> Result<PathBuf, ExitCode> {
     Ok(dir)
 }
 
-/// `.dif` → C → native program at `out`.
-fn compile(file: &str, out: &Path) -> Result<(), ExitCode> {
+/// `.dif` → C → native program at `out`, optimised by the C compiler at `level`.
+fn compile(file: &str, out: &Path, level: &str) -> Result<(), ExitCode> {
     let bytes = read(file)?;
     let start = dif::Start::single(file, &bytes);
     let c = dif::compile_program(&start, &dif::Disk).map_err(|checked| {
@@ -344,7 +345,7 @@ fn compile(file: &str, out: &Path) -> Result<(), ExitCode> {
     let result = Command::new(&cc)
         .args([
             "-std=c11",
-            "-O2",
+            level,
             "-fno-strict-aliasing",
             "-ffp-contract=off",
             "-s",

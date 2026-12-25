@@ -387,3 +387,20 @@ fn captures_inside_list_literals() {
         ("x 4 4 3 3x\n".into(), String::new(), 0)
     );
 }
+
+/// `dif run` starts sooner with less optimisation, `dif build` makes the fast program.
+#[test]
+fn run_optimises_less_than_build() {
+    let root = env!("CARGO_MANIFEST_DIR");
+    for (command, level) in [("run", " -O1 "), ("build", " -O2 ")] {
+        let r = Command::new(env!("CARGO_BIN_EXE_dif"))
+            .env("CC", format!("{root}/tests/cc/show_args.sh"))
+            .arg(command)
+            .arg(format!("{root}/examples/hello.dif"))
+            .output()
+            .unwrap();
+        let err = String::from_utf8_lossy(&r.stderr);
+        assert_eq!(err.matches(" -O").count(), 1, "{command}: {err}");
+        assert!(err.contains(level), "{command}: {err}");
+    }
+}
