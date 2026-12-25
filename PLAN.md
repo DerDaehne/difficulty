@@ -1419,7 +1419,7 @@ Makros · Klassen, Vererbung, Objekte · Exceptions · Operator-Überladung (v0)
 
 Die Ergänzungen in M3, M5 und v0.4 stammen aus einem Editor-Entwurf (raylib-Oberfläche, Plugins als live geladene `.so`).
 
-**ADR 017: Syntax-Verschlankung** (Entscheidung des Menschen 2026-11-28, nach einem unabhängigen Gutachten zur Syntax). Leitlinie: „C in angenehm, kein Syntax-Zoo“. Gezählt nach der Regel des Gutachtens (jede Form, die ein Leser über C hinaus kennen muss): heute 179 Formen, die alte Roadmap 217, nach ADR 017 172 (−21 %), davon nicht aus C bekannt 131 → 88 (−33 %). Die Roadmap kommt damit ohne Zuwachs gegenüber heute aus. Bis M3b gebaut ist, beschreiben docs/spec.md, llms.txt und die Beispiele in §3/§4 noch die alten Formen.
+**ADR 017: Syntax-Verschlankung** (Entscheidung des Menschen 2026-11-28, nach einem unabhängigen Gutachten zur Syntax). Leitlinie: „C in angenehm, kein Syntax-Zoo“. Gezählt nach der Regel des Gutachtens (jede Form, die ein Leser über C hinaus kennen muss): heute 179 Formen, die alte Roadmap 217, nach ADR 017 172 (−21 %), davon nicht aus C bekannt 131 → 88 (−33 %). Die Roadmap kommt damit ohne Zuwachs gegenüber heute aus. M3b ist gebaut: docs/spec.md, llms.txt und die Beispiele zeigen nur die neuen Formen.
 
 M3b, gebaute Formen (alt → neu):
 
