@@ -30,7 +30,7 @@ pub use modules::{imports, order, Import, Whole};
 use place::{Given, Site};
 
 /// The sized number types of part 2c (R8); `int` is `Ty::Int`.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
 pub enum Num {
     I8,
     I16,
@@ -81,7 +81,7 @@ impl Num {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
 pub enum Ty {
     Int,
     Bool,

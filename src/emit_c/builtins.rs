@@ -3,6 +3,7 @@
 
 use std::fmt::Write;
 
+use super::types::Helper;
 use super::{Arg, Emitter};
 use crate::ast::*;
 use crate::checker::{Num, Ty};
@@ -36,7 +37,7 @@ impl<'a> Emitter<'a> {
             Ty::Str => format!("dif_eprint_str({v})"),
             Ty::Int if !err => format!("dif_print_int({v})"),
             Ty::Bool if !err => format!("dif_print_bool({v})"),
-            t if Self::composite(t) && !err => format!("dif_print_{}({v})", self.sfx(t)),
+            t if Self::composite(t) && !err => format!("{}({v})", self.helper(Helper::Print(t))),
             t => {
                 let put = self.put(t, "&b_", &v, false);
                 let out = if err {
@@ -401,7 +402,11 @@ impl<'a> Emitter<'a> {
     ) -> String {
         let bt = self.ty(base);
         let el = self.elem_of(bt);
-        let (ect, d) = (self.c_ty(el), self.dty(el));
+        let ect = self.c_ty(el);
+        let d = match m {
+            "len" | "is_empty" | "any" | "all" | "join" => String::new(),
+            _ => self.dty(el),
+        };
         let (l, c) = at;
         let changes = matches!(
             m,
@@ -560,7 +565,10 @@ impl<'a> Emitter<'a> {
             unreachable!("map method on a non-map")
         };
         let (kt, vt) = self.info.maps[i as usize];
-        let (kd, vd) = (self.dty(kt), self.dty(vt));
+        let (kd, vd) = match m {
+            "len" => (String::new(), String::new()),
+            _ => (self.dty(kt), self.dty(vt)),
+        };
         let (l, c) = at;
         let mut items = vec![if matches!(m, "remove" | "add") {
             Arg::Addr(base)
@@ -634,23 +642,28 @@ impl<'a> Emitter<'a> {
         let (pre, v) = self.ordered(&items);
         let body = match (module, name) {
             ("io", "read_file") => format!(
-                "({{ dif_str o_; dif_ioerr x_; {r} r_ = {{0}}; if (dif_io_read_file({}, &o_, &x_)) {{ r_.ok = true; r_.v = o_; }} else {{ r_.e = dif_ioerr_val(x_); }} r_; }})",
-                v[0]
+                "({{ dif_str o_; dif_ioerr x_; {r} r_ = {{0}}; if (dif_io_read_file({}, &o_, &x_)) {{ r_.ok = true; r_.v = o_; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
+                v[0],
+                io_err = self.helper(Helper::IoErr)
             ),
             ("io", "write_file") => format!(
-                "({{ dif_ioerr x_; {r} r_ = {{0}}; if (dif_io_write_file({}, {}, &x_)) {{ r_.ok = true; }} else {{ r_.e = dif_ioerr_val(x_); }} r_; }})",
-                v[0], v[1]
+                "({{ dif_ioerr x_; {r} r_ = {{0}}; if (dif_io_write_file({}, {}, &x_)) {{ r_.ok = true; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
+                v[0], v[1],
+                io_err = self.helper(Helper::IoErr)
             ),
             ("io", "read_lines") => format!(
-                "({{ dif_list *o_; dif_ioerr x_; {r} r_ = {{0}}; if (dif_io_read_lines({}, &o_, &x_)) {{ r_.ok = true; r_.v = o_; }} else {{ r_.e = dif_ioerr_val(x_); }} r_; }})",
-                v[0]
+                "({{ dif_list *o_; dif_ioerr x_; {r} r_ = {{0}}; if (dif_io_read_lines({}, &o_, &x_)) {{ r_.ok = true; r_.v = o_; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
+                v[0],
+                io_err = self.helper(Helper::IoErr)
             ),
             ("io", "write_lines") => format!(
-                "({{ dif_ioerr x_; {r} r_ = {{0}}; if (dif_io_write_lines({}, {}, &x_)) {{ r_.ok = true; }} else {{ r_.e = dif_ioerr_val(x_); }} r_; }})",
-                v[0], v[1]
+                "({{ dif_ioerr x_; {r} r_ = {{0}}; if (dif_io_write_lines({}, {}, &x_)) {{ r_.ok = true; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
+                v[0], v[1],
+                io_err = self.helper(Helper::IoErr)
             ),
             ("io", "read_line") => format!(
-                "({{ dif_str o_; dif_ioerr x_; {r} r_ = {{0}}; int k_ = dif_io_read_line(&o_, &x_); if (k_ > 0) {{ r_.ok = true; r_.v.some = true; r_.v.v = o_; }} else if (k_ == 0) {{ r_.ok = true; }} else {{ r_.e = dif_ioerr_val(x_); }} r_; }})"
+                "({{ dif_str o_; dif_ioerr x_; {r} r_ = {{0}}; int k_ = dif_io_read_line(&o_, &x_); if (k_ > 0) {{ r_.ok = true; r_.v.some = true; r_.v.v = o_; }} else if (k_ == 0) {{ r_.ok = true; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
+                io_err = self.helper(Helper::IoErr)
             ),
             ("os", "args") => format!("dif_os_args({l}, {c})"),
             ("os", "exit") => format!("dif_os_exit({}, {l}, {c})", v[0]),
@@ -913,12 +926,7 @@ impl<'a> Emitter<'a> {
         body: &'a Block,
         d: usize,
     ) {
-        let io_err = self
-            .info
-            .types
-            .iter()
-            .position(|t| t.name == "io.IoErr")
-            .map_or(Ty::Err, |i| Ty::Named(i as u32));
+        let io_err = self.io_err();
         let res = self
             .info
             .ress
@@ -937,7 +945,13 @@ impl<'a> Emitter<'a> {
         self.line(d + 2, &format!("{k} = dif_io_read_line(&l_, &ie_);"));
         self.line(d + 2, &format!("if ({k} == 0) break;"));
         self.line(d + 2, &format!("{rt} {y} = {{0}};"));
-        self.line(d + 2, &format!("if ({k} > 0) {{ {y}.ok = true; {y}.v = l_; }} else {{ {y}.e = dif_ioerr_val(ie_); }}"));
+        self.line(
+            d + 2,
+            &format!(
+                "if ({k} > 0) {{ {y}.ok = true; {y}.v = l_; }} else {{ {y}.e = {}(ie_); }}",
+                self.helper(Helper::IoErr)
+            ),
+        );
         self.push_scope();
         self.loops.push(self.scopes.len() - 1);
         // the element is owned by the variable (or the failure leaves the function)

@@ -4,7 +4,8 @@
 //! come from an object file is decided by the call of the C compiler (DIF_RT_SHARED).
 
 use crate::files::{foreign_key, IO_ERR, IO_ERR_KEY};
-use std::collections::{HashMap, HashSet};
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write;
 
 use crate::ast::*;
@@ -15,9 +16,6 @@ use crate::files::Files;
 mod builtins;
 mod lit;
 mod types;
-
-/// Where the declarations of literals go, filled in at the end.
-const LITS_MARK: &str = "/*LITS*/\n";
 
 const RT: &str = include_str!("../rt/dif_rt.h");
 const UNICODE: &str = include_str!("../rt/dif_unicode.h");
@@ -334,6 +332,7 @@ fn emitter<'a>(unit: &Unit<'a>) -> Emitter<'a> {
         lit_protos: String::new(),
         lit_defs: String::new(),
         wrappers: HashSet::new(),
+        uses: RefCell::default(),
     }
 }
 
@@ -407,6 +406,8 @@ struct Emitter<'a> {
     lit_defs: String,
     /// Wrappers of named functions and constructors already written.
     wrappers: HashSet<String>,
+    /// The helpers that the text written so far refers to.
+    uses: RefCell<BTreeSet<types::Helper>>,
 }
 
 /// Does `n` get changed in `stmts`: assigned, or passed as `mut`?
@@ -1071,31 +1072,24 @@ impl<'a> Emitter<'a> {
             .flat_map(|&k| unit.modules[k].decls.iter().map(move |d| (k, d)))
             .collect();
         c.push_str(&self.type_defs());
-        c.push_str(&self.helper_protos());
-        if let Some(id) = self.info.types.iter().position(|d| d.name == "io.IoErr") {
-            c.push_str(&self.ioerr_helper(id as u32));
-        }
         // prototypes, so the order of declarations does not matter
+        let mut protos = String::new();
         for &(k, d) in &decls {
             self.enter(k);
             match d {
                 Decl::Func(f) if hidden(f) => {}
                 Decl::Func(f) => {
-                    let _ = writeln!(c, "{};", self.header(f));
+                    let _ = writeln!(protos, "{};", self.header(f));
                 }
                 Decl::Const(v) => {
                     let (t, name) = self.names.consts[v.name.as_str()].clone();
-                    let _ = writeln!(c, "static inline {} {name}(void);", self.c_ty(t));
+                    let _ = writeln!(protos, "static inline {} {name}(void);", self.c_ty(t));
                 }
                 _ => {}
             }
         }
-        c.push_str(&self.helpers());
-        c.push_str(&self.descriptors());
-        c.push_str(LITS_MARK);
-        if tests {
-            c.push_str(TEST_RUNTIME);
-        }
+        let head = c;
+        let mut c = String::from(if tests { TEST_RUNTIME } else { "" });
         for &(k, d) in &decls {
             self.enter(k);
             match d {
@@ -1143,7 +1137,7 @@ impl<'a> Emitter<'a> {
                 c,
                 "int main(int argc, char **argv) {{\n    setvbuf(stdout, NULL, _IOLBF, 0); // a crash keeps the lines printed so far\n    dif_init(argc, argv);\n    switch (argc > 1 ? atoi(argv[1]) : -1) {{\n{runs}    default: return 4;\n    }}\n    return 0;\n}}\n"
             );
-            return self.finish(c);
+            return self.finish(&head, &protos, &c);
         }
         // `void!E main()`: an error ends the program with `error: <text>` and exit code 1 (R12)
         let main_ty = self
@@ -1163,15 +1157,7 @@ impl<'a> Emitter<'a> {
         } else {
             c.push_str("int main(int argc, char **argv) {\n    dif_init(argc, argv);\n    d_main();\n    return 0;\n}\n");
         }
-        self.finish(c)
-    }
-
-    /// `dif_ioerr_val`: the `io.IoErr` of the runtime's error record.
-    fn ioerr_helper(&self, id: u32) -> String {
-        let t = self.c_ty(Ty::Named(id));
-        format!(
-            "static inline {t} dif_ioerr_val(dif_ioerr e) {{\n    {t} r = {{0}};\n    r.tag = e.kind;\n    if (e.kind == DIF_IO_OTHER) {{\n        r.u.v3.f0 = e.path;\n        r.u.v3.f1 = e.reason;\n    }} else {{\n        if (e.kind == DIF_IO_NOTFOUND) r.u.v0.f0 = e.path;\n        if (e.kind == DIF_IO_NOPERM) r.u.v1.f0 = e.path;\n        if (e.kind == DIF_IO_INVALID_UTF8) r.u.v2.f0 = e.path;\n        dif_str_dec(e.reason);\n    }}\n    return r;\n}}\n"
-        )
+        self.finish(&head, &protos, &c)
     }
 
     /// One `test` block as `static void dt_<k>(void)`.
@@ -2114,6 +2100,17 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// Releases the error of `y` that is not returned.
+    fn drop_error(&self, xt: Ty, y: &str) -> String {
+        match xt {
+            Ty::Res(i) if self.managed(self.info.ress[i as usize].1) => {
+                let e = self.info.ress[i as usize].1;
+                format!("{}; ", self.drop_e(e, &format!("{y}.e")))
+            }
+            _ => String::new(),
+        }
+    }
+
     /// The code that leaves the function when the result or optional in `y` has no value:
     /// the error (or `alt`) is returned, everything owned is released first (R12).
     fn try_leave(&mut self, xt: Ty, y: &str, or: Option<&'a TryOr>, p: Pos) -> String {
@@ -2135,16 +2132,6 @@ impl<'a> Emitter<'a> {
         }
         let r = self.c_ty(self.ret);
         let rel = self.release_from(0, true, None);
-        // the error of `y` that is not returned is released
-        let spent = match xt {
-            Ty::Res(i) if self.managed(self.info.ress[i as usize].1) => {
-                format!(
-                    "{}; ",
-                    self.drop_e(self.info.ress[i as usize].1, &format!("{y}.e"))
-                )
-            }
-            _ => String::new(),
-        };
         match (self.ret, or) {
             (Ty::Res(i), Some(o)) => {
                 let et = self.info.ress[i as usize].1;
@@ -2163,7 +2150,7 @@ impl<'a> Emitter<'a> {
                         self.variant_of(eid, k, vec![format!("{y}.e")]),
                         String::new(),
                     ),
-                    None => (self.at(et, &o.alt), spent),
+                    None => (self.at(et, &o.alt), self.drop_error(xt, y)),
                 };
                 let rel = self.release_from(0, true, None);
                 format!(

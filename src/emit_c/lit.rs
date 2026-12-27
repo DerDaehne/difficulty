@@ -334,15 +334,24 @@ impl<'a> Emitter<'a> {
         Self::with_pre(pre, call)
     }
 
-    /// The finished program: the declarations of literals and wrappers where the marker
-    /// stands, their definitions at the end.
-    pub(super) fn finish(&self, c: String) -> String {
-        let head = if self.shows_values {
+    /// The finished program: what `code` needs is known only now, and stands before it.
+    pub(super) fn finish(&self, head: &str, protos: &str, code: &str) -> String {
+        let values = if self.shows_values {
             "#define DIF_ASSERT_VALUES\n"
         } else {
             ""
         };
-        let body = c.replacen(LITS_MARK, &self.lit_protos, 1);
-        format!("{head}{body}{}", self.lit_defs)
+        let (helper_protos, helpers) = self.helpers(self.uses.take());
+        [
+            values,
+            head,
+            &helper_protos,
+            protos,
+            &helpers,
+            &self.lit_protos,
+            code,
+            &self.lit_defs,
+        ]
+        .concat()
     }
 }

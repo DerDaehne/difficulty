@@ -2,7 +2,7 @@
 //! operations (copy, release) and the helpers of struct, enum, `?T` and `T!E` values
 //! (equality, text form, hash). The runtime owns everything that is generic.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write;
 
 use super::Emitter;
@@ -21,6 +21,21 @@ pub(super) fn sanitize(name: &str) -> String {
     name.chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
         .collect()
+}
+
+/// Name and fields of an enum variant.
+type Variant = (String, Vec<(Ty, String)>);
+
+/// C code of a type that is written only if something refers to it.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(super) enum Helper {
+    Eq(Ty),
+    Put(Ty),
+    Print(Ty),
+    /// The `dif_ty`, with the functions only it points to (`dg_…`).
+    Descriptor(Ty),
+    /// `dif_ioerr_val`: the `io.IoErr` of the runtime's error record.
+    IoErr,
 }
 
 impl<'a> Emitter<'a> {
@@ -90,6 +105,22 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// The C name of a helper, for a reference to it: whoever writes the name needs the helper.
+    pub(super) fn helper(&self, h: Helper) -> String {
+        self.uses.borrow_mut().insert(h);
+        self.helper_name(h)
+    }
+
+    fn helper_name(&self, h: Helper) -> String {
+        match h {
+            Helper::Eq(t) => format!("dif_eq_{}", self.sfx(t)),
+            Helper::Put(t) => format!("dif_put_{}", self.sfx(t)),
+            Helper::Print(t) => format!("dif_print_{}", self.sfx(t)),
+            Helper::Descriptor(t) => format!("dty_{}", self.sfx(t)),
+            Helper::IoErr => "dif_ioerr_val".into(),
+        }
+    }
+
     /// The descriptor (`dif_ty`) of a type.
     pub(super) fn dty(&self, t: Ty) -> String {
         match t {
@@ -99,8 +130,13 @@ impl<'a> Emitter<'a> {
             Ty::Rune => "dif_ty_rune".into(),
             Ty::Num(n) => format!("dif_ty_{}", n.name()),
             Ty::FloatLit => "dif_ty_f64".into(),
-            t => format!("dty_{}", self.sfx(t)),
+            t => self.helper(Helper::Descriptor(t)),
         }
+    }
+
+    pub(super) fn io_err(&self) -> Ty {
+        let id = self.info.types.iter().position(|t| t.name == IO_ERR);
+        id.map_or(Ty::Err, |i| Ty::Named(i as u32))
     }
 
     pub(super) fn elem_of(&self, t: Ty) -> Ty {
@@ -334,42 +370,74 @@ impl<'a> Emitter<'a> {
         let _ = writeln!(c, "struct {n} {{ {body} }};");
     }
 
-    /// Every type that has helpers.
-    fn composites(&self) -> Vec<Ty> {
-        self.universe()
-            .into_iter()
-            .filter(|t| Self::composite(*t))
-            .collect()
+    /// The helpers in `roots` and all that these refer to in turn: prototypes and definitions.
+    pub(super) fn helpers(&self, roots: BTreeSet<Helper>) -> (String, String) {
+        let mut todo: Vec<Helper> = roots.into_iter().collect();
+        let mut written = BTreeMap::new();
+        while let Some(h) = todo.pop() {
+            if written.contains_key(&h) {
+                continue;
+            }
+            written.insert(h, self.definition(h));
+            todo.extend(self.uses.take());
+        }
+        let protos = written.keys().map(|&h| self.helper_header(h) + ";\n");
+        (protos.collect(), written.into_values().collect())
     }
 
-    /// Prototypes of the helpers of every type.
-    pub(super) fn helper_protos(&self) -> String {
-        let mut c = String::new();
-        for t in self.universe() {
-            let _ = writeln!(c, "DIF_CONST dif_ty {};", self.dty(t));
+    fn helper_header(&self, h: Helper) -> String {
+        let n = self.helper_name(h);
+        match h {
+            Helper::Eq(t) => {
+                let ct = self.c_ty(t);
+                format!("static inline bool {n}({ct} a, {ct} b)")
+            }
+            Helper::Put(t) => format!("static inline void {n}(dif_buf *b, {} v)", self.c_ty(t)),
+            Helper::Print(t) => format!("static inline void {n}({} v)", self.c_ty(t)),
+            Helper::Descriptor(_) => format!("DIF_CONST dif_ty {n}"),
+            Helper::IoErr => format!(
+                "static inline {} {n}(dif_ioerr e)",
+                self.c_ty(self.io_err())
+            ),
         }
-        for t in self.composites() {
-            let (n, ct) = (self.sfx(t), self.c_ty(t));
-            let _ = writeln!(c, "static inline bool dif_eq_{n}({ct} a, {ct} b);");
-            let _ = writeln!(c, "static inline void dif_put_{n}(dif_buf *b, {ct} v);");
-            let _ = writeln!(c, "static inline void dif_print_{n}({ct} v);");
-            let _ = writeln!(
-                c,
-                "static inline void dg_inc_{n}(const dif_ty *t, const void *p);"
-            );
-            let _ = writeln!(
-                c,
-                "static inline void dg_dec_{n}(const dif_ty *t, void *p);"
-            );
+    }
+
+    fn definition(&self, h: Helper) -> String {
+        let head = self.helper_header(h);
+        match h {
+            Helper::Eq(t) => {
+                format!("{head} {{\n    (void)a;\n    (void)b;\n{}}}\n", self.eq_body(t))
+            }
+            Helper::Put(t) => format!("{head} {{\n    (void)v;\n{}}}\n", self.put_body(t)),
+            Helper::Print(t) => format!(
+                "{head} {{\n    dif_buf b = dif_buf_new();\n    {}(&b, v);\n    dif_print_buf(&b);\n}}\n",
+                self.helper(Helper::Put(t))
+            ),
+            Helper::Descriptor(Ty::List(i)) => {
+                let e = self.dty(self.info.lists[i as usize]);
+                format!("{head} = DIF_LIST_TY(&{e});\n")
+            }
+            Helper::Descriptor(Ty::Map(i)) => {
+                let (k, v) = self.info.maps[i as usize];
+                format!("{head} = DIF_MAP_TY(&{}, &{});\n", self.dty(k), self.dty(v))
+            }
+            Helper::Descriptor(t) => self.composite_descriptor(t, &head),
+            Helper::IoErr => self.io_err_definition(&head),
         }
-        c
+    }
+
+    fn io_err_definition(&self, head: &str) -> String {
+        let t = self.c_ty(self.io_err());
+        format!(
+            "{head} {{\n    {t} r = {{0}};\n    r.tag = e.kind;\n    if (e.kind == DIF_IO_OTHER) {{\n        r.u.v3.f0 = e.path;\n        r.u.v3.f1 = e.reason;\n    }} else {{\n        if (e.kind == DIF_IO_NOTFOUND) r.u.v0.f0 = e.path;\n        if (e.kind == DIF_IO_NOPERM) r.u.v1.f0 = e.path;\n        if (e.kind == DIF_IO_INVALID_UTF8) r.u.v2.f0 = e.path;\n        dif_str_dec(e.reason);\n    }}\n    return r;\n}}\n"
+        )
     }
 
     /// `a == b` for values of type `t` (borrowed operands, each used once).
     pub(super) fn eq(&self, t: Ty, a: &str, b: &str) -> String {
         match t {
             Ty::Str => format!("dif_eq({a}, {b})"),
-            t if Self::composite(t) => format!("dif_eq_{}({a}, {b})", self.sfx(t)),
+            t if Self::composite(t) => format!("{}({a}, {b})", self.helper(Helper::Eq(t))),
             Ty::List(i) => {
                 format!(
                     "dif_list_eq(&{}, {a}, {b})",
@@ -397,7 +465,7 @@ impl<'a> Emitter<'a> {
             Ty::Rune => format!("dif_put_rune({b}, {v});"),
             Ty::Str if quoted => format!("dif_put_quoted({b}, {v});"),
             Ty::Str => format!("dif_put_str({b}, {v});"),
-            t if Self::composite(t) => format!("dif_put_{}({b}, {v});", self.sfx(t)),
+            t if Self::composite(t) => format!("{}({b}, {v});", self.helper(Helper::Put(t))),
             Ty::List(i) => {
                 format!(
                     "dif_list_put(&{}, {b}, {v});",
@@ -556,220 +624,170 @@ impl<'a> Emitter<'a> {
         c
     }
 
-    /// The definitions of the helpers of every composite type.
-    pub(super) fn helpers(&self) -> String {
-        let mut c = String::new();
-        for t in self.composites() {
-            let (n, ct) = (self.sfx(t), self.c_ty(t));
-            let _ = writeln!(c, "static inline bool dif_eq_{n}({ct} a, {ct} b) {{");
-            let _ = writeln!(c, "    (void)a;\n    (void)b;");
-            let mut text = String::new();
-            match t {
-                Ty::Opt(i) => {
-                    let v = self.info.opts[i as usize];
-                    let same = self.eq(v, "a.v", "b.v");
-                    let _ = writeln!(c, "    return a.some == b.some && (!a.some || {same});\n}}");
-                    let _ = writeln!(
-                        text,
-                        "    if (!v.some) {{\n        {}",
-                        Self::lit("b", "none")
-                    );
-                    let _ = writeln!(text, "        return;\n    }}");
-                    let _ = writeln!(text, "    {}", Self::lit("b", "some("));
-                    let _ = writeln!(text, "    {}", self.put(v, "b", "v.v", true));
-                    let _ = writeln!(text, "    {}", Self::lit("b", ")"));
-                }
-                Ty::Res(i) => {
-                    let (v, e) = self.info.ress[i as usize];
-                    let err = self.eq(e, "a.e", "b.e");
-                    let same = if v == Ty::Void {
-                        format!("(a.ok || {err})")
-                    } else {
-                        format!("(a.ok ? {} : {err})", self.eq(v, "a.v", "b.v"))
-                    };
-                    let _ = writeln!(c, "    return a.ok == b.ok && {same};\n}}");
-                    let _ = writeln!(text, "    if (v.ok) {{");
-                    let _ = writeln!(text, "        {}", Self::lit("b", "ok"));
-                    if v != Ty::Void {
-                        let _ = writeln!(text, "        {}", Self::lit("b", "("));
-                        let _ = writeln!(text, "        {}", self.put(v, "b", "v.v", true));
-                        let _ = writeln!(text, "        {}", Self::lit("b", ")"));
-                    }
-                    let _ = writeln!(text, "        return;\n    }}");
-                    let _ = writeln!(text, "    {}", Self::lit("b", "err("));
-                    let _ = writeln!(text, "    {}", self.put(e, "b", "v.e", true));
-                    let _ = writeln!(text, "    {}", Self::lit("b", ")"));
-                }
-                Ty::Func(_) => {
-                    let _ = writeln!(
-                        c,
-                        "    return a.fn == b.fn && dif_env_eq(a.env, b.env);\n}}"
-                    );
-                    let _ = writeln!(text, "    dif_put_c(b, v.env->text);");
-                }
-                Ty::Named(id) => {
-                    let d = &self.info.types[id as usize];
-                    match &d.body {
-                        TypeBody::Struct(fs) => {
-                            let all: Vec<String> = fs
-                                .iter()
-                                .map(|(f, t)| self.eq(*t, &format!("a.f_{f}"), &format!("b.f_{f}")))
-                                .collect();
-                            let all = if all.is_empty() {
-                                "true".into()
-                            } else {
-                                all.join(" && ")
-                            };
-                            let _ = writeln!(c, "    return {all};\n}}");
-                            let shown = d.base.rsplit('.').next().unwrap_or(&d.base);
-                            let _ = writeln!(text, "    {}", Self::lit("b", &format!("{shown}{{")));
-                            for (k, (f, t)) in fs.iter().enumerate() {
-                                let sep = if k == 0 { "" } else { ", " };
-                                let _ = writeln!(
-                                    text,
-                                    "    {}",
-                                    Self::lit("b", &format!("{sep}{f}: "))
-                                );
-                                let _ = writeln!(
-                                    text,
-                                    "    {}",
-                                    self.put(*t, "b", &format!("v.f_{f}"), true)
-                                );
-                            }
-                            let _ = writeln!(text, "    {}", Self::lit("b", "}"));
-                        }
-                        TypeBody::Enum(vs) => {
-                            let _ = writeln!(c, "    if (a.tag != b.tag) return false;");
-                            for (k, v) in vs.iter().enumerate().filter(|(_, v)| !v.1.is_empty()) {
-                                let all: Vec<String> = v
-                                    .1
-                                    .iter()
-                                    .enumerate()
-                                    .map(|(j, f)| {
-                                        let (x, y) =
-                                            (format!("a.u.v{k}.f{j}"), format!("b.u.v{k}.f{j}"));
-                                        if self.boxed(id, f.0) {
-                                            format!("dif_box_eq(&{}, {x}, {y})", self.dty(f.0))
-                                        } else {
-                                            self.eq(f.0, &x, &y)
-                                        }
-                                    })
-                                    .collect();
-                                let _ = writeln!(
-                                    c,
-                                    "    if (a.tag == {k}) return {};",
-                                    all.join(" && ")
-                                );
-                            }
-                            let _ = writeln!(c, "    return true;\n}}");
-                            // `io.IoErr` is written without its module in the text form (R28)
-                            let shown = d.base.rsplit('.').next().unwrap_or(&d.base);
-                            for (k, v) in vs.iter().enumerate() {
-                                let _ = writeln!(text, "    if (v.tag == {k}) {{");
-                                let _ = writeln!(
-                                    text,
-                                    "        {}",
-                                    Self::lit("b", &format!("{shown}.{}", v.0))
-                                );
-                                if !v.1.is_empty() {
-                                    let _ = writeln!(text, "        {}", Self::lit("b", "("));
-                                }
-                                for (j, f) in v.1.iter().enumerate() {
-                                    let sep = if j == 0 { "" } else { ", " };
-                                    let _ = writeln!(text, "        {}", Self::lit("b", sep));
-                                    let x = format!("v.u.v{k}.f{j}");
-                                    let put = if self.boxed(id, f.0) {
-                                        format!("dif_box_put(&{}, b, {x});", self.dty(f.0))
-                                    } else {
-                                        self.put(f.0, "b", &x, true)
-                                    };
-                                    let _ = writeln!(text, "        {put}");
-                                }
-                                if !v.1.is_empty() {
-                                    let _ = writeln!(text, "        {}", Self::lit("b", ")"));
-                                }
-                                let _ = writeln!(text, "    }}");
-                            }
-                        }
-                    }
-                }
-                _ => {}
+    /// The statements of `dif_eq_…`.
+    fn eq_body(&self, t: Ty) -> String {
+        match t {
+            Ty::Opt(i) => {
+                let same = self.eq(self.info.opts[i as usize], "a.v", "b.v");
+                format!("    return a.some == b.some && (!a.some || {same});\n")
             }
-            let _ = writeln!(c, "static inline void dif_put_{n}(dif_buf *b, {ct} v) {{");
-            let _ = writeln!(c, "    (void)v;");
-            c.push_str(&text);
-            let _ = writeln!(c, "}}");
-            let _ = writeln!(c, "static inline void dif_print_{n}({ct} v) {{");
-            let _ = writeln!(c, "    dif_buf b = dif_buf_new();");
-            let _ = writeln!(c, "    dif_put_{n}(&b, v);");
-            let _ = writeln!(c, "    dif_print_buf(&b);\n}}");
-            // for the descriptor: counted members, equality, text form, hash
-            let _ = writeln!(
-                c,
-                "static inline void dg_inc_{n}(const dif_ty *t, const void *p) {{"
-            );
-            let _ = writeln!(c, "    (void)t;\n    (void)p;");
-            c.push_str(&self.members(t, &format!("((const {ct} *)p)"), false));
-            let _ = writeln!(c, "}}");
-            let _ = writeln!(
-                c,
-                "static inline void dg_dec_{n}(const dif_ty *t, void *p) {{"
-            );
-            let _ = writeln!(c, "    (void)t;\n    (void)p;");
-            c.push_str(&self.members(t, &format!("(({ct} *)p)"), true));
-            let _ = writeln!(c, "}}");
-            let _ = writeln!(
-                c,
-                "static inline bool dg_eq_{n}(const dif_ty *t, const void *a, const void *b) {{\n    (void)t;\n    return dif_eq_{n}(*(const {ct} *)a, *(const {ct} *)b);\n}}"
-            );
-            let _ = writeln!(
-                c,
-                "static inline void dg_put_{n}(const dif_ty *t, dif_buf *b, const void *p) {{\n    (void)t;\n    dif_put_{n}(b, *(const {ct} *)p);\n}}"
-            );
-            let _ = writeln!(
-                c,
-                "static inline uint64_t dg_hash_{n}(const dif_ty *t, const void *p) {{\n    (void)t;\n    const {ct} *v = (const {ct} *)p;\n    (void)v;\n    uint64_t h = 7;"
-            );
-            c.push_str(&self.hash_body(t));
-            let _ = writeln!(c, "    return h;\n}}");
+            Ty::Res(i) => {
+                let (v, e) = self.info.ress[i as usize];
+                let err = self.eq(e, "a.e", "b.e");
+                let same = if v == Ty::Void {
+                    format!("(a.ok || {err})")
+                } else {
+                    format!("(a.ok ? {} : {err})", self.eq(v, "a.v", "b.v"))
+                };
+                format!("    return a.ok == b.ok && {same};\n")
+            }
+            Ty::Func(_) => "    return a.fn == b.fn && dif_env_eq(a.env, b.env);\n".into(),
+            Ty::Named(id) => match &self.info.types[id as usize].body {
+                TypeBody::Struct(fs) if fs.is_empty() => "    return true;\n".into(),
+                TypeBody::Struct(fs) => {
+                    let all: Vec<String> = fs
+                        .iter()
+                        .map(|(f, t)| self.eq(*t, &format!("a.f_{f}"), &format!("b.f_{f}")))
+                        .collect();
+                    format!("    return {};\n", all.join(" && "))
+                }
+                TypeBody::Enum(vs) => self.eq_enum(id, vs),
+            },
+            _ => unreachable!("`==` of this type is no function of its own"),
+        }
+    }
+
+    fn eq_enum(&self, id: u32, variants: &[Variant]) -> String {
+        let mut c = String::from("    if (a.tag != b.tag) return false;\n");
+        for (k, v) in (variants.iter().enumerate()).filter(|(_, v)| !v.1.is_empty()) {
+            let field = |(j, f): (usize, &(Ty, String))| {
+                let (x, y) = (format!("a.u.v{k}.f{j}"), format!("b.u.v{k}.f{j}"));
+                if self.boxed(id, f.0) {
+                    format!("dif_box_eq(&{}, {x}, {y})", self.dty(f.0))
+                } else {
+                    self.eq(f.0, &x, &y)
+                }
+            };
+            let all: Vec<String> = v.1.iter().enumerate().map(field).collect();
+            let _ = writeln!(c, "    if (a.tag == {k}) return {};", all.join(" && "));
+        }
+        c.push_str("    return true;\n");
+        c
+    }
+
+    /// The statements of `dif_put_…`.
+    fn put_body(&self, t: Ty) -> String {
+        let lit = |s: &str| Self::lit("b", s);
+        match t {
+            Ty::Opt(i) => {
+                let v = self.put(self.info.opts[i as usize], "b", "v.v", true);
+                format!(
+                    "    if (!v.some) {{\n        {}\n        return;\n    }}\n    {}\n    {v}\n    {}\n",
+                    lit("none"),
+                    lit("some("),
+                    lit(")")
+                )
+            }
+            Ty::Res(i) => {
+                let (v, e) = self.info.ress[i as usize];
+                let value = if v == Ty::Void {
+                    String::new()
+                } else {
+                    let v = self.put(v, "b", "v.v", true);
+                    format!("        {}\n        {v}\n        {}\n", lit("("), lit(")"))
+                };
+                format!(
+                    "    if (v.ok) {{\n        {}\n{value}        return;\n    }}\n    {}\n    {}\n    {}\n",
+                    lit("ok"),
+                    lit("err("),
+                    self.put(e, "b", "v.e", true),
+                    lit(")")
+                )
+            }
+            Ty::Func(_) => "    dif_put_c(b, v.env->text);\n".into(),
+            Ty::Named(id) => {
+                let d = &self.info.types[id as usize];
+                // `io.IoErr` is written without its module in the text form (R28)
+                let shown = d.base.rsplit('.').next().unwrap_or(&d.base);
+                match &d.body {
+                    TypeBody::Struct(fs) => self.put_struct(shown, fs),
+                    TypeBody::Enum(vs) => self.put_enum(id, shown, vs),
+                }
+            }
+            _ => unreachable!("the text form of this type is no function of its own"),
+        }
+    }
+
+    fn put_struct(&self, shown: &str, fields: &[(String, Ty)]) -> String {
+        let mut c = format!("    {}\n", Self::lit("b", &format!("{shown}{{")));
+        for (k, (f, t)) in fields.iter().enumerate() {
+            let sep = if k == 0 { "" } else { ", " };
+            let name = Self::lit("b", &format!("{sep}{f}: "));
+            let value = self.put(*t, "b", &format!("v.f_{f}"), true);
+            let _ = writeln!(c, "    {name}\n    {value}");
+        }
+        let _ = writeln!(c, "    {}", Self::lit("b", "}"));
+        c
+    }
+
+    fn put_enum(&self, id: u32, shown: &str, variants: &[Variant]) -> String {
+        let mut c = String::new();
+        for (k, v) in variants.iter().enumerate() {
+            let name = Self::lit("b", &format!("{shown}.{}", v.0));
+            let _ = writeln!(c, "    if (v.tag == {k}) {{\n        {name}");
+            for (j, f) in v.1.iter().enumerate() {
+                let sep = Self::lit("b", if j == 0 { "(" } else { ", " });
+                let x = format!("v.u.v{k}.f{j}");
+                let put = if self.boxed(id, f.0) {
+                    format!("dif_box_put(&{}, b, {x});", self.dty(f.0))
+                } else {
+                    self.put(f.0, "b", &x, true)
+                };
+                let _ = writeln!(c, "        {sep}\n        {put}");
+            }
+            if !v.1.is_empty() {
+                let _ = writeln!(c, "        {}", Self::lit("b", ")"));
+            }
+            c.push_str("    }\n");
         }
         c
     }
 
-    /// The descriptors of all types (the helpers above and the runtime's generic ones).
-    pub(super) fn descriptors(&self) -> String {
+    /// The descriptor `head` of a composite type, after the functions it points to: counted
+    /// members, equality, text form, hash.
+    fn composite_descriptor(&self, t: Ty, head: &str) -> String {
+        let (n, ct) = (self.sfx(t), self.c_ty(t));
         let mut c = String::new();
-        for t in self.universe() {
-            let d = self.dty(t);
-            match t {
-                Ty::List(i) => {
-                    let e = self.dty(self.info.lists[i as usize]);
-                    let _ = writeln!(c, "DIF_CONST dif_ty {d} = DIF_LIST_TY(&{e});");
-                }
-                Ty::Map(i) => {
-                    let (k, v) = self.info.maps[i as usize];
-                    let _ = writeln!(
-                        c,
-                        "DIF_CONST dif_ty {d} = DIF_MAP_TY(&{}, &{});",
-                        self.dty(k),
-                        self.dty(v)
-                    );
-                }
-                t => {
-                    let n = self.sfx(t);
-                    let (inc, dec) = if self.managed(t) {
-                        (format!("dg_inc_{n}"), format!("dg_dec_{n}"))
-                    } else {
-                        ("NULL".into(), "NULL".into())
-                    };
-                    let _ = writeln!(
-                        c,
-                        "DIF_CONST dif_ty {d} = {{sizeof({}), NULL, NULL, {inc}, {dec}, dg_eq_{n}, dg_put_{n}, NULL, dg_hash_{n}}};",
-                        self.c_ty(t)
-                    );
-                }
-            }
+        let (mut inc, mut dec) = ("NULL".into(), "NULL".into());
+        if self.managed(t) {
+            (inc, dec) = (format!("dg_inc_{n}"), format!("dg_dec_{n}"));
+            let _ = write!(
+                c,
+                "static inline void {inc}(const dif_ty *t, const void *p) {{\n    (void)t;\n{}}}\n\
+                 static inline void {dec}(const dif_ty *t, void *p) {{\n    (void)t;\n{}}}\n",
+                self.members(t, &format!("((const {ct} *)p)"), false),
+                self.members(t, &format!("(({ct} *)p)"), true)
+            );
         }
+        let _ = write!(
+            c,
+            "static inline bool dg_eq_{n}(const dif_ty *t, const void *a, const void *b) {{\n    (void)t;\n    return {}(*(const {ct} *)a, *(const {ct} *)b);\n}}\n",
+            self.helper(Helper::Eq(t))
+        );
+        let _ = write!(
+            c,
+            "static inline void dg_put_{n}(const dif_ty *t, dif_buf *b, const void *p) {{\n    (void)t;\n    {}(b, *(const {ct} *)p);\n}}\n",
+            self.helper(Helper::Put(t))
+        );
+        let _ = write!(
+            c,
+            "static inline uint64_t dg_hash_{n}(const dif_ty *t, const void *p) {{\n    (void)t;\n    const {ct} *v = (const {ct} *)p;\n    (void)v;\n    uint64_t h = 7;\n{}    return h;\n}}\n",
+            self.hash_body(t)
+        );
+        let _ = writeln!(
+            c,
+            "{head} = {{sizeof({ct}), NULL, NULL, {inc}, {dec}, dg_eq_{n}, dg_put_{n}, NULL, dg_hash_{n}}};"
+        );
         c
     }
 }

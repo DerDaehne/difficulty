@@ -2,6 +2,7 @@
 # Times the steps of `dif build` and `dif run` on generated programs. No compiler change needed.
 #   nix develop -c bench/build_time.sh [lines...]      (default: 1 1000 3000 10900)
 #   nix develop -c nix shell nixpkgs#python3 -c bench/build_time.sh runtime
+#   bench/build_time.sh write LINES FILE          (only writes the program)
 # CC picks the C compiler, RUNS the runs per step (5), DIF the compiler binary, KEEP=<dir> keeps the programs.
 # Output per step: first run, minimum, median (ms), (median-minimum)/minimum in percent.
 set -eu -o pipefail
@@ -329,6 +330,11 @@ DIF
 		printf '\tprint(total)\n}\n'
 	} >>"$2"
 }
+
+if [ "${1:-}" = write ]; then
+	program "$2" "$3"
+	exit
+fi
 
 now() { echo "${EPOCHREALTIME/[.,]/}"; }
 
