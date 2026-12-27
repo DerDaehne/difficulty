@@ -388,18 +388,26 @@ fn captures_inside_list_literals() {
     );
 }
 
-/// `dif run` starts sooner with less optimisation, `dif build` makes the fast program.
+/// `dif run` and `dif test` start sooner with less optimisation and inlining, `dif build` makes
+/// the fast program.
 #[test]
-fn run_optimises_less_than_build() {
+fn run_and_test_optimise_less_than_build() {
     let root = env!("CARGO_MANIFEST_DIR");
-    for (command, level) in [("run", " -O1 "), ("build", " -O2 ")] {
+    let commands = [
+        ("run", "hello", " -O1 ", true),
+        ("test", "ledger", " -O1 ", true),
+        ("build", "hello", " -O2 ", false),
+    ];
+    for (command, program, level, quick) in commands {
         let r = Command::new(env!("CARGO_BIN_EXE_dif"))
             .env("CC", format!("{root}/tests/cc/show_args.sh"))
             .arg(command)
-            .arg(format!("{root}/examples/hello.dif"))
+            .arg(format!("{root}/examples/{program}.dif"))
             .output()
             .unwrap();
         let err = String::from_utf8_lossy(&r.stderr);
+        let defined = err.contains(" -DDIF_QUICK_BUILD ");
+        assert_eq!(defined, quick, "{command}: {err}");
         assert_eq!(err.matches(" -O").count(), 1, "{command}: {err}");
         assert!(err.contains(level), "{command}: {err}");
     }

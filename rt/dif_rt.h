@@ -1,7 +1,7 @@
 // dif_rt.h - runtime library of the difficulty language (C11, libc and libm only).
 //
 // Usage: compile with -D_XOPEN_SOURCE=700 (or define it before any include); define `static const char *const dif_file = "main.dif";` before including this
-// header, link with -lm. Every function is `static inline`, so unused ones cost nothing.
+// header, link with -lm. No function warns when unused, and unused ones cost nothing.
 //
 // Ownership rules (the backend follows them, see the architecture note):
 //  * Arguments are BORROWED: the callee never frees or keeps them, unless the function
@@ -49,7 +49,17 @@
 #ifndef DIF_VALUE_SEP
 #define DIF_VALUE_SEP " = " // between an operand of `assert` and its value; the test build replaces it
 #endif
+// What gets inlined. `dif build` inlines every function. `dif run` and `dif test` set DIF_QUICK_BUILD
+// for a quick start: the C compiler optimises each inlined copy again, so only the functions marked
+// DIF_HOT stay inline: the few lines of arithmetic, lengths, reference counts and of a step through a
+// list, map or text that loops call all the time. A function joins them only if a measurement of
+// running programs asks for it.
+#ifdef DIF_QUICK_BUILD
+#define DIF_FN static __attribute__((noinline, unused))
+#else
 #define DIF_FN static inline
+#endif
+#define DIF_HOT static inline
 #define DIF_COLD static __attribute__((noinline, cold, unused))
 
 // ---------------------------------------------------------------------------------------
@@ -104,98 +114,98 @@ DIF_COLD _Noreturn void dif_overflow_i(const char *op, int64_t a, int64_t b, int
 DIF_COLD _Noreturn void dif_overflow_u(const char *op, uint64_t a, uint64_t b, int l, int c) {
     dif_panicf(l, c, "integer overflow in %s: %" PRIu64 " %s %" PRIu64, op, a, op, b);
 }
-DIF_FN int64_t dif_add(int64_t a, int64_t b, int l, int c) {
+DIF_HOT int64_t dif_add(int64_t a, int64_t b, int l, int c) {
     int64_t r;
     if (__builtin_add_overflow(a, b, &r)) dif_overflow_i("+", a, b, l, c);
     return r;
 }
-DIF_FN int64_t dif_sub(int64_t a, int64_t b, int l, int c) {
+DIF_HOT int64_t dif_sub(int64_t a, int64_t b, int l, int c) {
     int64_t r;
     if (__builtin_sub_overflow(a, b, &r)) dif_overflow_i("-", a, b, l, c);
     return r;
 }
-DIF_FN int64_t dif_mul(int64_t a, int64_t b, int l, int c) {
+DIF_HOT int64_t dif_mul(int64_t a, int64_t b, int l, int c) {
     int64_t r;
     if (__builtin_mul_overflow(a, b, &r)) dif_overflow_i("*", a, b, l, c);
     return r;
 }
-DIF_FN int64_t dif_neg(int64_t a, int l, int c) {
+DIF_HOT int64_t dif_neg(int64_t a, int l, int c) {
     if (a == INT64_MIN) dif_panicf(l, c, "integer overflow in -: -(%" PRId64 ")", a);
     return -a;
 }
-DIF_FN int64_t dif_div(int64_t a, int64_t b, int l, int c) {
+DIF_HOT int64_t dif_div(int64_t a, int64_t b, int l, int c) {
     if (b == 0) dif_panic("division by zero", l, c);
     if (a == INT64_MIN && b == -1) dif_overflow_i("/", a, b, l, c);
     return a / b;
 }
-DIF_FN int64_t dif_mod(int64_t a, int64_t b, int l, int c) {
+DIF_HOT int64_t dif_mod(int64_t a, int64_t b, int l, int c) {
     if (b == 0) dif_panic("division by zero", l, c);
     return b == -1 ? 0 : a % b;
 }
-DIF_FN void dif_shift(int64_t b, int l, int c) {
+DIF_HOT void dif_shift(int64_t b, int l, int c) {
     if (b < 0 || b > 63) dif_panicf(l, c, "shift by %" PRId64 " out of range 0..63", b);
 }
-DIF_FN int64_t dif_shl(int64_t a, int64_t b, int l, int c) {
+DIF_HOT int64_t dif_shl(int64_t a, int64_t b, int l, int c) {
     dif_shift(b, l, c);
     return (int64_t)((uint64_t)a << b);
 }
-DIF_FN int64_t dif_shr(int64_t a, int64_t b, int l, int c) {
+DIF_HOT int64_t dif_shr(int64_t a, int64_t b, int l, int c) {
     dif_shift(b, l, c);
     return a >> b;
 }
-DIF_FN int64_t dif_wadd(int64_t a, int64_t b) { return (int64_t)((uint64_t)a + (uint64_t)b); }
-DIF_FN int64_t dif_wsub(int64_t a, int64_t b) { return (int64_t)((uint64_t)a - (uint64_t)b); }
-DIF_FN int64_t dif_wmul(int64_t a, int64_t b) { return (int64_t)((uint64_t)a * (uint64_t)b); }
+DIF_HOT int64_t dif_wadd(int64_t a, int64_t b) { return (int64_t)((uint64_t)a + (uint64_t)b); }
+DIF_HOT int64_t dif_wsub(int64_t a, int64_t b) { return (int64_t)((uint64_t)a - (uint64_t)b); }
+DIF_HOT int64_t dif_wmul(int64_t a, int64_t b) { return (int64_t)((uint64_t)a * (uint64_t)b); }
 
 // The same for the other widths: dif_add_u8(a, b, l, c), dif_shl_i16(a, b, l, c), ...
 #define DIF_ARITH(S, T, BITS, MIN, K)                                                               \
-    DIF_FN T dif_add_##S(T a, T b, int l, int c) {                                                 \
+    DIF_HOT T dif_add_##S(T a, T b, int l, int c) {                                                \
         T r;                                                                                        \
         if (__builtin_add_overflow(a, b, &r)) dif_overflow_##K("+", a, b, l, c);                   \
         return r;                                                                                   \
     }                                                                                               \
-    DIF_FN T dif_sub_##S(T a, T b, int l, int c) {                                                 \
+    DIF_HOT T dif_sub_##S(T a, T b, int l, int c) {                                                \
         T r;                                                                                        \
         if (__builtin_sub_overflow(a, b, &r)) dif_overflow_##K("-", a, b, l, c);                   \
         return r;                                                                                   \
     }                                                                                               \
-    DIF_FN T dif_mul_##S(T a, T b, int l, int c) {                                                 \
+    DIF_HOT T dif_mul_##S(T a, T b, int l, int c) {                                                \
         T r;                                                                                        \
         if (__builtin_mul_overflow(a, b, &r)) dif_overflow_##K("*", a, b, l, c);                   \
         return r;                                                                                   \
     }                                                                                               \
-    DIF_FN T dif_neg_##S(T a, int l, int c) {                                                      \
+    DIF_HOT T dif_neg_##S(T a, int l, int c) {                                                     \
         T r;                                                                                        \
         if (__builtin_sub_overflow((T)0, a, &r)) /* signed only: `-` on unsigned is R8 */            \
             dif_panicf(l, c, "integer overflow in -: -(%lld)", (long long)a);                        \
         return r;                                                                                   \
     }                                                                                               \
-    DIF_FN T dif_div_##S(T a, T b, int l, int c) {                                                 \
+    DIF_HOT T dif_div_##S(T a, T b, int l, int c) {                                                \
         if (b == 0) dif_panic("division by zero", l, c);                                           \
         if ((T)-1 < 0 && a == MIN && b == (T)-1) dif_overflow_##K("/", a, b, l, c);                \
         return (T)(a / b);                                                                          \
     }                                                                                               \
-    DIF_FN T dif_mod_##S(T a, T b, int l, int c) {                                                 \
+    DIF_HOT T dif_mod_##S(T a, T b, int l, int c) {                                                \
         if (b == 0) dif_panic("division by zero", l, c);                                           \
         return ((T)-1 < 0 && b == (T)-1) ? (T)0 : (T)(a % b);                                       \
     }                                                                                               \
-    DIF_FN void dif_shift_##S(T b, int l, int c) {                                                 \
+    DIF_HOT void dif_shift_##S(T b, int l, int c) {                                                \
         if ((uint64_t)b > (uint64_t)(BITS - 1)) { /* a negative b wraps to a huge value */         \
             if ((T)-1 < 0) dif_panicf(l, c, "shift by %lld out of range 0..%d", (long long)b, BITS - 1); \
             dif_panicf(l, c, "shift by %llu out of range 0..%d", (unsigned long long)b, BITS - 1); \
         }                                                                                           \
     }                                                                                               \
-    DIF_FN T dif_shl_##S(T a, T b, int l, int c) {                                                 \
+    DIF_HOT T dif_shl_##S(T a, T b, int l, int c) {                                                \
         dif_shift_##S(b, l, c);                                                                     \
         return (T)((uint64_t)a << b);                                                               \
     }                                                                                               \
-    DIF_FN T dif_shr_##S(T a, T b, int l, int c) {                                                 \
+    DIF_HOT T dif_shr_##S(T a, T b, int l, int c) {                                                \
         dif_shift_##S(b, l, c);                                                                     \
         return (T)(a >> b);                                                                         \
     }                                                                                               \
-    DIF_FN T dif_wadd_##S(T a, T b) { return (T)((uint64_t)a + (uint64_t)b); }                      \
-    DIF_FN T dif_wsub_##S(T a, T b) { return (T)((uint64_t)a - (uint64_t)b); }                      \
-    DIF_FN T dif_wmul_##S(T a, T b) { return (T)((uint64_t)a * (uint64_t)b); }
+    DIF_HOT T dif_wadd_##S(T a, T b) { return (T)((uint64_t)a + (uint64_t)b); }                     \
+    DIF_HOT T dif_wsub_##S(T a, T b) { return (T)((uint64_t)a - (uint64_t)b); }                     \
+    DIF_HOT T dif_wmul_##S(T a, T b) { return (T)((uint64_t)a * (uint64_t)b); }
 DIF_ARITH(i8, int8_t, 8, INT8_MIN, i)
 DIF_ARITH(i16, int16_t, 16, INT16_MIN, i)
 DIF_ARITH(i32, int32_t, 32, INT32_MIN, i)
@@ -208,7 +218,7 @@ DIF_ARITH(u64, uint64_t, 64, 0, u)
 DIF_COLD _Noreturn void dif_overlap(int arg, int l, int c) { dif_panicf(l, c, "overlapping mut arguments: index %d", arg); }
 
 // abs() of the signed types; the smallest value aborts (R14)
-DIF_FN int64_t dif_abs(int64_t a, int64_t min, int l, int c) {
+DIF_HOT int64_t dif_abs(int64_t a, int64_t min, int l, int c) {
     if (a == min) dif_panicf(l, c, "integer overflow in abs: %" PRId64, a);
     return a < 0 ? -a : a;
 }
@@ -239,11 +249,11 @@ DIF_FN int64_t *dif_blk_new(int64_t cap) {
     b[1] = cap;
     return b;
 }
-DIF_FN dif_str dif_str_inc(dif_str s) {
+DIF_HOT dif_str dif_str_inc(dif_str s) {
     if (s.rc) ++*s.rc;
     return s;
 }
-DIF_FN void dif_str_dec(dif_str s) {
+DIF_HOT void dif_str_dec(dif_str s) {
     if (!s.rc || --*s.rc != 0) return;
     if (s.rc[1] == 32 && dif_nsmall < 64) dif_small[dif_nsmall++] = s.rc;
     else free(s.rc);
@@ -262,7 +272,7 @@ DIF_FN dif_str dif_str_sub(dif_str s, int64_t a, int64_t b) {
     return (dif_str){s.p + a, b - a, s.rc};
 }
 DIF_FN dif_str dif_cstr(const char *z) { return dif_str_new(z, (int64_t)strlen(z)); }
-DIF_FN bool dif_eq(dif_str a, dif_str b) {
+DIF_HOT bool dif_eq(dif_str a, dif_str b) {
     return a.n == b.n && (a.n == 0 || memcmp(a.p, b.p, (size_t)a.n) == 0);
 }
 DIF_FN int dif_cmp(dif_str a, dif_str b) {
@@ -318,7 +328,7 @@ DIF_COLD _Noreturn void dif_cut_stop(dif_buf *b, const char *p) {
     b->n = b->cap;
     longjmp(dif_cut_full, 1);
 }
-DIF_FN dif_buf dif_buf_new(void) { return (dif_buf){0, 0, 0}; }
+DIF_HOT dif_buf dif_buf_new(void) { return (dif_buf){0, 0, 0}; }
 DIF_FN void dif_put(dif_buf *b, const char *p, int64_t n) {
     if (n <= 0) return;
     // invariant 0 <= n <= cap: without it gcc reads b->n as possibly negative (false stringop-overflow)
@@ -425,7 +435,7 @@ DIF_FN bool dif_starts_with(dif_str s, dif_str t) { return t.n <= s.n && memcmp(
 DIF_FN bool dif_ends_with(dif_str s, dif_str t) {
     return t.n <= s.n && memcmp(s.p + s.n - t.n, t.p, (size_t)t.n) == 0;
 }
-DIF_FN bool dif_is_cont(char ch) { return ((unsigned char)ch & 0xC0) == 0x80; }
+DIF_HOT bool dif_is_cont(char ch) { return ((unsigned char)ch & 0xC0) == 0x80; }
 DIF_FN dif_str dif_str_slice(dif_str s, int64_t a, int64_t b, int l, int c) {
     if (a < 0 || a > b || b > s.n)
         dif_panicf(l, c, "slice %" PRId64 "..%" PRId64 " out of bounds for length %" PRId64, a, b, s.n);
@@ -724,7 +734,7 @@ struct dif_env {
     uint64_t (*hash)(const dif_env *);             // NULL: nothing captured
     void (*drop)(dif_env *);                       // releases the captured values
 };
-DIF_FN dif_env *dif_env_inc(dif_env *e) {
+DIF_HOT dif_env *dif_env_inc(dif_env *e) {
     if (e && e->rc > 0) ++e->rc;
     return e;
 }
@@ -814,7 +824,7 @@ DIF_FN void dif_arr_dec(const dif_ty *et, void *d, int64_t n) {
 }
 #define DIF_AT(et, d, i) ((char *)(d) + (size_t)(i) * (et)->size)
 // checked index (R14): `i` if it is below `n`, else an abort
-DIF_FN int64_t dif_idx(int64_t i, int64_t n, int l, int c) {
+DIF_HOT int64_t dif_idx(int64_t i, int64_t n, int l, int c) {
     if (i < 0 || i >= n) dif_panicf(l, c, "index %" PRId64 " out of bounds for length %" PRId64, i, n);
     return i;
 }
@@ -921,9 +931,9 @@ DIF_FN void dif_arr_sort_by(const dif_ty *et, void *d, int64_t n, dif_less_fn le
 typedef struct { int64_t rc, len, cap; } dif_list;
 #define DIF_LDATA(l) ((char *)(l) + sizeof(dif_list))
 
-DIF_FN int64_t dif_list_len(const dif_list *l) { return l ? l->len : 0; }
-DIF_FN void *dif_list_data(const dif_list *l) { return l ? DIF_LDATA(l) : NULL; }
-DIF_FN dif_list *dif_list_inc(dif_list *l) {
+DIF_HOT int64_t dif_list_len(const dif_list *l) { return l ? l->len : 0; }
+DIF_HOT void *dif_list_data(const dif_list *l) { return l ? DIF_LDATA(l) : NULL; }
+DIF_HOT dif_list *dif_list_inc(dif_list *l) {
     if (l) l->rc++;
     return l;
 }
@@ -969,7 +979,7 @@ DIF_FN dif_list *dif_list_from(const dif_ty *et, const void *elems, int64_t n) {
     return l;
 }
 // takes *x (the bytes move into the list)
-DIF_FN void dif_list_push(const dif_ty *et, dif_list **lp, const void *x) {
+DIF_HOT void dif_list_push(const dif_ty *et, dif_list **lp, const void *x) {
     if (!*lp || (*lp)->rc > 1 || (*lp)->len == (*lp)->cap) dif_list_own(et, lp, 1);
     dif_list *l = *lp;
     memcpy(DIF_AT(et, DIF_LDATA(l), l->len), x, et->size);
@@ -1005,12 +1015,12 @@ DIF_FN void dif_list_remove(const dif_ty *et, dif_list **lp, int64_t i, void *ou
     l->len--;
 }
 // read: borrowed pointer to element i
-DIF_FN const void *dif_list_at(const dif_ty *et, const dif_list *l, int64_t i, int line, int col) {
+DIF_HOT const void *dif_list_at(const dif_ty *et, const dif_list *l, int64_t i, int line, int col) {
     dif_idx(i, dif_list_len(l), line, col);
     return DIF_AT(et, DIF_LDATA(l), i);
 }
 // write access (`xs[i].f = v`, `xs[i] += v`): unshared pointer to element i
-DIF_FN void *dif_list_wat(const dif_ty *et, dif_list **lp, int64_t i, int line, int col) {
+DIF_HOT void *dif_list_wat(const dif_ty *et, dif_list **lp, int64_t i, int line, int col) {
     dif_idx(i, dif_list_len(*lp), line, col);
     dif_list_own(et, lp, 0);
     return DIF_AT(et, DIF_LDATA(*lp), i);
@@ -1022,11 +1032,11 @@ DIF_FN void dif_list_set(const dif_ty *et, dif_list **lp, int64_t i, const void 
     memcpy(p, x, et->size);
 }
 // first()/last(): borrowed pointer or NULL
-DIF_FN const void *dif_list_first(const dif_ty *et, const dif_list *l) {
+DIF_HOT const void *dif_list_first(const dif_ty *et, const dif_list *l) {
     (void)et;
     return dif_list_len(l) ? DIF_LDATA(l) : NULL;
 }
-DIF_FN const void *dif_list_last(const dif_ty *et, const dif_list *l) {
+DIF_HOT const void *dif_list_last(const dif_ty *et, const dif_list *l) {
     return dif_list_len(l) ? DIF_AT(et, DIF_LDATA(l), l->len - 1) : NULL;
 }
 DIF_FN void dif_list_sort(const dif_ty *et, dif_list **lp) {
@@ -1165,14 +1175,14 @@ DIF_FN dif_list *dif_str_lines(dif_str s) {
 //    Copy-on-write like the list; keys and values are moved in (`set` takes both).
 typedef struct { int64_t rc, len, cnt, cap, icap; int32_t *idx; } dif_map; // entries follow
 #define DIF_LIVE (1ULL << 63)
-DIF_FN size_t dif_map_voff(const dif_ty *kt) { return (8 + kt->size + 7) & ~(size_t)7; }
-DIF_FN size_t dif_map_stride(const dif_ty *kt, const dif_ty *vt) { return (dif_map_voff(kt) + vt->size + 7) & ~(size_t)7; }
-DIF_FN char *dif_map_ent(const dif_ty *kt, const dif_ty *vt, const dif_map *m, int64_t i) {
+DIF_HOT size_t dif_map_voff(const dif_ty *kt) { return (8 + kt->size + 7) & ~(size_t)7; }
+DIF_HOT size_t dif_map_stride(const dif_ty *kt, const dif_ty *vt) { return (dif_map_voff(kt) + vt->size + 7) & ~(size_t)7; }
+DIF_HOT char *dif_map_ent(const dif_ty *kt, const dif_ty *vt, const dif_map *m, int64_t i) {
     return (char *)(m + 1) + (size_t)i * dif_map_stride(kt, vt);
 }
-DIF_FN int64_t dif_map_len(const dif_map *m) { return m ? m->len : 0; }
-DIF_FN int64_t dif_map_cnt(const dif_map *m) { return m ? m->cnt : 0; } // entry slots, see key_at
-DIF_FN dif_map *dif_map_inc(dif_map *m) {
+DIF_HOT int64_t dif_map_len(const dif_map *m) { return m ? m->len : 0; }
+DIF_HOT int64_t dif_map_cnt(const dif_map *m) { return m ? m->cnt : 0; } // entry slots, see key_at
+DIF_HOT dif_map *dif_map_inc(dif_map *m) {
     if (m) m->rc++;
     return m;
 }
@@ -1454,7 +1464,7 @@ DIF_FN dif_str dif_rune_str(uint32_t cp) { // str(r)
     return dif_str_new(t, dif_utf8_encode(cp, t));
 }
 // `s += str(r)`: the UTF-8 bytes go straight on, no temporary text
-DIF_FN void dif_str_append_rune(dif_str *s, uint32_t cp) {
+DIF_HOT void dif_str_append_rune(dif_str *s, uint32_t cp) {
     if (cp < 0x80 && s->rc && *s->rc == 1 && s->p == DIF_DATA(s->rc) && s->n < s->rc[1]) { // ASCII into spare room
         ((char *)s->p)[s->n++] = (char)cp;
         return;

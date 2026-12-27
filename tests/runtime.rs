@@ -1,8 +1,9 @@
 //! Runs the C tests of the runtime library `rt/dif_rt.h` (`tests/rt/*.c`).
 //!
 //! Each file is compiled with `-std=c11 -Wall -Wextra -Werror` and run: with the C compiler of the
-//! driver (`$CC`, else cc/gcc/clang), with gcc and clang when they exist, and once with
-//! AddressSanitizer + UndefinedBehaviorSanitizer including the leak check. `perf*.c` runs only
+//! driver (`$CC`, else cc/gcc/clang), with gcc and clang when they exist, with both of those once
+//! more as `dif run` and `dif test` compile (`DIF_QUICK_BUILD`), and once with AddressSanitizer +
+//! UndefinedBehaviorSanitizer including the leak check. `perf*.c` runs only
 //! optimized and without sanitizers.
 
 use std::path::{Path, PathBuf};
@@ -114,6 +115,26 @@ fn strict_gcc() {
 fn strict_clang() {
     if works("clang") {
         run_all("clang", "clang", &["-O2"], false);
+    } else {
+        eprintln!("clang not found, skipped (nix shell nixpkgs#clang)");
+    }
+}
+
+const QUICK_BUILD: &[&str] = &["-O1", "-DDIF_QUICK_BUILD"];
+
+#[test]
+fn quick_build_gcc() {
+    if works("gcc") {
+        run_all("quick-gcc", "gcc", QUICK_BUILD, false);
+    } else {
+        eprintln!("gcc not found, skipped");
+    }
+}
+
+#[test]
+fn quick_build_clang() {
+    if works("clang") {
+        run_all("quick-clang", "clang", QUICK_BUILD, false);
     } else {
         eprintln!("clang not found, skipped (nix shell nixpkgs#clang)");
     }

@@ -55,4 +55,25 @@ Speed of the built program:
 | fib(30) | 4.7 | 5.4 | 6.6 |
 
 `dif build` uses `-O2`; `dif run` and `dif test` use `-O1`, which saves about a third of the
-time and costs little speed.
+time and costs little speed, and they also inline less (below).
+
+## What `dif run` and `dif test` compile
+
+They set `DIF_QUICK_BUILD`, so the runtime inlines only the few functions marked `DIF_HOT` in
+`rt/dif_rt.h`. CPU time (user+sys) of the C compiler alone (`-c`), in seconds, median of 21 runs
+taking turns, with other work on the machine (load 4 to 12):
+
+| Program | gcc `-O1` | gcc as `dif run` | clang `-O1` | clang as `dif run` |
+|---|---|---|---|---|
+| `examples/kino.dif` | 0.51 | 0.34 | 0.31 | 0.25 |
+| `eval/tasks/records/ref.dif` | 0.45 | 0.28 | 0.25 | 0.21 |
+| `examples/textparser.dif` | 0.53 | 0.29 | 0.24 | 0.21 |
+| `examples/wordcount.dif` | 0.42 | 0.25 | 0.24 | 0.20 |
+
+Speed of the program built with gcc 16.2.0, wall time in ms, median of 11:
+
+| Program | `-O1` | as `dif run` |
+|---|---|---|
+| `wc.dif`, 10 MB | 69 | 74 |
+| fib(38) | 154 | 140 |
+| sieve of Eratosthenes up to 3 000 000 | 39 | 37 |
