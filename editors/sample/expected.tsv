@@ -1,0 +1,105 @@
+1	comment	⟦//⟧ Every
+2	keyword	⟦use⟧ std
+2	module	use ⟦std⟧
+2	module	.⟦io⟧
+3	module	use ⟦geo⟧
+4	module	use ⟦net⟧
+4	module	.⟦http⟧
+4	keyword	⟦as⟧ h
+4	module	as ⟦h⟧
+6	keyword	⟦const⟧ int
+6	type	const ⟦int⟧
+6	constant	⟦LIMIT⟧
+6	number	⟦0x1f⟧
+7	keyword	⟦typedef⟧
+7	type	) ⟦Step⟧
+9	keyword	⟦struct⟧
+9	type	struct ⟦Task⟧
+10	plain	str ⟦title⟧
+11	type	[]⟦str⟧
+12	operator	⟦?⟧geo
+12	module	?⟦geo⟧
+12	type	.⟦Point⟧
+12	constant	= ⟦none⟧
+15	keyword	⟦enum⟧
+15	type	enum ⟦Shape⟧
+16	type	⟦Square⟧(
+16	parameter	int ⟦side⟧)
+20	keyword	⟦void⟧ Task
+20	type	void ⟦Task⟧
+20	function	.⟦scale⟧(
+20	keyword	(⟦mut⟧ self
+20	keyword	mut ⟦self⟧
+20	parameter	int ⟦times⟧)
+21	keyword	⟦self⟧.title =
+21	field	self.⟦title⟧ =
+21	function	.⟦repeat⟧(
+21	plain	(⟦times⟧)
+24	type	⟦int⟧!
+24	operator	int⟦!⟧
+24	module	!⟦io⟧
+24	type	.⟦IoErr⟧
+24	function	⟦count⟧(
+24	type	[]⟦Task⟧
+24	parameter	Task ⟦tasks⟧,
+24	type	⟦map⟧[
+24	parameter	) ⟦steps⟧)
+25	plain	int ⟦total⟧
+25	number	= ⟦0⟧
+26	keyword	⟦for⟧ int
+26	plain	int ⟦i⟧,
+26	type	, ⟦Task⟧
+26	plain	Task ⟦task⟧ in
+26	keyword	⟦in⟧ tasks
+27	field	task.⟦title⟧
+27	function	.⟦len⟧(
+29	keyword	⟦return⟧
+32	type	⟦T⟧ max
+32	function	⟦max⟧[
+32	parameter	T ⟦a⟧,
+32	parameter	T ⟦b⟧)
+33	keyword	⟦if⟧ a
+33	keyword	⟦else⟧
+36	function	⟦main⟧(
+37	type	⟦f64⟧
+37	number	⟦1_000.5e-3⟧
+38	constant	⟦false⟧
+39	type	⟦rune⟧
+39	string	'⟦"⟧'
+40	string	"⟦a⟧ //
+40	string	a ⟦//⟧
+40	escape	⟦\"⟧b
+40	escape	⟦\{⟧
+40	interpolation	⟦{⟧max
+40	function	{⟦max⟧(
+40	constant	(⟦LIMIT⟧,
+40	number	, ⟦2⟧)
+40	interpolation	1⟦}⟧
+40	escape	⟦\u{1F600}⟧
+41	string	= ⟦`⟧
+42	string	⟦"⟧not
+42	string	⟦//⟧ {
+42	string	⟦{⟧a}
+42	string	⟦\n⟧ `
+42	string	tick` ⟦comment⟧
+44	module	⟦geo⟧.Point p
+44	type	.⟦Point⟧ p
+44	plain	Point ⟦p⟧ =
+44	field	{⟦x⟧:
+44	field	, ⟦y⟧:
+44	function	.⟦status⟧(
+45	variant	.⟦Square⟧(
+45	type	= ⟦Shape⟧.
+46	constant	⟦some⟧(
+47	keyword	⟦switch⟧
+48	keyword	⟦case⟧
+48	variant	.⟦Square⟧
+49	builtin	⟦print⟧(
+50	variant	.⟦Dot⟧
+51	field	p.⟦x⟧
+51	plain	{⟦done⟧}
+51	comment	⟦//⟧ trailing
+51	comment	trailing "⟦quote⟧
+53	type	⟦int⟧(
+53	function	.⟦round⟧(
+54	builtin	⟦print⟧(

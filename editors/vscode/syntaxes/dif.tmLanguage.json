@@ -1,0 +1,266 @@
+{
+	"$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+	"name": "difficulty",
+	"scopeName": "source.dif",
+	"patterns": [
+		{
+			"include": "#comments"
+		},
+		{
+			"include": "#strings"
+		},
+		{
+			"include": "#declarations"
+		},
+		{
+			"include": "#words"
+		},
+		{
+			"include": "#names"
+		},
+		{
+			"include": "#numbers"
+		},
+		{
+			"include": "#operators"
+		}
+	],
+	"repository": {
+		"comments": {
+			"name": "comment.line.double-slash.dif",
+			"match": "//.*$"
+		},
+		"strings": {
+			"patterns": [
+				{
+					"name": "string.quoted.other.raw.dif",
+					"begin": "`$",
+					"end": "^\\s*`(?=[.),]|\\s*$)"
+				},
+				{
+					"name": "string.quoted.other.raw.dif",
+					"match": "`[^`]*`"
+				},
+				{
+					"name": "string.quoted.double.dif",
+					"begin": "\"",
+					"end": "\"|$",
+					"patterns": [
+						{
+							"name": "constant.character.escape.dif",
+							"match": "\\\\(?:[ntr\\\\\"'{}0]|u\\{[0-9a-fA-F]+\\})"
+						},
+						{
+							"name": "meta.interpolation.dif",
+							"contentName": "meta.embedded.line.dif",
+							"begin": "\\{",
+							"end": "\\}|(?=\"|$)",
+							"beginCaptures": {
+								"0": {
+									"name": "punctuation.section.interpolation.begin.dif"
+								}
+							},
+							"endCaptures": {
+								"0": {
+									"name": "punctuation.section.interpolation.end.dif"
+								}
+							},
+							"patterns": [
+								{
+									"include": "#words"
+								},
+								{
+									"include": "#names"
+								},
+								{
+									"include": "#numbers"
+								},
+								{
+									"include": "#runes"
+								}
+							]
+						}
+					]
+				},
+				{
+					"include": "#runes"
+				}
+			]
+		},
+		"runes": {
+			"name": "string.quoted.single.dif",
+			"match": "'(?:\\\\u\\{[0-9a-fA-F]+\\}|\\\\.|[^\\\\'])'",
+			"captures": {
+				"0": {
+					"patterns": [
+						{
+							"name": "constant.character.escape.dif",
+							"match": "\\\\(?:[ntr\\\\\"'{}0]|u\\{[0-9a-fA-F]+\\})"
+						}
+					]
+				}
+			}
+		},
+		"declarations": {
+			"patterns": [
+				{
+					"begin": "^\\s*(use)\\b",
+					"end": "$",
+					"beginCaptures": {
+						"1": {
+							"name": "keyword.control.import.dif"
+						}
+					},
+					"patterns": [
+						{
+							"include": "#comments"
+						},
+						{
+							"name": "keyword.control.import.dif",
+							"match": "\\b(?:as)\\b"
+						},
+						{
+							"name": "entity.name.namespace.dif",
+							"match": "\\b[a-z_]\\w*\\b"
+						}
+					]
+				},
+				{
+					"match": "\\b(for)\\s+([^\\s,]+)\\s+([a-z_]\\w*)",
+					"captures": {
+						"1": {
+							"name": "keyword.control.dif"
+						},
+						"2": {
+							"patterns": [
+								{
+									"include": "#words"
+								},
+								{
+									"include": "#names"
+								}
+							]
+						}
+					}
+				},
+				{
+					"match": "(\\b(?:int|i8|i16|i32|u8|u16|u32|u64|f32|f64|bool|str|rune|map)\\b|\\b[A-Z]\\w*|[\\])])\\s+([a-z_]\\w*)(?=\\s*[,)])",
+					"captures": {
+						"1": {
+							"patterns": [
+								{
+									"include": "#words"
+								},
+								{
+									"include": "#names"
+								}
+							]
+						},
+						"2": {
+							"name": "variable.parameter.dif"
+						}
+					}
+				}
+			]
+		},
+		"words": {
+			"patterns": [
+				{
+					"match": "(\\.)([a-z_]\\w*)(?=\\()",
+					"captures": {
+						"2": {
+							"name": "entity.name.function.dif"
+						}
+					}
+				},
+				{
+					"match": "(\\.)([a-z_]\\w*)\\b",
+					"captures": {
+						"2": {
+							"name": "variable.other.property.dif"
+						}
+					}
+				},
+				{
+					"name": "keyword.control.dif",
+					"match": "\\b(?:if|else|while|for|in|break|continue|return|switch|case|default|try|or|defer|test)\\b"
+				},
+				{
+					"name": "storage.type.dif",
+					"match": "\\b(?:struct|enum|typedef|void)\\b"
+				},
+				{
+					"name": "storage.modifier.dif",
+					"match": "\\b(?:const|mut|pub|extern)\\b"
+				},
+				{
+					"name": "keyword.control.import.dif",
+					"match": "\\b(?:use)\\b"
+				},
+				{
+					"name": "variable.language.dif",
+					"match": "\\b(?:self)\\b"
+				},
+				{
+					"name": "constant.language.dif",
+					"match": "\\b(?:true|false|none|some|ok|err)\\b"
+				},
+				{
+					"name": "support.type.primitive.dif",
+					"match": "\\b(?:int|i8|i16|i32|u8|u16|u32|u64|f32|f64|bool|str|rune|map)\\b"
+				},
+				{
+					"name": "support.function.builtin.dif",
+					"match": "\\b(?:print|range|repeat|expect|expect_panic|assert)\\b"
+				}
+			]
+		},
+		"names": {
+			"patterns": [
+				{
+					"name": "entity.name.function.dif",
+					"match": "\\b[a-z_]\\w*(?=\\(|\\[(?:ordered )?[A-Z]\\w*(?:, (?:ordered )?[A-Z]\\w*)*\\]\\()"
+				},
+				{
+					"match": "(?:^|(?<=[{,]))\\s*([a-z_]\\w*)(?=\\s*:)",
+					"captures": {
+						"1": {
+							"name": "variable.other.property.dif"
+						}
+					}
+				},
+				{
+					"name": "entity.name.namespace.dif",
+					"match": "\\b[a-z_]\\w*(?=\\.[A-Z])"
+				},
+				{
+					"match": "\\b([A-Z]\\w*)(\\.)([A-Z]\\w*)",
+					"captures": {
+						"1": {
+							"name": "entity.name.type.dif"
+						},
+						"3": {
+							"name": "variable.other.enummember.dif"
+						}
+					}
+				},
+				{
+					"name": "constant.other.caps.dif",
+					"match": "\\b[A-Z][A-Z0-9_]+\\b"
+				},
+				{
+					"name": "entity.name.type.dif",
+					"match": "\\b[A-Z]\\w*"
+				}
+			]
+		},
+		"numbers": {
+			"name": "constant.numeric.dif",
+			"match": "\\b(?:0x[0-9a-fA-F][0-9a-fA-F_]*|0b[01][01_]*|[0-9][0-9_]*(?:\\.[0-9][0-9_]*)?(?:[eE][+-]?[0-9][0-9_]*)?)\\b"
+		},
+		"operators": {
+			"name": "keyword.operator.type.dif",
+			"match": "[?!](?=\\s*[A-Za-z_\\[\\]])"
+		}
+	}
+}

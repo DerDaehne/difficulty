@@ -1,0 +1,85 @@
+// Every construct the editor files colour; expected.tsv names the class at chosen places.
+use std.io
+use geo
+use net.http as h
+
+const int LIMIT = 0x1f
+typedef int(int) Step
+
+struct Task {
+	str title
+	[]str tags = []
+	?geo.Point at = none
+}
+
+enum Shape {
+	Square(int side)
+	Dot
+}
+
+void Task.scale(mut self, int times) {
+	self.title = self.title.repeat(times)
+}
+
+int!io.IoErr count([]Task tasks, map[str](int(int)) steps) {
+	int total = 0
+	for int i, Task task in tasks {
+		total += task.title.len() + i
+	}
+	return total + steps.len()
+}
+
+T max[ordered T](T a, T b) {
+	return if a < b { b } else { a }
+}
+
+void main() {
+	f64 ratio = 1_000.5e-3
+	bool done = false
+	rune quote = '"'
+	str text = "a // \"b\" \{ {max(LIMIT, 2) + 1} \u{1F600}"
+	str raw = `
+		"not" // {a} \n `tick` comment
+		`
+	geo.Point p = geo.Point{x: 1, y: h.status()}
+	Shape s = Shape.Square(3)
+	?int half = some(4)
+	switch s {
+	case Shape.Square(side):
+		print(side)
+	case Shape.Dot:
+		print("{p.x} {done}") // trailing "quote
+	}
+	_ = half ?? int(ratio.round())
+	print("{text} {raw} {quote}")
+}
+
+// Layout: the checkers re-indent this file and compare it with what is written.
+int sum(
+	int a,
+	int b) {
+	int total = a +
+		b +
+		0
+	[]int xs = [
+		total,
+		2]
+	str joined = "{xs}"
+		.trim()
+		.upper()
+	for int x in xs.filter(bool(int v) {
+		return v > 0
+	}) {
+		total += x
+	}
+	apply(2, void() {
+		print(joined) // )
+	})
+	return total
+}
+
+void apply(int n, void() body) {
+	for int i in range(n) {
+		body()
+	}
+}

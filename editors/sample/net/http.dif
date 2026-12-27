@@ -1,0 +1,3 @@
+pub int status() {
+	return 200
+}

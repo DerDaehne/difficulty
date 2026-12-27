@@ -1,0 +1,26 @@
+{
+  "name": "dif",
+  "displayName": "difficulty",
+  "description": "Syntax highlighting and indentation for difficulty (.dif)",
+  "version": "0.1.0",
+  "publisher": "difficulty",
+  "license": "MIT",
+  "engines": { "vscode": "^1.60.0" },
+  "categories": ["Programming Languages"],
+  "contributes": {
+    "languages": [
+      {
+        "id": "dif",
+        "aliases": ["difficulty", "dif"],
+        "extensions": [".dif"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      { "language": "dif", "scopeName": "source.dif", "path": "./syntaxes/dif.tmLanguage.json" }
+    ],
+    "configurationDefaults": {
+      "[dif]": { "editor.insertSpaces": false, "editor.tabSize": 4 }
+    }
+  }
+}

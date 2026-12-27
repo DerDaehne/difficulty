@@ -288,20 +288,45 @@ cargo run -- test examples/ledger.dif
 
 ## Editoren
 
-Syntax-Hervorhebung, Einrückung (Tabs) und `//`-Kommentare für `.dif`-Dateien.
+Syntax-Hervorhebung, Einrückung (ein Tab je Ebene) und `//`-Kommentare für `.dif`-Dateien in
+Vim/Neovim, Emacs und VS Code. Die Befehle laufen im Wurzelordner des Repositorys.
 
-Vim/Neovim: `editors/vim` in den Runtimepath legen, zum Beispiel
+Vim/Neovim, als Paket verlinkt (Vim: `~/.vim/pack` statt `~/.local/share/nvim/site/pack`):
 
 ```sh
-mkdir -p ~/.vim && cp -r editors/vim/* ~/.vim/        # Neovim: ~/.config/nvim/
+mkdir -p ~/.local/share/nvim/site/pack/dif/start && ln -s "$PWD/editors/vim" ~/.local/share/nvim/site/pack/dif/start/dif
 ```
 
-Emacs: in der Konfiguration
+Mit lazy.nvim:
+
+```lua
+{ dir = "/pfad/zu/difficulty/editors/vim", ft = "dif", init = function() vim.filetype.add({ extension = { dif = "dif" } }) end }
+```
+
+Emacs, in der Konfiguration; entweder aus dem Klon
 
 ```elisp
-(add-to-list (quote load-path) "/pfad/zu/difficulty/editors/emacs")
-(require (quote dif-mode))
+(use-package dif-mode :load-path "/pfad/zu/difficulty/editors/emacs")
 ```
+
+oder ab Emacs 29 als Paket:
+
+```elisp
+(package-vc-install '(dif-mode :url "https://github.com/DerDaehne/difficulty" :lisp-dir "editors/emacs"))
+```
+
+VS Code ([editors/vscode](editors/vscode/README.md), die Grammatik passt auch für Sublime Text und
+JetBrains):
+
+```sh
+ln -s "$PWD/editors/vscode" ~/.vscode/extensions/difficulty.dif-0.1.0
+```
+
+Alle drei werden gegen [dieselbe Beispieldatei](editors/sample/main.dif) geprüft, von Hand:
+
+- Neovim: `nvim -u NONE --headless -l editors/check/nvim.lua`
+- Emacs: `emacs -Q --batch -l editors/check/emacs.el`
+- TextMate: `node editors/check/textmate.js` (braucht `vscode-textmate` und `vscode-oniguruma`)
 
 ## Für Werkzeuge und KI-Agenten
 

@@ -1296,7 +1296,7 @@ Wann wir neu entscheiden: Wenn `dif run` auch mit diesem Umbau (§6.1) über 500
 | `dif llms` | gibt die zur Compiler-Version passende `llms.txt` aus |
 | `dif explain R13` | lange Erklärung zu einem Fehlercode |
 
-**Editoren:** Syntax-Highlighting, Dateityp-Erkennung, Einrückung und `dif fmt`-Anbindung für **Vim/Neovim** (`editors/vim/`: ftdetect, syntax, ftplugin) und **Emacs** (`editors/emacs/dif-mode.el`). Die Wortlisten kommen aus der Spec; CI prüft, dass keine Datei ein Schlüsselwort vergisst. Später: tree-sitter-Grammatik (Neovim, Emacs 29+, Helix, Zed) und LSP.
+**Editoren:** Syntax-Highlighting, Dateityp-Erkennung und Einrückung für **Vim/Neovim** (`editors/vim/`), **Emacs** (`editors/emacs/dif-mode.el`) und **VS Code** (`editors/vscode/`, TextMate-Grammatik), später mit Anbindung an `dif fmt`. Die Wortlisten kommen aus der Spec; CI prüft, dass jede Datei genau diese Wörter nennt. Später: tree-sitter-Grammatik (Neovim, Emacs 29+, Helix, Zed) und LSP.
 
 Compiler-Meldungen sind englisch (Vorwissen der Modelle, eindeutige Suchbegriffe), mit `--lang de` deutsch.
 
