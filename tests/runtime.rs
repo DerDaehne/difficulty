@@ -2,7 +2,8 @@
 //!
 //! Each file is compiled with `-std=c11 -Wall -Wextra -Werror` and run: with the C compiler of the
 //! driver (`$CC`, else cc/gcc/clang), with gcc and clang when they exist, with both of those once
-//! more as `dif run` and `dif test` compile (`DIF_QUICK_BUILD`), and once with AddressSanitizer +
+//! more as `dif run` and `dif test` compile (linked to `rt/dif_rt.c`; without it,
+//! `DIF_QUICK_BUILD`), and once with AddressSanitizer +
 //! UndefinedBehaviorSanitizer including the leak check. `perf*.c` runs only
 //! optimized and without sanitizers.
 
@@ -138,6 +139,52 @@ fn quick_build_clang() {
     } else {
         eprintln!("clang not found, skipped (nix shell nixpkgs#clang)");
     }
+}
+
+/// One object of the runtime (`rt/dif_rt.c`), linked into programs of two C files.
+fn run_linked(object_cc: &str, cc: &str) {
+    if !works(object_cc) || !works(cc) {
+        eprintln!("{object_cc} or {cc} not found, skipped");
+        return;
+    }
+    let tag = format!("linked-{object_cc}-{cc}");
+    let tmp = Path::new(env!("CARGO_TARGET_TMPDIR")).join(&tag);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let object = tmp.join("dif_rt.o");
+    let made = Command::new(object_cc)
+        .args(["-std=c11", "-Wall", "-Wextra", "-Werror", "-O2", "-fPIE"])
+        .args(["-c", "-o"])
+        .args([&object, &root().join("rt/dif_rt.c")])
+        .output()
+        .unwrap();
+    let errors = String::from_utf8_lossy(&made.stderr);
+    assert!(made.status.success(), "[{tag}] {errors}");
+    let second = tmp.join("second.c");
+    let text = "static const char *const dif_file = \"main.dif\";\n#include \"dif_rt.h\"\n";
+    std::fs::write(&second, text).unwrap();
+    let (object, second) = (object.to_str().unwrap(), second.to_str().unwrap());
+    let flags = ["-O1", "-DDIF_RT_SHARED", second, object];
+    run_all(&tag, cc, &flags, false);
+}
+
+#[test]
+fn linked_runtime_gcc_into_gcc() {
+    run_linked("gcc", "gcc");
+}
+
+#[test]
+fn linked_runtime_gcc_into_clang() {
+    run_linked("gcc", "clang");
+}
+
+#[test]
+fn linked_runtime_clang_into_gcc() {
+    run_linked("clang", "gcc");
+}
+
+#[test]
+fn linked_runtime_clang_into_clang() {
+    run_linked("clang", "clang");
 }
 
 /// The runtime itself must be leak free: LSan stays on. `-fno-wrapv` is needed because the gcc

@@ -1,11 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+mod c_compiler;
 mod dif_test;
 mod fix_diff;
-
-/// `dif run` and `dif test` want the program soon: see DIF_QUICK_BUILD in the runtime.
-const QUICK: &[&str] = &["-O1", "-DDIF_QUICK_BUILD"];
 
 const USAGE: &str = "usage: dif check [--json] [--hints] <file.dif>
        dif fix [--hints] <file.dif | dir>
@@ -294,7 +292,7 @@ fn build(args: &[String]) -> Result<ExitCode, ExitCode> {
             .file_stem()
             .map_or("a.out".into(), |s| s.to_string_lossy().into_owned())
     });
-    let built = compile(&o.file, Path::new(&out), &["-O2"]);
+    let built = compile(&o.file, Path::new(&out), false);
     let _ = std::fs::remove_dir_all(work_dir()?);
     built?;
     Ok(ExitCode::SUCCESS)
@@ -304,7 +302,7 @@ fn run(args: &[String]) -> Result<ExitCode, ExitCode> {
     let o = opts(args, false, false)?;
     let dir = work_dir()?;
     let exe = dir.join("program");
-    let built = compile(&o.file, &exe, QUICK);
+    let built = compile(&o.file, &exe, true);
     let status = built.and_then(|()| {
         Command::new(&exe).status().map_err(|e| {
             eprintln!("dif: cannot start the program: {e}");
@@ -329,8 +327,8 @@ fn work_dir() -> Result<PathBuf, ExitCode> {
     Ok(dir)
 }
 
-/// `.dif` → C → native program at `out`, optimised by the C compiler as `speed` says.
-fn compile(file: &str, out: &Path, speed: &[&str]) -> Result<(), ExitCode> {
+/// `.dif` → C → native program at `out`: built `quick`, or fast to run and in one piece.
+fn compile(file: &str, out: &Path, quick: bool) -> Result<(), ExitCode> {
     let bytes = read(file)?;
     let start = dif::Start::single(file, &bytes);
     let c = dif::compile_program(&start, &dif::Disk).map_err(|checked| {
@@ -344,14 +342,13 @@ fn compile(file: &str, out: &Path, speed: &[&str]) -> Result<(), ExitCode> {
         eprintln!("dif: cannot write {}: {e}", c_file.display());
         ExitCode::from(2)
     })?;
-    let result = Command::new(&cc)
-        .arg("-std=c11")
-        .args(speed)
-        .args(["-fno-strict-aliasing", "-ffp-contract=off", "-s", "-o"])
-        .arg(out)
-        .arg(&c_file)
-        .arg("-lm")
-        .output();
+    let result = if quick {
+        let runtime = c_compiler::write_runtime(&dir);
+        let flags = [c_compiler::QUICK, &["-s"]].concat();
+        c_compiler::compile(&cc, &flags, &c_file, out, runtime.as_deref())
+    } else {
+        c_compiler::compile(&cc, &["-O2", "-s"], &c_file, out, None)
+    };
     let _ = std::fs::remove_file(&c_file);
     match result {
         Ok(r) if r.status.success() => Ok(()),

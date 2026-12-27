@@ -55,25 +55,26 @@ Speed of the built program:
 | fib(30) | 4.7 | 5.4 | 6.6 |
 
 `dif build` uses `-O2`; `dif run` and `dif test` use `-O1`, which saves about a third of the
-time and costs little speed, and they also inline less (below).
+time and costs little speed, and they compile only the program's own code (below).
 
 ## What `dif run` and `dif test` compile
 
-They set `DIF_QUICK_BUILD`, so the runtime inlines only the few functions marked `DIF_HOT` in
-`rt/dif_rt.h`. CPU time (user+sys) of the C compiler alone (`-c`), in seconds, median of 21 runs
-taking turns, with other work on the machine (load 4 to 12):
+Only the program's own code. The runtime is compiled once with `-O2` when `dif` is built, and
+linked (`DIF_RT_SHARED` in `rt/dif_rt.h`); only its few functions marked `DIF_HOT` are inlined into
+the program. If that object does not fit, `dif` compiles the runtime along (`DIF_QUICK_BUILD`), the
+"before" columns here. CPU time (user+sys) of the C compiler including the link step, in seconds,
+median of 7 runs taking turns, with other work on the machine (load 6 to 8):
 
-| Program | gcc `-O1` | gcc as `dif run` | clang `-O1` | clang as `dif run` |
+| Program | gcc before | gcc | clang before | clang |
 |---|---|---|---|---|
-| `examples/kino.dif` | 0.51 | 0.34 | 0.31 | 0.25 |
-| `eval/tasks/records/ref.dif` | 0.45 | 0.28 | 0.25 | 0.21 |
-| `examples/textparser.dif` | 0.53 | 0.29 | 0.24 | 0.21 |
-| `examples/wordcount.dif` | 0.42 | 0.25 | 0.24 | 0.20 |
+| `examples/kino.dif` | 0.39 | 0.24 | 0.30 | 0.21 |
+| `eval/tasks/records/ref.dif` | 0.32 | 0.17 | 0.27 | 0.18 |
+| `examples/textparser.dif` | 0.33 | 0.21 | 0.26 | 0.19 |
+| `examples/wordcount.dif` | 0.29 | 0.15 | 0.25 | 0.17 |
 
-Speed of the program built with gcc 16.2.0, wall time in ms, median of 11:
+The whole `dif run` with gcc, wall time in the same runs: `kino.dif` 0.39 before, 0.24 now;
+`wordcount.dif` 0.31 before, 0.16 now. Dense generated code (`build_time.sh`), median of 3:
+346 lines 0.71 before, 0.42 now; 949 lines 1.26 before, 1.05 now.
 
-| Program | `-O1` | as `dif run` |
-|---|---|---|
-| `wc.dif`, 10 MB | 69 | 74 |
-| fib(38) | 154 | 140 |
-| sieve of Eratosthenes up to 3 000 000 | 39 | 37 |
+Speed of the program built with gcc 16.2.0, `wc.dif` with 10 MB, wall time in ms, median of 7:
+78 before, 73 now.

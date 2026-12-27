@@ -776,7 +776,7 @@ Tickets verkauft: 12 von 40, Auslastung: 30.0 %\nTickets verkauft: 12 von 40, Au
 }
 
 /// A loop directly over `range(…)` counts and builds no list: the C has no call of `dif_range`
-/// (only its definition in the runtime), and 10^9 steps run under a 64 MB address-space limit,
+/// (its definition is written `dif_range, (`), and 10^9 steps run under a 64 MB address-space limit,
 /// where the list alone would need 8 GB. `range` as a value builds the list (R11, §4.1).
 #[test]
 fn range_loop_builds_no_list() {
@@ -786,15 +786,15 @@ fn range_loop_builds_no_list() {
     };
     let lp =
         in_main("int s = 0\nfor int i in range(1000000000) {\n    s = s.wrap_add(i)\n}\nprint(s)");
-    assert_eq!(calls(&lp), 1);
+    assert_eq!(calls(&lp), 0);
     // index and value: still a count
     assert_eq!(
         calls(&in_main(
             "for int i, int x in range(3) {\n    print(i + x)\n}"
         )),
-        1
+        0
     );
-    assert_eq!(calls(&in_main("print(range(3))")), 2);
+    assert_eq!(calls(&in_main("print(range(3))")), 1);
     if std::env::var_os("DIF_SAN").is_some() {
         return; // the sanitizers reserve a large address space
     }
@@ -1015,16 +1015,14 @@ fn a_passing_assert_formats_nothing() {
     let failing = (c.lines())
         .find(|l| l.contains("dif_assert_fail(\"xs == [1]"))
         .unwrap();
-    assert!(
-        failing.starts_with("DIF_COLD _Noreturn void dfail"),
-        "{failing}"
-    );
+    let cold = "static __attribute__((noinline, cold, unused)) _Noreturn void dfail";
+    assert!(failing.starts_with(cold), "{failing}");
     assert!(
         failing.contains("&dty_") && failing.contains("&dif_ty_int"),
         "{failing}"
     );
     let passing = (c.lines())
-        .find(|l| l.contains("dif_list * xv") && !l.starts_with("DIF_COLD"))
+        .find(|l| l.contains("dif_list * xv") && !l.starts_with(cold))
         .unwrap();
     assert!(passing.contains(" dfail"), "{passing}");
     for format in ["dif_put", "dif_buf", "put(", "put)"] {

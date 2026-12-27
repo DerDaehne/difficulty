@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use crate::c_compiler;
 use dif::diag::json_str;
 use dif::TestMeta;
 
@@ -111,12 +112,13 @@ pub fn run(
 
     let cc = find_cc()?;
     let dir = work_dir()?;
+    let runtime = c_compiler::write_runtime(&dir);
     let built = par_map(units.len(), |i| {
         let u = &units[i];
         if !u.tests.iter().any(chosen) {
             return Ok(PathBuf::new());
         }
-        build(&cc, &dir, i, &u.c)
+        build(&cc, &dir, i, &u.c, runtime.as_deref())
     });
     let mut exes = Vec::new();
     for b in built {
@@ -292,18 +294,17 @@ fn par_map<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
         .collect()
 }
 
-fn build(cc: &str, dir: &Path, i: usize, c: &str) -> Result<PathBuf, String> {
+fn build(
+    cc: &str,
+    dir: &Path,
+    i: usize,
+    c: &str,
+    runtime: Option<&Path>,
+) -> Result<PathBuf, String> {
     let (c_file, exe) = (dir.join(format!("t{i}.c")), dir.join(format!("t{i}")));
     std::fs::write(&c_file, c)
         .map_err(|e| format!("dif: cannot write {}: {e}", c_file.display()))?;
-    let r = Command::new(cc)
-        .arg("-std=c11")
-        .args(crate::QUICK)
-        .args(["-fno-strict-aliasing", "-ffp-contract=off", "-o"])
-        .arg(&exe)
-        .arg(&c_file)
-        .arg("-lm")
-        .output()
+    let r = c_compiler::compile(cc, c_compiler::QUICK, &c_file, &exe, runtime)
         .map_err(|e| format!("dif: cannot run the C compiler `{cc}`: {e}"))?;
     if r.status.success() {
         Ok(exe)

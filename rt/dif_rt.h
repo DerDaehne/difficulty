@@ -54,26 +54,57 @@
 // DIF_HOT stay inline: the few lines of arithmetic, lengths, reference counts and of a step through a
 // list, map or text that loops call all the time. A function joins them only if a measurement of
 // running programs asks for it.
-#ifdef DIF_QUICK_BUILD
-#define DIF_FN static __attribute__((noinline, unused))
+//
+// Where the runtime lives. By default every C file has its own copy. `dif` also carries this header
+// compiled once (dif_rt.c, which sets DIF_RT_OBJECT); a program that links that object sets
+// DIF_RT_SHARED. Both sides read every body, and exactly one of them emits it. On the other side the
+// macro declares the function and gives the body to an unused static one, which costs reading only.
+//  * DIF_FN, DIF_COLD, DIF_STATE: functions and variables of the object. A variable that has one
+//    value for the whole program is DIF_STATE, never `static`.
+//  * DIF_OWN_FN, DIF_OWN_COLD: functions the object calls that use what the program sets above
+//    (dif_file, DIF_EXIT, DIF_PANIC_EXIT, DIF_VALUE_SEP). The program emits them, `weak` so that
+//    several of its C files may.
+//  * DIF_HOT, DIF_CONST and plain `static`: in every C file that uses them.
+#define DIF_ELSEWHERE(T, name, args) T name args; static inline __attribute__((unused)) T name##_body args
+#if defined(DIF_RT_OBJECT)
+#define DIF_FN(T, name, args) T name args
+#define DIF_COLD(T, name, args) __attribute__((noinline, cold)) T name args
+#define DIF_OWN_FN DIF_ELSEWHERE
+#define DIF_OWN_COLD __attribute__((cold)) DIF_ELSEWHERE
+#define DIF_STATE
+#elif defined(DIF_RT_SHARED)
+#define DIF_FN DIF_ELSEWHERE
+#define DIF_COLD __attribute__((cold)) DIF_ELSEWHERE
+#define DIF_OWN_FN(T, name, args) __attribute__((weak)) T name args
+#define DIF_OWN_COLD(T, name, args) __attribute__((weak, cold)) T name args
+#define DIF_STATE extern
 #else
-#define DIF_FN static inline
+#ifdef DIF_QUICK_BUILD
+#define DIF_FN(T, name, args) static __attribute__((noinline, unused)) T name args
+#else
+#define DIF_FN(T, name, args) static inline T name args
+#endif
+#define DIF_COLD(T, name, args) static __attribute__((noinline, cold, unused)) T name args
+#define DIF_OWN_FN DIF_FN
+#define DIF_OWN_COLD DIF_COLD
+#define DIF_STATE static __attribute__((unused))
 #endif
 #define DIF_HOT static inline
-#define DIF_COLD static __attribute__((noinline, cold, unused))
+
+DIF_STATE int dif_in_block; // set in the process of an `expect_panic` block; the DIF_PANIC_EXIT of the test build reads it
 
 // ---------------------------------------------------------------------------------------
 // 1. Aborts and allocation
-DIF_FN void dif_panic_line(const char *msg, int line, int col) {
+DIF_OWN_FN(void, dif_panic_line, (const char *msg, int line, int col)) {
     fflush(stdout);
     fprintf(stderr, "panic: %s (%s:%d:%d)\n", msg, dif_file, line, col);
     fflush(stderr);
 }
-DIF_COLD _Noreturn void dif_panic(const char *msg, int line, int col) {
+DIF_OWN_COLD(_Noreturn void, dif_panic, (const char *msg, int line, int col)) {
     dif_panic_line(msg, line, col);
     DIF_PANIC_EXIT();
 }
-DIF_COLD _Noreturn void dif_panicf(int line, int col, const char *fmt, ...) {
+DIF_COLD(_Noreturn void, dif_panicf, (int line, int col, const char *fmt, ...)) {
     char m[512];
     va_list ap;
     va_start(ap, fmt);
@@ -82,24 +113,24 @@ DIF_COLD _Noreturn void dif_panicf(int line, int col, const char *fmt, ...) {
     dif_panic(m, line, col);
 }
 // No position is known inside the allocator: the message names the file only.
-DIF_COLD _Noreturn void dif_oom(void) {
+DIF_OWN_COLD(_Noreturn void, dif_oom, (void)) {
     fflush(stdout);
     fprintf(stderr, "panic: out of memory (%s)\n", dif_file);
     fflush(stderr);
     DIF_PANIC_EXIT();
 }
-__attribute__((malloc, alloc_size(1))) DIF_FN void *dif_alloc(size_t n) {
+__attribute__((malloc, alloc_size(1))) DIF_FN(void *, dif_alloc, (size_t n)) {
     void *p = malloc(n ? n : 1);
     if (!p) dif_oom();
     return p;
 }
-DIF_FN void *dif_realloc(void *p, size_t n) {
+DIF_FN(void *, dif_realloc, (void *p, size_t n)) {
     p = realloc(p, n ? n : 1);
     if (!p) dif_oom();
     return p;
 }
 // n * size + extra with overflow check (overflow = out of memory)
-DIF_FN size_t dif_bytes(int64_t n, size_t size, size_t extra) {
+DIF_FN(size_t, dif_bytes, (int64_t n, size_t size, size_t extra)) {
     size_t r;
     if (n < 0 || __builtin_mul_overflow((size_t)n, size, &r) || __builtin_add_overflow(r, extra, &r)) dif_oom();
     return r;
@@ -108,10 +139,10 @@ DIF_FN size_t dif_bytes(int64_t n, size_t size, size_t extra) {
 // ---------------------------------------------------------------------------------------
 // 2. Integer arithmetic (R14, R29). `int` is int64_t; i8 ... u64 have a suffix.
 // An overflow abort names the operands in their own type.
-DIF_COLD _Noreturn void dif_overflow_i(const char *op, int64_t a, int64_t b, int l, int c) {
+DIF_COLD(_Noreturn void, dif_overflow_i, (const char *op, int64_t a, int64_t b, int l, int c)) {
     dif_panicf(l, c, "integer overflow in %s: %" PRId64 " %s %" PRId64, op, a, op, b);
 }
-DIF_COLD _Noreturn void dif_overflow_u(const char *op, uint64_t a, uint64_t b, int l, int c) {
+DIF_COLD(_Noreturn void, dif_overflow_u, (const char *op, uint64_t a, uint64_t b, int l, int c)) {
     dif_panicf(l, c, "integer overflow in %s: %" PRIu64 " %s %" PRIu64, op, a, op, b);
 }
 DIF_HOT int64_t dif_add(int64_t a, int64_t b, int l, int c) {
@@ -215,7 +246,7 @@ DIF_ARITH(u32, uint32_t, 32, 0, u)
 DIF_ARITH(u64, uint64_t, 64, 0, u)
 
 // two `mut` arguments naming the same place (R6, R14)
-DIF_COLD _Noreturn void dif_overlap(int arg, int l, int c) { dif_panicf(l, c, "overlapping mut arguments: index %d", arg); }
+DIF_COLD(_Noreturn void, dif_overlap, (int arg, int l, int c)) { dif_panicf(l, c, "overlapping mut arguments: index %d", arg); }
 
 // abs() of the signed types; the smallest value aborts (R14)
 DIF_HOT int64_t dif_abs(int64_t a, int64_t min, int l, int c) {
@@ -235,9 +266,9 @@ typedef struct { const char *p; int64_t n; int64_t *rc; } dif_str;
 #define DIF_DATA(k) ((char *)(k) + 16)
 #define DIF_BLK(p) ((int64_t *)((char *)(p) - 16))
 // Blocks of up to 32 bytes (words) are recycled: a short list of freed ones, popped by the next small request.
-static int64_t *dif_small[64] __attribute__((unused));
-static int dif_nsmall __attribute__((unused));
-DIF_FN int64_t *dif_blk_new(int64_t cap) {
+DIF_STATE int64_t *dif_small[64];
+DIF_STATE int dif_nsmall;
+DIF_FN(int64_t *, dif_blk_new, (int64_t cap)) {
     if (cap <= 32) {
         int64_t *b = dif_nsmall ? dif_small[--dif_nsmall] : dif_alloc(16 + 32);
         b[0] = 1;
@@ -253,35 +284,44 @@ DIF_HOT dif_str dif_str_inc(dif_str s) {
     if (s.rc) ++*s.rc;
     return s;
 }
+#define DIF_BLK_FREE(b)                                                  \
+    do {                                                                 \
+        if ((b)[1] == 32 && dif_nsmall < 64) dif_small[dif_nsmall++] = b; \
+        else free(b);                                                    \
+    } while (0)
+DIF_FN(void, dif_blk_free, (int64_t *b)) { DIF_BLK_FREE(b); }
 DIF_HOT void dif_str_dec(dif_str s) {
     if (!s.rc || --*s.rc != 0) return;
-    if (s.rc[1] == 32 && dif_nsmall < 64) dif_small[dif_nsmall++] = s.rc;
-    else free(s.rc);
+#ifdef DIF_RT_SHARED
+    dif_blk_free(s.rc); // every release in the program costs compile time: only the count stays inline
+#else
+    DIF_BLK_FREE(s.rc);
+#endif
 }
 // new text with a copy of the bytes
-DIF_FN dif_str dif_str_new(const char *p, int64_t n) {
+DIF_FN(dif_str, dif_str_new, (const char *p, int64_t n)) {
     if (n <= 0) return DIF_EMPTY;
     int64_t *b = dif_blk_new(n);
     memcpy(DIF_DATA(b), p, (size_t)n);
     return (dif_str){DIF_DATA(b), n, b};
 }
 // bytes a..b-1 sharing the block (caller checked the bounds)
-DIF_FN dif_str dif_str_sub(dif_str s, int64_t a, int64_t b) {
+DIF_FN(dif_str, dif_str_sub, (dif_str s, int64_t a, int64_t b)) {
     if (a >= b) return DIF_EMPTY;
     if (s.rc) ++*s.rc;
     return (dif_str){s.p + a, b - a, s.rc};
 }
-DIF_FN dif_str dif_cstr(const char *z) { return dif_str_new(z, (int64_t)strlen(z)); }
+DIF_FN(dif_str, dif_cstr, (const char *z)) { return dif_str_new(z, (int64_t)strlen(z)); }
 DIF_HOT bool dif_eq(dif_str a, dif_str b) {
     return a.n == b.n && (a.n == 0 || memcmp(a.p, b.p, (size_t)a.n) == 0);
 }
-DIF_FN int dif_cmp(dif_str a, dif_str b) {
+DIF_FN(int, dif_cmp, (dif_str a, dif_str b)) {
     int64_t n = a.n < b.n ? a.n : b.n;
     int r = n ? memcmp(a.p, b.p, (size_t)n) : 0;
     return r ? r : (a.n > b.n) - (a.n < b.n);
 }
 // `s += t`: in place if nothing else shares the block and it has room
-DIF_FN void dif_str_append(dif_str *s, dif_str t) {
+DIF_FN(void, dif_str_append, (dif_str *s, dif_str t)) {
     if (t.n == 0) return;
     if (s->rc && *s->rc == 1 && s->p == DIF_DATA(s->rc) && s->n + t.n <= s->rc[1]) {
         memcpy((char *)s->p + s->n, t.p, (size_t)t.n);
@@ -298,7 +338,7 @@ DIF_FN void dif_str_append(dif_str *s, dif_str t) {
     *s = r;
 }
 // `s = ""`: a small unshared text is emptied in place, so the next appends need no new block
-DIF_FN void dif_str_clear(dif_str *s) {
+DIF_FN(void, dif_str_clear, (dif_str *s)) {
     if (s->rc && *s->rc == 1 && s->p == DIF_DATA(s->rc) && s->rc[1] <= 256) {
         s->n = 0;
         return;
@@ -306,7 +346,7 @@ DIF_FN void dif_str_clear(dif_str *s) {
     dif_str_dec(*s);
     *s = DIF_EMPTY;
 }
-DIF_FN dif_str dif_cat(dif_str a, dif_str b) {
+DIF_FN(dif_str, dif_cat, (dif_str a, dif_str b)) {
     if (a.n == 0) return dif_str_inc(b);
     if (b.n == 0) return dif_str_inc(a);
     int64_t n;
@@ -321,15 +361,15 @@ DIF_FN dif_str dif_cat(dif_str a, dif_str b) {
 // Text builder (interpolation, text forms). `dif_take` turns it into a str without a copy.
 typedef struct { char *p; int64_t n, cap; } dif_buf;
 // The buffer that takes no more than its room, and where a text form that does not fit goes on.
-static dif_buf *dif_cut_buf __attribute__((unused));
-static jmp_buf dif_cut_full __attribute__((unused));
-DIF_COLD _Noreturn void dif_cut_stop(dif_buf *b, const char *p) {
+DIF_STATE dif_buf *dif_cut_buf;
+DIF_STATE jmp_buf dif_cut_full;
+DIF_COLD(_Noreturn void, dif_cut_stop, (dif_buf *b, const char *p)) {
     memcpy(b->p + b->n, p, (size_t)(b->cap - b->n));
     b->n = b->cap;
     longjmp(dif_cut_full, 1);
 }
 DIF_HOT dif_buf dif_buf_new(void) { return (dif_buf){0, 0, 0}; }
-DIF_FN void dif_put(dif_buf *b, const char *p, int64_t n) {
+DIF_FN(void, dif_put, (dif_buf *b, const char *p, int64_t n)) {
     if (n <= 0) return;
     // invariant 0 <= n <= cap: without it gcc reads b->n as possibly negative (false stringop-overflow)
     if (b->n < 0 || b->n > b->cap) abort();  // invariant of the buffer; tells gcc the range of n
@@ -350,11 +390,11 @@ DIF_FN void dif_put(dif_buf *b, const char *p, int64_t n) {
     memcpy(b->p + b->n, p, (size_t)n);
     b->n += n;
 }
-DIF_FN void dif_buf_free(dif_buf *b) {
+DIF_FN(void, dif_buf_free, (dif_buf *b)) {
     if (b->p) free(DIF_BLK(b->p));
     *b = dif_buf_new();
 }
-DIF_FN dif_str dif_take(dif_buf *b) {
+DIF_FN(dif_str, dif_take, (dif_buf *b)) {
     if (!b->p || b->n == 0) {
         dif_buf_free(b);
         return DIF_EMPTY;
@@ -365,24 +405,24 @@ DIF_FN dif_str dif_take(dif_buf *b) {
     *b = dif_buf_new();
     return s;
 }
-DIF_FN void dif_put_str(dif_buf *b, dif_str s) { dif_put(b, s.p, s.n); }
-DIF_FN void dif_put_c(dif_buf *b, const char *z) { dif_put(b, z, (int64_t)strlen(z)); }
-DIF_FN void dif_put_i64(dif_buf *b, int64_t v) {
+DIF_FN(void, dif_put_str, (dif_buf *b, dif_str s)) { dif_put(b, s.p, s.n); }
+DIF_FN(void, dif_put_c, (dif_buf *b, const char *z)) { dif_put(b, z, (int64_t)strlen(z)); }
+DIF_FN(void, dif_put_i64, (dif_buf *b, int64_t v)) {
     char t[24];
     int n = snprintf(t, sizeof t, "%" PRId64, v);
     dif_put(b, t, n);
 }
-DIF_FN void dif_put_u64(dif_buf *b, uint64_t v) {
+DIF_FN(void, dif_put_u64, (dif_buf *b, uint64_t v)) {
     char t[24];
     int n = snprintf(t, sizeof t, "%" PRIu64, v);
     dif_put(b, t, n);
 }
 #define dif_put_int dif_put_i64
-DIF_FN void dif_put_bool(dif_buf *b, bool v) { dif_put(b, v ? "true" : "false", v ? 4 : 5); }
+DIF_FN(void, dif_put_bool, (dif_buf *b, bool v)) { dif_put(b, v ? "true" : "false", v ? 4 : 5); }
 
 // Escaped body of a text form: `"` or `'` (q), `\`, \n \t \r \0 and other controls < 0x20
 // as \u{..}; braces stay as they are (R28).
-DIF_FN void dif_put_esc(dif_buf *b, const char *p, int64_t n, char q) {
+DIF_FN(void, dif_put_esc, (dif_buf *b, const char *p, int64_t n, char q)) {
     for (int64_t i = 0; i < n; i++) {
         unsigned char ch = (unsigned char)p[i];
         if (ch == (unsigned char)q || ch == '\\') {
@@ -399,28 +439,28 @@ DIF_FN void dif_put_esc(dif_buf *b, const char *p, int64_t n, char q) {
         } else dif_put(b, p + i, 1);
     }
 }
-DIF_FN void dif_put_quoted(dif_buf *b, dif_str s) {
+DIF_FN(void, dif_put_quoted, (dif_buf *b, dif_str s)) {
     dif_put(b, "\"", 1);
     dif_put_esc(b, s.p, s.n, '"');
     dif_put(b, "\"", 1);
 }
 
 // Output. stdout is flushed before stderr is written and before stdin is read.
-DIF_FN void dif_print_str(dif_str s) {
+DIF_FN(void, dif_print_str, (dif_str s)) {
     if (s.n) fwrite(s.p, 1, (size_t)s.n, stdout);
     putchar('\n');
 }
-DIF_FN void dif_eprint_str(dif_str s) {
+DIF_FN(void, dif_eprint_str, (dif_str s)) {
     fflush(stdout);
     if (s.n) fwrite(s.p, 1, (size_t)s.n, stderr);
     fputc('\n', stderr);
     fflush(stderr);
 }
-DIF_FN void dif_print_int(int64_t v) { printf("%" PRId64 "\n", v); }
-DIF_FN void dif_print_bool(bool v) { puts(v ? "true" : "false"); }
+DIF_FN(void, dif_print_int, (int64_t v)) { printf("%" PRId64 "\n", v); }
+DIF_FN(void, dif_print_bool, (bool v)) { puts(v ? "true" : "false"); }
 
 // Search and slicing (bytes). `find` gives the byte position or -1.
-DIF_FN int64_t dif_find(dif_str s, dif_str t) {
+DIF_FN(int64_t, dif_find, (dif_str s, dif_str t)) {
     if (t.n == 0) return 0;
     for (int64_t i = 0; i + t.n <= s.n; i++) {
         const char *q = memchr(s.p + i, t.p[0], (size_t)(s.n - i - t.n + 1));
@@ -430,20 +470,20 @@ DIF_FN int64_t dif_find(dif_str s, dif_str t) {
     }
     return -1;
 }
-DIF_FN bool dif_contains(dif_str s, dif_str t) { return dif_find(s, t) >= 0; }
-DIF_FN bool dif_starts_with(dif_str s, dif_str t) { return t.n <= s.n && memcmp(s.p, t.p, (size_t)t.n) == 0; }
-DIF_FN bool dif_ends_with(dif_str s, dif_str t) {
+DIF_FN(bool, dif_contains, (dif_str s, dif_str t)) { return dif_find(s, t) >= 0; }
+DIF_FN(bool, dif_starts_with, (dif_str s, dif_str t)) { return t.n <= s.n && memcmp(s.p, t.p, (size_t)t.n) == 0; }
+DIF_FN(bool, dif_ends_with, (dif_str s, dif_str t)) {
     return t.n <= s.n && memcmp(s.p + s.n - t.n, t.p, (size_t)t.n) == 0;
 }
 DIF_HOT bool dif_is_cont(char ch) { return ((unsigned char)ch & 0xC0) == 0x80; }
-DIF_FN dif_str dif_str_slice(dif_str s, int64_t a, int64_t b, int l, int c) {
+DIF_FN(dif_str, dif_str_slice, (dif_str s, int64_t a, int64_t b, int l, int c)) {
     if (a < 0 || a > b || b > s.n)
         dif_panicf(l, c, "slice %" PRId64 "..%" PRId64 " out of bounds for length %" PRId64, a, b, s.n);
     if ((a < s.n && dif_is_cont(s.p[a])) || (b < s.n && dif_is_cont(s.p[b])))
         dif_panicf(l, c, "slice %" PRId64 "..%" PRId64 " is not on character boundaries", a, b);
     return dif_str_sub(s, a, b);
 }
-DIF_FN dif_str dif_str_repeat(dif_str s, int64_t n, int l, int c) {
+DIF_FN(dif_str, dif_str_repeat, (dif_str s, int64_t n, int l, int c)) {
     if (n < 0) dif_panicf(l, c, "repeat count %" PRId64 " is negative", n);
     if (n == 0 || s.n == 0) return DIF_EMPTY;
     int64_t total;
@@ -452,7 +492,7 @@ DIF_FN dif_str dif_str_repeat(dif_str s, int64_t n, int l, int c) {
     for (int64_t i = 0; i < n; i++) memcpy(DIF_DATA(k) + i * s.n, s.p, (size_t)s.n);
     return (dif_str){DIF_DATA(k), total, k};
 }
-DIF_FN dif_str dif_str_replace(dif_str s, dif_str from, dif_str to, int l, int c) {
+DIF_FN(dif_str, dif_str_replace, (dif_str s, dif_str from, dif_str to, int l, int c)) {
     if (from.n == 0) dif_panic("replace needs a non-empty text to find", l, c);
     dif_buf b = dif_buf_new();
     int64_t i = 0;
@@ -496,7 +536,7 @@ struct dif_ty {
 
 // A failed `assert` (R14) shows the operands of its condition, each text once, formatted only now.
 typedef struct { const char *text; const dif_ty *ty; const void *v; bool done; } dif_operand;
-DIF_FN bool dif_is_shown(const dif_operand *o, int i) {
+DIF_FN(bool, dif_is_shown, (const dif_operand *o, int i)) {
     for (int j = 0; j < i; j++) {
         if (o[j].done && strcmp(o[j].text, o[i].text) == 0) return false;
     }
@@ -504,7 +544,7 @@ DIF_FN bool dif_is_shown(const dif_operand *o, int i) {
 }
 #define DIF_SHOWN_CHARS 200
 // Writes the first DIF_SHOWN_CHARS characters of the text form and builds little more than them.
-DIF_COLD void dif_eput_cut(const dif_ty *t, const void *v) {
+DIF_COLD(void, dif_eput_cut, (const dif_ty *t, const void *v)) {
     static char room[4 * (DIF_SHOWN_CHARS + 1)]; // a character has at most 4 bytes
     static dif_buf b; // static: keeps its value across the longjmp
     b = (dif_buf){room, 0, sizeof room};
@@ -518,7 +558,9 @@ DIF_COLD void dif_eput_cut(const dif_ty *t, const void *v) {
     fwrite(b.p, 1, (size_t)end, stderr);
     if (end < b.n) fputs("\xe2\x80\xa6", stderr);
 }
-DIF_COLD _Noreturn void dif_assert_fail(const char *cond, int l, int c, int n, const dif_operand *o) {
+// Only programs call it: `static` leaves it out of all others.
+static __attribute__((noinline, cold, unused)) _Noreturn void dif_assert_fail(const char *cond, int l, int c, int n,
+                                                                              const dif_operand *o) {
     char m[512];
     snprintf(m, sizeof m, "assertion failed: %s", cond);
     dif_panic_line(m, l, c);
@@ -531,10 +573,10 @@ DIF_COLD _Noreturn void dif_assert_fail(const char *cond, int l, int c, int n, c
     DIF_PANIC_EXIT();
 }
 
-DIF_FN void dif_inc(const dif_ty *t, const void *p) {
+DIF_FN(void, dif_inc, (const dif_ty *t, const void *p)) {
     if (t->inc) t->inc(t, p);
 }
-DIF_FN void dif_dec(const dif_ty *t, void *p) {
+DIF_FN(void, dif_dec, (const dif_ty *t, void *p)) {
     if (t->dec) t->dec(t, p);
 }
 
@@ -547,18 +589,18 @@ struct dif_boxh {
     union { int64_t rc; dif_boxh *next; } u;
     const dif_ty *t;
 };
-static dif_boxh *dif_box_q __attribute__((unused));
-static int dif_box_busy __attribute__((unused));
-DIF_FN void *dif_box_new(size_t n) {
+DIF_STATE dif_boxh *dif_box_q;
+DIF_STATE int dif_box_busy;
+DIF_FN(void *, dif_box_new, (size_t n)) {
     dif_boxh *h = dif_alloc(sizeof *h + n);
     h->u.rc = 1;
     h->t = NULL;
     return h + 1;
 }
-DIF_FN void dif_box_inc(void *p) { // NULL: a value that was never filled
+DIF_FN(void, dif_box_inc, (void *p)) { // NULL: a value that was never filled
     if (p) ((dif_boxh *)p - 1)->u.rc++;
 }
-DIF_FN void dif_box_dec(const dif_ty *t, void *p) {
+DIF_FN(void, dif_box_dec, (const dif_ty *t, void *p)) {
     if (!p) return;
     dif_boxh *h = (dif_boxh *)p - 1;
     if (--h->u.rc > 0) return;
@@ -580,10 +622,10 @@ DIF_FN void dif_box_dec(const dif_ty *t, void *p) {
 // queued (all the callers combine results with "and"); the outermost call works the queue.
 // A map lookup needs its answer at once, so `dif_map_eq` switches queuing off around it.
 typedef struct { const dif_ty *t; const void *a, *b; } dif_eqp;
-static dif_eqp *dif_eq_q __attribute__((unused));
-static int64_t dif_eq_n __attribute__((unused)), dif_eq_cap __attribute__((unused));
-static int dif_eq_defer __attribute__((unused));
-DIF_FN bool dif_box_eq(const dif_ty *t, const void *a, const void *b) {
+DIF_STATE dif_eqp *dif_eq_q;
+DIF_STATE int64_t dif_eq_n, dif_eq_cap;
+DIF_STATE int dif_eq_defer;
+DIF_FN(bool, dif_box_eq, (const dif_ty *t, const void *a, const void *b)) {
     if (dif_eq_n == dif_eq_cap) {
         dif_eq_cap = dif_eq_cap ? dif_eq_cap * 2 : 64;
         dif_eq_q = dif_realloc(dif_eq_q, (size_t)dif_eq_cap * sizeof *dif_eq_q);
@@ -602,8 +644,8 @@ DIF_FN bool dif_box_eq(const dif_ty *t, const void *a, const void *b) {
 }
 
 // Hash of a boxed payload: only the first 64 levels count (equal values still hash equal).
-static int dif_hash_depth __attribute__((unused));
-DIF_FN uint64_t dif_box_hash(const dif_ty *t, const void *p) {
+DIF_STATE int dif_hash_depth;
+DIF_FN(uint64_t, dif_box_hash, (const dif_ty *t, const void *p)) {
     if (dif_hash_depth >= 64) return 0;
     dif_hash_depth++;
     uint64_t h = t->hash(t, p);
@@ -623,12 +665,12 @@ struct dif_piece {
     dif_kid *kids;
     int64_t nk, kcap;
 };
-static dif_piece **dif_pc_todo __attribute__((unused));
-static int64_t dif_pc_n __attribute__((unused)), dif_pc_cap __attribute__((unused));
-static dif_piece *dif_pc_cur __attribute__((unused));
-static int dif_pc_busy __attribute__((unused));
+DIF_STATE dif_piece **dif_pc_todo;
+DIF_STATE int64_t dif_pc_n, dif_pc_cap;
+DIF_STATE dif_piece *dif_pc_cur;
+DIF_STATE int dif_pc_busy;
 typedef struct { dif_piece *p; int64_t k, done; } dif_pframe;
-DIF_FN void dif_box_put(const dif_ty *t, dif_buf *b, const void *src) {
+DIF_FN(void, dif_box_put, (const dif_ty *t, dif_buf *b, const void *src)) {
     if (dif_pc_busy) {
         dif_piece *q = dif_alloc(sizeof *q);
         *q = (dif_piece){.own = dif_buf_new(), .t = t, .src = src};
@@ -692,14 +734,14 @@ DIF_FN void dif_box_put(const dif_ty *t, dif_buf *b, const void *src) {
 
 // hashing: equal values hash equal (0.0 and -0.0 are the same key). A NaN anywhere in a
 // key sets `dif_nan_seen`; the map functions turn that into the abort of R14.
-static int dif_nan_seen __attribute__((unused));
-DIF_FN uint64_t dif_hash_u64(uint64_t x) {
+DIF_STATE int dif_nan_seen;
+DIF_FN(uint64_t, dif_hash_u64, (uint64_t x)) {
     x ^= x >> 30; x *= 0xbf58476d1ce4e5b9ULL;
     x ^= x >> 27; x *= 0x94d049bb133111ebULL;
     return x ^ (x >> 31);
 }
-DIF_FN uint64_t dif_hash_mix(uint64_t h, uint64_t v) { return dif_hash_u64(h * 31 + v + 0x9e3779b97f4a7c15ULL); }
-DIF_FN uint64_t dif_hash_bytes(const char *p, int64_t n) {
+DIF_FN(uint64_t, dif_hash_mix, (uint64_t h, uint64_t v)) { return dif_hash_u64(h * 31 + v + 0x9e3779b97f4a7c15ULL); }
+DIF_FN(uint64_t, dif_hash_bytes, (const char *p, int64_t n)) {
     uint64_t a, b, h = 0x9e3779b97f4a7c15ULL * (uint64_t)(n + 1);
     if (n >= 8) {
         for (; n > 16; n -= 8, p += 8) {
@@ -740,22 +782,24 @@ DIF_HOT dif_env *dif_env_inc(dif_env *e) {
 }
 // not inlined or specialised: the compiler cannot see that a count of 0 (a named function)
 // never gets here (GCC would warn about `free` on a static)
-#if defined(__clang__)
-#define DIF_NOIPA __attribute__((noinline, unused))
+#if defined(DIF_RT_OBJECT) || defined(DIF_RT_SHARED)
+#define DIF_NOIPA DIF_FN
+#elif defined(__clang__)
+#define DIF_NOIPA(T, name, args) static __attribute__((noinline, unused)) T name args
 #else
-#define DIF_NOIPA __attribute__((noipa, unused))
+#define DIF_NOIPA(T, name, args) static __attribute__((noipa, unused)) T name args
 #endif
-static DIF_NOIPA void dif_env_free(dif_env *e) {
+DIF_NOIPA(void, dif_env_free, (dif_env *e)) {
     if (e->drop) e->drop(e);
     free(e);
 }
-DIF_FN void dif_env_dec(dif_env *e) {
+DIF_FN(void, dif_env_dec, (dif_env *e)) {
     if (e && e->rc > 0 && --e->rc == 0) dif_env_free(e);
 }
-DIF_FN bool dif_env_eq(const dif_env *a, const dif_env *b) {
+DIF_FN(bool, dif_env_eq, (const dif_env *a, const dif_env *b)) {
     return a == b || (a->eq && a->eq(a, b));
 }
-DIF_FN uint64_t dif_env_hash(const dif_env *e) {
+DIF_FN(uint64_t, dif_env_hash, (const dif_env *e)) {
     uint64_t h = dif_hash_bytes(e->text, (int64_t)strlen(e->text));
     return e->hash ? dif_hash_mix(h, e->hash(e)) : h;
 }
@@ -763,20 +807,20 @@ DIF_FN uint64_t dif_env_hash(const dif_env *e) {
 // Numbers, bool and str. `dif_ty_int` is int (int64_t), then i8 ... u64, bool; f64 and
 // rune follow in their sections.
 #define DIF_NUM_TY(N, T, SIGNED, PUTFN)                                                             \
-    DIF_FN bool dif_teq_##N(const dif_ty *t, const void *a, const void *b) {                         \
+    DIF_FN(bool, dif_teq_##N, (const dif_ty *t, const void *a, const void *b)) {                    \
         (void)t;                                                                                    \
         return *(const T *)a == *(const T *)b;                                                      \
     }                                                                                               \
-    DIF_FN int dif_tcmp_##N(const dif_ty *t, const void *a, const void *b) {                         \
+    DIF_FN(int, dif_tcmp_##N, (const dif_ty *t, const void *a, const void *b)) {                    \
         (void)t;                                                                                    \
         T x = *(const T *)a, y = *(const T *)b;                                                     \
         return (x > y) - (x < y);                                                                   \
     }                                                                                               \
-    DIF_FN void dif_tput_##N(const dif_ty *t, dif_buf *b, const void *p) {                           \
+    DIF_FN(void, dif_tput_##N, (const dif_ty *t, dif_buf *b, const void *p)) {                      \
         (void)t;                                                                                    \
         PUTFN(b, (SIGNED) * (const T *)p);                                                          \
     }                                                                                               \
-    DIF_FN uint64_t dif_thash_##N(const dif_ty *t, const void *p) {                                  \
+    DIF_FN(uint64_t, dif_thash_##N, (const dif_ty *t, const void *p)) {                             \
         (void)t;                                                                                    \
         return dif_hash_u64((uint64_t) * (const T *)p);                                             \
     }                                                                                               \
@@ -790,21 +834,21 @@ DIF_NUM_TY(u8, uint8_t, uint64_t, dif_put_u64)
 DIF_NUM_TY(u16, uint16_t, uint64_t, dif_put_u64)
 DIF_NUM_TY(u32, uint32_t, uint64_t, dif_put_u64)
 DIF_NUM_TY(u64, uint64_t, uint64_t, dif_put_u64)
-DIF_FN void dif_put_boolp(dif_buf *b, int64_t v) { dif_put_bool(b, v != 0); }
+DIF_FN(void, dif_put_boolp, (dif_buf *b, int64_t v)) { dif_put_bool(b, v != 0); }
 DIF_NUM_TY(bool, bool, int64_t, dif_put_boolp)
 
-DIF_FN void dif_str_inc_t(const dif_ty *t, const void *p) { (void)t; dif_str_inc(*(const dif_str *)p); }
-DIF_FN void dif_str_dec_t(const dif_ty *t, void *p) { (void)t; dif_str_dec(*(const dif_str *)p); }
-DIF_FN bool dif_str_eq_t(const dif_ty *t, const void *a, const void *b) {
+DIF_FN(void, dif_str_inc_t, (const dif_ty *t, const void *p)) { (void)t; dif_str_inc(*(const dif_str *)p); }
+DIF_FN(void, dif_str_dec_t, (const dif_ty *t, void *p)) { (void)t; dif_str_dec(*(const dif_str *)p); }
+DIF_FN(bool, dif_str_eq_t, (const dif_ty *t, const void *a, const void *b)) {
     (void)t;
     return dif_eq(*(const dif_str *)a, *(const dif_str *)b);
 }
-DIF_FN int dif_str_cmp_t(const dif_ty *t, const void *a, const void *b) {
+DIF_FN(int, dif_str_cmp_t, (const dif_ty *t, const void *a, const void *b)) {
     (void)t;
     return dif_cmp(*(const dif_str *)a, *(const dif_str *)b);
 }
-DIF_FN void dif_str_put_t(const dif_ty *t, dif_buf *b, const void *p) { (void)t; dif_put_quoted(b, *(const dif_str *)p); }
-DIF_FN uint64_t dif_str_hash_t(const dif_ty *t, const void *p) {
+DIF_FN(void, dif_str_put_t, (const dif_ty *t, dif_buf *b, const void *p)) { (void)t; dif_put_quoted(b, *(const dif_str *)p); }
+DIF_FN(uint64_t, dif_str_hash_t, (const dif_ty *t, const void *p)) {
     (void)t;
     return dif_hash_bytes(((const dif_str *)p)->p, ((const dif_str *)p)->n);
 }
@@ -814,11 +858,11 @@ DIF_CONST dif_ty dif_ty_str = {sizeof(dif_str), NULL, NULL, dif_str_inc_t, dif_s
 // ---------------------------------------------------------------------------------------
 // 5. Element ranges: `n` elements at `d`, of type `et`. The list functions below call these
 //    with the data of a list.
-DIF_FN void dif_arr_inc(const dif_ty *et, const void *d, int64_t n) {
+DIF_FN(void, dif_arr_inc, (const dif_ty *et, const void *d, int64_t n)) {
     if (et->inc)
         for (int64_t i = 0; i < n; i++) et->inc(et, (const char *)d + (size_t)i * et->size);
 }
-DIF_FN void dif_arr_dec(const dif_ty *et, void *d, int64_t n) {
+DIF_FN(void, dif_arr_dec, (const dif_ty *et, void *d, int64_t n)) {
     if (et->dec)
         for (int64_t i = 0; i < n; i++) et->dec(et, (char *)d + (size_t)i * et->size);
 }
@@ -828,13 +872,13 @@ DIF_HOT int64_t dif_idx(int64_t i, int64_t n, int l, int c) {
     if (i < 0 || i >= n) dif_panicf(l, c, "index %" PRId64 " out of bounds for length %" PRId64, i, n);
     return i;
 }
-DIF_FN bool dif_arr_eq(const dif_ty *et, const void *a, int64_t na, const void *b, int64_t nb) {
+DIF_FN(bool, dif_arr_eq, (const dif_ty *et, const void *a, int64_t na, const void *b, int64_t nb)) {
     if (na != nb) return false;
     for (int64_t i = 0; i < na; i++)
         if (!et->eq(et, DIF_AT(et, a, i), DIF_AT(et, b, i))) return false;
     return true;
 }
-DIF_FN void dif_arr_put(const dif_ty *et, dif_buf *b, const void *d, int64_t n) {
+DIF_FN(void, dif_arr_put, (const dif_ty *et, dif_buf *b, const void *d, int64_t n)) {
     dif_put(b, "[", 1);
     for (int64_t i = 0; i < n; i++) {
         if (i) dif_put(b, ", ", 2);
@@ -842,20 +886,20 @@ DIF_FN void dif_arr_put(const dif_ty *et, dif_buf *b, const void *d, int64_t n) 
     }
     dif_put(b, "]", 1);
 }
-DIF_FN int64_t dif_arr_index_of(const dif_ty *et, const void *d, int64_t n, const void *x) {
+DIF_FN(int64_t, dif_arr_index_of, (const dif_ty *et, const void *d, int64_t n, const void *x)) {
     for (int64_t i = 0; i < n; i++)
         if (et->eq(et, DIF_AT(et, d, i), x)) return i;
     return -1;
 }
-DIF_FN bool dif_arr_contains(const dif_ty *et, const void *d, int64_t n, const void *x) {
+DIF_FN(bool, dif_arr_contains, (const dif_ty *et, const void *d, int64_t n, const void *x)) {
     return dif_arr_index_of(et, d, n, x) >= 0;
 }
-DIF_FN int64_t dif_arr_count(const dif_ty *et, const void *d, int64_t n, const void *x) {
+DIF_FN(int64_t, dif_arr_count, (const dif_ty *et, const void *d, int64_t n, const void *x)) {
     int64_t k = 0;
     for (int64_t i = 0; i < n; i++) k += et->eq(et, DIF_AT(et, d, i), x);
     return k;
 }
-DIF_FN void dif_arr_reverse(const dif_ty *et, void *d, int64_t n) {
+DIF_FN(void, dif_arr_reverse, (const dif_ty *et, void *d, int64_t n)) {
     char tmp[256];
     char *t = et->size <= sizeof tmp ? tmp : dif_alloc(et->size);
     for (int64_t i = 0, j = n - 1; i < j; i++, j--) {
@@ -866,7 +910,7 @@ DIF_FN void dif_arr_reverse(const dif_ty *et, void *d, int64_t n) {
     if (t != tmp) free(t);
 }
 // swap(i, j): both indices are checked (R14), i == j changes nothing
-DIF_FN void dif_arr_swap(const dif_ty *et, void *d, int64_t n, int64_t i, int64_t j, int l, int c) {
+DIF_FN(void, dif_arr_swap, (const dif_ty *et, void *d, int64_t n, int64_t i, int64_t j, int l, int c)) {
     dif_idx(i, n, l, c);
     dif_idx(j, n, l, c);
     if (i == j) return;
@@ -878,7 +922,7 @@ DIF_FN void dif_arr_swap(const dif_ty *et, void *d, int64_t n, int64_t i, int64_
     if (t != tmp) free(t);
 }
 // stable merge sort; `et->cmp` must exist (R28)
-DIF_FN void dif_arr_sort(const dif_ty *et, void *d, int64_t n) {
+DIF_FN(void, dif_arr_sort, (const dif_ty *et, void *d, int64_t n)) {
     if (n < 2) return;
     size_t sz = et->size;
     char *tmp = dif_alloc(dif_bytes(n, sz, 0)), *src = d, *dst = tmp;
@@ -904,7 +948,7 @@ DIF_FN void dif_arr_sort(const dif_ty *et, void *d, int64_t n) {
 // sort_by(less): stable top-down merge sort with a fixed order of `less` calls (spec 4.7).
 // The halves are `[0, n/2)` and `[n/2, n)`; merging calls `less(right front, left front)`.
 typedef bool (*dif_less_fn)(void *ctx, const void *a, const void *b);
-DIF_FN void dif_msort(size_t sz, char *d, char *tmp, int64_t n, dif_less_fn less, void *ctx) {
+DIF_FN(void, dif_msort, (size_t sz, char *d, char *tmp, int64_t n, dif_less_fn less, void *ctx)) {
     if (n < 2) return;
     int64_t mid = n / 2;
     dif_msort(sz, d, tmp, mid, less, ctx);
@@ -917,7 +961,7 @@ DIF_FN void dif_msort(size_t sz, char *d, char *tmp, int64_t n, dif_less_fn less
     }
     if (a < mid) memcpy(d + (size_t)k * sz, tmp + (size_t)a * sz, (size_t)(mid - a) * sz);
 }
-DIF_FN void dif_arr_sort_by(const dif_ty *et, void *d, int64_t n, dif_less_fn less, void *ctx) {
+DIF_FN(void, dif_arr_sort_by, (const dif_ty *et, void *d, int64_t n, dif_less_fn less, void *ctx)) {
     if (n < 2) return;
     char *tmp = dif_alloc(dif_bytes(n / 2, et->size, 0));
     dif_msort(et->size, d, tmp, n, less, ctx);
@@ -937,13 +981,13 @@ DIF_HOT dif_list *dif_list_inc(dif_list *l) {
     if (l) l->rc++;
     return l;
 }
-DIF_FN void dif_list_dec(const dif_ty *et, dif_list *l) {
+DIF_FN(void, dif_list_dec, (const dif_ty *et, dif_list *l)) {
     if (l && --l->rc == 0) {
         dif_arr_dec(et, DIF_LDATA(l), l->len);
         free(l);
     }
 }
-DIF_FN dif_list *dif_list_alloc(const dif_ty *et, int64_t cap) {
+DIF_FN(dif_list *, dif_list_alloc, (const dif_ty *et, int64_t cap)) {
     dif_list *l = dif_alloc(dif_bytes(cap, et->size, sizeof(dif_list)));
     l->rc = 1;
     l->len = 0;
@@ -951,7 +995,7 @@ DIF_FN dif_list *dif_list_alloc(const dif_ty *et, int64_t cap) {
     return l;
 }
 // make *lp unshared with room for `extra` more elements (copy-on-write, growth)
-DIF_FN void dif_list_own(const dif_ty *et, dif_list **lp, int64_t extra) {
+DIF_FN(void, dif_list_own, (const dif_ty *et, dif_list **lp, int64_t extra)) {
     dif_list *l = *lp;
     if (!l) {
         *lp = dif_list_alloc(et, extra > 4 ? extra : 4);
@@ -971,7 +1015,7 @@ DIF_FN void dif_list_own(const dif_ty *et, dif_list **lp, int64_t extra) {
     }
 }
 // literal `[a, b, c]`: the elements at `elems` move into the new list
-DIF_FN dif_list *dif_list_from(const dif_ty *et, const void *elems, int64_t n) {
+DIF_FN(dif_list *, dif_list_from, (const dif_ty *et, const void *elems, int64_t n)) {
     if (n == 0) return NULL;
     dif_list *l = dif_list_alloc(et, n);
     memcpy(DIF_LDATA(l), elems, (size_t)n * et->size);
@@ -986,14 +1030,14 @@ DIF_HOT void dif_list_push(const dif_ty *et, dif_list **lp, const void *x) {
     l->len++;
 }
 // moves the last element to *out; false if the list is empty
-DIF_FN bool dif_list_pop(const dif_ty *et, dif_list **lp, void *out) {
+DIF_FN(bool, dif_list_pop, (const dif_ty *et, dif_list **lp, void *out)) {
     if (dif_list_len(*lp) == 0) return false;
     dif_list_own(et, lp, 0);
     dif_list *l = *lp;
     memcpy(out, DIF_AT(et, DIF_LDATA(l), --l->len), et->size);
     return true;
 }
-DIF_FN void dif_list_insert(const dif_ty *et, dif_list **lp, int64_t i, const void *x, int line, int col) {
+DIF_FN(void, dif_list_insert, (const dif_ty *et, dif_list **lp, int64_t i, const void *x, int line, int col)) {
     int64_t n = dif_list_len(*lp);
     if (i < 0 || i > n)
         dif_panicf(line, col, "insert index %" PRId64 " out of bounds for length %" PRId64, i, n);
@@ -1005,7 +1049,7 @@ DIF_FN void dif_list_insert(const dif_ty *et, dif_list **lp, int64_t i, const vo
     l->len++;
 }
 // moves element i to *out
-DIF_FN void dif_list_remove(const dif_ty *et, dif_list **lp, int64_t i, void *out, int line, int col) {
+DIF_FN(void, dif_list_remove, (const dif_ty *et, dif_list **lp, int64_t i, void *out, int line, int col)) {
     dif_idx(i, dif_list_len(*lp), line, col);
     dif_list_own(et, lp, 0);
     dif_list *l = *lp;
@@ -1026,7 +1070,7 @@ DIF_HOT void *dif_list_wat(const dif_ty *et, dif_list **lp, int64_t i, int line,
     return DIF_AT(et, DIF_LDATA(*lp), i);
 }
 // `xs[i] = v`: takes *x, releases the old element
-DIF_FN void dif_list_set(const dif_ty *et, dif_list **lp, int64_t i, const void *x, int line, int col) {
+DIF_FN(void, dif_list_set, (const dif_ty *et, dif_list **lp, int64_t i, const void *x, int line, int col)) {
     void *p = dif_list_wat(et, lp, i, line, col);
     dif_dec(et, p);
     memcpy(p, x, et->size);
@@ -1039,30 +1083,30 @@ DIF_HOT const void *dif_list_first(const dif_ty *et, const dif_list *l) {
 DIF_HOT const void *dif_list_last(const dif_ty *et, const dif_list *l) {
     return dif_list_len(l) ? DIF_AT(et, DIF_LDATA(l), l->len - 1) : NULL;
 }
-DIF_FN void dif_list_sort(const dif_ty *et, dif_list **lp) {
+DIF_FN(void, dif_list_sort, (const dif_ty *et, dif_list **lp)) {
     if (dif_list_len(*lp) < 2) return;
     dif_list_own(et, lp, 0);
     dif_arr_sort(et, DIF_LDATA(*lp), (*lp)->len);
 }
-DIF_FN void dif_list_sort_by(const dif_ty *et, dif_list **lp, dif_less_fn less, void *ctx) {
+DIF_FN(void, dif_list_sort_by, (const dif_ty *et, dif_list **lp, dif_less_fn less, void *ctx)) {
     if (dif_list_len(*lp) < 2) return;
     dif_list_own(et, lp, 0);
     dif_arr_sort_by(et, DIF_LDATA(*lp), (*lp)->len, less, ctx);
 }
-DIF_FN void dif_list_swap(const dif_ty *et, dif_list **lp, int64_t i, int64_t j, int l, int c) {
+DIF_FN(void, dif_list_swap, (const dif_ty *et, dif_list **lp, int64_t i, int64_t j, int l, int c)) {
     dif_idx(i, dif_list_len(*lp), l, c);
     dif_idx(j, dif_list_len(*lp), l, c);
     if (i == j) return;
     dif_list_own(et, lp, 0);
     dif_arr_swap(et, DIF_LDATA(*lp), (*lp)->len, i, j, l, c);
 }
-DIF_FN void dif_list_reverse(const dif_ty *et, dif_list **lp) {
+DIF_FN(void, dif_list_reverse, (const dif_ty *et, dif_list **lp)) {
     if (dif_list_len(*lp) < 2) return;
     dif_list_own(et, lp, 0);
     dif_arr_reverse(et, DIF_LDATA(*lp), (*lp)->len);
 }
 // slice(a, b) of a list or array: a new list with copies of the elements
-DIF_FN dif_list *dif_arr_slice(const dif_ty *et, const void *d, int64_t n, int64_t a, int64_t b, int l, int c) {
+DIF_FN(dif_list *, dif_arr_slice, (const dif_ty *et, const void *d, int64_t n, int64_t a, int64_t b, int l, int c)) {
     if (a < 0 || a > b || b > n)
         dif_panicf(l, c, "slice %" PRId64 "..%" PRId64 " out of bounds for length %" PRId64, a, b, n);
     if (a == b) return NULL;
@@ -1071,7 +1115,7 @@ DIF_FN dif_list *dif_arr_slice(const dif_ty *et, const void *d, int64_t n, int64
     return r;
 }
 // range(a, b): the ints a … b-1, none when b is not above a (R11, §4.1)
-DIF_FN dif_list *dif_range(int64_t a, int64_t b) {
+DIF_FN(dif_list *, dif_range, (int64_t a, int64_t b)) {
     if (b <= a) return NULL;
     int64_t n;
     if (__builtin_sub_overflow(b, a, &n)) dif_oom(); // more ints than memory holds
@@ -1081,7 +1125,7 @@ DIF_FN dif_list *dif_range(int64_t a, int64_t b) {
     return r;
 }
 // repeat(x, n): x is borrowed
-DIF_FN dif_list *dif_list_repeat(const dif_ty *et, const void *x, int64_t n, int l, int c) {
+DIF_FN(dif_list *, dif_list_repeat, (const dif_ty *et, const void *x, int64_t n, int l, int c)) {
     if (n < 0) dif_panicf(l, c, "repeat count %" PRId64 " is negative", n);
     if (n == 0) return NULL;
     dif_list *r = dif_list_alloc(et, n);
@@ -1093,7 +1137,7 @@ DIF_FN dif_list *dif_list_repeat(const dif_ty *et, const void *x, int64_t n, int
     return r;
 }
 // join of a list/array of str
-DIF_FN dif_str dif_arr_join(const dif_str *d, int64_t n, dif_str sep) {
+DIF_FN(dif_str, dif_arr_join, (const dif_str *d, int64_t n, dif_str sep)) {
     dif_buf b = dif_buf_new();
     for (int64_t i = 0; i < n; i++) {
         if (i) dif_put_str(&b, sep);
@@ -1103,33 +1147,33 @@ DIF_FN dif_str dif_arr_join(const dif_str *d, int64_t n, dif_str sep) {
 }
 
 // Read-only list methods are the array functions applied to the data of the list.
-DIF_FN bool dif_list_eq(const dif_ty *et, const dif_list *a, const dif_list *b) {
+DIF_FN(bool, dif_list_eq, (const dif_ty *et, const dif_list *a, const dif_list *b)) {
     return dif_arr_eq(et, dif_list_data(a), dif_list_len(a), dif_list_data(b), dif_list_len(b));
 }
-DIF_FN void dif_list_put(const dif_ty *et, dif_buf *b, const dif_list *l) { dif_arr_put(et, b, dif_list_data(l), dif_list_len(l)); }
-DIF_FN bool dif_list_contains(const dif_ty *et, const dif_list *l, const void *x) { return dif_arr_contains(et, dif_list_data(l), dif_list_len(l), x); }
-DIF_FN int64_t dif_list_index_of(const dif_ty *et, const dif_list *l, const void *x) { return dif_arr_index_of(et, dif_list_data(l), dif_list_len(l), x); }
-DIF_FN int64_t dif_list_count(const dif_ty *et, const dif_list *l, const void *x) { return dif_arr_count(et, dif_list_data(l), dif_list_len(l), x); }
-DIF_FN dif_list *dif_list_slice(const dif_ty *et, const dif_list *l, int64_t a, int64_t b, int ln, int c) {
+DIF_FN(void, dif_list_put, (const dif_ty *et, dif_buf *b, const dif_list *l)) { dif_arr_put(et, b, dif_list_data(l), dif_list_len(l)); }
+DIF_FN(bool, dif_list_contains, (const dif_ty *et, const dif_list *l, const void *x)) { return dif_arr_contains(et, dif_list_data(l), dif_list_len(l), x); }
+DIF_FN(int64_t, dif_list_index_of, (const dif_ty *et, const dif_list *l, const void *x)) { return dif_arr_index_of(et, dif_list_data(l), dif_list_len(l), x); }
+DIF_FN(int64_t, dif_list_count, (const dif_ty *et, const dif_list *l, const void *x)) { return dif_arr_count(et, dif_list_data(l), dif_list_len(l), x); }
+DIF_FN(dif_list *, dif_list_slice, (const dif_ty *et, const dif_list *l, int64_t a, int64_t b, int ln, int c)) {
     return dif_arr_slice(et, dif_list_data(l), dif_list_len(l), a, b, ln, c);
 }
-DIF_FN dif_str dif_list_join(const dif_list *l, dif_str sep) { return dif_arr_join((const dif_str *)dif_list_data(l), dif_list_len(l), sep); }
+DIF_FN(dif_str, dif_list_join, (const dif_list *l, dif_str sep)) { return dif_arr_join((const dif_str *)dif_list_data(l), dif_list_len(l), sep); }
 
 // Descriptors of list types: `DIF_LIST_TY(&elem)`.
-DIF_FN void dif_list_inc_t(const dif_ty *t, const void *p) { (void)t; dif_list_inc(*(dif_list *const *)p); }
-DIF_FN void dif_list_dec_t(const dif_ty *t, void *p) { dif_list_dec(t->elem, *(dif_list **)p); }
-DIF_FN bool dif_list_eq_t(const dif_ty *t, const void *a, const void *b) {
+DIF_FN(void, dif_list_inc_t, (const dif_ty *t, const void *p)) { (void)t; dif_list_inc(*(dif_list *const *)p); }
+DIF_FN(void, dif_list_dec_t, (const dif_ty *t, void *p)) { dif_list_dec(t->elem, *(dif_list **)p); }
+DIF_FN(bool, dif_list_eq_t, (const dif_ty *t, const void *a, const void *b)) {
     return dif_list_eq(t->elem, *(const dif_list *const *)a, *(const dif_list *const *)b);
 }
-DIF_FN void dif_list_put_t(const dif_ty *t, dif_buf *b, const void *p) {
+DIF_FN(void, dif_list_put_t, (const dif_ty *t, dif_buf *b, const void *p)) {
     dif_list_put(t->elem, b, *(const dif_list *const *)p);
 }
-DIF_FN uint64_t dif_arr_hash(const dif_ty *et, const void *d, int64_t n) {
+DIF_FN(uint64_t, dif_arr_hash, (const dif_ty *et, const void *d, int64_t n)) {
     uint64_t h = (uint64_t)n;
     for (int64_t i = 0; i < n; i++) h = dif_hash_mix(h, et->hash(et, DIF_AT(et, d, i)));
     return h;
 }
-DIF_FN uint64_t dif_list_hash_t(const dif_ty *t, const void *p) {
+DIF_FN(uint64_t, dif_list_hash_t, (const dif_ty *t, const void *p)) {
     const dif_list *l = *(const dif_list *const *)p;
     return dif_arr_hash(t->elem, dif_list_data(l), dif_list_len(l));
 }
@@ -1140,7 +1184,7 @@ DIF_FN uint64_t dif_list_hash_t(const dif_ty *t, const void *p) {
 // 7. str methods that return lists
 DIF_CONST dif_ty dif_ty_list_str = DIF_LIST_TY(&dif_ty_str);
 
-DIF_FN dif_list *dif_str_split(dif_str s, dif_str sep, int l, int c) {
+DIF_FN(dif_list *, dif_str_split, (dif_str s, dif_str sep, int l, int c)) {
     if (sep.n == 0) dif_panic("split needs a non-empty separator", l, c);
     dif_list *r = NULL;
     int64_t i = 0;
@@ -1154,7 +1198,7 @@ DIF_FN dif_list *dif_str_split(dif_str s, dif_str sep, int l, int c) {
         i = end + sep.n;
     }
 }
-DIF_FN dif_list *dif_str_lines(dif_str s) {
+DIF_FN(dif_list *, dif_str_lines, (dif_str s)) {
     dif_list *r = NULL;
     int64_t i = 0;
     while (i < s.n) {
@@ -1187,14 +1231,14 @@ DIF_HOT dif_map *dif_map_inc(dif_map *m) {
     return m;
 }
 // entry i (0 <= i < cnt) of an iteration: NULL for a removed entry
-DIF_FN const void *dif_map_key_at(const dif_ty *kt, const dif_ty *vt, const dif_map *m, int64_t i) {
+DIF_FN(const void *, dif_map_key_at, (const dif_ty *kt, const dif_ty *vt, const dif_map *m, int64_t i)) {
     char *e = dif_map_ent(kt, vt, m, i);
     return *(uint64_t *)e ? e + 8 : NULL;
 }
-DIF_FN const void *dif_map_val_at(const dif_ty *kt, const dif_ty *vt, const dif_map *m, int64_t i) {
+DIF_FN(const void *, dif_map_val_at, (const dif_ty *kt, const dif_ty *vt, const dif_map *m, int64_t i)) {
     return dif_map_ent(kt, vt, m, i) + dif_map_voff(kt);
 }
-DIF_FN void dif_map_free(const dif_ty *kt, const dif_ty *vt, dif_map *m, bool release) {
+DIF_FN(void, dif_map_free, (const dif_ty *kt, const dif_ty *vt, dif_map *m, bool release)) {
     for (int64_t i = 0; release && i < m->cnt; i++) {
         char *e = dif_map_ent(kt, vt, m, i);
         if (*(uint64_t *)e) {
@@ -1205,22 +1249,22 @@ DIF_FN void dif_map_free(const dif_ty *kt, const dif_ty *vt, dif_map *m, bool re
     free(m->idx);
     free(m);
 }
-DIF_FN void dif_map_dec(const dif_ty *kt, const dif_ty *vt, dif_map *m) {
+DIF_FN(void, dif_map_dec, (const dif_ty *kt, const dif_ty *vt, dif_map *m)) {
     if (m && --m->rc == 0) dif_map_free(kt, vt, m, true);
 }
-DIF_FN uint64_t dif_map_hash_key(const dif_ty *kt, const void *k, int l, int c) {
+DIF_FN(uint64_t, dif_map_hash_key, (const dif_ty *kt, const void *k, int l, int c)) {
     dif_nan_seen = 0;
     uint64_t h = kt->hash(kt, k);
     if (dif_nan_seen) dif_panic("NaN cannot be a map key", l, c);
     return h | DIF_LIVE;
 }
-DIF_FN void dif_map_link(dif_map *m, int64_t e, uint64_t h) {
+DIF_FN(void, dif_map_link, (dif_map *m, int64_t e, uint64_t h)) {
     uint64_t mask = (uint64_t)m->icap - 1, i = h & mask;
     while (m->idx[i] >= 0) i = (i + 1) & mask;
     m->idx[i] = (int32_t)e;
 }
 // entry number of key k, or -1
-DIF_FN int64_t dif_map_find(const dif_ty *kt, const dif_ty *vt, const dif_map *m, const void *k, uint64_t h) {
+DIF_FN(int64_t, dif_map_find, (const dif_ty *kt, const dif_ty *vt, const dif_map *m, const void *k, uint64_t h)) {
     if (!m || m->len == 0) return -1;
     uint64_t mask = (uint64_t)m->icap - 1, i = h & mask;
     for (int32_t e; (e = m->idx[i]) >= 0; i = (i + 1) & mask) {
@@ -1231,7 +1275,7 @@ DIF_FN int64_t dif_map_find(const dif_ty *kt, const dif_ty *vt, const dif_map *m
 }
 // new block with room for `cap` entries holding the live entries of `old`: moved if `old`
 // is released afterwards (unshared), copied (counters raised) otherwise
-DIF_FN dif_map *dif_map_rebuild(const dif_ty *kt, const dif_ty *vt, dif_map *old, int64_t cap, bool copy) {
+DIF_FN(dif_map *, dif_map_rebuild, (const dif_ty *kt, const dif_ty *vt, dif_map *old, int64_t cap, bool copy)) {
     size_t stride = dif_map_stride(kt, vt);
     if (cap < 4) cap = 4;
     if (cap > INT32_MAX / 2) dif_oom();
@@ -1256,7 +1300,7 @@ DIF_FN dif_map *dif_map_rebuild(const dif_ty *kt, const dif_ty *vt, dif_map *old
     return m;
 }
 // make *mp unshared with room for `extra` more entries
-DIF_FN void dif_map_own(const dif_ty *kt, const dif_ty *vt, dif_map **mp, int64_t extra) {
+DIF_FN(void, dif_map_own, (const dif_ty *kt, const dif_ty *vt, dif_map **mp, int64_t extra)) {
     dif_map *m = *mp;
     if (!m) {
         *mp = dif_map_rebuild(kt, vt, NULL, 4, false);
@@ -1269,15 +1313,15 @@ DIF_FN void dif_map_own(const dif_ty *kt, const dif_ty *vt, dif_map **mp, int64_
     }
 }
 // m[k]: borrowed pointer to the value or NULL
-DIF_FN const void *dif_map_get(const dif_ty *kt, const dif_ty *vt, const dif_map *m, const void *k, int l, int c) {
+DIF_FN(const void *, dif_map_get, (const dif_ty *kt, const dif_ty *vt, const dif_map *m, const void *k, int l, int c)) {
     int64_t e = dif_map_find(kt, vt, m, k, dif_map_hash_key(kt, k, l, c));
     return e < 0 ? NULL : dif_map_ent(kt, vt, m, e) + dif_map_voff(kt);
 }
-DIF_FN bool dif_map_has(const dif_ty *kt, const dif_ty *vt, const dif_map *m, const void *k, int l, int c) {
+DIF_FN(bool, dif_map_has, (const dif_ty *kt, const dif_ty *vt, const dif_map *m, const void *k, int l, int c)) {
     return dif_map_get(kt, vt, m, k, l, c) != NULL;
 }
 // m[k] = v: takes k and v. An existing key keeps its place.
-DIF_FN void dif_map_set(const dif_ty *kt, const dif_ty *vt, dif_map **mp, const void *k, const void *v, int l, int c) {
+DIF_FN(void, dif_map_set, (const dif_ty *kt, const dif_ty *vt, dif_map **mp, const void *k, const void *v, int l, int c)) {
     uint64_t h = dif_map_hash_key(kt, k, l, c);
     dif_map_own(kt, vt, mp, 1);
     dif_map *m = *mp;
@@ -1298,7 +1342,7 @@ DIF_FN void dif_map_set(const dif_ty *kt, const dif_ty *vt, dif_map **mp, const 
 }
 // m[k] += x in one probe: pointer to the value slot of k, a new zeroed entry if k is missing.
 // Takes k like `set`. The caller stores into the slot at once (numeric values only).
-DIF_FN void *dif_map_slot(const dif_ty *kt, const dif_ty *vt, dif_map **mp, const void *k, int l, int c) {
+DIF_FN(void *, dif_map_slot, (const dif_ty *kt, const dif_ty *vt, dif_map **mp, const void *k, int l, int c)) {
     uint64_t h = dif_map_hash_key(kt, k, l, c);
     dif_map_own(kt, vt, mp, 1);
     dif_map *m = *mp;
@@ -1316,7 +1360,7 @@ DIF_FN void *dif_map_slot(const dif_ty *kt, const dif_ty *vt, dif_map **mp, cons
     return p + dif_map_voff(kt);
 }
 // remove(k): true if the key was there
-DIF_FN bool dif_map_remove(const dif_ty *kt, const dif_ty *vt, dif_map **mp, const void *k, int l, int c) {
+DIF_FN(bool, dif_map_remove, (const dif_ty *kt, const dif_ty *vt, dif_map **mp, const void *k, int l, int c)) {
     uint64_t h = dif_map_hash_key(kt, k, l, c);
     if (dif_map_find(kt, vt, *mp, k, h) < 0) return false;
     dif_map_own(kt, vt, mp, 0);
@@ -1328,7 +1372,7 @@ DIF_FN bool dif_map_remove(const dif_ty *kt, const dif_ty *vt, dif_map **mp, con
     m->len--;
     return true;
 }
-DIF_FN dif_list *dif_map_keys(const dif_ty *kt, const dif_ty *vt, const dif_map *m) {
+DIF_FN(dif_list *, dif_map_keys, (const dif_ty *kt, const dif_ty *vt, const dif_map *m)) {
     dif_list *r = NULL;
     for (int64_t i = 0; m && i < m->cnt; i++) {
         const void *k = dif_map_key_at(kt, vt, m, i);
@@ -1339,7 +1383,7 @@ DIF_FN dif_list *dif_map_keys(const dif_ty *kt, const dif_ty *vt, const dif_map 
     }
     return r;
 }
-DIF_FN dif_list *dif_map_values(const dif_ty *kt, const dif_ty *vt, const dif_map *m) {
+DIF_FN(dif_list *, dif_map_values, (const dif_ty *kt, const dif_ty *vt, const dif_map *m)) {
     dif_list *r = NULL;
     for (int64_t i = 0; m && i < m->cnt; i++) {
         if (dif_map_key_at(kt, vt, m, i)) {
@@ -1351,7 +1395,7 @@ DIF_FN dif_list *dif_map_values(const dif_ty *kt, const dif_ty *vt, const dif_ma
     return r;
 }
 // equal if the same keys have equal values, in any order
-DIF_FN bool dif_map_eq(const dif_ty *kt, const dif_ty *vt, const dif_map *a, const dif_map *b) {
+DIF_FN(bool, dif_map_eq, (const dif_ty *kt, const dif_ty *vt, const dif_map *a, const dif_map *b)) {
     if (dif_map_len(a) != dif_map_len(b)) return false;
     int defer = dif_eq_defer; // a lookup needs its answer at once
     for (int64_t i = 0; a && i < a->cnt; i++) {
@@ -1364,7 +1408,7 @@ DIF_FN bool dif_map_eq(const dif_ty *kt, const dif_ty *vt, const dif_map *a, con
     }
     return true;
 }
-DIF_FN void dif_map_put(const dif_ty *kt, const dif_ty *vt, dif_buf *b, const dif_map *m) {
+DIF_FN(void, dif_map_put, (const dif_ty *kt, const dif_ty *vt, dif_buf *b, const dif_map *m)) {
     dif_put(b, "{", 1);
     bool first = true;
     for (int64_t i = 0; m && i < m->cnt; i++) {
@@ -1378,13 +1422,13 @@ DIF_FN void dif_map_put(const dif_ty *kt, const dif_ty *vt, dif_buf *b, const di
     }
     dif_put(b, "}", 1);
 }
-DIF_FN void dif_map_inc_t(const dif_ty *t, const void *p) { (void)t; dif_map_inc(*(dif_map *const *)p); }
-DIF_FN void dif_map_dec_t(const dif_ty *t, void *p) { dif_map_dec(t->key, t->elem, *(dif_map **)p); }
-DIF_FN bool dif_map_eq_t(const dif_ty *t, const void *a, const void *b) {
+DIF_FN(void, dif_map_inc_t, (const dif_ty *t, const void *p)) { (void)t; dif_map_inc(*(dif_map *const *)p); }
+DIF_FN(void, dif_map_dec_t, (const dif_ty *t, void *p)) { dif_map_dec(t->key, t->elem, *(dif_map **)p); }
+DIF_FN(bool, dif_map_eq_t, (const dif_ty *t, const void *a, const void *b)) {
     return dif_map_eq(t->key, t->elem, *(dif_map *const *)a, *(dif_map *const *)b);
 }
-DIF_FN void dif_map_put_t(const dif_ty *t, dif_buf *b, const void *p) { dif_map_put(t->key, t->elem, b, *(dif_map *const *)p); }
-DIF_FN uint64_t dif_map_hash_t(const dif_ty *t, const void *p) {
+DIF_FN(void, dif_map_put_t, (const dif_ty *t, dif_buf *b, const void *p)) { dif_map_put(t->key, t->elem, b, *(dif_map *const *)p); }
+DIF_FN(uint64_t, dif_map_hash_t, (const dif_ty *t, const void *p)) {
     const dif_map *m = *(dif_map *const *)p;
     uint64_t h = (uint64_t)dif_map_len(m); // the order of entries does not count
     for (int64_t i = 0; m && i < m->cnt; i++)
@@ -1400,10 +1444,10 @@ DIF_FN uint64_t dif_map_hash_t(const dif_ty *t, const void *p) {
 //    UTF-8 (invariant: every str the runtime hands out is valid; loops over bytes still
 //    advance at least one byte per step); text from outside is checked with `dif_utf8_valid`.
 //    A rune is a uint32_t (0 ... 10FFFF without D800 ... DFFF).
-DIF_FN bool dif_rune_ok(int64_t v) { return v >= 0 && v <= 0x10FFFF && !(v >= 0xD800 && v <= 0xDFFF); }
+DIF_FN(bool, dif_rune_ok, (int64_t v)) { return v >= 0 && v <= 0x10FFFF && !(v >= 0xD800 && v <= 0xDFFF); }
 // Decodes one strictly valid sequence (no overlong forms, no surrogates, at most 10FFFF).
 // Returns its length 1 ... 4, or 0 if the bytes at p are not valid.
-DIF_FN int dif_utf8_decode(const char *s, int64_t n, uint32_t *cp) {
+DIF_FN(int, dif_utf8_decode, (const char *s, int64_t n, uint32_t *cp)) {
     const unsigned char *p = (const unsigned char *)s;
     uint32_t c = p[0], v;
     *cp = 0;
@@ -1420,11 +1464,11 @@ DIF_FN int dif_utf8_decode(const char *s, int64_t n, uint32_t *cp) {
     return *cp = v, len;
 }
 // like decode, but always advances: an invalid byte (cannot happen in a str) gives U+FFFD
-DIF_FN int dif_utf8_step(const char *p, int64_t n, uint32_t *cp) {
+DIF_FN(int, dif_utf8_step, (const char *p, int64_t n, uint32_t *cp)) {
     int k = dif_utf8_decode(p, n, cp);
     return k ? k : (*cp = 0xFFFD, 1);
 }
-DIF_FN bool dif_utf8_valid(const char *p, int64_t n) {
+DIF_FN(bool, dif_utf8_valid, (const char *p, int64_t n)) {
     for (int64_t i = 0; i < n;) {
         if (i >= 0 && n - i >= 8) { // ASCII fast path: eight bytes at a time
             uint64_t w;
@@ -1438,7 +1482,7 @@ DIF_FN bool dif_utf8_valid(const char *p, int64_t n) {
     }
     return true;
 }
-DIF_FN int dif_utf8_encode(uint32_t cp, char *o) {
+DIF_FN(int, dif_utf8_encode, (uint32_t cp, char *o)) {
     if (cp < 0x80) return o[0] = (char)cp, 1;
     if (cp < 0x800) return o[0] = (char)(0xC0 | cp >> 6), o[1] = (char)(0x80 | (cp & 0x3F)), 2;
     if (cp < 0x10000) {
@@ -1449,17 +1493,17 @@ DIF_FN int dif_utf8_encode(uint32_t cp, char *o) {
     o[2] = (char)(0x80 | (cp >> 6 & 0x3F)), o[3] = (char)(0x80 | (cp & 0x3F));
     return 4;
 }
-DIF_FN void dif_put_rune(dif_buf *b, uint32_t cp) {
+DIF_FN(void, dif_put_rune, (dif_buf *b, uint32_t cp)) {
     char t[4];
     dif_put(b, t, dif_utf8_encode(cp, t));
 }
-DIF_FN void dif_put_rune_quoted(dif_buf *b, uint32_t cp) {
+DIF_FN(void, dif_put_rune_quoted, (dif_buf *b, uint32_t cp)) {
     char t[4];
     dif_put(b, "'", 1);
     dif_put_esc(b, t, dif_utf8_encode(cp, t), '\'');
     dif_put(b, "'", 1);
 }
-DIF_FN dif_str dif_rune_str(uint32_t cp) { // str(r)
+DIF_FN(dif_str, dif_rune_str, (uint32_t cp)) { // str(r)
     char t[4];
     return dif_str_new(t, dif_utf8_encode(cp, t));
 }
@@ -1473,11 +1517,11 @@ DIF_HOT void dif_str_append_rune(dif_str *s, uint32_t cp) {
     int k = dif_utf8_encode(cp, t);
     dif_str_append(s, (dif_str){t, k, NULL});
 }
-DIF_FN void dif_rune_put_t(const dif_ty *t, dif_buf *b, const void *p) { (void)t; dif_put_rune_quoted(b, *(const uint32_t *)p); }
+DIF_FN(void, dif_rune_put_t, (const dif_ty *t, dif_buf *b, const void *p)) { (void)t; dif_put_rune_quoted(b, *(const uint32_t *)p); }
 DIF_NUM_TY(runeu, uint32_t, uint64_t, dif_put_u64) // eq, cmp, hash of rune; the text form is quoted
 DIF_CONST dif_ty dif_ty_rune = {4, NULL, NULL, NULL, NULL, dif_teq_runeu, dif_rune_put_t, dif_tcmp_runeu, dif_thash_runeu};
 DIF_CONST dif_ty dif_ty_list_rune = DIF_LIST_TY(&dif_ty_rune);
-DIF_FN dif_list *dif_str_runes(dif_str s) {
+DIF_FN(dif_list *, dif_str_runes, (dif_str s)) {
     dif_list *r = dif_list_alloc(&dif_ty_rune, s.n);
     uint32_t cp;
     for (int64_t i = 0; i < s.n;) {
@@ -1488,7 +1532,7 @@ DIF_FN dif_list *dif_str_runes(dif_str s) {
     return r;
 }
 // `s[i]`: the rune that starts at byte `i` (R14)
-DIF_FN uint32_t dif_str_at(dif_str s, int64_t i, int l, int c) {
+DIF_FN(uint32_t, dif_str_at, (dif_str s, int64_t i, int l, int c)) {
     unsigned char first = (unsigned char)s.p[dif_idx(i, s.n, l, c)];
     if (first < 0x80) return first;
     if (dif_is_cont(s.p[i])) dif_panicf(l, c, "index %" PRId64 " is not on a character boundary", i);
@@ -1498,7 +1542,7 @@ DIF_FN uint32_t dif_str_at(dif_str s, int64_t i, int l, int c) {
 }
 
 // Unicode tables (dif_unicode.h): binary search for the last row with lo <= cp
-DIF_FN const uint32_t *dif_uc_row(const void *t, size_t n, size_t stride, uint32_t cp) {
+DIF_FN(const uint32_t *, dif_uc_row, (const void *t, size_t n, size_t stride, uint32_t cp)) {
     size_t lo = 0, hi = n;
     while (lo < hi) {
         size_t mid = (lo + hi) / 2;
@@ -1507,22 +1551,22 @@ DIF_FN const uint32_t *dif_uc_row(const void *t, size_t n, size_t stride, uint32
     }
     return lo ? (const uint32_t *)((const char *)t + (lo - 1) * stride) : NULL;
 }
-DIF_FN bool dif_uc_in(const void *t, size_t n, uint32_t cp) {
+DIF_FN(bool, dif_uc_in, (const void *t, size_t n, uint32_t cp)) {
     const uint32_t *r = dif_uc_row(t, n, 2 * sizeof(uint32_t), cp);
     return r && cp <= r[1];
 }
-DIF_FN bool dif_rune_is_letter(uint32_t cp) { return dif_uc_in(dif_uc_letter, DIF_UC_LETTER_N, cp); }
-DIF_FN bool dif_rune_is_digit(uint32_t cp) { return dif_uc_in(dif_uc_digit, DIF_UC_DIGIT_N, cp); }
-DIF_FN bool dif_rune_is_space(uint32_t cp) { return dif_uc_in(dif_uc_space, DIF_UC_SPACE_N, cp); }
-DIF_FN uint32_t dif_uc_map(const void *t, size_t n, uint32_t cp) {
+DIF_FN(bool, dif_rune_is_letter, (uint32_t cp)) { return dif_uc_in(dif_uc_letter, DIF_UC_LETTER_N, cp); }
+DIF_FN(bool, dif_rune_is_digit, (uint32_t cp)) { return dif_uc_in(dif_uc_digit, DIF_UC_DIGIT_N, cp); }
+DIF_FN(bool, dif_rune_is_space, (uint32_t cp)) { return dif_uc_in(dif_uc_space, DIF_UC_SPACE_N, cp); }
+DIF_FN(uint32_t, dif_uc_map, (const void *t, size_t n, uint32_t cp)) {
     const uint32_t *r = dif_uc_row(t, n, 4 * sizeof(uint32_t), cp); // {lo, hi, step, delta}
     return r && cp <= r[1] && (cp - r[0]) % r[2] == 0 ? (uint32_t)((int32_t)cp + (int32_t)r[3]) : cp;
 }
-DIF_FN uint32_t dif_rune_lower(uint32_t cp) { return dif_uc_map(dif_uc_lower, DIF_UC_LOWER_N, cp); }
-DIF_FN uint32_t dif_rune_upper(uint32_t cp) { return dif_uc_map(dif_uc_upper, DIF_UC_UPPER_N, cp); }
+DIF_FN(uint32_t, dif_rune_lower, (uint32_t cp)) { return dif_uc_map(dif_uc_lower, DIF_UC_LOWER_N, cp); }
+DIF_FN(uint32_t, dif_rune_upper, (uint32_t cp)) { return dif_uc_map(dif_uc_upper, DIF_UC_UPPER_N, cp); }
 
 // lower()/upper(): every character separately (simple mapping, no multi-character forms)
-DIF_FN dif_str dif_str_case(dif_str s, bool up) {
+DIF_FN(dif_str, dif_str_case, (dif_str s, bool up)) {
     // pure ASCII: one pass, one block of the final size, no table lookup
     char lo = up ? 'a' : 'A', hi = up ? 'z' : 'Z';
     int64_t first = -1, i = 0;
@@ -1555,7 +1599,7 @@ DIF_FN dif_str dif_str_case(dif_str s, bool up) {
 #define dif_str_lower(s) dif_str_case(s, false)
 #define dif_str_upper(s) dif_str_case(s, true)
 // trim(), trim_start(), trim_end(): White_Space; shares the block
-DIF_FN dif_str dif_str_trim(dif_str s, bool start, bool end) {
+DIF_FN(dif_str, dif_str_trim, (dif_str s, bool start, bool end)) {
     int64_t a = 0, b = s.n;
     uint32_t cp;
     while (start && a < b && dif_utf8_decode(s.p + a, b - a, &cp) && dif_rune_is_space(cp))
@@ -1578,7 +1622,7 @@ DIF_FN dif_str dif_str_trim(dif_str s, bool start, bool end) {
 // which the correctly rounded `%.*e` form or its neighbour (last digit +-1) round-trips; of
 // two neighbours the closer one. The neighbour matters at powers of two, where the interval
 // of values reading back as x is lopsided.
-DIF_FN void dif_put_f64(dif_buf *b, double x) {
+DIF_FN(void, dif_put_f64, (dif_buf *b, double x)) {
     if (x != x) { dif_put(b, "NaN", 3); return; }
     if (isinf(x)) { dif_put(b, x < 0 ? "-inf" : "inf", x < 0 ? 4 : 3); return; }
     if (x == 0) { dif_put(b, signbit(x) ? "-0" : "0", signbit(x) ? 2 : 1); return; }
@@ -1637,7 +1681,7 @@ DIF_FN void dif_put_f64(dif_buf *b, double x) {
 // `pad`, `pad_left`, `pad_right` (§4.3): fills the text written since `from` to w codepoints
 // with the rune f, on the left or on the right; never cuts. With f '0' on the left a leading
 // '-' stays first: (-5).pad(4, '0') is -005.
-DIF_FN void dif_fill(dif_buf *b, int64_t from, int64_t w, int left, uint32_t f) {
+DIF_FN(void, dif_fill, (dif_buf *b, int64_t from, int64_t w, int left, uint32_t f)) {
     int64_t cp = 0;
     for (int64_t i = from; i < b->n; i++) cp += (b->p[i] & 0xC0) != 0x80;
     if (cp >= w) return;
@@ -1649,7 +1693,7 @@ DIF_FN void dif_fill(dif_buf *b, int64_t from, int64_t w, int left, uint32_t f) 
     memmove(b->p + from + sign + pad * k, b->p + from + sign, (size_t)(old - from - sign));
     for (int64_t i = 0; i < pad; i++) memcpy(b->p + from + sign + i * k, u, (size_t)k);
 }
-DIF_FN dif_str dif_str_pad(dif_str s, int64_t w, int left) {
+DIF_FN(dif_str, dif_str_pad, (dif_str s, int64_t w, int left)) {
     dif_buf b = dif_buf_new();
     dif_put(&b, s.p, s.n);
     dif_fill(&b, 0, w, left, ' ');
@@ -1657,28 +1701,28 @@ DIF_FN dif_str dif_str_pad(dif_str s, int64_t w, int left) {
 }
 // `x.fixed(n)`: like C %.nf (an exact middle goes to the even digit); inf, -inf and NaN as in
 // the text form
-DIF_FN void dif_put_f64_fmt(dif_buf *b, double x, int prec) {
+DIF_FN(void, dif_put_f64_fmt, (dif_buf *b, double x, int prec)) {
     if (x != x || isinf(x)) { dif_put_f64(b, x); return; }
     char t[512];
     int n = snprintf(t, sizeof t, "%.*f", prec, x);
     dif_put(b, t, n);
 }
-DIF_FN dif_str dif_f64_fixed(double x, int64_t n, int l, int c) {
+DIF_FN(dif_str, dif_f64_fixed, (double x, int64_t n, int l, int c)) {
     if (n < 0 || n > 20)
         dif_panicf(l, c, "fixed: %" PRId64 " digits, %s", n, n < 0 ? "at least 0" : "at most 20");
     dif_buf b = dif_buf_new();
     dif_put_f64_fmt(&b, x, (int)n);
     return dif_take(&b);
 }
-DIF_FN bool dif_teq_f64(const dif_ty *t, const void *a, const void *b) { (void)t; return *(const double *)a == *(const double *)b; }
-DIF_FN int dif_tcmp_f64(const dif_ty *t, const void *a, const void *b) { // NaN after all numbers (sort)
+DIF_FN(bool, dif_teq_f64, (const dif_ty *t, const void *a, const void *b)) { (void)t; return *(const double *)a == *(const double *)b; }
+DIF_FN(int, dif_tcmp_f64, (const dif_ty *t, const void *a, const void *b)) { // NaN after all numbers (sort)
     (void)t;
     double x = *(const double *)a, y = *(const double *)b;
     if (x != x) return y != y ? 0 : 1;
     return y != y ? -1 : (x > y) - (x < y);
 }
-DIF_FN void dif_tput_f64(const dif_ty *t, dif_buf *b, const void *p) { (void)t; dif_put_f64(b, *(const double *)p); }
-DIF_FN uint64_t dif_thash_f64(const dif_ty *t, const void *p) {
+DIF_FN(void, dif_tput_f64, (const dif_ty *t, dif_buf *b, const void *p)) { (void)t; dif_put_f64(b, *(const double *)p); }
+DIF_FN(uint64_t, dif_thash_f64, (const dif_ty *t, const void *p)) {
     (void)t;
     double x = *(const double *)p;
     if (x != x) dif_nan_seen = 1;
@@ -1693,41 +1737,41 @@ DIF_CONST dif_ty dif_ty_f64 = {8, NULL, NULL, NULL, NULL, dif_teq_f64, dif_tput_
 // 11. Conversions T(x) (R31): exact or abort. An integer type is (bits, signed); `int` is
 //     (64, true). Signed sources use the *_s functions (int64_t), unsigned ones and rune the
 //     *_u functions (uint64_t). The result of `dif_conv_s` fits the target; cast it.
-DIF_FN _Noreturn void dif_panic_buf(dif_buf *b, int l, int c) {
+DIF_FN(_Noreturn void, dif_panic_buf, (dif_buf *b, int l, int c)) {
     dif_put(b, "\0", 1);
     dif_panic(b->p, l, c);
 }
-DIF_FN const char *dif_tyname(char *o, int bits, bool sgn) {
+DIF_FN(const char *, dif_tyname, (char *o, int bits, bool sgn)) {
     if (sgn && bits == 64) return "int";
     snprintf(o, 8, "%c%d", sgn ? 'i' : 'u', bits);
     return o;
 }
 // `to_u8()` and friends: does the value fit?
-DIF_FN bool dif_fits_s(int64_t v, int bits, bool sgn) {
+DIF_FN(bool, dif_fits_s, (int64_t v, int bits, bool sgn)) {
     if (sgn) return bits == 64 || (v >= -((int64_t)1 << (bits - 1)) && v < ((int64_t)1 << (bits - 1)));
     return v >= 0 && (bits == 64 || v < ((int64_t)1 << bits));
 }
-DIF_FN bool dif_fits_u(uint64_t v, int bits, bool sgn) {
+DIF_FN(bool, dif_fits_u, (uint64_t v, int bits, bool sgn)) {
     if (sgn) return v <= UINT64_MAX >> (65 - bits);
     return bits == 64 || v < ((uint64_t)1 << bits);
 }
-DIF_FN int64_t dif_conv_s(int64_t v, int bits, bool sgn, int l, int c) {
+DIF_FN(int64_t, dif_conv_s, (int64_t v, int bits, bool sgn, int l, int c)) {
     char n[8];
     if (!dif_fits_s(v, bits, sgn)) dif_panicf(l, c, "%" PRId64 " does not fit in %s", v, dif_tyname(n, bits, sgn));
     return v;
 }
-DIF_FN uint64_t dif_conv_u(uint64_t v, int bits, bool sgn, int l, int c) {
+DIF_FN(uint64_t, dif_conv_u, (uint64_t v, int bits, bool sgn, int l, int c)) {
     char n[8];
     if (!dif_fits_u(v, bits, sgn)) dif_panicf(l, c, "%" PRIu64 " does not fit in %s", v, dif_tyname(n, bits, sgn));
     return v;
 }
 // f64 -> integer type: only whole values that fit. The range ends are powers of two.
-DIF_FN bool dif_f2i_ok(double x, int bits, bool sgn, bool *whole) {
+DIF_FN(bool, dif_f2i_ok, (double x, int bits, bool sgn, bool *whole)) {
     *whole = x == trunc(x) && !isinf(x);
     double hi = sgn ? ldexp(1.0, bits - 1) : ldexp(1.0, bits), lo = sgn ? -hi : 0.0;
     return x >= lo && x < hi;
 }
-DIF_FN _Noreturn void dif_f2i_fail(double x, int bits, bool sgn, bool whole, int l, int c) {
+DIF_FN(_Noreturn void, dif_f2i_fail, (double x, int bits, bool sgn, bool whole, int l, int c)) {
     char n[8];
     dif_buf b = dif_buf_new();
     dif_put_f64(&b, x);
@@ -1735,40 +1779,40 @@ DIF_FN _Noreturn void dif_f2i_fail(double x, int bits, bool sgn, bool whole, int
     dif_put_c(&b, dif_tyname(n, bits, sgn));
     dif_panic_buf(&b, l, c);
 }
-DIF_FN int64_t dif_f2s(double x, int bits, bool sgn, int l, int c) {
+DIF_FN(int64_t, dif_f2s, (double x, int bits, bool sgn, int l, int c)) {
     bool whole;
     if (!dif_f2i_ok(x, bits, sgn, &whole) || !whole) dif_f2i_fail(x, bits, sgn, whole && x == x, l, c);
     return (int64_t)x;
 }
-DIF_FN uint64_t dif_f2u(double x, int bits, bool sgn, int l, int c) {
+DIF_FN(uint64_t, dif_f2u, (double x, int bits, bool sgn, int l, int c)) {
     bool whole;
     if (!dif_f2i_ok(x, bits, sgn, &whole) || !whole) dif_f2i_fail(x, bits, sgn, whole && x == x, l, c);
     return (uint64_t)x;
 }
 // integer -> f64: only if the double holds the value exactly (all up to 2^53)
-DIF_FN double dif_s2f(int64_t v, int l, int c) {
+DIF_FN(double, dif_s2f, (int64_t v, int l, int c)) {
     double d = (double)v;
     if (!(d >= -9223372036854775808.0 && d < 9223372036854775808.0 && (int64_t)d == v))
         dif_panicf(l, c, "%" PRId64 " is not an exact f64", v);
     return d;
 }
-DIF_FN double dif_u2f(uint64_t v, int l, int c) {
+DIF_FN(double, dif_u2f, (uint64_t v, int l, int c)) {
     double d = (double)v;
     if (!(d < 18446744073709551616.0 && (uint64_t)d == v)) dif_panicf(l, c, "%" PRIu64 " is not an exact f64", v);
     return d;
 }
 // integer -> rune
-DIF_FN uint32_t dif_rune_s(int64_t v, int l, int c) {
+DIF_FN(uint32_t, dif_rune_s, (int64_t v, int l, int c)) {
     if (!dif_rune_ok(v)) dif_panicf(l, c, "%" PRId64 " is not a valid rune", v);
     return (uint32_t)v;
 }
-DIF_FN uint32_t dif_rune_u(uint64_t v, int l, int c) {
+DIF_FN(uint32_t, dif_rune_u, (uint64_t v, int l, int c)) {
     if (v > 0x10FFFF || !dif_rune_ok((int64_t)v)) dif_panicf(l, c, "%" PRIu64 " is not a valid rune", v);
     return (uint32_t)v;
 }
 
 // parse_int(): exactly [+-]?[0-9]+ that fits in int
-DIF_FN bool dif_parse_int(dif_str s, int64_t *out) {
+DIF_FN(bool, dif_parse_int, (dif_str s, int64_t *out)) {
     int64_t i = 0;
     bool neg = s.n > 0 && s.p[0] == '-';
     if (s.n > 0 && (s.p[0] == '-' || s.p[0] == '+')) i = 1;
@@ -1785,7 +1829,7 @@ DIF_FN bool dif_parse_int(dif_str s, int64_t *out) {
 }
 // parse_f64(): [+-]?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)? or [+-]?inf or NaN; none if the value
 // would be inf or a nonzero digit string would be 0
-DIF_FN bool dif_parse_f64(dif_str s, double *out) {
+DIF_FN(bool, dif_parse_f64, (dif_str s, double *out)) {
     if (dif_eq(s, DIF_S("NaN"))) return *out = NAN, true;
     if (dif_eq(s, DIF_S("inf")) || dif_eq(s, DIF_S("+inf"))) return *out = INFINITY, true;
     if (dif_eq(s, DIF_S("-inf"))) return *out = -INFINITY, true;
@@ -1825,21 +1869,21 @@ DIF_FN bool dif_parse_f64(dif_str s, double *out) {
 enum { DIF_IO_NOTFOUND, DIF_IO_NOPERM, DIF_IO_INVALID_UTF8, DIF_IO_OTHER }; // variant order of IoErr
 typedef struct { int kind; dif_str path, reason; } dif_ioerr; // owned: release with dif_ioerr_dec
 
-DIF_FN void dif_ioerr_dec(dif_ioerr *e) {
+DIF_FN(void, dif_ioerr_dec, (dif_ioerr *e)) {
     dif_str_dec(e->path);
     dif_str_dec(e->reason);
 }
-DIF_FN void dif_ioerr_set(dif_ioerr *e, int kind, dif_str path, const char *reason) {
+DIF_FN(void, dif_ioerr_set, (dif_ioerr *e, int kind, dif_str path, const char *reason)) {
     e->kind = kind;
     e->path = dif_str_inc(path);
     e->reason = reason ? dif_cstr(reason) : DIF_EMPTY;
 }
-DIF_FN void dif_ioerr_errno(dif_ioerr *e, dif_str path, int err) {
+DIF_FN(void, dif_ioerr_errno, (dif_ioerr *e, dif_str path, int err)) {
     int kind = err == ENOENT ? DIF_IO_NOTFOUND : err == EACCES || err == EPERM ? DIF_IO_NOPERM : DIF_IO_OTHER;
     dif_ioerr_set(e, kind, path, kind == DIF_IO_OTHER ? strerror(err) : NULL);
 }
 // NUL-terminated copy of a path; NULL if the path holds a NUL byte
-DIF_FN char *dif_cpath(dif_str p) {
+DIF_FN(char *, dif_cpath, (dif_str p)) {
     if (p.n && memchr(p.p, 0, (size_t)p.n)) return NULL;
     char *z = dif_alloc((size_t)p.n + 1);
     memcpy(z, p.p, (size_t)p.n);
@@ -1847,7 +1891,7 @@ DIF_FN char *dif_cpath(dif_str p) {
     return z;
 }
 // read_file(path): true and *out (owned), or false and *e (owned)
-DIF_FN bool dif_io_read_file(dif_str path, dif_str *out, dif_ioerr *e) {
+DIF_FN(bool, dif_io_read_file, (dif_str path, dif_str *out, dif_ioerr *e)) {
     char *z = dif_cpath(path);
     FILE *f = z ? fopen(z, "rb") : NULL;
     int err = z ? errno : EINVAL;
@@ -1871,7 +1915,7 @@ DIF_FN bool dif_io_read_file(dif_str path, dif_str *out, dif_ioerr *e) {
 }
 // Writing replaces a regular file whole or not at all. Everything else (device, pipe, folder,
 // the files of the kernel) is written straight into. These helpers return 0 or an errno.
-DIF_FN int dif_write_all(int fd, const char *p, int64_t n) {
+DIF_FN(int, dif_write_all, (int fd, const char *p, int64_t n)) {
     while (n > 0) {
         ssize_t w = write(fd, p, (size_t)n);
         if (w < 0) return errno;
@@ -1881,7 +1925,7 @@ DIF_FN int dif_write_all(int fd, const char *p, int64_t n) {
     return 0;
 }
 // /dev/stdout leads through procfs to an open stream: a rename would lose all later prints
-DIF_FN bool dif_kernel_fs(dev_t dev) {
+DIF_FN(bool, dif_kernel_fs, (dev_t dev)) {
     static const char *const inside[] = {"/proc/self", "/sys/kernel", "/sys/fs/cgroup"};
     for (size_t i = 0; i < sizeof inside / sizeof *inside; i++) {
         struct stat st;
@@ -1890,7 +1934,7 @@ DIF_FN bool dif_kernel_fs(dev_t dev) {
     return false;
 }
 // rewrites the link file[PATH_MAX] to the path it points to
-DIF_FN int dif_read_link(char *file) {
+DIF_FN(int, dif_read_link, (char *file)) {
     char to[PATH_MAX];
     ssize_t n = readlink(file, to, sizeof to);
     if (n < 0) return errno;
@@ -1902,7 +1946,7 @@ DIF_FN int dif_read_link(char *file) {
     return 0;
 }
 // follows file[PATH_MAX] through its links; *replace: it ends at a regular file or at nothing
-DIF_FN int dif_follow(char *file, bool *replace) {
+DIF_FN(int, dif_follow, (char *file, bool *replace)) {
     *replace = false;
     for (int links = 0; links <= 40; links++) {
         size_t n = strlen(file);
@@ -1922,7 +1966,7 @@ DIF_FN int dif_follow(char *file, bool *replace) {
     }
     return ELOOP;
 }
-DIF_FN int dif_write_into(const char *file, dif_str text) {
+DIF_FN(int, dif_write_into, (const char *file, dif_str text)) {
     int fd = open(file, O_WRONLY | O_CREAT | O_TRUNC, 0666);
     if (fd < 0) return errno;
     int err = dif_write_all(fd, text.p, text.n);
@@ -1930,7 +1974,7 @@ DIF_FN int dif_write_into(const char *file, dif_str text) {
     return err;
 }
 // asks the system whether `file` may be written (mode, owner, ACL), without touching it
-DIF_FN int dif_writable(const char *file, struct stat *st, bool *exists) {
+DIF_FN(int, dif_writable, (const char *file, struct stat *st, bool *exists)) {
     int fd = open(file, O_WRONLY);
     *exists = fd >= 0;
     if (fd < 0) return errno == ENOENT ? 0 : errno;
@@ -1939,7 +1983,7 @@ DIF_FN int dif_writable(const char *file, struct stat *st, bool *exists) {
     return err;
 }
 // creates tmp[PATH_MAX], a new file in the folder of `file`; an existing one is never opened
-DIF_FN int dif_tmp_open(const char *file, mode_t mode, char *tmp, int *fd) {
+DIF_FN(int, dif_tmp_open, (const char *file, mode_t mode, char *tmp, int *fd)) {
     const char *slash = strrchr(file, '/');
     int dir = slash ? (int)(slash - file) + 1 : 0;
     for (unsigned n = 0;; n++) {
@@ -1951,7 +1995,7 @@ DIF_FN int dif_tmp_open(const char *file, mode_t mode, char *tmp, int *fd) {
     }
 }
 // content, mode and owner of the new file, on the disk when this returns 0
-DIF_FN int dif_tmp_fill(int fd, dif_str text, const struct stat *old) {
+DIF_FN(int, dif_tmp_fill, (int fd, dif_str text, const struct stat *old)) {
     if (old) {
         // owner and group as far as the system allows
         if (fchown(fd, old->st_uid, old->st_gid) != 0 && fchown(fd, (uid_t)-1, old->st_gid) != 0) {}
@@ -1961,7 +2005,7 @@ DIF_FN int dif_tmp_fill(int fd, dif_str text, const struct stat *old) {
     if (!err && fsync(fd) != 0) err = errno;
     return err;
 }
-DIF_FN int dif_write_replace(const char *file, dif_str text) {
+DIF_FN(int, dif_write_replace, (const char *file, dif_str text)) {
     struct stat old;
     bool exists;
     int err = dif_writable(file, &old, &exists);
@@ -1977,7 +2021,7 @@ DIF_FN int dif_write_replace(const char *file, dif_str text) {
     if (err) unlink(tmp);
     return err;
 }
-DIF_FN int dif_write_path(const char *path, dif_str text) {
+DIF_FN(int, dif_write_path, (const char *path, dif_str text)) {
     char file[PATH_MAX];
     size_t n = strlen(path);
     if (n >= sizeof file) return ENAMETOOLONG;
@@ -1987,7 +2031,7 @@ DIF_FN int dif_write_path(const char *path, dif_str text) {
     if (err) return err;
     return replace ? dif_write_replace(file, text) : dif_write_into(path, text);
 }
-DIF_FN bool dif_io_write_file(dif_str path, dif_str text, dif_ioerr *e) {
+DIF_FN(bool, dif_io_write_file, (dif_str path, dif_str text, dif_ioerr *e)) {
     char *z = dif_cpath(path);
     if (!z) return dif_ioerr_errno(e, path, EINVAL), false;
     // past the file size limit write() must fail with EFBIG instead of ending the program
@@ -2002,7 +2046,7 @@ DIF_FN bool dif_io_write_file(dif_str path, dif_str text, dif_ioerr *e) {
     return !err || (dif_ioerr_errno(e, path, err), false);
 }
 // read_lines(path): the lines of the file as str.lines() splits them; *out is owned
-DIF_FN bool dif_io_read_lines(dif_str path, dif_list **out, dif_ioerr *e) {
+DIF_FN(bool, dif_io_read_lines, (dif_str path, dif_list **out, dif_ioerr *e)) {
     dif_str text;
     if (!dif_io_read_file(path, &text, e)) return false;
     *out = dif_str_lines(text);
@@ -2010,7 +2054,7 @@ DIF_FN bool dif_io_read_lines(dif_str path, dif_list **out, dif_ioerr *e) {
     return true;
 }
 // write_lines(path, lines): every line followed by \n, written like write_file
-DIF_FN bool dif_io_write_lines(dif_str path, const dif_list *lines, dif_ioerr *e) {
+DIF_FN(bool, dif_io_write_lines, (dif_str path, const dif_list *lines, dif_ioerr *e)) {
     dif_buf b = dif_buf_new();
     const dif_str *s = (const dif_str *)dif_list_data(lines);
     for (int64_t i = 0; i < dif_list_len(lines); i++) {
@@ -2026,7 +2070,7 @@ DIF_FN bool dif_io_write_lines(dif_str path, const dif_list *lines, dif_ioerr *e
 // it is dropped); a last line without \n counts. Returns 1 (*out is the line, owned), 0 at
 // the end of the input, -1 with *e (owned) for invalid UTF-8 (the line is used up) or a
 // read error. stdout is written first, so prompts appear before the program waits.
-DIF_FN int dif_io_read_line(dif_str *out, dif_ioerr *e) {
+DIF_FN(int, dif_io_read_line, (dif_str *out, dif_ioerr *e)) {
     fflush(stdout);
     static char *line; // one reused line buffer; the str gets its own exact-size block
     static size_t cap;
@@ -2042,13 +2086,13 @@ DIF_FN int dif_io_read_line(dif_str *out, dif_ioerr *e) {
     return *out = dif_str_new(line, n), 1;
 }
 
-static int dif_argc __attribute__((unused));
-static char **dif_argv __attribute__((unused));
+DIF_STATE int dif_argc;
+DIF_STATE char **dif_argv;
 // A stack overflow (deep recursion in the program) ends with a message, never silently:
 // SIGSEGV with the fault address at the end of the stack is reported on an alternate stack.
-static char *dif_stack_top __attribute__((unused));
-static size_t dif_stack_size __attribute__((unused));
-DIF_COLD void dif_segv(int sig, siginfo_t *si, void *ctx) {
+DIF_STATE char *dif_stack_top;
+DIF_STATE size_t dif_stack_size;
+DIF_OWN_COLD(void, dif_segv, (int sig, siginfo_t *si, void *ctx)) {
     (void)ctx;
     char *a = (char *)si->si_addr;
     if (a < dif_stack_top && a >= dif_stack_top - dif_stack_size) {
@@ -2059,7 +2103,10 @@ DIF_COLD void dif_segv(int sig, siginfo_t *si, void *ctx) {
     }
     signal(sig, SIG_DFL); // not ours: the fault happens again and ends the program
 }
-DIF_FN void dif_init(int argc, char **argv) { // call first in main
+#ifdef __GLIBC__
+#define dif_init dif_init_glibc // every program calls it: an object made for another libc does not link
+#endif
+DIF_FN(void, dif_init, (int argc, char **argv)) { // call first in main
     dif_argc = argc;
     dif_argv = argv;
     struct rlimit rl;
@@ -2076,7 +2123,7 @@ DIF_FN void dif_init(int argc, char **argv) { // call first in main
     if (sigaltstack(&ss, NULL) == 0) sigaction(SIGSEGV, &sa, NULL);
 }
 // os.args(): the arguments without the program name
-DIF_FN dif_list *dif_os_args(int l, int c) {
+DIF_FN(dif_list *, dif_os_args, (int l, int c)) {
     dif_list *r = NULL;
     for (int i = 1; i < dif_argc; i++) {
         int64_t n = (int64_t)strlen(dif_argv[i]);
@@ -2087,7 +2134,7 @@ DIF_FN dif_list *dif_os_args(int l, int c) {
     return r;
 }
 // os.env(name): true and *out (owned) if the variable is set
-DIF_FN bool dif_os_env(dif_str name, dif_str *out, int l, int c) {
+DIF_FN(bool, dif_os_env, (dif_str name, dif_str *out, int l, int c)) {
     char *z = dif_cpath(name);
     const char *v = z ? getenv(z) : NULL;
     free(z);
@@ -2096,7 +2143,7 @@ DIF_FN bool dif_os_env(dif_str name, dif_str *out, int l, int c) {
     if (!dif_utf8_valid(v, n)) dif_panicf(l, c, "invalid UTF-8 in environment variable %.*s", (int)name.n, name.p);
     return *out = dif_str_new(v, n), true;
 }
-DIF_FN _Noreturn void dif_os_exit(int64_t code, int l, int c) {
+static inline _Noreturn void dif_os_exit(int64_t code, int l, int c) {
     if (code < 0 || code > 255) dif_panicf(l, c, "exit code %" PRId64 " out of range 0..255", code);
     fflush(stdout);
     fflush(stderr);
