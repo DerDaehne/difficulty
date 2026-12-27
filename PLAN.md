@@ -1229,7 +1229,7 @@ test "abschluss und befehle" {
         └──────────────── dif check (ohne C-Compiler-Lauf, Ziel < 100 ms / 10k Zeilen) ─┘
 ```
 
-Ausgabe in v0: **ein C-File pro Programm** (Unity-Build), das auch die Laufzeit enthält. cc optimiert bei `dif build` mit `-O2` über alles, jede Generic-Instanz entsteht genau einmal, es gibt keine erzeugten Header. `dif run` und `dif test` übersetzen mit `-O1` und nur den Code des Programms: Die Laufzeit steckt vorab übersetzt in `dif` (`build.rs`, `rt/dif_rt.c`) und wird dazugelinkt, eingesetzt werden nur ihre kleinen, heißen Funktionen. Passt diese Objektdatei nicht (anderer Rechner, andere libc, `dif` ohne C-Compiler gebaut), übersetzt `dif` die Laufzeit still mit. `dif run` soll bis 10 000 Zeilen unter 500 ms bleiben; das reißt bei rund 400 Zeilen dichtem Code, deshalb kommt als Nächstes ein Umbau, z. B. ein C-File pro Modul mit Cache.
+Ausgabe von `dif build`: **ein C-File pro Programm** (Unity-Build), das auch die Laufzeit enthält. cc optimiert bei `dif build` mit `-O2` über alles, jede Generic-Instanz entsteht genau einmal, es gibt keine erzeugten Header. `dif run` und `dif test` übersetzen mit `-O1` und nur den Code des Programms: Die Laufzeit steckt vorab übersetzt in `dif` (`build.rs`, `rt/dif_rt.c`) und wird dazugelinkt, eingesetzt werden nur ihre kleinen, heißen Funktionen. Passt diese Objektdatei nicht (anderer Rechner, andere libc, `dif` ohne C-Compiler gebaut), übersetzt `dif` die Laufzeit still mit. Größere Programme übersetzen sie in bis zu 16 Teilen gleichzeitig, höchstens so viele wie Kerne; jeder Teil enthält nur die Deklarationen, die seine Funktionen brauchen, und der Name einer Funktion entscheidet, in welchen Teil sie kommt. `dif run` soll bis 10 000 Zeilen unter 500 ms bleiben; der erste Bau hält das bis etwa 2 000 dichte Zeilen (`bench/README.md`). Darüber braucht es einen Cache je Teil, damit nach einer kleinen Änderung nur wenige Teile neu übersetzt werden.
 
 ### 6.2 Backend: C11 an den System-C-Compiler
 
@@ -1517,7 +1517,7 @@ Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate)
 | Zahlen | C-Semantik streng: `/` Richtung 0, `%` mit Vorzeichen des Dividenden, IEEE-Floats, Abbruch bei int/0 und zu weiten Shifts, links nach rechts (R29) |
 | Maps | `m[k]` liefert `?V`, Literal `{k: v}`, Schleifen `for K k, V v in m` und `for int i, T x in xs` (R11, R30) |
 | JSON | typisiert, nach v0 |
-| C-Ausgabe | ein C-File pro Programm in v0 (§6.1) |
+| C-Ausgabe | ein C-File pro Programm; bei `dif run` und `dif test` große Programme in Teilen (§6.1) |
 | Griffe in Tasks | atomar gezählt; C-Griffe nur mit `send T` beim Import (R20) |
 | `mut` | nimmt Orte (Variable, Feld, Element), Überlappung = Fehler bzw. Abbruch (R6) |
 | UI-Muster | Elm-Architektur: Nachrichten + `update(mut App, Msg)` + `view(App, ui.Builder)`; Builder als Parameter und Griff, kein globaler Zustand |

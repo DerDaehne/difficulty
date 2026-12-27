@@ -19,6 +19,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
 use diag::Diag;
+pub use emit_c::Code;
 pub use load::{Disk, Memory, Source, Start};
 
 /// Checks one source file; returns all diagnostics in source order. Names and
@@ -196,6 +197,11 @@ pub fn compile(file: &str, bytes: &[u8]) -> Result<String, Vec<Diag>> {
 
 /// C source of a program, all its modules in one file.
 pub fn compile_program(start: &Start, source: &dyn Source) -> Result<String, Checked> {
+    program_code(start, source).map(|c| c.whole())
+}
+
+/// The C of a program, to be compiled as one file or in parts.
+pub fn program_code(start: &Start, source: &dyn Source) -> Result<Code, Checked> {
     on_big_stack(|| {
         let program = front(start, source)?;
         if let Some(d) = checker::main_diag(&program.modules[0]) {
@@ -452,15 +458,13 @@ pub struct TestMeta {
 /// C source of the test binary of a single text and its tests.
 pub fn compile_tests(file: &str, bytes: &[u8]) -> Result<(String, Vec<TestMeta>), Vec<Diag>> {
     let start = Start::single(file, bytes);
-    compile_tests_program(&start, &Memory::default()).map_err(|c| c.diags)
+    let (c, tests) = tests_code(&start, &Memory::default()).map_err(|c| c.diags)?;
+    Ok((c.whole(), tests))
 }
 
-/// C source of the test binary of the start file and its tests. It never calls `main`, so its
+/// The C of the test binary of the start file, and its tests. It never calls `main`, so its
 /// form is not checked (R1).
-pub fn compile_tests_program(
-    start: &Start,
-    source: &dyn Source,
-) -> Result<(String, Vec<TestMeta>), Checked> {
+pub fn tests_code(start: &Start, source: &dyn Source) -> Result<(Code, Vec<TestMeta>), Checked> {
     on_big_stack(|| {
         let program = front(start, source)?;
         let tests = (program.modules[0].decls.iter())

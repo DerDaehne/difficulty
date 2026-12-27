@@ -5,6 +5,8 @@
 use std::path::Path;
 use std::process::Command;
 
+mod in_parts;
+
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
 /// A fresh directory for one build (tests run in parallel and may use the same names).
@@ -22,13 +24,14 @@ fn run_in(name: &str, src: &str, san: bool) -> (String, String, i32) {
     run_program(name, src, &dif::Memory::default(), san)
 }
 
-/// `run_in` for a `main.dif` with modules next to it.
+/// `run_in` for a `main.dif` with modules next to it. `DIF_PARTS=<n>` builds it in parts, as `dif run`
+/// then does.
 fn run_program(name: &str, src: &str, modules: &dif::Memory, san: bool) -> (String, String, i32) {
     let start = dif::Start::single("main.dif", src.as_bytes());
-    let c = dif::compile_program(&start, modules).unwrap_or_else(|c| panic!("{name}: {c:#?}"));
+    let code = dif::program_code(&start, modules).unwrap_or_else(|c| panic!("{name}: {c:#?}"));
     let dir = unique_dir(name);
     let (c_file, exe) = (dir.join("main.c"), dir.join("main"));
-    std::fs::write(&c_file, c).unwrap();
+    std::fs::write(&c_file, code.whole()).unwrap();
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
     let san: &[&str] = if san {
         &[
@@ -40,6 +43,12 @@ fn run_program(name: &str, src: &str, modules: &dif::Memory, san: bool) -> (Stri
     } else {
         &["-Werror"]
     };
+    if let Ok(count) = std::env::var("DIF_PARTS") {
+        let flags = [&["-O1", "-DDIF_QUICK_BUILD"], san].concat();
+        let runtime = in_parts::runtime(&cc, &flags, &dir);
+        let parts = code.parts(count.parse().unwrap());
+        return output(&in_parts::build(&cc, &flags, &parts, &runtime, &dir), &dir);
+    }
     let out = Command::new(cc)
         .args(["-std=c11", "-O2", "-ffp-contract=off", "-Wall", "-Wextra"])
         .args(san)
@@ -54,8 +63,13 @@ fn run_program(name: &str, src: &str, modules: &dif::Memory, san: bool) -> (Stri
         "{name}: {}",
         String::from_utf8_lossy(&out.stderr)
     );
-    let r = Command::new(&exe).current_dir(&dir).output().unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
+    output(&exe, &dir)
+}
+
+/// Runs `exe` in `dir`, then removes `dir`.
+fn output(exe: &Path, dir: &Path) -> (String, String, i32) {
+    let r = Command::new(exe).current_dir(dir).output().unwrap();
+    let _ = std::fs::remove_dir_all(dir);
     let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
     (
         text(&r.stdout),

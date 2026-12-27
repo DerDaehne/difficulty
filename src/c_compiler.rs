@@ -1,7 +1,11 @@
-//! The call of the C compiler for a generated program.
+//! The calls of the C compiler for a generated program.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Command;
+
+use crate::dif_test::par_map;
+use crate::work;
+use dif::Code;
 
 /// `dif run` and `dif test` want the program soon: see DIF_QUICK_BUILD in the runtime.
 pub const QUICK: &[&str] = &["-O1", "-DDIF_QUICK_BUILD"];
@@ -9,39 +13,132 @@ pub const QUICK: &[&str] = &["-O1", "-DDIF_QUICK_BUILD"];
 /// The compiled runtime (see `build.rs`); empty if `dif` was built without a C compiler.
 const RUNTIME: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/dif_rt.o"));
 
+/// Each part repeats the reading of the runtime, so it gets at least this many bytes of the
+/// program's C; a program with less than two parts stays one file (bench/README.md).
+const PART_BYTES: usize = 20_000;
+const MOST_PARTS: usize = 16;
+
 /// Writes the compiled runtime into `dir`; `None`: programs have to bring their own.
 pub fn write_runtime(dir: &Path) -> Option<PathBuf> {
     let object = dir.join("dif_rt.o");
     (!RUNTIME.is_empty() && std::fs::write(&object, RUNTIME).is_ok()).then_some(object)
 }
 
-/// Compiles `c_file` to `out`. With a `runtime` the C compiler sees only the program's own code.
-/// If that fails (made for another machine or C library, say), it compiles the runtime along: only
-/// what this second attempt says is about the program.
-pub fn compile(
-    cc: &str,
-    flags: &[&str],
-    c_file: &Path,
-    out: &Path,
-    runtime: Option<&Path>,
-) -> std::io::Result<Output> {
-    let attempt = |runtime: Option<&Path>| {
-        Command::new(cc)
+/// Why there is no program: what to print and the exit code.
+pub struct Failure {
+    pub message: String,
+    pub code: u8,
+}
+
+pub struct Compiler<'a> {
+    pub cc: &'a str,
+    pub flags: &'a [&'a str],
+    /// `-s` where the program needs no names.
+    pub link_flags: &'a [&'a str],
+    /// With it the C compiler sees only the program's own code.
+    pub runtime: Option<&'a Path>,
+    /// `Code::size` of all programs that are compiled at the same time: they share the cores.
+    pub total: usize,
+}
+
+impl Compiler<'_> {
+    /// Compiles `code` to `out`; the C files are called `base` with a suffix. If that fails with
+    /// the `runtime` (made for another machine or C library, or too many processes at once), one
+    /// file with everything follows: only what this second attempt says is about the program.
+    pub fn compile(&self, code: &Code, base: &Path, out: &Path) -> Result<(), Failure> {
+        if let Some(runtime) = self.runtime {
+            if self.compile_linked(code, base, out, runtime).is_ok() {
+                return Ok(());
+            }
+        }
+        let c_file = with_suffix(base, ".c");
+        write(&c_file, &code.whole())?;
+        self.call(&[], &[&c_file], out)
+    }
+
+    /// Large programs are compiled in several parts at the same time.
+    fn compile_linked(
+        &self,
+        code: &Code,
+        base: &Path,
+        out: &Path,
+        runtime: &Path,
+    ) -> Result<(), Failure> {
+        let count = part_count(code.size(), self.total);
+        if count < 2 {
+            let c_file = with_suffix(base, ".c");
+            write(&c_file, &code.whole())?;
+            return self.call(&["-DDIF_RT_SHARED"], &[&c_file, runtime], out);
+        }
+        let parts = code.parts(count);
+        let objects: Vec<PathBuf> = (0..parts.len())
+            .map(|k| with_suffix(base, &format!("_{k}.o")))
+            .collect();
+        let compiled = par_map(parts.len(), |k| self.compile_part(&parts[k], &objects[k]));
+        compiled.into_iter().collect::<Result<(), Failure>>()?;
+        let mut inputs: Vec<&Path> = objects.iter().map(PathBuf::as_path).collect();
+        inputs.push(runtime);
+        self.call(&[], &inputs, out)
+    }
+
+    fn compile_part(&self, c: &str, object: &Path) -> Result<(), Failure> {
+        let c_file = object.with_extension("c");
+        write(&c_file, c)?;
+        self.call(&["-c", "-DDIF_RT_SHARED"], &[&c_file], object)
+    }
+
+    fn call(&self, more: &[&str], inputs: &[&Path], out: &Path) -> Result<(), Failure> {
+        let mut command = Command::new(self.cc);
+        command
             .arg("-std=c11")
-            .args(flags)
-            .args(runtime.map(|_| "-DDIF_RT_SHARED"))
+            .args(self.flags)
+            .args(more)
             .args(["-fno-strict-aliasing", "-ffp-contract=off", "-o"])
             .arg(out)
-            .arg(c_file)
-            .args(runtime)
-            .arg("-lm")
-            .output()
-    };
-    if runtime.is_some() {
-        let linked = attempt(runtime)?;
-        if linked.status.success() {
-            return Ok(linked);
+            .args(inputs);
+        if !more.contains(&"-c") {
+            command.args(self.link_flags).arg("-lm");
         }
+        let cc = self.cc;
+        let r = work::output(&mut command).map_err(|e| Failure {
+            message: format!("dif: cannot run the C compiler `{cc}`: {e}"),
+            code: 2,
+        })?;
+        if r.status.success() {
+            return Ok(());
+        }
+        let said = String::from_utf8_lossy(&r.stderr);
+        Err(Failure {
+            message: format!(
+                "dif: internal error: the C compiler `{cc}` rejected the generated code\n{said}"
+            ),
+            code: 3,
+        })
     }
-    attempt(None)
+}
+
+fn with_suffix(base: &Path, suffix: &str) -> PathBuf {
+    let mut name = base.as_os_str().to_owned();
+    name.push(suffix);
+    name.into()
+}
+
+fn write(file: &Path, text: &str) -> Result<(), Failure> {
+    work::write(file, text).map_err(|e| Failure {
+        message: format!("dif: cannot write {}: {e}", file.display()),
+        code: 2,
+    })
+}
+
+/// A power of two, so that a growing program seldom moves its functions to other parts, and no
+/// more parts than its share of the cores. DIF_PARTS sets the number for tests and measurements.
+fn part_count(size: usize, total: usize) -> usize {
+    let forced = std::env::var("DIF_PARTS").ok().and_then(|n| n.parse().ok());
+    if let Some(count) = forced {
+        return count;
+    }
+    // to the nearest: files of almost the same size get the same share
+    let cores = (work::cores() * size + total / 2) / total.max(1);
+    let most = (size / PART_BYTES).min(MOST_PARTS).min(cores);
+    most.checked_ilog2().map_or(1, |exponent| 1 << exponent)
 }

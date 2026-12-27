@@ -43,6 +43,7 @@ impl Project {
             .env("CC", format!("{ROOT}/tests/cc/record.sh"))
             .env("REAL_CC", cc)
             .env("CC_LOG", &log)
+            .env("DIF_PARTS", "1")
             .env("BAD_OBJECT", bad.unwrap_or(Path::new("")))
             .output()
             .unwrap();

@@ -78,3 +78,35 @@ The whole `dif run` with gcc, wall time in the same runs: `kino.dif` 0.39 before
 
 Speed of the program built with gcc 16.2.0, `wc.dif` with 10 MB, wall time in ms, median of 7:
 78 before, 73 now.
+
+## Large programs in parts
+
+From 40 KB of C on (the runtime not counted), about 220 dense lines, `dif run` and `dif test`
+compile a program in 2, 4, 8 or 16 parts at the same time: at least 20 KB each, never more parts
+than cores, and never more C compilers than cores in all. Files that `dif test` compiles at the same
+time share the cores by their size. `dif build` compiles one file.
+
+The whole `dif run` with gcc 16.2.0 on 8 cores with 16 threads, wall time and CPU time in seconds,
+medians of 5 to 11 runs taking turns (10 871 lines before: one run). Other work used the machine: load
+7 to 12, for 465 and 894 lines 19 to 23. At load 14 to 16, 2 941 lines took 0.57 s and 10 871 lines
+1.67 s:
+
+| Program | Lines | Parts | Wall before | Wall | CPU before | CPU |
+|---|---|---|---|---|---|---|
+| `examples/hello.dif` | 3 | 1 | 0.09 | 0.09 | 0.09 | 0.09 |
+| `examples/kino.dif` | 206 | 1 | 0.25 | 0.26 | 0.25 | 0.25 |
+| dense | 465 | 4 | 0.52 | 0.24 | 0.52 | 0.76 |
+| dense | 894 | 8 | 0.88 | 0.29 | 0.87 | 1.62 |
+| dense | 2 941 | 16 | 2.70 | 0.51 | 2.64 | 4.94 |
+| dense | 10 871 | 16 | 9.77 | 1.34 | 9.68 | 14.5 |
+| 1 000 small functions | 11 004 | 16 | 3.53 | 0.91 | 3.50 | 5.89 |
+
+Why these numbers: reading the runtime costs every part about 0.06 s of CPU time. 465 lines take
+0.33 s in 2 parts, 0.25 in 4 and 0.23 in 8, but 8 need half as much CPU time again. 10 871 lines took
+2.0 s in 8 parts, 1.6 in 16 and 1.9 in 32 (load 15 to 18). `DIF_PARTS=<n>` sets the number for such measurements.
+
+Peak memory of all C compilers together (PSS): 160 MB before and 371 MB now for 2 941 lines, 333 and
+630 MB for 10 871 lines, 514 and 662 MB for `dif test` with four files of 2 945 lines.
+
+Speed of the program, one file and 16 parts, CPU time in ms, median of 5: `wc.dif` with 10 MB 71 and
+71; 60 million rounds of small functions, methods and comparisons in different parts 240 and 237.

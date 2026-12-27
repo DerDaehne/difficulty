@@ -93,23 +93,23 @@ impl<'a> Emitter<'a> {
             .collect()
     }
 
-    /// `typedef` of every function type: a function pointer and the environment.
-    pub(super) fn fn_type_defs(&self) -> String {
-        let mut c = String::new();
+    /// Name and `typedef` of every function type: a function pointer and the environment.
+    pub(super) fn fn_type_defs(&self) -> Vec<(String, String)> {
+        let mut defs = Vec::new();
         for (i, (r, ps)) in self.info.ftys.iter().enumerate() {
             if self.info.hidden.contains(&Ty::Func(i as u32)) {
                 continue;
             }
             let mut p = vec!["void *".to_string()];
             p.extend(self.fn_params(ps));
-            let _ = writeln!(
-                c,
-                "typedef struct {{ {} (*fn)({}); dif_env *env; }} dfn_{i};",
+            let def = format!(
+                "typedef struct {{ {} (*fn)({}); dif_env *env; }} dfn_{i};\n",
                 self.c_ty(*r),
                 p.join(", ")
             );
+            defs.push((format!("dfn_{i}"), def));
         }
-        c
+        defs
     }
 
     /// The environment of a function without captured values: shared, never freed.
@@ -234,7 +234,8 @@ impl<'a> Emitter<'a> {
             Some(rest) => format!("dw_{rest}"),
             None => format!("dw{}", &c[1..]),
         };
-        if self.wrappers.insert(name.clone()) {
+        if !self.shared.contains_key(&name) {
+            let start = self.mark("");
             let Ty::Func(fi) = fty else {
                 return String::new();
             };
@@ -259,6 +260,7 @@ impl<'a> Emitter<'a> {
             let _ = writeln!(self.lit_protos, "{header};");
             let _ = writeln!(self.lit_defs, "{header} {{ (void)e_; {body} }}");
             self.static_env(&name, &f.name);
+            self.share(&name, start);
         }
         let env = format!("&dsenv_{name}");
         format!("(({}){{{name}, {env}}})", self.c_ty(fty))
@@ -267,7 +269,8 @@ impl<'a> Emitter<'a> {
     /// A variant constructor `E.V` as a value.
     pub(super) fn ctor_value(&mut self, eid: u32, variant: &str, fty: Ty) -> String {
         let name = format!("dwv_{}_{variant}", self.tcid(eid));
-        if self.wrappers.insert(name.clone()) {
+        if !self.shared.contains_key(&name) {
+            let start = self.mark("");
             let k = self.variant_index(eid, variant);
             let fields = self.variant_fields(eid, k);
             let params: String = fields
@@ -291,6 +294,7 @@ impl<'a> Emitter<'a> {
                 self.lit_defs,
                 "{header} {{ (void)e_; {ct} r = {{0}}; r.tag = {k};{sets} return r; }}"
             );
+            self.share(&name, start);
         }
         let env = format!("&dsenv_{name}");
         format!("(({}){{{name}, {env}}})", self.c_ty(fty))
@@ -332,26 +336,5 @@ impl<'a> Emitter<'a> {
             (e.pos.line as usize, e.pos.col as usize),
         );
         Self::with_pre(pre, call)
-    }
-
-    /// The finished program: what `code` needs is known only now, and stands before it.
-    pub(super) fn finish(&self, head: &str, protos: &str, code: &str) -> String {
-        let values = if self.shows_values {
-            "#define DIF_ASSERT_VALUES\n"
-        } else {
-            ""
-        };
-        let (helper_protos, helpers) = self.helpers(self.uses.take());
-        [
-            values,
-            head,
-            &helper_protos,
-            protos,
-            &helpers,
-            &self.lit_protos,
-            code,
-            &self.lit_defs,
-        ]
-        .concat()
     }
 }

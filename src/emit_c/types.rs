@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write;
 
-use super::Emitter;
+use super::{parts, Emitter};
 use crate::checker::{Num, Ty, TypeBody};
 use crate::files::{IO_ERR, IO_ERR_KEY};
 
@@ -266,22 +266,22 @@ impl<'a> Emitter<'a> {
 
     // ---- definitions ----
 
-    /// Every type of the module, after the types it contains (a value has a fixed size, R5).
-    pub(super) fn type_defs(&self) -> String {
+    /// The names of all types with a definition: a block pointer needs no more of its type.
+    pub(super) fn type_names(&self) -> Vec<String> {
+        let defined = |t: &Ty| matches!(t, Ty::Named(_) | Ty::Opt(_) | Ty::Res(_));
+        let types = self.universe().into_iter().filter(defined);
+        types.map(|t| self.c_ty(t)).collect()
+    }
+
+    /// Name and definition of every type of the module, after the types it contains (a value has
+    /// a fixed size, R5).
+    pub(super) fn type_defs(&self) -> Vec<(String, String)> {
         let mut done = HashSet::new();
-        let mut c = String::new();
-        // a block pointer needs only the name of its type
+        let mut defs = Vec::new();
         for t in self.universe() {
-            if matches!(t, Ty::Named(_) | Ty::Opt(_) | Ty::Res(_)) {
-                let n = self.c_ty(t);
-                let _ = writeln!(c, "typedef struct {n} {n};");
-            }
+            self.type_def(t, &mut done, &mut defs);
         }
-        c.push_str(&self.fn_type_defs());
-        for t in self.universe() {
-            self.type_def(t, &mut done, &mut c);
-        }
-        c
+        defs
     }
 
     /// All types that can have a definition or descriptor.
@@ -298,7 +298,7 @@ impl<'a> Emitter<'a> {
             .collect()
     }
 
-    fn type_def(&self, t: Ty, done: &mut HashSet<Ty>, c: &mut String) {
+    fn type_def(&self, t: Ty, done: &mut HashSet<Ty>, defs: &mut Vec<(String, String)>) {
         if !matches!(t, Ty::Named(_) | Ty::Opt(_) | Ty::Res(_)) || !done.insert(t) {
             return;
         }
@@ -364,14 +364,15 @@ impl<'a> Emitter<'a> {
             _ => return,
         };
         for u in contained {
-            self.type_def(u, done, c);
+            self.type_def(u, done, defs);
         }
         let n = self.c_ty(t);
-        let _ = writeln!(c, "struct {n} {{ {body} }};");
+        let def = format!("struct {n} {{ {body} }};\n");
+        defs.push((n, def));
     }
 
-    /// The helpers in `roots` and all that these refer to in turn: prototypes and definitions.
-    pub(super) fn helpers(&self, roots: BTreeSet<Helper>) -> (String, String) {
+    /// The helpers in `roots` and all that these refer to in turn.
+    pub(super) fn helpers(&self, roots: BTreeSet<Helper>) -> Vec<parts::Helper> {
         let mut todo: Vec<Helper> = roots.into_iter().collect();
         let mut written = BTreeMap::new();
         while let Some(h) = todo.pop() {
@@ -381,8 +382,12 @@ impl<'a> Emitter<'a> {
             written.insert(h, self.definition(h));
             todo.extend(self.uses.take());
         }
-        let protos = written.keys().map(|&h| self.helper_header(h) + ";\n");
-        (protos.collect(), written.into_values().collect())
+        let text = |(h, def)| parts::Helper {
+            name: self.helper_name(h),
+            header: self.helper_header(h),
+            def,
+        };
+        written.into_iter().map(text).collect()
     }
 
     fn helper_header(&self, h: Helper) -> String {

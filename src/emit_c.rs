@@ -1,11 +1,11 @@
-//! C11 output for a checked module: one C file per program (spec §6, R14, R29).
+//! C11 output for a checked module: one C file per program, or parts of it (spec §6, R14, R29).
 //! Names get the prefix `d_`; `#line` points every statement at the `.dif` source.
 //! The runtime `rt/dif_rt.h` is embedded into the file; whether its functions are compiled there or
 //! come from an object file is decided by the call of the C compiler (DIF_RT_SHARED).
 
 use crate::files::{foreign_key, IO_ERR, IO_ERR_KEY};
 use std::cell::RefCell;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write;
 
 use crate::ast::*;
@@ -15,7 +15,10 @@ use crate::files::Files;
 
 mod builtins;
 mod lit;
+mod parts;
 mod types;
+
+pub use parts::Code;
 
 const RT: &str = include_str!("../rt/dif_rt.h");
 const UNICODE: &str = include_str!("../rt/dif_unicode.h");
@@ -262,13 +265,13 @@ static void dif_expect_panic(int line, int col, int64_t off, const char *text, i
 //   when any of them calls something.
 
 /// C source for a module that passed the checker; `test` blocks are left out.
-pub fn emit(unit: &Unit) -> String {
+pub fn emit(unit: &Unit) -> Code {
     emitter(unit).program(unit, false)
 }
 
 /// C source of the test binary: `./prog <k>` runs test number `k` (R18). `main` is not
 /// called, and a module without `main` is fine.
-pub fn emit_tests(unit: &Unit) -> String {
+pub fn emit_tests(unit: &Unit) -> Code {
     emitter(unit).program(unit, true)
 }
 
@@ -331,7 +334,8 @@ fn emitter<'a>(unit: &Unit<'a>) -> Emitter<'a> {
         caps: HashMap::new(),
         lit_protos: String::new(),
         lit_defs: String::new(),
-        wrappers: HashSet::new(),
+        shared: BTreeMap::new(),
+        items: Vec::new(),
         uses: RefCell::default(),
     }
 }
@@ -404,8 +408,10 @@ struct Emitter<'a> {
     /// Environments and prototypes of literals and wrappers; their definitions.
     lit_protos: String,
     lit_defs: String,
-    /// Wrappers of named functions and constructors already written.
-    wrappers: HashSet<String>,
+    /// Wrappers of named functions and constructors already written, by name.
+    shared: BTreeMap<String, parts::Shared>,
+    /// The functions of the program already written.
+    items: Vec<parts::Item>,
     /// The helpers that the text written so far refers to.
     uses: RefCell<BTreeSet<types::Helper>>,
 }
@@ -1057,7 +1063,8 @@ impl<'a> Emitter<'a> {
         )
     }
 
-    fn program(&mut self, unit: &Unit<'a>, tests: bool) -> String {
+    /// What stands before the runtime.
+    fn settings(&self, tests: bool) -> String {
         let mut c = format!("static const char *const dif_file = {};\n", self.file);
         // aborts flush both streams themselves; `_Exit` also keeps the leak check of a sanitizer quiet
         // Helpers are `static inline`; clang warns about unused ones in the main file.
@@ -1065,13 +1072,14 @@ impl<'a> Emitter<'a> {
         if tests {
             c.push_str(PANIC_SIGNAL);
         }
-        c.push_str(&self.runtime());
-        c.push_str(PRELUDE);
+        c
+    }
+
+    fn program(&mut self, unit: &Unit<'a>, tests: bool) -> Code {
         self.collect_names(unit);
         let decls: Vec<(usize, &'a Decl)> = (unit.order.iter())
             .flat_map(|&k| unit.modules[k].decls.iter().map(move |d| (k, d)))
             .collect();
-        c.push_str(&self.type_defs());
         // prototypes, so the order of declarations does not matter
         let mut protos = String::new();
         for &(k, d) in &decls {
@@ -1088,10 +1096,10 @@ impl<'a> Emitter<'a> {
                 _ => {}
             }
         }
-        let head = c;
-        let mut c = String::from(if tests { TEST_RUNTIME } else { "" });
+        let mut c = String::new();
         for &(k, d) in &decls {
             self.enter(k);
+            let start = self.mark(&c);
             match d {
                 Decl::Const(v) => {
                     // a function, so consts may use each other in any order
@@ -1111,9 +1119,13 @@ impl<'a> Emitter<'a> {
                         self.c_ty(t),
                         self.temp_decls()
                     );
+                    self.item(name, start, &c);
                 }
                 Decl::Func(f) if hidden(f) => {}
-                Decl::Func(f) => c.push_str(&self.func(f)),
+                Decl::Func(f) => {
+                    c.push_str(&self.func(f));
+                    self.item(self.cname(f), start, &c);
+                }
                 _ => {}
             }
         }
@@ -1130,14 +1142,18 @@ impl<'a> Emitter<'a> {
                 })
                 .enumerate()
             {
+                let start = self.mark(&c);
                 c.push_str(&self.test_fn(k, d));
+                self.item(format!("dt_{k}"), start, &c);
                 let _ = writeln!(runs, "    case {k}: dt_{k}(); break;");
             }
+            let start = self.mark(&c);
             let _ = write!(
                 c,
                 "int main(int argc, char **argv) {{\n    setvbuf(stdout, NULL, _IOLBF, 0); // a crash keeps the lines printed so far\n    dif_init(argc, argv);\n    switch (argc > 1 ? atoi(argv[1]) : -1) {{\n{runs}    default: return 4;\n    }}\n    return 0;\n}}\n"
             );
-            return self.finish(&head, &protos, &c);
+            self.item("main".into(), start, &c);
+            return self.finish(true, protos, c);
         }
         // `void!E main()`: an error ends the program with `error: <text>` and exit code 1 (R12)
         let main_ty = self
@@ -1145,6 +1161,7 @@ impl<'a> Emitter<'a> {
             .funcs
             .get("main")
             .map_or(Ty::Void, |f| self.ty_of(&f.ret));
+        let start = self.mark(&c);
         if let Ty::Res(i) = main_ty {
             let e = self.info.ress[i as usize].1;
             let text = self.put(e, "&b", "r.e", false);
@@ -1157,7 +1174,8 @@ impl<'a> Emitter<'a> {
         } else {
             c.push_str("int main(int argc, char **argv) {\n    dif_init(argc, argv);\n    d_main();\n    return 0;\n}\n");
         }
-        self.finish(&head, &protos, &c)
+        self.item("main".into(), start, &c);
+        self.finish(false, protos, c)
     }
 
     /// One `test` block as `static void dt_<k>(void)`.

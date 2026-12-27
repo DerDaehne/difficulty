@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use crate::c_compiler;
+use crate::{c_compiler, work};
 use dif::diag::json_str;
 use dif::TestMeta;
 
@@ -19,7 +19,7 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 struct Unit {
     file: String,
     src: Vec<u8>,
-    c: String,
+    code: dif::Code,
     tests: Vec<TestMeta>,
 }
 
@@ -83,11 +83,11 @@ pub fn run(
             bytes: &src,
             base: base.as_deref(),
         };
-        match dif::compile_tests_program(&start, &dif::Disk) {
-            Ok((c, tests)) => units.push(Unit {
+        match dif::tests_code(&start, &dif::Disk) {
+            Ok((code, tests)) => units.push(Unit {
                 file,
                 src,
-                c,
+                code,
                 tests,
             }),
             Err(checked) => {
@@ -113,20 +113,29 @@ pub fn run(
     let cc = find_cc()?;
     let dir = work_dir()?;
     let runtime = c_compiler::write_runtime(&dir);
+    let built = units.iter().filter(|u| u.tests.iter().any(chosen));
+    let compiler = c_compiler::Compiler {
+        cc: &cc,
+        flags: c_compiler::QUICK,
+        link_flags: &[],
+        runtime: runtime.as_deref(),
+        total: built.map(|u| u.code.size()).sum(),
+    };
     let built = par_map(units.len(), |i| {
         let u = &units[i];
         if !u.tests.iter().any(chosen) {
             return Ok(PathBuf::new());
         }
-        build(&cc, &dir, i, &u.c, runtime.as_deref())
+        let exe = dir.join(format!("t{i}"));
+        compiler.compile(&u.code, &exe, &exe).map(|()| exe)
     });
     let mut exes = Vec::new();
     for b in built {
         match b {
             Ok(p) => exes.push(p),
             Err(e) => {
-                eprintln!("{e}");
-                let _ = std::fs::remove_dir_all(&dir);
+                eprintln!("{}", e.message);
+                work::remove(&dir);
                 return Err(ExitCode::from(3));
             }
         }
@@ -140,7 +149,7 @@ pub fn run(
         let (i, k) = jobs[j];
         run_test(&exes[i], k, &units[i])
     });
-    let _ = std::fs::remove_dir_all(&dir);
+    work::remove(&dir);
 
     let failed = results.iter().filter(|r| r.is_err()).count();
     let passed = results.len() - failed;
@@ -272,48 +281,31 @@ pub(crate) fn collect(p: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
 }
 
 /// `f(0..n)` on all cores; results in order.
-fn par_map<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
+pub(crate) fn par_map<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
     let next = AtomicUsize::new(0);
     let slots: Vec<Mutex<Option<T>>> = (0..n).map(|_| Mutex::new(None)).collect();
-    let workers = std::thread::available_parallelism().map_or(4, |n| n.get());
-    std::thread::scope(|s| {
-        for _ in 0..workers.min(n) {
-            s.spawn(|| loop {
-                let i = next.fetch_add(1, Ordering::Relaxed);
-                if i >= n {
-                    break;
-                }
-                let v = f(i);
-                *slots[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(v);
-            });
+    let workers = work::cores();
+    let work = || loop {
+        let i = next.fetch_add(1, Ordering::Relaxed);
+        if i >= n {
+            break;
         }
+        let v = f(i);
+        *slots[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(v);
+    };
+    std::thread::scope(|s| {
+        for _ in 1..workers.min(n) {
+            // at a limit of threads the others do the work
+            if std::thread::Builder::new().spawn_scoped(s, work).is_err() {
+                break;
+            }
+        }
+        work();
     });
     slots
         .into_iter()
         .filter_map(|m| m.into_inner().unwrap_or_else(|e| e.into_inner()))
         .collect()
-}
-
-fn build(
-    cc: &str,
-    dir: &Path,
-    i: usize,
-    c: &str,
-    runtime: Option<&Path>,
-) -> Result<PathBuf, String> {
-    let (c_file, exe) = (dir.join(format!("t{i}.c")), dir.join(format!("t{i}")));
-    std::fs::write(&c_file, c)
-        .map_err(|e| format!("dif: cannot write {}: {e}", c_file.display()))?;
-    let r = c_compiler::compile(cc, c_compiler::QUICK, &c_file, &exe, runtime)
-        .map_err(|e| format!("dif: cannot run the C compiler `{cc}`: {e}"))?;
-    if r.status.success() {
-        Ok(exe)
-    } else {
-        Err(format!(
-            "dif: internal error: the C compiler `{cc}` rejected the generated code\n{}",
-            String::from_utf8_lossy(&r.stderr)
-        ))
-    }
 }
 
 fn run_test(exe: &Path, k: usize, u: &Unit) -> Outcome {

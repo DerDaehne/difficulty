@@ -6,6 +6,7 @@ mod c_compiler;
 mod dif_test;
 mod fix_diff;
 mod fmt_files;
+mod work;
 
 const USAGE: &str = "usage: dif check [--json] [--hints] <file.dif>
        dif fix [--hints] <file.dif | dir>
@@ -302,7 +303,7 @@ fn build(args: &[String]) -> Result<ExitCode, ExitCode> {
             .map_or("a.out".into(), |s| s.to_string_lossy().into_owned())
     });
     let built = compile(&o.file, Path::new(&out), false);
-    let _ = std::fs::remove_dir_all(work_dir()?);
+    work::remove(&work_dir()?);
     built?;
     Ok(ExitCode::SUCCESS)
 }
@@ -318,7 +319,7 @@ fn run(args: &[String], program: &[OsString]) -> Result<ExitCode, ExitCode> {
             ExitCode::from(2)
         })
     });
-    let _ = std::fs::remove_dir_all(&dir);
+    work::remove(&dir);
     let status = status?;
     // a program ended by a signal has no exit code; 2 like a panic
     if let Some(sig) = std::os::unix::process::ExitStatusExt::signal(&status) {
@@ -328,49 +329,43 @@ fn run(args: &[String], program: &[OsString]) -> Result<ExitCode, ExitCode> {
 }
 
 fn work_dir() -> Result<PathBuf, ExitCode> {
-    let dir = std::env::temp_dir().join(format!("dif-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).map_err(|e| {
-        eprintln!("dif: cannot create {}: {e}", dir.display());
+    work::dir().map_err(|e| {
+        eprintln!("dif: cannot create a temporary folder: {e}");
         ExitCode::from(2)
-    })?;
-    Ok(dir)
+    })
 }
 
 /// `.dif` → C → native program at `out`: built `quick`, or fast to run and in one piece.
 fn compile(file: &str, out: &Path, quick: bool) -> Result<(), ExitCode> {
     let bytes = read(file)?;
     let start = dif::Start::single(file, &bytes);
-    let c = dif::compile_program(&start, &dif::Disk).map_err(|checked| {
+    let code = dif::program_code(&start, &dif::Disk).map_err(|checked| {
         report(&checked.diags, false);
         ExitCode::FAILURE
     })?;
     let cc = find_cc()?;
     let dir = work_dir()?;
-    let c_file = dir.join("main.c");
-    std::fs::write(&c_file, c).map_err(|e| {
-        eprintln!("dif: cannot write {}: {e}", c_file.display());
-        ExitCode::from(2)
-    })?;
-    let result = if quick {
-        let runtime = c_compiler::write_runtime(&dir);
-        let flags = [c_compiler::QUICK, &["-s"]].concat();
-        c_compiler::compile(&cc, &flags, &c_file, out, runtime.as_deref())
+    let runtime = if quick {
+        c_compiler::write_runtime(&dir)
     } else {
-        c_compiler::compile(&cc, &["-O2", "-s"], &c_file, out, None)
+        None
     };
-    let _ = std::fs::remove_file(&c_file);
-    match result {
-        Ok(r) if r.status.success() => Ok(()),
-        Ok(r) => {
-            eprintln!("dif: internal error: the C compiler `{cc}` rejected the generated code");
-            eprintln!("{}", String::from_utf8_lossy(&r.stderr));
-            Err(ExitCode::from(3))
-        }
-        Err(e) => {
-            eprintln!("dif: cannot run the C compiler `{cc}`: {e}");
-            Err(ExitCode::from(2))
-        }
-    }
+    let compiler = c_compiler::Compiler {
+        cc: &cc,
+        flags: if quick { c_compiler::QUICK } else { &["-O2"] },
+        link_flags: &["-s"],
+        runtime: runtime.as_deref(),
+        total: code.size(),
+    };
+    // a folder of their own: the C files go before the program starts, it may run for days
+    let c_files = dir.join("c");
+    let _ = std::fs::create_dir(&c_files);
+    let built = compiler.compile(&code, &c_files.join("main"), out);
+    work::remove(&c_files);
+    built.map_err(|failure| {
+        eprintln!("{}", failure.message);
+        ExitCode::from(failure.code)
+    })
 }
 
 /// `$CC`, else the first of cc, gcc, clang that answers `--version`.

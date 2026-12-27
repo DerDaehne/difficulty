@@ -1,0 +1,157 @@
+//! The temporary folder and the running C compilers. Neither outlives `dif`, also when a signal
+//! ends it.
+
+use std::io::Read;
+use std::os::fd::AsRawFd;
+use std::os::unix::net::UnixStream;
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
+use std::time::Duration;
+
+/// The process groups of the running C compilers. Whoever starts one or writes into the folder
+/// holds the lock, and the end by a signal keeps it: nothing new comes after that.
+static COMPILERS: Mutex<Vec<i32>> = Mutex::new(Vec::new());
+static ONE_ENDED: Condvar = Condvar::new();
+static STOPPING: AtomicBool = AtomicBool::new(false);
+static SIGNAL_PIPE: AtomicI32 = AtomicI32::new(-1);
+
+mod c {
+    pub const SIGHUP: i32 = 1;
+    pub const SIGINT: i32 = 2;
+    pub const SIGQUIT: i32 = 3;
+    pub const SIGKILL: i32 = 9;
+    pub const SIGTERM: i32 = 15;
+    pub const SIG_DFL: usize = 0;
+    pub const SIG_IGN: usize = 1;
+
+    extern "C" {
+        pub fn signal(signal: i32, handler: usize) -> usize;
+        pub fn write(fd: i32, bytes: *const std::ffi::c_void, count: usize) -> isize;
+        pub fn kill(process: i32, signal: i32) -> i32;
+        pub fn raise(signal: i32) -> i32;
+    }
+}
+
+/// The folder of this process, made at the first call.
+pub fn dir() -> std::io::Result<PathBuf> {
+    static WATCHED: OnceLock<()> = OnceLock::new();
+    let dir = std::env::temp_dir().join(format!("dif-{}", std::process::id()));
+    if WATCHED.set(()).is_ok() {
+        end_by_signal_cleans(dir.clone())?;
+    }
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
+
+pub fn remove(dir: &Path) {
+    let _lock = lock();
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+pub fn write(file: &Path, text: &str) -> std::io::Result<()> {
+    let _lock = lock();
+    std::fs::write(file, text)
+}
+
+pub fn cores() -> usize {
+    std::thread::available_parallelism().map_or(4, |n| n.get())
+}
+
+/// Runs a C compiler; never more than one per core at the same time. Its own temporary files go
+/// into the folder, and it leads a process group, because it starts processes itself.
+pub fn output(command: &mut Command) -> std::io::Result<Output> {
+    let mut running = lock();
+    while running.len() >= cores() {
+        running = ONE_ENDED.wait(running).unwrap_or_else(|e| e.into_inner());
+        if STOPPING.load(Ordering::SeqCst) {
+            drop(running);
+            wait_for_the_end();
+        }
+    }
+    let child = command
+        .env("TMPDIR", dir()?)
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let group = child.id() as i32;
+    running.push(group);
+    drop(running);
+    let output = child.wait_with_output();
+    lock().retain(|g| *g != group);
+    ONE_ENDED.notify_one();
+    output
+}
+
+/// Never returns once a signal has come: this thread would report the killed compilers.
+fn lock() -> MutexGuard<'static, Vec<i32>> {
+    let running = COMPILERS.lock().unwrap_or_else(|e| e.into_inner());
+    if STOPPING.load(Ordering::SeqCst) {
+        drop(running);
+        wait_for_the_end();
+    }
+    running
+}
+
+fn wait_for_the_end() -> ! {
+    loop {
+        std::thread::park();
+    }
+}
+
+/// Only what is allowed in a signal handler.
+extern "C" fn on_signal(signal: i32) {
+    STOPPING.store(true, Ordering::SeqCst);
+    let byte = &raw const signal;
+    unsafe { c::write(SIGNAL_PIPE.load(Ordering::SeqCst), byte.cast(), 4) };
+}
+
+/// From now on SIGINT, SIGTERM, SIGHUP and SIGQUIT clean up before they end `dif`; one that was
+/// ignored at the start (`nohup`) stays ignored.
+fn end_by_signal_cleans(dir: PathBuf) -> std::io::Result<()> {
+    let (mut read, write) = UnixStream::pair()?;
+    SIGNAL_PIPE.store(write.as_raw_fd(), Ordering::SeqCst);
+    std::thread::Builder::new().spawn(move || {
+        let _open = write;
+        let mut signal = [0; 4];
+        if read.read_exact(&mut signal).is_ok() {
+            end(i32::from_ne_bytes(signal), &dir);
+        }
+    })?;
+    let handler = on_signal as extern "C" fn(i32) as usize;
+    for signal in [c::SIGINT, c::SIGTERM, c::SIGHUP, c::SIGQUIT] {
+        unsafe {
+            if c::signal(signal, handler) == c::SIG_IGN {
+                c::signal(signal, c::SIG_IGN);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Ends the compilers, removes the folder, then ends `dif` by the same signal.
+fn end(signal: i32, dir: &Path) {
+    let running = COMPILERS.lock().unwrap_or_else(|e| e.into_inner());
+    let send = |signal| {
+        let alive = |group: &&i32| unsafe { c::kill(-**group, signal) } == 0;
+        running.iter().filter(alive).count()
+    };
+    // SIGTERM first: the C compiler removes a half-written output
+    let mut alive = send(c::SIGTERM);
+    for round in 0..200 {
+        if alive == 0 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+        alive = send(if round < 100 { 0 } else { c::SIGKILL });
+    }
+    let _ = std::fs::remove_dir_all(dir);
+    unsafe {
+        c::signal(signal, c::SIG_DFL);
+        c::raise(signal);
+    }
+}
