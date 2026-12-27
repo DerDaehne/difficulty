@@ -1,0 +1,13 @@
+// expect: error[R8] 11:20
+int inc(int i) {
+	return i + 1
+}
+
+int(int) pick(int i) {
+	return inc
+}
+
+void main() {
+	int(int)(str) h = pick
+	print(1)
+}

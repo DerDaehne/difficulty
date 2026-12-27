@@ -238,6 +238,16 @@ fn a_list_form_in_the_return_type_of_a_literal_is_one_message() {
     );
 }
 
+#[test]
+fn a_parenthesis_that_reads_as_no_parameter_list_is_no_part_of_a_function_type() {
+    let src = "void f(int(int)(int i)) {\n}\n\nvoid main() {\n}\n";
+    let got: Vec<_> = dif::check_source(src)
+        .into_iter()
+        .map(|d| (d.pos.col, d.msg))
+        .collect();
+    assert_eq!(got, [(16, "expected a name, found `(`".to_string())]);
+}
+
 /// A second `?` or `!E` is an error of its own: no fix drops it.
 #[test]
 fn a_doubled_mark_inside_a_type_leaves_no_fix() {

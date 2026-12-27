@@ -770,6 +770,10 @@ impl<'a> Parser<'a> {
             }
         }
         let next = self.peek_n(j + 1);
+        if *next == Tok::Op("(") {
+            // `int(int)(int)`: the function type is the return type of another one
+            return self.fn_type_end(j + 1, inner);
+        }
         (matches!(next, Tok::Ident(_)) || inner && matches!(next, Tok::Op(")" | "," | "]")))
             .then_some(j + 1)
     }
@@ -1560,29 +1564,43 @@ impl<'a> Parser<'a> {
         }
         if self.is_op("(") && !self.no_fn {
             // a function type `R(T1, mut T2)` (R26); the checker allows it for parameters only
-            let open = self.pos();
-            self.bump();
-            let mut ps = Vec::new();
-            while !self.is_op(")") && *self.peek() != Tok::Eof {
-                let m = self.is_kw("mut");
-                if m {
-                    self.bump();
-                }
-                let mut t = String::new();
-                if !self.type_top(&mut t, nested) {
-                    return false;
-                }
-                ps.push(format!("{}{t}", if m { "mut " } else { "" }));
-                if !self.is_op(",") {
-                    break;
-                }
-                self.bump();
-            }
-            if !self.close(open, ")") {
+            if !self.fn_params(name, nested) {
                 return false;
             }
-            name.push_str(&format!("({})", ps.join(",")));
+            // a further `(` belongs to the type only if all of it reads as one
+            while self.fn_type_end(0, true).is_some() {
+                if !self.fn_params(name, nested) {
+                    return false;
+                }
+            }
         }
+        true
+    }
+
+    /// `(T1, mut T2)` of a function type, from the `(`.
+    fn fn_params(&mut self, name: &mut String, nested: &mut bool) -> bool {
+        let open = self.pos();
+        self.bump();
+        let mut ps = Vec::new();
+        while !self.is_op(")") && *self.peek() != Tok::Eof {
+            let m = self.is_kw("mut");
+            if m {
+                self.bump();
+            }
+            let mut t = String::new();
+            if !self.type_top(&mut t, nested) {
+                return false;
+            }
+            ps.push(format!("{}{t}", if m { "mut " } else { "" }));
+            if !self.is_op(",") {
+                break;
+            }
+            self.bump();
+        }
+        if !self.close(open, ")") {
+            return false;
+        }
+        name.push_str(&format!("({})", ps.join(",")));
         true
     }
 

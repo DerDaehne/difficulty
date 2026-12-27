@@ -268,22 +268,12 @@ impl<'a> Checker<'a> {
             ty = self.res(ty, et);
         }
         if s.starts_with('(') {
-            *s = &s[1..];
-            let mut ps = Vec::new();
-            while !s.is_empty() && !s.starts_with(')') {
-                let unread = s.len();
-                let m = s.strip_prefix("mut ");
-                if let Some(r) = m {
-                    *s = r;
-                }
-                let t = self.ty_top(s, pos, false, true);
-                ps.push((t, m.is_some()));
-                *s = s.strip_prefix(',').unwrap_or(s);
-                // standing still would fill the memory: rather end with an error
-                assert!(s.len() < unread, "a type text is not read: `{s}`");
+            // one `(…)` per level: `int(int)(int)` returns an `int(int)`
+            while s.starts_with('(') {
+                let ps = self.fn_param_types(s, pos);
+                ty = self.func_ty(ty, ps);
             }
-            *s = s.strip_prefix(')').unwrap_or(s);
-            return self.func_ty(ty, ps);
+            return ty;
         }
         let void_inside = match ty {
             Ty::Res(i) => {
@@ -301,6 +291,26 @@ impl<'a> Checker<'a> {
             return Ty::Err;
         }
         ty
+    }
+
+    /// The parameter types of the function type text at the `(`, each with its `mut`.
+    fn fn_param_types(&mut self, s: &mut &str, pos: Pos) -> Vec<(Ty, bool)> {
+        *s = &s[1..];
+        let mut ps = Vec::new();
+        while !s.is_empty() && !s.starts_with(')') {
+            let unread = s.len();
+            let m = s.strip_prefix("mut ");
+            if let Some(r) = m {
+                *s = r;
+            }
+            let t = self.ty_top(s, pos, false, true);
+            ps.push((t, m.is_some()));
+            *s = s.strip_prefix(',').unwrap_or(s);
+            // standing still would fill the memory: rather end with an error
+            assert!(s.len() < unread, "a type text is not read: `{s}`");
+        }
+        *s = s.strip_prefix(')').unwrap_or(s);
+        ps
     }
 
     fn opt_of(&mut self, ty: Ty, pos: Pos) -> Ty {

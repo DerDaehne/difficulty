@@ -630,7 +630,7 @@ impl<'a> Emitter<'a> {
             let i = self.info.ress.iter().position(|&x| x == (ty, e));
             ty = i.map_or(Ty::Err, |i| Ty::Res(i as u32));
         }
-        if let Some(r) = s.strip_prefix('(') {
+        while let Some(r) = s.strip_prefix('(') {
             // a function type `R(T1, mut T2)` (R26)
             *s = r;
             let mut ps = Vec::new();

@@ -1,0 +1,46 @@
+typedef int(int)(int) Picker
+
+struct Box[T] {
+	T value
+}
+
+int inc(int i) {
+	return i + 1
+}
+
+int(int) pick(int i) {
+	return inc
+}
+
+int(int)(int) pick_picker(int i) {
+	return pick
+}
+
+int apply(int(int)(int) p, int x) {
+	return p(x)(x)
+}
+
+int deep(int(int)(int)(int) pp, int x) {
+	return pp(x)(x)(x)
+}
+
+int in_type(int(int(int)(int), int) f) {
+	return f(pick, 1)
+}
+
+int first(int(int)(int) p, int x) {
+	return p(x)(x)
+}
+
+void main() {
+	int(int)(int) h = pick
+	Picker g = pick
+	?(int(int)(int)) o = pick
+	[](int(int)(int)) l = [pick]
+	Box[int(int)(int)] b = Box{value: pick}
+	int x = 1
+	print(h(x)(x) + g(2)(3) + apply(pick, 4) + deep(pick_picker, 5))
+	print([h(x)(x), l[0](x)(x), b.value(x)(x)])
+	print(apply(o ?? h, 6))
+	print(in_type(first))
+}
