@@ -1924,6 +1924,19 @@ DIF_FN(int, dif_write_all, (int fd, const char *p, int64_t n)) {
     }
     return 0;
 }
+// what gets written: `text`, or with fd >= 0 everything that can be read from fd
+typedef struct { dif_str text; int fd; mode_t new_mode; bool read_failed; } dif_source;
+DIF_FN(int, dif_write_source, (int fd, dif_source *from)) {
+    if (from->fd < 0) return dif_write_all(fd, from->text.p, from->text.n);
+    char part[16384];
+    ssize_t n;
+    while ((n = read(from->fd, part, sizeof part)) > 0) {
+        int err = dif_write_all(fd, part, n);
+        if (err) return err;
+    }
+    from->read_failed = n < 0;
+    return n < 0 ? errno : 0;
+}
 // /dev/stdout leads through procfs to an open stream: a rename would lose all later prints
 DIF_FN(bool, dif_kernel_fs, (dev_t dev)) {
     static const char *const inside[] = {"/proc/self", "/sys/kernel", "/sys/fs/cgroup"};
@@ -1966,10 +1979,10 @@ DIF_FN(int, dif_follow, (char *file, bool *replace)) {
     }
     return ELOOP;
 }
-DIF_FN(int, dif_write_into, (const char *file, dif_str text)) {
+DIF_FN(int, dif_write_into, (const char *file, dif_source *from)) {
     int fd = open(file, O_WRONLY | O_CREAT | O_TRUNC, 0666);
     if (fd < 0) return errno;
-    int err = dif_write_all(fd, text.p, text.n);
+    int err = dif_write_source(fd, from);
     if (close(fd) != 0 && !err) err = errno;
     return err;
 }
@@ -1995,17 +2008,17 @@ DIF_FN(int, dif_tmp_open, (const char *file, mode_t mode, char *tmp, int *fd)) {
     }
 }
 // content, mode and owner of the new file, on the disk when this returns 0
-DIF_FN(int, dif_tmp_fill, (int fd, dif_str text, const struct stat *old)) {
+DIF_FN(int, dif_tmp_fill, (int fd, dif_source *from, const struct stat *old)) {
     if (old) {
         // owner and group as far as the system allows
         if (fchown(fd, old->st_uid, old->st_gid) != 0 && fchown(fd, (uid_t)-1, old->st_gid) != 0) {}
         if (fchmod(fd, old->st_mode & 0777) != 0) return errno;
     }
-    int err = dif_write_all(fd, text.p, text.n);
+    int err = dif_write_source(fd, from);
     if (!err && fsync(fd) != 0) err = errno;
     return err;
 }
-DIF_FN(int, dif_write_replace, (const char *file, dif_str text)) {
+DIF_FN(int, dif_write_replace, (const char *file, dif_source *from)) {
     struct stat old;
     bool exists;
     int err = dif_writable(file, &old, &exists);
@@ -2013,15 +2026,15 @@ DIF_FN(int, dif_write_replace, (const char *file, dif_str text)) {
     char tmp[PATH_MAX];
     int fd;
     // private until it has the mode of the old file
-    err = dif_tmp_open(file, exists ? 0600 : 0666, tmp, &fd);
+    err = dif_tmp_open(file, exists ? 0600 : from->new_mode, tmp, &fd);
     if (err) return err;
-    err = dif_tmp_fill(fd, text, exists ? &old : NULL);
+    err = dif_tmp_fill(fd, from, exists ? &old : NULL);
     if (close(fd) != 0 && !err) err = errno;
     if (!err && rename(tmp, file) != 0) err = errno;
     if (err) unlink(tmp);
     return err;
 }
-DIF_FN(int, dif_write_path, (const char *path, dif_str text)) {
+DIF_FN(int, dif_write_follow, (const char *path, dif_source *from)) {
     char file[PATH_MAX];
     size_t n = strlen(path);
     if (n >= sizeof file) return ENAMETOOLONG;
@@ -2029,21 +2042,64 @@ DIF_FN(int, dif_write_path, (const char *path, dif_str text)) {
     bool replace;
     int err = dif_follow(file, &replace);
     if (err) return err;
-    return replace ? dif_write_replace(file, text) : dif_write_into(path, text);
+    return replace ? dif_write_replace(file, from) : dif_write_into(path, from);
 }
-DIF_FN(bool, dif_io_write_file, (dif_str path, dif_str text, dif_ioerr *e)) {
+DIF_FN(int, dif_write_path, (dif_str path, dif_source *from)) {
     char *z = dif_cpath(path);
-    if (!z) return dif_ioerr_errno(e, path, EINVAL), false;
+    if (!z) return EINVAL;
     // past the file size limit write() must fail with EFBIG instead of ending the program
     struct sigaction ignore, before;
     memset(&ignore, 0, sizeof ignore);
     ignore.sa_handler = SIG_IGN;
     sigemptyset(&ignore.sa_mask);
     sigaction(SIGXFSZ, &ignore, &before);
-    int err = dif_write_path(z, text);
+    int err = dif_write_follow(z, from);
     sigaction(SIGXFSZ, &before, NULL);
     free(z);
+    return err;
+}
+DIF_FN(bool, dif_io_write_file, (dif_str path, dif_str text, dif_ioerr *e)) {
+    dif_source from = {.text = text, .fd = -1, .new_mode = 0666};
+    int err = dif_write_path(path, &from);
     return !err || (dif_ioerr_errno(e, path, err), false);
+}
+// opens a file to copy from; `st` is its state. Returns 0 or an errno
+DIF_FN(int, dif_source_open, (dif_str path, int *fd, struct stat *st)) {
+    char *z = dif_cpath(path);
+    if (!z) return EINVAL;
+    *fd = open(z, O_RDONLY);
+    int err = *fd < 0 ? errno : 0;
+    free(z);
+    if (err) return err;
+    if (fstat(*fd, st) == 0) return 0;
+    err = errno;
+    close(*fd);
+    return err;
+}
+// does `path` lead to the file `st`, under whatever name?
+DIF_FN(bool, dif_same_file, (dif_str path, const struct stat *st)) {
+    char *z = dif_cpath(path);
+    struct stat other;
+    bool same = z && stat(z, &other) == 0 && other.st_dev == st->st_dev && other.st_ino == st->st_ino;
+    free(z);
+    return same;
+}
+// copy_file(from, to): the bytes of `from`, written like write_file
+DIF_FN(bool, dif_io_copy_file, (dif_str from, dif_str to, dif_ioerr *e)) {
+    struct stat st;
+    int fd;
+    int err = dif_source_open(from, &fd, &st);
+    if (err) return dif_ioerr_errno(e, from, err), false;
+    // before any write: a target written directly is emptied when it is opened
+    if (dif_same_file(to, &st)) {
+        close(fd);
+        *e = (dif_ioerr){DIF_IO_OTHER, dif_str_inc(to), dif_cat(DIF_S("is the same file as the source "), from)};
+        return false;
+    }
+    dif_source source = {.fd = fd, .new_mode = st.st_mode & 0777};
+    err = dif_write_path(to, &source);
+    close(fd);
+    return !err || (dif_ioerr_errno(e, source.read_failed ? from : to, err), false);
 }
 // read_lines(path): the lines of the file as str.lines() splits them; *out is owned
 DIF_FN(bool, dif_io_read_lines, (dif_str path, dif_list **out, dif_ioerr *e)) {
@@ -2142,6 +2198,80 @@ DIF_FN(bool, dif_os_env, (dif_str name, dif_str *out, int l, int c)) {
     int64_t n = (int64_t)strlen(v);
     if (!dif_utf8_valid(v, n)) dif_panicf(l, c, "invalid UTF-8 in environment variable %.*s", (int)name.n, name.p);
     return *out = dif_str_new(v, n), true;
+}
+// os.mtime(path): true and *out, nanoseconds since 1970, or false and *e (owned)
+DIF_FN(bool, dif_os_mtime, (dif_str path, int64_t *out, dif_ioerr *e)) {
+    char *z = dif_cpath(path);
+    struct stat st;
+    int err = !z ? EINVAL : stat(z, &st) != 0 ? errno : 0;
+    free(z);
+    if (!err && (__builtin_mul_overflow((int64_t)st.st_mtim.tv_sec, INT64_C(1000000000), out) ||
+                 __builtin_add_overflow(*out, (int64_t)st.st_mtim.tv_nsec, out))) err = EOVERFLOW;
+    return !err || (dif_ioerr_errno(e, path, err), false);
+}
+// why `app` cannot name a folder of its own; NULL if it can
+DIF_FN(const char *, dif_bad_app, (dif_str app)) {
+    if (app.n == 0) return "the app name is empty";
+    if (memchr(app.p, '/', (size_t)app.n)) return "the app name contains a slash";
+    if (memchr(app.p, 0, (size_t)app.n)) return "the app name contains a NUL character";
+    if (dif_eq(app, DIF_S(".")) || dif_eq(app, DIF_S(".."))) return "the app name stands for another folder";
+    return NULL;
+}
+// the folder that holds the caches of all programs: *out (owned), without a slash at its end
+DIF_FN(bool, dif_cache_base, (dif_str *out, dif_ioerr *e)) {
+    const char *xdg = getenv("XDG_CACHE_HOME"), *home = getenv("HOME");
+    bool own = xdg && xdg[0] == '/';
+    const char *base = own ? xdg : home;
+    dif_str name = own ? DIF_S("$XDG_CACHE_HOME") : DIF_S("$HOME");
+    if (!base) return dif_ioerr_set(e, DIF_IO_OTHER, name, "is not set"), false;
+    if (base[0] != '/') return dif_ioerr_set(e, DIF_IO_OTHER, name, "is not an absolute path"), false;
+    int64_t n = (int64_t)strlen(base);
+    if (!dif_utf8_valid(base, n)) return dif_ioerr_set(e, DIF_IO_INVALID_UTF8, name, NULL), false;
+    while (n > 0 && base[n - 1] == '/') n--;
+    dif_str dir = dif_str_new(base, n);
+    *out = dif_cat(dir, own ? DIF_EMPTY : DIF_S("/.cache"));
+    dif_str_dec(dir);
+    return true;
+}
+// creates the folder `dir` for this user only, unless it exists. Returns 0 or an errno
+DIF_FN(int, dif_make_dir, (const char *dir)) {
+    if (mkdir(dir, 0700) == 0) return 0;
+    int err = errno;
+    struct stat st;
+    if (stat(dir, &st) == 0 && S_ISDIR(st.st_mode)) return 0; // also one that another program just made
+    return err == EEXIST ? ENOTDIR : err;
+}
+// creates the absolute `path` and the missing folders above it; *e names the one that failed
+DIF_FN(bool, dif_make_dirs, (dif_str path, dif_ioerr *e)) {
+    char *z = dif_cpath(path);
+    int err = 0;
+    for (int64_t n = 2; n <= path.n && !err; n++) {
+        if (z[n] != '/' && z[n] != 0) continue;
+        z[n] = 0;
+        err = dif_make_dir(z);
+        if (err) {
+            dif_str failed = dif_cstr(z);
+            dif_ioerr_errno(e, failed, err);
+            dif_str_dec(failed);
+        }
+        if (n < path.n) z[n] = '/';
+    }
+    free(z);
+    return !err;
+}
+// os.cache_dir(app): true and *out (owned), a folder that exists, or false and *e (owned)
+DIF_FN(bool, dif_os_cache_dir, (dif_str app, dif_str *out, dif_ioerr *e)) {
+    const char *bad = dif_bad_app(app);
+    if (bad) return dif_ioerr_set(e, DIF_IO_OTHER, app, bad), false;
+    dif_str base;
+    if (!dif_cache_base(&base, e)) return false;
+    dif_str parent = dif_cat(base, DIF_S("/"));
+    dif_str_dec(base);
+    *out = dif_cat(parent, app);
+    dif_str_dec(parent);
+    if (dif_make_dirs(*out, e)) return true;
+    dif_str_dec(*out);
+    return false;
 }
 static inline _Noreturn void dif_os_exit(int64_t code, int l, int c) {
     if (code < 0 || code > 255) dif_panicf(l, c, "exit code %" PRId64 " out of range 0..255", code);

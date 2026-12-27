@@ -67,11 +67,12 @@ const IO_FUNCS: &[&str] = &[
     "read_line",
     "read_file",
     "write_file",
+    "copy_file",
     "read_lines",
     "write_lines",
     "eprint",
 ];
-const OS_FUNCS: &[&str] = &["args", "exit", "env"];
+const OS_FUNCS: &[&str] = &["args", "exit", "env", "mtime", "cache_dir"];
 
 impl<'a> Checker<'a> {
     // ---- use std.… (R16) ----
@@ -124,42 +125,45 @@ impl<'a> Checker<'a> {
             return;
         };
         self.imports.push(known);
+        // functions of `os` return it too; only `use std.io` gives the file its name
+        let io_err = self
+            .standard_io_err()
+            .unwrap_or_else(|| self.add_io_err(u.pos));
         if known == "io" {
-            let strs = |names: &[&'static str]| names.iter().map(|n| (Ty::Str, *n)).collect();
-            let variants = vec![
-                VariantInfo {
-                    name: "NotFound",
-                    fields: strs(&["path"]),
-                },
-                VariantInfo {
-                    name: "NoPermission",
-                    fields: strs(&["path"]),
-                },
-                VariantInfo {
-                    name: "InvalidUtf8",
-                    fields: strs(&["path"]),
-                },
-                VariantInfo {
-                    name: "Other",
-                    fields: strs(&["path", "reason"]),
-                },
-            ];
-            // one type for the program, however many files use `std.io`
-            let id = self.types.len() as u32;
-            if let Some(known) = self.standard_io_err() {
-                self.type_ids.insert(IO_ERR, known);
-                return;
-            }
-            self.type_ids.insert(IO_ERR, id);
-            self.types.push(TypeInfo {
-                key: IO_ERR_KEY,
-                opaque: None,
-                name: IO_ERR,
-                pos: u.pos,
-                kind: Kind::Enum(variants),
-                methods: HashMap::new(),
-            });
+            self.type_ids.insert(IO_ERR, io_err);
         }
+    }
+
+    /// Adds the standard error type: one for the program, however many files use it.
+    fn add_io_err(&mut self, pos: Pos) -> u32 {
+        let strs = |names: &[&'static str]| names.iter().map(|n| (Ty::Str, *n)).collect();
+        let variants = vec![
+            VariantInfo {
+                name: "NotFound",
+                fields: strs(&["path"]),
+            },
+            VariantInfo {
+                name: "NoPermission",
+                fields: strs(&["path"]),
+            },
+            VariantInfo {
+                name: "InvalidUtf8",
+                fields: strs(&["path"]),
+            },
+            VariantInfo {
+                name: "Other",
+                fields: strs(&["path", "reason"]),
+            },
+        ];
+        self.types.push(TypeInfo {
+            key: IO_ERR_KEY,
+            opaque: None,
+            name: IO_ERR,
+            pos,
+            kind: Kind::Enum(variants),
+            methods: HashMap::new(),
+        });
+        self.types.len() as u32 - 1
     }
 
     fn used_twice(&mut self, u: &UseDecl, first: &UseDecl) {
@@ -1360,7 +1364,7 @@ impl<'a> Checker<'a> {
         self.uses_2c = true;
         let funcs = if module == "io" { IO_FUNCS } else { OS_FUNCS };
         let (int, st) = (Ty::Int, Ty::Str);
-        let io_err = self.type_ids.get(IO_ERR).map_or(Ty::Err, |&i| Ty::Named(i));
+        let io_err = self.standard_io_err().map_or(Ty::Err, Ty::Named);
         // (parameters, result, effect)
         let spec: Option<(Vec<Ty>, Ty, bool)> = match (module, name) {
             ("io", "lines") => {
@@ -1375,7 +1379,9 @@ impl<'a> Checker<'a> {
                 Some((vec![], self.res(o, io_err), true))
             }
             ("io", "read_file") => Some((vec![st], self.res(st, io_err), false)),
-            ("io", "write_file") => Some((vec![st, st], self.res(Ty::Void, io_err), true)),
+            ("io", "write_file" | "copy_file") => {
+                Some((vec![st, st], self.res(Ty::Void, io_err), true))
+            }
             ("io", "read_lines") => {
                 let l = self.list(st);
                 Some((vec![st], self.res(l, io_err), false))
@@ -1388,6 +1394,8 @@ impl<'a> Checker<'a> {
             ("os", "args") => Some((vec![], self.list(st), false)),
             ("os", "exit") => Some((vec![int], Ty::Void, true)),
             ("os", "env") => Some((vec![st], self.opt(st), false)),
+            ("os", "mtime") => Some((vec![st], self.res(int, io_err), false)),
+            ("os", "cache_dir") => Some((vec![st], self.res(st, io_err), true)),
             _ => {
                 for a in args {
                     self.rvalue(a);

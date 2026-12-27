@@ -1,0 +1,4 @@
+IoErr.NotFound("no-such-file")
+true
+true
+IoErr.Other("a/b", "the app name contains a slash")

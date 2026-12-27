@@ -2110,7 +2110,7 @@ Teil 2b legt fest:
 
 Teil 2c legt fest:
 
-- Eine eingebaute Methode hat eine Wirkung, wenn die Tabellen in §4 sie als „ändert“ führen (`push`, `sort`, `remove` …); ebenso `print`, `io.eprint`, `io.write_file` und `os.exit`. Alle anderen (`len`, `trim`, `slice`, …) haben keine: ein Aufruf als Anweisung ohne Verwendung des Ergebnisses ist `R13`. Ergebnisse vom Typ `?T` (`xs.pop()`, `s.find("x")`) und `T!E` (`io.read_file`) werden immer verwendet (Teil 2b), auch wenn die Methode `self` ändert: `_ = xs.pop()`.
+- Eine eingebaute Methode hat eine Wirkung, wenn die Tabellen in §4 sie als „ändert“ führen (`push`, `sort`, `remove` …); ebenso `print`, `io.eprint`, `io.write_file`, `io.copy_file`, `os.cache_dir` und `os.exit`. Alle anderen (`len`, `trim`, `slice`, …) haben keine: ein Aufruf als Anweisung ohne Verwendung des Ergebnisses ist `R13`. Ergebnisse vom Typ `?T` (`xs.pop()`, `s.find("x")`) und `T!E` (`io.read_file`, `os.mtime`) werden immer verwendet (Teil 2b), auch wenn die Methode `self` ändert: `_ = xs.pop()`.
 
 Teil 2d legt fest (Funktionsliterale, R26):
 
@@ -4063,7 +4063,7 @@ main.dif:3:2: error[R8]: `add` needs number values, found str
 
 Beide Module sind Teil der Standardbibliothek und werden mit `use std.io` bzw. `use std.os` geladen (R16). Ein `str` ist immer gültiges UTF-8: enthält gelesener Text ungültige Bytes, ist das ein Fehler (`IoErr.InvalidUtf8`), nie ein stiller Ersatz.
 
-`std.io` hat einen Fehlertyp, der jeder Funktion mit `!` gehört:
+`std.io` hat einen Fehlertyp, den jede Funktion beider Module mit `!` liefert:
 
 ```text
 enum IoErr {
@@ -4074,7 +4074,7 @@ enum IoErr {
 }
 ```
 
-`reason` ist der Text des Betriebssystems; er ist nicht festgelegt. `path` ist bei stdin `"<stdin>"`. Von außen heißt der Typ `io.IoErr`.
+`reason` ist der Text des Betriebssystems; er ist nicht festgelegt. `path` ist bei stdin `"<stdin>"`. Von außen heißt der Typ `io.IoErr`. Auch `os.mtime` und `os.cache_dir` liefern ihn; `use std.io` braucht eine Datei dafür nur, wenn sie seinen Namen schreibt (sonst `R16`).
 
 | Signatur | Verhalten | Wirkung |
 |---|---|---|
@@ -4082,27 +4082,38 @@ enum IoErr {
 | `?str!io.IoErr io.read_line()` | die nächste Zeile von stdin wie bei `lines()`; `ok(none)` am Ende der Eingabe, `err(IoErr.InvalidUtf8("<stdin>"))` bei ungültigem UTF-8 | ändert die Eingabe |
 | `str!io.IoErr io.read_file(str path)` | der ganze Inhalt der Datei | |
 | `void!io.IoErr io.write_file(str path, str text)` | legt die Datei an oder ersetzt ihren Inhalt ganz durch die Bytes von `text`, oder gar nicht (siehe „Schreiben“ unten) | ändert die Datei |
+| `void!io.IoErr io.copy_file(str from, str to)` | legt `to` mit den Bytes von `from` an oder ersetzt den Inhalt ganz durch sie, oder gar nicht (siehe „Schreiben“ und „Kopieren“ unten); der Inhalt muss kein UTF-8 sein | ändert die Datei `to` |
 | `[]str!io.IoErr io.read_lines(str path)` | die Zeilen der Datei nach der Regel von `lines()`: ohne `\n`, ein `\r` direkt vor dem Zeilenende entfällt (auch in der letzten Zeile), eine letzte Zeile ohne `\n` zählt, eine leere Datei gibt `[]`; Fehler wie `read_file` (ungültiges UTF-8 ist `IoErr.InvalidUtf8(path)`) | |
 | `void!io.IoErr io.write_lines(str path, []str lines)` | schreibt jede Zeile gefolgt von `\n` (auch die letzte; eine leere Liste gibt eine leere Datei); sonst wie `write_file`; ein `\n` im Text einer Zeile bleibt, die Datei hat dann mehr Zeilen | ändert die Datei |
 | `void io.eprint(text T x)` | schreibt `"{x}"` und einen Zeilenumbruch auf stderr | ändert stderr |
 | `[]str os.args()` | die Argumente des Programms ohne den Programmnamen; bei `dif run` alles hinter dem Dateinamen (§0.4) | |
 | `void os.exit(int code)` | schreibt stdout und stderr, beendet das Programm mit Exit-Code `code` (0 … 255, sonst Abbruch); `defer` läuft nicht (R23) | beendet |
 | `?str os.env(str name)` | der Wert der Umgebungsvariablen; `none`, wenn sie nicht gesetzt ist, `some("")`, wenn sie leer ist | |
+| `int!io.IoErr os.mtime(str path)` | wann der Inhalt der Datei oder des Ordners zuletzt geändert wurde, in Nanosekunden seit dem 1. Januar 1970 UTC, davor negativ; folgt Links; so genau, wie das Dateisystem es speichert; passt die Zeit nicht in ein `int` (ab dem Jahr 2262), ist das `Other` | |
+| `str!io.IoErr os.cache_dir(str app)` | der Ordner für Zwischenergebnisse des Programms `app`; er besteht danach (siehe „Cache-Ordner“ unten) | legt fehlende Ordner an |
 
 **Eingabe ist ein Strom.** stdin gehört dem Programm genau einmal; `io.lines()` und `io.read_line()` teilen eine Leseposition und lesen Zeile für Zeile erst, wenn sie gebraucht werden (nicht vorab). Die Schleife über `io.lines()` liest bei jedem Durchlauf eine Zeile (sie ist vom Schnappschuss in R11 ausgenommen); nach einem `break` liest `io.read_line()` oder eine zweite `io.lines()`-Schleife die nächste ungelesene Zeile. Eine Zeile mit ungültigem UTF-8 wird dabei verbraucht. stdout wird vor jedem Lesen geschrieben (§4.1).
 
 **Argumente und Umgebung.** Ein Argument oder ein Wert von `os.env`, der kein gültiges UTF-8 ist, bricht ab: `invalid UTF-8 in argument <i>` (Index ab 0 in `os.args()`) bzw. `invalid UTF-8 in environment variable <name>`. Der Abbruch geschieht im Aufruf von `os.args()` bzw. `os.env(name)` (Position und Meldung in der Tabelle von R14), nicht erst beim Benutzen des Wertes.
 
-`io.read_line`, `io.write_file`, `io.write_lines`, `io.eprint` und `os.exit` haben eine Wirkung (R13); `io.read_file`, `io.read_lines` und `os.args` nicht: ihr Ergebnis wird verwendet. Der Fehler `io.IoErr.NotFound(path)` entsteht, wenn die Datei fehlt, `NoPermission(path)`, wenn das Betriebssystem den Zugriff verweigert, `InvalidUtf8(path)`, wenn der Inhalt kein gültiges UTF-8 ist, sonst `Other(path, reason)`.
+`io.read_line`, `io.write_file`, `io.copy_file`, `io.write_lines`, `io.eprint`, `os.cache_dir` und `os.exit` haben eine Wirkung (R13); `io.read_file`, `io.read_lines`, `os.args`, `os.env` und `os.mtime` nicht: ihr Ergebnis wird verwendet. Der Fehler `io.IoErr.NotFound(path)` entsteht, wenn die Datei fehlt, `NoPermission(path)`, wenn das Betriebssystem den Zugriff verweigert, `InvalidUtf8(path)`, wenn der Inhalt kein gültiges UTF-8 ist, sonst `Other(path, reason)`.
 
-**Schreiben.** Scheitern `io.write_file` oder `io.write_lines` an einer Datei, steht ihr alter Inhalt unverändert da, und es entsteht keine neue Datei; `reason` ist der Grund des ersten Fehlschlags.
+**Schreiben.** Scheitern `io.write_file`, `io.copy_file` oder `io.write_lines` an einer Datei, steht ihr alter Inhalt unverändert da, und es entsteht keine neue Datei; `reason` ist der Grund des ersten Fehlschlags.
 
 - **Ganz oder gar nicht.** Ist das Ziel eine reguläre Datei oder fehlt es, wird eine neue Datei `.dif-tmp.…` im selben Ordner geschrieben (eine vorhandene wird nie angefasst), auf die Platte gewartet (`fsync`) und dann über das Ziel umbenannt. Scheitert ein Schritt, wird die neue Datei gelöscht; nur ein von außen beendetes Programm kann sie hinterlassen. Lässt sich eine vorhandene Datei so nicht ersetzen (Ordner ohne Schreibrecht, fremde Datei in einem Ordner wie `/tmp`, einzeln eingehängte Datei), ist das ein Fehler; es wird nicht ersatzweise direkt geschrieben.
 - **Direkt geschrieben** wird alles andere: Geräte, Pipes, Ordner, ein leerer Pfad, ein Pfad mit `/` am Ende, Dateien von procfs, sysfs und cgroupfs und was über einen Link in `/proc` führt (`/dev/stdout`, auch in eine Datei umgeleitet). Ein Fehlschlag kann dort einen Teil geschrieben haben.
 - **Symbolischen Links** wird gefolgt: ersetzt wird die Datei am Ende, der Link bleibt, auch wenn sein Ziel noch fehlt.
 - **Harte Links:** die anderen Namen der Datei behalten den alten Inhalt.
-- **Rechte.** Eine vorhandene Datei, die nicht zum Schreiben geöffnet werden kann, wird nicht ersetzt (`NoPermission`). Sie behält ihre Rechte (`rwx` für Besitzer, Gruppe und andere) und, soweit das System es zulässt, Besitzer und Gruppe; ACL und erweiterte Attribute gehen verloren. Eine neue Datei bekommt `0666` ohne die Bits der `umask`.
+- **Rechte.** Eine vorhandene Datei, die nicht zum Schreiben geöffnet werden kann, wird nicht ersetzt (`NoPermission`). Sie behält ihre Rechte (`rwx` für Besitzer, Gruppe und andere) und, soweit das System es zulässt, Besitzer und Gruppe; ACL und erweiterte Attribute gehen verloren. Eine neue Datei bekommt `0666`, bei `copy_file` die `rwx`-Rechte der Quelle, jeweils ohne die Bits der `umask`.
 - **Grenze der Dateigröße** (`ulimit -f`): sie ergibt `Other(path, "File too large")`, das Programm wird dabei nicht vom Signal `SIGXFSZ` beendet.
+
+**Kopieren.** `io.copy_file(from, to)` liest und schreibt in Stücken, die Datei steht nie ganz im Speicher. Links wird auf beiden Seiten gefolgt. Der Fehler nennt den Pfad, an dem es scheiterte: `from`, wenn sich die Quelle nicht öffnen oder lesen lässt (ein Ordner ist `Other`), sonst `to`; die Quelle wird zuerst geöffnet. Sind beide dieselbe Datei, auch über symbolische oder harte Links, bleibt sie unverändert, und der Fehler ist `Other(to, "is the same file as the source <from>")`.
+
+**Cache-Ordner.** `os.cache_dir(app)` liefert `$XDG_CACHE_HOME/<app>`, wenn die Variable ein absoluter Pfad ist, sonst `$HOME/.cache/<app>`. Fehlende Ordner auf dem Weg dorthin legt der Aufruf an, nur für den Nutzer zugänglich (`0700`); vorhandene behalten Rechte und Inhalt. Fehler:
+
+- `app` ist ein einzelner Ordnername. Leer, `.`, `..` oder mit `/` oder einem NUL-Zeichen ist er `Other(app, reason)`; `reason` nennt den Grund (`the app name contains a slash`), und es entsteht kein Ordner.
+- Wird `HOME` gebraucht und ist nicht gesetzt oder kein absoluter Pfad, ist das `Other("$HOME", "is not set")` bzw. `Other("$HOME", "is not an absolute path")`. Ist die benutzte Variable kein gültiges UTF-8, ist es `InvalidUtf8("$HOME")` bzw. `InvalidUtf8("$XDG_CACHE_HOME")`.
+- Lässt sich ein Ordner nicht anlegen, nennt der Fehler diesen Ordner; steht dort eine Datei, ist er `Other(path, "Not a directory")`.
 
 ```dif
 use std.io
@@ -4157,6 +4168,24 @@ void!io.IoErr main() {
 ```
 
 Ausgabe: `["one", "", "three"]`, `IoErr.NotFound("no-such-dir/lines.txt")`.
+
+Eine Datei kopieren; die Kopie ist nicht älter als die Quelle:
+
+```dif
+use std.io
+use std.os
+
+void!io.IoErr main() {
+	try io.write_file("a.txt", "one\n")
+	try io.copy_file("a.txt", "b.txt")
+	print(try io.read_file("b.txt") == "one\n")
+	print(try os.mtime("b.txt") >= try os.mtime("a.txt"))
+	print(io.copy_file("a.txt", "a.txt"))
+	print(os.cache_dir("my/app"))
+}
+```
+
+Ausgabe: `true`, `true`, `err(IoErr.Other("a.txt", "is the same file as the source a.txt"))`, `err(IoErr.Other("my/app", "the app name contains a slash"))`.
 
 Eine Zeile mit `read_line` lesen (ohne Eingabe ist das Ergebnis `ok(none)` und `try` gibt `none`, `??` setzt den Vorgabewert ein):
 

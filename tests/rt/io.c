@@ -1,4 +1,4 @@
-// io: files, one shared stdin stream; os: args, env, exit.
+// io: files, one shared stdin stream; os: args, env, exit, mtime, cache_dir.
 #include "t.h"
 #include <sys/stat.h>
 
@@ -209,6 +209,43 @@ static void test_os(void) {
     EXPECT_EXIT(0, "e\n", fprintf(stderr, "e"); dif_eprint_str(DIF_S("")); fflush(stderr));
 }
 
+// copy_file, mtime and cache_dir under the leak check, and paths with a NUL
+static void test_file_functions(void) {
+    dif_str a = path_of("copy-a"), b = path_of("copy-b"), nul = dif_str_new("a\0b", 3), text = DIF_EMPTY, dir = DIF_EMPTY;
+    dif_ioerr e;
+    int64_t ns;
+    put_file(a, "x\0y", 3);
+    CHECK(dif_io_copy_file(a, b, &e) && dif_io_read_file(b, &text, &e) && text.n == 3);
+    dif_str_dec(text);
+    CHECK(!dif_io_copy_file(a, a, &e) && e.kind == DIF_IO_OTHER && dif_eq(e.path, a));
+    dif_ioerr_dec(&e);
+    CHECK(!dif_io_copy_file(nul, b, &e) && e.kind == DIF_IO_OTHER && dif_eq(e.path, nul));
+    dif_ioerr_dec(&e);
+    CHECK(!dif_io_copy_file(a, nul, &e) && e.kind == DIF_IO_OTHER && dif_eq(e.path, nul));
+    dif_ioerr_dec(&e);
+    CHECK(dif_os_mtime(a, &ns, &e) && ns > 0);
+    CHECK(!dif_os_mtime(nul, &ns, &e) && e.kind == DIF_IO_OTHER && dif_eq(e.path, nul));
+    dif_ioerr_dec(&e);
+    // a file stands where the base folder should be, then nothing does
+    char *base = dif_cpath(b);
+    setenv("XDG_CACHE_HOME", base, 1);
+    CHECK(!dif_os_cache_dir(DIF_S("app"), &dir, &e) && e.kind == DIF_IO_OTHER && dif_eq(e.path, b));
+    dif_ioerr_dec(&e);
+    rm(b);
+    dif_str wanted = dif_cat(b, DIF_S("/app"));
+    CHECK(dif_os_cache_dir(DIF_S("app"), &dir, &e) && dif_eq(dir, wanted));
+    rm(dir);
+    remove(base);
+    unsetenv("XDG_CACHE_HOME");
+    free(base);
+    rm(a);
+    dif_str_dec(dir);
+    dif_str_dec(wanted);
+    dif_str_dec(nul);
+    dif_str_dec(a);
+    dif_str_dec(b);
+}
+
 int main(void) {
     const char *t = getenv("DIF_TEST_TMP");
     snprintf(tmpdir, sizeof tmpdir, "%s", t && *t ? t : "/tmp");
@@ -216,5 +253,6 @@ int main(void) {
     test_lines();
     test_flush_before_read();
     test_os();
+    test_file_functions();
     T_DONE();
 }

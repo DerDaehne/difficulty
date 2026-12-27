@@ -114,6 +114,14 @@ fn ok_programs(san: bool) {
 }
 
 #[test]
+fn the_tests_of_the_task_list_pass() {
+    let src = std::fs::read_to_string(Path::new(ROOT).join("tests/ok/task_list.dif")).unwrap();
+    let (out, code) = dif_test("task-list", &src, false);
+    assert!(out.contains("3 passed"), "{out}");
+    assert_eq!(code, 0, "{out}");
+}
+
+#[test]
 fn err_programs_give_their_diagnostic() {
     let all = files("tests/err");
     assert!(all.len() >= 10);

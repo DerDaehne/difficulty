@@ -665,6 +665,21 @@ impl<'a> Emitter<'a> {
                 "({{ dif_str o_; dif_ioerr x_; {r} r_ = {{0}}; int k_ = dif_io_read_line(&o_, &x_); if (k_ > 0) {{ r_.ok = true; r_.v.some = true; r_.v.v = o_; }} else if (k_ == 0) {{ r_.ok = true; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
                 io_err = self.helper(Helper::IoErr)
             ),
+            ("io", "copy_file") => format!(
+                "({{ dif_ioerr x_; {r} r_ = {{0}}; if (dif_io_copy_file({}, {}, &x_)) {{ r_.ok = true; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
+                v[0], v[1],
+                io_err = self.helper(Helper::IoErr)
+            ),
+            ("os", "mtime") => format!(
+                "({{ int64_t o_; dif_ioerr x_; {r} r_ = {{0}}; if (dif_os_mtime({}, &o_, &x_)) {{ r_.ok = true; r_.v = o_; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
+                v[0],
+                io_err = self.helper(Helper::IoErr)
+            ),
+            ("os", "cache_dir") => format!(
+                "({{ dif_str o_; dif_ioerr x_; {r} r_ = {{0}}; if (dif_os_cache_dir({}, &o_, &x_)) {{ r_.ok = true; r_.v = o_; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
+                v[0],
+                io_err = self.helper(Helper::IoErr)
+            ),
             ("os", "args") => format!("dif_os_args({l}, {c})"),
             ("os", "exit") => format!("dif_os_exit({}, {l}, {c})", v[0]),
             _ => {

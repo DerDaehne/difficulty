@@ -669,6 +669,46 @@ fn std_modules() {
         diags("use std.io\n\nvoid main() {\n    print(io.read_fil(\"a\"))\n}\n"),
         ["4:11 R4 `io` has no function `read_fil` | did you mean read_file?"]
     );
+    for (module, wrong, right) in [
+        ("io", "copy_fil", "copy_file"),
+        ("os", "mtim", "mtime"),
+        ("os", "cachedir", "cache_dir"),
+    ] {
+        assert_eq!(
+            diags(&format!(
+                "use std.{module}\n\nvoid main() {{\n    print({module}.{wrong}(\"a\"))\n}}\n"
+            )),
+            [format!(
+                "4:11 R4 `{module}` has no function `{wrong}` | did you mean {right}?"
+            )]
+        );
+    }
+    // `os` returns `io.IoErr` too: only a file that writes the name needs `use std.io`
+    assert_eq!(
+        diags("use std.os\n\nvoid main() {\n    int t = os.mtime(\"a\")\n    print(t)\n}\n"),
+        ["4:13 R8 expected int, found int!io.IoErr | a value may be missing: os.mtime(\"a\") ?? …, or switch"]
+    );
+    assert_eq!(
+        diags("use std.os\n\nvoid!io.IoErr main() {\n    print(try os.mtime(\"a\"))\n}\n"),
+        ["3:1 R16 `io` is not imported | add use std.io at the top of the file"]
+    );
+    for call in [
+        "io.copy_file(\"a\", \"b\")",
+        "os.cache_dir(\"a\")",
+        "os.mtime(\"a\")",
+    ] {
+        assert_eq!(
+            diags(&format!("use std.io\nuse std.os\n\nvoid main() {{\n    {call}\n    _ = os.args()\n}}\n")),
+            [format!("5:5 R13 result of `{call}` is never used | use it with try, ?? or switch, or discard it explicitly with `_ = {call}`")]
+        );
+    }
+    let default = |call: &str| {
+        let src = "use std.io\nuse std.os\n\nstruct S {\n    bool b = (CALL) == (CALL)\n}\n\nvoid main() {\n    print(S{})\n    io.eprint(1)\n    _ = os.args()\n}\n";
+        diags(&src.replace("CALL", call)).len()
+    };
+    assert_eq!(default("os.mtime(\"a\")"), 0);
+    assert_eq!(default("os.cache_dir(\"a\")"), 2);
+    assert_eq!(default("io.copy_file(\"a\", \"b\")"), 2);
     // reading is a stream: `io.lines()` only as the source of a loop, results need `try`
     assert_eq!(diags("use std.io\n\nvoid main() {\n    print(io.lines())\n}\n"), ["4:11 R11 `io.lines()` can only be the source of a for loop | for str line in try io.lines() { … }"]);
     assert_eq!(

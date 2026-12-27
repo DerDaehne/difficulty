@@ -1,0 +1,6 @@
+// expect: error[R13] 5:2
+use std.io
+
+void main() {
+	io.copy_file("a", "b")
+}

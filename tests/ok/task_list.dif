@@ -1,0 +1,147 @@
+// A task list in a file: messages change the state, `update` saves it.
+use std.io
+
+const str FILE = "tasks.txt"
+
+struct Task {
+	str title
+	bool done = false
+}
+
+struct App {
+	[]Task tasks = []
+	str draft = ""
+	str status = ""
+}
+
+enum Msg {
+	Draft(str text)
+	Add
+	Toggle(int index)
+	ClearDone
+}
+
+enum FileErr {
+	Io(str path)
+	BadLine(int line)
+}
+
+str message(FileErr e) {
+	switch e {
+	case FileErr.Io(path):
+		return "cannot write {path}"
+	case FileErr.BadLine(n):
+		return "line {n} of {FILE} is no task"
+	}
+}
+
+[]Task!FileErr parse(str text) {
+	[]Task tasks = []
+	[]str lines = text.split("\n")
+	for int i in range(lines.len()) {
+		str line = lines[i].trim()
+		if line == "" {
+			continue
+		}
+		if line.starts_with("[x] ") {
+			tasks.push(Task{title: line.slice(4, line.len()), done: true})
+		} else if line.starts_with("[ ] ") {
+			tasks.push(Task{title: line.slice(4, line.len())})
+		} else {
+			return err(FileErr.BadLine(i + 1))
+		}
+	}
+	return tasks
+}
+
+str render([]Task tasks) {
+	[]str lines = tasks.map(str(Task t) {
+		return if t.done { "[x] {t.title}" } else { "[ ] {t.title}" }
+	})
+	return lines.join("\n")
+}
+
+void!FileErr save([]Task tasks) {
+	try io.write_file(FILE, render(tasks)) or FileErr.Io(FILE)
+}
+
+void persist(mut App app) {
+	switch save(app.tasks) {
+	case ok:
+		app.status = "{app.tasks.len()} tasks saved"
+	case err(e):
+		app.status = message(e)
+	}
+}
+
+void update(mut App app, Msg m) {
+	switch m {
+	case Msg.Draft(text):
+		app.draft = text
+	case Msg.Add:
+		str title = app.draft.trim()
+		if title == "" {
+			return
+		}
+		app.tasks.push(Task{title: title})
+		app.draft = ""
+		persist(mut app)
+	case Msg.Toggle(i):
+		app.tasks[i].done = !app.tasks[i].done
+		persist(mut app)
+	case Msg.ClearDone:
+		app.tasks = app.tasks.filter(bool(Task t) { return !t.done })
+		persist(mut app)
+	}
+}
+
+App load() {
+	App app = App{}
+	switch parse(io.read_file(FILE) ?? "") {
+	case ok(tasks):
+		app.tasks = tasks
+	case err(e):
+		app.status = message(e)
+	}
+	return app
+}
+
+void main() {
+	App app = load()
+	print(app.tasks.len())
+	for str title in ["  buy milk ", "tax", "   "] {
+		update(mut app, Msg.Draft(title))
+		update(mut app, Msg.Add)
+	}
+	update(mut app, Msg.Toggle(0))
+	print(app.status)
+	print(render(load().tasks))
+	update(mut app, Msg.ClearDone)
+	print(app.status)
+	print(load().tasks)
+	_ = io.write_file(FILE, "[ ] fine\nbroken")
+	print(load().status)
+}
+
+test "load and save" {
+	[]Task tasks = [Task{title: "milk", done: true}, Task{title: "tax"}]
+	expect(render(tasks) == "[x] milk\n[ ] tax")
+	expect((parse(render(tasks)) ?? []) == tasks)
+	expect(parse("broken") == err(FileErr.BadLine(1)))
+}
+
+test "add and tick off" {
+	App app = App{}
+	update(mut app, Msg.Draft("  buy milk "))
+	update(mut app, Msg.Add)
+	update(mut app, Msg.Toggle(0))
+	expect(app.tasks == [Task{title: "buy milk", done: true}])
+	expect(app.draft == "")
+	expect((io.read_file(FILE) ?? "") == "[x] buy milk")
+}
+
+test "empty input" {
+	App app = App{}
+	update(mut app, Msg.Add)
+	expect(app.tasks.len() == 0)
+}

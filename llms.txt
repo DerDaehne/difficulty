@@ -408,9 +408,9 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
   (named `http`); `as` renames; cycles are errors. Only `pub` names are seen outside, as
   `http.get()`, `http.Req{n: 1}`, `http.Code.Ok`; a `pub` signature needs `pub` types. Methods
   stay in their type's module. Generics work the same: `http.max(1, 3)`. Text forms drop the module; a module's `main` is ordinary.
-- **`io`, `os` (R16).** `use std.io` / `use std.os` first in the file. `io.lines()` (only as
-  `for str l in try io.lines()`), `io.read_line()`, `io.read_file(p)`, `io.write_file(p, s)`,
-  `io.read_lines(p)`, `io.write_lines(p, ls)`, `io.eprint(x)`, `os.args()`, `os.env(name)`, `os.exit(code)`. Errors are `io.IoErr` (beside an own
+- **`io`, `os` (R16).** `use std.io` / `use std.os` first. `io.lines()` (only as
+  `for str l in try io.lines()`), `io.read_line()`, `io.read_file(p)`, `io.write_file(p, s)`, `io.copy_file(p, q)`,
+  `io.read_lines(p)`, `io.write_lines(p, ls)`, `io.eprint(x)`, `os.args()`, `os.env(name)`, `os.mtime(p)` (ns), `os.cache_dir(app)`, `os.exit(code)`. Errors are `io.IoErr` (beside an own
   `pub io.IoErr`, `use io as m`):
   `NotFound(path)`, `NoPermission(path)`, `InvalidUtf8(path)`, `Other(path, reason)`. A line
   loses a trailing `\r`. A `str` is always valid UTF-8.
