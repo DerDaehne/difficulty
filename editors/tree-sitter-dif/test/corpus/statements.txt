@@ -1,0 +1,263 @@
+==================
+A line end ends a statement
+==================
+void main() {
+	int a = b
+	f()
+	return
+
+	g() // the end
+	// a comment
+	h()
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (variable_declaration
+        (primitive_type)
+        (identifier)
+        (identifier))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments)))
+      (return_statement)
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments)))
+      (comment)
+      (comment)
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments))))))
+
+==================
+An operator, a comma or a dot on the next line continues it
+==================
+void main() {
+	int a = b +
+		// a comment
+		c
+	f(a
+		, b
+	)
+	xs.filter(p)
+		// a comment
+		.len()
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (variable_declaration
+        (primitive_type)
+        (identifier)
+        (binary_expression
+          (identifier)
+          (comment)
+          (identifier)))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier)
+            (identifier))))
+      (expression_statement
+        (call_expression
+          (field_expression
+            (call_expression
+              (field_expression
+                (identifier)
+                (field_identifier))
+              (arguments
+                (identifier)))
+            (comment)
+            (field_identifier))
+          (arguments))))))
+
+==================
+The first brace of a header starts the body
+==================
+void main() {
+	if ready() {
+		f()
+	} else if p == (P{x: 1}) {
+		g()
+	} else {
+		h()
+	}
+	while i < limit {
+	}
+	for int i, T x in xs.filter(bool(T x) { return ok_for(x) }) {
+		f()
+	}
+	if done {}
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (if_statement
+        (call_expression
+          (identifier)
+          (arguments))
+        (block
+          (expression_statement
+            (call_expression
+              (identifier)
+              (arguments))))
+        (if_statement
+          (binary_expression
+            (identifier)
+            (parenthesized_expression
+              (struct_literal
+                (type_identifier)
+                (field_initializer
+                  (field_identifier)
+                  (integer)))))
+          (block
+            (expression_statement
+              (call_expression
+                (identifier)
+                (arguments))))
+          (block
+            (expression_statement
+              (call_expression
+                (identifier)
+                (arguments))))))
+      (while_statement
+        (binary_expression
+          (identifier)
+          (identifier))
+        (block))
+      (for_statement
+        (loop_variable
+          (primitive_type)
+          (identifier))
+        (loop_variable
+          (type_identifier)
+          (identifier))
+        (call_expression
+          (field_expression
+            (identifier)
+            (field_identifier))
+          (arguments
+            (function_literal
+              (primitive_type)
+              (parameters
+                (parameter
+                  (type_identifier)
+                  (identifier)))
+              (block
+                (return_statement
+                  (call_expression
+                    (identifier)
+                    (arguments
+                      (identifier))))))))
+        (block
+          (expression_statement
+            (call_expression
+              (identifier)
+              (arguments)))))
+      (if_statement
+        (identifier)
+        (block)))))
+
+==================
+Patterns
+==================
+void main() {
+	switch x {
+	case -1, 2:
+		f()
+	case Shape.Square(side), Shape.Pair(_, int b):
+	case io.IoErr.NotFound(path):
+		g()
+	case ok(v), err(_), some, none, LIMIT, "a", 'b':
+		g()
+	default:
+		h()
+	}
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (switch_statement
+        (identifier)
+        (switch_case
+          (negative_integer
+            (integer))
+          (integer)
+          (expression_statement
+            (call_expression
+              (identifier)
+              (arguments))))
+        (switch_case
+          (variant_pattern
+            (type_identifier)
+            (variant_identifier)
+            (bindings
+              (binding
+                (identifier))))
+          (variant_pattern
+            (type_identifier)
+            (variant_identifier)
+            (bindings
+              (binding
+                (identifier))
+              (binding
+                (primitive_type)
+                (identifier)))))
+        (switch_case
+          (variant_pattern
+            (module_identifier)
+            (type_identifier)
+            (variant_identifier)
+            (bindings
+              (binding
+                (identifier))))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (arguments))))
+        (switch_case
+          (result_pattern
+            (bindings
+              (binding
+                (identifier))))
+          (result_pattern
+            (bindings
+              (binding
+                (identifier))))
+          (result_pattern)
+          (result_pattern)
+          (identifier)
+          (string
+            (string_content))
+          (rune
+            (string_content))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (arguments))))
+        (switch_default
+          (expression_statement
+            (call_expression
+              (identifier)
+              (arguments))))))))

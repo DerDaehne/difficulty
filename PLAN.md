@@ -1296,7 +1296,7 @@ Wann wir neu entscheiden: Wenn `dif run` auch mit diesem Umbau (§6.1) über 500
 | `dif llms` | gibt die zur Compiler-Version passende `llms.txt` aus |
 | `dif explain R13` | lange Erklärung zu einem Fehlercode |
 
-**Editoren:** Syntax-Highlighting, Dateityp-Erkennung und Einrückung für **Vim/Neovim** (`editors/vim/`), **Emacs** (`editors/emacs/dif-mode.el`) und **VS Code** (`editors/vscode/`, TextMate-Grammatik), später mit Anbindung an `dif fmt`. Die Wortlisten kommen aus der Spec; CI prüft, dass jede Datei genau diese Wörter nennt. Später: tree-sitter-Grammatik (Neovim, Emacs 29+, Helix, Zed) und LSP.
+**Editoren:** Syntax-Highlighting, Dateityp-Erkennung und Einrückung für **Vim/Neovim** (`editors/vim/`), **Emacs** (`editors/emacs/dif-mode.el`) und **VS Code** (`editors/vscode/`, TextMate-Grammatik), später mit Anbindung an `dif fmt`. Dazu eine **tree-sitter-Grammatik** (`editors/tree-sitter-dif/`) für Neovim, Helix und Emacs ab 29. Die Wortlisten kommen aus der Spec; CI prüft, dass jede Datei genau diese Wörter nennt. Später: Zed-Erweiterung, `dif-ts-mode` für Emacs und LSP.
 
 Compiler-Meldungen sind englisch (Vorwissen der Modelle, eindeutige Suchbegriffe), mit `--lang de` deutsch.
 
@@ -1524,7 +1524,7 @@ Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate)
 | C-Sicherheit | sichere Standards: Parameter nicht optional, Strings nur für den Aufruf, Griffe mit Freigeber gezählt, NUL im String bricht ab (R17) |
 | Tasks beim Verlassen | erst abbrechen, dann abwarten; `continue` im `switch` erlaubt, `break` nicht (R11, R19) |
 | Schleifen-Kopien | Regel „nie gelesene Änderung ist ein Fehler“ statt `const`-Schleifenvariablen (R6) |
-| Editoren | Syntax-Highlighting für Vim/Neovim und Emacs, später tree-sitter und LSP |
+| Editoren | Syntax-Highlighting für Vim/Neovim, Emacs und VS Code, tree-sitter-Grammatik, später LSP |
 | C-Import-Details | C-Pointer sind `?T`, opake Pointer sind Griffe, C-struct-Felder ohne Angabe sind 0, `c.sizeof` (R17) |
 | Backend | C11 an gcc/clang (§6.2) |
 | Compiler-Sprache | Rust, anfangs ohne Crates (§6.3) |

@@ -322,11 +322,70 @@ JetBrains):
 ln -s "$PWD/editors/vscode" ~/.vscode/extensions/difficulty.dif-0.1.0
 ```
 
-Alle drei werden gegen [dieselbe Beispieldatei](editors/sample/main.dif) geprüft, von Hand:
+### Tree-sitter: Neovim, Helix, Emacs, Zed
+
+[editors/tree-sitter-dif](editors/tree-sitter-dif) zerlegt `.dif`-Dateien wirklich, statt nur Wörter zu
+suchen, und färbt darum an einigen Stellen genauer. Der erzeugte Parser liegt bei; nötig ist nur ein
+C-Compiler. Er hat die ABI 14, die auch Emacs 29 und 30 laden.
+
+Neovim (statt `editors/vim` oder daneben):
+
+```sh
+site=~/.local/share/nvim/site
+mkdir -p $site/parser $site/queries
+cc -shared -fPIC -O2 -I editors/tree-sitter-dif/src editors/tree-sitter-dif/src/*.c -o $site/parser/dif.so
+ln -s "$PWD/editors/tree-sitter-dif/queries" $site/queries/dif
+```
+
+```lua
+vim.filetype.add({ extension = { dif = "dif" } })
+vim.api.nvim_create_autocmd("FileType", { pattern = "dif", callback = function() vim.treesitter.start() end })
+```
+
+Helix, das einige Klassen anders nennt:
+
+```sh
+helix=~/.config/helix/runtime
+mkdir -p $helix/grammars $helix/queries/dif
+cc -shared -fPIC -O2 -I editors/tree-sitter-dif/src editors/tree-sitter-dif/src/*.c -o $helix/grammars/dif.so
+sed 's/@module/@namespace/g; s/@number/@constant.numeric/g; s/@boolean/@constant.builtin.boolean/g
+	s/@property/@variable.other.member/g; s/@string.escape/@constant.character.escape/g' \
+	editors/tree-sitter-dif/queries/highlights.scm > $helix/queries/dif/highlights.scm
+```
+
+```toml
+# ~/.config/helix/languages.toml
+[[language]]
+name = "dif"
+scope = "source.dif"
+file-types = ["dif"]
+comment-token = "//"
+indent = { tab-width = 4, unit = "\t" }
+```
+
+Emacs ab 29 lädt die Bibliothek für `treesit`. Einen eigenen Modus dafür gibt es noch nicht; zum
+Färben bleibt `dif-mode`.
+
+```sh
+mkdir -p ~/.emacs.d/tree-sitter
+cc -shared -fPIC -O2 -I editors/tree-sitter-dif/src editors/tree-sitter-dif/src/*.c -o ~/.emacs.d/tree-sitter/libtree-sitter-dif.so
+```
+
+Zed braucht eine Erweiterung, die noch fehlt: in `extension.toml` ein Abschnitt `[grammars.dif]` mit
+`repository`, `rev` und `path = "editors/tree-sitter-dif"`, dazu `languages/dif/config.toml` und
+`highlights.scm`. In Zed selbst ist das nicht geprüft.
+
+### Prüfen
+
+Alle werden gegen [dieselbe Beispieldatei](editors/sample/main.dif) geprüft, von Hand:
 
 - Neovim: `nvim -u NONE --headless -l editors/check/nvim.lua`
 - Emacs: `emacs -Q --batch -l editors/check/emacs.el`
 - TextMate: `node editors/check/textmate.js` (braucht `vscode-textmate` und `vscode-oniguruma`)
+- Tree-sitter in Neovim: `nvim -u NONE --headless -l editors/check/tree-sitter.lua dif.so`
+- Tree-sitter: `node editors/check/tree-sitter.js` (braucht die `tree-sitter`-CLI und `cargo build`)
+  prüft, dass der Parser zu `grammar.js` passt und jedes gültige Programm des Repositorys zerlegt.
+  Nach einer Änderung an `grammar.js`: `tree-sitter generate --abi 14` in `editors/tree-sitter-dif`.
 
 ## Für Werkzeuge und KI-Agenten
 

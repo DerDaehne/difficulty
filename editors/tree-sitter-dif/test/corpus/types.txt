@@ -1,0 +1,235 @@
+==================
+A declaration, not an index or a list
+==================
+void main() {
+	[]Task tags = []
+	[]str(int) f = g
+	tags[0] = 3
+	[a, b].sort()
+	[].len()
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (variable_declaration
+        (list_type
+          (type_identifier))
+        (identifier)
+        (list_literal))
+      (variable_declaration
+        (function_type
+          (list_type
+            (primitive_type))
+          (parameter_types
+            (primitive_type)))
+        (identifier)
+        (identifier))
+      (assignment
+        (index_expression
+          (identifier)
+          (integer))
+        (integer))
+      (expression_statement
+        (call_expression
+          (field_expression
+            (list_literal
+              (identifier)
+              (identifier))
+            (field_identifier))
+          (arguments)))
+      (expression_statement
+        (call_expression
+          (field_expression
+            (list_literal)
+            (field_identifier))
+          (arguments))))))
+
+==================
+Two names are a type and a name, one is a value
+==================
+void main() {
+	Item item = other
+	item.count = 1
+	geo.Point p = q
+	geo.origin.x += 1
+	Pair[int, str] pair = p
+	pairs[i].x = 1
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (variable_declaration
+        (type_identifier)
+        (identifier)
+        (identifier))
+      (assignment
+        (field_expression
+          (identifier)
+          (field_identifier))
+        (integer))
+      (variable_declaration
+        (qualified_type
+          (module_identifier)
+          (type_identifier))
+        (identifier)
+        (identifier))
+      (assignment
+        (field_expression
+          (field_expression
+            (identifier)
+            (field_identifier))
+          (field_identifier))
+        (integer))
+      (variable_declaration
+        (generic_type
+          (type_identifier)
+          (type_arguments
+            (primitive_type)
+            (primitive_type)))
+        (identifier)
+        (identifier))
+      (assignment
+        (field_expression
+          (index_expression
+            (identifier)
+            (identifier))
+          (field_identifier))
+        (integer)))))
+
+==================
+Function types of variables
+==================
+void main() {
+	int(int) f = g
+	int(int)(mut str, []T) h = g
+	?int(int) o = g
+	void!io.IoErr() r = g
+	f(1)(2)
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (variable_declaration
+        (function_type
+          (primitive_type)
+          (parameter_types
+            (primitive_type)))
+        (identifier)
+        (identifier))
+      (variable_declaration
+        (function_type
+          (function_type
+            (primitive_type)
+            (parameter_types
+              (primitive_type)))
+          (parameter_types
+            (primitive_type)
+            (list_type
+              (type_identifier))))
+        (identifier)
+        (identifier))
+      (variable_declaration
+        (function_type
+          (optional_type
+            (primitive_type))
+          (parameter_types
+            (primitive_type)))
+        (identifier)
+        (identifier))
+      (variable_declaration
+        (function_type
+          (result_type
+            (qualified_type
+              (module_identifier)
+              (type_identifier)))
+          (parameter_types))
+        (identifier)
+        (identifier))
+      (expression_statement
+        (call_expression
+          (call_expression
+            (identifier)
+            (arguments
+              (integer)))
+          (arguments
+            (integer)))))))
+
+==================
+Types in types
+==================
+struct S {
+	[]?int a
+	?[]int b
+	[](int!E) c
+	?int!E d
+	map[str](int(int)) e
+	map[Key][]T f = {}
+	Pair[geo.Point, map[int]str] g
+}
+---
+
+(source_file
+  (struct_declaration
+    (type_identifier)
+    (field_declaration
+      (list_type
+        (optional_type
+          (primitive_type)))
+      (field_identifier))
+    (field_declaration
+      (optional_type
+        (list_type
+          (primitive_type)))
+      (field_identifier))
+    (field_declaration
+      (list_type
+        (parenthesized_type
+          (result_type
+            (primitive_type)
+            (type_identifier))))
+      (field_identifier))
+    (field_declaration
+      (result_type
+        (optional_type
+          (primitive_type))
+        (type_identifier))
+      (field_identifier))
+    (field_declaration
+      (map_type
+        (primitive_type)
+        (parenthesized_type
+          (function_type
+            (primitive_type)
+            (parameter_types
+              (primitive_type)))))
+      (field_identifier))
+    (field_declaration
+      (map_type
+        (type_identifier)
+        (list_type
+          (type_identifier)))
+      (field_identifier)
+      (map_literal))
+    (field_declaration
+      (generic_type
+        (type_identifier)
+        (type_arguments
+          (qualified_type
+            (module_identifier)
+            (type_identifier))
+          (map_type
+            (primitive_type)
+            (primitive_type))))
+      (field_identifier))))

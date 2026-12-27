@@ -106,6 +106,44 @@ fn parameter_rules_know_every_type() {
     assert!(textmate.contains(&format!(r#""match": "(\\b{alternatives}\\b|"#)));
 }
 
+/// `tree-sitter generate` writes the parser from grammar.js; editors/check/tree-sitter.js
+/// compares the two, which needs the tool.
+#[test]
+fn tree_sitter_files_know_every_word_of_the_compiler() {
+    let grammar = read("editors/tree-sitter-dif/grammar.js");
+    for word in [KEYWORDS, TYPES, CONTEXT_KEYWORDS].concat() {
+        assert!(
+            grammar.contains(&format!("\"{word}\"")),
+            "grammar.js: {word}"
+        );
+    }
+    let scanner = read("editors/tree-sitter-dif/src/scanner.c");
+    for word in [KEYWORDS, TYPES].concat() {
+        assert!(
+            scanner.contains(&format!("\"{word}\"")),
+            "scanner.c: {word}"
+        );
+    }
+    let queries = read("editors/tree-sitter-dif/queries/highlights.scm");
+    for word in [KEYWORDS, CONTEXT_KEYWORDS, &["map"]].concat() {
+        // a token, or a node such as `(self)` and `(break_statement)`
+        let coloured = [
+            format!("\"{word}\""),
+            format!("({word})"),
+            format!("({word}_"),
+        ];
+        assert!(
+            coloured.iter().any(|form| queries.contains(form)),
+            "highlights.scm: {word}"
+        );
+    }
+    let types = &TYPES[..TYPES.len() - 1];
+    for words in [types, BUILTINS] {
+        let rule = format!("\"^({})$\"", words.join("|"));
+        assert!(queries.contains(&rule), "highlights.scm: {rule}");
+    }
+}
+
 #[test]
 fn highlighting_sample_compiles_without_diagnostics() {
     let output = Command::new(env!("CARGO_BIN_EXE_dif"))

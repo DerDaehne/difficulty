@@ -1,0 +1,109 @@
+==================
+Strings with values and escapes
+==================
+void main() {
+	f("a // {x.pad(3, ' ')} \{ \u{1F600}\" {n}")
+	f("")
+	f('"', '\n')
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (string
+              (string_content)
+              (interpolation
+                (call_expression
+                  (field_expression
+                    (identifier)
+                    (field_identifier))
+                  (arguments
+                    (integer)
+                    (rune
+                      (string_content)))))
+              (string_content)
+              (escape_sequence)
+              (string_content)
+              (escape_sequence)
+              (escape_sequence)
+              (string_content)
+              (interpolation
+                (identifier))))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (string))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (rune
+              (string_content))
+            (rune
+              (escape_sequence))))))))
+
+==================
+Raw strings end at a backtick alone on its line
+==================
+void main() {
+	str a = `
+		{x} "b" \n `tick`
+		` not the end
+		`.trim()
+	f(`
+`, 1)
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (variable_declaration
+        (primitive_type)
+        (identifier)
+        (call_expression
+          (field_expression
+            (raw_string)
+            (field_identifier))
+          (arguments)))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (raw_string)
+            (integer)))))))
+
+==================
+Numbers
+==================
+void main() {
+	f(0, 1_000, 0x1F_f, 0b1_0, 1.5, 0.5e-3, 1e9)
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (integer)
+            (integer)
+            (integer)
+            (integer)
+            (float)
+            (float)
+            (float)))))))

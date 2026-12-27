@@ -1,0 +1,185 @@
+==================
+Generic functions, methods and types
+==================
+T max[ordered T](T a, T b) {
+	return a
+}
+
+T Pair[T, U].first() {
+	return self.a
+}
+
+struct Pair[T, U] {
+	T a
+	U b
+}
+
+enum Tree[T] {
+	Empty, Leaf(T value, int depth)
+	Node
+}
+---
+
+(source_file
+  (function_declaration
+    (type_identifier)
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (identifier)
+        (type_identifier)))
+    (parameters
+      (parameter
+        (type_identifier)
+        (identifier))
+      (parameter
+        (type_identifier)
+        (identifier)))
+    (block
+      (return_statement
+        (identifier))))
+  (method_declaration
+    (type_identifier)
+    (type_identifier)
+    (type_parameters
+      (type_parameter
+        (type_identifier))
+      (type_parameter
+        (type_identifier)))
+    (identifier)
+    (parameters)
+    (block
+      (return_statement
+        (field_expression
+          (self)
+          (field_identifier)))))
+  (struct_declaration
+    (type_identifier)
+    (type_parameters
+      (type_parameter
+        (type_identifier))
+      (type_parameter
+        (type_identifier)))
+    (field_declaration
+      (type_identifier)
+      (field_identifier))
+    (field_declaration
+      (type_identifier)
+      (field_identifier)))
+  (enum_declaration
+    (type_identifier)
+    (type_parameters
+      (type_parameter
+        (type_identifier)))
+    (variant_declaration
+      (variant_identifier))
+    (variant_declaration
+      (variant_identifier)
+      (parameter
+        (type_identifier)
+        (identifier))
+      (parameter
+        (primitive_type)
+        (identifier)))
+    (variant_declaration
+      (variant_identifier))))
+
+==================
+Modules, constants, tests
+==================
+use std.io
+use net.http as h
+use geo
+
+pub const int LIMIT = 3
+typedef int(int) Step
+
+test "adds" {
+	expect(1 == 1)
+}
+---
+
+(source_file
+  (use_declaration
+    (module_path
+      (module_identifier)
+      (module_identifier)))
+  (use_declaration
+    (module_path
+      (module_identifier)
+      (module_identifier))
+    (module_identifier))
+  (use_declaration
+    (module_path
+      (module_identifier)))
+  (const_declaration
+    (primitive_type)
+    (identifier)
+    (integer))
+  (typedef_declaration
+    (function_type
+      (primitive_type)
+      (parameter_types
+        (primitive_type)))
+    (type_identifier))
+  (test_declaration
+    (string
+      (string_content))
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (binary_expression
+              (integer)
+              (integer))))))))
+
+==================
+The word map as a name
+==================
+void as_name(int map) {
+	map[k] = map
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (primitive_type)
+        (identifier)))
+    (block
+      (assignment
+        (index_expression
+          (identifier)
+          (identifier))
+        (identifier)))))
+
+==================
+Parameters
+==================
+void S.put(mut self, mut []int xs, int(int) f,) {
+	return
+}
+---
+
+(source_file
+  (method_declaration
+    (type_identifier)
+    (identifier)
+    (parameters
+      (self_parameter
+        (self))
+      (parameter
+        (list_type
+          (primitive_type))
+        (identifier))
+      (parameter
+        (function_type
+          (primitive_type)
+          (parameter_types
+            (primitive_type)))
+        (identifier)))
+    (block
+      (return_statement))))
