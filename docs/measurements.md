@@ -462,3 +462,18 @@ AMD Ryzen 7 7800X3D, gcc 16.2.0, `dif` als Release-Build, fünf Läufe, Median i
 
 `check` bleibt unter dem Ziel von 100 ms. Die Aufteilung kostet beim Bauen rund 4 %. `run` liegt
 bei beiden Fassungen über 500 ms: die Zeit geht in den C-Compiler. Die Ausgaben sind gleich.
+
+## `dif fmt` auf 10 000 Zeilen
+
+Eine erzeugte, nicht eingecheckte Datei mit 500 Funktionen (Kommentare hinter Code, `switch`,
+Schleifen), einmal schon angeordnet und einmal mit vier Leerzeichen je Ebene und ohne Leerzeichen
+um Operatoren. AMD Ryzen 7 7800X3D unter Last, `dif` als Release-Build, elf Läufe in ms:
+
+| Befehl | Median | Maximum |
+|---|---|---|
+| `dif fmt -`, schon angeordnet (182 784 Byte) | 22,4 | 23,5 |
+| `dif fmt -`, anzuordnen (208 284 Byte) | 22,9 | 23,7 |
+| `dif fmt datei.dif`, anzuordnen und zu schreiben | 23,3 | – |
+| `dif check` derselben Datei zum Vergleich | 29,5 | – |
+
+Das Ziel von 100 ms ist erreicht. Beide Fassungen ergeben dieselben Bytes.

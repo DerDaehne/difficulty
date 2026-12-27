@@ -6,6 +6,7 @@ mod comments;
 pub mod diag;
 pub mod emit_c;
 pub mod files;
+mod fmt;
 pub mod generics;
 pub mod lexer;
 pub mod live;
@@ -156,6 +157,35 @@ fn fix_with(
         diags = diags_of(&cur);
     }
     (cur, diags, applied)
+}
+
+/// `dif fmt` on the start file (spec §0): its text in the one layout, or the lexical and syntax
+/// errors that prevent it, as `dif check` words them. Errors in names and types do not matter.
+pub fn format_program(start: &Start, source: &dyn Source) -> Result<String, Vec<Diag>> {
+    on_big_stack(|| {
+        let src = lexer::decode(start.bytes).map_err(|_| syntax_diags(start, source))?;
+        let (toks, lexical) = lexer::lex(src);
+        let broken = !lexical.is_empty() || !parser::parse(src, &toks, &lexical).1.is_empty();
+        let diags = if broken {
+            syntax_diags(start, source)
+        } else {
+            vec![]
+        };
+        if diags.is_empty() {
+            Ok(fmt::format(src, &toks))
+        } else {
+            Err(diags)
+        }
+    })
+}
+
+/// The lexical and syntax errors of the start file; its modules are loaded, because some hints
+/// name what they declare.
+fn syntax_diags(start: &Start, source: &dyn Source) -> Vec<Diag> {
+    let mut diags = load::load(start, source).diags;
+    diags.retain(|d| *d.file == *start.path);
+    diags.sort_by_key(|d| d.pos.offset);
+    diags
 }
 
 /// C source of a single text, or its diagnostics (a program needs `void main()`, R1).

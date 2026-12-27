@@ -5,9 +5,11 @@ use std::process::{Command, ExitCode};
 mod c_compiler;
 mod dif_test;
 mod fix_diff;
+mod fmt_files;
 
 const USAGE: &str = "usage: dif check [--json] [--hints] <file.dif>
        dif fix [--hints] <file.dif | dir>
+       dif fmt [--check] <file.dif | dir | ->
        dif run <file.dif> [args]
        dif build <file.dif> [-o <output>]
        dif test [path] [filter] [--all] [--json]
@@ -23,6 +25,7 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("check") => check(&args[1..]),
         Some("fix") => fix(&args[1..]),
+        Some("fmt") => fmt_files::run(&args[1..]),
         Some("run") => run(&args[1..], &program),
         Some("build") => build(&args[1..]),
         Some("test") => dif_test::run(&args[1..], usage, find_cc, work_dir, report),
