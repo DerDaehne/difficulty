@@ -1816,11 +1816,11 @@ impl<'a> Checker<'a> {
         }
         if let Some(prev) = prev {
             self.already(name, pos, prev);
-            if self.typedefs.contains_key(name) {
-                // what is meant is this local, not the type the `typedef` names
+            if self.names_type(name) {
+                // a use can mean the local or the type
                 self.declare_broken(name, pos);
+                return;
             }
-            return;
         }
         let local = Local {
             name: name.to_string(),
@@ -1841,8 +1841,24 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// The innermost variable of this name; after a second declaration in one block, that one.
     fn local(&self, name: &str) -> Option<&Local> {
-        self.scopes.iter().rev().flatten().find(|l| l.name == name)
+        let mut inner_first = self.scopes.iter().rev().flat_map(|s| s.iter().rev());
+        inner_first.find(|l| l.name == name)
+    }
+
+    fn names_type(&self, name: &str) -> bool {
+        self.typedefs.contains_key(name)
+            || self.type_ids.contains_key(name)
+            || self.gen_types.contains_key(name)
+    }
+
+    /// The variable that a call of `name` means: a variable that holds no function and has the
+    /// name of one was reported, and the call means the function.
+    fn called_local(&self, name: &str) -> Option<&Local> {
+        let is_fn = self.funcs.contains_key(name) || self.gen_funcs.contains_key(name);
+        self.local(name)
+            .filter(|l| !is_fn || matches!(l.ty, Ty::Func(_)))
     }
 
     /// All names visible here, for "did you mean".
@@ -3815,7 +3831,7 @@ impl<'a> Checker<'a> {
         args: &'a [Expr],
         place: Ty,
     ) -> (Ty, Val) {
-        if let Some(l) = self.local(name) {
+        if let Some(l) = self.called_local(name) {
             if let Ty::Func(fi) = l.ty {
                 return self.call_param(e, f, name, fi, args);
             }

@@ -1,0 +1,8 @@
+// expect: error[S1] 4:8
+void main() {
+	int n = 3
+	print(switch n {
+		case 1: "a"
+		default: "b"
+	})
+}

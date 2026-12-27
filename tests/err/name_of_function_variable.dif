@@ -1,0 +1,9 @@
+// expect: error[R4] 7:6
+f64 percent(int part, int whole) {
+	return f64(part) / f64(whole)
+}
+
+void main() {
+	int percent = 3
+	print(percent + 1)
+}

@@ -53,7 +53,7 @@ or when the next line starts with `.`. Two statements on one line: R3.
 
 **Blocks.** Always `{ }`, the `{` on the line of its header, `} else {` on one line.
 No parentheses needed around conditions. `else if`, never `elif`.
-Indent with one tab per level (`dif fmt`); spaces only to align inside a line.
+Indent with one tab per level; spaces only to align inside a line.
 
 **Declarations name their type first** and always have a value (R2):
 `int n = 0`, `bool done = false`, `str name = "dif"`, `const int K = 3`.
@@ -197,7 +197,7 @@ Output: `Point{x: 1, y: 2} Point{x: 12, y: 4} Point{x: 13, y: 4} 9 Shape.Rect(3,
 - **`switch` (R10).** Over numbers, `rune`, `str` or `enum`; values are literals, `const`
   names or `E.V`; `case 1, 2:` lists values; bindings `case E.V(w, _):` take the types of the variant (`_` skips).
   No fall-through; `continue` and `return` work inside, `break` not directly. Every variant
-  is handled or there is a `default`; over other types `default` is required.
+  is handled or there is a `default`; over other types `default` is required. It gives no value.
 - **`if` as a value (R15).** `str s = if n < 0 { "neg" } else { "pos" }`; `else` is
   required, each branch ends with an expression, or with `return`/`break`/`continue` (one
   branch needs a value); only the chosen branch runs. Each value takes the type of the place

@@ -1,0 +1,9 @@
+// expect: error[R4] 5:10
+const int LIMIT = 3
+
+void main() {
+	for str LIMIT in ["a", "b"] {
+		print(LIMIT + "!")
+	}
+	print(LIMIT + 1)
+}

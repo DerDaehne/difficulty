@@ -1,0 +1,9 @@
+// expect: error[S1] 4:10
+void main() {
+	int n = 3
+	str s = switch n {
+		case 1: "a"
+		default: "b"
+	}
+	print(s)
+}

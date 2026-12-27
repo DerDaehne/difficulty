@@ -1,0 +1,13 @@
+// expect: error[S1] 3:9
+str word(int n) {
+	return switch n {
+		case 1:
+			"a"
+		default:
+			"b"
+	}
+}
+
+void main() {
+	print(word(1))
+}

@@ -3477,6 +3477,7 @@ impl<'a> Parser<'a> {
             Tok::Kw(k) if self.reserved.contains(k) => ExprKind::Ident(k.to_string()),
             Tok::Kw("none") => ExprKind::NoneVal,
             Tok::Kw("some" | "err" | "ok") => return self.form_value(),
+            Tok::Kw("switch") => return self.switch_as_value(),
             Tok::Str(parts) => {
                 self.bump();
                 let segs = self.string_parts(parts);
@@ -3517,6 +3518,18 @@ impl<'a> Parser<'a> {
             pos: p,
             end: self.last_end,
         }
+    }
+
+    /// `switch x { … }` where a value stands: one message; its cases are not read.
+    fn switch_as_value(&mut self) -> Expr {
+        let p = self.pos();
+        let msg = format!("expected an expression, found {}", describe(self.peek()));
+        let hint = "switch gives no value: declare a variable first and set it in each case, or call a function with a return in each case";
+        self.err("S1.expected_expr", p, msg, Some(hint.into()));
+        self.bump();
+        self.skip_operand();
+        self.skip_block();
+        self.missing(p)
     }
 
     fn string_parts(&mut self, parts: &[StrPart]) -> Vec<StrSeg> {

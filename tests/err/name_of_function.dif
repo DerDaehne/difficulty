@@ -1,0 +1,13 @@
+// expect: error[R4] 6:17
+f64 percent(int part, int whole) {
+	return f64(part) / f64(whole)
+}
+
+bool chance(int percent) {
+	return 5 <= percent && percent < 50
+}
+
+void main() {
+	print(percent(1, 2))
+	print(chance(3))
+}
