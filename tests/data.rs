@@ -125,7 +125,7 @@ fn mistakes() {
         ("for int i in range(3) {\n    switch i {\n    case 0:\n        break\n    default:\n        print(i)\n    }\n}", "R11", "`break` directly inside switch"),
         // R15
         ("int n = 1\nint m = if n > 0 { 1 }\nprint(m)", "R15", "if as a value needs else"),
-        ("int n = 1\nint m = if n > 0 { 1 } else { \"a\" }\nprint(m)", "R8", "the branches of if give int and str"),
+        ("int n = 1\nprint(if n > 0 { 1 } else { \"a\" })", "R8", "the branches of if give int and str"),
         ("int n = 1\nint m = if n > 0 {\n    n = 2\n} else {\n    3\n}\nprint(m)", "R15", "this branch of if gives no value"),
         // R3
         ("Point p = Point{x: 0}\nif p == Point{x: 0} {\n    print(p)\n}", "S1", "a struct literal in a header needs parentheses"),

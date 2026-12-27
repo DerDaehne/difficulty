@@ -364,7 +364,8 @@ impl<'a> Checker<'a> {
         }
         let outer = std::mem::take(&mut self.returns);
         self.block(&l.body);
-        self.hint_returns(outer);
+        self.write_hints(Site::Return);
+        self.returns = outer;
         self.scopes.pop();
         self.ctx = ctx;
         if !self.no_value(ret) && ret != Ty::Err && !terminates(&l.body, &self.complete) {

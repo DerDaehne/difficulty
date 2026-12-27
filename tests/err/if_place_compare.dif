@@ -1,0 +1,6 @@
+// expect: error[R8] 5:38
+void main() {
+	int n = 3
+	?int a = 3
+	print(a == if n > 2 { none } else { n })
+}

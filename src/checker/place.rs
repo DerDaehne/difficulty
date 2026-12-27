@@ -23,45 +23,58 @@ impl<'s> Site<'s> {
     }
 }
 
-/// What the `return`s of one body give. A hint that changes the return type has to fit all of
-/// them, so it is written once the body is checked.
+/// What the `return`s of one body give, or the branches of one declaration. A hint that changes
+/// the type of the place has to fit all of them, so it is written once all are checked.
 #[derive(Default)]
-pub(super) struct Returns {
+pub(super) struct Given {
     none: bool,
-    /// The error types of the `return err(…)`, each once.
+    /// The error types of the `err(…)`, each once.
     errors: Vec<Ty>,
-    /// The messages that wait for the end of the body: offset, type of the place, and the
+    /// The messages that wait until all are checked: offset, type of the place, and the
     /// error type for `err(…)`, `None` for `none`.
     waiting: Vec<(u32, Ty, Option<Ty>)>,
 }
 
 impl<'a> Checker<'a> {
+    fn given(&mut self, site: Site) -> Option<&mut Given> {
+        match site {
+            Site::Return => Some(&mut self.returns),
+            Site::Decl(_) => Some(&mut self.declared),
+            Site::Compare | Site::Value => None,
+        }
+    }
+
     pub(super) fn note_none(&mut self, site: Site) {
-        self.returns.none |= matches!(site, Site::Return);
+        if let Some(given) = self.given(site) {
+            given.none = true;
+        }
     }
 
     pub(super) fn note_error(&mut self, site: Site, et: Ty) {
-        if matches!(site, Site::Return) && et != Ty::Err && !self.returns.errors.contains(&et) {
-            self.returns.errors.push(et);
+        if let Some(given) = self.given(site) {
+            if et != Ty::Err && !given.errors.contains(&et) {
+                given.errors.push(et);
+            }
         }
     }
 
-    pub(super) fn wait_for_body(&mut self, site: Site, e: &Expr, want: Ty, error: Option<Ty>) {
+    pub(super) fn wait_for_all(&mut self, site: Site, e: &Expr, want: Ty, error: Option<Ty>) {
         if let Some(et) = error {
             self.note_error(site, et);
         }
-        if matches!(site, Site::Return) {
-            self.returns.waiting.push((e.pos.offset, want, error));
+        if let Some(given) = self.given(site) {
+            given.waiting.push((e.pos.offset, want, error));
         }
     }
 
-    /// The body is checked: writes the waiting hints and goes back to the outer body.
-    pub(super) fn hint_returns(&mut self, outer: Returns) {
-        for (offset, want, error) in std::mem::take(&mut self.returns.waiting) {
+    /// All values for the place are checked: writes the waiting hints.
+    pub(super) fn write_hints(&mut self, site: Site) {
+        let waiting = (self.given(site)).map(|g| std::mem::take(&mut g.waiting));
+        for (offset, want, error) in waiting.unwrap_or_default() {
             let hint = match error {
-                Some(et) => self.err_hint(want, et, Site::Return),
+                Some(et) => self.err_hint(want, et, site),
                 None if want == Ty::Void => continue,
-                None => self.none_hint(want, Site::Return),
+                None => self.none_hint(want, site),
             };
             let message = self.diags.iter_mut().find(|d| {
                 d.pos.offset == offset
@@ -74,7 +87,6 @@ impl<'a> Checker<'a> {
                 d.hint = hint;
             }
         }
-        self.returns = outer;
     }
 
     pub(super) fn none_hint(&self, want: Ty, site: Site) -> Option<String> {
@@ -86,7 +98,15 @@ impl<'a> Checker<'a> {
             _ => (want, None),
         };
         match site {
-            Site::Decl(name) => Some(format!("declare it as {} {name}", self.optional(ok))),
+            Site::Decl(name) => {
+                // an `err(…)` in another branch needs its `!E` to stay
+                let ty = match self.declared.errors[..] {
+                    [] => Some(self.optional(ok)),
+                    [et] => self.optional_result(ok, et),
+                    _ => None,
+                };
+                ty.map(|t| format!("declare it as {t} {name}"))
+            }
             Site::Return => {
                 // an `err(…)` elsewhere in the body needs its `!E` to stay
                 let other = match self.returns.errors[..] {
@@ -124,6 +144,12 @@ impl<'a> Checker<'a> {
         let result = self.result_of(ok, et);
         match site {
             Site::Decl(name) => {
+                // a `none` in another branch needs the `?`
+                let result = match self.declared.errors.len() {
+                    0 | 1 if self.declared.none => self.optional_result(ok, et),
+                    0 | 1 => result,
+                    _ => None,
+                };
                 let declare = result.map(|t| format!("declare it as {t} {name}"));
                 if !optional {
                     return declare;
@@ -218,7 +244,7 @@ impl<'a> Checker<'a> {
                 let (et, _) = self.rvalue(x);
                 let msg = "`err(…)` needs a place of type T!E";
                 self.err("R12.err_place", e.pos, msg, None);
-                self.wait_for_body(Site::Return, e, Ty::Void, Some(et));
+                self.wait_for_all(Site::Return, e, Ty::Void, Some(et));
                 true
             }
             _ => false,

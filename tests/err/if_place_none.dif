@@ -1,0 +1,6 @@
+// expect: error[R8] 4:32
+void main() {
+	int n = 3
+	int y = if n > 2 { n } else { none }
+	print(y)
+}

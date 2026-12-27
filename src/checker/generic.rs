@@ -1757,13 +1757,14 @@ impl<'a> Checker<'a> {
     pub(super) fn types_from_other_operand(&self, e: &Expr) -> bool {
         match &e.kind {
             ExprKind::Paren(x) => self.types_from_other_operand(x),
-            ExprKind::Call(f, _) => self.types_from_other_operand(f),
+            ExprKind::Call(f, _) => !is_if_value(f) && self.types_from_other_operand(f),
             ExprKind::TypeApp(b, _) => self.types_from_other_operand(b),
             ExprKind::Ident(n) => {
                 self.gen_funcs.contains_key(n.as_str()) && self.local(n).is_none()
             }
             ExprKind::Field(b, _) => self.generic_enum_name(b).is_some(),
             ExprKind::StructLit(..) => self.generic_struct_lit(e),
+            ExprKind::IfExpr(..) => true,
             _ => false,
         }
     }

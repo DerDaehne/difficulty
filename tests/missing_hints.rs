@@ -100,8 +100,14 @@ fn try_in(context: &str, ty: &str) -> Try {
 /// A place: the `T`s it takes, the statements with the replaced part between `§`, and the
 /// form the hint gives for it. `{X}` is the operand, `{x}` its unwrapped form, `{p}` the
 /// same as an operand of an operator, `{Z}` a plain value.
-const PLACES: [(&str, &str, &str, &str); 24] = [
+const PLACES: [(&str, &str, &str, &str); 25] = [
     ("declaration", "int bool str", "{T} v = §{X}§\n_ = v", "{x}"),
+    (
+        "branch of if",
+        "int bool str",
+        "{T} v = if true { §{X}§ } else { {Z} }\n_ = v",
+        "{x}",
+    ),
     (
         "assignment",
         "int bool str",
@@ -475,6 +481,9 @@ fn test_every_form_a_hint_offers_compiles_and_runs() {
                 let often = ["declaration", "plus", "less", "negation", "str()"];
                 if !takes.contains(t) || operand != "x" && !often.contains(&name) {
                     continue;
+                }
+                if name == "declaration" && operand.starts_with("if ") {
+                    continue; // the hint stands in the branch: "branch of if"
                 }
                 let x = if operand == "same(x)" {
                     "same(x)"

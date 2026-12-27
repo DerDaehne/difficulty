@@ -1,0 +1,147 @@
+enum E {
+	Neg
+	Big(int n)
+}
+
+struct Box {
+	?int a = none
+	[]str names = []
+	u8 small = if true { 7 } else { 8 }
+}
+
+struct Pair[A, B] {
+	A first
+	B second
+}
+
+?int opt(bool c) {
+	return if c { 3 } else { none }
+}
+
+int!E res(int n) {
+	return if n > 9 { err(E.Big(n)) } else if n < 0 { err(E.Neg) } else { n }
+}
+
+?int!E both(int n) {
+	return if n > 9 { err(E.Big(n)) } else if n < 0 { none } else { n }
+}
+
+void!E nothing(bool c) {
+	return if c { nothing(false) } else { err(E.Neg) }
+}
+
+int count([]int xs, map[str]int m, ?str s) {
+	int extra = if s == none { 0 } else { 100 }
+	return xs.len() + m.len() + extra
+}
+
+[]T empty[T]() {
+	return []
+}
+
+T first[T]([]T xs, T other) {
+	return if xs.len() > 0 { xs[0] } else { other }
+}
+
+T larger[ordered T](T a, T b) {
+	return if a > b { a } else { b }
+}
+
+void places(bool c) {
+	?int a = if c { 3 } else { none }
+	?int b = if c { some(3) } else { none }
+	int!E r = if c { 1 } else { err(E.Neg) }
+	?int!E q = if c { none } else { err(E.Neg) }
+	print("{a} {b} {r} {q}")
+	[]int xs = if c { [] } else { [1] }
+	map[str]int m = if c { {} } else { {"a": 1} }
+	u8 y = if c { 3 } else { 4 }
+	f64 z = if c { 1 } else { 2 / 4 }
+	print("{xs} {m} {y} {z}")
+	a = if c { none } else { 5 }
+	xs = if c { [1, 2] } else { [] }
+	y = if c { 255 } else { 0 }
+	m["k"] = if c { 1 } else { 2 }
+	print("{a} {xs} {y} {m}")
+	print(count(if c { [] } else { [1, 2] }, if c { {} } else { {"a": 1} }, if c { none } else { "s" }))
+	Box box = Box{a: if c { 1 } else { none }, names: if c { [] } else { ["n"] }}
+	box.small = if c { 1 } else { 2 }
+	print(box)
+	[]?int os = [if c { 1 } else { none }, none]
+	[]u8 us = [if c { 1 } else { 2 }]
+	map[str]?int om = {"k": if c { none } else { 2 }}
+	os.push(if c { none } else { 9 })
+	print("{os} {us} {om}")
+}
+
+void equal(bool c) {
+	?int a = 3
+	u8 y = 4
+	[]int xs = []
+	int!E r = err(E.Neg)
+	print(a == if c { none } else { some(3) })
+	print(if c { none } else { some(3) } == a)
+	print(y != if c { 3 } else { 4 })
+	print(xs == if c { [] } else { [1] })
+	print(r == if c { err(E.Big(1)) } else { err(E.Neg) })
+	print(if c { 1 } else { 2 } == if c { 1 } else { 3 })
+}
+
+void nested(bool c, bool d) {
+	?u8 a = if c { if d { 1 } else { none } } else { (if d { none } else { 2 }) }
+	[][]int xs = if c { [if d { [] } else { [1] }] } else if d { [] } else { [[], [2]] }
+	print("{a} {xs}")
+}
+
+?u8 leaves([]int ns) {
+	for int n in ns {
+		?u8 v = if n == 0 {
+			continue
+		} else if n == 1 {
+			int twice = n * 2
+			print("twice {twice}")
+			none
+		} else if n == 2 {
+			break
+		} else if n == 3 {
+			return if ns.len() > 2 { 33 } else { none }
+		} else {
+			4
+		}
+		print(v)
+	}
+	return none
+}
+
+?int tried(bool c) {
+	?int v = if c { try opt(c) } else { try opt(c) + 1 }
+	return if v == none { none } else { (v ?? 0) + 1 }
+}
+
+void values(bool c) {
+	int(int, int) f = if c { larger } else { int(int a, int b) { return a - b } }
+	?(int(int)) g = if c { none } else { int(int a) { return a } }
+	[]str ss = if c { empty() } else { ["s"] }
+	Pair[u8, ?str] p = if c { Pair{first: 1, second: none} } else { Pair{first: 2, second: "t"} }
+	print("{f(2, 7)} {g == none} {ss} {p}")
+	print(first([1, 2], if c { 3 } else { 4 }))
+	u8 low = 9
+	print(first([low], if c { low } else { low }))
+	print(if c { 1 } else { 2 } + 3)
+}
+
+void main() {
+	for bool c in [true, false] {
+		places(c)
+		equal(c)
+		nested(c, true)
+		nested(c, false)
+		print("{opt(c)} {tried(c)} {nothing(c)}")
+		values(c)
+	}
+	print("{res(10)} {res(-1)} {res(4)} {both(10)} {both(-1)} {both(4)}")
+	print(leaves([0, 1, 5, 2, 5]))
+	print(leaves([3, 0, 0]))
+	print(leaves([3]))
+	print(Box{})
+}

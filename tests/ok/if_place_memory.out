@@ -1,0 +1,33 @@
+some("text 7") ok(["text 7"]) ok(some(["text 7"]))
+some("text 7 text 7")
+none none ["text 52"] Note{title: some("text 53"), lines: ["text 52"]}
+[none, some("text 54")] {"k": some("text 50"), "l": none}
+true
+true
+some("text 50")
+some("text 1") ok(["text 1", "text 7"]) ok(none)
+some("text 7 text 1?")
+some("text 51") some("text 50") ["text 51", "text 50", "text 50"] Note{title: some("text 51"), lines: []}
+[some("text 50"), none] {"k": none, "l": none}
+true
+false
+some("text 50")
+none err("text 2") err("text 2")
+none
+some("text 51") some("text 50") ["text 51", "text 50", "text 50"] Note{title: some("text 51"), lines: []}
+[some("text 50"), none] {"k": none, "l": none}
+true
+false
+none
+skips text 0
+some("text 1!") text 1
+some("text 4") text 4
+some("text 100")
+some("text 4") text 4
+stops text 3
+none
+some("text 4") text 4
+some("text 4") text 4
+some("text 4") text 4
+stops text 3
+some("text 8")

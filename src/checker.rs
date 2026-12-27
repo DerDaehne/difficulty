@@ -27,7 +27,7 @@ mod p2c;
 mod place;
 mod typedef;
 pub use modules::{imports, order, Import, Whole};
-use place::{Returns, Site};
+use place::{Given, Site};
 
 /// The sized number types of part 2c (R8); `int` is `Ty::Int`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -645,7 +645,9 @@ struct Checker<'a> {
     /// The return type of the literal that `map` is about to check (its result type, §4.7).
     preset_ret: Option<Ty>,
     /// The `return`s of the body being checked, for the hints that need all of them.
-    returns: Returns,
+    returns: Given,
+    /// The same for the value of the declaration being checked, whose branches it can come from.
+    declared: Given,
     /// Calls whose type mismatch is reported at the method name (`map`, §4.7).
     name_pos: HashMap<(u32, u32), Pos>,
     /// The generic declarations (R27), apart from the declarations of the module.
@@ -806,7 +808,8 @@ impl<'a> Checker<'a> {
             block_diags: Vec::new(),
             last_lit_effect: false,
             preset_ret: None,
-            returns: Returns::default(),
+            returns: Given::default(),
+            declared: Given::default(),
             name_pos: HashMap::new(),
             templates: &whole.templates[0],
             stride,
@@ -1634,7 +1637,8 @@ impl<'a> Checker<'a> {
         self.param_defaults(f);
         let outer = std::mem::take(&mut self.returns);
         self.block(&f.body);
-        self.hint_returns(outer);
+        self.write_hints(Site::Return);
+        self.returns = outer;
         self.scopes.pop();
         if !self.no_value(ret) && ret != Ty::Err && !terminates(&f.body, &self.complete) {
             let msg = format!("`{}` does not return a value on every path", f.name);
@@ -2065,7 +2069,11 @@ impl<'a> Checker<'a> {
                 let ty = self.ty(&v.ty, false);
                 let typed = self.reported();
                 self.declaring = Some(v.name.clone());
-                let (_, val) = self.at_place(ty, &v.value, Some(&v.name));
+                let outer = std::mem::take(&mut self.declared);
+                let site = Site::Decl(&v.name);
+                let (_, val) = self.at_site(ty, &v.value, site);
+                self.write_hints(site);
+                self.declared = outer;
                 self.declaring = None;
                 if typed.diags > before {
                     // the type was reported: no second message for the value
@@ -2890,12 +2898,17 @@ impl<'a> Checker<'a> {
 
     fn expr(&mut self, e: &'a Expr) -> (Ty, Val) {
         let place = std::mem::replace(&mut self.place_ty, Ty::Err);
+        self.typed(e, |c| c.expr_kind(e, place))
+    }
+
+    /// Notes the type that `check` finds for `e`.
+    fn typed(&mut self, e: &'a Expr, check: impl FnOnce(&mut Self) -> (Ty, Val)) -> (Ty, Val) {
         if matches!(e.kind, ExprKind::Call(..)) && !self.frames.is_empty() {
             self.last_callee = None;
             self.last_effect = None;
         }
         self.extend(e.pos.offset, e.end);
-        let r = self.expr_kind(e, place);
+        let r = check(self);
         if matches!(e.kind, ExprKind::Call(..)) && self.call_effect(e) {
             if let Some(fr) = self.frames.last_mut() {
                 fr.effect = true;
@@ -2994,7 +3007,7 @@ impl<'a> Checker<'a> {
                 }
             }
             ExprKind::StructLit(name, inits) => self.struct_lit(e, name, inits, place),
-            ExprKind::IfExpr(branches, last) => self.if_expr(e, branches, last),
+            ExprKind::IfExpr(branches, last) => self.if_expr(e, branches, last, None),
             ExprKind::Named(_, x) => {
                 // a builtin call: the value alone, where the name stood
                 let hint = format!("pass it by position: {}", self.text(x));
@@ -3161,12 +3174,15 @@ impl<'a> Checker<'a> {
         let (known, other) = if left_is_place { (l, r) } else { (r, l) };
         let (kt, kv) = self.expr(known);
         if kt == Ty::Err {
+            if is_if_value(other) {
+                self.expr(other);
+            }
             return (Ty::Err, Val::Runtime);
         }
         let (ot, ov) = if kt.is_lit() {
             self.expr(other)
         } else {
-            self.at_place(kt, other, None)
+            self.at_site(kt, other, Site::Compare)
         };
         let (k, o) = ((known, kt, kv), (other, ot, ov));
         let (a, b) = if left_is_place { (k, o) } else { (o, k) };
@@ -3617,6 +3633,7 @@ impl<'a> Checker<'a> {
         e: &'a Expr,
         branches: &'a [(Expr, ValueBlock)],
         last: &'a ValueBlock,
+        place: Option<(Ty, Site)>,
     ) -> (Ty, Val) {
         let mut ty: Option<Ty> = None;
         let all = branches
@@ -3631,12 +3648,11 @@ impl<'a> Checker<'a> {
             for s in &vb.stmts {
                 self.stmt(s);
             }
-            let Some(value) = &vb.value else {
-                self.scopes.pop();
+            let found = (vb.value.as_ref()).map(|v| (v, self.branch_value(v, place)));
+            self.scopes.pop();
+            let Some((value, t)) = found else {
                 continue; // ends in return, break or continue: never arrives
             };
-            let (t, _) = self.rvalue(value);
-            self.scopes.pop();
             if t == Ty::Void {
                 self.err(
                     "R15.branch_no_value",
@@ -3670,6 +3686,32 @@ impl<'a> Checker<'a> {
             );
         }
         (ty.unwrap_or(Ty::Err), Val::Runtime)
+    }
+
+    /// The type of the value of one branch. With a place it is that of the place, also after an
+    /// error: that was reported at the value.
+    fn branch_value(&mut self, value: &'a Expr, place: Option<(Ty, Site)>) -> Ty {
+        let Some((want, site)) = place else {
+            return self.rvalue(value).0;
+        };
+        let (t, _) = self.at_site(want, value, site);
+        if t == Ty::Void {
+            // the caller says that the branch has no value, not that `void` does not fit
+            self.diags.pop();
+            return t;
+        }
+        if matches!(site, Site::Compare) && t != want && self.fits_place(want, t) {
+            // an operand of `==` is not wrapped (R28)
+            let hint = match want {
+                Ty::Opt(_) if self.inner(want) == Some(t) => {
+                    Some(format!("some({})", self.text(value)))
+                }
+                Ty::Res(_) => Some("use switch to look at the value".to_string()),
+                _ => None,
+            };
+            self.wrong_place(want, &self.tn(t), value, hint);
+        }
+        want
     }
 
     // ---- calls (R6, R7, R13) ----
@@ -4408,7 +4450,7 @@ impl<'a> Checker<'a> {
                     _ => {
                         let hint = self.none_hint(want, site);
                         self.wrong_place(want, "none", e, hint);
-                        self.wait_for_body(site, e, want, None);
+                        self.wait_for_all(site, e, want, None);
                         (Ty::Err, Val::Runtime)
                     }
                 }
@@ -4430,20 +4472,29 @@ impl<'a> Checker<'a> {
                         let (et, _) = self.rvalue(x);
                         let hint = self.err_hint(want, et, site);
                         self.wrong_place(want, "err(…)", e, hint);
-                        self.wait_for_body(site, e, want, Some(et));
+                        self.wait_for_all(site, e, want, Some(et));
                         (Ty::Err, Val::Runtime)
                     }
                 }
             }
             ExprKind::SomeVal(x) => {
+                if decl.is_some() {
+                    self.note_none(site); // needs the `?` as `none` does
+                }
                 let (t, v) = self.some_val(e, x, Some(want), None);
                 if t != Ty::Err && !self.fits_place(want, t) && want != Ty::Err {
                     let hint = decl.map(|n| format!("declare it as {} {n}", self.code_ty(t)));
                     self.wrong_place(want, &self.tn(t), e, hint);
+                    if let (Some(_), Some(ok)) = (decl, self.inner(t)) {
+                        self.wait_for_all(site, e, ok, None);
+                    }
                     (Ty::Err, Val::Runtime)
                 } else {
                     (t, v)
                 }
+            }
+            ExprKind::IfExpr(branches, last) if !matches!(want, Ty::Err | Ty::Void) => {
+                self.typed(e, |c| c.if_expr(e, branches, last, Some((want, site))))
             }
             _ => {
                 let target = self.peeled(want);
@@ -4986,6 +5037,14 @@ fn distance(a: &str, b: &str) -> usize {
         }
     }
     row[b.len()]
+}
+
+/// Is `e` an `if` used as a value?
+fn is_if_value(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Paren(x) => is_if_value(x),
+        _ => matches!(e.kind, ExprKind::IfExpr(..)),
+    }
 }
 
 /// A number expression made of literals only: `7 / 2`, `-(1 + 2)`. At the place of a
