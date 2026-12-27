@@ -7,6 +7,7 @@ pub mod diag;
 pub mod emit_c;
 pub mod files;
 mod fmt;
+mod fmt_forms;
 pub mod generics;
 pub mod lexer;
 pub mod live;
@@ -165,14 +166,14 @@ pub fn format_program(start: &Start, source: &dyn Source) -> Result<String, Vec<
     on_big_stack(|| {
         let src = lexer::decode(start.bytes).map_err(|_| syntax_diags(start, source))?;
         let (toks, lexical) = lexer::lex(src);
-        let broken = !lexical.is_empty() || !parser::parse(src, &toks, &lexical).1.is_empty();
-        let diags = if broken {
+        let (syntax, marks) = parser::marks(src, &toks, &lexical);
+        let diags = if !lexical.is_empty() || !syntax.is_empty() {
             syntax_diags(start, source)
         } else {
             vec![]
         };
         if diags.is_empty() {
-            Ok(fmt::format(src, &toks))
+            Ok(fmt::format(src, &toks, &marks))
         } else {
             Err(diags)
         }

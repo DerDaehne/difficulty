@@ -35,6 +35,39 @@ pub(crate) fn parse_in(
     lex: &[Diag],
     foreign: Option<HashSet<String>>,
 ) -> (Module, Vec<Diag>, Vec<Unfilled>) {
+    let (m, p) = read(src, toks, lex, foreign);
+    (m, p.out, p.unfilled)
+}
+
+/// The syntax errors, and the places of the forms the tree does not keep (`dif fmt`).
+pub(crate) fn marks(src: &str, toks: &[Token], lex: &[Diag]) -> (Vec<Diag>, HashMap<u32, Mark>) {
+    let (_, p) = read(src, toks, lex, None);
+    (p.out, p.marks.into_iter().collect())
+}
+
+/// What `dif fmt` may write in another way, by the offset of its first token.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Mark {
+    /// Parentheses around a whole header or element type.
+    Parens,
+    /// The bracket before values or parameters that may end with a comma.
+    List,
+    /// The type before a name in a pattern, as its number of tokens (R10).
+    BindType(usize),
+    /// The `{` of an `enum` declaration.
+    Variants,
+    /// The `{` of a block that always spans lines.
+    Block,
+    /// The `{` of a block that stands on one line if it is short.
+    ShortBlock,
+}
+
+fn read<'a>(
+    src: &'a str,
+    toks: &'a [Token],
+    lex: &[Diag],
+    foreign: Option<HashSet<String>>,
+) -> (Module, Parser<'a>) {
     let breaks = lex
         .iter()
         .filter(|d| matches!(d.code, "L1" | "L5"))
@@ -50,7 +83,7 @@ pub(crate) fn parse_in(
     p.modules.extend(p.own_modules.iter().cloned());
     let m = p.module();
     p.point_to_the_body();
-    (m, p.out, p.unfilled)
+    (m, p)
 }
 
 fn brackets_pair_up(toks: &[Token]) -> bool {
@@ -353,6 +386,8 @@ struct Parser<'a> {
     pointers: HashMap<String, u32>,
     /// Declarations (by that offset) whose `*name` went unreported.
     silenced: HashMap<u32, String>,
+    /// For `marks`; of two at one offset the later counts.
+    marks: Vec<(u32, Mark)>,
 }
 
 impl<'a> Parser<'a> {
@@ -369,6 +404,7 @@ impl<'a> Parser<'a> {
             silent: 0,
             pointers: HashMap::new(),
             silenced: HashMap::new(),
+            marks: Vec::new(),
             depth: 0,
             too_deep: false,
             ops: 0,
@@ -420,6 +456,10 @@ impl<'a> Parser<'a> {
             self.i += 1;
             self.last_end = tok.end;
         }
+    }
+
+    fn mark(&mut self, at: Pos, mark: Mark) {
+        self.marks.push((at.offset, mark));
     }
 
     fn is_op(&self, s: &str) -> bool {
@@ -1580,6 +1620,7 @@ impl<'a> Parser<'a> {
     /// `(T1, mut T2)` of a function type, from the `(`.
     fn fn_params(&mut self, name: &mut String, nested: &mut bool) -> bool {
         let open = self.pos();
+        self.mark(open, Mark::List);
         self.bump();
         let mut ps = Vec::new();
         while !self.is_op(")") && *self.peek() != Tok::Eof {
@@ -2033,6 +2074,9 @@ impl<'a> Parser<'a> {
             if !self.type_within(&mut inner, nested) || !self.close(open, ")") {
                 return false;
             }
+            if !inner.contains(['!', '(']) {
+                self.mark(open, Mark::Parens);
+            }
             // only `!E` needs the parentheses; `[](?int)` is `[]?int`
             if inner.contains('!') || inner.contains('(') {
                 inner = format!("({inner})");
@@ -2069,6 +2113,7 @@ impl<'a> Parser<'a> {
             self.emit(d.fix(open.offset, self.last_end, ""));
             return out;
         }
+        self.mark(open, Mark::List);
         while !self.is_op("]") && *self.peek() != Tok::Eof {
             let Some((first, fpos)) = self.name() else {
                 break;
@@ -2274,6 +2319,7 @@ impl<'a> Parser<'a> {
             );
         } else {
             let open = self.pos();
+            self.mark(open, Mark::List);
             self.bump(); // (
             if self.is_kw("void") && *self.peek_n(1) == Tok::Op(")") {
                 let p = self.pos();
@@ -2762,7 +2808,12 @@ impl<'a> Parser<'a> {
             self.report(d);
         }
         if self.is_op("{") {
-            return Some(self.block());
+            let open = self.pos();
+            let block = self.block();
+            if !matches!(what, "function" | "test") {
+                self.mark(open, Mark::ShortBlock);
+            }
+            return Some(block);
         }
         let p = self.pos();
         let head = self.text(header_start, self.last_end);
@@ -2790,6 +2841,7 @@ impl<'a> Parser<'a> {
 
     fn block(&mut self) -> Block {
         let pos = self.pos();
+        self.mark(pos, Mark::Block);
         let mut stmts = Vec::new();
         if !self.enter() {
             self.skip_block();
@@ -3396,6 +3448,7 @@ impl<'a> Parser<'a> {
             let open = self.pos();
             let kind = match self.peek() {
                 Tok::Op("(") => {
+                    self.mark(open, Mark::List);
                     self.bump();
                     let mut args = Vec::new();
                     while !self.is_op(")") {
@@ -3607,6 +3660,11 @@ impl<'a> Parser<'a> {
         let saved = std::mem::replace(&mut self.header, true);
         let e = self.expr();
         self.header = saved;
+        let mut whole = &e;
+        while let ExprKind::Paren(inner) = &whole.kind {
+            self.mark(whole.pos, Mark::Parens);
+            whole = inner;
+        }
         e
     }
 
@@ -3681,9 +3739,11 @@ impl<'a> Parser<'a> {
         self.bump(); // struct
         let (name, pos) = self.name()?;
         let tparams = self.tparams(&name);
+        let open = self.pos();
         if !self.expect_op("{") {
             return None;
         }
+        self.mark(open, Mark::Block);
         let mut fields = Vec::new();
         let one_per_line = |p: &mut Self| {
             let at = p.pos();
@@ -3746,6 +3806,7 @@ impl<'a> Parser<'a> {
         self.bump(); // enum
         let (name, pos) = self.name()?;
         let tparams = self.tparams(&name);
+        self.mark(self.pos(), Mark::Variants);
         if !self.expect_op("{") {
             return None;
         }
@@ -3835,6 +3896,7 @@ impl<'a> Parser<'a> {
             self.bump();
         }
         let open = self.pos();
+        self.mark(open, Mark::List);
         self.bump(); // {
         let in_header = std::mem::replace(&mut self.header, false);
         self.skip_nl();
@@ -3963,6 +4025,7 @@ impl<'a> Parser<'a> {
             self.leave();
             return None;
         }
+        self.mark(pos, Mark::ShortBlock);
         self.bump(); // {
         let header = std::mem::replace(&mut self.header, false);
         self.skip_nl();
@@ -4092,6 +4155,7 @@ impl<'a> Parser<'a> {
             );
             return self.bail();
         }
+        self.mark(open, Mark::Block);
         self.skip_nl();
         let mut cases = Vec::new();
         let mut default: Option<(Block, Pos)> = None;
@@ -4662,7 +4726,11 @@ impl<'a> Parser<'a> {
         }
         let bare = matches!(self.peek(), Tok::Ident(_))
             && matches!(self.peek_n(1), Tok::Op(",") | Tok::Op(")"));
+        let (start, first) = (self.pos(), self.i);
         let ty = if bare { None } else { Some(self.type_ref()) };
+        if ty.is_some() {
+            self.mark(start, Mark::BindType(self.i - first));
+        }
         let (name, pos) = self.name()?;
         Some(Some(Bind { ty, name, pos }))
     }
@@ -4673,6 +4741,7 @@ impl<'a> Parser<'a> {
     /// `[a, b, c]`, also over several lines (R5).
     fn list_lit(&mut self) -> Expr {
         let p = self.pos();
+        self.mark(p, Mark::List);
         self.bump(); // [
         let header = std::mem::replace(&mut self.header, false);
         let mut items = Vec::new();
@@ -4695,6 +4764,7 @@ impl<'a> Parser<'a> {
     /// `{k: v, …}` (R30); like a struct literal it may span lines.
     fn map_lit(&mut self) -> Expr {
         let p = self.pos();
+        self.mark(p, Mark::List);
         self.bump(); // {
         let header = std::mem::replace(&mut self.header, false);
         self.skip_nl();
@@ -5010,6 +5080,7 @@ impl<'a> Parser<'a> {
         }
         let p = self.pos();
         self.block();
+        self.mark(p, Mark::ShortBlock);
         args.push(Expr {
             kind: ExprKind::BlockAfterCall,
             pos: p,
@@ -5141,6 +5212,7 @@ impl<'a> Parser<'a> {
         let ret = self.type_ref();
         self.no_fn = false;
         let open = self.pos();
+        self.mark(open, Mark::List);
         self.bump(); // (
         let mut params = Vec::new();
         while !self.is_op(")") && *self.peek() != Tok::Eof {
@@ -5169,6 +5241,7 @@ impl<'a> Parser<'a> {
         let bp = self.pos();
         let body = self.block();
         let block_end = self.last_end;
+        self.mark(bp, Mark::ShortBlock);
         let alt = name_only.then(|| {
             let blk = Expr {
                 kind: ExprKind::BlockAfterCall,

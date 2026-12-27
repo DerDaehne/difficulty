@@ -1,6 +1,9 @@
-//! `dif fmt` (spec §0): the layout itself, and the proof that it changes nothing but white space.
-//! The proof has two halves that share no code: the tokens and comments stay the same, and the
-//! compiler makes the same C from both texts.
+//! `dif fmt` (spec §0): the layout and the canonical forms, and the proof that a program stays
+//! the same. The proof has two halves that share no code: tokens differ only at the places a form
+//! names (tests/fmt/tokens.rs) and comments never, and the compiler makes the same C from both texts.
+
+#[path = "fmt/tokens.rs"]
+mod tokens;
 
 use std::collections::HashMap;
 use std::fs::Permissions;
@@ -70,23 +73,26 @@ fn a_continued_line_is_one_level_deeper_than_its_statement() {
         "int n = xs\n\t.map(f)\n\t.len()\n",
     );
     // the block of a statement stays at the level of the statement
-    assert_body("if a &&\nb {\nreturn\n}\n", "if a &&\n\tb {\n\treturn\n}\n");
+    assert_body(
+        "if a &&\nb {\nf()\nreturn\n}\n",
+        "if a &&\n\tb {\n\tf()\n\treturn\n}\n",
+    );
     // a function literal on a continued line closes on that line's level
     assert_body(
-        "int(int) h =\nint( int q ) {\nreturn q\n}\n",
-        "int(int) h =\n\tint(int q) {\n\t\treturn q\n\t}\n",
+        "int(int) h =\nint( int q ) {\nf()\nreturn q\n}\n",
+        "int(int) h =\n\tint(int q) {\n\t\tf()\n\t\treturn q\n\t}\n",
     );
     assert_body(
-        "xs = ys\n.map(int(int q) {\nreturn q\n})\n",
-        "xs = ys\n\t.map(int(int q) {\n\t\treturn q\n\t})\n",
+        "xs = ys\n.map(int(int q) {\nf()\nreturn q\n})\n",
+        "xs = ys\n\t.map(int(int q) {\n\t\tf()\n\t\treturn q\n\t})\n",
     );
 }
 
 #[test]
 fn a_comma_in_a_header_continues_the_line() {
     assert_body(
-        "for int i,\nstr s in xs {\nf()\n}\n",
-        "for int i,\n\tstr s in xs {\n\tf()\n}\n",
+        "for int i,\nstr s in xs {\nf()\ng()\n}\n",
+        "for int i,\n\tstr s in xs {\n\tf()\n\tg()\n}\n",
     );
 }
 
@@ -94,7 +100,7 @@ fn a_comma_in_a_header_continues_the_line() {
 fn line_breaks_in_brackets_stay_and_only_the_line_counts_for_the_level() {
     assert_body(
         "f(1,\nx+\n3,\ng(\n[ 4,\n5 ]\n),\n)\n",
-        "f(1,\n\tx +\n\t\t3,\n\tg(\n\t\t[4,\n\t\t\t5]\n\t),\n)\n",
+        "f(1,\n\tx +\n\t\t3,\n\tg(\n\t\t[4,\n\t\t\t5],\n\t),\n)\n",
     );
     assert_body("f(g(\n1,\n))\n", "f(g(\n\t1,\n))\n");
     assert_body("f(a,b+\nc)\n", "f(a, b +\n\tc)\n");
@@ -171,7 +177,7 @@ fn braces_of_values_hold_no_space_and_those_of_blocks_do() {
     assert_body("switch x {\n}\n", "switch x {\n}\n");
     assert_layout("struct P{\nint  x=1\n}\n", "struct P {\n\tint x = 1\n}\n");
     assert_layout("enum E{ A,B( int n ) }\n", "enum E { A, B(int n) }\n");
-    assert_layout("enum E {\nA,\nB\n}\n", "enum E {\n\tA,\n\tB\n}\n");
+    assert_layout("enum E {\nA,\nB\n}\n", "enum E {\n\tA\n\tB\n}\n");
     assert_layout("test  \"t\"{\n}\n", "test \"t\" {\n}\n");
     assert_layout("use  a . b  as  c\n", "use a.b as c\n");
 }
@@ -211,7 +217,7 @@ fn a_group_of_aligned_comments_ends_where_the_spec_says() {
     assert_body(only_comment, only_comment);
     let deeper = "if a { // 1\n\tb() // 2\n}\n";
     assert_body(deeper, deeper);
-    let closing_line = "if a {\n\tb()\n} // 1\nbbbb() // 2\n";
+    let closing_line = "if a {\n\tb()\n\tc()\n} // 1\nbbbb() // 2\n";
     assert_body(closing_line, closing_line);
     let raw_string = "void f() {\n\tg(`\n\t\tx\n\t\t`) // 1\n\tb() // 2\n}\n";
     assert_layout(raw_string, raw_string);
@@ -236,6 +242,328 @@ fn a_comment_above_a_case_belongs_to_the_case_if_it_has_its_column() {
         "switch x {\n      // first\n  case 1:\n    a()\n    // still 1\n  // for 2\n  case 2:\n    b()\n  // tail\n}\n",
         "switch x {\n// first\ncase 1:\n\ta()\n\t// still 1\n// for 2\ncase 2:\n\tb()\n\t// tail\n}\n",
     );
+}
+
+fn assert_stays(body: &str) {
+    assert_body(body, body);
+}
+
+#[test]
+fn a_block_of_one_statement_stands_on_one_line() {
+    assert_body("if a {\nreturn 1\n}\n", "if a { return 1 }\n");
+    assert_body("while a {\nf()\n\n}\n", "while a { f() }\n");
+    assert_body(
+        "for int i in xs {\nn += i\n} // sum\n",
+        "for int i in xs { n += i } // sum\n",
+    );
+    assert_body("g(void() {\nf()\n}, 1)\n", "g(void() { f() }, 1)\n");
+    assert_body(
+        "int(int) g = int(int q) {\nreturn q\n}\n",
+        "int(int) g = int(int q) { return q }\n",
+    );
+    assert_body(
+        "int x = if a {\n1\n} else {\n2\n}\n",
+        "int x = if a { 1 } else { 2 }\n",
+    );
+    // each branch is judged on its own
+    assert_body(
+        "if a {\nf()\ng()\n} else if b {\nf()\n} else {\ng()\n}\n",
+        "if a {\n\tf()\n\tg()\n} else if b { f() } else { g() }\n",
+    );
+    assert_body("if a &&\nb {\nreturn\n}\n", "if a &&\n\tb { return }\n");
+}
+
+#[test]
+fn every_other_block_spans_lines() {
+    assert_body(
+        "if a { while b { f() } }\n",
+        "if a {\n\twhile b { f() }\n}\n",
+    );
+    assert_body(
+        "if a { return xs.map(int(int q) { return q }) }\n",
+        "if a {\n\treturn xs.map(int(int q) { return q })\n}\n",
+    );
+    assert_body(
+        "if a { x = if b { 1 } else { 2 } }\n",
+        "if a {\n\tx = if b { 1 } else { 2 }\n}\n",
+    );
+    assert_body(
+        "switch x {\ncase 1:\nf() }\n",
+        "switch x {\ncase 1:\n\tf()\n}\n",
+    );
+    assert_layout("void f() { g() }\n", "void f() {\n\tg()\n}\n");
+    assert_layout("test \"t\" { g() }\n", "test \"t\" {\n\tg()\n}\n");
+    assert_layout("struct P {\nint x }\n", "struct P {\n\tint x\n}\n");
+    // a function in a constant is a literal, not a declaration
+    assert_layout(
+        "const int(int) F = int(int x) {\nreturn x\n}\n",
+        "const int(int) F = int(int x) { return x }\n",
+    );
+    for empty in ["while true {}\n", "while true {\n}\n"] {
+        assert_stays(empty);
+    }
+}
+
+#[test]
+fn a_comment_a_line_break_and_a_raw_string_keep_a_block_on_several_lines() {
+    assert_stays("if a { // why\n\tf()\n}\n");
+    assert_stays("if a {\n\tf() // why\n}\n");
+    assert_stays("if a {\n\t// why\n\tf()\n}\n");
+    assert_stays("if a {\n\tf()\n\t// why\n}\n");
+    assert_stays("if a {\n\tf(1,\n\t\t2)\n}\n");
+    assert_stays("if a {\n\tx = 1 +\n\t\t2\n}\n");
+    assert_stays("if a {\n\txs\n\t\t.sort()\n}\n");
+    let raw = "void f() {\n\tif a {\n\t\tx = `\n\t\t\tb\n\t\t\t`\n\t}\n}\n";
+    assert_layout(raw, raw);
+    assert_body("if a { f(1,\n2) }\n", "if a {\n\tf(1,\n\t\t2)\n}\n");
+}
+
+/// `head` and `tail` with a call between them, so that the line has `width` characters with its
+/// one tab.
+fn line_of(width: usize, head: &str, tail: &str) -> String {
+    let used = 1 + format!("{head} {{ f() }}{tail}").chars().count();
+    format!("{head} {{ f({}) }}{tail}\n", "n".repeat(width - used))
+}
+
+#[test]
+fn a_line_of_100_characters_is_short_and_one_of_101_is_not() {
+    for (head, tail) in [
+        ("if a", ""),
+        ("while a", ""),
+        ("for int i in xs", ""),
+        ("g(void()", ", 1)"),
+        ("g(1, void()", ")"),
+        ("if s == \"é漢\"", ""),
+        ("if a {\n\t\tg()\n\t\tg()\n\t} else", ""),
+    ] {
+        let head_line = head.rsplit("\n\t").next().unwrap();
+        let above = &head[..head.len() - head_line.len()];
+        for (width, short) in [(100, true), (101, false)] {
+            let line = format!("{}{}", above, line_of(width, head_line, tail));
+            let last = line.lines().last().unwrap();
+            let last = format!("\t{}", last.trim_start_matches('\t'));
+            assert_eq!(last.chars().count(), width, "{last}");
+            let several = line.replace(" { f", " {\nf").replace(") }", ")\n}");
+            let several_laid_out = line.replace(" { f", " {\n\t\tf").replace(") }", ")\n\t}");
+            let want = if short { &line } else { &several_laid_out };
+            for src in [&line, &several] {
+                let program = |body: &str| format!("void f() {{\n\t{body}}}\n");
+                assert_layout(&program(src), &program(want));
+            }
+        }
+    }
+}
+
+#[test]
+fn what_a_form_takes_from_a_line_counts_for_its_length() {
+    let name = "n".repeat(100);
+    // parentheses, comma and pattern type would each make the line one or more too long
+    let head = |n: usize| format!("if a == {}", &name[..n]);
+    let short = format!("{} {{ f(1) }}", head(82));
+    assert_eq!(1 + short.len(), 100);
+    let old = format!("if (a == {}) {{\nf(1,)\n}}\n", &name[..82]);
+    assert_body(&old, &format!("{short}\n"));
+    let old = format!("if (a == {}) {{ f(1,) }}\n", &name[..83]);
+    assert_body(&old, &format!("{} {{\n\tf(1)\n}}\n", head(83)));
+    // a comment behind the block does not count, and stands behind the line that results
+    let old = format!("a() // 1\n{} {{\nf(1)\n}} // 2\n", head(82));
+    let want = format!("a(){} // 1\n{short} // 2\n", " ".repeat(short.len() - 3));
+    assert_body(&old, &want);
+}
+
+#[test]
+fn a_literal_in_a_block_is_judged_at_its_own_level() {
+    for (width, short) in [(100, true), (101, false)] {
+        // two tabs, and the characters around the name
+        let name = "n".repeat(width - 2 - "g(void() { f() }, void() {})".len());
+        let old = format!("if (a) {{ g(void() {{\nf({name})\n}}, void() {{}}) }} // c\n");
+        let inner = match short {
+            true => format!("{{ f({name}) }}"),
+            false => format!("{{\n\t\tf({name})\n\t}}"),
+        };
+        let want = format!("if a {{\n\tg(void() {inner}, void() {{}})\n}} // c\n");
+        let line = format!("\t\tg(void() {{ f({name}) }}, void() {{}})");
+        assert_eq!(line.chars().count(), width);
+        assert_body(&old, &want);
+    }
+}
+
+#[test]
+fn blocks_on_one_line_are_judged_from_left_to_right() {
+    let long = "n".repeat(60);
+    let both = format!("if a {{ f({long}) }} else {{ g({long}) }}\n");
+    let want = format!("if a {{ f({long}) }} else {{\n\tg({long})\n}}\n");
+    assert_body(&both, &want);
+    let split = format!("if a {{\n\tf({long})\n}} else {{\n\tg({long})\n}}\n");
+    assert_body(&split, &want);
+    // the level of a line below a joined block follows that block's line
+    assert_body(
+        "if a &&\nb {\nf()\n} else if c(\n1) {\nf()\ng()\n}\n",
+        "if a &&\n\tb { f() } else if c(\n\t\t1) {\n\tf()\n\tg()\n}\n",
+    );
+    // a raw string behind the block: only the line of the block counts
+    let raw = format!("void f() {{\n\tg(void() {{ f() }}, `\n\t\t{long}{long}\n\t\t`)\n}}\n");
+    assert_layout(&raw, &raw);
+}
+
+#[test]
+fn parentheses_around_a_header_go() {
+    assert_body("if (x > 0) { f() }\n", "if x > 0 { f() }\n");
+    assert_body("while ((x)) { f() }\n", "while x { f() }\n");
+    assert_body("for int i in (xs) { f() }\n", "for int i in xs { f() }\n");
+    assert_body(
+        "switch (x) {\ndefault:\nf()\n}\n",
+        "switch x {\ndefault:\n\tf()\n}\n",
+    );
+    assert_body(
+        "if a { f() } else if (b) { f() }\n",
+        "if a { f() } else if b { f() }\n",
+    );
+    assert_body(
+        "x = if (a) { 1 } else { 2 }\n",
+        "x = if a { 1 } else { 2 }\n",
+    );
+    assert_body("if (g(\n1\n)) { f() }\n", "if g(\n\t1,\n) { f() }\n");
+    assert_body(
+        "if (xs.any(bool(int x) { return x > 1 })) { f() }\n",
+        "if xs.any(bool(int x) { return x > 1 }) { f() }\n",
+    );
+}
+
+#[test]
+fn parentheses_that_do_something_stay() {
+    for header in [
+        "if p == (P{x: 1}) { f() }\n",
+        "if (P{x: 1}) == p { f() }\n",
+        "if (P{x: 1} == p) { f() }\n",
+        "if (P{}) { f() }\n",
+        "for str k, int v in ({\"a\": 1}) { f() }\n",
+        "switch (P{x: 1}.x) {\ndefault:\n\tf()\n}\n",
+        "while (if a { b } else { c }) { f() }\n",
+        "if (a) == (b) { f() }\n",
+        "if (a ||\n\tb) { f() }\n",
+        "if (a) || b { f() }\n",
+        "x = (a)\n",
+        "x = -(-y)\n",
+        "return (x)\n",
+        "for ?int x in (try f()) { g() }\n",
+        "while (run) {}\n",
+        "while (p.run) {}\n",
+        "if g(void() {\n\tif (P{x: 1}) == p { f() }\n}) { f() }\n",
+    ] {
+        assert_stays(header);
+    }
+    assert_body(
+        "for int x in ((try f())) { g() }\n",
+        "for int x in (try f()) { g() }\n",
+    );
+    assert_body("if (try f()) { g() }\n", "if try f() { g() }\n");
+    assert_body("while (run) {\n}\n", "while run {\n}\n");
+    assert_body("while (f()) {}\n", "while f() {}\n");
+    assert_body("if ((P{x: 1})) { f() }\n", "if (P{x: 1}) { f() }\n");
+    let raw = "void f() {\n\tif (a == `\n\t\tb\n\t\t`) { f() }\n}\n";
+    assert_layout(raw, raw);
+}
+
+#[test]
+fn parentheses_around_an_element_type_stay_only_where_they_group() {
+    assert_body("[](?int) xs = []\n", "[]?int xs = []\n");
+    assert_body("map[(str)]([]int) m = {}\n", "map[str][]int m = {}\n");
+    assert_body("?(int) x = none\n", "?int x = none\n");
+    assert_layout("void f([](?int) xs) {}\n", "void f([]?int xs) {}\n");
+    assert_stays("?(int(int)) g = none\n");
+    assert_stays("[](int!E) xs = []\n");
+    assert_stays("map[str](int!E) xs = {}\n");
+    assert_layout(
+        "void f([]( // why\n\t?int) xs) {}\n",
+        "void f([]( // why\n\t?int) xs) {}\n",
+    );
+}
+
+#[test]
+fn a_comma_stands_behind_the_last_value_above_a_closing_bracket_only() {
+    assert_body("f(\n1,\n2\n)\n", "f(\n\t1,\n\t2,\n)\n");
+    assert_body(
+        "xs = [\n1 // one\n// end\n]\n",
+        "xs = [\n\t1, // one\n\t// end\n]\n",
+    );
+    assert_body("p = P{\nx: 1\n}\n", "p = P{\n\tx: 1,\n}\n");
+    assert_body("m = {\n1: 2\n}\n", "m = {\n\t1: 2,\n}\n");
+    assert_body("f(1 // one\n, )\n", "f(1, // one\n)\n");
+    assert_body(
+        "f(1,)\nxs = [1, 2,]\np = P{x: 1,}\nm = {1: 2,}\n",
+        "f(1)\nxs = [1, 2]\np = P{x: 1}\nm = {1: 2}\n",
+    );
+    assert_layout("int f(int a,) {}\n", "int f(int a) {}\n");
+    assert_layout("int f(\nint a\n) {}\n", "int f(\n\tint a,\n) {}\n");
+    for no_list in [
+        "x = (\n\t1\n)\n",
+        "x = y[\n\t1\n]\n",
+        "x = some(\n\t1\n)\n",
+        "f(1,\n\t2)\n",
+        "f(\n)\n",
+        "f(void() {\n\ta()\n\tb()\n})\n",
+    ] {
+        assert_stays(no_list);
+    }
+    let raw = "void f() {\n\tg(`\n\t\ta\n\t\t`)\n\tx = [`\n\t\ta\n\t\t`,]\n}\n";
+    assert_layout(raw, raw);
+}
+
+#[test]
+fn variants_have_commas_on_one_line_and_lines_of_their_own_else() {
+    let one_line = "enum E { A, B(int n) }\n";
+    let lines = "enum E {\n\tA\n\tB(int n)\n}\n";
+    assert_layout(one_line, one_line);
+    assert_layout("enum E{A,B(int n),}\n", one_line);
+    assert_layout(lines, lines);
+    for old in [
+        "enum E {\nA,\nB(int n),\n}\n",
+        "enum E { A, B(int n)\n}\n",
+        "enum E { A,\nB(int n) }\n",
+    ] {
+        assert_layout(old, lines);
+    }
+    assert_layout(
+        "enum E {\nA, // a\n// b\nB, C\n}\n",
+        "enum E {\n\tA // a\n\t// b\n\tB\n\tC\n}\n",
+    );
+    let commas = "enum E {\n\tA(int a, int b)\n\tB\n}\n";
+    assert_layout(commas, commas);
+}
+
+#[test]
+fn patterns_have_no_types() {
+    let switch = |pattern: &str| format!("switch s {{\ncase {pattern}:\n\tf()\n}}\n");
+    for (old, new) in [
+        ("Shape.Rect(int w, h)", "Shape.Rect(w, h)"),
+        ("io.IoErr.NotFound(str p)", "io.IoErr.NotFound(p)"),
+        ("ok([](int!E) n)", "ok(n)"),
+        ("some(int(int, str) g)", "some(g)"),
+        ("err(_)", "err(_)"),
+        ("E.V(_, map[str]int m, _)", "E.V(_, m, _)"),
+        ("ok", "ok"),
+    ] {
+        assert_layout(
+            &format!("use std.io\nvoid f() {{\n{}}}\n", switch(old)),
+            &format!(
+                "use std.io\nvoid f() {{\n\t{}\n}}\n",
+                switch(new).trim_end().replace('\n', "\n\t")
+            ),
+        );
+    }
+    assert_stays("switch s {\ncase ok(int // why\n\tn):\n\tf()\n}\n");
+}
+
+const OLD_FORMS: &str = include_str!("fmt/old_forms.dif");
+const NEW_FORMS: &str = include_str!("fmt/new_forms.dif");
+
+#[test]
+fn every_old_form_becomes_the_canonical_one_and_the_program_compiles() {
+    assert_layout(OLD_FORMS, NEW_FORMS);
+    for src in [OLD_FORMS, NEW_FORMS] {
+        dif::compile("main.dif", src.as_bytes()).unwrap();
+    }
 }
 
 /// The `.dif` files of the repository that parse, by path, and the examples of the spec.
@@ -273,21 +601,6 @@ fn parses(src: &str) -> bool {
     lexical.is_empty() && dif::parser::parse(src, &toks, &lexical).1.is_empty()
 }
 
-/// The text of every token; a statement end is a line break, the last one left out.
-fn tokens(src: &str) -> Vec<&str> {
-    let mut all: Vec<&str> = (lexer::lex(src).0.iter())
-        .map(|t| match t.tok {
-            Tok::Nl => "\n",
-            _ => &src[t.pos.offset as usize..t.end as usize],
-        })
-        .filter(|t| !t.is_empty())
-        .collect();
-    if all.last() == Some(&"\n") {
-        all.pop();
-    }
-    all
-}
-
 /// The comments without the blanks at their ends, which `dif fmt` removes like all others.
 fn comments(src: &str) -> Vec<&str> {
     let all = lexer::comments(src).into_iter();
@@ -295,29 +608,13 @@ fn comments(src: &str) -> Vec<&str> {
         .collect()
 }
 
-fn assert_same_tokens(name: &str, new: &str, old: &str) {
-    let (new, old) = (tokens(new), tokens(old));
-    let differ = new.iter().zip(&old).position(|(a, b)| a != b);
-    let at = differ.unwrap_or(new.len().min(old.len())).saturating_sub(3);
-    let near = |t: &[&str]| {
-        t.iter()
-            .skip(at)
-            .take(8)
-            .map(|t| t.to_string())
-            .collect::<Vec<_>>()
-    };
-    assert!(
-        new == old,
-        "{name}: {:?} instead of {:?}",
-        near(&new),
-        near(&old)
-    );
-}
-
-fn assert_only_space_changes(name: &str, src: &str) -> String {
+fn assert_only_forms_change(name: &str, src: &str) -> String {
     let once = formatted(src).unwrap_or_else(|d| panic!("{name}: {d:#?}\n{src}"));
-    assert_same_tokens(name, &once, src);
+    if let Some(place) = tokens::unexplained(src, &once) {
+        panic!("{name}: {place}\n{src}\n--- got\n{once}");
+    }
     assert_eq!(comments(&once), comments(src), "{name}: comments");
+    assert!(parses(&once), "{name}: no longer parses\n{once}");
     assert_eq!(formatted(&once).unwrap(), once, "{name}: a second run");
     once
 }
@@ -385,21 +682,111 @@ fn blanks(before: &str, text: &str, gap: &str, dice: &mut Dice) -> String {
     [" ", "\t"][dice.roll(2)].repeat(least + dice.roll(3))
 }
 
+/// A text in the layout with some of its forms changed back: blocks and brackets broken or
+/// joined, headers in parentheses, no comma before a closing bracket on its own line.
+fn reshaped(src: &str, headers: bool, dice: &mut Dice) -> String {
+    let toks: Vec<(usize, usize)> = (lexer::lex(src).0.iter())
+        .filter(|t| !matches!(t.tok, Tok::Nl | Tok::Eof))
+        .map(|t| (t.pos.offset as usize, t.end as usize))
+        .collect();
+    let text = |k: usize| toks.get(k).map_or("", |&(a, b)| &src[a..b]);
+    let gap = |k: usize| toks.get(k + 1).map_or("\n", |next| &src[toks[k].1..next.0]);
+    let in_enum = |k: usize| {
+        let line = src[..toks[k].0].rfind('\n').map_or(0, |i| i + 1);
+        src[line..].starts_with("enum") || src[line..].starts_with("pub enum")
+    };
+    let mut gaps: Vec<String> = (0..toks.len()).map(|k| gap(k).to_string()).collect();
+    let mut dropped = vec![false; toks.len()];
+    let mut parens = vec![""; toks.len() + 1];
+    for k in 0..toks.len() {
+        if text(k) == "{" && gap(k) == " " && !in_enum(k) && dice.roll(2) == 0 {
+            gaps[k] = "\n".into();
+        }
+        if text(k + 1) == "}" && gap(k) == " " && !in_enum(k) && dice.roll(2) == 0 {
+            gaps[k] = "\n".into();
+        }
+        let line = |k: usize| gap(k).starts_with('\n') && gap(k).trim().is_empty();
+        if text(k) == "," && line(k) && matches!(text(k + 1), ")" | "]" | "}") {
+            dropped[k] = dice.roll(2) == 0;
+        }
+        if text(k) == "{" && text(k + 1) != "}" && line(k) && k > 0 && gap(k - 1) == " " {
+            let end = (k + 1..toks.len()).find(|&j| !matches!(gap(j), "" | " "));
+            let one = end.filter(|&e| text(e + 1) == "}" && line(e));
+            let header = src[..toks[k].0].rsplit('\n').next().unwrap();
+            let fields = header.contains("struct ") || header.contains("enum ");
+            if let Some(end) = one.filter(|_| !fields && !header.contains("switch ")) {
+                if !text(end).starts_with('`') && dice.roll(2) == 0 {
+                    (gaps[k], gaps[end]) = (" ".into(), " ".into());
+                }
+            }
+        }
+        if matches!(text(k), "if" | "while" | "in" | "switch") {
+            let (mut depth, mut j) = (0, k + 1);
+            while !(depth == 0 && text(j) == "{") {
+                depth += i32::from(matches!(text(j), "(" | "[" | "{"));
+                depth -= i32::from(matches!(text(j), ")" | "]" | "}"));
+                j += 1;
+            }
+            let one_line = (k..j).all(|k| !gap(k).contains('\n'));
+            // `for T x in (try xs)` means something else
+            let per_element = text(k) == "in" && text(k + 1) == "try";
+            if headers && !per_element && one_line && dice.roll(2) == 0 {
+                parens[k + 1] = "(";
+                parens[j] = ")";
+            }
+        }
+    }
+    let mut out = src[..toks.first().map_or(0, |t| t.0)].to_string();
+    for k in 0..toks.len() {
+        if parens[k] == "(" {
+            out.push('(');
+        }
+        out.push_str(if dropped[k] { "" } else { text(k) });
+        if parens[k + 1] == ")" {
+            out.push(')');
+        }
+        out.push_str(&gaps[k]);
+    }
+    out
+}
+
 #[test]
-fn only_white_space_changes_in_every_source_and_the_layout_ignores_the_old_one() {
+fn the_layout_does_not_depend_on_the_forms_it_starts_from() {
+    let mut changed = 0;
+    let sources = sources();
+    for (k, (name, src)) in sources.iter().enumerate() {
+        let want = formatted(src).unwrap();
+        let mut dice = Dice(k as u64);
+        for _ in 0..3 {
+            let other = reshaped(&want, true, &mut dice);
+            assert!(parses(&other), "{name}\n{other}");
+            assert_eq!(
+                assert_only_forms_change(name, &other),
+                want,
+                "{name}\n{other}"
+            );
+            changed += usize::from(other != want);
+        }
+    }
+    println!("{changed} texts in other forms");
+    assert!(changed > sources.len());
+}
+
+#[test]
+fn only_forms_change_in_every_source_and_the_layout_ignores_the_old_one() {
     let sources = sources();
     assert!(sources.len() >= 300, "{}", sources.len());
     let mut moved = 0;
     for (k, (name, src)) in sources.iter().enumerate() {
-        let want = assert_only_space_changes(name, src);
+        let want = assert_only_forms_change(name, src);
         let mut dice = Dice(k as u64);
         for _ in 0..3 {
             let wide = scattered(src, "   ", &mut dice);
-            assert_same_tokens(&format!("{name}, scattered"), &wide, src);
-            let got = assert_only_space_changes(name, &wide);
+            assert!(tokens::same(&wide, src), "{name}, scattered:\n{wide}");
+            let got = assert_only_forms_change(name, &wide);
             assert_eq!(got, want, "{name}: from\n{wide}");
             // without indentation a comment above a `case` may move, nothing else
-            assert_only_space_changes(name, &scattered(src, "", &mut dice));
+            assert_only_forms_change(name, &scattered(src, "", &mut dice));
             moved += usize::from(wide != want);
         }
     }
@@ -413,9 +800,14 @@ const EVERY_FORM: &str = include_str!("fmt/every_form.dif");
 /// Where a line break ends a statement too early, the text no longer parses and stays as it is.
 #[test]
 fn a_comment_at_every_token_boundary_survives() {
-    let laid_out = assert_only_space_changes("every_form", EVERY_FORM);
+    let laid_out = assert_only_forms_change("every_form", EVERY_FORM);
     assert_eq!(laid_out, EVERY_FORM, "the sample is written in the layout");
-    let toks = lexer::lex(EVERY_FORM).0;
+    comments_everywhere(EVERY_FORM);
+    comments_everywhere(OLD_FORMS);
+}
+
+fn comments_everywhere(sample: &str) {
+    let toks = lexer::lex(sample).0;
     let (mut kept, mut refused) = (0, 0);
     let ends = toks
         .iter()
@@ -423,10 +815,10 @@ fn a_comment_at_every_token_boundary_survives() {
         .map(|t| t.end as usize);
     for end in std::iter::once(0).chain(ends) {
         for comment in [" // here\n", "\n// here\n", "\n\n   // here\n\n"] {
-            let src = format!("{}{comment}{}", &EVERY_FORM[..end], &EVERY_FORM[end..]);
+            let src = format!("{}{comment}{}", &sample[..end], &sample[end..]);
             if parses(&src) {
                 kept += 1;
-                let out = assert_only_space_changes(&format!("comment at {end}"), &src);
+                let out = assert_only_forms_change(&format!("comment at {end}"), &src);
                 assert_eq!(out.matches("// here").count(), 1);
             } else {
                 refused += 1;
@@ -442,26 +834,32 @@ fn a_comment_at_every_token_boundary_survives() {
 #[test]
 fn a_text_with_one_token_less_or_more_is_refused_or_keeps_its_tokens() {
     let (mut laid_out, mut refused) = (0, 0);
-    let toks = lexer::lex(EVERY_FORM).0;
+    for sample in [EVERY_FORM, OLD_FORMS] {
+        one_token_changed(sample, &mut laid_out, &mut refused);
+    }
+    println!("{laid_out} changed texts laid out, {refused} refused");
+    assert!(laid_out > 100 && refused > 400, "{laid_out} {refused}");
+}
+
+fn one_token_changed(sample: &str, laid_out: &mut usize, refused: &mut usize) {
+    let toks = lexer::lex(sample).0;
     for token in toks.iter().filter(|t| t.tok != Tok::Eof) {
         let (from, to) = (token.pos.offset as usize, token.end as usize);
-        let (before, behind) = (&EVERY_FORM[..from], &EVERY_FORM[to..]);
-        let twice = format!("{} {}", &EVERY_FORM[..to], &EVERY_FORM[from..]);
+        let (before, behind) = (&sample[..from], &sample[to..]);
+        let twice = format!("{} {}", &sample[..to], &sample[from..]);
         for changed in [format!("{before}{behind}"), twice] {
             if parses(&changed) {
-                laid_out += 1;
-                assert_only_space_changes("one token changed", &changed);
+                *laid_out += 1;
+                assert_only_forms_change("one token changed", &changed);
             } else {
-                refused += 1;
+                *refused += 1;
                 assert!(formatted(&changed).is_err());
             }
         }
     }
-    println!("{laid_out} changed texts laid out, {refused} refused");
-    assert!(laid_out > 50 && refused > 200, "{laid_out} {refused}");
 }
 
-/// Runs of decimal digits as `#`: lines and columns move with the layout.
+/// Runs of decimal name as `#`: lines and columns move with the layout.
 fn masked(c: &str) -> String {
     let mut out = String::new();
     for ch in c.chars() {
@@ -532,6 +930,27 @@ fn the_c_of_every_program_stays_the_same_but_for_numbers() {
     }
 }
 
+/// Backwards from the layout: a program with other blocks and commas makes the same C.
+/// Parentheses around a header are left to `ok_programs_mean_the_same_with_headers_in_parentheses`.
+#[test]
+fn the_c_of_every_program_is_the_same_with_other_blocks_and_commas() {
+    let mut changed = 0;
+    for (k, (name, mut files)) in programs().into_iter().enumerate() {
+        let want = formatted(&files["main.dif"]).unwrap();
+        for round in 0..3 {
+            files.insert("main.dif".into(), want.clone());
+            let before = c_of(&files).unwrap();
+            let other = reshaped(&want, false, &mut Dice((3 * k + round) as u64));
+            changed += usize::from(other != want);
+            files.insert("main.dif".into(), other);
+            let after = c_of(&files).unwrap_or_else(|| panic!("{name}: no longer compiles"));
+            assert!(masked(&after) == masked(&before), "{name}: other C");
+        }
+    }
+    println!("{changed} programs with other blocks and commas");
+    assert!(changed > 100);
+}
+
 fn output_of(name: &str, src: &str) -> String {
     let c = dif::compile("main.dif", src.as_bytes()).unwrap_or_else(|d| panic!("{name}: {d:#?}"));
     let dir = fresh_dir(&format!("run-{name}"));
@@ -555,8 +974,11 @@ fn output_of(name: &str, src: &str) -> String {
     text(&ran.stdout)
 }
 
-/// The programs start from a scattered text, so that the layout has something to do. Even those
-/// that print a line and column of their source (`fn@main.dif:29:9`) keep their output.
+/// The one program that prints lines and columns of its source (`fn@main.dif:29:9`): a block that
+/// moves to one line moves what follows, so its numbers are not compared.
+const PRINTS_POSITIONS: &str = "generic_nested_types";
+
+/// The programs start from a scattered text, so that the layout has something to do.
 #[test]
 fn ok_programs_print_the_same_after_formatting() {
     let mut files = Vec::new();
@@ -567,7 +989,9 @@ fn ok_programs_print_the_same_after_formatting() {
         let src = std::fs::read_to_string(path).unwrap();
         let new = formatted(&scattered(&src, "  ", &mut Dice(7))).unwrap();
         let want = std::fs::read_to_string(path.with_extension("out")).unwrap();
-        (output_of(name, &new) != want).then(|| name.to_string())
+        let got = output_of(name, &new);
+        let same = got == want || name == PRINTS_POSITIONS && masked(&got) == masked(&want);
+        (!same).then(|| name.to_string())
     };
     let wrong: Vec<String> = std::thread::scope(|s| {
         let parts = files.chunks(files.len().div_ceil(4));
@@ -577,6 +1001,35 @@ fn ok_programs_print_the_same_after_formatting() {
         parts.into_iter().flat_map(|p| p.join().unwrap()).collect()
     });
     assert_eq!(wrong, Vec::<String>::new());
+}
+
+/// The compiler reads some headers only without parentheses in a special way: `range(n)` without
+/// a list, `x > 0` as a bound, `while true` as endless. The C differs then, so these programs run.
+#[test]
+fn ok_programs_mean_the_same_with_headers_in_parentheses() {
+    let mut files = Vec::new();
+    dif_files(&Path::new(ROOT).join("tests/ok"), &mut files);
+    files.sort();
+    let (mut ran, mut refused) = (0, Vec::new());
+    for (k, path) in files.iter().enumerate() {
+        let name = path.file_stem().unwrap().to_str().unwrap();
+        let new = formatted(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let old = reshaped(&new, true, &mut Dice(k as u64));
+        assert_eq!(formatted(&old).unwrap(), new, "{name}");
+        let c = |src: &str| dif::compile("main.dif", src.as_bytes());
+        match c(&old) {
+            Err(_) => refused.push(name.to_string()),
+            Ok(old_c) if masked(&old_c) == masked(&c(&new).unwrap()) => {}
+            Ok(_) => {
+                ran += 1;
+                let want = std::fs::read_to_string(path.with_extension("out")).unwrap();
+                let got = output_of(&format!("{name}-parentheses"), &old);
+                assert_eq!(masked(&got), masked(&want), "{name}");
+            }
+        }
+    }
+    println!("{ran} programs ran, {refused:?} compile only without the parentheses");
+    assert!(ran > 10 && refused.len() < 5, "{ran} {refused:?}");
 }
 
 fn fresh_dir(name: &str) -> PathBuf {

@@ -1,0 +1,86 @@
+// Every form that `dif fmt` rewrites; tests/fmt.rs puts a comment behind each token.
+struct Point {
+	int x
+	map[str]?int seen = {}
+}
+
+enum Size {
+	Small
+	Big(int w, int h)
+	Huge
+}
+
+enum Side { Left, Right }
+
+void Point.step(mut self) {
+	self.x += 1
+}
+
+int apply(
+	int(int) f,
+	[]?int xs,
+) {
+	if xs.is_empty() { return f(0) } else if f(1) > 0 { return -1 }
+	while true {
+		if f(2) == 0 { break }
+	}
+	for int i, ?int x in xs { print(i) }
+	int(int) g = int(int q) { return q }
+	[](int!str) kept = [parse("1"), parse("a")]
+	?(int(int)) h = g
+	return if f(3) > 0 { 1 } else {
+		g(
+			2,
+		)
+	}
+}
+
+bool same(Point p, Size s, int!str r) {
+	if p == (Point{x: 0}) { return true }
+	if (Point{x: 0}) == p { return true }
+	switch s {
+	case Size.Big(w, h):
+		return near([
+			w,
+			h,
+		], Point{
+			x: w, // the comma stands before a comment
+		})
+	default:
+		while false {}
+	}
+	switch r {
+	case ok(n):
+		return n > 0
+	case err(_):
+		return false
+	}
+}
+
+bool near([]int xs, Point p) {
+	return xs.len() > p.x
+}
+
+int!str parse(str s) {
+	return s.len()
+}
+
+bool holds(bool(Point) f) {
+	return f(Point{x: 2})
+}
+
+void main() {
+	if holds(bool(Point p) {
+		if (Point{x: 1}) == p { return false }
+		return true
+	}) { print("held") }
+	for str k, int v in ({"a": 1}) { print(k + "{v}") }
+	switch (Point{x: 3}).x {
+	default:
+		print("three")
+	}
+}
+
+test "short" {
+	expect(true)
+}

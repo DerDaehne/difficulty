@@ -1,25 +1,23 @@
 //! `dif fmt` (spec §0): the one layout of a source file. It works on the tokens and comments
-//! and copies the text of each from the source; only the white space between them is new.
-//! Line breaks stay where the author put them.
+//! and copies the text of each from the source. `fmt_forms` settles first which of them the
+//! canonical forms leave out or add and where lines must break; other line breaks stay where the
+//! author put them. Only the length of a short block on one line is judged here.
 
-use crate::lexer::{self, Tok, Token};
+use std::collections::HashMap;
 
-/// The text of `src` in its layout. `toks` are the tokens of `src`, which must parse.
-pub(crate) fn format(src: &str, toks: &[Token]) -> String {
-    let mut layout = Layout::new(src);
-    let comments = lexer::comments(src);
-    let mut comments = comments.iter().peekable();
-    for (k, token) in toks.iter().enumerate() {
-        while let Some(&(from, to)) = comments.next_if(|c| c.0 < token.pos.offset as usize) {
-            let next = toks[k..].iter().find(|t| t.tok != Tok::Nl);
-            layout.comment(from, to, next.unwrap_or(token));
-        }
-        match token.tok {
-            Tok::Nl => layout.before = Before::Start,
-            Tok::Eof => {}
-            _ => layout.token(token),
-        }
-    }
+use crate::fmt_forms::{self, Item};
+use crate::lexer::{Tok, Token};
+use crate::parser::Mark;
+
+/// The longest line, in characters, that a block may stand on with its head; a tab counts as one.
+const SHORT_LINE: usize = 100;
+
+/// The text of `src` in its layout. `toks` are the tokens of `src`, which must parse, and
+/// `marks` what the parser found in them.
+pub(crate) fn format(src: &str, toks: &[Token], marks: &HashMap<u32, Mark>) -> String {
+    let items = fmt_forms::canonical(src, toks, marks);
+    let mut layout = Layout::new();
+    layout.items(&items);
     render(&layout.lines)
 }
 
@@ -35,6 +33,7 @@ enum Kind {
 }
 
 /// An open bracket; the outermost one is the file. Levels count tabs.
+#[derive(Clone)]
 struct Frame {
     kind: Kind,
     /// Level of a line that starts with the closing bracket.
@@ -72,9 +71,6 @@ struct Line<'a> {
 }
 
 struct Layout<'a> {
-    src: &'a str,
-    /// Offset behind the last token or comment.
-    end: usize,
     lines: Vec<Line<'a>>,
     frames: Vec<Frame>,
     last: Option<&'a str>,
@@ -95,7 +91,7 @@ const CLOSERS: [&str; 3] = [")", "]", "}"];
 const VALUE_WORDS: [&str; 8] = ["true", "false", "none", "self", "void", "ok", "err", "some"];
 
 impl<'a> Layout<'a> {
-    fn new(src: &'a str) -> Self {
+    fn new() -> Self {
         let file = Frame {
             kind: Kind::Block,
             close: 0,
@@ -105,8 +101,6 @@ impl<'a> Layout<'a> {
             of_type: false,
         };
         Layout {
-            src,
-            end: 0,
             lines: Vec::new(),
             frames: vec![file],
             last: None,
@@ -128,44 +122,106 @@ impl<'a> Layout<'a> {
         self.last.is_some_and(|l| ops.contains(&l))
     }
 
-    fn token(&mut self, token: &Token) {
-        let (from, to) = (token.pos.offset as usize, token.end as usize);
-        let breaks = self.breaks(from);
-        let opening = self.opening(&token.tok);
+    fn items(&mut self, items: &[Item<'a>]) {
+        // the token behind the item, for comments
+        let mut next = 0;
+        let mut k = 0;
+        while k < items.len() {
+            next = next.max(k + 1);
+            while items[k].is_comment() && items.get(next).is_some_and(Item::is_comment) {
+                next += 1;
+            }
+            self.item(&items[k], items[k].breaks, items.get(next));
+            let mut last = k;
+            while let Some(close) = items[last].short_until {
+                last = self.short_block(items, last + 1, close);
+            }
+            k = last + 1;
+        }
+    }
+
+    fn item(&mut self, item: &Item<'a>, breaks: usize, next: Option<&Item>) {
+        if item.after_nl {
+            self.before = Before::Start;
+        }
+        match item.tok {
+            Some(tok) => self.token(tok, item.text, breaks),
+            None => self.comment(item, next),
+        }
+    }
+
+    /// Lays out the block whose first token is `first`, on the line of its `{` if that line is
+    /// short enough then, and returns the last item it laid out. The line is counted up to where
+    /// it breaks next; a second block on it is judged after this one.
+    fn short_block(&mut self, items: &[Item<'a>], first: usize, close: usize) -> usize {
+        let start = self.code().len();
+        let saved = Layout {
+            lines: Vec::new(),
+            frames: self.frames.clone(),
+            ..*self
+        };
+        let more = items[close..]
+            .windows(2)
+            .take_while(|w| w[0].short_until.is_none() && w[1].breaks == 0 && !w[1].is_comment());
+        let end = close + more.count();
+        for (k, item) in items.iter().enumerate().take(end + 1).skip(first) {
+            let breaks = if k == close { 0 } else { item.breaks };
+            self.item(item, if k == first { 0 } else { breaks }, None);
+        }
+        if self.width_around(start) <= SHORT_LINE {
+            return end;
+        }
+        let lines = std::mem::take(&mut self.lines);
+        *self = Layout { lines, ..saved };
+        self.code().truncate(start);
+        for item in &items[first..=close] {
+            self.item(item, item.breaks, None);
+        }
+        close
+    }
+
+    /// The characters of the last line of code, of a raw string only the part on the line that
+    /// holds byte `at`.
+    fn width_around(&self, at: usize) -> usize {
+        let Some(line) = self.lines.last() else {
+            return 0;
+        };
+        let (before, behind) = line.code.split_at(at);
+        let (level, before) = match before.rsplit_once('\n') {
+            Some((_, end)) => (0, end),
+            None => (line.level, before),
+        };
+        let behind = behind.split('\n').next().unwrap_or("");
+        level + before.chars().count() + behind.chars().count()
+    }
+
+    fn token(&mut self, tok: &Tok, text: &'a str, breaks: usize) {
+        let opening = self.opening(tok);
         let starts_element = self.starts_element();
         if breaks > 0 || self.lines.is_empty() {
-            let level = self.level_of(&token.tok);
-            self.start_line(level, breaks > 1 && !is_op(&token.tok, &CLOSERS));
-        } else if !self.glued(&token.tok, opening) {
+            let level = self.level_of(tok);
+            self.start_line(level, breaks > 1 && !is_op(tok, &CLOSERS));
+        } else if !self.glued(tok, opening) {
             self.code().push(' ');
         }
-        let text = &self.src[from..to];
         self.code().push_str(text);
         if starts_element {
             self.frame().element = self.level();
         }
-        self.before = self.meaning(&token.tok);
-        self.track_brackets(&token.tok, opening);
+        self.before = self.meaning(tok);
+        self.track_brackets(tok, opening);
         self.last = Some(text);
-        self.end = to;
     }
 
-    /// `next` is the token behind the comment.
-    fn comment(&mut self, from: usize, to: usize, next: &Token) {
-        let breaks = self.breaks(from);
-        if breaks > 0 || self.lines.is_empty() {
-            let level = self.comment_level(from, next);
-            self.start_line(level, breaks > 1);
+    /// `next` is the token behind the comment, if there is one.
+    fn comment(&mut self, comment: &Item<'a>, next: Option<&Item>) {
+        if comment.breaks > 0 || self.lines.is_empty() {
+            let level = self.comment_level(comment.column, next);
+            self.start_line(level, comment.breaks > 1);
         }
         if let Some(line) = self.lines.last_mut() {
-            line.comment = self.src[from..to].trim_end_matches([' ', '\t', '\r']);
+            line.comment = comment.text.trim_end_matches([' ', '\t', '\r']);
         }
-        self.end = to;
-    }
-
-    /// The line breaks between the last token or comment and `from`.
-    fn breaks(&self, from: usize) -> usize {
-        self.src[self.end..from].matches('\n').count()
     }
 
     fn start_line(&mut self, level: usize, blank_above: bool) {
@@ -205,15 +261,18 @@ impl<'a> Layout<'a> {
     /// A comment on its own line stands like the code below it, but above a closing bracket
     /// like the code before it. Above a `case` both happen: it keeps the level of `case` if the
     /// author gave both the same column.
-    fn comment_level(&mut self, from: usize, next: &Token) -> usize {
+    fn comment_level(&mut self, column: usize, next: Option<&Item>) -> usize {
+        let Some((tok, next)) = next.and_then(|n| Some((n.tok?, n))) else {
+            return self.level_of(&Tok::Eof);
+        };
         let first = self.last_is(&["{"]);
-        let same_column = column(self.src, from) == column(self.src, next.pos.offset as usize);
         let frame = self.frame();
-        let below_case = frame.kind == Kind::Switch && is_case(&next.tok) && !first && !same_column;
-        if is_op(&next.tok, &CLOSERS) || below_case {
+        let below_case =
+            frame.kind == Kind::Switch && is_case(tok) && !first && column != next.column;
+        if is_op(tok, &CLOSERS) || below_case {
             return frame.inner;
         }
-        self.level_of(&next.tok)
+        self.level_of(tok)
     }
 
     /// What the bracket `tok` opens. A block closes on the level of the line where its
@@ -251,6 +310,12 @@ impl<'a> Layout<'a> {
         } else if is_op(tok, &CLOSERS) && self.frames.len() > 1 {
             self.closed = self.frames.pop().map_or(0, |f| f.close);
         } else if let Some(kind) = announced(tok) {
+            // the branches of one `if` close on the same level, also behind a branch on one line
+            let level = match self.last {
+                _ if *tok == Tok::Kw("else") => self.closed,
+                Some("else") => self.frame().head.map_or(level, |h| h.1),
+                _ => level,
+            };
             self.frame().head = Some((kind, level));
         }
     }
@@ -317,11 +382,6 @@ fn announced(tok: &Tok) -> Option<Kind> {
         Tok::Kw("enum") => Some(Kind::Variants),
         _ => None,
     }
-}
-
-/// The bytes before `offset` on its line; what stands before a comment line or a `case` is blank.
-fn column(src: &str, offset: usize) -> usize {
-    offset - src[..offset].rfind('\n').map_or(0, |i| i + 1)
 }
 
 /// The lines as text, comments behind code aligned.
