@@ -258,7 +258,7 @@ Referenzzählung und Copy-on-Write ([Messungen](docs/measurements.md)).
 ```sh
 dif check main.dif          # Syntax, Namen, Typen
 dif fix main.dif            # Fixes der Meldungen anwenden (alten Code umschreiben)
-dif run main.dif            # übersetzen und starten
+dif run main.dif [args]     # übersetzen und starten
 dif build main.dif -o prog  # natives Programm
 dif test                    # alle test-Blöcke unter .
 ```

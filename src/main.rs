@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -7,17 +8,22 @@ mod fix_diff;
 
 const USAGE: &str = "usage: dif check [--json] [--hints] <file.dif>
        dif fix [--hints] <file.dif | dir>
-       dif run <file.dif>
+       dif run <file.dif> [args]
        dif build <file.dif> [-o <output>]
        dif test [path] [filter] [--all] [--json]
        dif version";
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut own: Vec<OsString> = std::env::args_os().skip(1).collect();
+    // `run` has no options: what follows its file is the program's
+    let is_run = own.first().is_some_and(|command| command == "run");
+    let program = own.split_off(if is_run { own.len().min(2) } else { own.len() });
+    // panics on an argument that is not UTF-8, like `std::env::args`
+    let args: Vec<String> = own.into_iter().map(|a| a.into_string().unwrap()).collect();
     let result = match args.first().map(String::as_str) {
         Some("check") => check(&args[1..]),
         Some("fix") => fix(&args[1..]),
-        Some("run") => run(&args[1..]),
+        Some("run") => run(&args[1..], &program),
         Some("build") => build(&args[1..]),
         Some("test") => dif_test::run(&args[1..], usage, find_cc, work_dir, report),
         Some("version" | "--version" | "-v") => {
@@ -298,13 +304,13 @@ fn build(args: &[String]) -> Result<ExitCode, ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn run(args: &[String]) -> Result<ExitCode, ExitCode> {
+fn run(args: &[String], program: &[OsString]) -> Result<ExitCode, ExitCode> {
     let o = opts(args, false, false)?;
     let dir = work_dir()?;
     let exe = dir.join("program");
     let built = compile(&o.file, &exe, true);
     let status = built.and_then(|()| {
-        Command::new(&exe).status().map_err(|e| {
+        Command::new(&exe).args(program).status().map_err(|e| {
             eprintln!("dif: cannot start the program: {e}");
             ExitCode::from(2)
         })
