@@ -1586,6 +1586,15 @@ impl<'a> Parser<'a> {
         true
     }
 
+    /// `type_top` for a type inside `( … )` or `[ … ]`, where a `(` is a function type again
+    /// even in the return type of a function literal.
+    fn type_within(&mut self, name: &mut String, nested: &mut bool) -> bool {
+        let outer = std::mem::replace(&mut self.no_fn, false);
+        let read = self.type_top(name, nested);
+        self.no_fn = outer;
+        read
+    }
+
     fn base_type(&mut self, name: &mut String, nested: &mut bool) -> bool {
         match self.peek() {
             Tok::Op("[") => match self.bracket(0) {
@@ -1652,7 +1661,7 @@ impl<'a> Parser<'a> {
             }
             first = false;
             let mut arg = String::new();
-            if !self.type_top(&mut arg, nested) {
+            if !self.type_within(&mut arg, nested) {
                 return false;
             }
             name.push_str(&arg);
@@ -1752,7 +1761,7 @@ impl<'a> Parser<'a> {
         let read = if self.is_op("(") {
             self.elem_type(&mut first, nested)
         } else {
-            self.type_top(&mut first, nested)
+            self.type_within(&mut first, nested)
         };
         if !read || !self.expect_op("]") {
             return false;
@@ -2003,7 +2012,7 @@ impl<'a> Parser<'a> {
             let open = self.pos();
             self.bump();
             let mut inner = String::new();
-            if !self.type_top(&mut inner, nested) || !self.close(open, ")") {
+            if !self.type_within(&mut inner, nested) || !self.close(open, ")") {
                 return false;
             }
             // only `!E` needs the parentheses; `[](?int)` is `[]?int`

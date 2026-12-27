@@ -220,6 +220,24 @@ fn a_function_or_result_type_keeps_its_parentheses_as_an_element() {
     }
 }
 
+#[test]
+fn a_list_form_in_the_return_type_of_a_literal_is_one_message() {
+    let src = "void main() {\n\tprint([1].map([int(int)](int i) {\n\t\treturn []\n\t}).len())\n}\n";
+    let want = diag(
+        src,
+        "R5.list_form",
+        src.find("[int").unwrap(),
+        "a list type is written `[]T`",
+        "[](int(int))",
+    );
+    let got = dif::check_source(src);
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert_eq!(
+        (got[0].id, got[0].pos, &got[0].hint),
+        (want.id, want.pos, &want.hint)
+    );
+}
+
 /// A second `?` or `!E` is an error of its own: no fix drops it.
 #[test]
 fn a_doubled_mark_inside_a_type_leaves_no_fix() {

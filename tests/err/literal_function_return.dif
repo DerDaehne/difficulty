@@ -1,0 +1,6 @@
+// expect: error[R8] 4:10
+void main() {
+	print([1].map(?(int(int))(int i) {
+		return err("odd")
+	}).len())
+}
