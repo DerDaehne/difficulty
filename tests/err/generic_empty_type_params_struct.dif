@@ -1,0 +1,9 @@
+// expect: error[R27] 2:17
+pub struct Point[] {
+	int x
+}
+
+void main() {
+	Point p = Point{x: 3}
+	print(p.x)
+}

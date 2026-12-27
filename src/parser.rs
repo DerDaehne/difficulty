@@ -2055,13 +2055,20 @@ impl<'a> Parser<'a> {
     }
 
     /// `[T, ordered U]` after the name of a function, struct or enum (R27).
-    fn tparams(&mut self) -> Vec<TParam> {
+    fn tparams(&mut self, name: &str) -> Vec<TParam> {
         let mut out = Vec::new();
         if !self.is_op("[") {
             return out;
         }
         let open = self.pos();
         self.bump();
+        if self.is_op("]") {
+            self.bump();
+            let msg = format!("`{name}` has no type parameters; remove `[]`");
+            let d = Diag::new("R27.empty_type_params", open, msg);
+            self.emit(d.fix(open.offset, self.last_end, ""));
+            return out;
+        }
         while !self.is_op("]") && *self.peek() != Tok::Eof {
             let Some((first, fpos)) = self.name() else {
                 break;
@@ -2253,7 +2260,7 @@ impl<'a> Parser<'a> {
             None
         };
         let (name, pos) = self.name()?;
-        let tparams = self.tparams();
+        let tparams = self.tparams(&name);
         let mut params = Vec::new();
         let mut mut_self = None;
         if self.is_op("{") {
@@ -3673,7 +3680,7 @@ impl<'a> Parser<'a> {
     fn struct_decl(&mut self) -> Option<StructDecl> {
         self.bump(); // struct
         let (name, pos) = self.name()?;
-        let tparams = self.tparams();
+        let tparams = self.tparams(&name);
         if !self.expect_op("{") {
             return None;
         }
@@ -3738,7 +3745,7 @@ impl<'a> Parser<'a> {
     fn enum_decl(&mut self) -> Option<EnumDecl> {
         self.bump(); // enum
         let (name, pos) = self.name()?;
-        let tparams = self.tparams();
+        let tparams = self.tparams(&name);
         if !self.expect_op("{") {
             return None;
         }

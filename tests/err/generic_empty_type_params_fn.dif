@@ -1,0 +1,8 @@
+// expect: error[R27] 2:8
+int one[]() {
+	return 1
+}
+
+void main() {
+	print(one())
+}

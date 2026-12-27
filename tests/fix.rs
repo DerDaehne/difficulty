@@ -715,3 +715,33 @@ fn type_alias_becomes_typedef() {
     assert_eq!(out.lines().nth(1), Some("typedef int(int, int) Op"));
     assert!(dif::check_source(&out).is_empty(), "{out}");
 }
+
+#[test]
+fn empty_type_parameters_are_removed_and_the_program_runs() {
+    let before = "// one\npub int one[]() { // gives one\n\treturn 1\n}\n\nstruct P[] { // a point\n\tint x\n}\n\nint P.get[ ]() {\n\treturn self.x\n}\n\nenum E[]{\n\tA\n}\n\nvoid main() {\n\tP p = P{x: 3}\n\tprint(one())\n\tprint(p.get())\n\tprint(E.A)\n}\n";
+    let after = before.replace("[]", "").replace("[ ]", "");
+    let (out, diags, n) = dif::fix_source("main.dif", before, false);
+    assert_eq!((out.as_str(), n), (after.as_str(), 4));
+    assert!(diags.is_empty(), "{diags:?}");
+    let dir = std::env::temp_dir().join(format!("dif-fix-{}-empty-tparams", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("main.dif"), &out).unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_dif"))
+        .current_dir(&dir)
+        .args(["run", "main.dif"])
+        .output()
+        .unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "1\n3\nE.A\n");
+    assert!(run.status.success());
+}
+
+#[test]
+fn a_comment_between_empty_type_parameter_brackets_keeps_them() {
+    let src =
+        "struct P[ // why\n] {\n\tint x\n}\n\nvoid main() {\n\tP p = P{x: 3}\n\tprint(p.x)\n}\n";
+    let (out, diags, n) = dif::fix_source("main.dif", src, false);
+    assert_eq!((out.as_str(), n), (src, 0));
+    assert_eq!(ids(&diags), ["R27.empty_type_params"]);
+    assert_eq!((diags[0].pos.line, diags[0].pos.col), (1, 9));
+}
