@@ -124,3 +124,18 @@ which the C of a function counts its lines.
 
 Speed of the program, one file and 16 parts, CPU time in ms, median of 5: `wc.dif` with 10 MB 71 and
 71; 60 million rounds of small functions, methods and comparisons in different parts 240 and 237.
+
+## An unchanged program
+
+`dif run` keeps the finished program in the user's cache folder. The whole `dif run` with gcc
+16.2.0, wall time in ms, medians of 40 runs taking turns (dense: 11), load 9 to 24:
+
+| Program | Lines | Without the store | First run | Second run |
+|---|---|---|---|---|
+| `examples/hello.dif` | 3 | 88 | 93 | 3 |
+| `examples/kino.dif` | 206 | 250 | 252 | 6 |
+| dense | 10 871 | 1 498 | 1 542 | 84 |
+
+The first run asks the C compiler for the files it uses, about 5 ms more than asking for the version.
+What remains in the second run is checking and writing the C. `XDG_CACHE_HOME=/dev/null` turns the
+store off for measurements.

@@ -2,8 +2,8 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
+mod dif_command;
 mod sources;
 use sources::error_sources;
 
@@ -194,7 +194,7 @@ impl Dir {
 
     /// Runs `dif <args>` in the directory: (stdout, stderr, exit code).
     fn dif(&self, args: &[&str]) -> (String, String, i32) {
-        let r = Command::new(env!("CARGO_BIN_EXE_dif"))
+        let r = dif_command::dif()
             .current_dir(&self.0)
             .args(args)
             .output()
@@ -801,7 +801,7 @@ fn empty_type_parameters_are_removed_and_the_program_runs() {
     let dir = std::env::temp_dir().join(format!("dif-fix-{}-empty-tparams", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("main.dif"), &out).unwrap();
-    let run = Command::new(env!("CARGO_BIN_EXE_dif"))
+    let run = dif_command::dif()
         .current_dir(&dir)
         .args(["run", "main.dif"])
         .output()
@@ -831,7 +831,7 @@ fn test_a_pattern_with_module_types_is_fixed_and_prints_the_same() {
     std::fs::write(dir.join("geo.dif"), lib).unwrap();
     std::fs::write(dir.join("main.dif"), main).unwrap();
     let dif = |args: &[&str]| {
-        let out = Command::new(env!("CARGO_BIN_EXE_dif"))
+        let out = dif_command::dif()
             .current_dir(&dir)
             .args(args)
             .output()

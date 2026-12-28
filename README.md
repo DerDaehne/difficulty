@@ -256,6 +256,11 @@ dif build main.dif -o prog  # natives Programm
 dif test                    # alle test-Blöcke unter .
 ```
 
+`dif run` hebt fertige Programme in `~/.cache/dif` auf (mit gesetztem `XDG_CACHE_HOME` in
+`$XDG_CACHE_HOME/dif`) und startet ein unverändertes Programm von dort, ohne den C-Compiler. Der
+Ordner wird höchstens 200 MB groß, `dif` räumt ihn selbst auf, und er lässt sich jederzeit löschen.
+Die anderen Befehle benutzen ihn nicht.
+
 ## Stand
 
 Früh, aber benutzbar. Gebaut sind die Teile 1 bis 2d der [Spezifikation](docs/spec.md):

@@ -1,8 +1,10 @@
 //! The temporary folder and the running C compilers. Neither outlives `dif`, also when a signal
 //! ends it.
 
-use std::io::Read;
+use std::fs::OpenOptions;
+use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
+use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -57,6 +59,14 @@ pub fn remove(dir: &Path) {
 pub fn write(file: &Path, text: &str) -> std::io::Result<()> {
     let _lock = lock();
     std::fs::write(file, text)
+}
+
+/// `program` as a file that can be started.
+pub fn write_program(file: &Path, program: &[u8]) -> std::io::Result<()> {
+    let _lock = lock();
+    let mut new = OpenOptions::new();
+    let mut file = new.write(true).create_new(true).mode(0o777).open(file)?;
+    file.write_all(program)
 }
 
 pub fn cores() -> usize {

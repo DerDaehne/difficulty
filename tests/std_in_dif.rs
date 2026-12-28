@@ -7,6 +7,7 @@ use std::process::Command;
 
 use dif::{Memory, Source, Start};
 
+mod dif_command;
 mod in_parts;
 
 /// A program whose `std.io` has the functions of `std`.
@@ -98,7 +99,7 @@ impl Dir {
 
     /// `dif <args>` in the folder: stdout, stderr and exit code.
     fn dif(&self, args: &[&str]) -> (String, String, Option<i32>) {
-        let mut dif = Command::new(env!("CARGO_BIN_EXE_dif"));
+        let mut dif = dif_command::dif();
         output(dif.current_dir(&self.0).args(args))
     }
 }

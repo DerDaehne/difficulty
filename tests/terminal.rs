@@ -12,6 +12,8 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+mod dif_command;
+
 mod c {
     use std::ffi::{c_char, c_ulong, c_void};
     #[cfg(target_os = "linux")]
@@ -68,7 +70,7 @@ impl Dir {
 
     /// `dif <args>` in this folder, for a UTF-8 terminal that knows colours.
     fn dif(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_dif"));
+        let mut command = dif_command::dif();
         for name in ["NO_COLOR", "LC_ALL", "LC_CTYPE", "COLUMNS"] {
             command.env_remove(name);
         }
@@ -662,6 +664,29 @@ fn the_line_is_gone_before_the_program_writes() {
     assert_eq!(text.rsplit(ERASE).next(), Some("hello\n"), "{text:?}");
 }
 
+/// The first run is slow enough to show the line; the second finds the program in the store.
+#[test]
+fn a_program_from_the_store_is_not_compiled_in_the_line() {
+    let d = Dir::new("live-stored");
+    d.file("kino.dif", HELLO);
+    let slow = "case \"$*\" in *-o*) sleep 0.5 ;; esac\nexec \"$REAL_CC\" \"$@\"";
+    let cc = d
+        .file("cc-slow", &format!("#!/bin/sh\n{slow}\n"))
+        .0
+        .join("cc-slow");
+    std::fs::set_permissions(&cc, PermissionsExt::from_mode(0o755)).unwrap();
+    let store = dif_command::new_cache_folder();
+    let shown = || {
+        let mut command = d.dif(&["run", "kino.dif"]);
+        command.env("CC", &cc).env("XDG_CACHE_HOME", &store);
+        let (text, code) = run(&mut command);
+        assert_eq!(code, 0);
+        assert!(text.ends_with("hello\n"), "{text:?}");
+        text.contains("compiling")
+    };
+    assert_eq!([shown(), shown()], [true, false]);
+}
+
 #[test]
 fn a_program_in_parts_counts_the_finished_ones() {
     let d = Dir::new("live-parts");
@@ -931,7 +956,7 @@ wait"#;
         };
     }
     shell.current_dir(&d.0).args(["-c", script]);
-    shell.env("DIF", Path::new(env!("CARGO_BIN_EXE_dif")));
+    shell.env("DIF", Path::new(dif_command::PATH));
     let (text, _) = run(&mut shell);
     assert!(plain(&text).contains("✓ kino · "), "{text:?}");
     assert!(frames(&text).is_empty(), "{text:?}");

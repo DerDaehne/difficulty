@@ -406,7 +406,7 @@ for size in "${@:-1 1000 3000 10900}"; do
 			measure "start -O$o" "$T/exe$o"
 		done
 		for o in 2 1 0; do
-			measure "dif run -O$o" env CC="$T/cc-O$o" "$DIF" run "$T/p$n.dif"
+			measure "dif run -O$o" env XDG_CACHE_HOME=/dev/null CC="$T/cc-O$o" "$DIF" run "$T/p$n.dif"
 		done
 		measure "dif build" env CC="$CC" "$DIF" build "$T/p$n.dif" -o "$T/out"
 	done

@@ -4,6 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+mod dif_command;
+
 use dif::diag::{Diag, Pos};
 use dif::{Memory, Start};
 
@@ -55,7 +57,7 @@ fn folder_with(files: Files) -> PathBuf {
 /// `dif <args>` in a fresh folder holding `files`; returns (stdout, stderr, exit code).
 fn dif(files: Files, args: &[&str]) -> (String, String, i32) {
     let dir = folder_with(files);
-    let r = Command::new(env!("CARGO_BIN_EXE_dif"))
+    let r = dif_command::dif()
         .current_dir(&dir)
         .args(args)
         .output()
@@ -1867,7 +1869,7 @@ fn type_arguments_at_a_value_of_a_module_are_removed_only_in_the_file_of_the_cal
         let program = |line: &str| format!("use util\n\nvoid main() {{\n\t{line}\n}}\n");
         let util = format!("{UTIL}\nvoid main() {{\n\tprint(max[int](1, 2))\n}}\n");
         let dir = folder_with(&[("main.dif", &program(old)), ("util.dif", &util)]);
-        let r = Command::new(env!("CARGO_BIN_EXE_dif"))
+        let r = dif_command::dif()
             .current_dir(&dir)
             .args(["fix", "main.dif"])
             .output()

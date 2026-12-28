@@ -4,6 +4,8 @@
 use std::process::Command;
 use std::time::Duration;
 
+mod dif_command;
+
 const DECLS: &str = "enum Tree[T] {
 	Empty
 	Leaf(T v)
@@ -115,7 +117,7 @@ fn a_call_through_a_module_is_checked_in_time() {
     let main = format!("use lib\n\nvoid main() {{\n\tint n = 1\n\tprint({call} + n)\n}}\n");
     std::fs::write(dir.join("lib.dif"), lib).unwrap();
     std::fs::write(dir.join("main.dif"), main).unwrap();
-    let mut check = Command::new(env!("CARGO_BIN_EXE_dif"));
+    let mut check = dif_command::dif();
     let check = check.args(["check", "main.dif"]).current_dir(&dir);
     let mut child = check.spawn().unwrap();
     let end = std::time::Instant::now() + Duration::from_secs(5);

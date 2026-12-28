@@ -13,6 +13,17 @@ pub const QUICK: &[&str] = &["-O1", "-DDIF_QUICK_BUILD"];
 /// The compiled runtime (see `build.rs`); empty if `dif` was built without a C compiler.
 const RUNTIME: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/dif_rt.o"));
 
+const LANGUAGE: &str = "-std=c11";
+/// What the generated C relies on.
+const SEMANTICS: &[&str] = &["-fno-strict-aliasing", "-ffp-contract=off"];
+const LIBRARIES: &str = "-lm";
+
+/// Everything that decides which program comes out, for the store of `dif run`.
+pub fn key(compiler: &str, flags: &[&str], link_flags: &[&str], code: &Code) -> Vec<u8> {
+    let arguments = (LANGUAGE, flags, SEMANTICS, link_flags, LIBRARIES);
+    format!("{compiler}\n{arguments:?}\n{}", code.whole()).into_bytes()
+}
+
 /// Each part repeats the reading of the runtime, so it gets at least this many bytes of the
 /// program's C; a program with less than two parts stays one file (bench/README.md).
 const PART_BYTES: usize = 20_000;
@@ -108,14 +119,15 @@ impl Compiler<'_> {
     fn call(&self, more: &[&str], inputs: &[&Path], out: &Path) -> Result<(), Failure> {
         let mut command = Command::new(self.cc);
         command
-            .arg("-std=c11")
+            .arg(LANGUAGE)
             .args(self.flags)
             .args(more)
-            .args(["-fno-strict-aliasing", "-ffp-contract=off", "-o"])
+            .args(SEMANTICS)
+            .arg("-o")
             .arg(out)
             .args(inputs);
         if !more.contains(&"-c") {
-            command.args(self.link_flags).arg("-lm");
+            command.args(self.link_flags).arg(LIBRARIES);
         }
         let cc = self.cc;
         let r = work::output(&mut command).map_err(|e| Failure {
@@ -159,4 +171,26 @@ fn part_count(size: usize, total: usize) -> usize {
     let cores = (work::cores() * size + total / 2) / total.max(1);
     let most = (size / PART_BYTES).min(MOST_PARTS).min(cores);
     most.checked_ilog2().map_or(1, |exponent| 1 << exponent)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_key_has_the_compiler_the_flags_and_the_whole_c() {
+        let code = |number: u8| {
+            let src = format!("void main() {{\n\tprint({number})\n}}\n");
+            let start = dif::Start::single("main.dif", src.as_bytes());
+            dif::program_code(&start, &dif::Disk).unwrap_or_else(|c| panic!("{:?}", c.diags))
+        };
+        let first = key("cc 1", QUICK, &["-s"], &code(1));
+        assert!(first == key("cc 1", QUICK, &["-s"], &code(1)));
+        assert!(first != key("cc 2", QUICK, &["-s"], &code(1)));
+        assert!(first != key("cc 1", &["-O2"], &["-s"], &code(1)));
+        assert!(first != key("cc 1", QUICK, &[], &code(1)));
+        assert!(first != key("cc 1", QUICK, &["-s"], &code(2)));
+        let runtime = String::from_utf8_lossy(&first).contains("define DIF_PANIC_EXIT");
+        assert!(runtime, "the C includes the runtime");
+    }
 }

@@ -3,8 +3,9 @@
 //! Every program is built and run; the expected text of a value is written out by hand.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
+
+mod dif_command;
 
 const GEO: &str = "pub struct Spot {
 	int x
@@ -144,11 +145,7 @@ impl Drop for Dir {
 }
 
 fn dif(command: &str, main: &Path) -> (Option<i32>, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_dif"))
-        .arg(command)
-        .arg(main)
-        .output()
-        .unwrap();
+    let out = dif_command::dif().arg(command).arg(main).output().unwrap();
     let text = [out.stdout, out.stderr].concat();
     (out.status.code(), String::from_utf8(text).unwrap())
 }

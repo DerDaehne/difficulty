@@ -5,6 +5,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+mod dif_command;
+
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
 /// Two files; the program aborts in the runtime, called from the second one.
@@ -37,7 +39,7 @@ impl Project {
     fn dif(&self, args: &[&str], cc: &str, bad: Option<&Path>) -> ((String, String, i32), String) {
         let log = self.0.join("calls");
         std::fs::write(&log, "").unwrap();
-        let r = Command::new(env!("CARGO_BIN_EXE_dif"))
+        let r = dif_command::dif()
             .current_dir(&self.0)
             .args(args)
             .env("CC", format!("{ROOT}/tests/cc/record.sh"))
@@ -143,7 +145,7 @@ fn an_object_that_does_not_fit_is_replaced_without_a_word() {
 fn the_error_of_the_program_itself_is_shown_not_the_one_of_linking() {
     let p = Project::new("rejected");
     for command in ["run", "test"] {
-        let r = Command::new(env!("CARGO_BIN_EXE_dif"))
+        let r = dif_command::dif()
             .current_dir(&p.0)
             .args([command, "main.dif"])
             .env("CC", format!("{ROOT}/tests/cc/show_args.sh"))

@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 
+mod dif_command;
+
 use dif::diag::{Diag, Pos};
 use dif::{Disk, Memory, Source, Start};
 
@@ -84,7 +86,7 @@ fn folder_with(files: &[(&str, &str)]) -> PathBuf {
 
 /// `dif <args>` in `cwd`; returns (stdout, stderr, exit code).
 fn dif(cwd: &Path, args: &[&str]) -> (String, String, i32) {
-    let r = Command::new(env!("CARGO_BIN_EXE_dif"))
+    let r = dif_command::dif()
         .current_dir(cwd)
         .args(args)
         .output()

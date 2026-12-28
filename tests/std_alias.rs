@@ -2,7 +2,8 @@
 //! written (R16). `{s}` is the name the file gives `std.io`.
 
 use std::path::Path;
-use std::process::Command;
+
+mod dif_command;
 
 use dif::diag::{Diag, Pos};
 use dif::{Memory, Start};
@@ -56,7 +57,7 @@ fn run(cell: &str, src: &str) -> (String, String, i32) {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("main.dif"), src).unwrap();
     std::fs::write(dir.join("io.dif"), OWN_IO).unwrap();
-    let r = Command::new(env!("CARGO_BIN_EXE_dif"))
+    let r = dif_command::dif()
         .current_dir::<&Path>(&dir)
         .args(["run", "main.dif"])
         .output()

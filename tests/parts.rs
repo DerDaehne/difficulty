@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+mod dif_command;
 mod in_parts;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
@@ -28,7 +29,7 @@ impl Dir {
 
     /// `dif <args>` that compiles in `parts` with the C compiler `cc`.
     fn dif(&self, args: &[&str], parts: usize, cc: &Path) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_dif"));
+        let mut command = dif_command::dif();
         command
             .current_dir(&self.0)
             .args(args)
@@ -194,7 +195,7 @@ fn generated(lines: usize, dir: &Dir) -> String {
         .arg(format!("{ROOT}/bench/build_time.sh"))
         .args(["write", &lines.to_string()])
         .arg(&file)
-        .env("DIF", env!("CARGO_BIN_EXE_dif"))
+        .env("DIF", dif_command::PATH)
         .output()
         .unwrap();
     assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));

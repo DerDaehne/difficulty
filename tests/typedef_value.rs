@@ -3,6 +3,8 @@
 
 use std::process::Command;
 
+mod dif_command;
+
 const DECLS: &str = "struct Point {
 	int x
 }
@@ -298,7 +300,7 @@ fn a_literal_that_returns_a_typedef_is_unchanged() {
 }
 
 fn dif(args: &[&str], dir: &std::path::Path) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_dif"))
+    let out = dif_command::dif()
         .args(args)
         .current_dir(dir)
         .output()

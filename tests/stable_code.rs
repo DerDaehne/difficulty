@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+mod dif_command;
 mod in_parts;
 
 type Files<'a> = &'a [(&'a str, &'a str)];
@@ -244,7 +245,7 @@ impl Dir {
     }
 
     fn dif(&self, args: &[&str]) -> std::process::Output {
-        let mut dif = Command::new(env!("CARGO_BIN_EXE_dif"));
+        let mut dif = dif_command::dif();
         dif.current_dir(&self.0).args(args).output().unwrap()
     }
 }

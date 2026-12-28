@@ -2,7 +2,7 @@
 //! `ok(…)`, `err(…)` or `some(…)`, and a sign behind `try`. Every suggestion a hint makes is
 //! written out as a program, built and run.
 
-use std::process::Command;
+mod dif_command;
 
 use dif::{check_source, fix_source};
 
@@ -25,7 +25,7 @@ fn prints(src: &str, stdout: &str) {
     let dir = std::env::temp_dir().join(format!("dif-patterns-{}-{n}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("main.dif"), src).unwrap();
-    let r = Command::new(env!("CARGO_BIN_EXE_dif"))
+    let r = dif_command::dif()
         .current_dir(&dir)
         .args(["run", "main.dif"])
         .output()

@@ -1,7 +1,7 @@
 //! The hints where a value may be missing (`?T`, `T!E`) or two `rune` are calculated.
 //! Every suggestion a hint makes is written back into the program, built and run.
 
-use std::process::Command;
+mod dif_command;
 
 use dif::check_source;
 use dif::diag::Diag;
@@ -14,7 +14,7 @@ fn dif(command: &str, src: &str) -> (String, String, Option<i32>, String) {
     let dir = std::env::temp_dir().join(format!("dif-missing-{}-{n}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("main.dif"), src).unwrap();
-    let r = Command::new(env!("CARGO_BIN_EXE_dif"))
+    let r = dif_command::dif()
         .current_dir(&dir)
         .args([command, "main.dif"])
         .output()

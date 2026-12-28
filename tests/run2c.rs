@@ -6,6 +6,8 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
+mod dif_command;
+
 fn work(name: &str) -> PathBuf {
     // a counter in the name: two builds never share a directory, whatever names tests pass
     static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -511,7 +513,7 @@ fn driver_links_the_math_library() {
     )
     .unwrap();
     let exe = dir.join("m");
-    let r = Command::new(env!("CARGO_BIN_EXE_dif"))
+    let r = dif_command::dif()
         .args(["build"])
         .arg(&src)
         .arg("-o")
@@ -539,7 +541,7 @@ fn driver_exit_code_3_is_a_c_compiler_that_rejects_the_code() {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(&cc, std::fs::Permissions::from_mode(0o755)).unwrap();
     let hello = format!("{}/examples/hello.dif", env!("CARGO_MANIFEST_DIR"));
-    let r = Command::new(env!("CARGO_BIN_EXE_dif"))
+    let r = dif_command::dif()
         .args(["run", &hello])
         .env("CC", &cc)
         .output()

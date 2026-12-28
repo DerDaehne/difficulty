@@ -5,34 +5,34 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-const PROGRAM: &str = "use std.os\n\nvoid main() {\n\tprint(os.args())\n}\n";
+mod dif_command;
 
-const DIF: &str = env!("CARGO_BIN_EXE_dif");
+const PROGRAM: &str = "use std.os\n\nvoid main() {\n\tprint(os.args())\n}\n";
 
 /// A folder with `main.dif` and its built program `built`.
 fn built(name: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("main.dif"), PROGRAM).unwrap();
-    let out = run(&dir, DIF, &["build", "main.dif", "-o", "built"]);
+    let out = run(
+        dif_command::dif(),
+        &dir,
+        &["build", "main.dif", "-o", "built"],
+    );
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     dir
 }
 
-fn run<S: AsRef<OsStr>>(dir: &Path, program: &str, args: &[S]) -> Output {
-    Command::new(program)
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .unwrap()
+fn run<S: AsRef<OsStr>>(mut command: Command, dir: &Path, args: &[S]) -> Output {
+    command.args(args).current_dir(dir).output().unwrap()
 }
 
 /// Runs both ways with `args`, expects the same outcome and returns it.
 fn same_as_built(dir: &Path, args: &[&[u8]]) -> Output {
     let args: Vec<&OsStr> = args.iter().map(|a| OsStr::from_bytes(a)).collect();
-    let direct = run(dir, dir.join("built").to_str().unwrap(), &args);
+    let direct = run(Command::new(dir.join("built")), dir, &args);
     let through_dif = [&[OsStr::new("run"), OsStr::new("main.dif")], &args[..]].concat();
-    let out = run(dir, DIF, &through_dif);
+    let out = run(dif_command::dif(), dir, &through_dif);
     assert_eq!(
         (out.status.code(), &out.stdout, &out.stderr),
         (direct.status.code(), &direct.stdout, &direct.stderr)
@@ -70,7 +70,7 @@ fn run_leaves_invalid_utf8_to_the_program() {
 #[test]
 fn an_option_before_the_file_is_still_rejected() {
     let dir = built("run-args-option");
-    let out = run(&dir, DIF, &["run", "--x", "main.dif"]);
+    let out = run(dif_command::dif(), &dir, &["run", "--x", "main.dif"]);
     assert_eq!(out.status.code(), Some(2));
     assert!(out.stdout.is_empty());
     let err = String::from_utf8_lossy(&out.stderr);

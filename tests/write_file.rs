@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::OnceLock;
 
+mod dif_command;
+
 /// `w <file|lines> <path> <text>` or `w copy <from> <to>`, then prints `after`.
 const PROGRAM: &str = r#"use std.io
 use std.os
@@ -29,7 +31,7 @@ fn program() -> &'static Path {
     BUILT.get_or_init(|| {
         let dir = fresh_dir("write-file-program");
         fs::write(dir.join("w.dif"), PROGRAM).unwrap();
-        let out = Command::new(env!("CARGO_BIN_EXE_dif"))
+        let out = dif_command::dif()
             .args(["build", "w.dif", "-o", "w"])
             .current_dir(&dir)
             .output()

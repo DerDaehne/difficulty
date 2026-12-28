@@ -4,6 +4,8 @@
 use dif::check_source;
 use dif::diag::Diag;
 
+mod dif_command;
+
 fn codes(src: &str) -> Vec<&'static str> {
     check_source(src).into_iter().map(|d| d.code).collect()
 }
@@ -471,7 +473,7 @@ fn every_command_names_the_encoding_alike() {
             (&["fmt", "-"], 1),
         ];
         for &(args, code) in commands {
-            let r = std::process::Command::new(env!("CARGO_BIN_EXE_dif"))
+            let r = dif_command::dif()
                 .current_dir(&dir)
                 .args(args)
                 .stdin(std::fs::File::open(&file).unwrap())

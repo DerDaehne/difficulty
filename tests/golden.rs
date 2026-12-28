@@ -5,6 +5,7 @@
 use std::path::Path;
 use std::process::Command;
 
+mod dif_command;
 mod in_parts;
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
@@ -82,7 +83,7 @@ fn output(exe: &Path, dir: &Path) -> (String, String, i32) {
 fn dif_test(name: &str, src: &str, json: bool) -> (String, i32) {
     let dir = unique_dir(name);
     std::fs::write(dir.join("main.dif"), src).unwrap();
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_dif"));
+    let mut cmd = dif_command::dif();
     cmd.current_dir(&dir).args(["test", "main.dif"]);
     if json {
         cmd.arg("--json");

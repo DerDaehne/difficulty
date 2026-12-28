@@ -7,6 +7,8 @@ use dif::diag::Diag;
 use term::{count, failure, plain, Stream, Style, Text};
 
 mod c_compiler;
+mod cache;
+mod cc_identity;
 mod char_table;
 mod dif_test;
 mod excerpt;
@@ -458,7 +460,10 @@ fn build(args: &[String]) -> Result<ExitCode, ExitCode> {
             .file_stem()
             .map_or("a.out".into(), |s| s.to_string_lossy().into_owned())
     });
-    let built = compile(&o.file, Path::new(&out), false);
+    let built = checked_code(&o.file).and_then(|code| {
+        let cc = find_cc()?;
+        compile(&code, &cc, &o.file, Path::new(&out), false)
+    });
     work::remove(&work_dir()?);
     built?;
     let mut facts = vec![(Style::Strong, out.clone())];
@@ -481,11 +486,13 @@ fn run(args: &[String], program: &[OsString]) -> Result<ExitCode, ExitCode> {
     let o = opts(args, false, false)?;
     let dir = work_dir()?;
     let exe = dir.join("program");
-    let built = compile(&o.file, &exe, true);
-    let status = built.and_then(|()| {
+    let status = make_program(&o.file, &exe).and_then(|new| {
         // the terminal is the program's from here on
         status_line::end();
-        Command::new(&exe).args(program).status().map_err(|e| {
+        let started = Command::new(&exe).args(program).spawn();
+        // only now: the user waits for the program, not for the store
+        new.inspect(NewEntry::save);
+        started.and_then(|mut child| child.wait()).map_err(|e| {
             failure(&format!("cannot start the program: {e}"));
             ExitCode::from(2)
         })
@@ -506,17 +513,80 @@ fn work_dir() -> Result<PathBuf, ExitCode> {
     })
 }
 
-/// `.dif` → C → native program at `out`: built `quick`, or fast to run and in one piece.
-fn compile(file: &str, out: &Path, quick: bool) -> Result<(), ExitCode> {
+/// A program that is not in the store yet.
+struct NewEntry {
+    cache: cache::Cache,
+    key: Vec<u8>,
+    compiler_files: cache::FileStates,
+    program: Vec<u8>,
+}
+
+impl NewEntry {
+    fn save(&self) {
+        self.cache
+            .save(&self.key, &self.compiler_files, &self.program);
+    }
+}
+
+/// Puts the program for `file` at `exe`: from the store, else compiled.
+fn make_program(file: &str, exe: &Path) -> Result<Option<NewEntry>, ExitCode> {
+    let code = checked_code(file)?;
+    let Some((cc, cache, key)) = place_in_cache(&code) else {
+        compile(&code, &find_cc()?, file, exe, true)?;
+        return Ok(None);
+    };
+    let stored = cache.load(&key);
+    if stored.is_some_and(|program| work::write_program(exe, &program).is_ok()) {
+        return Ok(None);
+    }
+    let answer = answer_of(&cc, cc_identity::QUESTION);
+    let compiler_files = cc_identity::files_behind(&answer.unwrap_or_default());
+    if compiler_files.is_empty() {
+        compile(&code, &find_cc()?, file, exe, true)?;
+        return Ok(None);
+    }
+    compile(&code, &cc, file, exe, true)?;
+    // before the start: the program could change its own file
+    let program = std::fs::read(exe).ok();
+    Ok(program.map(|program| NewEntry {
+        cache,
+        key,
+        compiler_files,
+        program,
+    }))
+}
+
+/// The C compiler that `dif run` tries first, the store, and the key of `code` in it.
+fn place_in_cache(code: &dif::Code) -> Option<(String, cache::Cache, Vec<u8>)> {
+    let mut known = cc_candidates().into_iter();
+    let (cc, identity) =
+        known.find_map(|cc| Some((cc.clone(), cc_identity::known_before(&cc)?)))?;
+    let key = c_compiler::key(&identity, c_compiler::QUICK, LINK_FLAGS, code);
+    Some((cc, cache::Cache::open()?, key))
+}
+
+/// Reads and checks `file` and writes its C.
+fn checked_code(file: &str) -> Result<dif::Code, ExitCode> {
     status_line::step("checking", file);
     let bytes = read(file)?;
     let start = dif::Start::single(file, &bytes);
-    let code = dif::program_code(&start, &dif::Disk).map_err(|checked| {
+    dif::program_code(&start, &dif::Disk).map_err(|checked| {
         report(&checked.diags, false, &start);
         close_check(&checked.diags, file);
         ExitCode::FAILURE
-    })?;
-    let cc = find_cc()?;
+    })
+}
+
+const LINK_FLAGS: &[&str] = &["-s"];
+
+/// C → native program at `out`: built `quick`, or fast to run and in one piece.
+fn compile(
+    code: &dif::Code,
+    cc: &str,
+    file: &str,
+    out: &Path,
+    quick: bool,
+) -> Result<(), ExitCode> {
     let dir = work_dir()?;
     let runtime = if quick {
         c_compiler::write_runtime(&dir)
@@ -524,9 +594,9 @@ fn compile(file: &str, out: &Path, quick: bool) -> Result<(), ExitCode> {
         None
     };
     let compiler = c_compiler::Compiler {
-        cc: &cc,
+        cc,
         flags: if quick { c_compiler::QUICK } else { &["-O2"] },
-        link_flags: &["-s"],
+        link_flags: LINK_FLAGS,
         runtime: runtime.as_deref(),
         total: code.size(),
         shown_as: Some(file),
@@ -534,7 +604,7 @@ fn compile(file: &str, out: &Path, quick: bool) -> Result<(), ExitCode> {
     // a folder of their own: the C files go before the program starts, it may run for days
     let c_files = dir.join("c");
     let _ = std::fs::create_dir(&c_files);
-    let built = compiler.compile(&code, &c_files.join("main"), out);
+    let built = compiler.compile(code, &c_files.join("main"), out);
     work::remove(&c_files);
     built.map_err(|failure| {
         term::failure(&failure.message);
@@ -542,20 +612,27 @@ fn compile(file: &str, out: &Path, quick: bool) -> Result<(), ExitCode> {
     })
 }
 
-/// `$CC`, else the first of cc, gcc, clang that answers `--version`.
-fn find_cc() -> Result<String, ExitCode> {
-    let candidates: Vec<String> = match std::env::var("CC") {
+fn cc_candidates() -> Vec<String> {
+    match std::env::var("CC") {
         Ok(cc) if !cc.is_empty() => vec![cc],
         _ => ["cc", "gcc", "clang"].map(String::from).to_vec(),
-    };
-    for cc in &candidates {
-        let ok = Command::new(cc)
-            .arg("--version")
-            .output()
-            .is_ok_and(|o| o.status.success());
-        if ok {
-            return Ok(cc.clone());
-        }
+    }
+}
+
+/// What `cc` prints for `args`; `None` if it is missing or fails.
+fn answer_of(cc: &str, args: &[&str]) -> Option<String> {
+    let said = Command::new(cc).args(args).output().ok()?;
+    let text = [said.stdout, said.stderr].concat();
+    let text = String::from_utf8_lossy(&text).into_owned();
+    said.status.success().then_some(text)
+}
+
+/// `$CC`, else the first of cc, gcc, clang that answers `--version`.
+fn find_cc() -> Result<String, ExitCode> {
+    let candidates = cc_candidates();
+    let mut answering = candidates.iter();
+    if let Some(cc) = answering.find(|cc| answer_of(cc, &["--version"]).is_some()) {
+        return Ok(cc.clone());
     }
     failure(&format!(
         "no C compiler found (tried {}); install gcc or clang, or set CC",

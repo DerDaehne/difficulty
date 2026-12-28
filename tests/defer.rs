@@ -5,6 +5,8 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+mod dif_command;
+
 struct Dir(PathBuf);
 
 impl Dir {
@@ -20,18 +22,14 @@ impl Dir {
     }
 
     /// Runs `command` in the directory: (stdout, stderr, exit code).
-    fn output(&self, command: &str, args: &[&str]) -> (String, String, Option<i32>) {
-        let r = Command::new(command)
-            .current_dir(&self.0)
-            .args(args)
-            .output()
-            .unwrap();
+    fn output(&self, mut command: Command, args: &[&str]) -> (String, String, Option<i32>) {
+        let r = command.current_dir(&self.0).args(args).output().unwrap();
         let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
         (text(&r.stdout), text(&r.stderr), r.status.code())
     }
 
     fn dif(&self, args: &[&str]) -> (String, String, Option<i32>) {
-        self.output(env!("CARGO_BIN_EXE_dif"), args)
+        self.output(dif_command::dif(), args)
     }
 }
 
@@ -222,7 +220,10 @@ void main() {
     let built = dir.dif(&["build", "main.dif", "-o", "main"]);
     assert_eq!(built.2, Some(0), "{}", built.1);
     // one text kept per round would be more than 60 MB
-    let limited = dir.output("sh", &["-c", "ulimit -v 40000 && exec ./main"]);
+    let limited = dir.output(
+        Command::new("sh"),
+        &["-c", "ulimit -v 40000 && exec ./main"],
+    );
     assert_eq!(limited, ("500000\n".to_string(), String::new(), Some(0)));
 }
 

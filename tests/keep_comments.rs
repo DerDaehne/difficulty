@@ -1,8 +1,8 @@
 //! No `fix` removes a comment or comments out code (spec §0.3a).
 
 use std::path::Path;
-use std::process::Command;
 
+mod dif_command;
 mod sources;
 
 /// Every form in which a fix would lose its comment, by the id of the message.
@@ -168,7 +168,7 @@ fn the_command_keeps_the_comment_in_every_file_of_a_program() {
 
 /// Runs `dif <args>` in `dir`: all output and the exit code.
 fn run(dir: &Path, args: &[&str]) -> (String, i32) {
-    let r = Command::new(env!("CARGO_BIN_EXE_dif"))
+    let r = dif_command::dif()
         .current_dir(dir)
         .args(args)
         .output()

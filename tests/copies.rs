@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::Instant;
 
+mod dif_command;
+
 const BUMP: &str = "[]int bump([]int xs, int k) {
     xs[k] = xs[k] + 1
     return xs
@@ -131,10 +133,9 @@ fn hints_are_notes_and_do_not_fail_the_check() {
     let dir = work("cli");
     let file = dir.join("main.dif");
     std::fs::write(&file, BUMP).unwrap();
-    let dif = env!("CARGO_BIN_EXE_dif");
-    let plain = Command::new(dif).arg("check").arg(&file).output().unwrap();
+    let plain = dif_command::dif().arg("check").arg(&file).output().unwrap();
     assert!(plain.status.success() && plain.stderr.is_empty());
-    let r = Command::new(dif)
+    let r = dif_command::dif()
         .args(["check", "--hints"])
         .arg(&file)
         .output()
@@ -145,7 +146,7 @@ fn hints_are_notes_and_do_not_fail_the_check() {
         err.contains("main.dif:1:18: note[H1]: `xs` is changed here"),
         "{err}"
     );
-    let j = Command::new(dif)
+    let j = dif_command::dif()
         .args(["check", "--hints", "--json"])
         .arg(&file)
         .output()
@@ -157,7 +158,7 @@ fn hints_are_notes_and_do_not_fail_the_check() {
     );
     // an error still fails, and shows no hint
     std::fs::write(&file, "void main() {\n    int x = \"a\"\n}\n").unwrap();
-    let bad = Command::new(dif)
+    let bad = dif_command::dif()
         .args(["check", "--hints"])
         .arg(&file)
         .output()
@@ -243,7 +244,7 @@ fn hint_writes_the_name_of_a_module_as_its_file_does() {
     let main = "use util\n\nvoid main() {\n\tprint(util.add([1], 2))\n}\n";
     std::fs::write(dir.join("main.dif"), main).unwrap();
     let dif = |args: &[&str]| {
-        let mut run = Command::new(env!("CARGO_BIN_EXE_dif"));
+        let mut run = dif_command::dif();
         run.current_dir(&dir).args(args).output().unwrap()
     };
     let hinted = dif(&["check", "--hints", "main.dif"]);
@@ -263,7 +264,7 @@ fn json_carries_the_hint_and_a_plain_check_is_silent() {
     let (program, call, _, hint) = HEADS[0];
     std::fs::write(&file, program.replace("CALL", call)).unwrap();
     let check = |args: &[&str]| {
-        let mut run = Command::new(env!("CARGO_BIN_EXE_dif"));
+        let mut run = dif_command::dif();
         run.arg("check").args(args).arg(&file).output().unwrap()
     };
     let json = check(&["--hints", "--json"]);

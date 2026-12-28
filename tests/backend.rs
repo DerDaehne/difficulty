@@ -4,6 +4,8 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+mod dif_command;
+
 fn work(name: &str) -> PathBuf {
     // a counter in the name: two builds never share a directory, whatever names tests pass
     static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -160,14 +162,13 @@ fn panics() {
 
 #[test]
 fn driver() {
-    let dif = env!("CARGO_BIN_EXE_dif");
     let hello = format!("{}/examples/hello.dif", env!("CARGO_MANIFEST_DIR"));
-    let r = Command::new(dif).args(["run", &hello]).output().unwrap();
+    let r = dif_command::dif().args(["run", &hello]).output().unwrap();
     assert_eq!(
         (String::from_utf8_lossy(&r.stdout).as_ref(), r.status.code()),
         ("Hallo, Welt\n", Some(0))
     );
-    let r = Command::new(dif)
+    let r = dif_command::dif()
         .args(["run", &hello])
         .env("CC", "no-such-cc")
         .output()
@@ -177,7 +178,7 @@ fn driver() {
     // build writes a program; a file without main is R1
     let dir = work("driver");
     let exe = dir.join("hello");
-    let r = Command::new(dif)
+    let r = dif_command::dif()
         .args(["build", &hello, "-o"])
         .arg(&exe)
         .output()
@@ -189,7 +190,7 @@ fn driver() {
     );
     let lib = dir.join("lib.dif");
     std::fs::write(&lib, "int f() {\n    return 1\n}\n").unwrap();
-    let r = Command::new(dif).arg("run").arg(&lib).output().unwrap();
+    let r = dif_command::dif().arg("run").arg(&lib).output().unwrap();
     assert_eq!(r.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&r.stderr).contains("error[R1]: no `main` function"));
     let _ = std::fs::remove_dir_all(&dir);
@@ -399,7 +400,7 @@ fn run_and_test_optimise_less_than_build() {
         ("build", "hello", " -O2 ", false),
     ];
     for (command, program, level, quick) in commands {
-        let r = Command::new(env!("CARGO_BIN_EXE_dif"))
+        let r = dif_command::dif()
             .env("CC", format!("{root}/tests/cc/show_args.sh"))
             .arg(command)
             .arg(format!("{root}/examples/{program}.dif"))

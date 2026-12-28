@@ -5,7 +5,8 @@
 
 use dif::check_source;
 use std::path::PathBuf;
-use std::process::Command;
+
+mod dif_command;
 
 const RAW: &str = "L10.raw_single_line";
 const RAW_MSG: &str = "a raw string must span several lines";
@@ -418,7 +419,7 @@ impl Dir {
     }
 
     fn dif(&self, args: &[&str]) -> (String, String, i32) {
-        let r = Command::new(env!("CARGO_BIN_EXE_dif"))
+        let r = dif_command::dif()
             .current_dir(&self.0)
             .args(args)
             .output()

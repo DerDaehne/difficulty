@@ -5,6 +5,8 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+mod dif_command;
+
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 /// The last line before the code of the program: the runtime and the prelude end here.
 const PROGRAM_START: &str = "    dif_eprint_str(s);\n    dif_str_dec(s);\n}\n";
@@ -170,7 +172,7 @@ fn generated(lines: usize) -> String {
         .arg(format!("{ROOT}/bench/build_time.sh"))
         .args(["write", &lines.to_string()])
         .arg(&file)
-        .env("DIF", env!("CARGO_BIN_EXE_dif"))
+        .env("DIF", dif_command::PATH)
         .output()
         .unwrap();
     assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
@@ -311,7 +313,7 @@ fn helpers_only_tests_need_are_in_the_c_of_dif_test_and_work() {
 
     let dir = folder("only-tests");
     std::fs::write(dir.join("main.dif"), ONLY_TESTS_COMPARE).unwrap();
-    let r = Command::new(env!("CARGO_BIN_EXE_dif"))
+    let r = dif_command::dif()
         .current_dir(&dir)
         .args(["test", "main.dif"])
         .output()

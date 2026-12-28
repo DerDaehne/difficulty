@@ -4,6 +4,8 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+mod dif_command;
+
 struct Dir(PathBuf);
 
 impl Dir {
@@ -22,7 +24,7 @@ impl Dir {
 
     /// Runs `dif <args>` in the directory: (stdout, stderr, exit code).
     fn dif(&self, args: &[&str]) -> (String, String, i32) {
-        let r = Command::new(env!("CARGO_BIN_EXE_dif"))
+        let r = dif_command::dif()
             .current_dir(&self.0)
             .args(args)
             .output()
@@ -348,7 +350,7 @@ fn names_are_escaped_blank_output_lines_are_bare_and_build_cleans_up() {
     let tmp = d.0.join("tmp");
     std::fs::create_dir_all(&tmp).unwrap();
     for cc in ["true", "false"] {
-        let r = Command::new(env!("CARGO_BIN_EXE_dif"))
+        let r = dif_command::dif()
             .current_dir(&d.0)
             .env("TMPDIR", &tmp)
             .env("CC", cc)
@@ -660,7 +662,7 @@ fn expect_panic_takes_no_other_signal_for_a_panic() {
             "-c",
             "mkfifo pipe; timeout 60 head -c 1 pipe >/dev/null 2>&1 & exec \"$0\" test x.dif",
         ])
-        .arg(env!("CARGO_BIN_EXE_dif"))
+        .arg(dif_command::PATH)
         .output()
         .unwrap();
     let out = String::from_utf8_lossy(&r.stdout);
@@ -701,7 +703,7 @@ fn a_block_that_never_ends_times_out_and_leaves_no_process() {
     );
     // The block's process shares the pipes of the test: `dif test` waits for it forever if it
     // outlives the test. So the run has a deadline; at its end the whole process group goes.
-    let mut child = Command::new(env!("CARGO_BIN_EXE_dif"))
+    let mut child = dif_command::dif()
         .current_dir(&d.0)
         .args(["test", "s.dif"])
         .stdout(std::fs::File::create(d.0.join("out")).unwrap())
@@ -859,12 +861,7 @@ fn expect_panic_works_with_a_blocked_sigusr1() {
     );
     let r = Command::new("env")
         .current_dir(&d.0)
-        .args([
-            "--block-signal=USR1",
-            env!("CARGO_BIN_EXE_dif"),
-            "test",
-            "b.dif",
-        ])
+        .args(["--block-signal=USR1", dif_command::PATH, "test", "b.dif"])
         .output()
         .unwrap();
     let out = String::from_utf8_lossy(&r.stdout);
@@ -885,7 +882,7 @@ fn expect_panic_works_with_an_ignored_sigusr1() {
     let r = Command::new("sh")
         .current_dir(&d.0)
         .args(["-c", "trap '' USR1; exec \"$0\" test i.dif"])
-        .arg(env!("CARGO_BIN_EXE_dif"))
+        .arg(dif_command::PATH)
         .output()
         .unwrap();
     let out = String::from_utf8_lossy(&r.stdout);

@@ -2,6 +2,7 @@
 //! the same. The proof has two halves that share no code: tokens differ only at the places a form
 //! names (tests/fmt/tokens.rs) and comments never, and the compiler makes the same C from both texts.
 
+mod dif_command;
 #[path = "fmt/tokens.rs"]
 mod tokens;
 
@@ -1188,7 +1189,7 @@ fn text(bytes: &[u8]) -> String {
 
 /// `dif <args>` in `dir`, with `input` on stdin; returns (stdout, stderr, exit code).
 fn dif(dir: &Path, args: &[&str], input: &str) -> (String, String, i32) {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_dif"))
+    let mut child = dif_command::dif()
         .current_dir(dir)
         .args(args)
         .stdin(Stdio::piped())

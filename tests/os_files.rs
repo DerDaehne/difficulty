@@ -9,6 +9,8 @@ use std::process::{Command, Output, Stdio};
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime};
 
+mod dif_command;
+
 /// `o mtime <path>`, `o cache <app>`, or `o nul`: an app name with a NUL.
 const PROGRAM: &str = r#"use std.io
 use std.os
@@ -30,7 +32,7 @@ fn program() -> &'static Path {
     BUILT.get_or_init(|| {
         let dir = fresh_dir("os-files-program");
         fs::write(dir.join("o.dif"), PROGRAM).unwrap();
-        let out = Command::new(env!("CARGO_BIN_EXE_dif"))
+        let out = dif_command::dif()
             .args(["build", "o.dif", "-o", "o"])
             .current_dir(&dir)
             .output()
@@ -293,7 +295,7 @@ fn test_error_of_os_is_the_io_error_in_every_file_of_the_program() {
         let dir = fresh_dir(&format!("os-modules-{k}"));
         fs::write(dir.join("ages.dif"), format!("use std.os\n\n{age}")).unwrap();
         fs::write(dir.join("main.dif"), format!("{uses}{main}")).unwrap();
-        let out = Command::new(env!("CARGO_BIN_EXE_dif"))
+        let out = dif_command::dif()
             .args(["run", "main.dif"])
             .current_dir(&dir)
             .output()

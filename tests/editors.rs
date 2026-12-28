@@ -1,7 +1,8 @@
 //! The editor files list exactly the words of the compiler, and the sample they are
 //! all checked against is a real program.
 use std::collections::BTreeSet;
-use std::process::Command;
+
+mod dif_command;
 
 use dif::lexer::KEYWORDS;
 
@@ -146,7 +147,7 @@ fn tree_sitter_files_know_every_word_of_the_compiler() {
 
 #[test]
 fn highlighting_sample_compiles_without_diagnostics() {
-    let output = Command::new(env!("CARGO_BIN_EXE_dif"))
+    let output = dif_command::dif()
         .args(["check", "editors/sample/main.dif"])
         .output()
         .unwrap();

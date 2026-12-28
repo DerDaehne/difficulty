@@ -4,6 +4,8 @@
 use std::process::Command;
 use std::time::Instant;
 
+mod dif_command;
+
 const BUMP: &str = "[]T bump[T]([]T xs, int k, T v) {
     xs[k] = v
     return xs
@@ -666,7 +668,7 @@ fn a_long_chain_of_instances_that_ends_is_accepted() {
 fn dif_in_time(dir: &std::path::Path, args: &[&str]) -> (Option<i32>, String) {
     let log = dir.join("log");
     let out = std::fs::File::create(&log).unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_dif"))
+    let mut child = dif_command::dif()
         .args(args)
         .current_dir(dir)
         .stderr(out.try_clone().unwrap())
