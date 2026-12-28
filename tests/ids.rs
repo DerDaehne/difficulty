@@ -175,6 +175,7 @@ fn every_diagnostic_has_a_listed_id_and_fixes_work() {
 fn fix_examples() {
     let cases: &[(&str, &str, &str)] = &[
         ("L1.invisible", "void main() {\n    int x\u{200B} = 1\n}\n", "void main() {\n    int x = 1\n}\n"),
+        ("L1.invisible", "\u{FEFF}void main() {\n}\n", "void main() {\n}\n"),
         ("L3.semicolon", "void main() {\n    print(\"a\");\n}\n", "void main() {\n    print(\"a\")\n}\n"),
         ("L6.single_rbrace", "void main() {\n    print(\"a}\")\n}\n", "void main() {\n    print(\"a\\}\")\n}\n"),
         ("L7.incdec", "void main() {\n    int i = 0\n    i++\n    print(i)\n}\n", "void main() {\n    int i = 0\n    i += 1\n    print(i)\n}\n"),

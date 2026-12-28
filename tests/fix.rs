@@ -361,6 +361,48 @@ fn command_exit_2() {
 }
 
 #[test]
+fn command_removes_a_byte_order_mark() {
+    let d = Dir::new("bom");
+    // at the start of the file, together with two errors behind it
+    d.file("main.dif", format!("\u{FEFF}{BEFORE}").as_bytes());
+    let (out, err, code) = d.dif(&["fix", "main.dif"]);
+    assert_eq!((err.as_str(), code), ("", 0));
+    assert!(out.ends_with("fixed 3 in main.dif\n"), "{out}");
+    assert_eq!(d.read("main.dif"), AFTER.as_bytes());
+    assert_eq!(
+        d.dif(&["run", "main.dif"]),
+        ("5\n".into(), String::new(), 0)
+    );
+    // between two tokens; the one in a string and the one in a comment stay
+    let src = "void main() {\n\tprint(\u{FEFF}\"a\u{FEFF}b\") // \u{FEFF}\n}\n";
+    d.file("main.dif", src.as_bytes());
+    let (out, err, code) = d.dif(&["fix", "main.dif"]);
+    assert_eq!((err.as_str(), code), ("", 0));
+    assert!(out.ends_with("fixed 1 in main.dif\n"), "{out}");
+    let fixed = "void main() {\n\tprint(\"a\u{FEFF}b\") // \u{FEFF}\n}\n";
+    assert_eq!(d.read("main.dif"), fixed.as_bytes());
+    assert_eq!(d.dif(&["run", "main.dif"]).2, 0);
+}
+
+#[test]
+fn command_removes_the_byte_order_mark_of_a_module() {
+    let d = Dir::new("bom-module");
+    d.file("main.dif", b"use m\n\nvoid main() {\n\tprint(m.one())\n}\n");
+    d.file(
+        "m.dif",
+        "\u{FEFF}pub int one() {\n\treturn 1\n}\n".as_bytes(),
+    );
+    let (out, err, code) = d.dif(&["fix", "."]);
+    assert_eq!((err.as_str(), code), ("", 0));
+    assert!(out.ends_with("fixed 1 in m.dif\n"), "{out}");
+    assert_eq!(d.read("m.dif"), b"pub int one() {\n\treturn 1\n}\n");
+    assert_eq!(
+        d.dif(&["run", "main.dif"]),
+        ("1\n".into(), String::new(), 0)
+    );
+}
+
+#[test]
 fn command_invalid_utf8_stays() {
     let d = Dir::new("utf8");
     let bytes = b"void main() {\n\tprint(\"\xff\");\n}\n";

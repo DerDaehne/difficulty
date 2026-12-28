@@ -16,7 +16,7 @@ Ein Verstoß gegen eine Regel trägt deren Nummer: `error[R13]`. Schreibfehler, 
 
 | Code | Bedeutung |
 |---|---|
-| `L1` | ungültiges UTF-8 oder ein Zeichen, das außerhalb von Strings und Kommentaren nicht vorkommen darf |
+| `L1` | UTF-16, ungültiges UTF-8 oder ein Zeichen, das außerhalb von Strings und Kommentaren nicht vorkommen darf |
 | `L2` | Blockkommentar `/* … */` oder Doku-Kommentar `///` |
 | `L3` | `;` |
 | `L4` | Ganzzahl-Literal größer als 2⁶⁴ − 1 |
@@ -90,7 +90,7 @@ Die Textausgabe ändert sich dadurch nicht. Beispiel (`var x = 5` in Zeile 2 von
 {"v":1,"code":"R2","id":"R2.decl_needs_type","severity":"error","file":"main.dif","line":2,"col":5,"offset":18,"message":"declarations name their type","hint":"int x = 5","fix":{"offset":18,"end":26,"text":"int x = "}}
 ```
 
-**`dif fix [--hints] <datei.dif | ordner>`** wendet diese `fix` an. Ein Ordner wird rekursiv und sortiert nach `.dif`-Dateien durchsucht (wie `dif test`). Je Datei prüft `dif fix` wie `dif check`, schreibt alle `fix` von hinten nach vorn in den Text, prüft neu und wiederholt das, bis keine Diagnose mehr einen `fix` hat, höchstens 10 Runden. Überlappen sich zwei `fix` einer Runde (`offset` des zweiten liegt vor dem `end` des ersten, oder beide beginnen an derselben Stelle), gilt der mit dem kleineren `offset`, bei gleichem `offset` der mit dem kleineren `end`, bei beiden gleich der zuerst gemeldete; der andere kommt höchstens in einer späteren Runde zum Zug, wenn seine Meldung dann noch besteht. Ohne `--hints` gehen nur Fehler in die Prüfung, mit `--hints` auch Hinweise (§0.1, sobald die Datei fehlerfrei ist). Ein `fix`, dessen Bereich nicht im Text liegt oder ein Zeichen zerschneidet, wird nicht angewandt. Die Datei wird nur geschrieben, wenn sich ihr Text ändert: in eine neue Temp-Datei im selben Ordner (ihr Name besteht schon, wird die Datei nie angefasst, sondern ein anderer Name genommen), auf die Platte geschrieben und dann umbenannt; sie behält die Zugriffsrechte der alten Datei. Eine Datei, die sich für den Benutzer nicht zum Schreiben öffnen lässt (Modus ohne Schreibrecht des Besitzers, fremde Datei, ACL), bleibt unverändert (Exit 2, Meldung `cannot write <datei>: file is read-only`). Ein symbolischer Link bleibt ein Link: geschrieben wird die Datei, auf die er zeigt (bei einem Link ins Leere ist die Datei nicht lesbar, Exit 2). Je geänderter Datei stehen auf stdout zuerst die geänderten Zeilen und dann `fixed <n> in <datei>` (`n` = Zahl der angewandten `fix`). Verglichen wird der Inhalt vor dem ersten Schreiben mit dem nach dem letzten, Zwischenrunden erscheinen nicht. Jeder Block benachbarter geänderter Zeilen ist eine Zeile `<datei>:<zeile>`, dann alle alten Zeilen hinter `  - `, dann alle neuen hinter `  + `, ganz, mit ihrer Einrückung und ohne Zeilenende; `<zeile>` zählt in der neuen Datei, und wurden nur Zeilen entfernt, ist es die Nummer der Zeile, die nun dort steht. Nichts wird gekürzt. Unterscheidet sich eine Datei nur in Zeilenenden, steht nur die `fixed`-Zeile. Danach folgen auf stderr die verbleibenden Diagnosen im Textformat von `dif check`. Eine Datei mit `L1.invalid_utf8` bleibt unverändert. Exit-Codes: §0.4. Beispiel: `dif fix main.dif` macht aus `var x = 5;` die Zeile `int x = 5` (`R2.decl_needs_type`, `L3.semicolon`), zeigt beide Zeilen und meldet `fixed 2 in main.dif`.
+**`dif fix [--hints] <datei.dif | ordner>`** wendet diese `fix` an. Ein Ordner wird rekursiv und sortiert nach `.dif`-Dateien durchsucht (wie `dif test`). Je Datei prüft `dif fix` wie `dif check`, schreibt alle `fix` von hinten nach vorn in den Text, prüft neu und wiederholt das, bis keine Diagnose mehr einen `fix` hat, höchstens 10 Runden. Überlappen sich zwei `fix` einer Runde (`offset` des zweiten liegt vor dem `end` des ersten, oder beide beginnen an derselben Stelle), gilt der mit dem kleineren `offset`, bei gleichem `offset` der mit dem kleineren `end`, bei beiden gleich der zuerst gemeldete; der andere kommt höchstens in einer späteren Runde zum Zug, wenn seine Meldung dann noch besteht. Ohne `--hints` gehen nur Fehler in die Prüfung, mit `--hints` auch Hinweise (§0.1, sobald die Datei fehlerfrei ist). Ein `fix`, dessen Bereich nicht im Text liegt oder ein Zeichen zerschneidet, wird nicht angewandt. Die Datei wird nur geschrieben, wenn sich ihr Text ändert: in eine neue Temp-Datei im selben Ordner (ihr Name besteht schon, wird die Datei nie angefasst, sondern ein anderer Name genommen), auf die Platte geschrieben und dann umbenannt; sie behält die Zugriffsrechte der alten Datei. Eine Datei, die sich für den Benutzer nicht zum Schreiben öffnen lässt (Modus ohne Schreibrecht des Besitzers, fremde Datei, ACL), bleibt unverändert (Exit 2, Meldung `cannot write <datei>: file is read-only`). Ein symbolischer Link bleibt ein Link: geschrieben wird die Datei, auf die er zeigt (bei einem Link ins Leere ist die Datei nicht lesbar, Exit 2). Je geänderter Datei stehen auf stdout zuerst die geänderten Zeilen und dann `fixed <n> in <datei>` (`n` = Zahl der angewandten `fix`). Verglichen wird der Inhalt vor dem ersten Schreiben mit dem nach dem letzten, Zwischenrunden erscheinen nicht. Jeder Block benachbarter geänderter Zeilen ist eine Zeile `<datei>:<zeile>`, dann alle alten Zeilen hinter `  - `, dann alle neuen hinter `  + `, ganz, mit ihrer Einrückung und ohne Zeilenende; `<zeile>` zählt in der neuen Datei, und wurden nur Zeilen entfernt, ist es die Nummer der Zeile, die nun dort steht. Nichts wird gekürzt. Unterscheidet sich eine Datei nur in Zeilenenden, steht nur die `fixed`-Zeile. Danach folgen auf stderr die verbleibenden Diagnosen im Textformat von `dif check`. Eine Datei mit `L1.utf16` oder `L1.invalid_utf8` bleibt unverändert. Exit-Codes: §0.4. Beispiel: `dif fix main.dif` macht aus `var x = 5;` die Zeile `int x = 5` (`R2.decl_needs_type`, `L3.semicolon`), zeigt beide Zeilen und meldet `fixed 2 in main.dif`.
 
 ### 0.3b Anordnung des Quelltexts: `dif fmt`
 
@@ -150,10 +150,11 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 |---|---|---|
 | `H1.param_copy` |  | `…` is changed here but taken without mut: every call copies it unless the caller passes its last use |
 | `H2.pattern_type` | ja | the pattern needs no types |
-| `L1.invalid_utf8` |  | invalid UTF-8 in source file |
+| `L1.invalid_utf8` |  | byte … is not valid UTF-8 |
 | `L1.invisible` | ja | invisible character U+… is only allowed in strings and comments |
 | `L1.non_ascii` |  | `…` is only allowed in strings and comments |
 | `L1.unexpected_char` |  | unexpected character `…` |
+| `L1.utf16` |  | this file is UTF-16, source files are UTF-8 |
 | `L10.raw_indent` |  | this line does not begin with the indentation of the closing backtick (expected `2 tabs`, found `8 spaces`) |
 | `L10.raw_single_line` | ja | a raw string must span several lines |
 | `L10.raw_unclosed` |  | raw string is not closed (on this line) |
@@ -418,7 +419,12 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 
 ### 1.1 Zeichen
 
-Quelltext ist UTF-8. Ungültiges UTF-8 ist `L1`. Nicht-ASCII-Zeichen sind nur in Strings, rune-Literalen und Kommentaren erlaubt, sonst `L1`.
+Quelltext ist UTF-8. Nicht-ASCII-Zeichen sind nur in Strings, rune-Literalen und Kommentaren erlaubt, sonst `L1`. Andere Kodierungen liest der Compiler nicht:
+
+- Beginnt eine Datei mit `FF FE` oder `FE FF`, ist sie UTF-16: `L1.utf16` an 1:1, Hinweis `save the file as UTF-8`, kein `fix`. `FF FE 00 00` (die Marke von UTF-32) fällt unter den nächsten Punkt, denn die Kodierung wird nicht geraten.
+- Sonst ungültiges UTF-8 ist `L1.invalid_utf8` an der Stelle des ersten Bytes, an dem die Prüfung scheitert; die Meldung nennt es (`byte 0xFC is not valid UTF-8`), Hinweis `save the file as UTF-8`, kein `fix`.
+- Eine BOM (U+FEFF) als erstes Zeichen der Datei ist `L1.invisible`, Hinweis `save the file as UTF-8 without BOM`; der `fix` entfernt sie.
+- Eine BOM an anderer Stelle ist außerhalb von Strings und Kommentaren ein unsichtbares Zeichen wie die anderen (`L1.invisible`, Hinweis `remove it`, mit `fix`); in einem String oder Kommentar ist sie erlaubt.
 
 ```ebnf
 letter  = "a" … "z" | "A" … "Z" | "_" ;

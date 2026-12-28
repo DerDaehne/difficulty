@@ -1,1 +1,1 @@
-L1.invalid_utf8 bad.dif:1:1 | 
+L1.invalid_utf8 bad.dif:1:1 | save the file as UTF-8

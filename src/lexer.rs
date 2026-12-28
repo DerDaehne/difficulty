@@ -70,8 +70,18 @@ const CONTINUES: &[&str] = &[
     ",",
 ];
 
-/// Turns raw bytes into text; invalid UTF-8 is `L1`.
+/// Turns raw bytes into text; UTF-16 with a byte order mark and invalid UTF-8 are `L1`.
 pub fn decode(bytes: &[u8]) -> Result<&str, Diag> {
+    // `FF FE 00 00` marks UTF-32; its encoding is not guessed
+    if matches!(bytes, [0xFF, 0xFE, ..] | [0xFE, 0xFF, ..]) && !bytes.starts_with(b"\xFF\xFE\0\0") {
+        let start = Pos {
+            line: 1,
+            col: 1,
+            offset: 0,
+        };
+        let msg = "this file is UTF-16, source files are UTF-8";
+        return Err(Diag::new("L1.utf16", start, msg).hint("save the file as UTF-8"));
+    }
     std::str::from_utf8(bytes).map_err(|e| {
         let at = e.valid_up_to();
         let before = &bytes[..at];
@@ -91,8 +101,9 @@ pub fn decode(bytes: &[u8]) -> Result<&str, Diag> {
                 col,
                 offset: at as u32,
             },
-            "invalid UTF-8 in source file",
+            format!("byte 0x{:02X} is not valid UTF-8", bytes[at]),
         )
+        .hint("save the file as UTF-8")
     })
 }
 
@@ -987,7 +998,7 @@ impl<'a> Lexer<'a> {
             || matches!(c, '\u{200B}'..='\u{200F}' | '\u{2060}' | '\u{FEFF}');
         let (id, msg, hint) = if invisible {
             let hint = match c {
-                '\u{FEFF}' => "save the file as UTF-8 without BOM",
+                '\u{FEFF}' if p.offset == 0 => "save the file as UTF-8 without BOM",
                 c if c.is_whitespace() => "replace it with a normal space",
                 _ => "remove it",
             };
@@ -1010,7 +1021,7 @@ impl<'a> Lexer<'a> {
             )
         };
         self.err(id, p, msg, hint);
-        if id == "L1.invisible" && c != '\u{FEFF}' {
+        if id == "L1.invisible" {
             let text = if c.is_whitespace() { " " } else { "" };
             self.fix_last(p.offset, p.offset + c.len_utf8() as u32, text);
         }

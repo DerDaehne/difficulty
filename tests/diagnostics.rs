@@ -328,3 +328,175 @@ fn wrapping_operators_are_an_error() {
         assert_eq!(f.text, want);
     }
 }
+
+/// The diagnostics of a program given as bytes, so that it need not be UTF-8.
+fn of_bytes(bytes: &[u8]) -> Vec<Diag> {
+    dif::compile("main.dif", bytes).err().unwrap_or_default()
+}
+
+/// Id, line, column, offset, message and hint of the only diagnostic of `bytes`.
+fn one_of_bytes(bytes: &[u8]) -> (&'static str, u32, u32, u32, String, String) {
+    let ds = of_bytes(bytes);
+    assert_eq!(ds.len(), 1, "{bytes:?}: {ds:#?}");
+    let d = &ds[0];
+    assert_eq!(d.fix, None, "{bytes:?}");
+    let (at, hint) = (d.pos, hint(d).to_string());
+    (d.id, at.line, at.col, at.offset, d.msg.clone(), hint)
+}
+
+#[test]
+fn utf16_with_a_byte_order_mark_is_named() {
+    let want = (
+        "L1.utf16",
+        1,
+        1,
+        0,
+        "this file is UTF-16, source files are UTF-8".to_string(),
+        "save the file as UTF-8".to_string(),
+    );
+    for bytes in [
+        &b"\xFF\xFEv\0\n\0"[..],
+        b"\xFE\xFF\0v\0\n",
+        b"\xFF\xFE",
+        b"\xFE\xFF",
+        b"\xFF\xFE\0",
+    ] {
+        assert_eq!(one_of_bytes(bytes), want, "{bytes:?}");
+    }
+}
+
+#[test]
+fn an_invalid_byte_is_named_at_its_place() {
+    let cases: &[(&[u8], u32, u32, u32, &str)] = &[
+        // the mark of UTF-32 is not guessed
+        (b"\xFF\xFE\0\0v\0\0\0", 1, 1, 0, "0xFF"),
+        // UTF-16 marks count only at the start
+        (b" \xFF\xFE", 1, 2, 1, "0xFF"),
+        // Latin-1 in the second line of a CR LF file
+        (
+            b"void main() {\r\n\tprint(\"\xFC\")\r\n}\r\n",
+            2,
+            9,
+            23,
+            "0xFC",
+        ),
+        // the byte order mark is one column, as for every other diagnostic
+        (b"\xEF\xBB\xBF\xFC", 1, 2, 3, "0xFC"),
+        // columns count characters, not bytes
+        (b"// \xC3\xA4\xFC", 1, 5, 5, "0xFC"),
+        // a character cut off by the end of the file: its first byte
+        (b"// a\n// \xE2\x82", 2, 4, 8, "0xE2"),
+    ];
+    for &(bytes, line, col, offset, byte) in cases {
+        let want = (
+            "L1.invalid_utf8",
+            line,
+            col,
+            offset,
+            format!("byte {byte} is not valid UTF-8"),
+            "save the file as UTF-8".to_string(),
+        );
+        assert_eq!(one_of_bytes(bytes), want, "{bytes:?}");
+    }
+}
+
+#[test]
+fn a_byte_order_mark_has_a_fix_and_its_hint_depends_on_the_place() {
+    let found = |src: &str| -> Vec<(u32, u32, String, u32, u32, String)> {
+        of_bytes(src.as_bytes())
+            .iter()
+            .filter(|d| d.id == "L1.invisible")
+            .map(|d| {
+                let f = d.fix.as_deref().expect("a fix");
+                let hint = hint(d).to_string();
+                (d.pos.line, d.pos.col, hint, f.offset, f.end, f.text.clone())
+            })
+            .collect()
+    };
+    let without = "save the file as UTF-8 without BOM".to_string();
+    let remove = "remove it".to_string();
+    let first = (1, 1, without, 0, 3, String::new());
+    assert_eq!(
+        found("\u{FEFF}void main() {\n}\n"),
+        std::slice::from_ref(&first)
+    );
+    assert_eq!(found("\u{FEFF}"), std::slice::from_ref(&first));
+    assert_eq!(
+        found("\u{FEFF}\u{FEFF}void main() {\n}\n"),
+        [first, (1, 2, remove.clone(), 3, 6, String::new())]
+    );
+    assert_eq!(
+        found("void main() {\n\u{FEFF}}\n"),
+        [(2, 1, remove, 14, 17, String::new())]
+    );
+    assert_eq!(
+        found("// \u{FEFF}\nvoid main() {\n\tprint(\"\u{FEFF}\")\n}\n"),
+        []
+    );
+    // an empty file is valid UTF-8
+    assert_eq!(
+        of_bytes(b"").iter().map(|d| d.code).collect::<Vec<_>>(),
+        ["R1"]
+    );
+}
+
+/// One broken file, every command that reads source: the same message, the file unchanged.
+#[test]
+fn every_command_names_the_encoding_alike() {
+    let dir = std::env::temp_dir().join(format!("dif-encoding-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let cases: &[(&[u8], &str, &str)] = &[
+        (
+            b"\xFF\xFEv\0o\0i\0d\0",
+            "1:1: error[L1]: this file is UTF-16, source files are UTF-8",
+            "L1.utf16",
+        ),
+        (
+            b"void main() {\n\t// \xFC\n}\n",
+            "2:5: error[L1]: byte 0xFC is not valid UTF-8",
+            "L1.invalid_utf8",
+        ),
+    ];
+    for &(bytes, text, id) in cases {
+        let file = dir.join("main.dif");
+        std::fs::write(&file, bytes).unwrap();
+        let commands: &[(&[&str], i32)] = &[
+            (&["check", "main.dif"], 1),
+            (&["check", "--json", "main.dif"], 1),
+            (&["run", "main.dif"], 1),
+            (&["build", "main.dif"], 1),
+            (&["test", "main.dif"], 2),
+            (&["fix", "main.dif"], 1),
+            (&["fmt", "main.dif"], 1),
+            (&["fmt", "-"], 1),
+        ];
+        for &(args, code) in commands {
+            let r = std::process::Command::new(env!("CARGO_BIN_EXE_dif"))
+                .current_dir(&dir)
+                .args(args)
+                .stdin(std::fs::File::open(&file).unwrap())
+                .output()
+                .unwrap();
+            let out = String::from_utf8_lossy(&r.stdout);
+            let err = String::from_utf8_lossy(&r.stderr);
+            assert_eq!(r.status.code(), Some(code), "{args:?}: {out}{err}");
+            if args.contains(&"--json") {
+                assert!(out.contains(&format!("\"id\":\"{id}\"")), "{out}");
+                assert!(out.contains("\"hint\":\"save the file as UTF-8\""), "{out}");
+                assert!(!out.contains("\"fix\""), "{out}");
+            } else {
+                let name = if args == ["fmt", "-"] {
+                    "<stdin>"
+                } else {
+                    "main.dif"
+                };
+                let want = format!("{name}:{text}");
+                assert!(err.starts_with(&want), "{args:?}: {err}");
+                assert!(err.contains("save the file as UTF-8"), "{args:?}: {err}");
+                assert_eq!(out, "", "{args:?}");
+            }
+            assert_eq!(std::fs::read(&file).unwrap(), bytes, "{args:?}");
+        }
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
