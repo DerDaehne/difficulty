@@ -150,9 +150,9 @@ Die Texte dieser Spezifikation gelten für jeden Ausgabekanal, der **kein Termin
 | Code | `dif check`, `dif fix`, `dif fmt` | `dif run`, `dif build`, `dif test` |
 |---|---|---|
 | 0 | keine Diagnose (bei `dif fix` nach dem Anwenden der Fixes; Hinweise zählen nicht); bei `dif fmt` alles angeordnet | gebaut, bei `dif run` gelaufen: der Exit-Code des Programms; bei `dif test` alle Tests bestehen |
-| 1 | Diagnosen (bei `dif fix` bleibt nach dem Anwenden ein Fehler); bei `dif fmt` nur lexikalische und syntaktische, bei `dif fmt --check` auch: eine Datei weicht ab | Diagnosen (die Datei lässt sich nicht übersetzen); bei `dif test` scheitert ein Test (R18); bei `dif run` der Exit-Code des Programms, 1 bei einem Fehler aus `main` |
+| 1 | Diagnosen (bei `dif fix` bleibt nach dem Anwenden ein Fehler); bei `dif fmt` nur lexikalische und syntaktische, bei `dif fmt --check` auch: eine Datei weicht ab | Diagnosen (die Datei lässt sich nicht übersetzen, oder ein `extern`-Block passt nicht zu seinem Header, R17); bei `dif test` scheitert ein Test (R18); bei `dif run` der Exit-Code des Programms, 1 bei einem Fehler aus `main` |
 | 2 | falscher Aufruf, Datei nicht lesbar (bei `dif fix` und `dif fmt` auch: Datei nicht schreibbar) | falscher Aufruf, Datei nicht lesbar, kein C-Compiler gefunden (`$CC`, sonst `cc`, `gcc`, `clang`); bei `dif test` Diagnosen (R18); bei `dif run` ein Abbruch des Programms (R14) oder ein Signal |
-| 3 | – | **interner Fehler:** der C-Compiler lehnt das C ab, das `dif` erzeugt hat. Das ist ein Fehler von `dif`, nicht des Programms: stderr nennt die Meldung des C-Compilers, es entsteht kein Programm und kein Test läuft |
+| 3 | – | **interner Fehler:** der C-Compiler lehnt das C ab, das `dif` erzeugt hat. Das ist ein Fehler von `dif`, nicht des Programms (falsche `extern`-Blöcke sind Diagnosen, R17): stderr nennt die Meldung des C-Compilers, es entsteht kein Programm und kein Test läuft |
 
 `dif run <datei.dif> [args]` übergibt alles hinter dem Dateinamen unverändert und in Reihenfolge an das Programm (`os.args()`, §4.6), auch `-x`, `--json`, `--` und leere Argumente; vor dem Dateinamen steht keine Option. `dif run` gibt den Exit-Code des Programms weiter, auch den von `os.exit(n)` (§4.6); wer den Code 3 des Compilers von einem Code 3 des Programms trennen will, nimmt `dif build` und startet das Programm selbst. `dif run` lässt das Programm weniger optimieren als `dif build` (`-O1` statt `-O2`): es startet früher und rechnet etwas langsamer, die Ausgabe ist dieselbe. Das erzeugte C braucht die Mathematikbibliothek (`round`, `floor`, `sqrt`, `fmod`); `dif` übergibt dem C-Compiler `-lm`.
 
@@ -390,7 +390,13 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R16.use_cycle` |  | `use` makes a cycle: … |
 | `R16.use_order` |  | `use …` comes after another declaration, but every `use` belongs above them |
 | `R16.use_twice` |  | `…` is already used |
+| `R17.extern_form` |  | `…` is not followed by its parameters in `( )` |
+| `R17.extern_type` |  | `…` is `…`, which cannot go to C |
+| `R17.header` |  | the C compiler finds no header `…` |
+| `R17.not_in_header` |  | … declares no function `…` |
+| `R17.not_linked` |  | `…` is declared in …, but the C library does not have it |
 | `R17.pointer` |  | `…` is a pointer (works with a pointer), and pointers do not exist |
+| `R17.signature` |  | `…` is declared differently in … |
 | `R18.expect_outside_test` | ja | `expect` is used in `…`, but works only inside a test |
 | `R18.expect_panic_outside_test` |  | `expect_panic` is used in `…`, but works only inside a test |
 | `R18.expect_panic_text` |  | `…` is not a fixed string, but expect_panic needs its text written out |
@@ -672,7 +678,7 @@ Ausdrücke und Argumente werden **von links nach rechts** ausgewertet (R29).
 
 ```ebnf
 module   = { NL } [ decl { NL { NL } decl } { NL } ] ;
-decl     = use_decl | const_decl | func_decl | struct_decl | enum_decl | method_decl | test_decl | typedef_decl ;   (* extern folgt; use_decl: R16; typedef_decl: R2 *)
+decl     = use_decl | const_decl | func_decl | struct_decl | enum_decl | method_decl | test_decl | typedef_decl | extern_decl ;   (* use_decl: R16; extern_decl: R17; typedef_decl: R2 *)
 ```
 
 - Eine Anweisung auf oberster Ebene ist `R1`, Hinweis `move it into a function, e.g. void main() { … }`.
@@ -2109,7 +2115,7 @@ main.dif:11:2: error[R13]: result of `book(3)` is never used
 Teil 1 und Teil 2a legen fest:
 
 - Ein Aufruf als Anweisung, dessen Ergebnis nicht `void` ist, ist `R13`, Hinweis `use it, or discard it explicitly with _ = …` — außer die Funktion hat eine Wirkung (ab Teil 2a).
-- **Wirkung (Teil 2a).** Eine Funktion oder Methode hat eine Wirkung, wenn sie einen `mut`-Parameter oder `self` ändert, `print` aufruft oder eine Funktion mit Wirkung aufruft; der Compiler leitet das über alle Aufrufe hinweg ab (auch rekursiv). Ein Aufruf mit Wirkung darf als Anweisung stehen, auch wenn er einen Wert liefert. Ergebnisse vom Typ `T!E` und `?T` werden trotzdem immer verwendet (Teil 2b).
+- **Wirkung (Teil 2a).** Eine Funktion oder Methode hat eine Wirkung, wenn sie einen `mut`-Parameter oder `self` ändert, `print` aufruft, C ruft (jede `extern`-Funktion, R17) oder eine Funktion mit Wirkung aufruft; der Compiler leitet das über alle Aufrufe hinweg ab (auch rekursiv). Ein Aufruf mit Wirkung darf als Anweisung stehen, auch wenn er einen Wert liefert. Ergebnisse vom Typ `T!E` und `?T` werden trotzdem immer verwendet (Teil 2b).
 - `_ = f()` verwirft ein Ergebnis bewusst.
 - Ein Aufruf einer `void`-Funktion als Anweisung braucht ebenfalls eine Wirkung: sonst `R13`, Meldung `` call of `f(1)` has no effect ``, Hinweis `remove the call, or return a result and use it`, an der Stelle des Aufrufs. Das gilt auch für eine Methode ohne `mut self`, die nur ihre Kopie von `self` ändert (R7). `try f()` zählt als Verwendung des Ergebnisses, weil der Fehler weitergegeben wird.
 - Was keine Wirkung ist: ein möglicher Abbruch (`R14`, `assert` ist dagegen eine Ein-/Ausgabe wie `print`) und die bloße Berechnung. Eine Funktion, die nur sich selbst aufruft, hat keine Wirkung. Ein `test`-Block ist kein Aufruf und braucht keine Wirkung; `expect` und `expect_panic` sind im Test eine Wirkung.
@@ -2394,12 +2400,12 @@ main.dif:3:10: error[R15]: this `if` is used as a value, but has none when its c
 
 ### R16 — Module
 
-**Regel.** Eine Datei ist ein Modul. `use name` lädt `name.dif` aus dem Ordner der Startdatei, `use ordner.name` die Datei `ordner/name.dif` darunter, `use std.x` die Standardbibliothek, `use c "x.h"` einen C-Header; `as` gibt jedem Modul einen anderen Namen; zyklische `use` sind ein Fehler. `pub` vor Typen, Funktionen und Konstanten macht sie sichtbar; Felder und Methoden eines `pub`-Typs sind es mit ihm. Funktionen ohne `self` gehören in ein Modul, nicht an einen Typ (`c.to_str(p)`, `chan[int] c = chan.new(64)`).
+**Regel.** Eine Datei ist ein Modul. `use name` lädt `name.dif` aus dem Ordner der Startdatei, `use ordner.name` die Datei `ordner/name.dif` darunter, `use std.x` die Standardbibliothek; C-Funktionen deklariert `extern` (R17); `as` gibt jedem Modul einen anderen Namen; zyklische `use` sind ein Fehler. `pub` vor Typen, Funktionen und Konstanten macht sie sichtbar; Felder und Methoden eines `pub`-Typs sind es mit ihm. Funktionen ohne `self` gehören in ein Modul, nicht an einen Typ (`c.to_str(p)`, `chan[int] c = chan.new(64)`).
 
-*Ausgearbeitet sind das Laden sowie Funktionen, `const`, Typen und Generics anderer Module; `use c` folgt.*
+*Ausgearbeitet sind das Laden sowie Funktionen, `const`, Typen und Generics anderer Module; der Import eines C-Headers folgt mit M5.*
 
 ```ebnf
-use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;   (* use c folgt *)
+use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;
 ```
 
 **Die `use`-Zeilen.**
@@ -2412,9 +2418,9 @@ use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;   (*
 **Standardbibliothek.**
 
 - `use std.io` und `use std.os` machen den Namen `io` bzw. `os` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.IoErr`, `io.IoErr.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.IoErr` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.IoErr`; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `IoErr`, heißt der Standardtyp in Meldungen `std.io.IoErr`; in einer Datei mit `use std.io` ist `io.IoErr` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
-- Ein Modul, das nicht existiert (`use std.json`), ist `R16` am Namen, Meldung `` unknown standard module `json` ``, Hinweis `available: io, os`. Die Platte wird für `std.…` nie gelesen.
+- Ein Modul, das nicht existiert (`use std.json`), ist `R16` am Namen, Meldung `` unknown standard module `json` ``, Hinweis `available: c, io, os`. Die Platte wird für `std.…` nie gelesen.
 - Ein Teil der Funktionen ist selbst in difficulty geschrieben (`std/*.dif` im Compiler). Das ist nirgends zu sehen: Meldungen stehen am Aufruf, und ein Abbruch in einer solchen Funktion nennt die Stelle, an der das Programm sie aufruft (R14).
-- Die Benutzung von `io.…` oder `os.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file` (nach einem Alias `` `io` is imported as `sio` ``). Ein Name `io` oder `os` als Variable, Parameter oder Funktion ist `R4`, sobald `use std.io` bzw. `use std.os` ohne `as` in der Datei steht.
+- Die Benutzung von `io.…` oder `os.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file` (nach einem Alias `` `io` is imported as `sio` ``). `use std.c` bringt nur Typen und keine Funktionen (R17). Ein Name `io`, `os` oder `c` als Variable, Parameter oder Funktion ist `R4`, sobald das passende `use std.…` ohne `as` in der Datei steht.
 - Die Textform eines Typs aus einem Modul nennt ihn ohne Modul (`IoErr.NotFound("a.txt")`, R28).
 
 **Laden.**
@@ -2585,13 +2591,85 @@ main.dif:1:5: error[R16]: module `geo` not found
   hint: create geo.dif next to main.dif
 ```
 
-### R17 — C, Pointer, `unsafe`
+### R17 — C-Funktionen
 
-*Wortlaut folgt ADR 017 mit M5: `unsafe` ist kein Schlüsselwort mehr, C-Anbindung über `use "x.h"` und `dif.build`.*
+**Regel.** `extern "x.h" { … }` deklariert Funktionen, die in C geschrieben sind und im Header `x.h` stehen; danach ruft man sie auf wie eigene. An C gehen Zahlen und `bool`. Jede Deklaration wird mit dem Header verglichen. Zeiger gibt es in difficulty-Code nicht.
 
-**Regel.** Pointer gibt es nur in `unsafe { }` und in C-Deklarationen; dort gelten C-Regeln, ein roher Pointer `*T` darf wie in C NULL sein (`p.is_null()`). Strings und Griffe, die C zurückgibt, sind `?T`; Parameter an C sind nicht optional, außer eine `extern`-Deklaration erlaubt `?`. Pointer auf opake C-Typen sind Griffe; nennt der Import einen Freigeber (`release T with f`), werden sie gezählt und `f` läuft genau einmal. Strings an C gelten nur für die Dauer des Aufrufs, ein NUL-Byte darin bricht ab. Nicht genannte Felder eines C-structs sind 0.
+*Texte (`c.str`) und eigene Header und Bibliotheken (`dif.build`) folgen in M4, der Import eines ganzen Headers (`use "x.h"`), Griffe und Rückrufe in M5.*
 
-*Ausarbeitung mit M4 (`extern`) und v0.1 (`use c`).*
+```ebnf
+extern_decl = "extern" STRING "{" NL { proto NL } "}" ;
+proto       = type IDENT "(" [ type IDENT { "," type IDENT } ] ")" ;
+```
+
+```dif
+use std.c
+
+extern "math.h" {
+	f64 cbrt(f64 x)
+}
+
+extern "stdlib.h" {
+	c.int abs(c.int n)
+	c.long labs(c.long n)
+}
+
+void main() {
+	print(cbrt(1.0) + 1)
+	int n = -5
+	print(int(abs(c.int(n))))
+	print([1.0, 1.0].map(cbrt))
+}
+```
+```
+2
+5
+[1, 1]
+```
+
+- **Name.** Die Funktion heißt wie im Header und steht ohne Präfix im Modul-Bereich der Datei (R4). Ihre Parameter haben Namen, die aber nur der Leser braucht. Sie ist eine gewöhnliche Funktion: auch als Wert (R26) und in `defer` (R24). Eine Zeile je Funktion; ein Block darf leer sein, und zu einem Header darf es mehrere geben.
+- **Header.** `STRING` ist der Name wie in `#include <…>`, mit Endung und ohne `<` `>`. Die Header kommen in der Reihenfolge der Blöcke, wichtig nur für einen, der einen anderen voraussetzt. Gesucht wird, wo der C-Compiler sucht; `CPATH` nennt ihm weitere Ordner.
+- **Typen.** Parameter und Rückgabe sind `bool`, `f64`, `int`, `i8` … `u64`, `c.int`, `c.long` oder `c.size`, die Rückgabe auch `void`. Andere sind `R17.extern_type` am Typ.
+- **Wirkung.** Was C tut, sieht `dif` nicht: ein Aufruf hat immer eine Wirkung (R13, R29) und darf als Anweisung stehen, auch wenn sein Ergebnis verfällt. In `const` und als Standardwert eines Feldes geht er nicht.
+- **Sichtbarkeit.** `extern`-Funktionen gelten nur in ihrer Datei; `pub extern` ist `R16.pub_target`. Ein Modul gibt sie weiter, indem eine `pub`-Funktion sie aufruft.
+
+**`std.c`.** `use std.c` bringt die Typen `c.int`, `c.long` und `c.size` (in C `int`, `long`, `size_t`), mit `as` unter dem Alias. Es sind eigene Ganzzahltypen: sie rechnen, vergleichen und drucken wie `i32` oder `u64`, sind `ordered` und `hashable` und haben deren Methoden, wandeln sich aber nie von selbst um (R8). `c.int(n)` und `int(x)` wandeln um wie `u8(n)` (R31); passt der Wert nicht, bricht das Programm ab (`3000000000 does not fit in c.int`). `c.long` ist vorzeichenbehaftet, `c.size` nicht. `to_c_int()` und die anderen `to_…` für diese Typen gibt es nicht.
+
+**Breite.** Wie breit die drei sind, legt der C-Compiler der Zielmaschine fest; Überlauf und Umwandlung rechnen mit seiner Breite. `dif check` kennt sie nicht und nimmt für Literale und Konstanten 32 Bit für `c.int` und 64 Bit für `c.long` und `c.size` an, wie auf 64-Bit-Linux und macOS. Steht eine Konstante im Programm, die auf der Zielmaschine nicht passt, übersetzt es dort nicht.
+
+**Vergleich mit dem Header.** `dif run`, `dif build` und `dif test` lassen den C-Compiler jede Deklaration mit dem Header vergleichen, auch von Funktionen, die niemand aufruft; verglichen werden die C-Typen: hat `int` in C 32 Bit, ist `i32 abs(i32 n)` ebenso richtig wie `c.int abs(c.int n)`. Je falscher Funktion gibt es eine Meldung an ihrem Namen, `run` und `build` enden mit 1, `test` mit 2 (§0.4). **`dif check` ruft keinen C-Compiler auf und kann deshalb grün sein, wenn `dif run` ablehnt; den letzten Beleg gibt `dif test`.**
+
+| ID | An | Meldung | Hinweis |
+|---|---|---|---|
+| `R17.header` | Header | `` `math` is not the name of a C header `` | `extern "math.h" {` |
+| `R17.header` | Header | ``the C compiler finds no header `x.h` `` | `check the spelling, or install the package with the header; CPATH names more folders to search` |
+| `R17.header` | Header | ``the C compiler finds an error in `x.h`, first at <datei>:<zeile>:<spalte>`` | ``if it needs another header first, put an `extern` block with that header before this one`` |
+| `R17.header` | Name | `` `f` cannot be called: a macro in x.h changes the call `` | `a C function under another name, in a header of your own, can call it` |
+| `R17.not_in_header` | Name | ``math.h declares no function `cbrtt` ``; `` `M_PI` is a macro in math.h, not a function ``; `` `n` is a variable in x.h, not a function `` | `check the spelling, or name the header that declares it` bzw. was statt des Aufrufs geht |
+| `R17.signature` | Name | `` `abs` is declared differently in stdlib.h: there it is c.int abs(c.int n) `` | `declare it so; C's int is c.int, long is c.long, size_t is c.size` |
+| `R17.not_linked` | Name | `` `f` is declared in x.h, but the C library does not have it `` | `only the C library and its part for mathematics are linked; other libraries cannot be used yet` |
+| `R17.extern_type` | Typ | `` `s` is `str`, which cannot go to C ``; für `*T`, `...`, `mut` und die Namen aus C (`double`) steht dort, was es ist | die erlaubten Typen, bei `double` der Name hier |
+| `R17.extern_form` | Zeile | was der Zeile zur Deklaration fehlt oder was zu viel ist | die richtige Form |
+
+Findet `dif` nicht, wie die Funktion im Header steht (Zeiger, `float`, `...`), nennt `R17.signature` nur die Abweichung oder die falsche Zahl der Parameter. Ist ein Header selbst fehlerhaft, gibt es zu seinen Funktionen keine Meldung.
+
+Makros eines Headers wirken nicht auf das Programm: seine Namen dürfen heißen wie sie. Ein Fehler des C-Compilers, der nicht an einem `extern`-Block liegt, bleibt ein interner Fehler (Code 3).
+
+```dif error R17
+use std.c
+
+extern "string.h" {
+	c.size strlen(str text)
+}
+
+void main() {
+	print(strlen("abc"))
+}
+```
+```
+main.dif:4:16: error[R17]: `text` is `str`, which cannot go to C
+  hint: use bool, f64, int, i8, i16, i32, u8, u16, u32, u64, c.int, c.long or c.size
+```
 
 **Zeiger in difficulty-Code** sind `R17`, ID `R17.pointer`, Meldung `` `int*` is a pointer, and pointers do not exist ``, ohne Fix (ob Kopie oder `mut`, entscheidet der Autor), je Anweisung eine Meldung. Ist ein Parameter oder eine Variable `name` mit `*` deklariert und dort gemeldet, bleiben `*name` und `**name` in derselben Funktion (samt ihren Funktionsliteralen) still, und der Hinweis an der Deklaration endet dann mit `; in the body write name, not *name`:
 
@@ -3836,7 +3914,7 @@ main.dif:3:15: error[R11]: `counts` is a map, but this loop has only one variabl
 
 **Regel.** Ein Wert vom Typ `T` passt dort, wo `?T` oder `T!E` erwartet wird; `ok` gibt es nur in Mustern, `some(x)` ist ein Ausdruck (R12). Ein `str` passt dort, wo C `c.str` erwartet, eine benannte Funktion an einen C-Funktionszeiger. Sonst wird nie umgewandelt (R8).
 
-**Grammatik:** keine eigene. `T(x)` ist ein gewöhnlicher Aufruf (`postfix`, §2), dessen Name ein Typ ist: `int`, `i8 … u64`, `f64`, `rune`, `str`.
+**Grammatik:** keine eigene. `T(x)` ist ein gewöhnlicher Aufruf (`postfix`, §2), dessen Name ein Typ ist: `int`, `i8 … u64`, `f64`, `rune`, `str`; dazu `c.int`, `c.long` und `c.size` (R17), Ganzzahltypen wie die anderen.
 
 Teil 2c legt fest:
 

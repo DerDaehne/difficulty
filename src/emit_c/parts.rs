@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 
+use super::externs::{ExternFn, Externs};
 use super::names::{hash, Constant};
 use super::{Emitter, FILES_ELSEWHERE, PRELUDE, RT, RT_INCLUDE, TEST_RUNTIME, UNICODE};
 
@@ -68,6 +69,7 @@ pub struct Code {
     items: Vec<Item>,
     shared: BTreeMap<String, Shared>,
     constants: BTreeMap<String, Constant>,
+    pub(super) externs: Externs,
 }
 
 /// Something with a name at the top level of the C.
@@ -130,6 +132,7 @@ impl Emitter<'_> {
             items: std::mem::take(&mut self.items),
             shared: std::mem::take(&mut self.shared),
             constants: self.places.take(),
+            externs: std::mem::take(&mut self.externs),
         }
     }
 }
@@ -137,6 +140,10 @@ impl Emitter<'_> {
 impl Code {
     /// The program as one file.
     pub fn whole(&self) -> String {
+        self.without_externs() + &self.externs.all()
+    }
+
+    pub(super) fn without_externs(&self) -> String {
         let names = self.type_names.iter();
         let names: String = names.map(|n| type_name(n)).collect();
         let helper_protos = self.helpers.iter().map(|h| h.header.clone() + ";\n");
@@ -145,7 +152,14 @@ impl Code {
         if self.shows_values {
             c.push_str("#define DIF_ASSERT_VALUES\n");
         }
-        c.extend([&self.settings, &self.whole_runtime(), PRELUDE, &names]);
+        let c_numbers = self.externs.c_numbers();
+        c.extend([
+            &self.settings,
+            &self.whole_runtime(),
+            PRELUDE,
+            c_numbers,
+            &names,
+        ]);
         c.extend(self.fn_types.iter().map(|t| t.1.as_str()));
         c.extend(self.types.iter().map(|t| t.1.as_str()));
         c.extend([helper_protos.as_str(), &self.protos]);
@@ -189,8 +203,13 @@ impl Code {
         let other = self.head(&other.replace(OWN_FUNCTIONS, FOREIGN_FUNCTIONS));
         let mut heads = std::iter::once(self.head(runtime)).chain(std::iter::repeat(other));
         let used = shares.iter().filter(|own| !own.is_empty());
-        used.map(|own| heads.next().expect("it never ends") + &part(pieces, &uses, own))
-            .collect()
+        let parts =
+            used.map(|own| heads.next().expect("it never ends") + &part(pieces, &uses, own));
+        let with_externs = |(k, c): (usize, String)| {
+            let end = self.externs.end_of_part(k, &c);
+            c + &end
+        };
+        parts.enumerate().map(with_externs).collect()
     }
 
     fn whole_runtime(&self) -> String {
@@ -207,7 +226,8 @@ impl Code {
 
     fn head(&self, runtime: &str) -> String {
         let tests = if self.tests { TEST_RUNTIME } else { "" };
-        [&self.settings, runtime, PRELUDE, tests].concat()
+        let c_numbers = self.externs.c_numbers();
+        [&self.settings, runtime, PRELUDE, c_numbers, tests].concat()
     }
 
     /// Every type before the types that contain it, all types before the rest.
@@ -239,6 +259,7 @@ impl Code {
         types
             .chain(fn_types)
             .chain(constants)
+            .chain(self.externs.functions().map(extern_piece))
             .chain(self.helpers.iter().flat_map(helper_pieces))
             .chain(self.shared.iter().map(|(name, s)| self.wrapper(name, s)))
             .chain(items.into_iter().map(|i| self.function(i)))
@@ -290,6 +311,17 @@ impl Code {
         let mut piece = function(&item.name, &code, false);
         piece.def = [&protos, piece.def.as_str(), &without_line_marks(&defs)].concat();
         piece
+    }
+}
+
+/// Each part that calls the C function has its wrapper, at its end.
+fn extern_piece(f: &ExternFn) -> Piece {
+    Piece {
+        name: f.wrapper.clone(),
+        of: None,
+        decl: f.declaration(),
+        def: String::new(),
+        copied: true,
     }
 }
 

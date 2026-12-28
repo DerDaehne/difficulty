@@ -1,0 +1,22 @@
+use std.c as sc
+
+extern "math.h" {
+	f64 sqrt(f64 x)
+	f64 fabs(f64 x)
+}
+
+extern "stdlib.h" {
+	sc.long labs(sc.long n)
+}
+
+pub f64 root(f64 x) {
+	return sqrt(x)
+}
+
+pub f64 abs(f64 x) {
+	return fabs(x)
+}
+
+pub int double(int n) {
+	return int(labs(sc.long(n))) * 2
+}

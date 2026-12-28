@@ -10,13 +10,15 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write;
 
 use crate::ast::*;
-use crate::checker::{Import, Info, Num, Ty, TypeBody};
+use crate::checker::{Import, Info, Num, Ty, TypeBody, STD_MODULES};
 use crate::diag::Pos;
 use crate::files::Files;
 use crate::live;
+use externs::Externs;
 use names::{Places, Taken};
 
 mod builtins;
+pub mod externs;
 mod lit;
 mod names;
 mod parts;
@@ -319,6 +321,7 @@ fn emitter<'a>(unit: &Unit<'a>) -> Emitter<'a> {
     Emitter {
         type_names: names::type_names(unit.files, info, &mut taken),
         places: Places::new(unit, &mut taken),
+        externs: Externs::default(),
         taken,
         owner: String::new(),
         file: c_string(unit.files.list[0].path.as_bytes()),
@@ -372,6 +375,7 @@ struct Emitter<'a> {
     /// The name part of each type in C.
     type_names: HashMap<Ty, String>,
     places: Places,
+    externs: Externs,
     taken: Taken,
     /// The C name of the function being written: part of the names of what belongs to it.
     owner: String,
@@ -928,7 +932,7 @@ impl<'a> Emitter<'a> {
             return None;
         };
         let std = *self.names.imports.get(n.as_str())?;
-        let m = ["io", "os"].into_iter().find(|m| *m == std)?;
+        let m = STD_MODULES.iter().copied().find(|m| *m == std)?;
         let shadowed = self.info.exprs.contains_key(&(e.pos.offset, e.end));
         (!shadowed).then_some(m)
     }
@@ -1290,6 +1294,7 @@ impl<'a> Emitter<'a> {
 
     fn program(&mut self, unit: &Unit<'a>, tests: bool) -> Code {
         self.collect_names(unit);
+        self.extern_headers(unit);
         let decls: Vec<(usize, &'a Decl)> = (unit.order.iter())
             .flat_map(|&k| unit.modules[k].decls.iter().map(move |d| (k, d)))
             .collect();
@@ -1299,6 +1304,7 @@ impl<'a> Emitter<'a> {
             self.enter(k);
             match d {
                 Decl::Func(f) if hidden(f) => {}
+                Decl::Func(f) if f.header.is_some() => protos.push_str(&self.extern_fn(f)),
                 Decl::Func(f) => {
                     let _ = writeln!(protos, "{};", self.header(f));
                 }
@@ -1335,7 +1341,7 @@ impl<'a> Emitter<'a> {
                     );
                     self.item(name, start, &c);
                 }
-                Decl::Func(f) if hidden(f) => {}
+                Decl::Func(f) if hidden(f) || f.header.is_some() => {}
                 Decl::Func(f) => {
                     c.push_str(&self.func(f));
                     self.item(self.cname(f), start, &c);
@@ -2103,6 +2109,11 @@ impl<'a> Emitter<'a> {
     fn int_const(&self, t: Ty, v: i64) -> String {
         match t {
             Ty::Num(Num::F64) => format!("((double){})", c_int(v)),
+            Ty::Num(n @ (Num::CLong | Num::CSize))
+                if n == Num::CSize && v < 0 || v as i32 as i64 != v =>
+            {
+                format!("DIF_C_CONST({}, {})", self.c_ty(t), c_int(v))
+            }
             Ty::Num(n) if n != Num::U64 || v >= 0 => format!("(({}){})", self.c_ty(t), c_int(v)),
             Ty::Num(_) => format!("((uint64_t){})", c_int(v)),
             Ty::Rune => format!("UINT32_C({v})"),
@@ -2298,7 +2309,7 @@ impl<'a> Emitter<'a> {
                     ("-", Ty::Int) => format!("dif_neg({v}, {})", self.place(e.pos)),
                     ("-", Ty::Num(Num::F64)) => format!("(-{v})"),
                     ("-", Ty::Num(n)) => {
-                        format!("dif_neg_{}({v}, {})", n.name(), self.place(e.pos))
+                        format!("dif_neg_{}({v}, {})", n.c_part(), self.place(e.pos))
                     }
                     ("~", Ty::Num(_)) => format!("(({})~{v})", self.c_ty(t)),
                     (o, _) => format!("({o}{v})"),
@@ -2928,7 +2939,7 @@ impl<'a> Emitter<'a> {
     /// `dif_add_u8` for a width.
     fn arith(&self, name: &str, t: Ty) -> String {
         match t {
-            Ty::Num(n) => format!("dif_{name}_{}", n.name()),
+            Ty::Num(n) => format!("dif_{name}_{}", n.c_part()),
             _ => format!("dif_{name}"),
         }
     }

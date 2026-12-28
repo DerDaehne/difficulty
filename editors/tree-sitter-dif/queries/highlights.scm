@@ -92,6 +92,7 @@
 ; ---- functions ----
 
 (function_declaration name: (identifier) @function)
+(extern_function name: (identifier) @function)
 (method_declaration name: (identifier) @function.method)
 
 (type_instance value: (identifier) @function
@@ -110,3 +111,10 @@
 ; a conversion: `int(x)`
 ((call_expression function: (identifier) @type.builtin)
 	(#match? @type.builtin "^(int|i8|i16|i32|u8|u16|u32|u64|f32|f64|bool|str|rune)$"))
+
+; `c.size(n)`: a type of std.c
+((call_expression function: (field_expression
+	value: (identifier) @module
+	field: (field_identifier) @type.builtin))
+	(#eq? @module "c")
+	(#match? @type.builtin "^(int|long|size)$"))

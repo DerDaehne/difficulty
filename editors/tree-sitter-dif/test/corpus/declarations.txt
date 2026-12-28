@@ -183,3 +183,63 @@ void S.put(mut self, mut []int xs, int(int) f,) {
         (identifier)))
     (block
       (return_statement))))
+
+==================
+Functions of C
+==================
+extern "stdlib.h" {
+	c.int abs(c.int n) // of an int
+	void exit(i32 code)
+
+	c.long labs(c.long n)
+}
+
+extern "math.h" {
+}
+
+const c.int ONE = 1
+
+---
+
+(source_file
+  (extern_declaration
+    (string
+      (string_content))
+    (extern_function
+      (qualified_type
+        (module_identifier)
+        (type_identifier))
+      (identifier)
+      (parameters
+        (parameter
+          (qualified_type
+            (module_identifier)
+            (type_identifier))
+          (identifier))))
+    (comment)
+    (extern_function
+      (identifier)
+      (parameters
+        (parameter
+          (primitive_type)
+          (identifier))))
+    (extern_function
+      (qualified_type
+        (module_identifier)
+        (type_identifier))
+      (identifier)
+      (parameters
+        (parameter
+          (qualified_type
+            (module_identifier)
+            (type_identifier))
+          (identifier)))))
+  (extern_declaration
+    (string
+      (string_content)))
+  (const_declaration
+    (qualified_type
+      (module_identifier)
+      (type_identifier))
+    (identifier)
+    (integer)))

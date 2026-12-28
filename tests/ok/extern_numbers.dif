@@ -1,0 +1,66 @@
+use std.c
+
+extern "math.h" {
+	f64 sqrt(f64 x) // the square root
+	f64 cbrt(f64 x)
+	f64 pow(f64 base, f64 exponent)
+	f64 fmod(f64 x, f64 y)
+	f64 floor(f64 x)
+}
+
+extern "stdlib.h" {
+	c.int abs(c.int n)
+	c.long labs(c.long n)
+	void srand(u32 seed)
+	i32 rand()
+}
+
+extern "unistd.h" {
+	i32 getpid()
+}
+
+struct Shape {
+	f64 side
+}
+
+f64 Shape.diagonal() {
+	return sqrt(pow(self.side, 2) + pow(self.side, 2))
+}
+
+T twice[T](T x, T(T) f) {
+	return f(f(x))
+}
+
+// the last bit of a cube root differs between C libraries
+int rounded(f64 x) {
+	return int(floor(x + 0.5))
+}
+
+void quiet() {
+	defer srand(2)
+	srand(1)
+	rand()
+}
+
+void main() {
+	print(sqrt(81.0))
+	print(rounded(cbrt(27.0)))
+	print([27.0, 64.0].map(cbrt).map(rounded))
+	print(abs(-3))
+	print(labs(c.long(-5000000000)))
+	print(getpid() > 0)
+	print(getpid() == getpid())
+	print([1.0, 4.0, 9.0].map(sqrt))
+	f64(f64) root = sqrt
+	print(root(16.0))
+	print(twice(81.0, sqrt))
+	print(twice(-7, abs))
+	print(root == sqrt)
+	print(Shape{side: 3}.diagonal() > 4.24)
+	print("{fmod(7.5, 2)} {int(abs(c.int(-4))) + 1}")
+	quiet()
+	int n = -9
+	print(int(abs(c.int(n))))
+	c.int old = abs(-1)
+	print(if old > 0 { labs(-2) } else { c.long(0) })
+}

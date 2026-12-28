@@ -9,12 +9,44 @@ use crate::ast::*;
 use crate::checker::{Num, Ty};
 use crate::diag::Pos;
 
-/// An integer type: `(bits, signed)`.
-fn int_kind(t: Ty) -> Option<(u32, bool)> {
+/// An integer type: `(bits, signed)`, the bits as C.
+fn int_kind(t: Ty) -> Option<(String, bool)> {
     match t {
-        Ty::Int | Ty::IntLit => Some((64, true)),
-        Ty::Num(n) if n != Num::F64 => Some((n.bits(), n.signed())),
+        Ty::Int | Ty::IntLit => Some(("64".into(), true)),
+        Ty::Num(Num::F64) => None,
+        Ty::Num(n) if n.in_c().is_some() => {
+            Some((format!("DIF_BITS({})", c_number(n)), n.signed()))
+        }
+        Ty::Num(n) => Some((n.bits().to_string(), n.signed())),
         _ => None,
+    }
+}
+
+/// The C type of a number type.
+pub(super) fn c_number(n: Num) -> &'static str {
+    match n {
+        Num::I8 => "int8_t",
+        Num::I16 => "int16_t",
+        Num::I32 => "int32_t",
+        Num::U8 => "uint8_t",
+        Num::U16 => "uint16_t",
+        Num::U32 => "uint32_t",
+        Num::U64 => "uint64_t",
+        Num::F64 => "double",
+        Num::CInt => "int",
+        Num::CLong => "long",
+        Num::CSize => "size_t",
+    }
+}
+
+/// The runtime function that converts to `t`, and what it needs to know before the place: the
+/// name of a C type, which its bits do not tell.
+fn conversion(t: Ty, name: &str) -> (String, String) {
+    match t {
+        Ty::Num(n) if n.in_c().is_some() => {
+            (format!("dif_c_{name}"), format!("\"{}\", ", n.name()))
+        }
+        _ => (format!("dif_{name}"), String::new()),
     }
 }
 
@@ -211,18 +243,19 @@ impl<'a> Emitter<'a> {
                 _ => format!("dif_u2f((uint64_t)({v}), {at})"),
             },
             (t, Ty::Num(Num::F64)) => {
-                let (bits, sgn) = int_kind(t).unwrap_or((64, true));
-                let f = if sgn { "dif_f2s" } else { "dif_f2u" };
-                format!("(({ct}){f}({v}, {bits}, {sgn}, {at}))")
+                let (bits, sgn) = int_kind(t).unwrap_or(("64".into(), true));
+                let f = if sgn { "f2s" } else { "f2u" };
+                let (f, name) = conversion(t, f);
+                format!("(({ct}){f}({v}, {bits}, {sgn}, {name}{at}))")
             }
             (t, s) => {
-                let (bits, sgn) = int_kind(t).unwrap_or((64, true));
-                match int_kind(s) {
-                    Some((_, true)) => {
-                        format!("(({ct})dif_conv_s((int64_t)({v}), {bits}, {sgn}, {at}))")
-                    }
-                    _ => format!("(({ct})dif_conv_u((uint64_t)({v}), {bits}, {sgn}, {at}))"),
-                }
+                let (bits, sgn) = int_kind(t).unwrap_or(("64".into(), true));
+                let (f, from) = match int_kind(s) {
+                    Some((_, true)) => ("conv_s", "int64_t"),
+                    _ => ("conv_u", "uint64_t"),
+                };
+                let (f, name) = conversion(t, f);
+                format!("(({ct}){f}(({from})({v}), {bits}, {sgn}, {name}{at}))")
             }
         }
     }
@@ -309,10 +342,11 @@ impl<'a> Emitter<'a> {
                 format!("{}({}, {})", self.arith(&f, t), v[0], v[1])
             }
             "abs" => {
-                let min = match int_kind(t) {
-                    Some((64, _)) => "INT64_MIN".to_string(),
-                    Some((b, _)) => format!("INT{b}_MIN"),
-                    None => "0".into(),
+                let min = match t {
+                    Ty::Num(Num::CInt) => "INT_MIN".to_string(),
+                    Ty::Num(Num::CLong) => "LONG_MIN".to_string(),
+                    Ty::Num(n) => format!("INT{}_MIN", n.bits()),
+                    _ => "INT64_MIN".to_string(),
                 };
                 format!(
                     "(({ct})dif_abs((int64_t)({}), {min}, {}))",
@@ -333,7 +367,7 @@ impl<'a> Emitter<'a> {
                     unreachable!("to_T without an optional type")
                 };
                 let to = self.info.opts[i as usize];
-                let (bits, sgn) = int_kind(to).unwrap_or((64, true));
+                let (bits, sgn) = int_kind(to).unwrap_or(("64".into(), true));
                 let fits = match int_kind(t) {
                     Some((_, true)) => format!("dif_fits_s((int64_t)v_, {bits}, {sgn})"),
                     _ => format!("dif_fits_u((uint64_t)v_, {bits}, {sgn})"),
@@ -648,6 +682,9 @@ impl<'a> Emitter<'a> {
         name: &str,
         args: &'a [Expr],
     ) -> String {
+        if module == "c" {
+            return self.convert(e, &args[0]);
+        }
         let at = self.name_pos(base);
         if let Some(func) = self.std_function(module, name) {
             return self.std_call(func, args, at);

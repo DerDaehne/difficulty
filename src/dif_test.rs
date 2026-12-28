@@ -108,9 +108,7 @@ pub fn run(
         }
     }
     if broken {
-        let errors = (Style::Bad, term::count(errors, "error"));
-        term::closing(false, &[errors, plain("no test was run")]);
-        return Err(ExitCode::from(2));
+        return Err(no_test_was_run(errors));
     }
 
     let chosen = |t: &TestMeta| filter.is_none_or(|x| t.name.contains(x));
@@ -135,6 +133,7 @@ pub fn run(
         runtime: runtime.as_deref(),
         total: built.clone().map(|u| u.code.size()).sum(),
         shown_as: None,
+        headers: None,
     };
     let what = if units.len() == 1 {
         &units[0].file
@@ -153,15 +152,33 @@ pub fn run(
         built
     });
     let mut exes = Vec::new();
-    for b in built {
+    for (u, b) in units.iter().zip(built) {
         match b {
             Ok(p) => exes.push(p),
+            // wrong `extern` declarations (R17)
+            Err(e) if !e.diags.is_empty() => {
+                let start = dif::Start {
+                    path: &u.file,
+                    bytes: &u.src,
+                    base: base.as_deref(),
+                };
+                let diags = reported.news(dif::Checked {
+                    diags: e.diags,
+                    ..dif::Checked::default()
+                });
+                report(&diags, json, &start);
+                errors += diags.len();
+            }
             Err(e) => {
                 failure(&e.message);
                 work::remove_dir();
                 return Err(ExitCode::from(3));
             }
         }
+    }
+    if errors > 0 {
+        work::remove_dir();
+        return Err(no_test_was_run(errors));
     }
 
     let jobs: Vec<(usize, usize)> = (units.iter().enumerate())
@@ -284,6 +301,13 @@ fn put_totals(text: &mut Text, passed: usize, failed: usize, time: Duration) {
     facts.push(plain(format!("{passed} passed")));
     facts.push(plain(status_line::seconds(time, 2)));
     text.mark(failed == 0).facts(&facts).end_line();
+}
+
+/// Closes a run with errors in the code.
+fn no_test_was_run(errors: usize) -> ExitCode {
+    let errors = (Style::Bad, term::count(errors, "error"));
+    term::closing(false, &[errors, plain("no test was run")]);
+    ExitCode::from(2)
 }
 
 fn put_failure(text: &mut Text, u: &Unit, f: &Failure) {

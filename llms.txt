@@ -305,12 +305,12 @@ void!HallErr main() {
 
 **Tests (R18).** `test "name" { … }` at the top level, checked with `expect(cond)`;
 `dif run` and `dif build` skip them. `expect_panic("text", void() { … })` passes only if the
-block panics with a message containing `text` (a non-empty literal); the test goes on.
+block panics with a message containing `text` (not empty); the test goes on.
 `try` in a test fails the test with `try failed: …`.
 
 `dif test [path] [filter] [--all] [--json]` runs every test in its own process; `path` is a file or
-directory (default `.`), `filter` selects tests whose name contains it. A failure shows the
-reason, the value of every non-literal operand, and what the test printed. Exit code 0 all
+folder (default `.`), `filter` selects tests whose name contains it. A failure shows the
+reason, each operand's value and what the test printed. Exit code 0 all
 passed, 1 a test failed or none was selected, 2 files do not compile. `--all` lists passed too. `--json`: docs/spec.md R18.
 
 ```dif test
@@ -395,7 +395,9 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
 - **Modules (R16).** `use geo` loads `geo.dif` from the start file's folder, `use net.http` `net/http.dif`
   (named `http`); `as` renames; cycles are errors. Only `pub` names are seen outside, as
   `http.get()`, `http.Req{n: 1}`, `http.Code.Ok`; a `pub` signature needs `pub` types. Methods
-  stay in their type's module. Generics work the same: `http.max(1, 3)`. Text forms drop the module; a module's `main` is ordinary.
+  stay in their type's module. Generics too: `http.max(1, 3)`. Text forms drop the module; a module's `main` is ordinary.
+- **C (R17).** `extern "math.h" {`, lines like `f64 cbrt(f64 x)`, `}`: numbers and `bool`. `use std.c` has C's
+  `int long size_t`: `c.int c.long c.size`. `dif test`, not `check`, compares with the header.
 - **`io`, `os` (R16).** `use std.io` / `use std.os` first. `io.lines()` (only as
   `for str l in try io.lines()`), `io.read_line()`, `io.read_file(p)`, `io.write_file(p, s)`, `io.copy_file(p, q)`,
   `io.read_lines(p)`, `io.write_lines(p, ls)`, `io.eprint(x)`, `os.args()`, `os.env(name)`, `os.mtime(p)` (ns), `os.cache_dir(app)`, `os.exit(code)`. Errors are `io.IoErr` (beside an own
@@ -541,7 +543,7 @@ Output: `Pair{first: 5, second: "a"}`, `Tree.Leaf(5)`
 
 ## std v0 at a glance
 
-Built into the compiler; no import except `use std.io` / `use std.os`. `f` is a function type.
+Built in. `f` is a function type.
 
 - **Functions:** `print(x)`, `range(a, b)` (`[]int`), `repeat(x, n)`, `expect(c)`, `expect_panic(text, f)` (tests),
   `assert(c)`, conversions `int(x) f64(x) str(r) u8(x) rune(n) …`.
@@ -551,7 +553,7 @@ Built into the compiler; no import except `use std.io` / `use std.os`. `f` is a 
 
 `filter` keeps the `true` ones; `map` takes any return type but `void`. `any`/`all` stop at the first `true`/`false` (`[]`:
 `false`/`true`); the function runs once per element, front to back. `sort_by(less)` sorts the
-variable in place, stable, calling `less` in a fixed order.
+variable in place, stable.
 
 ```dif
 struct Person {

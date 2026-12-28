@@ -92,7 +92,7 @@ module.exports = grammar({
 	rules: {
 		source_file: ($) => optional(lines($, $._top_level)),
 
-		_top_level: ($) => seq(optional(choice("pub", "extern")), $._declaration),
+		_top_level: ($) => seq(optional("pub"), $._declaration),
 
 		_declaration: ($) =>
 			choice(
@@ -104,6 +104,7 @@ module.exports = grammar({
 				$.function_declaration,
 				$.method_declaration,
 				$.test_declaration,
+				$.extern_declaration,
 			),
 
 		// ---- declarations ----
@@ -189,6 +190,22 @@ module.exports = grammar({
 
 		test_declaration: ($) => seq("test", field("name", $.string), field("body", $.block)),
 
+		extern_declaration: ($) =>
+			seq(
+				"extern",
+				field("header", $.string),
+				"{",
+				optional(lines($, $.extern_function)),
+				"}",
+			),
+
+		extern_function: ($) =>
+			seq(
+				field("return_type", $._type),
+				field("name", $.identifier),
+				field("parameters", $.parameters),
+			),
+
 		type_parameters: ($) => seq("[", comma_separated($.type_parameter), "]"),
 
 		type_parameter: ($) =>
@@ -212,7 +229,13 @@ module.exports = grammar({
 
 		_named_type: ($) => choice(type_name($), $.qualified_type),
 
-		qualified_type: ($) => seq(field("module", module_name($)), ".", field("name", type_name($))),
+		// `c.int` is the only one with a word in the place of the name
+		qualified_type: ($) =>
+			seq(
+				field("module", module_name($)),
+				".",
+				field("name", choice(type_name($), alias("int", $.type_identifier))),
+			),
 
 		generic_type: ($) =>
 			seq(field("name", $._named_type), field("type_arguments", $.type_arguments)),

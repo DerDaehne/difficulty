@@ -253,12 +253,13 @@ pub fn split(m: Module, mark: String) -> (Templates, Module) {
             rest.push(d)
         }
     }
-    let public = m.public;
+    let (public, headers) = (m.public, m.headers);
     (
         Templates { decls: t, mark },
         Module {
             decls: rest,
             public,
+            headers,
         },
     )
 }
@@ -611,6 +612,9 @@ pub fn moved(mut m: Module, offset: u32, lines: u32) -> Module {
     walk.lines = lines;
     for d in &mut m.decls {
         walk.decl(d);
+    }
+    for h in &mut m.headers {
+        walk.pos(&mut h.pos);
     }
     m
 }

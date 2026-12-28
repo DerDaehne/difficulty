@@ -6,6 +6,7 @@ use std::collections::HashSet;
 
 use crate::ast::{Decl, Field};
 use crate::diag::Pos;
+use crate::files::C_KEY;
 use crate::load::File;
 use crate::parser::{grouped, unwrapped};
 
@@ -194,6 +195,7 @@ fn plain_value(ty: &str) -> Option<&'static str> {
     }
     match ty {
         "int" | "i8" | "i16" | "i32" | "u8" | "u16" | "u32" | "u64" | "f64" => Some("0"),
+        _ if ty.starts_with(C_KEY) => Some("0"),
         "bool" => Some("false"),
         "str" => Some("\"\""),
         "rune" => Some("' '"),

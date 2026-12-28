@@ -404,7 +404,9 @@ fn is_case(tok: &Tok) -> bool {
 /// The kind of the next `{` that this word announces.
 fn announced(tok: &Tok) -> Option<Kind> {
     match tok {
-        Tok::Kw("if" | "else" | "while" | "for" | "test" | "struct") => Some(Kind::Block),
+        Tok::Kw("if" | "else" | "while" | "for" | "test" | "struct" | "extern") => {
+            Some(Kind::Block)
+        }
         Tok::Kw("switch") => Some(Kind::Switch),
         Tok::Kw("enum") => Some(Kind::Variants),
         _ => None,

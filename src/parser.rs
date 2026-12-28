@@ -10,10 +10,13 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::*;
-use crate::checker::{closest, extra_type_args, flat};
+use crate::checker::{closest, extra_type_args, flat, is_c_number};
 use crate::diag::{Diag, Pos};
+use crate::files::C_KEY;
 use crate::lexer::{StrPart, Tok, Token};
 use crate::value_hint::Unfilled;
+
+pub(crate) mod extern_block;
 
 /// Deepest nesting of blocks and expressions; deeper input is S1, not a stack overflow.
 const MAX_DEPTH: u32 = 256;
@@ -81,7 +84,7 @@ fn read<'a>(
     p.loaded = foreign.is_some();
     p.generics.extend(foreign.into_iter().flatten());
     (p.types, p.consts) = declared_names(toks);
-    (p.modules, p.io_names) = std_names(toks);
+    (p.modules, p.io_names, p.c_names) = std_names(toks);
     p.own_modules = own_module_names(toks);
     p.modules.extend(p.own_modules.iter().cloned());
     let m = p.module();
@@ -407,6 +410,11 @@ struct Parser<'a> {
     public: HashSet<String>,
     /// Those of them that stand for `std.io`.
     io_names: HashSet<String>,
+    /// The functions of the `extern` blocks read last, and the headers of all.
+    extern_fns: Vec<Decl>,
+    headers: Vec<CHeader>,
+    /// The names bound to `std.c`.
+    c_names: HashSet<String>,
     out: Vec<Diag>,
     /// The hints that wait for the value of their type (`value_hint::fill`).
     unfilled: Vec<Unfilled>,
@@ -457,6 +465,9 @@ impl<'a> Parser<'a> {
             own_modules: HashSet::new(),
             public: HashSet::new(),
             io_names: HashSet::new(),
+            c_names: HashSet::new(),
+            extern_fns: Vec::new(),
+            headers: Vec::new(),
             out: Vec::new(),
             unfilled: Vec::new(),
         }
@@ -1015,7 +1026,8 @@ impl<'a> Parser<'a> {
     /// A key of the AST as the source writes it, for hints and fixes.
     fn written(&self, key: &str) -> String {
         let io = self.io_names.iter().min().map_or("io", String::as_str);
-        written_as(key, io)
+        let c = self.c_names.iter().min().map_or("c", String::as_str);
+        written_as(key, io, c)
     }
 
     /// The one place a written `M.T` is resolved, by what `use` binds `M` to: the standard type
@@ -1023,7 +1035,9 @@ impl<'a> Parser<'a> {
     /// else is `_.M.T`, which names no type and which no source can write. The checker and the
     /// emitter read these as they are.
     fn type_key(&self, module: &str, name: &str) -> String {
-        if name == "IoErr" && self.io_names.contains(module) {
+        if self.c_names.contains(module) {
+            format!("{C_KEY}{name}")
+        } else if name == "IoErr" && self.io_names.contains(module) {
             "io.IoErr".into()
         // with `std.io` in the file, `io.IoErr` is its key and no module's
         } else if self.own_modules.contains(module)
@@ -1213,6 +1227,7 @@ impl<'a> Parser<'a> {
             if let Some(d) = self.unit(|p| p.decl()) {
                 decls.push(d);
             }
+            decls.append(&mut self.extern_fns);
             if self.i == before {
                 self.bump(); // never loop without progress
             }
@@ -1220,6 +1235,7 @@ impl<'a> Parser<'a> {
         Module {
             decls,
             public: std::mem::take(&mut self.public),
+            headers: std::mem::take(&mut self.headers),
         }
     }
 
@@ -1355,6 +1371,10 @@ impl<'a> Parser<'a> {
         let start = self.pos();
         if self.is_kw("use") {
             return self.use_decl().map(Decl::Use);
+        }
+        if self.is_kw("extern") {
+            self.extern_block();
+            return None;
         }
         if self.is_kw("const") {
             return self.var_decl(true).map(Decl::Const);
@@ -2485,6 +2505,7 @@ impl<'a> Parser<'a> {
             body,
             tparams,
             inst: Inst::default(),
+            header: None,
         })
     }
 
@@ -3043,6 +3064,14 @@ impl<'a> Parser<'a> {
             }
             _ if self.word_at(0, FOREIGN_FUNC) && self.name_at(1) => {
                 self.foreign_func();
+                None
+            }
+            Tok::Kw("extern") if matches!(self.peek_n(1), Tok::Str(..)) => {
+                let hint = "move it out of the function".to_string();
+                let msg =
+                    "this `extern` block is inside a function, but blocks stand at the top level";
+                self.err("R17.extern_form", p, msg, Some(hint));
+                self.extern_block();
                 None
             }
             Tok::Kw("test") => {
@@ -5074,12 +5103,14 @@ impl<'a> Parser<'a> {
     }
 }
 
-/// Compiler text as code writes it: `_.M.T` is `M.T`, and `io` names the standard `IoErr`.
-pub(crate) fn written_as(text: &str, io: &str) -> String {
+/// Compiler text as code writes it: `_.M.T` is `M.T`, `io` names the standard `IoErr`, and `c` the
+/// types of `std.c`.
+pub(crate) fn written_as(text: &str, io: &str, c: &str) -> String {
     rewrite_dotted(text, |module, name| {
         match (module, name.split('.').next()) {
             ("_", _) => name.into(),
             ("io" | "0io", Some("IoErr")) => format!("{io}.{name}"),
+            ("0c", _) => format!("{c}.{name}"),
             _ => format!("{module}.{name}"),
         }
     })
@@ -5129,10 +5160,14 @@ fn own_module_names(toks: &[Token]) -> HashSet<String> {
 }
 
 /// The names a file may write before `.` for a standard type (`io`, `os` and aliases), and
-/// among them those a `use` line binds to `std.io`.
-fn std_names(toks: &[Token]) -> (HashSet<String>, HashSet<String>) {
+/// among them those a `use` line binds to `std.io` and to `std.c`.
+fn std_names(toks: &[Token]) -> (HashSet<String>, HashSet<String>, HashSet<String>) {
     let mut qualifiers: HashSet<String> = ["io", "os"].map(String::from).into();
+    if toks.windows(4).any(is_c_number_before_a_name) {
+        qualifiers.insert("c".into());
+    }
     let mut bound_to_io = HashSet::new();
+    let mut bound_to_c = HashSet::new();
     let word = |t: Option<&Token>, want: &str| {
         t.is_some_and(|t| matches!(&t.tok, Tok::Ident(n) if n == want))
     };
@@ -5150,9 +5185,21 @@ fn std_names(toks: &[Token]) -> (HashSet<String>, HashSet<String>) {
         qualifiers.insert(alias.clone());
         if module == "io" {
             bound_to_io.insert(alias.clone());
+        } else if module == "c" {
+            bound_to_c.insert(alias.clone());
         }
     }
-    (qualifiers, bound_to_io)
+    (qualifiers, bound_to_io, bound_to_c)
+}
+
+/// `c.int n` can only be a declaration, also where the `use std.c` it needs is missing.
+fn is_c_number_before_a_name(toks: &[Token]) -> bool {
+    let [module, dot, name, next] = toks else {
+        return false;
+    };
+    let c_number = matches!(&name.tok, Tok::Ident(n) if is_c_number(n));
+    let c = matches!(&module.tok, Tok::Ident(m) if m == "c");
+    c && dot.tok == Tok::Op(".") && c_number && matches!(next.tok, Tok::Ident(_))
 }
 
 /// A hint stays one line.

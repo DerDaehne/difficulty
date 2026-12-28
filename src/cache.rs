@@ -118,6 +118,12 @@ impl FileStates {
         FileStates(lines.map(|line| line + "\n").collect())
     }
 
+    /// The files of both.
+    pub fn and(self, other: &FileStates) -> FileStates {
+        let lines: BTreeSet<&str> = self.0.lines().chain(other.0.lines()).collect();
+        FileStates(lines.into_iter().map(|line| format!("{line}\n")).collect())
+    }
+
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }

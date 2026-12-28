@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write;
 
+use super::builtins::c_number;
 use super::{names, parts, Emitter};
 use crate::checker::{Num, Ty, TypeBody};
 use crate::files::{IO_ERR, IO_ERR_KEY};
@@ -60,17 +61,7 @@ impl<'a> Emitter<'a> {
             Ty::Bool => "bool".into(),
             Ty::Str => "dif_str".into(),
             Ty::Rune => "uint32_t".into(),
-            Ty::Num(n) => match n {
-                Num::I8 => "int8_t",
-                Num::I16 => "int16_t",
-                Num::I32 => "int32_t",
-                Num::U8 => "uint8_t",
-                Num::U16 => "uint16_t",
-                Num::U32 => "uint32_t",
-                Num::U64 => "uint64_t",
-                Num::F64 => "double",
-            }
-            .into(),
+            Ty::Num(n) => c_number(n).into(),
             Ty::FloatLit => "double".into(),
             Ty::List(_) => "dif_list *".into(),
             Ty::Map(_) => "dif_map *".into(),
@@ -119,7 +110,7 @@ impl<'a> Emitter<'a> {
             Ty::Bool => "dif_ty_bool".into(),
             Ty::Str => "dif_ty_str".into(),
             Ty::Rune => "dif_ty_rune".into(),
-            Ty::Num(n) => format!("dif_ty_{}", n.name()),
+            Ty::Num(n) => format!("dif_ty_{}", n.c_part()),
             Ty::FloatLit => "dif_ty_f64".into(),
             t => self.helper(Helper::Descriptor(t)),
         }

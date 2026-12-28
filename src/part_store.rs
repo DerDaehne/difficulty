@@ -13,7 +13,7 @@ use dif::Code;
 struct StoredPart {
     /// Ends in the C of the part.
     key: String,
-    /// The object file and the files of the C compiler.
+    /// The object file and the files it depends on.
     found: Option<(Vec<u8>, FileStates)>,
 }
 
@@ -41,8 +41,10 @@ impl StoredParts {
         })
     }
 
-    /// The files of the C compiler, if a part tells them: they are still the same.
-    pub fn compiler_files(&self) -> Option<FileStates> {
+    /// The files that a part depends on, those of the C compiler among them, if a part tells them:
+    /// they are still the same. A part with other headers of `extern` blocks is compiled, which
+    /// tells those.
+    pub fn known_files(&self) -> Option<FileStates> {
         let mut found = self.parts.iter().filter_map(|p| p.found.as_ref());
         found.next().map(|(_, files)| files.clone())
     }
@@ -63,11 +65,11 @@ impl StoredParts {
     }
 
     /// Does not clean up: an entry for the whole program follows.
-    pub fn save(&self, cache: &Cache, compiler_files: &FileStates) {
+    pub fn save(&self, cache: &Cache, files: &FileStates) {
         let new = self.new.get().map_or(&[][..], Vec::as_slice);
         par_map(new.len(), |n| {
             let (k, object) = &new[n];
-            cache.add(self.parts[*k].key.as_bytes(), compiler_files, object);
+            cache.add(self.parts[*k].key.as_bytes(), files, object);
         });
     }
 }

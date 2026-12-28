@@ -8,6 +8,15 @@ pub struct Module {
     pub decls: Vec<Decl>,
     /// The top-level names declared `pub` (R16).
     pub public: std::collections::HashSet<String>,
+    /// One for each `extern` block (R17); its functions are among `decls`.
+    pub headers: Vec<CHeader>,
+}
+
+/// `"math.h"` of an `extern` block (R17).
+#[derive(Debug, Clone)]
+pub struct CHeader {
+    pub name: String,
+    pub pos: Pos,
 }
 
 #[derive(Debug, Clone)]
@@ -131,6 +140,8 @@ pub struct Func {
     /// `[T, ordered U]` after the name (R27).
     pub tparams: Vec<TParam>,
     pub inst: Inst,
+    /// The C header that declares a function of an `extern` block (R17); its `body` is empty.
+    pub header: Option<String>,
 }
 
 #[derive(Debug, Clone)]

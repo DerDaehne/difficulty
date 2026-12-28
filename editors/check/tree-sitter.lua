@@ -15,8 +15,8 @@ local classes = {
 
 -- The other editors look at the text before and after a name only; the tree knows its place.
 local better = {
-	["10 str ⟦title⟧"] = "field", -- the declaration of a field, not a variable
-	["16 ⟦Square⟧("] = "variant", -- the declaration of a variant, not a type
+	["11 str ⟦title⟧"] = "field", -- the declaration of a field, not a variable
+	["17 ⟦Square⟧("] = "variant", -- the declaration of a variant, not a type
 }
 
 local function class_at(buffer, line, column)

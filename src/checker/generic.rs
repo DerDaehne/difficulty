@@ -490,6 +490,7 @@ impl<'a> Checker<'a> {
                 };
                 format!("{r}({})", ps.join(","))
             }
+            Ty::Num(n) => n.key(),
             t => self.tn(t),
         }
     }

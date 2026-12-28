@@ -4,6 +4,7 @@ use std::process::{Command, ExitCode};
 use std::time::Instant;
 
 use dif::diag::Diag;
+use headers::Headers;
 use part_store::StoredParts;
 use term::{count, failure, plain, Stream, Style, Text};
 
@@ -13,8 +14,10 @@ mod cc_identity;
 mod char_table;
 mod dif_test;
 mod excerpt;
+mod extern_check;
 mod fix_diff;
 mod fmt_files;
+mod headers;
 mod part_store;
 mod status_line;
 mod term;
@@ -519,7 +522,7 @@ fn work_dir() -> Result<PathBuf, ExitCode> {
 struct NewEntry {
     cache: cache::Cache,
     key: Vec<u8>,
-    compiler_files: cache::FileStates,
+    files: cache::FileStates,
     parts: Option<StoredParts>,
     program: Vec<u8>,
 }
@@ -527,10 +530,9 @@ struct NewEntry {
 impl NewEntry {
     fn save(&self) {
         if let Some(parts) = &self.parts {
-            parts.save(&self.cache, &self.compiler_files);
+            parts.save(&self.cache, &self.files);
         }
-        self.cache
-            .save(&self.key, &self.compiler_files, &self.program);
+        self.cache.save(&self.key, &self.files, &self.program);
     }
 }
 
@@ -552,7 +554,7 @@ fn make_program(file: &str, exe: &Path) -> Result<Option<NewEntry>, ExitCode> {
         return Ok(None);
     }
     let parts = StoredParts::load(&code, &cache, &identity);
-    let known = parts.as_ref().and_then(StoredParts::compiler_files);
+    let known = parts.as_ref().and_then(StoredParts::known_files);
     let compiler_files = known.unwrap_or_else(|| {
         let answer = answer_of(&cc, cc_identity::QUESTION);
         cc_identity::files_behind(&answer.unwrap_or_default())
@@ -561,13 +563,22 @@ fn make_program(file: &str, exe: &Path) -> Result<Option<NewEntry>, ExitCode> {
         compile(&code, &find_cc()?, file, exe, Build::Quick(None))?;
         return Ok(None);
     }
-    compile(&code, &cc, file, exe, Build::Quick(parts.as_ref()))?;
+    let headers = code.has_externs().then(Headers::new);
+    let store = Store {
+        parts: parts.as_ref(),
+        headers: headers.as_ref(),
+    };
+    compile(&code, &cc, file, exe, Build::Quick(Some(store)))?;
+    let files = match headers {
+        Some(headers) => (headers.states(&code.headers())).map(|h| compiler_files.and(&h)),
+        None => Some(compiler_files),
+    };
     // before the start: the program could change its own file
     let program = std::fs::read(exe).ok();
-    Ok(program.map(|program| NewEntry {
+    Ok(files.zip(program).map(|(files, program)| NewEntry {
         cache,
         key,
-        compiler_files,
+        files,
         parts,
         program,
     }))
@@ -605,9 +616,16 @@ fn checked_code(file: &str) -> Result<dif::Code, ExitCode> {
 
 const LINK_FLAGS: &[&str] = &["-s"];
 
+/// What `dif run` keeps for the next time.
+#[derive(Clone, Copy, Default)]
+struct Store<'a> {
+    parts: Option<&'a StoredParts>,
+    headers: Option<&'a Headers>,
+}
+
 enum Build<'a> {
     /// Soon there, a large program in parts, perhaps with the store.
-    Quick(Option<&'a StoredParts>),
+    Quick(Option<Store<'a>>),
     /// Fast to run and in one piece.
     Optimised,
 }
@@ -621,18 +639,20 @@ fn compile(
     build: Build,
 ) -> Result<(), ExitCode> {
     let dir = work_dir()?;
-    let (flags, runtime, stored) = match build {
-        Build::Quick(stored) => (c_compiler::QUICK, c_compiler::write_runtime(&dir), stored),
+    let (flags, runtime, store) = match build {
+        Build::Quick(store) => (c_compiler::QUICK, c_compiler::write_runtime(&dir), store),
         Build::Optimised => (&["-O2"][..], None, None),
     };
+    let store = store.unwrap_or_default();
     let compiler = c_compiler::Compiler {
         cc,
         flags,
         link_flags: LINK_FLAGS,
         runtime: runtime.as_deref(),
-        stored,
+        stored: store.parts,
         total: code.size(),
         shown_as: Some(file),
+        headers: store.headers,
     };
     // a folder of their own: the C files go before the program starts, it may run for days
     let c_files = dir.join("c");
@@ -640,7 +660,13 @@ fn compile(
     let built = compiler.compile(code, &c_files.join("main"), out);
     work::remove(&c_files);
     built.map_err(|failure| {
-        term::failure(&failure.message);
+        if failure.diags.is_empty() {
+            term::failure(&failure.message);
+        } else {
+            let bytes = std::fs::read(file).unwrap_or_default();
+            report(&failure.diags, false, &dif::Start::single(file, &bytes));
+            close_check(&failure.diags, file);
+        }
         ExitCode::from(failure.code)
     })
 }

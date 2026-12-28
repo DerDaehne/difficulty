@@ -21,6 +21,9 @@ pub(crate) const IO_ERR: &str = "io.IoErr";
 /// Its key, which no source can write: a module of the program may be called `io` too.
 pub(crate) const IO_ERR_KEY: &str = "0io.IoErr";
 
+/// What stands before `int` in the key of `c.int` (R17), for the same reason.
+pub(crate) const C_KEY: &str = "0c.";
+
 /// Reads `#1#Point`, the key of the type `Point` of file 1 where another file names it. No
 /// source text holds a `#`. An instance of a generic type ends with its `]`.
 pub(crate) fn foreign_key<'s>(s: &mut &'s str) -> Option<(usize, &'s str)> {

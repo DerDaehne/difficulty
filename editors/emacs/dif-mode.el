@@ -48,7 +48,8 @@
 (defconst dif--capitalised "[A-Z][A-Za-z0-9_]*")
 
 (defconst dif--parameter
-  (concat "\\(?:\\_<" (regexp-opt dif-types) "\\|\\_<" dif--capitalised "\\|[])]\\)"
+  (concat "\\(?:\\_<" (regexp-opt dif-types) "\\|\\_<" dif--capitalised
+          "\\|\\_<c\\.\\(?:long\\|size\\)\\|[])]\\)"
           "[ \t]+\\(" dif--name "\\)[ \t]*[,)]")
   "A name after a type and before `,' or `)'.")
 
@@ -101,6 +102,9 @@
     ("^[ \t]*\\(use\\)\\_>"
      (1 font-lock-keyword-face)
      (,(concat "\\_<" dif--name "\\_>") nil nil (0 'dif-module-face)))
+    ;; `c.int n', `c.size(n)': the types of std.c
+    ("\\_<\\(c\\)\\.\\(int\\|long\\|size\\)\\(?:[](]\\|[ \t]+[A-Za-z_]\\)"
+     (1 'dif-module-face) (2 font-lock-type-face))
     ;; methods and fields come before the words: `s.repeat(2)' is no builtin
     (,(concat "\\.\\(" dif--name "\\)(") 1 font-lock-function-name-face)
     (,(concat "\\.\\(" dif--name "\\)\\_>") 1 'dif-field-face)

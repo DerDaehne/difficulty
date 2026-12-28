@@ -1,0 +1,78 @@
+use std.c
+
+const c.int LIMIT = 2147483647
+const c.long FAR = -5000000000
+const c.size LARGE = 18446744073709551615
+
+typedef c.int Fd
+
+struct Entry {
+	c.int id = -1
+	?c.long next
+	c.size size
+}
+
+enum Event { Opened(c.int fd), Closed }
+
+T larger[ordered T](T a, T b) {
+	return if a > b { a } else { b }
+}
+
+str kind(c.int n) {
+	switch n {
+	case 0:
+		return "zero"
+	case 1, 2:
+		return "small"
+	default:
+		return "large"
+	}
+}
+
+void show(mut []c.size sizes) {
+	defer sizes.push(0)
+	sizes.push(4)
+	print(sizes)
+}
+
+void main() {
+	print("{LIMIT} {FAR} {LARGE}")
+	c.int a = 17
+	c.int b = -5
+	print("{a + b} {a - b} {a * b} {a / b} {a % b} {-a}")
+	print("{a & 3} {a | 8} {a ^ b} {a << 2} {b >> 1} {~a}")
+	print("{a == 17} {a < b} {a >= b} {a.min(b)} {a.max(b)} {b.abs()}")
+	a += 1
+	a -= 2
+	print(a)
+	print(LIMIT.wrap_add(1) == c.int(-2147483648))
+	c.size z = 3
+	print("{z.wrap_sub(4)} {z * 2}")
+	print("{int(a)} {f64(b)} {u8(a)} {i64_of(FAR)} {c.long(a)} {c.size(a)}")
+	print("{c.int(2.0)} {c.int('a')} {c.size(u8(200))}")
+	print([a.to_u8(), b.to_u8(), LIMIT.to_u8()])
+	Entry e = Entry{next: 7, size: 9}
+	print(e)
+	print(e == Entry{next: 7, size: 9})
+	print([Event.Opened(4), Event.Closed])
+	map[c.int]str names = {2: "two", 1: "one"}
+	names[b] = "minus five"
+	print(names)
+	print(names[1] ?? "none")
+	print(larger(a, 9))
+	print(larger(FAR, 3))
+	[]c.long far = [3, FAR, 1]
+	far.sort()
+	print(far)
+	print(far.contains(1))
+	[]c.size sizes = [1, 2]
+	show(mut sizes)
+	print(sizes.len())
+	Fd fd = 3
+	print(fd + 1)
+	print([kind(0), kind(2), kind(a)])
+}
+
+int i64_of(c.long n) {
+	return int(n)
+}

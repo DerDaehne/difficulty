@@ -1,0 +1,15 @@
+use numbers
+
+extern "stdlib.h" {
+	i32 abs(i32 n)
+}
+
+void main() {
+	print(numbers.root(16.0))
+	print(numbers.abs(-3.5))
+	print(abs(-3))
+	f64(f64) f = numbers.root
+	print([4.0, 9.0].map(f))
+	print([27.0, 64.0].map(numbers.cube_root))
+	print(numbers.double(-4))
+}

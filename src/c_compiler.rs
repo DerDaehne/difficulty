@@ -4,8 +4,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::dif_test::par_map;
+use crate::headers::Headers;
 use crate::part_store::StoredParts;
 use crate::{status_line, work};
+use dif::diag::Diag;
 use dif::Code;
 
 /// `dif run` and `dif test` want the program soon: see DIF_QUICK_BUILD in the runtime.
@@ -14,10 +16,10 @@ pub const QUICK: &[&str] = &["-O1", "-DDIF_QUICK_BUILD"];
 /// The compiled runtime (see `build.rs`); empty if `dif` was built without a C compiler.
 const RUNTIME: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/dif_rt.o"));
 
-const LANGUAGE: &str = "-std=c11";
+pub const LANGUAGE: &str = "-std=c11";
 /// What the generated C relies on.
 const SEMANTICS: &[&str] = &["-fno-strict-aliasing", "-ffp-contract=off"];
-const LIBRARIES: &str = "-lm";
+pub const LIBRARIES: &str = "-lm";
 const PART: &[&str] = &["-c", "-DDIF_RT_SHARED"];
 
 /// Everything that decides which program comes out, for the store of `dif run`.
@@ -50,6 +52,8 @@ pub fn write_runtime(dir: &Path) -> Option<PathBuf> {
 pub struct Failure {
     pub message: String,
     pub code: u8,
+    /// The messages for wrong `extern` declarations (R17) in place of `message`.
+    pub diags: Vec<Diag>,
 }
 
 /// The C of a part and, if the store has it, its object file.
@@ -71,6 +75,8 @@ pub struct Compiler<'a> {
     pub total: usize,
     /// The program's name, if its steps are to show in the status line.
     pub shown_as: Option<&'a str>,
+    /// Collects the headers, if the program has `extern` blocks and goes to the store.
+    pub headers: Option<&'a Headers>,
 }
 
 impl Compiler<'_> {
@@ -82,11 +88,16 @@ impl Compiler<'_> {
             if self.compile_linked(code, base, out, runtime).is_ok() {
                 return Ok(());
             }
+            self.check_externs(code, base)?;
         }
         self.show_step("compiling");
         let c_file = with_suffix(base, ".c");
         write(&c_file, code.whole().as_bytes())?;
-        self.call(&[], &[&c_file], out)
+        let compiled = self.call(&[], &[&c_file], out);
+        if compiled.is_err() && self.runtime.is_none() {
+            self.check_externs(code, base)?;
+        }
+        compiled
     }
 
     /// Large programs are compiled in several parts at the same time.
@@ -173,6 +184,14 @@ impl Compiler<'_> {
             .arg("-o")
             .arg(out)
             .args(inputs);
+        let source = inputs[0];
+        let rule = with_suffix(out, ".d");
+        let headers = self
+            .headers
+            .filter(|_| source.extension() == Some("c".as_ref()));
+        if headers.is_some() {
+            command.args(["-MD", "-MF"]).arg(&rule);
+        }
         if !more.contains(&"-c") {
             command.args(self.link_flags).arg(LIBRARIES);
         }
@@ -180,8 +199,12 @@ impl Compiler<'_> {
         let r = work::output(&mut command).map_err(|e| Failure {
             message: format!("cannot run the C compiler `{cc}`: {e}"),
             code: 2,
+            diags: Vec::new(),
         })?;
         if r.status.success() {
+            if let Some(headers) = headers {
+                headers.add(&rule, source);
+            }
             return Ok(());
         }
         let said = work::without_dir(&String::from_utf8_lossy(&r.stderr));
@@ -190,11 +213,12 @@ impl Compiler<'_> {
                 "internal error: the C compiler `{cc}` rejected the generated code\n{said}"
             ),
             code: 3,
+            diags: Vec::new(),
         })
     }
 }
 
-fn with_suffix(base: &Path, suffix: &str) -> PathBuf {
+pub fn with_suffix(base: &Path, suffix: &str) -> PathBuf {
     let mut name = base.as_os_str().to_owned();
     name.push(suffix);
     name.into()
@@ -204,6 +228,7 @@ fn write(file: &Path, content: &[u8]) -> Result<(), Failure> {
     work::write(file, content).map_err(|e| Failure {
         message: work::without_dir(&format!("cannot write {}: {e}", file.display())),
         code: 2,
+        diags: Vec::new(),
     })
 }
 

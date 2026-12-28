@@ -96,7 +96,7 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 | R14 | Programmierfehler brechen mit Meldung und Position ab: Index außerhalb, Überlauf, Division durch 0, ungenaue Umwandlung, `assert`. Immer, auch im Release. | `panic: index 40 out of bounds (kino.dif:31:13)` |
 | R15 | `if` mit `else` liefert einen Wert, wenn jeder Zweig mit einem Ausdruck endet. | `str s = if ok { "ja" } else { "nein" }` |
 | R16 | Eine Datei ist ein Modul. `use name` lädt `name.dif` aus dem Ordner der Startdatei, `use ordner.name` die Datei `ordner/name.dif` darunter, `use std.x` die Standardbibliothek, `use c "x.h"` einen C-Header; `as` gibt jedem Modul einen anderen Namen; zyklische `use` sind ein Fehler. `pub` vor Typen, Funktionen und Konstanten macht sie sichtbar; Felder und Methoden eines `pub`-Typs sind es mit ihm. Funktionen ohne `self` gehören in ein Modul, nicht an einen Typ (`c.to_str(p)`, `chan[int] c = chan.new(64)`). | `use geo` · `use rekta as ui` · `use c "math.h" link "m"` |
-| R17 | Pointer gibt es nur in `unsafe { }` und in C-Deklarationen; dort gelten C-Regeln, ein roher Pointer `*T` darf wie in C NULL sein (`p.is_null()`). Strings und Griffe, die C zurückgibt, sind `?T`; Parameter an C sind nicht optional, außer eine `extern`-Deklaration erlaubt `?`. Pointer auf opake C-Typen sind Griffe; nennt der Import einen Freigeber (`release T with f`), werden sie gezählt und `f` läuft genau einmal. Strings an C gelten nur für die Dauer des Aufrufs, ein NUL-Byte darin bricht ab. Nicht genannte Felder eines C-structs sind 0. | `unsafe { *void p = malloc(64) }` · `?rk.window w = rk.view_window(v)` |
+| R17 | `extern "x.h" { … }` deklariert C-Funktionen, die man wie eigene ruft; jede Deklaration wird mit dem Header verglichen. Zeiger gibt es in difficulty-Code nicht. An C gehen Zahlen und `bool`, dann Texte (`c.str`), nur für die Dauer des Aufrufs, ein NUL-Byte darin bricht ab. Mit dem Import (M5): opake C-Typen sind Griffe, optional als `?T`, mit einem Freigeber gezählt; nicht genannte Felder eines C-structs sind 0. | `extern "math.h" { f64 cbrt(f64 x) }` |
 | R18 | Tests stehen neben dem Code: `test "name" { }`, geprüft mit `expect(cond)`. `dif test` führt sie aus, auch die Codebeispiele im `//`-Block über einer Deklaration. | `test "add" { expect(add(2, 3) == 5) }` |
 | R19 | *(nach v0)* `spawn f(args)` startet `f` parallel und liefert `task[T]`; `t.wait()` holt das Ergebnis. Argumente gehen ohne `mut` hinein. Ein Task lebt nur in der Funktion, die ihn gestartet hat: verlässt sie ihren Rumpf, werden ihre noch laufenden Tasks erst abgebrochen, dann abgewartet. Ein Abbruch im Task kommt beim Warten an. Nach `t.cancel()` kehrt jeder blockierende std-Aufruf im Task mit Fehler zurück. `main` läuft immer im Hauptthread des Betriebssystems, Tasks nie. | `task[int] a = spawn fib(40)` · `a.wait()` |
 | R20 | *(nach v0)* Tasks tauschen Werte nur über Kanäle aus: `chan[T]`, `ch.send(v)`, `for T x in ch` (endet nach `ch.close()`). Ein Kanal ist ein Griff: Kopien zeigen auf denselben Kanal. Gesendete Werte gehören danach dem Empfänger. Griffe zählen atomar; ein C-Griff darf nur in einen Task, wenn sein Import `send T` sagt. | `chan[int] ch = chan.new(64)` |
@@ -212,7 +212,7 @@ void main() {
 | `T!E` | Wert oder Fehler `err(e)`; `void!E` = nichts oder Fehler |
 | `void` | kein Rückgabewert |
 | `struct`, `enum` | eigene Typen; `enum`-Varianten mit Payload |
-| `*T` | C-Pointer, nur in `unsafe` und an der C-Grenze |
+| `c.int`, `c.long`, `c.size` | `int`, `long`, `size_t` von C, mit `use std.c` (R17) |
 
 Umwandlungen folgen einer Regel (R8): `T(x)` wandelt exakt um oder bricht ab. Wer runden will, sagt es vorher.
 
@@ -428,7 +428,7 @@ ok   math.dif:3  doc-test add
 | `expect_panic("text", void() { … })` | besteht nur, wenn die Panic-**Meldung** des Blocks den Text enthält (nie gegen den Quelltext); der Block läuft in einem Kindprozess, der Test danach weiter |
 | `dif test [pfad] [filter] [--all] [--json]` | jeder Test in eigenem Kindprozess: Panics, Segfaults in C-Code und Timeouts treffen nur diesen Test; parallel per Default (keine veränderlichen Globalen → nichts geteilt) |
 | `dif test --coverage` | nicht getestete Zeilen und Zweige, auf `.dif`-Zeilen abgebildet (gcov über `#line`) |
-| `dif test --sanitize` | AddressSanitizer + UBSan, wichtig für C- und `unsafe`-Code, Fundstellen als `.dif`-Position |
+| `dif test --sanitize` | AddressSanitizer + UBSan, wichtig für C-Code, Fundstellen als `.dif`-Position |
 | Doc-Tests | Codeblöcke im `//`-Block über einer Deklaration und in Markdown (`llms.txt`, `docs/`) laufen als Tests, in drei Arten: ` ```dif ` ist ein ganzes Modul, ` ```dif snippet ` wird in `void main()` eingebettet, ` ```dif error R13 ` erwartet genau diese Diagnose. Doku kann nicht veralten |
 
 Nach v0: Benchmarks (`bench "push" { }`, `dif bench`), Property-Tests/Fuzzing.
@@ -460,7 +460,7 @@ So funktioniert es: `dif` lässt eine Probe-Datei mit `#include <sqlite3.h>` dur
 | `const char*` als Parameter | `?c.str`: man übergibt einfach `str` (oder `none` für `NULL`); dif-Strings sind intern NUL-terminiert, der Pointer gilt, solange der String lebt; ein C-struct hält die dif-Werte in seinen Feldern selbst am Leben |
 | `const char*` als Rückgabe | `?c.str`, lesbar über `c.to_str(p) -> ?str` |
 | Pointer auf opakes `struct S` (`rk_view*`) | Griff `?S`; ein Callback-Parameter vom Typ `S` wird beim Aufruf auf `NULL` geprüft (Abbruch wie bei `T(x)`) |
-| andere Pointer `T*` | `*T`, nur in `unsafe`, darf wie in C NULL sein (`p.is_null()`) |
+| andere Pointer `T*` | eine Abbildung im Import (M5), nie ein Zeiger im Programm |
 | `struct S { … }` | struct mit Feldern; nicht genannte Felder im Literal sind 0, `c.sizeof(S)` gibt die Größe |
 | Paar aus Funktionspointer und `void *user` | dif-Funktion plus Kontext-Variable (R24) |
 | `enum`, `#define N 42` | Konstanten |
@@ -495,35 +495,30 @@ use c "./vendor/miniz.h" source "./vendor/miniz.c"                          // .
 use c "./vendor/stb_image.h" impl "STB_IMAGE_IMPLEMENTATION"                // Single-Header-Bibliothek
 ```
 
-**5. Von Hand deklarieren** (`extern`), wenn man genauere Typen will als der Header hergibt:
+**5. Von Hand deklarieren** (`extern`), wenn wenige Funktionen reichen; das geht als Erstes (M4):
 
 ```dif
+use std.c
+
+extern "math.h" {
+	f64 cbrt(f64 x)
+}
+
 extern "stdlib.h" {
-	?c.str getenv(c.str name)         // NULL wird zu none
-	*void malloc(c.size n)
-	void free(*void p)
+	c.int abs(c.int n)
 }
 
 void main() {
-	switch getenv("HOME") {
-	case some(_):
-		print("HOME ist gesetzt")
-	case none:
-		print("HOME fehlt")
-	}
-	unsafe {                          // Pointer nur hier; hier gelten C-Regeln
-		*void buf = malloc(64)
-		assert(!buf.is_null(), "malloc failed")
-		free(buf)
-	}
+	print("{cbrt(27.0)} {abs(-3)}")
 }
 ```
 
-Handdeklarationen prüft der echte Header: das erzeugte C weist jede `extern`-Funktion einem Funktionspointer der deklarierten Signatur zu, eine Abweichung meldet `dif` an der `extern`-Zeile, nie als rohen C-Fehler.
+An C gehen zuerst Zahlen und `bool`, danach Texte (`c.str`) und Bibliotheken aus `dif.build`. Ein C-Header kennt die Wahrheit, also prüft er: hinter dem erzeugten Programm stehen die `#include` und je Funktion ein Vergleich ihres Typs mit der Deklaration. Lehnt der C-Compiler ab, fragt `dif` ihn ein zweites Mal, eine Prüfung je Zeile, und meldet die Abweichung an der `extern`-Zeile, nie als rohen C-Fehler.
 
 ```c
 #include <stdlib.h>
-static void *(*const dif_chk_malloc)(size_t) = malloc;
+_Static_assert(_Generic(&abs, int (*)(int): 1, default: 0), "abs");
+static int d_abs(int d_n) { return (abs)(d_n); }
 ```
 
 `dif bindgen sqlite3.h --strip sqlite3_ > sqlite3.dif` erzeugt aus einem Header einen solchen `extern`-Block als lesbare, versionierbare Datei (gleicher Parser wie `use c`).
@@ -550,7 +545,7 @@ void build(mut App app) {
 }
 ```
 
-Regeln (R17): Funktionen mit `*T` in der Signatur sind nur in `unsafe` aufrufbar. Für alle anderen gelten sichere Standards: Parameter sind nicht optional, Strings gelten nur für die Dauer des Aufrufs, Griffe mit Freigeber (`use c "sqlite3.h" link "sqlite3" release sqlite3 with sqlite3_close`) werden gezählt und genau einmal freigegeben. Was danach bleibt, ist die ehrlich benannte Vertrauensgrenze: Fehler in der C-Bibliothek selbst und Bibliotheken, die übergebene Pointer gegen ihre Dokumentation behalten. Nach v0: dif-Funktionen exportieren (`export int add(int a, int b)`, `dif build --lib` → `.so`/`.dll` + Header).
+Regeln (R17): Zeiger gibt es im Programm nicht; was ohne sie nicht geht, bildet der Import ab. Für den Rest gelten sichere Standards: Parameter sind nicht optional, Strings gelten nur für die Dauer des Aufrufs, Griffe mit Freigeber (`use c "sqlite3.h" link "sqlite3" release sqlite3 with sqlite3_close`) werden gezählt und genau einmal freigegeben. Was danach bleibt, ist die ehrlich benannte Vertrauensgrenze: Fehler in der C-Bibliothek selbst und Bibliotheken, die übergebene Pointer gegen ihre Dokumentation behalten. Nach v0: dif-Funktionen exportieren (`export int add(int a, int b)`, `dif build --lib` → `.so`/`.dll` + Header).
 
 ### 4.8 Module
 

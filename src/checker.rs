@@ -18,6 +18,7 @@ use crate::lexer::Fmt;
 use crate::live::{self, CallChanges};
 use crate::parser::written_as;
 
+mod extern_fn;
 mod forms;
 mod generic;
 mod lit;
@@ -31,6 +32,7 @@ pub use forms::Forms;
 pub(crate) use forms::Span;
 pub(crate) use generic::extra_type_args;
 pub use modules::{imports, order, Import, Whole};
+pub(crate) use p2c::is_c_number;
 pub use p2c::STD_MODULES;
 use place::{Given, Site};
 
@@ -45,10 +47,14 @@ pub enum Num {
     U32,
     U64,
     F64,
+    /// `c.int`, `c.long` and `c.size` (R17): the widths are those of the C compiler.
+    CInt,
+    CLong,
+    CSize,
 }
 
 impl Num {
-    pub const ALL: [Num; 8] = [
+    pub const ALL: [Num; 11] = [
         Num::I8,
         Num::I16,
         Num::I32,
@@ -57,6 +63,9 @@ impl Num {
         Num::U32,
         Num::U64,
         Num::F64,
+        Num::CInt,
+        Num::CLong,
+        Num::CSize,
     ];
 
     pub fn name(self) -> &'static str {
@@ -69,20 +78,34 @@ impl Num {
             Num::U32 => "u32",
             Num::U64 => "u64",
             Num::F64 => "f64",
+            Num::CInt => "c.int",
+            Num::CLong => "c.long",
+            Num::CSize => "c.size",
         }
     }
 
+    /// `int` for `c.int`; `None` for the types that are no part of `std.c`.
+    pub fn in_c(self) -> Option<&'static str> {
+        self.name().strip_prefix("c.")
+    }
+
+    /// The name within a C name.
+    pub fn c_part(self) -> String {
+        self.name().replace('.', "_")
+    }
+
+    /// For the types of C an assumption (spec R17): what the program does follows the C compiler.
     pub fn bits(self) -> u32 {
         match self {
             Num::I8 | Num::U8 => 8,
             Num::I16 | Num::U16 => 16,
-            Num::I32 | Num::U32 => 32,
-            Num::U64 | Num::F64 => 64,
+            Num::I32 | Num::U32 | Num::CInt => 32,
+            Num::U64 | Num::F64 | Num::CLong | Num::CSize => 64,
         }
     }
 
     pub fn signed(self) -> bool {
-        matches!(self, Num::I8 | Num::I16 | Num::I32 | Num::F64)
+        !matches!(self, Num::U8 | Num::U16 | Num::U32 | Num::U64 | Num::CSize)
     }
 }
 
@@ -520,6 +543,7 @@ fn derive(fns: &[FnInfo], facts: &[Facts]) -> Vec<Derived> {
             let effect = f.prints
                 || fns[i].decl.mut_self.is_some()
                 || mut_change
+                || fns[i].decl.header.is_some()
                 || f.calls.iter().any(|&c| d[c].effect);
             if effect && !d[i].effect {
                 d[i].effect = true;
@@ -888,7 +912,7 @@ impl<'a> Checker<'a> {
             Ty::Bool => "bool".into(),
             Ty::Str => "str".into(),
             Ty::Void => "void".into(),
-            Ty::Num(n) => n.name().into(),
+            Ty::Num(n) => self.number_text(n),
             Ty::FloatLit => "f64".into(),
             Ty::Rune => "rune".into(),
             Ty::Named(id) => self.type_text(id, self.pasting.get()),
@@ -1121,6 +1145,7 @@ impl<'a> Checker<'a> {
                 Decl::Func(f) if self.new_module_name(&f.name, f.pos) => {
                     let id = self.add_fn(f, None);
                     self.funcs.insert(&f.name, id);
+                    self.extern_fn(id);
                     self.accepted[k] = true;
                 }
                 Decl::Const(v) if self.new_module_name(&v.name, v.pos) => {
@@ -1146,7 +1171,7 @@ impl<'a> Checker<'a> {
                 Decl::Const(v) => {
                     let _ = self.global_const(&v.name);
                 }
-                Decl::Func(f) => self.func(f),
+                Decl::Func(f) if f.header.is_none() => self.func(f),
                 Decl::Test(t) => self.test(t),
                 _ => {}
             }

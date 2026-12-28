@@ -172,7 +172,7 @@ impl TypeNamer<'_> {
             Ty::Opt(_) | Ty::List(_) | Ty::Res(_) | Ty::Map(_) | Ty::Func(_) => {
                 self.name(t)[2..].to_string()
             }
-            Ty::Num(n) => n.name().to_string(),
+            Ty::Num(n) => n.c_part(),
             Ty::Int => "int".into(),
             Ty::Bool => "bool".into(),
             Ty::Str => "str".into(),

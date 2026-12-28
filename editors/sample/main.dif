@@ -1,5 +1,6 @@
 // Every construct the editor files colour; expected.tsv names the class at chosen places.
 use std.io
+use std.c
 use geo
 use net.http as h
 
@@ -82,4 +83,13 @@ void apply(int n, void() body) {
 	for int i in range(n) {
 		body()
 	}
+}
+
+extern "stdlib.h" {
+	c.long labs(c.long number) // written in C
+	void srand(u32 seed)
+}
+
+c.size next(c.size size) {
+	return size + c.size(1)
 }

@@ -879,7 +879,9 @@ fn reshaped(src: &str, headers: bool, dice: &mut Dice) -> String {
             let end = (k + 1..toks.len()).find(|&j| !matches!(gap(j), "" | " "));
             let one = end.filter(|&e| text(e + 1) == "}" && line(e));
             let header = src[..toks[k].0].rsplit('\n').next().unwrap();
-            let fields = header.contains("struct ") || header.contains("enum ");
+            let fields = ["struct ", "enum ", "extern "]
+                .iter()
+                .any(|word| header.contains(word));
             if let Some(end) = one.filter(|_| !fields && !header.contains("switch ")) {
                 if !text(end).starts_with('`') && dice.roll(2) == 0 {
                     (gaps[k], gaps[end]) = (" ".into(), " ".into());
@@ -2048,4 +2050,12 @@ fn every_valid_example_of_the_documents_is_in_the_form_of_dif_fmt() {
             assert_eq!(got, src, "{doc}:{line}: not as `dif fmt` writes it:\n{got}");
         }
     }
+}
+
+#[test]
+fn an_extern_block_has_one_function_per_line() {
+    assert_layout(
+        "extern   \"math.h\"{\nf64  cbrt( f64 x ) // root\n\n\n  c . int f(  )\n void g(c.long a,bool b)}\nextern \"a.h\"{\n}\n",
+        "extern \"math.h\" {\n\tf64 cbrt(f64 x) // root\n\n\tc.int f()\n\tvoid g(c.long a, bool b)\n}\nextern \"a.h\" {\n}\n",
+    );
 }

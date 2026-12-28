@@ -23,9 +23,12 @@ syn match difOperator "[?!]\ze\s*[A-Za-z_\[]"
 
 syn match difFunction "\<[a-z_]\w*\ze("
 syn match difFunction "\<[a-z_]\w*\ze\[\%(ordered \)\=\u\w*\%(, \%(ordered \)\=\u\w*\)*\](" 
-syn match difParameter "\%(\<for\s\+\S\+\s\+\)\@<!\%(\%(\<\%(int\|i8\|i16\|i32\|u8\|u16\|u32\|u64\|f32\|f64\|bool\|str\|rune\)\|\<\u\w*\|[\])]\)\s\+\)\@<=[a-z_]\w*\ze\s*[,)]"
+syn match difParameter "\%(\<for\s\+\S\+\s\+\)\@<!\%(\%(\<\%(int\|i8\|i16\|i32\|u8\|u16\|u32\|u64\|f32\|f64\|bool\|str\|rune\)\|\<\u\w*\|\<c\.\%(long\|size\)\|[\])]\)\s\+\)\@<=[a-z_]\w*\ze\s*[,)]"
 syn match difField "\%([{,]\s*\|^\s*\)\@<=[a-z_]\w*\ze\s*:"
 syn match difModule "\<[a-z_]\w*\ze\.\u"
+" `c.int n`, `c.size(n)`: the types of std.c
+syn match difModule "\<c\ze\.\%(int\|long\|size\)\%((\|]\|\s\+\h\)" nextgroup=difType
+syn match difType contained "\.\%(int\|long\|size\)"hs=s+1
 syn match difType "\<\u\w*\>"
 syn match difConst "\<\u[A-Z0-9_]\+\>"
 syn match difVariant "\%(\<\u\w*\.\)\@<=\u\w*"

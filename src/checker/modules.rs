@@ -371,7 +371,13 @@ impl<'a> Checker<'a> {
     fn not_public(&mut self, target: usize, name: &str, at: Pos, pos: Pos) {
         let dotted = &self.whole.files.list[target].dotted;
         let msg = format!("`{name}` is not public in module `{dotted}`");
-        let hint = format!("add pub before the declaration at {}", self.line_start(at));
+        let place = self.line_start(at);
+        let hint = match self.is_extern(at) {
+            true => {
+                format!("it is a C function: call it in a pub function of `{dotted}` ({place})")
+            }
+            false => format!("add pub before the declaration at {place}"),
+        };
         self.err("R16.not_public", pos, msg, Some(hint));
     }
 

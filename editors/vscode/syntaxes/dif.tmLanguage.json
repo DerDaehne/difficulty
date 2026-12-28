@@ -144,7 +144,7 @@
 					}
 				},
 				{
-					"match": "(\\b(?:int|i8|i16|i32|u8|u16|u32|u64|f32|f64|bool|str|rune|map)\\b|\\b[A-Z]\\w*|[\\])])\\s+([a-z_]\\w*)(?=\\s*[,)])",
+					"match": "(\\b(?:int|i8|i16|i32|u8|u16|u32|u64|f32|f64|bool|str|rune|map)\\b|\\b[A-Z]\\w*|\\bc\\.(?:long|size)|[\\])])\\s+([a-z_]\\w*)(?=\\s*[,)])",
 					"captures": {
 						"1": {
 							"patterns": [
@@ -217,6 +217,17 @@
 		},
 		"names": {
 			"patterns": [
+				{
+					"match": "\\b(c)\\.(int|long|size)(?=[(\\]]|\\s+[A-Za-z_]|$)",
+					"captures": {
+						"1": {
+							"name": "entity.name.namespace.dif"
+						},
+						"2": {
+							"name": "support.type.primitive.dif"
+						}
+					}
+				},
 				{
 					"name": "entity.name.function.dif",
 					"match": "\\b[a-z_]\\w*(?=\\(|\\[(?:ordered )?[A-Z]\\w*(?:, (?:ordered )?[A-Z]\\w*)*\\]\\()"

@@ -3,11 +3,11 @@
 //! results (R2, R5, R8, R11, R14, R16, R28–R31, §4).
 
 use super::*;
-use crate::files::{foreign_key, IO_ERR, IO_ERR_KEY};
+use crate::files::{foreign_key, C_KEY, IO_ERR, IO_ERR_KEY};
 use missing::interpolatable;
 
 /// The standard modules (R16).
-pub const STD_MODULES: &[&str] = &["io", "os"];
+pub const STD_MODULES: &[&str] = &["c", "io", "os"];
 
 /// Signature of a builtin method or function (§4).
 struct Sig {
@@ -86,7 +86,7 @@ impl<'a> Checker<'a> {
                 Some(&known) => Some(known),
                 None => {
                     let msg = format!("unknown standard module `{module}`");
-                    let hint = "available: io, os".to_string();
+                    let hint = format!("available: {}", STD_MODULES.join(", "));
                     self.err("R16.unknown_module", u.name_pos, msg, Some(hint));
                     return;
                 }
@@ -130,6 +130,9 @@ impl<'a> Checker<'a> {
             return;
         };
         self.imports.push(known);
+        if known == "c" {
+            return;
+        }
         // functions of `os` return it too; only `use std.io` gives the file its name
         let io_err = self
             .standard_io_err()
@@ -443,7 +446,7 @@ impl<'a> Checker<'a> {
             None if self.typedef_tys.contains_key(n) => {
                 *self.typedef_tys.get(n).unwrap_or(&Ty::Err)
             }
-            None if self.no_module_type(n, pos) => Ty::Err,
+            None if self.no_module_type(n, pos) || self.no_c_type(n, pos) => Ty::Err,
             None => {
                 let prims = ["int", "bool", "str", "rune", "f64", "u8", "i32"];
                 let written_so = |k: &&str| !k.contains('#');
@@ -475,6 +478,9 @@ impl<'a> Checker<'a> {
         let Some(&std) = module.and_then(|m| STD_MODULES.iter().find(|s| **s == m)) else {
             return false;
         };
+        if std == "c" && !key.strip_prefix("_.c.").is_some_and(is_c_number) {
+            return false;
+        }
         let taken = self.std_bound(std).is_some() || self.user_module(std).is_some();
         if !taken {
             self.not_imported(std, pos);
@@ -483,14 +489,22 @@ impl<'a> Checker<'a> {
     }
 
     /// The name the file calls a standard module by.
-    fn std_name(&self, std: &str) -> &str {
+    pub(super) fn std_name(&self, std: &'static str) -> &str {
         let line = self.uses.iter().find(|u| u.std_module() == Some(std));
-        line.map_or(if std == "io" { "io" } else { "os" }, |u| u.bound().0)
+        line.map_or(std, |u| u.bound().0)
     }
 
     /// A type text of the compiler as the code of this file writes it, for hints: `sio.IoErr`.
     pub(super) fn spell(&self, text: &str) -> String {
-        written_as(text, self.std_name("io"))
+        written_as(text, self.std_name("io"), self.std_name("c"))
+    }
+
+    /// `c.int`, in code of this file `sc.int` after `use std.c as sc`.
+    pub(super) fn number_text(&self, n: Num) -> String {
+        match n.in_c() {
+            Some(name) if self.pasting.get() => format!("{}.{name}", self.std_name("c")),
+            _ => n.name().into(),
+        }
     }
 
     pub(super) fn code_ty(&self, t: Ty) -> String {
@@ -953,6 +967,7 @@ impl<'a> Checker<'a> {
             n => Num::from_name(n).map_or(Ty::Err, Ty::Num),
         };
         let user = target == Ty::Err;
+        let name = &self.spell(name);
         if args.len() != 1 {
             let msg = format!("`{name}` takes 1 argument, found {}", args.len());
             for a in args {
@@ -1388,6 +1403,9 @@ impl<'a> Checker<'a> {
         args: &'a [Expr],
     ) -> (Ty, Val) {
         self.uses_2c = true;
+        if module == "c" {
+            return self.c_conversion(e, name, args);
+        }
         let funcs = if module == "io" { IO_FUNCS } else { OS_FUNCS };
         let (int, st) = (Ty::Int, Ty::Str);
         let written = self.std_function(module, name);
@@ -1620,7 +1638,15 @@ pub(super) fn convertible(target: Ty, s: Ty) -> bool {
 
 impl Num {
     pub fn from_name(n: &str) -> Option<Num> {
-        Num::ALL.into_iter().find(|x| x.name() == n)
+        Num::ALL.into_iter().find(|x| x.key() == n)
+    }
+
+    /// How types are written in the syntax tree and in keys.
+    pub(crate) fn key(self) -> String {
+        match self.in_c() {
+            Some(name) => format!("{C_KEY}{name}"),
+            None => self.name().into(),
+        }
     }
 }
 
@@ -1629,6 +1655,11 @@ impl<'a> Checker<'a> {
     pub(super) fn builtin_changes(&mut self, bt: Ty, m: &str) -> bool {
         self.builtin_sig(bt, m).is_some_and(|s| s.changes)
     }
+}
+
+/// Is `c.<name>` a type of `std.c`?
+pub(crate) fn is_c_number(name: &str) -> bool {
+    Num::ALL.iter().any(|n| n.in_c() == Some(name))
 }
 
 /// Drops the `[…]` at the start of `s`.

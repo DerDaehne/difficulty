@@ -1,0 +1,23 @@
+2147483647 -5000000000 18446744073709551615
+12 22 -85 -3 2 -17
+1 25 -22 68 -3 -18
+true false true -5 17 5
+16
+true
+18446744073709551615 6
+16 -5 16 -5000000000 16 16
+2 97 200
+[some(16), none, none]
+Entry{id: -1, next: some(7), size: 9}
+true
+[Event.Opened(4), Event.Closed]
+{2: "two", 1: "one", -5: "minus five"}
+one
+16
+3
+[-5000000000, 1, 3]
+true
+[1, 2, 4]
+4
+4
+["zero", "small", "large"]

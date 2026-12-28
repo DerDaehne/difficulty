@@ -1000,6 +1000,563 @@ int f(int p) { return *p }
 int f(int p) { return p }
 
 ==
+extern "math" {
+}
+
+void main() {
+	print(1)
+}
+-- 1:8 R17.header: `math` is not the name of a C header
+   extern "math.h" {
+->
+extern "math.h" {
+}
+
+void main() {
+	print(1)
+}
+
+==
+extern f64 cbrt(f64 x)
+
+void main() {
+	print(1)
+}
+-- 1:8 R17.header: `extern` does not say which C header declares the functions
+   name the header before the functions: extern "math.h" {
+->
+extern "math.h" {
+	f64 cbrt(f64 x)
+}
+
+void main() {
+	print(1)
+}
+
+==
+extern "{1}.h" {
+}
+
+void main() {
+	print(1)
+}
+-- 1:8 R17.header: the name of this header contains `{…}`, but a header name is plain text
+   extern "math.h" {
+->
+extern "math.h" {
+}
+
+void main() {
+	print(1)
+}
+
+==
+extern "math.h" { f64 cbrt(f64 x) }
+
+void main() {
+	print(1)
+}
+-- 1:19 R17.extern_form: the line goes on behind the `{`, but each function of an `extern` block has its own line
+   put each C function on its own line
+->
+extern "math.h" {
+	f64 cbrt(f64 x)
+}
+
+void main() {
+	print(1)
+}
+
+==
+pub extern "math.h" {
+}
+
+void main() {
+	print(1)
+}
+-- 1:1 R16.pub_target: `pub` cannot go before `extern`: only a struct, enum, function, const or typedef can be public
+   remove pub
+->
+extern "math.h" {
+}
+
+void main() {
+	print(1)
+}
+
+==
+void main() {
+	extern "math.h" {
+	}
+}
+-- 2:2 R17.extern_form: this `extern` block is inside a function, but blocks stand at the top level
+   move it out of the function
+->
+extern "math.h" {
+}
+
+void main() {
+}
+
+==
+use std.c
+
+extern "x.h" {
+	pub c.int f()
+}
+
+void main() {
+	print(1)
+}
+-- 4:2 R16.pub_inner: this `pub` is inside an `extern` block, but only a declaration at the top level can be public
+   remove pub; a pub function of this file can call it for others
+->
+use std.c
+
+extern "x.h" {
+	c.int f()
+}
+
+void main() {
+	print(1)
+}
+
+==
+use std.c
+
+extern "x.h" {
+	c.int errno
+}
+
+void main() {
+	print(1)
+}
+-- 4:8 R17.extern_form: `errno` is not followed by its parameters in `( )`
+   an `extern` block declares C functions only, like f64 cbrt(f64 x)
+->
+use std.c
+
+extern "x.h" {
+	c.int errno()
+}
+
+void main() {
+	print(1)
+}
+
+==
+use std.c
+
+extern "x.h" {
+	c.int f() { return 1 }
+}
+
+void main() {
+	print(1)
+}
+-- 4:12 R17.extern_form: `f` has a body, but the function is written in C
+   end the line behind the `)`
+->
+use std.c
+
+extern "x.h" {
+	c.int f()
+}
+
+void main() {
+	print(1)
+}
+
+==
+use std.c
+
+extern "x.h" {
+	f64 sin(f64)
+}
+
+void main() {
+	print(1)
+}
+-- 4:13 R17.extern_form: the parameter `f64` of `sin` has no name
+   write a name behind the type: f64 x
+->
+use std.c
+
+extern "x.h" {
+	f64 sin(f64 x)
+}
+
+void main() {
+	print(1)
+}
+
+==
+extern "x.h" {
+	f64 f(void)
+}
+
+void main() {
+	print(1)
+}
+-- 2:8 S1.empty_params: `void` is in the parameter list of `f`, but is not a parameter
+   f()
+->
+extern "x.h" {
+	f64 f()
+}
+
+void main() {
+	print(1)
+}
+
+==
+use std.c
+
+extern "x.h" {
+	void main()
+}
+
+void main() {
+	print(1)
+}
+-- 4:7 R17.extern_form: `main` is where a program starts, not a C function to call
+   remove it
+->
+use std.c
+
+extern "x.h" {
+	void stop()
+}
+
+void main() {
+	print(1)
+}
+
+==
+use std.c
+
+extern "x.h" {
+	void *malloc(c.size n)
+}
+
+void main() {
+	print(1)
+}
+-- 4:2 R17.extern_type: `void *` is a pointer, which cannot go to C or come back yet
+   use bool, f64, int, i8, i16, i32, u8, u16, u32, u64, c.int, c.long or c.size
+->
+use std.c
+
+extern "x.h" {
+	void release(c.size n)
+}
+
+void main() {
+	print(1)
+}
+
+==
+use std.c
+
+extern "x.h" {
+	c.int puts(str s)
+}
+
+void main() {
+	print(1)
+}
+-- 4:13 R17.extern_type: `s` is `str`, which cannot go to C
+   use bool, f64, int, i8, i16, i32, u8, u16, u32, u64, c.int, c.long or c.size
+->
+use std.c
+
+extern "x.h" {
+	c.int putchar(c.int ch)
+}
+
+void main() {
+	print(1)
+}
+
+==
+use std.c
+
+extern "x.h" {
+	str f()
+}
+
+void main() {
+	print(1)
+}
+-- 4:2 R17.extern_type: `f` returns `str`, which C cannot give
+   use bool, f64, int, i8, i16, i32, u8, u16, u32, u64, c.int, c.long or c.size; void if it returns nothing
+->
+use std.c
+
+extern "x.h" {
+	c.int f()
+}
+
+void main() {
+	print(1)
+}
+
+==
+use std.c
+
+extern "x.h" {
+	c.int printf(c.int n, ...)
+}
+
+void main() {
+	print(1)
+}
+-- 4:24 R17.extern_type: `printf` takes any number of arguments (`...`), which cannot be declared yet
+   only C functions with a fixed number of parameters can be called
+->
+use std.c
+
+extern "x.h" {
+	c.int printf(c.int n)
+}
+
+void main() {
+	print(1)
+}
+
+==
+use std.c
+
+extern "x.h" {
+	f64 frexp(f64 x, mut c.int e)
+}
+
+void main() {
+	print(1)
+}
+-- 4:19 R17.extern_type: `mut` makes `e` a pointer in C, which cannot go to C yet
+   remove mut, if the C function takes the value itself
+->
+use std.c
+
+extern "x.h" {
+	f64 frexp(f64 x, c.int e)
+}
+
+void main() {
+	print(1)
+}
+
+==
+extern "x.h" {
+	double cbrt(f64 x)
+}
+
+void main() {
+	print(1)
+}
+-- 2:2 R17.extern_type: `double` is a type of C; here it is called `f64`
+   f64 cbrt
+->
+extern "x.h" {
+	f64 cbrt(f64 x)
+}
+
+void main() {
+	print(1)
+}
+
+==
+use std.c
+
+extern "x.h" {
+	long labs(c.long n)
+}
+
+void main() {
+	print(1)
+}
+-- 4:2 R17.extern_type: `long` is a type of C; here it is called `c.long`
+   c.long labs
+->
+use std.c
+
+extern "x.h" {
+	c.long labs(c.long n)
+}
+
+void main() {
+	print(1)
+}
+
+==
+use std.c
+
+extern "x.h" {
+	struct tm now()
+}
+
+void main() {
+	print(1)
+}
+-- 4:2 R17.extern_type: `struct tm` is neither a number nor `bool`, so it cannot go to C
+   use bool, f64, int, i8, i16, i32, u8, u16, u32, u64, c.int, c.long or c.size
+->
+use std.c
+
+extern "x.h" {
+	c.long now()
+}
+
+void main() {
+	print(1)
+}
+
+==
+use std.c
+
+extern "x.h" {
+	c.int f(const c.int n)
+}
+
+void main() {
+	print(1)
+}
+-- 4:10 R17.extern_type: `const` is a word of C, which says nothing about a call
+   remove const
+->
+use std.c
+
+extern "x.h" {
+	c.int f(c.int n)
+}
+
+void main() {
+	print(1)
+}
+
+==
+extern "x.h" {
+	float sinf(f64 x)
+}
+
+void main() {
+	print(1)
+}
+-- 2:2 R17.extern_type: `float` is a type of C that has no partner in difficulty yet
+   use bool, f64, int, i8, i16, i32, u8, u16, u32, u64, c.int, c.long or c.size
+->
+extern "x.h" {
+	f64 sin(f64 x)
+}
+
+void main() {
+	print(1)
+}
+
+==
+use std.c
+
+extern "x.h" {
+	c.int f(c.short n)
+}
+
+void main() {
+	print(1)
+}
+-- 4:10 R4.unknown_type: unknown type `c.short`
+   `std.c` has c.int, c.long and c.size
+->
+use std.c
+
+extern "x.h" {
+	c.int f(i16 n)
+}
+
+void main() {
+	print(1)
+}
+
+==
+extern "x.h" {
+	void f(
+	[]
+	int xs)
+}
+
+void main() {
+	print(1)
+}
+-- 3:2 R17.extern_type: `xs` is `[]int`, which cannot go to C
+   use bool, f64, int, i8, i16, i32, u8, u16, u32, u64, c.int, c.long or c.size
+->
+extern "x.h" {
+	void f(int n)
+}
+
+void main() {
+	print(1)
+}
+
+==
+extern "x.h" {
+	void f(unsigned
+	int)
+}
+
+void main() {
+	print(1)
+}
+-- 2:9 R17.extern_type: `unsigned int` is a type of C; here it is called `u32`
+   u32 x
+->
+extern "x.h" {
+	void f(u32 x)
+}
+
+void main() {
+	print(1)
+}
+
+==
+use std.c
+
+extern "stdlib.h" {
+	c.int abs(c.int n)
+}
+
+void main() {
+	print(c.abs(3))
+}
+-- 8:8 R4.no_function: `c` has no function `abs`
+   it has the types c.int, c.long and c.size; a C function is declared in an `extern` block and called by its name alone
+->
+use std.c
+
+extern "stdlib.h" {
+	c.int abs(c.int n)
+}
+
+void main() {
+	print(abs(3))
+}
+
+==
+void main() {
+	c.int n = 3
+	print(n)
+}
+-- 2:2 R16.not_imported: `c` is not imported
+   add use std.c at the top of the file
+->
+use std.c
+
+void main() {
+	c.int n = 3
+	print(n)
+}
+
+==
 void main() { expect(1 == 1) }
 -- 1:15 R18.expect_outside_test: `expect` is used in `main`, but works only inside a test
    use assert(1 == 1) in functions

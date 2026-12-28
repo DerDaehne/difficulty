@@ -139,7 +139,7 @@ fn pub_before_extern_is_removed_and_the_broken_line_reported_next() {
     let (out, left, _) = fix_source("main.dif", &format!("pub {rest}"), false);
     assert_eq!(out, rest);
     let left: Vec<_> = left.iter().map(|d| d.id).collect();
-    assert_eq!(left, ["R1.stmt_outside_fn"]);
+    assert_eq!(left, ["S1.expected_op"]);
 }
 
 #[test]
