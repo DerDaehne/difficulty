@@ -42,10 +42,19 @@ struct Frame {
     inner: usize,
     /// Level of the line on which the current statement or value starts.
     element: usize,
-    /// The block that a word like `if` announces, and the level of the line of that word.
-    head: Option<(Kind, usize)>,
+    /// The block that a word like `if` announces.
+    head: Option<Head>,
     /// `[]` or `map[K]`: the element type follows.
     of_type: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Head {
+    kind: Kind,
+    /// Level of the line of the word.
+    level: usize,
+    /// The number of lines and the bytes of the last one behind the word.
+    word_end: (usize, usize),
 }
 
 /// What the previous token means for the next one.
@@ -79,6 +88,8 @@ struct Layout<'a> {
     opened: bool,
     /// Level of the line with the `(` that was closed last.
     closed: usize,
+    /// The last `{` behind a word like `if` stands below that word: its header spans lines.
+    header_broke: bool,
 }
 
 /// What a bracket opens and the level of its closing line, see `Layout::opening`.
@@ -107,6 +118,7 @@ impl<'a> Layout<'a> {
             before: Before::Start,
             opened: false,
             closed: 0,
+            header_broke: false,
         }
     }
 
@@ -153,9 +165,12 @@ impl<'a> Layout<'a> {
     }
 
     /// Lays out the chain between `open`, which is laid out already, and `close` on one line if
-    /// that line is short enough then, and returns the last item it laid out. The line is counted
+    /// its header stands on one line and the whole is short enough then, and returns the last item it laid out. The line is counted
     /// up to where it breaks next; a second chain on it is judged after this one.
     fn short_chain(&mut self, items: &[Item<'a>], open: usize, close: usize) -> Option<usize> {
+        if self.header_broke {
+            return None;
+        }
         let start = self.code().len();
         let saved = Layout {
             lines: Vec::new(),
@@ -282,16 +297,22 @@ impl<'a> Layout<'a> {
         if !is_op(tok, &OPENERS) {
             return None;
         }
-        let head = if is_op(tok, &["{"]) {
-            self.frame().head.take()
-        } else {
-            None
-        };
+        let mut head = None;
+        if is_op(tok, &["{"]) {
+            head = self.frame().head.take();
+            self.header_broke = head.is_some_and(|h| self.spans_lines_since(h.word_end));
+        }
         Some(match head {
-            Some((kind, level)) => (kind, Some(level)),
+            Some(head) => (head.kind, Some(head.level)),
             None if is_op(tok, &["{"]) && self.last_is(&[")"]) => (Kind::Block, Some(self.closed)),
             None => (Kind::Values, None),
         })
+    }
+
+    /// Did a line break, one of a raw string included, come behind `end`?
+    fn spans_lines_since(&self, (lines, bytes): (usize, usize)) -> bool {
+        let code = self.lines.last().map_or("", |l| l.code.as_str());
+        self.lines.len() > lines || code[bytes..].contains('\n')
     }
 
     fn track_brackets(&mut self, tok: &Tok, opening: Opening) {
@@ -314,10 +335,15 @@ impl<'a> Layout<'a> {
             // the branches of one `if` close on the same level, also behind a branch on one line
             let level = match self.last {
                 _ if *tok == Tok::Kw("else") => self.closed,
-                Some("else") => self.frame().head.map_or(level, |h| h.1),
+                Some("else") => self.frame().head.map_or(level, |h| h.level),
                 _ => level,
             };
-            self.frame().head = Some((kind, level));
+            let word_end = (self.lines.len(), self.code().len());
+            self.frame().head = Some(Head {
+                kind,
+                level,
+                word_end,
+            });
         }
     }
 

@@ -278,7 +278,6 @@ fn a_block_of_one_statement_stands_on_one_line() {
         "int x = if a {\n1\n} else {\n2\n}\n",
         "int x = if a { 1 } else { 2 }\n",
     );
-    assert_body("if a &&\nb {\nreturn\n}\n", "if a &&\n\tb { return }\n");
 }
 
 #[test]
@@ -333,6 +332,56 @@ fn a_comment_a_line_break_and_a_raw_string_keep_a_block_on_several_lines() {
     let raw = "void f() {\n\tif a {\n\t\tx = `\n\t\t\tb\n\t\t\t`\n\t}\n}\n";
     assert_layout(raw, raw);
     assert_body("if a { f(1,\n2) }\n", "if a {\n\tf(1,\n\t\t2)\n}\n");
+}
+
+#[test]
+fn a_block_behind_a_header_of_several_lines_spans_lines() {
+    let literal = "bool(int q) {\nf(q)\nreturn q\n}";
+    let laid_out = "bool(int q) {\n\tf(q)\n\treturn q\n}";
+    for word in ["if", "while", "for int i in"] {
+        assert_body(
+            &format!("{word} g({literal}) {{ h() }}\n"),
+            &format!("{word} g({laid_out}) {{\n\th()\n}}\n"),
+        );
+        assert_body(
+            &format!("{word} a ||\nb {{ h() }}\n"),
+            &format!("{word} a ||\n\tb {{\n\th()\n}}\n"),
+        );
+    }
+    // in an `else` chain every branch spans lines, wherever the long header is
+    let chain = "if a {\n\tx()\n} else if g(bool(int q) {\n\tf(q)\n\treturn q\n}) {\n\ty()\n}\n";
+    assert_body(
+        "if a { x() } else if g(bool(int q) {\nf(q)\nreturn q\n}) { y() }\n",
+        chain,
+    );
+    assert_body(
+        &format!("if g({literal}) {{ x() }} else {{ y() }}\n"),
+        &format!("if g({laid_out}) {{\n\tx()\n}} else {{\n\ty()\n}}\n"),
+    );
+    assert_body(
+        &format!("v = if g({literal}) {{ 1 }} else {{ 2 }}\n"),
+        &format!("v = if g({laid_out}) {{\n\t1\n}} else {{\n\t2\n}}\n"),
+    );
+    let raw = "void f() {\n\tif g(`\n\t\tb\n\t\t`) { h() }\n}\n";
+    let broken = raw.replace(") { h() }", ") {\n\t\th()\n\t}");
+    assert_layout(raw, &broken);
+    // a raw string before the word on its line is no part of the header
+    let before = "void f() {\n\tg(`\n\t\tb\n\t\t`, if a { 1 } else { 2 })\n}\n";
+    assert_layout(before, before);
+    // only the header counts: a literal of several lines before the statement does not
+    assert_body(
+        &format!("g({literal}, if a {{ 1 }} else {{ 2 }})\n"),
+        &format!("g({laid_out}, if a {{ 1 }} else {{ 2 }})\n"),
+    );
+}
+
+#[test]
+fn a_header_that_dif_fmt_breaks_itself_takes_its_block_along() {
+    let name = "n".repeat(100);
+    assert_body(
+        &format!("if g(bool(int q) {{ return {name} }}) {{ h() }}\n"),
+        &format!("if g(bool(int q) {{\n\treturn {name}\n}}) {{\n\th()\n}}\n"),
+    );
 }
 
 /// `head` and `tail` with a call between them, so that the line has `width` characters with its
@@ -438,8 +487,8 @@ fn one_branch_that_is_not_short_breaks_all_of_a_chain() {
         "if a {\n\tf()\n} else if b &&\n\tc {\n\tg()\n}\n",
     );
     assert_body(
-        "if a &&\nb {\nf()\n} else { g() }\n",
-        "if a &&\n\tb { f() } else { g() }\n",
+        "if a &&\nb { f() } else { g() }\n",
+        "if a &&\n\tb {\n\tf()\n} else {\n\tg()\n}\n",
     );
     assert_body("if a { f() } else {\n}\n", "if a {\n\tf()\n} else {\n}\n");
 }
@@ -542,7 +591,7 @@ fn parentheses_around_a_header_go() {
         "x = if (a) { 1 } else { 2 }\n",
         "x = if a { 1 } else { 2 }\n",
     );
-    assert_body("if (g(\n1\n)) { f() }\n", "if g(\n\t1,\n) { f() }\n");
+    assert_body("if (g(\n1\n)) { f() }\n", "if g(\n\t1,\n) {\n\tf()\n}\n");
     assert_body(
         "if (xs.any(bool(int x) { return x > 1 })) { f() }\n",
         "if xs.any(bool(int x) { return x > 1 }) { f() }\n",
@@ -560,7 +609,7 @@ fn parentheses_that_do_something_stay() {
         "switch (P{x: 1}.x) {\ndefault:\n\tf()\n}\n",
         "while (if a { b } else { c }) { f() }\n",
         "if (a) == (b) { f() }\n",
-        "if (a ||\n\tb) { f() }\n",
+        "if (a ||\n\tb) {\n\tf()\n}\n",
         "if (a) || b { f() }\n",
         "x = (a)\n",
         "x = -(-y)\n",
@@ -568,7 +617,7 @@ fn parentheses_that_do_something_stay() {
         "for ?int x in (try f()) { g() }\n",
         "while (run) {}\n",
         "while (p.run) {}\n",
-        "if g(void() {\n\tif (P{x: 1}) == p { f() }\n}) { f() }\n",
+        "if g(void() {\n\tif (P{x: 1}) == p { f() }\n}) {\n\tf()\n}\n",
     ] {
         assert_stays(header);
     }
@@ -580,7 +629,7 @@ fn parentheses_that_do_something_stay() {
     assert_body("while (run) {\n}\n", "while run {\n}\n");
     assert_body("while (f()) {}\n", "while f() {}\n");
     assert_body("if ((P{x: 1})) { f() }\n", "if (P{x: 1}) { f() }\n");
-    let raw = "void f() {\n\tif (a == `\n\t\tb\n\t\t`) { f() }\n}\n";
+    let raw = "void f() {\n\tif (a == `\n\t\tb\n\t\t`) {\n\t\tf()\n\t}\n}\n";
     assert_layout(raw, raw);
 }
 

@@ -92,7 +92,9 @@ void main() {
 	if holds(bool(Point p) {
 		if (Point{x: 1}) == p { return false }
 		return true
-	}) { print("held") }
+	}) {
+		print("held")
+	}
 	for str k, int v in ({"a": 1}) { print(k + "{v}") }
 	switch (Point{x: 3}).x {
 	default:
