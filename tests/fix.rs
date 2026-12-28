@@ -715,26 +715,59 @@ fn names_at_builtins_and_function_values() {
     );
 }
 
-/// `--hints`: a pattern with types (the old form until M4) is one note `H2.pattern_type` at its
-/// first type; the fix removes the types and keeps the names and `_` (R10).
+/// The diagnostics of `src` as `line:column id | message | hint`.
+fn said(src: &str) -> Vec<String> {
+    let line = |d: &dif::diag::Diag| {
+        let hint = d.hint.as_deref().unwrap_or("-");
+        format!("{}:{} {} | {} | {hint}", d.pos.line, d.pos.col, d.id, d.msg)
+    };
+    dif::check_source(src).iter().map(line).collect()
+}
+
+/// Every kind of pattern with types: variants of a plain and a generic `enum`, `some`, `ok` and
+/// `err`, all typed and mixed, a wrong type, and one in a generic function.
+const TYPED: &str = "enum Shape {\n\tRect(int w, int h)\n\tDot\n}\n\nenum Tree[T] {\n\tLeaf\n\tNode(T value, Tree[T] left, Tree[T] right)\n}\n\nint area(Shape s) {\n\tswitch s {\n\tcase Shape.Rect(int w, int h):\n\t\treturn w * h\n\tcase Shape.Dot:\n\t\treturn 0\n\t}\n}\n\nint width(Shape s) {\n\tswitch s {\n\tcase Shape.Rect(w, str h):\n\t\treturn w + h - h\n\tcase Shape.Dot:\n\t\treturn 0\n\t}\n}\n\nint sum(Tree[int] t) {\n\tswitch t {\n\tcase Tree.Leaf:\n\t\treturn 0\n\tcase Tree.Node(int v, _, Tree[int] r):\n\t\treturn v + sum(r)\n\t}\n}\n\nvoid show[T](?T o) {\n\tswitch o {\n\tcase some(T v):\n\t\tprint(\"{v}\")\n\tcase none:\n\t\tprint(0)\n\t}\n}\n\nvoid main() {\n\tprint(area(Shape.Rect(2, 3)) + width(Shape.Dot) + sum(Tree.Leaf))\n\tshow(\"42\".parse_int())\n\tshow(some(\"a\"))\n\tswitch \"42\".parse_int() {\n\tcase some(str n):\n\t\tprint(n + 1)\n\tcase none:\n\t\tprint(0)\n\t}\n\tint!str r = err(\"bad\")\n\tswitch r {\n\tcase ok(int // the value\n\t):\n\tcase err(str e): // why\n\t\tprint(e)\n\t}\n}\n";
+
 #[test]
-fn pattern_types_note_and_fix() {
-    let src = "enum Tree[T] {\n\tLeaf\n\tNode(T value, Tree[T] left, Tree[T] right)\n}\n\nint sum(Tree[int] t) {\n\tswitch t {\n\tcase Tree.Leaf:\n\t\treturn 0\n\tcase Tree.Node(int v, l, Tree[int] r):\n\t\treturn v + sum(l) + sum(r)\n\t}\n}\n\nvoid main() {\n\tprint(sum(Tree.Leaf))\n}\n";
-    assert!(dif::check_source(src).is_empty());
-    let ds = dif::check_hints("main.dif", src.as_bytes());
-    let [d] = &ds[..] else { panic!("{ds:?}") };
-    assert_eq!((d.id, d.pos.line, d.pos.col), ("H2.pattern_type", 10, 17));
-    assert_eq!(d.msg, "the pattern needs no types");
-    assert_eq!(d.hint.as_deref(), Some("case Tree.Node(v, l, r):"));
-    let (out, left, n) = dif::fix_source("main.dif", src, true);
-    assert_eq!((n, left), (1, vec![]));
-    assert_eq!(
-        out,
-        src.replace(
-            "case Tree.Node(int v, l, Tree[int] r):",
-            "case Tree.Node(v, l, r):"
-        )
+fn test_a_pattern_with_types_is_one_error_at_its_first_type() {
+    let src = TYPED.replace(
+        "case ok(int // the value\n\t):",
+        "case ok(int n):\n\t\tprint(n)",
     );
+    let needs = "R10.pattern_type | the pattern needs no types |";
+    assert_eq!(
+        said(&src),
+        [
+            format!("13:18 {needs} case Shape.Rect(w, h):"),
+            format!("22:21 {needs} case Shape.Rect(w, h):"),
+            format!("33:17 {needs} case Tree.Node(v, _, r):"),
+            format!("40:12 {needs} case some(v):"),
+            format!("52:12 {needs} case some(n):"),
+            format!("59:10 {needs} case ok(n):"),
+            format!("61:11 {needs} case err(e):"),
+        ]
+    );
+}
+
+#[test]
+fn test_dif_fix_removes_the_types_without_hints_and_keeps_output_and_comments() {
+    let src = TYPED.replace(
+        "case ok(int // the value\n\t):",
+        "case ok(int n): // the value\n\t\tprint(n)",
+    );
+    let (out, left, n) = dif::fix_source("main.dif", &src, false);
+    assert_eq!((n, left), (7, vec![]));
+    let bare = [
+        ("Shape.Rect(int w, int h)", "Shape.Rect(w, h)"),
+        ("Shape.Rect(w, str h)", "Shape.Rect(w, h)"),
+        ("Tree.Node(int v, _, Tree[int] r)", "Tree.Node(v, _, r)"),
+        ("some(T v)", "some(v)"),
+        ("some(str n)", "some(n)"),
+        ("ok(int n)", "ok(n)"),
+        ("err(str e)", "err(e)"),
+    ];
+    let want = bare.iter().fold(src.clone(), |s, (a, b)| s.replace(a, b));
+    assert_eq!(out, want);
 }
 
 /// The same holds for a generic function, whose body is checked as copies at other offsets:
@@ -786,4 +819,36 @@ fn a_comment_between_empty_type_parameter_brackets_keeps_them() {
     assert_eq!((out.as_str(), n), (src, 0));
     assert_eq!(ids(&diags), ["R27.empty_type_params"]);
     assert_eq!((diags[0].pos.line, diags[0].pos.col), (1, 9));
+}
+
+/// A type of a module, a comment between the values and a pattern in a module file.
+#[test]
+fn test_a_pattern_with_module_types_is_fixed_and_prints_the_same() {
+    let dir = std::env::temp_dir().join(format!("dif-fix-{}-pattern-types", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let lib = "pub struct Point {\n\tint x\n}\n\npub enum Shape {\n\tAt(Point p, int r)\n}\n";
+    let main = "use geo\n\nvoid main() {\n\tgeo.Shape s = geo.Shape.At(geo.Point{x: 1}, 2)\n\tswitch s {\n\tcase geo.Shape.At(geo.Point p, // the middle\n\tint r):\n\t\tprint(p.x + r)\n\t}\n}\n";
+    std::fs::write(dir.join("geo.dif"), lib).unwrap();
+    std::fs::write(dir.join("main.dif"), main).unwrap();
+    let dif = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_dif"))
+            .current_dir(&dir)
+            .args(args)
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&[out.stdout, out.stderr].concat()).into_owned();
+        (out.status.code(), text)
+    };
+    let (code, said) = dif(&["check", "main.dif"]);
+    assert_eq!(code, Some(1), "{said}");
+    assert_eq!(
+        said,
+        "main.dif:6:20: error[R10]: the pattern needs no types\n  hint: case geo.Shape.At(p, r):\n"
+    );
+    assert_eq!(dif(&["fix", "main.dif"]).0, Some(0));
+    let fixed = std::fs::read_to_string(dir.join("main.dif")).unwrap();
+    let bare = main.replace("geo.Point p,", "p,").replace("int r):", "r):");
+    assert_eq!(fixed, bare);
+    assert_eq!(dif(&["run", "main.dif"]), (Some(0), "3\n".to_string()));
+    let _ = std::fs::remove_dir_all(&dir);
 }

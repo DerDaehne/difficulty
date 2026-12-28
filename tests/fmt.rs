@@ -667,9 +667,7 @@ const NEW_FORMS: &str = include_str!("fmt/new_forms.dif");
 #[test]
 fn every_old_form_becomes_the_canonical_one_and_the_program_compiles() {
     assert_layout(OLD_FORMS, NEW_FORMS);
-    for src in [OLD_FORMS, NEW_FORMS] {
-        dif::compile("main.dif", src.as_bytes()).unwrap();
-    }
+    dif::compile("main.dif", NEW_FORMS.as_bytes()).unwrap();
 }
 
 /// The `.dif` files of the repository that parse, by path, and the examples of the spec.

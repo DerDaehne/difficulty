@@ -4,7 +4,7 @@ enum AgeErr { Invalid(str text), Negative }
 
 int!ParseErr parse(str s) {
 	switch s.parse_int() {
-	case some(int n):
+	case some(n):
 		return n
 	case none:
 		return err(ParseErr.Bad(s))

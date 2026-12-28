@@ -1436,7 +1436,7 @@ M3b, gebaute Formen (alt → neu):
 | 9 | `[N]T` | `[]T`; feste Längen erkennt der Compiler |
 | 10 | `///` | Dokumentation ist der `//`-Block direkt über der Deklaration |
 | 11 | `+% -% *%` | Methoden `a.wrap_add(b)`, `a.wrap_sub(b)`, `a.wrap_mul(b)` |
-| 12 | Typen in Mustern `case ok(ed.Reply r):`, `case Shape.Rect(int w, int h):` | ohne Typen: `case ok(r):`, `case Shape.Rect(w, h):`; im Übergang gelten beide, `dif fmt` schreibt die neue |
+| 12 | Typen in Mustern `case ok(ed.Reply r):`, `case Shape.Rect(int w, int h):` | ohne Typen: `case ok(r):`, `case Shape.Rect(w, h):`; im Übergang (M3b) galten beide, seit M4 ist die alte Form ein Fehler mit Fix; `dif fmt` schreibt die neue |
 | 13 | lange Funktionstypen `map[str](void(mut Ed, []str))` | neues Wort `typedef` wie in C, für jeden Typ: `typedef void(mut Ed, []str) Command`, dann `map[str]Command` |
 | 14 | `pub` vor Typen, Funktionen, Feldern und Methoden (R16) | `pub` nur vor Deklarationen auf oberster Ebene; Felder und Methoden eines `pub`-Typs sind sichtbar |
 

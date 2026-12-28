@@ -182,7 +182,7 @@ void main() {
 	switch x {
 	case -1, 2:
 		f()
-	case Shape.Square(side), Shape.Pair(_, int b):
+	case Shape.Square(side), Shape.Pair(_, b):
 	case io.IoErr.NotFound(path):
 		g()
 	case ok(v), err(_), some, none, LIMIT, "a", 'b':
@@ -222,7 +222,6 @@ void main() {
               (binding
                 (identifier))
               (binding
-                (primitive_type)
                 (identifier)))))
         (switch_case
           (variant_pattern

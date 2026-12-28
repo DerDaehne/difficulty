@@ -93,8 +93,8 @@ pub struct Param {
     pub default: Option<Box<Expr>>,
 }
 
-/// A name bound by a `case` pattern (R10): `n`, or `int n` in the old form that still holds
-/// until M4. Its type is always that of the variant or of `T!E`/`?T` (R2).
+/// A name bound by a `case` pattern (R10): `n`. `int n`, the removed form, is read for the
+/// checker to report and for `dif fmt` to rewrite; the type is that of the variant (R2).
 #[derive(Debug, Clone)]
 pub struct Bind {
     pub ty: Option<TypeRef>,

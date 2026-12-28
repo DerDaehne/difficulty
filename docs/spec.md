@@ -8,7 +8,7 @@ Diese Spezifikation ist nach den Regeln R1–R31 gegliedert. Ausgearbeitet sind 
 
 **Grammatik** steht in EBNF: `a b` Folge, `a | b` Auswahl, `[ a ]` optional, `{ a }` beliebig oft, `"x"` wörtlich, `NL` Zeilenende (siehe §1.3). Jede Produktion steht genau einmal; andere Abschnitte verweisen darauf.
 
-**Kanonische Form.** Wo der Compiler mehrere Schreibweisen annimmt (Feldreihenfolge im Struct-Literal, die nur bleibt, wo ein Wert eine Wirkung haben oder abbrechen kann oder ein Kommentar im Literal steht, §0.3b; überflüssige Klammern um einen Elementtyp wie in `[](?int)`, abschließendes Komma in mehrzeiligen Listen, Trenner der `enum`-Varianten, `x` statt `some(x)` an einer `?T`-Stelle, die ein Ziel ist, R12; Muster ohne Typen, `case ok(n):` statt `case ok(int n):`, R10, bis M4), legt `dif fmt` die eine kanonische Form fest; der Compiler meldet dafür keinen Fehler. Ein Block aus genau einer Anweisung ohne eigenen Block (`if`, `else`, `while`, `for`, Rumpf eines Funktionsliterals, R26) steht einzeilig, wenn die Zeile dann höchstens 100 Zeichen lang ist (`if c { return e }`, `for int i in xs { total += i }`), sonst mehrzeilig; alles andere steht mehrzeilig. Die Zweige einer `else`-Kette stehen alle in einer Zeile (`if c { x = 1 } else { x = 2 }`) oder alle mehrzeilig. Ein `if` als Wert (R15) zählt nicht als eigener Block. Die Zeile zählt in Zeichen, ein Tab als eines, ein Kommentar dahinter nicht; ein Kommentar im Block hält ihn mehrzeilig (§0.3b). Die Fälle von `switch` sind keine Blöcke und bleiben davon unberührt. Der Compiler nimmt beide Formen an. Die Einrückung ist ein Tab je Ebene (wie `gofmt`); Leerzeichen stehen nur zum Ausrichten innerhalb einer Zeile. Der Compiler erzwingt die Einrückung nicht, das übernimmt `dif fmt`; die Regeln für Leerraum und Kommentare stehen in §0.3b.
+**Kanonische Form.** Wo der Compiler mehrere Schreibweisen annimmt (Feldreihenfolge im Struct-Literal, die nur bleibt, wo ein Wert eine Wirkung haben oder abbrechen kann oder ein Kommentar im Literal steht, §0.3b; überflüssige Klammern um einen Elementtyp wie in `[](?int)`, abschließendes Komma in mehrzeiligen Listen, Trenner der `enum`-Varianten, `x` statt `some(x)` an einer `?T`-Stelle, die ein Ziel ist, R12), legt `dif fmt` die eine kanonische Form fest; der Compiler meldet dafür keinen Fehler. Ein Block aus genau einer Anweisung ohne eigenen Block (`if`, `else`, `while`, `for`, Rumpf eines Funktionsliterals, R26) steht einzeilig, wenn die Zeile dann höchstens 100 Zeichen lang ist (`if c { return e }`, `for int i in xs { total += i }`), sonst mehrzeilig; alles andere steht mehrzeilig. Die Zweige einer `else`-Kette stehen alle in einer Zeile (`if c { x = 1 } else { x = 2 }`) oder alle mehrzeilig. Ein `if` als Wert (R15) zählt nicht als eigener Block. Die Zeile zählt in Zeichen, ein Tab als eines, ein Kommentar dahinter nicht; ein Kommentar im Block hält ihn mehrzeilig (§0.3b). Die Fälle von `switch` sind keine Blöcke und bleiben davon unberührt. Der Compiler nimmt beide Formen an. Die Einrückung ist ein Tab je Ebene (wie `gofmt`); Leerzeichen stehen nur zum Ausrichten innerhalb einer Zeile. Der Compiler erzwingt die Einrückung nicht, das übernimmt `dif fmt`; die Regeln für Leerraum und Kommentare stehen in §0.3b.
 
 ### 0.1 Diagnosen
 
@@ -31,9 +31,8 @@ Ein Verstoß gegen eine Regel trägt deren Nummer: `error[R13]`. Schreibfehler, 
 | `S3` | `&&` und `\|\|` gemischt ohne Klammern |
 | `S4` | Ausdruck als Anweisung, der weder Aufruf noch Zuweisung ist |
 | `H1` | Hinweis (kein Fehler, §0.1 „Hinweise“): `H1.param_copy`; nur mit `dif check --hints`, Severity `note`, Exit-Code bleibt 0 |
-| `H2` | Hinweis wie `H1`: `H2.pattern_type`, die alte Form eines Musters mit Typen (R10, gilt bis M4) |
 
-**Hinweise.** Ein Hinweis ist eine Meldung, die kein Fehler ist: `dif check --hints` liefert sie zusätzlich, wenn die Datei fehlerfrei ist (ohne `--hints` gibt es keine). Ihr Code beginnt mit `H` (`H1`, `H2`, … je Art), sie hat dieselbe ID-Form wie ein Fehler, und die Zeile heißt `main.dif:1:18: note[H1]: …` statt `error[…]`; in `--json` ist `"severity"` `"note"`. Hinweise ändern den Exit-Code nicht (0, §0.4). Die Regeln des Programms ändern sie nie: ein Hinweis nennt nur, was das erzeugte Programm teurer macht als nötig, oder eine alte Schreibweise, die bis zu ihrem angekündigten Ende noch gilt (`H2`).
+**Hinweise.** Ein Hinweis ist eine Meldung, die kein Fehler ist: `dif check --hints` liefert sie zusätzlich, wenn die Datei fehlerfrei ist (ohne `--hints` gibt es keine). Ihr Code beginnt mit `H` (`H1`, … je Art), sie hat dieselbe ID-Form wie ein Fehler, und die Zeile heißt `main.dif:1:18: note[H1]: …` statt `error[…]`; in `--json` ist `"severity"` `"note"`. Hinweise ändern den Exit-Code nicht (0, §0.4). Die Regeln des Programms ändern sie nie: ein Hinweis nennt nur, was das erzeugte Programm teurer macht als nötig.
 
 Jede Meldung nennt Datei, Zeile und Spalte (beide ab 1; Spalten zählen Zeichen, also Unicode-Codepoints), eine Ursache und, wo möglich, einen Hinweis, der den Fehler behebt. `--json` liefert zusätzlich den Byte-Offset. Bei Operatoren zeigt die Position auf den Operator. Meldungen sind englisch (`--lang de` für Deutsch).
 
@@ -112,7 +111,7 @@ str line = row.map(str(Seat s) { return if s == Seat.Taken { "X" } else { "." } 
 
 - **Klammern** um eine ganze Kopfzeile (`if`, `while`, `for … in`, `switch`) und um einen Elementtyp entfallen, wenn sie nichts bewirken. Sie bleiben um ein `{`, um einen Zeilenumbruch, hinter dem Ende eines Raw-Strings, in `while (run) {}` (sonst das Literal `run{}`) und in `for ?int x in (try f()) {` (ohne sie gilt `try` jedem Element, R11). Klammern an anderer Stelle bleiben, auch überflüssige.
 - **Kommas.** Steht die schließende Klammer von Argumenten, Parametern, Typparametern, einer Liste, eines Struct- oder Map-Literals am Anfang einer Zeile, steht hinter dem letzten Wert ein Komma, sonst keines. Die Varianten eines `enum` stehen in einer Zeile mit `, ` oder, sobald der Autor eine davon umbricht, jede auf ihrer Zeile ohne Komma.
-- **Muster** verlieren ihre Typen: `case Shape.Rect(int w, h):` wird `case Shape.Rect(w, h):`. Hat ein Typ oder eine Klammer einen Kommentar in sich, bleibt die Stelle, wie sie ist.
+- **Muster** verlieren ihre Typen, die der Compiler sonst als Fehler meldet (R10): `case Shape.Rect(int w, h):` wird `case Shape.Rect(w, h):`. Hat ein Typ oder eine Klammer einen Kommentar in sich, bleibt die Stelle, wie sie ist.
 - **`some(x)`** wird `x`, wo die Stelle ein `?T` verlangt und allein `x` denselben Wert ergibt: in einer Deklaration, einer Zuweisung, einem Argument, einem `return`, einem Feld, einem Element einer Liste oder Map und dem Wert einer Variante, auch in einem Zweig eines `if` an einer solchen Stelle (R15) und bei `?T!E`. Es bleibt: ohne Stelle (`print(some(3))`); in einem Operanden von `==` und `!=`, auch als Element eines Literals dort (R12); im Argument eines generischen Aufrufs und im Wert einer generischen Variante, wo er einen Typparameter bestimmt (`T`, `?T`, R27); bei `??T` und `?(T!E)`; rechts von `??`, hinter `or` und in `err(…)`; um eine Rechnung aus ganzen Zahlen, die ohne `some` in `f64` gerechnet würde (`?f64 h = some(1 / 2)`); mit einem Kommentar in seinen Klammern neben `x`; wo ein Zeilenumbruch in `x` die Anweisung beenden würde; und wo hinter einem Raw-String keine Klammer mehr stünde (§1.4).
 - **Felder eines Struct-Literals** stehen in der Reihenfolge der Deklaration: `P{y: 2, x: 1}` wird `P{x: 1, y: 2}`, auch bei einem Struct aus einem Modul und bei einem generischen. Weil ein Literal von links nach rechts ausgewertet wird (R5), geschieht das nur, wenn kein Wert eine Wirkung haben oder abbrechen kann: alle sind Literale (auch mit Vorzeichen, Strings mit `{…}` und Funktionsliterale), Namen, Feldzugriffe oder daraus gebaute Listen, Maps, Struct-Literale, `some(…)` und `err(…)`. Mit einem Aufruf (auch einer Variante mit Werten), einem Index, einer Rechnung, einem `if`, einem inneren Literal, dem ein Feld mit Vorgabewert fehlt, oder einem Kommentar im Literal bleibt die Reihenfolge.
 - **Fehler in Namen, Typen und Modulen.** Diese beiden Formen brauchen die Typen des Programms; `dif fmt` lädt dafür die Module wie `dif check`. Hat das Programm einen Fehler oder fehlt ein Modul, entfallen nur sie, ohne Meldung und mit Exit 0. Ist der Fehler behoben, kann `dif fmt` dieselbe Datei deshalb noch einmal ändern.
@@ -152,7 +151,6 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | ID | Fix | Meldung |
 |---|---|---|
 | `H1.param_copy` |  | `…` is changed here but taken without mut: every call copies it unless the caller passes its last use |
-| `H2.pattern_type` | ja | the pattern needs no types |
 | `L1.invalid_utf8` |  | byte … is not valid UTF-8 |
 | `L1.invisible` | ja | invisible character U+… is only allowed in strings and comments |
 | `L1.non_ascii` |  | `…` is only allowed in strings and comments |
@@ -288,7 +286,6 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R8.arg_count` |  | `…` takes … argument(s), found … |
 | `R8.assign_fn` |  | cannot assign to function `…` |
 | `R8.binary_types` | ja | cannot apply `…` to … and … |
-| `R8.bind_type` | ja | `…` holds … … |
 | `R8.branch_types` |  | the branches of if give … and … |
 | `R8.case_range` |  | case … does not fit in … |
 | `R8.case_type` |  | case … is …, the switch is over … |
@@ -334,6 +331,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R10.none_no_value` |  | `none` has no value |
 | `R10.nothing_bound` |  | nothing is bound |
 | `R10.ok_no_value` |  | `ok` has no value in … |
+| `R10.pattern_type` | ja | the pattern needs no types |
 | `R10.switch_missing` |  | switch does not handle … |
 | `R10.switch_type` |  | cannot switch over … |
 | `R10.two_defaults` |  | switch has two defaults |
@@ -1547,7 +1545,7 @@ default     = "default" ":" NL { stmt NL { NL } } ;
 pattern     = [ "-" ] INT | STRING | RUNE | IDENT | IDENT "." IDENT { "." IDENT } [ "(" binding { "," binding } ")" ]   (* E.V, mit Modul io.E.V *)
             | result_pat ;
 result_pat  = "ok" [ "(" binding ")" ] | "err" [ "(" binding ")" ] | "some" [ "(" binding ")" ] | "none" ;
-binding     = [ type ] IDENT | "_" ;   (* ohne Typ kanonisch; mit Typ gilt bis M4 *)
+binding     = IDENT | "_" ;
 ```
 
 Teil 2a legt fest:
@@ -1557,7 +1555,7 @@ Teil 2a legt fest:
 - Ein `case` nennt einen oder mehrere Werte. Seine Anweisungen stehen in den folgenden Zeilen bis zum nächsten `case`, `default` oder `}`; sie bilden einen eigenen Block. Es gibt kein Durchfallen; ein `case` ohne Anweisungen tut nichts.
 - **Werte über Ganzzahltypen, `rune` und `str`:** Literale oder `const`-Namen dieses Typs (bei `rune` `'a'`). Ein Wert anderen Typs ist `R8`, ein unbekannter Name `R4`.
 - **Werte über einem `enum E`:** nur Varianten, immer qualifiziert (`E.V`). Eine unqualifizierte Variante (`case Free:`) ist `R10`, Meldung `variants are written with their type`, Hinweis `case Seat.Free:`. Ein Literal, ein `const` oder eine Variante eines anderen `enum` ist `R8`.
-- **Bindungen.** `case Shape.Rect:` passt auf jede `Rect`, gleich welche Werte sie trägt. Wer Werte braucht, bindet sie in Klammern, für jeden Wert der Variante einen Eintrag in Reihenfolge: einen Namen, oder `_` zum Überspringen: `case Shape.Rect(w, _):`. Der Name hat den Typ des Werts der Variante (R2). Bis M4 gilt auch die alte Form mit Typ vor dem Namen (`case Shape.Rect(int w, _):`), auch gemischt; ohne `--hints` meldet der Compiler sie nicht, mit `dif check --hints` ist sie `H2.pattern_type` am ersten Typ, Meldung `the pattern needs no types`, Hinweis das Muster ohne Typen (`case Shape.Rect(w, _):`), mit Fix. Mit M4 wird die alte Form ein Fehler mit diesem Fix. Falsche Anzahl oder ein falscher Typ in der alten Form ist `R8`, Meldung `` `Shape.Rect` has the values int w, int h ``. Klammern nur aus `_` sind `R10`, Hinweis `case Shape.Rect:`. Bindungen gibt es nur, wenn der `case` genau einen Wert nennt (`R10`). Gebundene Namen gelten im Block des `case` und folgen R4.
+- **Bindungen.** `case Shape.Rect:` passt auf jede `Rect`, gleich welche Werte sie trägt. Wer Werte braucht, bindet sie in Klammern, für jeden Wert der Variante einen Eintrag in Reihenfolge: einen Namen, oder `_` zum Überspringen: `case Shape.Rect(w, _):`. Der Name hat den Typ des Werts der Variante (R2). Ein Typ davor (`case Shape.Rect(int w, _):`), auch nur vor einem Teil der Namen, ist `R10` am ersten Typ, Meldung `the pattern needs no types`, Hinweis das Muster ohne Typen (`case Shape.Rect(w, _):`), mit Fix, je Muster einmal; welcher Typ dort steht, spielt keine Rolle. Falsche Anzahl oder ein falscher Typ in der alten Form ist `R8`, Meldung `` `Shape.Rect` has the values int w, int h ``. Klammern nur aus `_` sind `R10`, Hinweis `case Shape.Rect:`. Bindungen gibt es nur, wenn der `case` genau einen Wert nennt (`R10`). Gebundene Namen gelten im Block des `case` und folgen R4.
 - Über einem `enum` ist jede Variante behandelt oder es steht ein `default`; sonst `R10` am `switch`, Meldung `switch does not handle ` mit den fehlenden Varianten in Deklarationsreihenfolge, getrennt durch `, ` (`switch does not handle Seat.Taken, Seat.Reserved`), Hinweis `add case Seat.Taken: …, or default:` mit der ersten fehlenden. Über Zahlen, `rune` und `str` ist `default` Pflicht (`R10`). Ein `default`, der nie erreicht wird, weil alle Varianten behandelt sind, ist `R10`.
 - `default` steht als letzter Zweig. Ein Wert, der schon in einem früheren `case` steht, ist `R10` mit der Position des ersten.
 - `break` steht nie direkt in einem `switch` (R11); `continue` und `return` dürfen dort stehen.
@@ -1567,8 +1565,8 @@ Teil 2b ergänzt `switch` über `T!E` und `?T` (Beispiele bei R12):
 
 - `switch` ist eine Anweisung und gibt keinen Wert. Wo ein Ausdruck stehen muss (`str s = switch n { … }`, `return switch …`, Argument), ist er `S1`, Meldung `` expected an expression, found `switch` ``, Hinweis `switch gives no value: declare a variable first and set it in each case, or call a function with a return in each case`; seine Fälle werden dann nicht gelesen.
 - `switch` geht auch über `T!E` (Muster `ok`, `err`) und `?T` (Muster `some`, `none`). Ein Muster der falschen Art (`case some:` über `T!E`, `case ok:` über `int`) ist `R8`, Meldung `` `some` needs a switch over ?T, found int!AgeErr ``. Über `T!E`, `void!E` und `?T` nennt der Hinweis die Fälle des Typs (`an int!AgeErr has the cases ok(n) and err(e)`, `a void!AgeErr has the cases ok and err(e)`, `a ?int has the cases some(n) and none`; ist `n` oder `e` vergeben, `n2` bzw. `e2`). Je `switch` steht diese Meldung einmal, am ersten falschen Fall, und daneben keine über fehlende Fälle.
-- Ein Muster sieht nicht in `ok`, `err` oder `some` hinein: `case err(E.V(x)):`, `case some(E.V):`, auch in der alten Form mit Typ, ist `R10` am Namen des `enum`, Meldung `a pattern does not look inside err(…)` (mit dem Wort des Musters), Hinweis `case err(e): then switch e { case E.V(x): … }` mit einem in der Datei noch unbenutzten Namen, einmal je `switch`. `case err(m.T e):` nennt einen Typ und ist kein solches Muster.
-- Mit Klammern bindet das Muster den Wert: `case ok(n):`, `case err(e):`, `case some(x):`; der Name hat den Typ des Werts von `T!E` bzw. `?T`, `_` überspringt, die alte Form mit Typ gilt bis M4 wie bei Varianten. Ohne Klammern passt es auf jeden Wert (`case err:`). Ein falscher Typ in der alten Form ist `R8`, Meldung `` `ok` holds an int `` (bzw. `err` holds an AgeErr, `some` holds an int), Hinweis das Muster ohne Typ (`case ok(s):`), an dem Typ im Muster, mit Fix (der Typ entfällt). `ok` bei `void!E` hat keinen Wert, `none` nie: Klammern dort sind `R10`, Meldung `` `ok` has no value in void!E `` (bzw. `` `none` has no value ``), Hinweis `case ok:` (bzw. `case none:`).
+- Ein Muster sieht nicht in `ok`, `err` oder `some` hinein: `case err(E.V(x)):`, `case some(E.V):`, auch mit einem Typ davor, ist `R10` am Namen des `enum`, Meldung `a pattern does not look inside err(…)` (mit dem Wort des Musters), Hinweis `case err(e): then switch e { case E.V(x): … }` mit einem in der Datei noch unbenutzten Namen, einmal je `switch`. `case err(m.T e):` nennt einen Typ und ist kein solches Muster.
+- Mit Klammern bindet das Muster den Wert: `case ok(n):`, `case err(e):`, `case some(x):`; der Name hat den Typ des Werts von `T!E` bzw. `?T`, `_` überspringt; ein Typ davor ist `R10` wie bei Varianten. Ohne Klammern passt es auf jeden Wert (`case err:`). `ok` bei `void!E` hat keinen Wert, `none` nie: Klammern dort sind `R10`, Meldung `` `ok` has no value in void!E `` (bzw. `` `none` has no value ``), Hinweis `case ok:` (bzw. `case none:`).
 - Vollständig ist ein `switch` über `T!E`, wenn `ok` und `err` behandelt sind, über `?T`, wenn `some` und `none` behandelt sind, sonst steht ein `default`. Sonst `R10` am `switch`, Meldung `switch does not handle none` (bzw. `err`; fehlen beide: `ok, err` bzw. `some, none`), Hinweis `add case none: …, or default:`. Doppelte Muster und ein überflüssiges `default` sind `R10` wie bei `enum`.
 
 ```dif
@@ -2072,7 +2070,7 @@ main.dif:9:2: error[R10]: switch does not handle none
   hint: add case none: …, or default:
 ```
 
-```dif error R8
+```dif error R10
 enum E { Bad }
 
 int!E get() {
@@ -2090,7 +2088,7 @@ void main() {
 ```
 
 ```
-main.dif:9:10: error[R8]: `ok` holds an int
+main.dif:9:10: error[R10]: the pattern needs no types
   hint: case ok(s):
 ```
 

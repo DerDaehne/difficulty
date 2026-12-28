@@ -357,7 +357,7 @@ module.exports = grammar({
 
 		bindings: ($) => seq("(", optional(comma_separated($.binding)), ")"),
 
-		binding: ($) => seq(field("type", optional($._type)), field("name", $.identifier)),
+		binding: ($) => field("name", $.identifier),
 
 		// ---- expressions ----
 

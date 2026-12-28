@@ -478,16 +478,16 @@ fn switch_r10() {
     );
     bad(
         &in_main("switch get() {\ncase ok(str s):\n    print(s)\ncase err:\n    print(0)\n}"),
-        "R8",
+        "R10",
         "14:13",
-        "`ok` holds an int",
+        "the pattern needs no types",
         "case ok(s):",
     );
     bad(
         &in_main("switch get() {\ncase ok:\n    print(1)\ncase err(int e):\n    print(0)\n}"),
-        "R8",
+        "R10",
         "16:14",
-        "`err` holds an E",
+        "the pattern needs no types",
         "case err(e):",
     );
     bad(

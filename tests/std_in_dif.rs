@@ -334,7 +334,7 @@ fn what_a_function_of_the_library_does_decides_whether_a_call_may_stand_alone() 
 
 #[test]
 fn a_hint_about_the_library_is_not_shown() {
-    let std = "pub int size([]int xs) {\n\tswitch xs.first() {\n\tcase some(int n):\n\t\treturn n\n\tcase none:\n\t\treturn 0\n\t}\n}\n";
+    let std = "pub int size([]int xs) {\n\txs.push(0)\n\treturn xs.len()\n}\n";
     assert_eq!(dif::check_hints("std.dif", std.as_bytes()).len(), 1);
     let library = Library { std, ..library() };
     let src = "use std.io\n\nvoid main() {\n\tprint(io.size([1]))\n}\n";

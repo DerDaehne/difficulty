@@ -1,0 +1,9 @@
+// expect: error[R10] 4:12
+void main() {
+	switch "42".parse_int() {
+	case some(int n):
+		print(n)
+	case none:
+		print("no number")
+	}
+}

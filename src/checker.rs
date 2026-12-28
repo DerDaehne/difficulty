@@ -2641,17 +2641,7 @@ impl<'a> Checker<'a> {
                         );
                         return Some((key, *pos));
                     }
-                    let fits = bs.len() == vfields.len()
-                        && bs.iter().zip(&vfields).all(|(b, (t, _))| {
-                            match b.as_ref().and_then(|b| b.ty.as_ref()) {
-                                Some(ty) => {
-                                    let bt = self.ty(ty, false);
-                                    bt == *t || bt == Ty::Err || *t == Ty::Err
-                                }
-                                None => true,
-                            }
-                        });
-                    if !fits {
+                    if bs.len() != vfields.len() {
                         let list: Vec<String> = vfields
                             .iter()
                             .map(|(t, n)| format!("{} {n}", self.tn(*t)))
@@ -2679,8 +2669,8 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `--hints`: a pattern whose bindings carry types (the old form, valid until M4) gets
-    /// `H2.pattern_type` at its first type; the fix removes every type (R10).
+    /// A pattern whose bindings carry types, the removed form, is `R10.pattern_type` at its
+    /// first type; the fix removes every type (R10).
     fn pattern_types(&mut self, key: &str, binds: &[Option<Bind>]) {
         let typed: Vec<(Pos, u32)> = (binds.iter().flatten())
             .filter_map(|b| b.ty.as_ref().map(|t| (t.pos, b.pos.offset)))
@@ -2697,10 +2687,10 @@ impl<'a> Checker<'a> {
         let names: Vec<&str> = (binds.iter())
             .map(|b| b.as_ref().map_or("_", |b| b.name.as_str()))
             .collect();
-        let d = Diag::new("H2.pattern_type", first, "the pattern needs no types")
+        let d = Diag::new("R10.pattern_type", first, "the pattern needs no types")
             .hint(format!("case {key}({}):", names.join(", ")))
             .fix(first.offset, to, text);
-        self.hints.push(d);
+        self.diags.push(d);
     }
 
     /// The cases a switch over `?T`, `T!E` or `void!E` has.
@@ -2810,26 +2800,10 @@ impl<'a> Checker<'a> {
                 skip(self);
             }
             Some(t) => {
-                let Some(p) = b else { return Some(key) };
-                let bt = p.ty.as_ref().map_or(t, |ty| self.ty(ty, false));
-                if bt == t || bt == Ty::Err || t == Ty::Err {
+                if let Some(p) = b {
                     self.declare(&p.name, p.pos, t, false, Val::Runtime, None);
-                    self.pattern_types(kind, std::slice::from_ref(b));
-                } else if let Some(ty) = &p.ty {
-                    let tn = self.tn(t);
-                    let art = if tn.starts_with(['a', 'e', 'i', 'o', 'u', 'A', 'E', 'I', 'O', 'U'])
-                    {
-                        "an"
-                    } else {
-                        "a"
-                    };
-                    let msg = format!("`{kind}` holds {art} {tn}");
-                    let d = Diag::new("R8.bind_type", ty.pos, msg)
-                        .hint(format!("case {kind}({}):", p.name))
-                        .fix(ty.pos.offset, p.pos.offset, "");
-                    self.diags.push(d);
-                    skip(self);
                 }
+                self.pattern_types(kind, std::slice::from_ref(b));
             }
         }
         Some(key)

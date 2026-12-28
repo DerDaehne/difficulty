@@ -392,12 +392,12 @@ fn an_invalid_utf8_module_is_reported_under_its_path() {
 
 #[test]
 fn hints_come_from_every_file_of_an_error_free_program() {
-    let old = "enum E {\n\tA(int n)\n}\n\nint f(E e) {\n\tswitch e {\n\tcase E.A(int n):\n\t\treturn n\n\t}\n}\n";
-    let source = memory(&[("main.dif", "use m\n"), ("m.dif", old)]);
+    let copies = "[]int bump([]int xs) {\n\txs[0] += 1\n\treturn xs\n}\n";
+    let source = memory(&[("main.dif", "use m\n"), ("m.dif", copies)]);
     let bytes = b"use m\n";
     let got = dif::check_program(&Start::single("main.dif", bytes), &source, true).diags;
     let found: Vec<_> = got.iter().map(|d| (d.id, &*d.file, d.pos.line)).collect();
-    assert_eq!(found, [("H2.pattern_type", "m.dif", 7)]);
+    assert_eq!(found, [("H1.param_copy", "m.dif", 1)]);
 }
 
 #[test]

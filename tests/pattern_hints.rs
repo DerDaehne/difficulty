@@ -162,9 +162,11 @@ fn test_the_second_switch_prints_the_value_of_the_variant_also_where_e_is_taken(
 }
 
 #[test]
-fn test_a_type_before_a_name_and_a_sign_before_try_stay_valid() {
+fn test_a_type_before_a_name_is_only_the_removed_form_and_a_sign_before_try_stays_valid() {
     let src = "use std.io\n\nint!io.IoErr f() {\n\treturn 1\n}\n\nint!io.IoErr g(int x) {\n\treturn -try f() + try f() * x\n}\n\nvoid main() {\n\tswitch g(-2) {\n\tcase ok(int n):\n\t\tprint(n)\n\tcase err(io.IoErr e):\n\t\tprint(e)\n\t}\n}\n";
-    prints(src, "-3\n");
+    let (fixed, rest, n) = fix_source("main.dif", src, false);
+    assert_eq!((rest, n), (vec![], 2));
+    prints(&fixed, "-3\n");
 }
 
 #[test]
