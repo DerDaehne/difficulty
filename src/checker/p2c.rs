@@ -1193,6 +1193,15 @@ impl<'a> Checker<'a> {
             } else {
                 None
             };
+            // neither a literal (also not one of the removed block form) nor the name of a function
+            let value = (args.first())
+                .filter(|a| args.len() == 1 && !matches!(a.kind, ExprKind::FuncLit(_)));
+            if let (None, Some(a)) = (r, value) {
+                self.last_callee = None;
+                let ret = self.map_value(e, el, a);
+                self.last_effect = Some(false);
+                return (ret, Val::Runtime);
+            }
             let f = match r {
                 Some(r) => self.func_ty(r, vec![(el, false)]),
                 // no literal yet: the parameter is a function, a block after the call stands for it
@@ -1210,12 +1219,7 @@ impl<'a> Checker<'a> {
                 _ => Ty::Err,
             };
             if r == Some(Ty::Void) && f != Ty::Err {
-                let msg = format!(
-                    "`map` needs a literal that returns a value, found {}",
-                    self.tn(f)
-                );
-                let hint = "use a for loop to do something for each element".to_string();
-                self.err("R8.map_needs_value", args[0].pos, msg, Some(hint));
+                self.map_needs_value(f, &args[0]);
             }
         }
         let mut changeable = false;

@@ -4258,7 +4258,7 @@ main.dif:2:18: error[R16]: `io` is not imported
 
 ### 4.7 Listen mit Funktionsargument (Teil 2d)
 
-Für eine Liste `[]T`. Der Funktionstyp des Arguments steht in der Signatur (R26); an der Stelle steht ein Literal: `xs.filter(bool(int x) { return x > 1 })`. Außer `sort_by` ändert keine dieser Methoden `self`; die Wirkung eines Aufrufs kommt vom Literal (R13, R26). Ein Literal liest Kopien der Namen ringsum und ändert nie etwas dort (R26, R6 Teil 2d); wer ringsum etwas ändern will, schreibt eine `for`-Schleife. `filter` und `map` liefern eine neue Liste.
+Für eine Liste `[]T`. Der Funktionstyp des Arguments steht in der Signatur (R26); an der Stelle steht ein Literal: `xs.filter(bool(int x) { return x > 1 })`. Außer `sort_by` ändert keine dieser Methoden `self`; die Wirkung eines Aufrufs kommt vom Literal (R13, R26). Ein Literal liest Kopien der Namen ringsum und ändert nie etwas dort (R26, R6 Teil 2d); wer ringsum etwas ändern will, schreibt eine `for`-Schleife. `filter` und `map` liefern eine neue Liste. `map` nimmt wie die anderen jeden Wert eines Funktionstyps (`fs[0]`, `o ?? f`); was keine Funktion ist, ist `R8` am Argument, etwa `` `map` needs a function that takes int, found none ``.
 
 | Signatur | Verhalten | Wirkung |
 |---|---|---|

@@ -430,3 +430,83 @@ impl<'a> Checker<'a> {
         fills
     }
 }
+
+impl<'a> Checker<'a> {
+    /// The argument of `map` that is neither a literal nor the name of a function: any
+    /// value of a function type, whose result type gives that of the call.
+    pub(super) fn map_value(&mut self, call: &'a Expr, el: Ty, a: &'a Expr) -> Ty {
+        let found = match &a.kind {
+            ExprKind::NoneVal => Err("none".to_string()),
+            ExprKind::ErrVal(x) => {
+                self.rvalue(x);
+                Err("err(…)".to_string())
+            }
+            ExprKind::ListLit(v) if v.is_empty() => Err("[]".to_string()),
+            ExprKind::SomeVal(x) => Ok((self.rvalue(x).0, Some(&**x))),
+            _ => Ok((self.rvalue(a).0, None)),
+        };
+        // a stored value: the caller decides about the effect
+        self.call_lit.insert((call.pos.offset, call.end));
+        let (t, wrapped) = match found {
+            Ok((Ty::Err, _)) => return Ty::Err,
+            Ok(found) => found,
+            Err(found) => return self.no_map_function(el, &found, a),
+        };
+        let shape = match t {
+            Ty::Func(i) => Some(self.ftys[i as usize].clone()),
+            _ => None,
+        };
+        let Some((ret, params)) = shape else {
+            let found = match wrapped {
+                Some(_) => {
+                    let opt = self.opt(t);
+                    self.tn(opt)
+                }
+                None => self.tn(t),
+            };
+            return self.no_map_function(el, &found, a);
+        };
+        let want = self.func_ty(ret, vec![(el, false)]);
+        if let Some(x) = wrapped {
+            let hint = (params == [(el, false)]).then(|| self.unwrap_hint(x));
+            let got = self.opt(t);
+            self.expect_or(hint, want, got, a);
+            return Ty::Err;
+        }
+        if t != want {
+            self.expect(want, t, a);
+            return Ty::Err;
+        }
+        if ret == Ty::Void {
+            self.map_needs_value(want, a);
+            return Ty::Err;
+        }
+        self.list(ret)
+    }
+
+    /// The hint for `some(x)` where a function is expected and `x` is that function.
+    pub(super) fn unwrap_hint(&self, x: &Expr) -> String {
+        match x.kind {
+            ExprKind::Ident(_) | ExprKind::Field(..) => format!("use {} directly", self.text(x)),
+            _ => "remove `some(…)` around the function".to_string(),
+        }
+    }
+
+    pub(super) fn map_needs_value(&mut self, found: Ty, a: &Expr) {
+        let msg = format!(
+            "`map` needs a literal that returns a value, found {}",
+            self.tn(found)
+        );
+        let hint = "use a for loop to do something for each element".to_string();
+        self.err("R8.map_needs_value", a.pos, msg, Some(hint));
+    }
+
+    fn no_map_function(&mut self, el: Ty, found: &str, a: &Expr) -> Ty {
+        let msg = format!(
+            "`map` needs a function that takes {}, found {found}",
+            self.tn(el)
+        );
+        self.err("R8.type_mismatch", a.pos, msg, None);
+        Ty::Err
+    }
+}

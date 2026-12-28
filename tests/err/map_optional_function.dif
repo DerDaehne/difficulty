@@ -1,0 +1,10 @@
+// expect: error[R8] 9:15
+int f(int n) {
+	return n + 1
+}
+
+void main() {
+	[]int xs = [1, 2]
+	// some(f) is an optional, not a function
+	print(xs.map(some(f)))
+}

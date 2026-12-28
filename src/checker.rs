@@ -4515,7 +4515,10 @@ impl<'a> Checker<'a> {
                 }
                 let (t, v) = self.some_val(e, x, Some(want), None);
                 if t != Ty::Err && !self.fits_place(want, t) && want != Ty::Err {
-                    let hint = decl.map(|n| format!("declare it as {} {n}", self.code_ty(t)));
+                    let unwrapped = matches!(want, Ty::Func(_)) && self.inner(t) == Some(want);
+                    let hint = decl
+                        .map(|n| format!("declare it as {} {n}", self.code_ty(t)))
+                        .or_else(|| unwrapped.then(|| self.unwrap_hint(x)));
                     self.wrong_place(want, &self.tn(t), e, hint);
                     if let (Some(_), Some(ok)) = (decl, self.inner(t)) {
                         self.wait_for_all(site, e, ok, None);
