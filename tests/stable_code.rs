@@ -169,6 +169,17 @@ fn a_new_statement_does_not_renumber_the_next_function() {
     assert!(got.iter().any(|f| f.contains("dfail")), "{got:?}");
 }
 
+/// The runtime sorts through an adapter for the type of the comparison.
+#[test]
+fn another_sorted_type_changes_no_other_sorting() {
+    let rest = "[]int down([]int xs) {\n\t[]int ys = xs\n\tys.sort_by(bool(int a, int b) { return a > b })\n\treturn ys\n}\n\nvoid main() {\n\tprint(down([1, 2]))\n}\n";
+    let new = "[]str first([]str xs) {\n\t[]str ys = xs\n\tys.sort_by(bool(str a, str b) { return a > b })\n\treturn ys\n}\n\n";
+    let after = format!("{new}{rest}").replace("print(", "print(first([]).len())\n\tprint(");
+    let got = changed(&[("main.dif", rest)], &[("main.dif", &after)]);
+    assert!(got.iter().any(|f| f.contains("d_first")), "{got:?}");
+    assert!(!got.iter().any(|f| f.contains("d_down")), "{got:?}");
+}
+
 const SHELF: &str = "pub struct Book {\n\tint pages = 100 / 1\n}\n\npub T pick[T]([]T xs, int i) {\n\treturn xs[i]\n}\n\npub int pages(Book b) {\n\treturn b.pages + 1\n}\n";
 const TWO_MODULES: &str = "use shelf\nuse net.http\n\nstruct Pair[A, B] {\n\tA first\n\tB second\n}\n\nvoid main() {\n\tprint(shelf.pages(shelf.Book{}) + shelf.pick([1], 0))\n\tprint(http.status([200, 404]))\n\tprint([http.boxes()][0])\n\tprint(shelf.pick([shelf.Book{}], 0))\n\t[]Pair[int, shelf.Book] pairs = [Pair{first: 1, second: shelf.Book{}}]\n\tprint(pairs)\n}\n";
 const HTTP: &str = "struct Book {\n\t?int id\n}\n\npub int status([]int all) {\n\treturn all[0]\n}\n\npub str boxes() {\n\t[]Book all = [Book{id: 1}]\n\treturn \"{all}\"\n}\n";

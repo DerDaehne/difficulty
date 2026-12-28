@@ -83,7 +83,8 @@ Speed of the program built with gcc 16.2.0, `wc.dif` with 10 MB, wall time in ms
 
 From 40 KB of C on (the runtime not counted), about 220 dense lines, `dif run` and `dif test`
 compile a program in 2, 4, 8 or 16 parts at the same time: at least 20 KB each, never more parts
-than cores, and never more C compilers than cores in all. Files that `dif test` compiles at the same
+than cores, and never more C compilers than cores in all. With its store `dif run` divides them in
+another way, see below; the numbers here are without it. Files that `dif test` compiles at the same
 time share the cores by their size. `dif build` compiles one file.
 
 The whole `dif run` with gcc 16.2.0 on 8 cores with 16 threads, wall time and CPU time in seconds,
@@ -139,3 +140,43 @@ Speed of the program, one file and 16 parts, CPU time in ms, median of 5: `wc.di
 The first run asks the C compiler for the files it uses, about 5 ms more than asking for the version.
 What remains in the second run is checking and writing the C. `XDG_CACHE_HOME=/dev/null` turns the
 store off for measurements.
+
+## A small change
+
+`dif run` also keeps the object file of each part of a program with 40 KB of C or more. The whole
+C of a part is its key, so only parts with another text are compiled. A part is what has a hash of the
+name with the same first bits, and it is divided when it has more than 32 KB of functions: no other
+part moves. The whole `dif run` with gcc 16.2.0 on 8 cores with 16 threads, wall time in ms,
+medians of 9 to 41 runs taking turns, load 6 to 15:
+
+| Program | Lines | Files | First run before | First run | Change before | Body of a function | Line at the top | New function in the middle |
+|---|---|---|---|---|---|---|---|---|
+| `examples/hello.dif` | 3 | 1 | 81 | 81 | | | | |
+| `examples/kino.dif` | 206 | 1 | 223 | 223 | | | | |
+| dense | 894 | 9 | 253 | 257 | 242 | 204 | | |
+| dense | 2 885 | 25 | 410 | 487 | 421 | 213 | | |
+| dense | 10 871 | 90 | 1 227 | 1 592 | 1 222 | 319 | 181 | 307 |
+
+The first run of a large program is slower because each part reads the runtime again: 20.0 s of
+CPU time in place of 14.1. With at most 48 KB in a part the first run took 1.44 s and the change of a body
+0.36 s, with 64 KB 1.33 and 0.41 (32 KB in the same runs: 1.54 and 0.33). Of the 319 ms about 80
+are checking and writing the C, the rest is mostly the C compiler for one part, then linking. An unchanged
+program takes 80 ms as before. The first run fills 22 MB of the store.
+
+How many of the 89 parts of the dense program are compiled after one random change of it, besides
+the small file with the lines and the names of the files:
+
+| Change | Changes | Mean | More than two |
+|---|---|---|---|
+| another number in a function | 200 | 1.0 | 0 |
+| an empty line in a function | 200 | 0.7 | 0 |
+| a new statement in a function | 191 | 1.0 | 0 |
+| a new function | 200 | 1.0 | 0 |
+| a function moved to the end | 179 | 0.0 | 0 |
+| a new struct with a function that prints it | 200 | 2.1 | 13 |
+| a new field in a struct | 49 | 4.2 | 48 |
+| two variants of an enum exchanged | 38 | 3.7 | 37 |
+
+A function of up to 300 bytes of C is copied into each part that calls it. When such a function of
+the whole program changes or gets longer, all these parts are compiled: 35 of 89 in one of 60 other
+new statements.

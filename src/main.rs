@@ -4,6 +4,7 @@ use std::process::{Command, ExitCode};
 use std::time::Instant;
 
 use dif::diag::Diag;
+use part_store::StoredParts;
 use term::{count, failure, plain, Stream, Style, Text};
 
 mod c_compiler;
@@ -14,6 +15,7 @@ mod dif_test;
 mod excerpt;
 mod fix_diff;
 mod fmt_files;
+mod part_store;
 mod status_line;
 mod term;
 mod work;
@@ -462,7 +464,7 @@ fn build(args: &[String]) -> Result<ExitCode, ExitCode> {
     });
     let built = checked_code(&o.file).and_then(|code| {
         let cc = find_cc()?;
-        compile(&code, &cc, &o.file, Path::new(&out), false)
+        compile(&code, &cc, &o.file, Path::new(&out), Build::Optimised)
     });
     work::remove_dir();
     built?;
@@ -518,11 +520,15 @@ struct NewEntry {
     cache: cache::Cache,
     key: Vec<u8>,
     compiler_files: cache::FileStates,
+    parts: Option<StoredParts>,
     program: Vec<u8>,
 }
 
 impl NewEntry {
     fn save(&self) {
+        if let Some(parts) = &self.parts {
+            parts.save(&self.cache, &self.compiler_files);
+        }
         self.cache
             .save(&self.key, &self.compiler_files, &self.program);
     }
@@ -531,38 +537,58 @@ impl NewEntry {
 /// Puts the program for `file` at `exe`: from the store, else compiled.
 fn make_program(file: &str, exe: &Path) -> Result<Option<NewEntry>, ExitCode> {
     let code = checked_code(file)?;
-    let Some((cc, cache, key)) = place_in_cache(&code) else {
-        compile(&code, &find_cc()?, file, exe, true)?;
+    let Some(Place {
+        cc,
+        identity,
+        cache,
+    }) = place_in_cache()
+    else {
+        compile(&code, &find_cc()?, file, exe, Build::Quick(None))?;
         return Ok(None);
     };
+    let key = c_compiler::key(&identity, c_compiler::QUICK, LINK_FLAGS, &code);
     let stored = cache.load(&key);
     if stored.is_some_and(|program| work::write_program(exe, &program).is_ok()) {
         return Ok(None);
     }
-    let answer = answer_of(&cc, cc_identity::QUESTION);
-    let compiler_files = cc_identity::files_behind(&answer.unwrap_or_default());
+    let parts = StoredParts::load(&code, &cache, &identity);
+    let known = parts.as_ref().and_then(StoredParts::compiler_files);
+    let compiler_files = known.unwrap_or_else(|| {
+        let answer = answer_of(&cc, cc_identity::QUESTION);
+        cc_identity::files_behind(&answer.unwrap_or_default())
+    });
     if compiler_files.is_empty() {
-        compile(&code, &find_cc()?, file, exe, true)?;
+        compile(&code, &find_cc()?, file, exe, Build::Quick(None))?;
         return Ok(None);
     }
-    compile(&code, &cc, file, exe, true)?;
+    compile(&code, &cc, file, exe, Build::Quick(parts.as_ref()))?;
     // before the start: the program could change its own file
     let program = std::fs::read(exe).ok();
     Ok(program.map(|program| NewEntry {
         cache,
         key,
         compiler_files,
+        parts,
         program,
     }))
 }
 
-/// The C compiler that `dif run` tries first, the store, and the key of `code` in it.
-fn place_in_cache(code: &dif::Code) -> Option<(String, cache::Cache, Vec<u8>)> {
+/// The C compiler that `dif run` tries first, what is known about it, and the store.
+struct Place {
+    cc: String,
+    identity: String,
+    cache: cache::Cache,
+}
+
+fn place_in_cache() -> Option<Place> {
     let mut known = cc_candidates().into_iter();
     let (cc, identity) =
         known.find_map(|cc| Some((cc.clone(), cc_identity::known_before(&cc)?)))?;
-    let key = c_compiler::key(&identity, c_compiler::QUICK, LINK_FLAGS, code);
-    Some((cc, cache::Cache::open()?, key))
+    Some(Place {
+        cc,
+        identity,
+        cache: cache::Cache::open()?,
+    })
 }
 
 /// Reads and checks `file` and writes its C.
@@ -579,25 +605,32 @@ fn checked_code(file: &str) -> Result<dif::Code, ExitCode> {
 
 const LINK_FLAGS: &[&str] = &["-s"];
 
-/// C → native program at `out`: built `quick`, or fast to run and in one piece.
+enum Build<'a> {
+    /// Soon there, a large program in parts, perhaps with the store.
+    Quick(Option<&'a StoredParts>),
+    /// Fast to run and in one piece.
+    Optimised,
+}
+
+/// C → native program at `out`.
 fn compile(
     code: &dif::Code,
     cc: &str,
     file: &str,
     out: &Path,
-    quick: bool,
+    build: Build,
 ) -> Result<(), ExitCode> {
     let dir = work_dir()?;
-    let runtime = if quick {
-        c_compiler::write_runtime(&dir)
-    } else {
-        None
+    let (flags, runtime, stored) = match build {
+        Build::Quick(stored) => (c_compiler::QUICK, c_compiler::write_runtime(&dir), stored),
+        Build::Optimised => (&["-O2"][..], None, None),
     };
     let compiler = c_compiler::Compiler {
         cc,
-        flags: if quick { c_compiler::QUICK } else { &["-O2"] },
+        flags,
         link_flags: LINK_FLAGS,
         runtime: runtime.as_deref(),
+        stored,
         total: code.size(),
         shown_as: Some(file),
     };

@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::dif_test::par_map;
+use crate::part_store::StoredParts;
 use crate::{status_line, work};
 use dif::Code;
 
@@ -17,6 +18,7 @@ const LANGUAGE: &str = "-std=c11";
 /// What the generated C relies on.
 const SEMANTICS: &[&str] = &["-fno-strict-aliasing", "-ffp-contract=off"];
 const LIBRARIES: &str = "-lm";
+const PART: &[&str] = &["-c", "-DDIF_RT_SHARED"];
 
 /// Everything that decides which program comes out, for the store of `dif run`.
 pub fn key(compiler: &str, flags: &[&str], link_flags: &[&str], code: &Code) -> Vec<u8> {
@@ -24,10 +26,19 @@ pub fn key(compiler: &str, flags: &[&str], link_flags: &[&str], code: &Code) -> 
     format!("{compiler}\n{arguments:?}\n{}", code.whole()).into_bytes()
 }
 
+/// The same for the object file of one part, whose C follows.
+pub fn part_key(compiler: &str, flags: &[&str]) -> String {
+    let arguments = (LANGUAGE, flags, PART, SEMANTICS);
+    format!("part\n{compiler}\n{arguments:?}\n")
+}
+
 /// Each part repeats the reading of the runtime, so it gets at least this many bytes of the
 /// program's C; a program with less than two parts stays one file (bench/README.md).
 const PART_BYTES: usize = 20_000;
 const MOST_PARTS: usize = 16;
+/// A stored part has at most this many bytes of functions: after a small change the user waits for
+/// one of them, the first time for all (bench/README.md).
+const STORED_PART_BYTES: usize = 32_000;
 
 /// Writes the compiled runtime into `dir`; `None`: programs have to bring their own.
 pub fn write_runtime(dir: &Path) -> Option<PathBuf> {
@@ -41,6 +52,12 @@ pub struct Failure {
     pub code: u8,
 }
 
+/// The C of a part and, if the store has it, its object file.
+pub struct Part<'a> {
+    pub c: &'a str,
+    pub object: Option<&'a [u8]>,
+}
+
 pub struct Compiler<'a> {
     pub cc: &'a str,
     pub flags: &'a [&'a str],
@@ -48,6 +65,8 @@ pub struct Compiler<'a> {
     pub link_flags: &'a [&'a str],
     /// With it the C compiler sees only the program's own code.
     pub runtime: Option<&'a Path>,
+    /// The program in parts that are kept for the next time.
+    pub stored: Option<&'a StoredParts>,
     /// `Code::size` of all programs that are compiled at the same time: they share the cores.
     pub total: usize,
     /// The program's name, if its steps are to show in the status line.
@@ -66,7 +85,7 @@ impl Compiler<'_> {
         }
         self.show_step("compiling");
         let c_file = with_suffix(base, ".c");
-        write(&c_file, &code.whole())?;
+        write(&c_file, code.whole().as_bytes())?;
         self.call(&[], &[&c_file], out)
     }
 
@@ -78,32 +97,60 @@ impl Compiler<'_> {
         out: &Path,
         runtime: &Path,
     ) -> Result<(), Failure> {
+        if let Some(stored) = self.stored {
+            let objects = self.link_parts(&stored.parts(), base, out, runtime)?;
+            stored.keep_new(&objects);
+            return Ok(());
+        }
         let count = part_count(code.size(), self.total);
         if count < 2 {
             self.show_step("compiling");
             let c_file = with_suffix(base, ".c");
-            write(&c_file, &code.whole())?;
+            write(&c_file, code.whole().as_bytes())?;
             return self.call(&["-DDIF_RT_SHARED"], &[&c_file, runtime], out);
         }
         let parts = code.parts(count);
+        let parts: Vec<Part> = parts.iter().map(|c| Part { c, object: None }).collect();
+        self.link_parts(&parts, base, out, runtime).map(drop)
+    }
+
+    /// Compiles the parts without an object and links all; returns where the objects are.
+    fn link_parts(
+        &self,
+        parts: &[Part],
+        base: &Path,
+        out: &Path,
+        runtime: &Path,
+    ) -> Result<Vec<PathBuf>, Failure> {
         let objects: Vec<PathBuf> = (0..parts.len())
             .map(|k| with_suffix(base, &format!("_{k}.o")))
             .collect();
-        if let Some(name) = self.shown_as {
-            status_line::counted_step("compiling", name, 0, parts.len());
+        let missing = parts.iter().filter(|p| p.object.is_none()).count();
+        if let (Some(name), 1..) = (self.shown_as, missing) {
+            status_line::counted_step("compiling", name, 0, missing);
         }
-        let compiled = par_map(parts.len(), |k| self.compile_part(&parts[k], &objects[k]));
+        // the long ones first: none of them is left for the end, when most cores are idle
+        let mut order: Vec<usize> = (0..parts.len()).collect();
+        order.sort_by_key(|&k| std::cmp::Reverse(parts[k].c.len()));
+        let compiled = par_map(parts.len(), |n| {
+            let k = order[n];
+            match parts[k].object {
+                Some(object) => write(&objects[k], object),
+                None => self.compile_part(parts[k].c, &objects[k]),
+            }
+        });
         compiled.into_iter().collect::<Result<(), Failure>>()?;
         let mut inputs: Vec<&Path> = objects.iter().map(PathBuf::as_path).collect();
         inputs.push(runtime);
         self.show_step("linking");
-        self.call(&[], &inputs, out)
+        self.call(&[], &inputs, out)?;
+        Ok(objects)
     }
 
     fn compile_part(&self, c: &str, object: &Path) -> Result<(), Failure> {
         let c_file = object.with_extension("c");
-        write(&c_file, c)?;
-        self.call(&["-c", "-DDIF_RT_SHARED"], &[&c_file], object)?;
+        write(&c_file, c.as_bytes())?;
+        self.call(PART, &[&c_file], object)?;
         if self.shown_as.is_some() {
             status_line::one_done();
         }
@@ -153,18 +200,30 @@ fn with_suffix(base: &Path, suffix: &str) -> PathBuf {
     name.into()
 }
 
-fn write(file: &Path, text: &str) -> Result<(), Failure> {
-    work::write(file, text).map_err(|e| Failure {
+fn write(file: &Path, content: &[u8]) -> Result<(), Failure> {
+    work::write(file, content).map_err(|e| Failure {
         message: work::without_dir(&format!("cannot write {}: {e}", file.display())),
         code: 2,
     })
 }
 
+/// The parts of `code` for the store; `None`: it is small and stays one file.
+pub fn parts_to_store(code: &Code) -> Option<Vec<String>> {
+    match forced_count() {
+        Some(count) => (count > 1).then(|| code.parts(count)),
+        None => (code.size() >= 2 * PART_BYTES).then(|| code.stable_parts(STORED_PART_BYTES)),
+    }
+}
+
+/// DIF_PARTS sets the number of parts for tests and measurements.
+fn forced_count() -> Option<usize> {
+    std::env::var("DIF_PARTS").ok()?.parse().ok()
+}
+
 /// A power of two, so that a growing program seldom moves its functions to other parts, and no
-/// more parts than its share of the cores. DIF_PARTS sets the number for tests and measurements.
+/// more parts than its share of the cores.
 fn part_count(size: usize, total: usize) -> usize {
-    let forced = std::env::var("DIF_PARTS").ok().and_then(|n| n.parse().ok());
-    if let Some(count) = forced {
+    if let Some(count) = forced_count() {
         return count;
     }
     // to the nearest: files of almost the same size get the same share

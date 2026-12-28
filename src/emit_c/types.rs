@@ -102,6 +102,16 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// The type that the helper is for.
+    fn helper_type(&self, h: Helper) -> String {
+        match h {
+            Helper::Eq(t) | Helper::Put(t) | Helper::Print(t) | Helper::Descriptor(t) => {
+                self.sfx(t)
+            }
+            Helper::IoErr => IO_ERR.into(),
+        }
+    }
+
     /// The descriptor (`dif_ty`) of a type.
     pub(super) fn dty(&self, t: Ty) -> String {
         match t {
@@ -375,6 +385,7 @@ impl<'a> Emitter<'a> {
         }
         let text = |(h, def)| parts::Helper {
             name: self.helper_name(h),
+            of: self.helper_type(h),
             header: self.helper_header(h),
             def,
         };

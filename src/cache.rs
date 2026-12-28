@@ -41,20 +41,32 @@ impl Cache {
 
     /// The content saved under `key`, if the files it depends on are still the same.
     pub fn load(&self, key: &[u8]) -> Option<Vec<u8>> {
+        Some(self.load_with_files(key)?.0)
+    }
+
+    /// Also the files that the content depends on, as they are now.
+    pub fn load_with_files(&self, key: &[u8]) -> Option<(Vec<u8>, FileStates)> {
         let (file, mut bytes) = read_private(&self.dir.join(file_name(key)))?;
         let entry = Entry::parse(&bytes)?;
         if entry.key != key || !entry.files.lines().all(is_unchanged) {
             return None;
         }
+        let files = FileStates(entry.files.into());
         let length = entry.content.len();
         bytes.truncate(length);
         // the time of the last use, for `make_room`
         let _ = file.set_modified(SystemTime::now());
-        Some(bytes)
+        Some((bytes, files))
     }
 
     /// `files`: a change of one of them makes the entry useless.
     pub fn save(&self, key: &[u8], files: &FileStates, content: &[u8]) {
+        self.add(key, files, content);
+        self.make_room();
+    }
+
+    /// For many entries at once: the last one is for `save`.
+    pub fn add(&self, key: &[u8], files: &FileStates, content: &[u8]) {
         let bytes = entry_bytes(key, &files.0, content);
         if bytes.len() as u64 > self.limit {
             return;
@@ -68,7 +80,6 @@ impl Cache {
         {
             let _ = std::fs::remove_file(&unfinished);
         }
-        self.make_room();
     }
 
     /// Removes the entries that were not used for the longest time, unfinished ones included.
@@ -98,6 +109,7 @@ impl Cache {
 }
 
 /// What tells whether files or folders were changed or replaced; one line each.
+#[derive(Clone)]
 pub struct FileStates(String);
 
 impl FileStates {

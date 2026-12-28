@@ -538,7 +538,7 @@ impl<'a> Emitter<'a> {
 
     /// The C function that lets the runtime call `less` of function type `fi` on two elements.
     fn less_adapter(&mut self, fi: u32, el: Ty) -> String {
-        let name = format!("dsb_{fi}");
+        let name = format!("dsb{}", self.sfx(Ty::Func(fi)));
         if !self.shared.contains_key(&name) {
             let start = self.mark("");
             let (ect, fty) = (self.c_ty(el), self.c_ty(Ty::Func(fi)));

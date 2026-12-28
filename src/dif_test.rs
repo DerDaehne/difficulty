@@ -131,6 +131,7 @@ pub fn run(
         cc: &cc,
         flags: c_compiler::QUICK,
         link_flags: &[],
+        stored: None,
         runtime: runtime.as_deref(),
         total: built.clone().map(|u| u.code.size()).sum(),
         shown_as: None,

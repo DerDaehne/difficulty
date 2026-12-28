@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 
 use super::names::{hash, Constant};
-use super::{Emitter, PRELUDE, RT, RT_INCLUDE, TEST_RUNTIME, UNICODE};
+use super::{Emitter, FILES_ELSEWHERE, PRELUDE, RT, RT_INCLUDE, TEST_RUNTIME, UNICODE};
 
 /// A constant or an equality up to this many bytes of C is copied into every part that uses it:
 /// a call into another part cannot be inlined.
@@ -23,6 +23,7 @@ const FOREIGN_FUNCTIONS: &str = "#define DIF_OWN_FN DIF_ELSEWHERE
 
 pub(super) struct Helper {
     pub name: String,
+    pub of: String,
     pub header: String,
     pub def: String,
 }
@@ -52,7 +53,9 @@ pub(super) struct Shared {
 pub struct Code {
     shows_values: bool,
     settings: String,
+    /// With `FILES_ELSEWHERE`, if there are `file_tables`.
     runtime: String,
+    file_tables: Vec<String>,
     tests: bool,
     type_names: Vec<String>,
     types: Vec<(String, String)>,
@@ -70,6 +73,8 @@ pub struct Code {
 /// Something with a name at the top level of the C.
 struct Piece {
     name: String,
+    /// The type of a helper: most changes of a type change all its helpers.
+    of: Option<String>,
     decl: String,
     def: String,
     /// Defined in every part that uses it, not in one part for all.
@@ -112,6 +117,7 @@ impl Emitter<'_> {
             shows_values: self.shows_values,
             settings: self.settings(tests),
             runtime: self.runtime(),
+            file_tables: self.file_tables(),
             tests,
             type_names: self.type_names(),
             types: self.type_defs(),
@@ -139,7 +145,7 @@ impl Code {
         if self.shows_values {
             c.push_str("#define DIF_ASSERT_VALUES\n");
         }
-        c.extend([&self.settings, &self.runtime, PRELUDE, &names]);
+        c.extend([&self.settings, &self.whole_runtime(), PRELUDE, &names]);
         c.extend(self.fn_types.iter().map(|t| t.1.as_str()));
         c.extend(self.types.iter().map(|t| t.1.as_str()));
         c.extend([helper_protos.as_str(), &self.protos]);
@@ -162,18 +168,35 @@ impl Code {
     /// The program as at most `count` files, which need the compiled runtime (DIF_RT_SHARED).
     pub fn parts(&self, count: usize) -> Vec<String> {
         let pieces = self.pieces();
-        let uses = uses(&pieces);
-        let owned = shares(&pieces, count);
-        let used = owned.iter().enumerate().filter(|(_, own)| !own.is_empty());
-        used.map(|(k, own)| {
-            let constants = if k == 0 {
-                self.constant_definitions()
-            } else {
-                String::new()
-            };
-            self.head(k == 0) + &part(&pieces, &uses, own) + &constants
-        })
-        .collect()
+        let mut parts = self.files(&pieces, &shares(&pieces, count), &self.whole_runtime());
+        parts[0].push_str(&self.constant_definitions());
+        parts
+    }
+
+    /// The program as files that a small change leaves as they are, except one or two: a part gets
+    /// up to `room` bytes of functions. The last file has what changes with every line.
+    pub fn stable_parts(&self, room: usize) -> Vec<String> {
+        let pieces = self.pieces();
+        let mut parts = self.files(&pieces, &stable_shares(&pieces, room), &self.runtime);
+        parts.push(self.file_tables.concat() + &self.constant_definitions());
+        parts
+    }
+
+    /// One file for each share of the functions; `runtime` is for the first.
+    fn files(&self, pieces: &[Piece], shares: &[Vec<usize>], runtime: &str) -> Vec<String> {
+        let uses = uses(pieces);
+        let other = RT.replace(RT_INCLUDE, UNICODE);
+        let other = self.head(&other.replace(OWN_FUNCTIONS, FOREIGN_FUNCTIONS));
+        let mut heads = std::iter::once(self.head(runtime)).chain(std::iter::repeat(other));
+        let used = shares.iter().filter(|own| !own.is_empty());
+        used.map(|own| heads.next().expect("it never ends") + &part(pieces, &uses, own))
+            .collect()
+    }
+
+    fn whole_runtime(&self) -> String {
+        let tables = self.file_tables.iter().map(|t| format!("static {t}"));
+        self.runtime
+            .replace(FILES_ELSEWHERE, &tables.collect::<String>())
     }
 
     /// What changes with every line of the program: only one part has it.
@@ -182,43 +205,43 @@ impl Code {
         constants.map(|(name, k)| k.definition(name)).collect()
     }
 
-    fn head(&self, first: bool) -> String {
-        let runtime = if first {
-            self.runtime.clone()
-        } else {
-            let rt = RT.replace(RT_INCLUDE, UNICODE);
-            rt.replace(OWN_FUNCTIONS, FOREIGN_FUNCTIONS)
-        };
+    fn head(&self, runtime: &str) -> String {
         let tests = if self.tests { TEST_RUNTIME } else { "" };
-        [&self.settings, &runtime, PRELUDE, tests].concat()
+        [&self.settings, runtime, PRELUDE, tests].concat()
     }
 
     /// Every type before the types that contain it, all types before the rest.
     fn pieces(&self) -> Vec<Piece> {
         let types = self.types.iter().map(|(name, def)| Piece {
             name: name.clone(),
+            of: None,
             decl: type_name(name),
             def: def.clone(),
             copied: true,
         });
         let fn_types = self.fn_types.iter().map(|(name, def)| Piece {
             name: name.clone(),
+            of: None,
             decl: def.clone(),
             def: String::new(),
             copied: true,
         });
         let constants = self.constants.iter().map(|(name, k)| Piece {
             name: name.clone(),
+            of: None,
             decl: k.declaration(name),
             def: String::new(),
             copied: true,
         });
+        // a function that moves in the file changes no part
+        let mut items: Vec<&Item> = self.items.iter().collect();
+        items.sort_by_key(|i| &i.name);
         types
             .chain(fn_types)
             .chain(constants)
             .chain(self.helpers.iter().flat_map(helper_pieces))
             .chain(self.shared.iter().map(|(name, s)| self.wrapper(name, s)))
-            .chain(self.items.iter().map(|i| self.function(i)))
+            .chain(items.into_iter().map(|i| self.function(i)))
             .collect()
     }
 
@@ -239,6 +262,7 @@ impl Code {
         def.push_str(external(&self.lit_defs[s.defs.clone()]));
         Piece {
             name: name.into(),
+            of: None,
             decl,
             def,
             copied: false,
@@ -285,6 +309,7 @@ fn function(name: &str, def: &str, copied: bool) -> Piece {
     let header = def.split(" {").next().unwrap_or_default();
     Piece {
         name: name.into(),
+        of: None,
         decl: format!("{header};\n"),
         def: def.into(),
         copied,
@@ -303,12 +328,17 @@ fn is_short(def: &str) -> bool {
 
 /// A descriptor is copied, so that the C compiler knows its values; its functions are not.
 fn helper_pieces(h: &Helper) -> Vec<Piece> {
+    let function = |name: &str, def: &str, copied| Piece {
+        of: Some(h.of.clone()),
+        ..function(name, def, copied)
+    };
     if !h.header.starts_with("DIF_CONST ") {
         return vec![function(&h.name, &h.def, is_short(&h.def))];
     }
     let (functions, value) = h.def.split_at(h.def.find(&h.header).unwrap_or(0));
     let mut pieces = vec![Piece {
         name: h.name.clone(),
+        of: Some(h.of.clone()),
         decl: format!("{};\n", h.header),
         def: value.into(),
         copied: true,
@@ -344,13 +374,7 @@ fn without<'r>(
 /// next. Sizes are rounded, so that a small change of one function hardly ever moves another.
 fn shares(pieces: &[Piece], count: usize) -> Vec<Vec<usize>> {
     let size = |i: usize| pieces[i].def.len().next_multiple_of(256);
-    let mut order: Vec<(u64, usize)> = pieces
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| !p.copied)
-        .map(|(i, p)| (rank(&p.name), i))
-        .collect();
-    order.sort_unstable();
+    let order = by_rank(pieces, |p| rank(&p.name));
     let total: usize = order.iter().map(|&(_, i)| size(i)).sum();
     let room = (total / count * 9 / 8).next_multiple_of(4096);
     let mut filled = vec![0; count];
@@ -366,6 +390,42 @@ fn shares(pieces: &[Piece], count: usize) -> Vec<Vec<usize>> {
     }
     shares.iter_mut().for_each(|share| share.sort_unstable());
     shares
+}
+
+/// The functions of each part: those whose ranks begin with the same bits, as few bits as keep the
+/// part within `room`. So a part that grows is halved, and all others stay as they are.
+fn stable_shares(pieces: &[Piece], room: usize) -> Vec<Vec<usize>> {
+    let mut shares = Vec::new();
+    let mut todo = vec![(by_rank(pieces, group_rank), u64::BITS)];
+    while let Some((order, bits)) = todo.pop() {
+        let size: usize = order.iter().map(|&(_, i)| pieces[i].def.len()).sum();
+        if size <= room || order.len() == 1 || bits == 0 {
+            let mut share: Vec<usize> = order.into_iter().map(|(_, i)| i).collect();
+            share.sort_unstable();
+            shares.push(share);
+            continue;
+        }
+        let bits = bits - 1;
+        let (low, high) = order
+            .into_iter()
+            .partition(|(rank, _)| rank >> bits & 1 == 0);
+        todo.extend([(high, bits), (low, bits)]);
+    }
+    shares
+}
+
+/// Like `rank`, but the helpers of a type stay together.
+fn group_rank(p: &Piece) -> u64 {
+    let group = rank(p.of.as_ref().unwrap_or(&p.name));
+    group >> 32 << 32 | rank(&p.name) >> 32
+}
+
+/// The functions that belong to one part only.
+fn by_rank(pieces: &[Piece], rank: impl Fn(&Piece) -> u64) -> Vec<(u64, usize)> {
+    let own = pieces.iter().enumerate().filter(|(_, p)| !p.copied);
+    let mut order: Vec<(u64, usize)> = own.map(|(i, p)| (rank(p), i)).collect();
+    order.sort_unstable();
+    order
 }
 
 /// `main` comes first: it is always in the first part.

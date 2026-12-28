@@ -105,9 +105,9 @@ pub fn remove(inner: &Path) {
     let _ = std::fs::remove_dir_all(inner);
 }
 
-pub fn write(file: &Path, text: &str) -> std::io::Result<()> {
+pub fn write(file: &Path, content: &[u8]) -> std::io::Result<()> {
     let _lock = lock();
-    std::fs::write(file, text)
+    std::fs::write(file, content)
 }
 
 /// `program` as a file that can be started.

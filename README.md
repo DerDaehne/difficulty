@@ -257,8 +257,9 @@ dif test                    # alle test-Blöcke unter .
 ```
 
 `dif run` hebt fertige Programme in `~/.cache/dif` auf (mit gesetztem `XDG_CACHE_HOME` in
-`$XDG_CACHE_HOME/dif`) und startet ein unverändertes Programm von dort, ohne den C-Compiler. Der
-Ordner wird höchstens 200 MB groß, `dif` räumt ihn selbst auf, und er lässt sich jederzeit löschen.
+`$XDG_CACHE_HOME/dif`) und startet ein unverändertes Programm von dort, ohne den C-Compiler. Von
+größeren Programmen hebt es auch die übersetzten Teile auf und übersetzt nach einer Änderung nur die
+betroffenen neu. Der Ordner wird höchstens 200 MB groß, `dif` räumt ihn selbst auf, und er lässt sich jederzeit löschen.
 Die anderen Befehle benutzen ihn nicht.
 
 ## Stand
