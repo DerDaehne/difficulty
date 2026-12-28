@@ -993,13 +993,11 @@ impl<'a> Lexer<'a> {
         }
         let c = self.peek().unwrap_or(' ');
         self.adv();
-        let invisible = c.is_whitespace()
-            || c.is_control()
-            || matches!(c, '\u{200B}'..='\u{200F}' | '\u{2060}' | '\u{FEFF}');
-        let (id, msg, hint) = if invisible {
+        let space = c.is_whitespace() || self.holds_apart(p);
+        let (id, msg, hint) = if is_invisible(c) {
             let hint = match c {
                 '\u{FEFF}' if p.offset == 0 => "save the file as UTF-8 without BOM",
-                c if c.is_whitespace() => "replace it with a normal space",
+                _ if space => "replace it with a normal space",
                 _ => "remove it",
             };
             let msg = format!(
@@ -1022,9 +1020,22 @@ impl<'a> Lexer<'a> {
         };
         self.err(id, p, msg, hint);
         if id == "L1.invisible" {
-            let text = if c.is_whitespace() { " " } else { "" };
+            let text = if space { " " } else { "" };
             self.fix_last(p.offset, p.offset + c.len_utf8() as u32, text);
         }
+    }
+
+    /// Does the invisible character at `p` alone keep two signs from being one token or the
+    /// edge of a comment? Parts of a word or number stand like one, so they may join.
+    fn holds_apart(&self, p: Pos) -> bool {
+        let before = &self.src[..(p.offset - self.base) as usize];
+        let before = before.chars().rfind(|&c| !is_invisible(c));
+        let mut behind = self.chars[self.i..].iter().map(|&(_, c)| c);
+        let behind = behind.find(|&c| !is_invisible(c));
+        let Some(pair) = before.zip(behind).map(|(a, b)| String::from_iter([a, b])) else {
+            return false;
+        };
+        OPS.contains(&pair.as_str()) || matches!(pair.as_str(), "//" | "/*" | "*/")
     }
 
     fn rest_of_line_has(&self, want: char) -> bool {
@@ -1034,6 +1045,14 @@ impl<'a> Lexer<'a> {
             .take_while(|&c| c != '\n')
             .any(|c| c == want)
     }
+}
+
+/// A character that shows nothing and is no space, tab or line end.
+fn is_invisible(c: char) -> bool {
+    !matches!(c, ' ' | '\t' | '\r' | '\n')
+        && (c.is_whitespace()
+            || c.is_control()
+            || matches!(c, '\u{200B}'..='\u{200F}' | '\u{2060}' | '\u{FEFF}'))
 }
 
 /// The indentation in words: `1 tab`, `2 tabs`, `4 spaces`, `1 tab and 2 spaces`.

@@ -438,6 +438,7 @@ Quelltext ist UTF-8. Nicht-ASCII-Zeichen sind nur in Strings, rune-Literalen und
 - Sonst ungültiges UTF-8 ist `L1.invalid_utf8` an der Stelle des ersten Bytes, an dem die Prüfung scheitert; die Meldung nennt es (`byte 0xFC is not valid UTF-8`), Hinweis `save the file as UTF-8`, kein `fix`.
 - Eine BOM (U+FEFF) als erstes Zeichen der Datei ist `L1.invisible`, Hinweis `save the file as UTF-8 without BOM`; der `fix` entfernt sie.
 - Eine BOM an anderer Stelle ist außerhalb von Strings und Kommentaren ein unsichtbares Zeichen wie die anderen (`L1.invisible`, Hinweis `remove it`, mit `fix`); in einem String oder Kommentar ist sie erlaubt.
+- Der `fix` eines unsichtbaren Zeichens entfernt es. Ist es Leerraum, oder wären die Zeichen davor und dahinter ohne es ein anderes Token oder der Rand eines Kommentars (`/` und `/`, `=` und `=`, `<` und `<`), setzt der `fix` ein Leerzeichen, Hinweis `replace it with a normal space`. Zwischen den Teilen eines Namens, eines Schlüsselworts oder einer Zahl entfernt er es: sie stehen als ein Wort da.
 
 ```ebnf
 letter  = "a" … "z" | "A" … "Z" | "_" ;

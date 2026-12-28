@@ -360,6 +360,74 @@ fn command_exit_2() {
     assert!(err.starts_with("dif: cannot read missing.dif"), "{err}");
 }
 
+const INVISIBLE: [&str; 3] = ["\u{200B}", "\u{FEFF}", "\u{200B}\u{2060}"];
+
+#[test]
+fn test_an_invisible_character_that_holds_two_signs_apart_becomes_a_space() {
+    let pairs = [
+        "//", "/*", "*/", "==", "!=", "<<", "<=", ">=", "--", "+=", "+%", "&&", "??",
+    ];
+    for pair in pairs {
+        let (a, b) = pair.split_at(1);
+        for gap in INVISIBLE {
+            let src = format!("void main() {{\n\tint a = 1 {a}{gap}{b} 1\n\tprint(a)\n}}\n");
+            let found = &dif::lexer::lex(&src).1[0];
+            assert_eq!(
+                (
+                    found.id,
+                    found.pos.line,
+                    found.pos.col,
+                    found.hint.as_deref()
+                ),
+                (
+                    "L1.invisible",
+                    2,
+                    13,
+                    Some("replace it with a normal space")
+                ),
+                "{src}"
+            );
+            let want = src.replace(gap, &" ".repeat(gap.chars().count()));
+            let (out, ..) = dif::fix_source("main.dif", &src, false);
+            assert_eq!(out, want);
+            assert_eq!(dif::fix_source("main.dif", &out, false).0, out);
+        }
+    }
+    // the lexer of an interpolation starts in the middle of the file
+    let src = "void main() {\n\tprint(\"{1 /\u{200B}/ 1}\")\n}\n";
+    let (out, ..) = dif::fix_source("main.dif", src, false);
+    assert_eq!(out, src.replace('\u{200B}', " "));
+}
+
+#[test]
+fn test_an_invisible_character_elsewhere_is_removed_in_one_run() {
+    let program = "void main() {\n\tint count = 1000\n\twhile count > 0 { count -= 1 }\n\tprint(\"a//b\") // c\n}\n";
+    let places = [
+        ("void", 0),
+        ("count", 2),
+        ("1000", 1),
+        ("while", 3),
+        ("print(", 6),
+        ("> 0", 1),
+    ];
+    for (word, at) in places {
+        for gap in INVISIBLE {
+            let at = program.find(word).unwrap() + at;
+            let src = format!("{}{gap}{}", &program[..at], &program[at..]);
+            let found = &dif::lexer::lex(&src).1[0];
+            assert_eq!(found.id, "L1.invisible", "{src}");
+            let (out, diags, _) = dif::fix_source("main.dif", &src, false);
+            assert_eq!((out.as_str(), diags), (program, vec![]), "{src}");
+        }
+    }
+    // in a string and in a comment it is text
+    let kept = program
+        .replace("a//b", "a/\u{200B}/b")
+        .replace("// c", "// /\u{200B}/ c /\u{FEFF}*");
+    let (out, _, n) = dif::fix_source("main.dif", &kept, false);
+    assert_eq!((out, n), (kept, 0));
+}
+
 #[test]
 fn command_removes_a_byte_order_mark() {
     let d = Dir::new("bom");
