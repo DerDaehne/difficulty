@@ -1,0 +1,11 @@
+// expect: error[R6] 8:12
+void add(mut []int xs, int n) {
+	xs.push(n)
+}
+
+void main() {
+	[]int xs = []
+	defer add(mut xs, 1)
+	defer add(mut xs, 2)
+	print(xs)
+}

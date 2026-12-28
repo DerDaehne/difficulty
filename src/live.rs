@@ -2,7 +2,8 @@
 //! fields; an index stays with the indexed container) that no path reads before the
 //! place is assigned anew or the function ends. A read of the place, a part of it or a
 //! whole containing it counts. A backward liveness analysis over the structured syntax
-//! tree; loops iterate to a fixpoint.
+//! tree; loops iterate to a fixpoint. A deferred call (R23) uses the places it changes on every
+//! way out of its block, after the value that leaves there.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -22,6 +23,8 @@ pub fn lost(body: &Block, changes: &CallChanges, escape: &[String]) -> Vec<(Stri
     let end = l.escape.clone();
     l.block(body, end);
     let mut first: Vec<(String, Pos)> = Vec::new();
+    let unread = l.at_end.into_values().filter(|(_, _, read)| !read);
+    l.lost.extend(unread.map(|(root, pos, _)| (root, pos)));
     for (root, pos) in l.lost {
         match first.iter_mut().find(|(r, _)| *r == root) {
             Some(f) if pos.offset < f.1.offset => f.1 = pos,
@@ -61,6 +64,21 @@ struct Live<'c> {
     /// Live sets after the innermost loops (for `break`) and at their heads (`continue`).
     exit: Vec<Set>,
     head: Vec<Set>,
+    /// How many blocks were open around each of these loops.
+    around: Vec<usize>,
+    /// The deferred calls of the open blocks that are pending at this point, in source order.
+    pending: Vec<Vec<Deferred>>,
+    /// The changes of deferred calls by offset: place, position, and whether any way out of the
+    /// block reads them.
+    at_end: HashMap<u32, (String, Pos, bool)>,
+}
+
+/// What a deferred call does to variables when it runs.
+#[derive(Clone)]
+struct Deferred {
+    changes: Vec<(String, Pos)>,
+    /// The paths of the places it changes: it reads them too.
+    reads: Vec<String>,
 }
 
 /// The path of a place and whether an index cut it (`p.xs[i].f` is `p.xs`).
@@ -105,6 +123,9 @@ impl<'c> Live<'c> {
             lost: Vec::new(),
             exit: Vec::new(),
             head: Vec::new(),
+            around: Vec::new(),
+            pending: Vec::new(),
+            at_end: HashMap::new(),
             last: HashMap::new(),
             allowed: HashSet::new(),
             off: 0,
@@ -114,6 +135,16 @@ impl<'c> Live<'c> {
     /// An expression of its own (a statement, a condition): the names that occur once in it
     /// may be moved, unless it holds a literal or an `if`.
     fn top(&mut self, e: &Expr, extra: &[&Expr], live: Set) -> Set {
+        self.top_with(e, extra, live, Self::expr)
+    }
+
+    fn top_with(
+        &mut self,
+        e: &Expr,
+        extra: &[&Expr],
+        live: Set,
+        visit: fn(&mut Self, &Expr, Set) -> Set,
+    ) -> Set {
         let mut counts = HashMap::new();
         let mut off = has_complex(e);
         count(e, &mut counts);
@@ -127,7 +158,7 @@ impl<'c> Live<'c> {
             .collect();
         let saved = std::mem::replace(&mut self.allowed, once);
         self.off += off as usize;
-        let live = self.expr(e, live);
+        let live = visit(self, e, live);
         self.off -= off as usize;
         self.allowed = saved;
         live
@@ -139,9 +170,109 @@ impl<'c> Live<'c> {
         }
     }
 
-    fn block(&mut self, b: &Block, mut live: Set) -> Set {
-        for s in b.stmts.iter().rev() {
+    fn block(&mut self, b: &Block, live: Set) -> Set {
+        self.stmts(&b.stmts, None, live)
+    }
+
+    /// A block: its statements, then its value if it has one, then its deferred calls.
+    fn stmts(&mut self, stmts: &[Stmt], value: Option<&Expr>, mut live: Set) -> Set {
+        let deferred = stmts.iter().filter_map(|s| match s {
+            Stmt::Defer(call, _) => call.called().map(|e| self.deferred(e)),
+            _ => None,
+        });
+        let deferred = deferred.collect();
+        self.pending.push(deferred);
+        let ends = matches!(
+            stmts.last(),
+            Some(Stmt::Return(..) | Stmt::Break(_) | Stmt::Continue(_))
+        );
+        if !ends {
+            live = self.leave(self.pending.len() - 1, live);
+        }
+        if let Some(v) = value {
+            live = self.expr(v, live);
+        }
+        for s in stmts.iter().rev() {
             live = self.stmt(s, live);
+        }
+        self.pending.pop();
+        live
+    }
+
+    /// The places the call `e` changes: its receiver and its `mut` arguments.
+    fn changed_places<'e>(&self, e: &'e Expr) -> Vec<&'e Expr> {
+        let ExprKind::Call(f, args) = &e.kind else {
+            return Vec::new();
+        };
+        let receiver = match &f.kind {
+            ExprKind::Field(b, _) if self.changes_receiver(e) => Some(&**b),
+            _ => None,
+        };
+        let arguments = args.iter().filter_map(|a| match &a.kind {
+            ExprKind::Mut(x) => Some(&**x),
+            _ => None,
+        });
+        receiver.into_iter().chain(arguments).collect()
+    }
+
+    /// The change of a receiver stands at the call itself, that of an argument at its `mut`.
+    fn changes_receiver(&self, e: &Expr) -> bool {
+        let changes = self.changes.get(&(e.pos.offset, e.end));
+        changes.is_some_and(|c| c.iter().any(|(_, p)| p.offset == e.pos.offset))
+    }
+
+    fn deferred(&self, e: &Expr) -> Deferred {
+        let changes = self.changes.get(&(e.pos.offset, e.end));
+        let places = self.changed_places(e).into_iter();
+        Deferred {
+            changes: changes.cloned().unwrap_or_default(),
+            reads: places.filter_map(|p| path(p).map(|(r, _)| r)).collect(),
+        }
+    }
+
+    /// The live set before the pending calls of the open blocks from `depth` on run, if `live`
+    /// is the one after them. The first call in the source runs last.
+    fn leave(&mut self, depth: usize, mut live: Set) -> Set {
+        for call in self.pending[depth..].concat() {
+            for (place, pos) in call.changes.into_iter().filter(|_| self.report) {
+                let read = read(&live, &place);
+                self.at_end
+                    .entry(pos.offset)
+                    .or_insert((place, pos, false))
+                    .2 |= read;
+            }
+            live.extend(call.reads);
+        }
+        live
+    }
+
+    /// The live set where the function is left with its value or error at hand.
+    fn leave_function(&mut self) -> Set {
+        self.leave(0, self.escape.clone())
+    }
+
+    /// A `defer` at its line: it reads the operands that are values and the indices of the
+    /// places; the places themselves are used when the call runs (`leave`).
+    fn defer(&mut self, e: &Expr, mut live: Set) -> Set {
+        let ExprKind::Call(f, args) = &e.kind else {
+            return live;
+        };
+        for a in args.iter().rev() {
+            live = match &a.kind {
+                ExprKind::Mut(x) => self.indices(x, live),
+                _ => self.expr(a, live),
+            };
+        }
+        match &f.kind {
+            ExprKind::Field(b, _) if self.changes_receiver(e) => self.indices(b, live),
+            ExprKind::Field(b, _) => self.expr(b, live),
+            _ => self.expr(f, live),
+        }
+    }
+
+    fn indices(&mut self, place: &Expr, mut live: Set) -> Set {
+        for i in place_indices(place).into_iter().rev() {
+            live = self.expr(i, live);
         }
         live
     }
@@ -173,18 +304,7 @@ impl<'c> Live<'c> {
                     parts.push(place);
                 }
                 live = self.top(value, &parts, live);
-                let mut p = place;
-                loop {
-                    match &p.kind {
-                        ExprKind::Index(b, i, _) => {
-                            live = self.expr(i, live);
-                            p = b;
-                        }
-                        ExprKind::Field(b, _) => p = b,
-                        _ => break,
-                    }
-                }
-                live
+                self.indices(place, live)
             }
             Stmt::If {
                 branches,
@@ -222,6 +342,10 @@ impl<'c> Live<'c> {
                     }
                     let mut h = exit.clone();
                     h.extend(body_in);
+                    if matches!(iter.kind, ExprKind::Try(..)) {
+                        // each step can leave the function with the error of its element
+                        h.extend(l.leave_function());
+                    }
                     h
                 });
                 self.top(iter, &[], head)
@@ -260,19 +384,31 @@ impl<'c> Live<'c> {
                 }
                 self.top(subject, &[], acc)
             }
-            Stmt::Break(_) => self.exit.last().cloned().unwrap_or_default(),
-            Stmt::Continue(_) => self.head.last().cloned().unwrap_or_default(),
+            Stmt::Break(_) => self.leave_step(self.exit.last().cloned()),
+            Stmt::Continue(_) => self.leave_step(self.head.last().cloned()),
             Stmt::Return(v, _) => {
-                let end = self.escape.clone();
+                let end = self.leave_function();
                 match v {
                     Some(e) => self.top(e, &[], end),
                     None => end,
                 }
             }
             Stmt::Call(e) | Stmt::Discard(e, _) => self.top(e, &[], live),
-            // the receiver and the arguments are read here, not where the call runs (R23)
-            Stmt::Defer(call, _) => self.stmt(call, live),
+            Stmt::Defer(call, _) => {
+                // on the ways out before this line the call is not pending yet
+                self.pending.last_mut().map(Vec::pop);
+                match call.called() {
+                    Some(e) => self.top_with(e, &[], live, Self::defer),
+                    None => live,
+                }
+            }
         }
+    }
+
+    /// `break` or `continue` to a place where `target` is live.
+    fn leave_step(&mut self, target: Option<Set>) -> Set {
+        let depth = self.around.last().copied().unwrap_or(0);
+        self.leave(depth, target.unwrap_or_default())
     }
 
     /// Live set at the head of a loop: iterate silently until stable, then once more
@@ -280,6 +416,7 @@ impl<'c> Live<'c> {
     fn fixpoint(&mut self, exit: &Set, step: impl Fn(&mut Self, &Set) -> Set) -> Set {
         let report = self.report;
         self.report = false;
+        self.around.push(self.pending.len());
         let mut head = exit.clone();
         loop {
             self.exit.push(exit.clone());
@@ -298,6 +435,7 @@ impl<'c> Live<'c> {
         let head = step(self, &head);
         self.exit.pop();
         self.head.pop();
+        self.around.pop();
         head
     }
 
@@ -365,9 +503,12 @@ impl<'c> Live<'c> {
                     std::mem::take(&mut self.exit),
                     std::mem::take(&mut self.head),
                 );
+                let around = std::mem::take(&mut self.around);
+                let pending = std::mem::take(&mut self.pending);
                 self.off += 1;
                 let mut inner = self.block(&l.body, Set::new());
                 self.off -= 1;
+                (self.around, self.pending) = (around, pending);
                 (self.report, self.escape, self.exit, self.head) = (report, escape, exit, head);
                 for p in &l.params {
                     kill(&mut inner, &p.name);
@@ -386,9 +527,9 @@ impl<'c> Live<'c> {
             // there (like `return`); the `or` value is computed only on that path.
             ExprKind::Try(x, or) => {
                 let mut after = live;
-                after.extend(self.escape.iter().cloned());
+                let end = self.leave_function();
+                after.extend(end.iter().cloned());
                 if let Some(o) = or {
-                    let end = self.escape.clone();
                     after.extend(self.expr(&o.alt, end));
                 }
                 self.expr(x, after)
@@ -427,14 +568,7 @@ impl<'c> Live<'c> {
     }
 
     fn value_block(&mut self, vb: &ValueBlock, live: Set) -> Set {
-        let mut live = match &vb.value {
-            Some(v) => self.expr(v, live),
-            None => live,
-        };
-        for s in vb.stmts.iter().rev() {
-            live = self.stmt(s, live);
-        }
-        live
+        self.stmts(&vb.stmts, vb.value.as_ref(), live)
     }
 }
 

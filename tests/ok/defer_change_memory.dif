@@ -1,0 +1,257 @@
+// Deferred calls that change a variable which seems to be used for the last time before they
+// run, or which shares its memory (R23): the value that left is untouched, nothing is read
+// after it was released.
+struct Box {
+	[]str items
+	str name
+}
+
+void Box.put(mut self, str s) {
+	self.items.push(s)
+	self.name = "{self.name}+{s}"
+}
+
+void Box.close(mut self, mut []str log) {
+	log.push("box {self.items}")
+	self.items = []
+}
+
+// shows what it got, so that a variable that was emptied too early is seen
+void close(mut []str xs, str why, mut []str log) {
+	log.push("{why} {xs}")
+	xs.push(why)
+}
+
+// the returned value is the one from before the call
+[]str returned(int n, mut []str log) {
+	[]str xs = ["a{n}"]
+	if n > 0 {
+		defer close(mut xs, "end", mut log)
+		if n == 1 { return xs }
+		if n == 2 { return (xs) }
+	}
+	log.push("after {xs}")
+	return xs
+}
+
+[]str returned_from_inside(int n, mut []str log) {
+	[]str xs = ["b{n}"]
+	for int i in range(3) {
+		defer close(mut xs, "outer {i}", mut log)
+		if i < 2 {
+			defer close(mut xs, "inner {i}", mut log)
+			if i == n { return xs }
+		}
+	}
+	return xs
+}
+
+[]str returned_parameter([]str xs, bool early, mut []str log) {
+	if early {
+		defer close(mut xs, "param", mut log)
+		if log.len() > 0 { return xs }
+	}
+	return xs
+}
+
+Box returned_struct(int n, mut []str log) {
+	Box b = Box{items: ["c{n}"], name: "box"}
+	if n > 0 {
+		defer close(mut b.items, "field", mut log)
+		defer b.put("put")
+		if n == 1 { return b }
+	}
+	return b
+}
+
+// changed by its own method only
+Box returned_receiver(int n, mut []str log) {
+	Box b = Box{items: ["r{n}"], name: "box"}
+	if n > 0 {
+		defer b.close(mut log)
+		if n == 1 { return b }
+	}
+	return b
+}
+
+int size(Box b) {
+	return b.items.len()
+}
+
+int receiver(int n, mut []str log) {
+	Box b = Box{items: ["s{n}"], name: "box"}
+	if n > 0 {
+		defer b.close(mut log)
+		if n == 1 { return size(b) }
+	}
+	return size(b)
+}
+
+[]str!str returned_result(int n, mut []str log) {
+	[]str xs = ["d{n}"]
+	for int i in range(2) {
+		defer close(mut xs, "result", mut log)
+		if n == i { return err("bad {xs}") }
+		if n == i + 2 { return xs }
+	}
+	return xs
+}
+
+?[]str returned_optional(int n, mut []str log) {
+	[]str xs = ["o{n}"]
+	while xs.len() < 3 {
+		defer close(mut xs, "optional", mut log)
+		if xs.len() == n { return xs }
+	}
+	return none
+}
+
+int total([]str xs) {
+	return xs.len()
+}
+
+int!str checked([]str xs) {
+	if xs.len() > 1 { return err("too many: {xs}") }
+	return xs.len()
+}
+
+// a last argument
+int argument(int n, mut []str log) {
+	[]str xs = ["e{n}"]
+	if n > 0 {
+		defer close(mut xs, "argument", mut log)
+		if n == 1 { return total(xs) }
+	}
+	return total(xs)
+}
+
+// a last use before a `try` that leaves or goes on, and before a new value
+int!str tried(mut []str log, []str more) {
+	[]str xs = ["f"]
+	int n = 0
+	for str s in more {
+		defer close(mut xs, "tried {s}", mut log)
+		n += total(xs) + try checked(more)
+		xs = []
+	}
+	return n
+}
+
+// assigned to another variable, and that one changes too
+[]str assigned(int n, mut []str log) {
+	[]str all = []
+	[]str xs = ["g{n}"]
+	for int i in range(3) {
+		defer close(mut all, "all", mut log)
+		defer close(mut xs, "xs", mut log)
+		all = xs
+		if i == n { break }
+		if i == 0 { continue }
+		xs = ["new"]
+	}
+	return all
+}
+
+// the last use before a `break` out of an inner block
+[]str broken(int n, mut []str log) {
+	[]str all = []
+	[]str xs = ["m{n}"]
+	for int i in range(3) {
+		defer close(mut xs, "broken", mut log)
+		all = xs
+		if i == n { break }
+		xs = ["new"]
+	}
+	return all
+}
+
+// the value of the line and the variable share their memory until the call
+void both(mut []str xs, mut []str log) {
+	defer close(mut xs, "{xs}", mut log)
+	defer log.push("{xs}")
+	defer close(mut log, "both", mut xs)
+}
+
+void append(mut [][]str all, []str xs) {
+	all.push(xs)
+}
+
+void itself(mut [][]str all) {
+	defer append(mut all, all[0])
+	defer all.push(all[0])
+	defer all[0].push("last")
+	all[0].push("later")
+}
+
+// given away in one step, new in the next, and the step after it fails
+int!str steps([](int!str) xs, mut []str log) {
+	[]str own = ["i"]
+	int n = 0
+	for int round in range(2) {
+		defer close(mut own, "steps {round}", mut log)
+		for int x in try xs {
+			own = ["step {x}"]
+			n += total(own)
+		}
+		own = []
+	}
+	return n
+}
+
+// the value of a branch is settled before its `defer`
+[]str branch(bool b, mut []str log) {
+	[]str xs = ["j"]
+	[]str ys = if b {
+		defer close(mut xs, "branch", mut log)
+		xs
+	} else {
+		[]
+	}
+	log.push("{xs} {ys}")
+	return ys
+}
+
+void main() {
+	[]str log = []
+	for int n in range(4) { print(returned(n, mut log)) }
+	for int n in range(4) { print(returned_from_inside(n, mut log)) }
+	[]str mine = ["mine"]
+	print(returned_parameter(mine, true, mut log))
+	print(returned_parameter(mine, false, mut log))
+	print(mine)
+	for int n in range(3) { print(returned_struct(n, mut log)) }
+	for int n in range(3) { print(returned_receiver(n, mut log)) }
+	for int n in range(3) { print(receiver(n, mut log)) }
+	for int n in range(5) { print(returned_result(n, mut log)) }
+	for int n in range(4) { print(returned_optional(n, mut log)) }
+	for int n in range(3) { print(argument(n, mut log)) }
+	print(tried(mut log, ["1"]))
+	print(tried(mut log, ["1", "2"]))
+	for int n in range(4) { print(assigned(n, mut log)) }
+	for int n in range(2) { print(broken(n, mut log)) }
+	[]str few = []
+	both(mut mine, mut few)
+	print(few)
+	print(mine)
+	[][]str all = [["k"]]
+	itself(mut all)
+	print(all)
+	[](int!str) good = [1, 2]
+	print(steps(good, mut log))
+	good.push(err("no"))
+	print(steps(good, mut log))
+	print(branch(true, mut log))
+	print(branch(false, mut log))
+	[]str(int) literal = []str(int n) {
+		[]str xs = ["l{n}"]
+		[]str seen = []
+		while xs.len() < 4 {
+			defer close(mut xs, "literal", mut seen)
+			if xs.len() == n { return xs }
+		}
+		return seen
+	}
+	print(literal(2))
+	print(literal(9))
+	for str line in log { print(line) }
+}

@@ -1,0 +1,16 @@
+// expect: error[R6] 8:23
+void both(mut [][]int a, mut []int b) {
+	a.push([b.len()])
+	b.push(a.len())
+}
+
+void run(mut [][]int grid) {
+	defer both(mut grid, mut grid[0])
+	print(grid)
+}
+
+void main() {
+	[][]int grid = [[]]
+	run(mut grid)
+	print(grid)
+}

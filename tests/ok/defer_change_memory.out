@@ -1,0 +1,123 @@
+["a0"]
+["a1"]
+["a2"]
+["a3", "end"]
+["b0"]
+["b1", "inner 0", "outer 0"]
+["b2", "inner 0", "outer 0", "inner 1", "outer 1", "outer 2"]
+["b3", "inner 0", "outer 0", "inner 1", "outer 1", "outer 2"]
+["mine"]
+["mine"]
+["mine"]
+Box{items: ["c0"], name: "box"}
+Box{items: ["c1"], name: "box"}
+Box{items: ["c2", "put", "field"], name: "box+put"}
+Box{items: ["r0"], name: "box"}
+Box{items: ["r1"], name: "box"}
+Box{items: [], name: "box"}
+1
+1
+0
+err("bad [\"d0\"]")
+err("bad [\"d1\", \"result\"]")
+ok(["d2"])
+ok(["d3", "result"])
+ok(["d4", "result", "result"])
+none
+some(["o1"])
+some(["o2", "optional"])
+none
+1
+1
+2
+ok(2)
+err("too many: [\"1\", \"2\"]")
+["g0", "all"]
+["g1", "xs", "all"]
+["new", "xs", "all"]
+["new", "xs", "all"]
+["m0"]
+["new", "broken"]
+["both", "[\"mine\"]", "[\"mine\"] [\"mine\", \"both []\"]"]
+["mine", "both []", "[\"mine\"]"]
+[["k", "later", "last"], ["k"], ["k"]]
+ok(4)
+err("no")
+["j"]
+[]
+["l2", "literal"]
+["literal [\"l9\"]", "literal [\"l9\", \"literal\"]", "literal [\"l9\", \"literal\", \"literal\"]"]
+after ["a0"]
+end ["a1"]
+end ["a2"]
+end ["a3"]
+after ["a3", "end"]
+inner 0 ["b0"]
+outer 0 ["b0", "inner 0"]
+inner 0 ["b1"]
+outer 0 ["b1", "inner 0"]
+inner 1 ["b1", "inner 0", "outer 0"]
+outer 1 ["b1", "inner 0", "outer 0", "inner 1"]
+inner 0 ["b2"]
+outer 0 ["b2", "inner 0"]
+inner 1 ["b2", "inner 0", "outer 0"]
+outer 1 ["b2", "inner 0", "outer 0", "inner 1"]
+outer 2 ["b2", "inner 0", "outer 0", "inner 1", "outer 1"]
+inner 0 ["b3"]
+outer 0 ["b3", "inner 0"]
+inner 1 ["b3", "inner 0", "outer 0"]
+outer 1 ["b3", "inner 0", "outer 0", "inner 1"]
+outer 2 ["b3", "inner 0", "outer 0", "inner 1", "outer 1"]
+param ["mine"]
+field ["c1", "put"]
+field ["c2", "put"]
+box ["r1"]
+box ["r2"]
+box ["s1"]
+box ["s2"]
+result ["d0"]
+result ["d1"]
+result ["d1", "result"]
+result ["d2"]
+result ["d3"]
+result ["d3", "result"]
+result ["d4"]
+result ["d4", "result"]
+optional ["o0"]
+optional ["o0", "optional"]
+optional ["o1"]
+optional ["o2"]
+optional ["o2", "optional"]
+optional ["o3"]
+optional ["o3", "optional"]
+argument ["e1"]
+argument ["e2"]
+tried 1 []
+tried 1 ["f"]
+xs ["g0"]
+all ["g0"]
+xs ["g1"]
+all ["g1"]
+xs ["g1", "xs"]
+all ["g1", "xs"]
+xs ["g2"]
+all ["g2"]
+xs ["new"]
+all ["g2", "xs"]
+xs ["new", "xs"]
+all ["new", "xs"]
+xs ["g3"]
+all ["g3"]
+xs ["new"]
+all ["g3", "xs"]
+xs ["new"]
+all ["new", "xs"]
+broken ["m0"]
+broken ["new"]
+broken ["new", "broken"]
+steps 0 []
+steps 1 []
+steps 0 ["step 2"]
+branch ["j"]
+["j", "branch"] ["j"]
+["j"] []

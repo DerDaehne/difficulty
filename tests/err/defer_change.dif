@@ -1,5 +1,6 @@
-// expect: error[R23] 3:8
-void add(mut []int xs) {
+// expect: error[R6] 4:8
+void main() {
+	[]int xs = []
 	defer xs.push(1)
 	print(xs)
 }

@@ -88,10 +88,10 @@ without parentheses (S3).
 over a map), `while cond`; `break`, `continue` only inside loops. `range(n)` (0 … n-1) and
 `range(a, b)` (a … b-1) are `[]int` values; a loop directly over one counts, building no list.
 
-**`defer f(x)` (R23)** reads `x` now and calls `f` at the end of the block, not the function.
+**`defer f(x)` (R23)** reads `x` now, `mut x` when `f` runs: as the block ends, not the function.
 
 **Results are used (R13).** A call that returns a value, used as a statement, is an error;
-use the value or discard it: `_ = f(x)`.
+use it or discard it: `_ = f(x)`.
 `print(x)` returns nothing and is a statement.
 
 **Numbers (R29, R14).** Overflow of `+ - *` and unary `-` aborts; `a.wrap_add(b)`

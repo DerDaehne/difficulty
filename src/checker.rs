@@ -2237,8 +2237,8 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `defer X` (R23): X follows the rules of the statement without `defer`, and it neither
-    /// leaves the function nor changes a variable.
+    /// `defer X` (R23): X follows the rules of the statement without `defer`, and it does
+    /// not leave the function.
     fn defer(&mut self, call: &'a Stmt) {
         let Some(e) = call.called() else {
             unreachable!("the parser lets only a call be deferred")
@@ -2255,15 +2255,7 @@ impl<'a> Checker<'a> {
             _ => self.stmt_kind(call),
         }
         let x = tried.unwrap_or(e);
-        if let Some(name) = self.changed_variable(x) {
-            // the advice of R13 would only lead here
-            let found = self.diags.split_off(before);
-            let unused = found.iter().any(|d| d.id == "R13.unused_result");
-            self.diags
-                .extend(found.into_iter().filter(|d| d.code != "R13"));
-            let discards = unused || matches!(call, Stmt::Discard(..)) && tried.is_none();
-            return self.deferred_change(e, x, &name, discards);
-        }
+        self.deferred_change_hints(x);
         if tried.is_none() || self.diags.len() > before {
             return;
         }
@@ -2280,31 +2272,16 @@ impl<'a> Checker<'a> {
         );
     }
 
-    /// The variable that the call `e` takes as `mut` or changes as its receiver.
-    fn changed_variable(&self, e: &Expr) -> Option<String> {
-        let ExprKind::Call(_, args) = &e.kind else {
-            return None;
-        };
-        let known = self.call_changes.get(&(e.pos.offset, e.end));
-        let argument = args.iter().find_map(|a| match &a.kind {
-            ExprKind::Mut(x) => self.root_of(x).map(|r| r.0),
-            _ => None,
-        });
-        argument.or_else(|| known?.first().map(|r| r.0.clone()))
-    }
-
-    /// `e` is the deferred expression and `call` the call in it.
-    fn deferred_change(&mut self, e: &'a Expr, call: &'a Expr, name: &str, discards: bool) {
-        let msg = format!(
-            "defer cannot change a variable yet: `{}` changes `{name}`",
-            flat(self.text(call))
-        );
-        let hint = format!(
-            "without defer, write it before each way out of the block: {}{}",
-            if discards { "_ = " } else { "" },
-            flat(self.text(e))
-        );
-        self.err("R23.changes", call.pos, msg, Some(hint));
+    /// What to do when nothing reads what the deferred call `e` changes (R6).
+    fn deferred_change_hints(&mut self, e: &'a Expr) {
+        let changes = self.call_changes.get(&(e.pos.offset, e.end));
+        let text = flat(self.text(e));
+        for (name, pos) in changes.into_iter().flatten() {
+            let hint = format!(
+                "`{text}` runs when the block ends, and nothing reads `{name}` after that: call it without defer before `{name}` is read, or read `{name}` after the block"
+            );
+            self.lost_hints.insert(pos.offset, hint);
+        }
     }
 
     fn assign(&mut self, place: &'a Expr, op: &str, value: &'a Expr, pos: Pos) {

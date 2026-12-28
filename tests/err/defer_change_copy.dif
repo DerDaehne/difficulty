@@ -1,0 +1,9 @@
+// expect: error[R6] 3:8
+void show([]int xs) {
+	defer xs.push(1)
+	print(xs)
+}
+
+void main() {
+	show([])
+}

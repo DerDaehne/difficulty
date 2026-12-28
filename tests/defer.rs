@@ -1,6 +1,7 @@
 //! `defer` (R23) where a program ends early: aborts, `os.exit`, `dif test`; its messages with
 //! programs that follow their hints; many rounds of a loop; modules. The ways out of a block and
-//! the counted values are in tests/ok/defer*.dif.
+//! the counted values are in tests/ok/defer*.dif. Changes that a deferred call makes: which are
+//! lost (R6), and elements that are gone or the same when it runs.
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -290,6 +291,8 @@ int!str close(mut []int xs) {
 }
 
 int!str run(mut []int xs) {
+	[]int own = [1]
+	print(own)
 ";
 
 fn body(text: &str) -> String {
@@ -301,7 +304,10 @@ fn body(text: &str) -> String {
 #[test]
 fn every_message_names_the_code_and_its_hint_gives_a_program_that_compiles() {
     let function = "put the statements in a function and defer its call";
-    let without = "without defer, write it before each way out of the block";
+    let lost = "`own` is changed but never read afterwards";
+    let after = |call: &str| {
+        format!("`{call}` runs when the block ends, and nothing reads `own` after that: call it without defer before `own` is read, or read `own` after the block")
+    };
     let too_late = "runs when the block ends and cannot leave the function there";
     #[rustfmt::skip]
     let cases = [
@@ -323,11 +329,12 @@ fn every_message_names_the_code_and_its_hint_gives_a_program_that_compiles() {
         ("defer _ = xs[0]", "R23.not_a_call", 8, "defer takes a call, not `_ = xs[0]`".to_string(), function.to_string(), "defer bye()"),
         ("defer bye", "R23.not_a_call", 8, "defer takes a call, not `bye`".to_string(), "to call it, write defer bye(…)".to_string(), "defer bye()"),
         ("defer", "R23.not_a_call", 2, "defer takes a call, and none follows".to_string(), "write the call on the same line: defer f(…)".to_string(), "defer bye()"),
-        ("defer add(mut xs)", "R23.changes", 8, "defer cannot change a variable yet: `add(mut xs)` changes `xs`".to_string(), format!("{without}: add(mut xs)"), "add(mut xs)"),
-        ("defer xs.push(1)", "R23.changes", 8, "defer cannot change a variable yet: `xs.push(1)` changes `xs`".to_string(), format!("{without}: xs.push(1)"), "xs.push(1)"),
-        ("defer xs.pop()", "R23.changes", 8, "defer cannot change a variable yet: `xs.pop()` changes `xs`".to_string(), format!("{without}: _ = xs.pop()"), "_ = xs.pop()"),
-        ("defer _ = close(mut xs)", "R23.changes", 12, "defer cannot change a variable yet: `close(mut xs)` changes `xs`".to_string(), format!("{without}: _ = close(mut xs)"), "_ = close(mut xs)"),
-        ("defer try close(mut xs)", "R23.changes", 12, "defer cannot change a variable yet: `close(mut xs)` changes `xs`".to_string(), format!("{without}: try close(mut xs)"), "_ = try close(mut xs)"),
+        ("defer own.push(2)", "R6.dead_change", 8, lost.to_string(), after("own.push(2)"), "own.push(2)\n\txs.push(own.len())"),
+        ("defer add(mut own)", "R6.dead_change", 12, lost.to_string(), after("add(mut own)"), "if own.is_empty() {\n\t\tdefer add(mut own)\n\t}\n\txs.push(own.len())"),
+        ("defer _ = own.pop()", "R6.dead_change", 12, lost.to_string(), after("own.pop()"), "_ = own.pop()\n\txs.push(own.len())"),
+        ("defer _ = close(mut own)", "R6.dead_change", 18, lost.to_string(), after("close(mut own)"), "_ = close(mut own)\n\txs.push(own.len())"),
+        ("defer xs.pop()", "R13.unused_result", 8, "result of `xs.pop()` is never used".to_string(), "discard it explicitly with `defer _ = xs.pop()`".to_string(), "defer _ = xs.pop()"),
+        ("defer try close(mut xs)", "R23.try", 8, format!("defer cannot use `try`: `close(mut xs)` {too_late}"), "defer _ = close(mut xs)".to_string(), "defer _ = close(mut xs)"),
     ];
     let line = HEAD.lines().count() as u32 + 1;
     for (wrong, id, col, msg, hint, right) in cases {
@@ -346,8 +353,9 @@ fn every_message_names_the_code_and_its_hint_gives_a_program_that_compiles() {
 #[test]
 fn a_wrong_defer_in_a_generic_function_is_reported_once() {
     let src = "void f[T](mut []T xs, T x) {
-	defer xs.push(x)
-	print(xs)
+	[]T own = [x]
+	defer own.push(x)
+	xs = own
 }
 
 void main() {
@@ -359,7 +367,7 @@ void main() {
 }
 ";
     let ids: Vec<&str> = dif::check_source(src).iter().map(|d| d.id).collect();
-    assert_eq!(ids, ["R23.changes"]);
+    assert_eq!(ids, ["R6.dead_change"]);
 }
 
 fn ids_of(text: &str) -> Vec<&'static str> {
@@ -374,10 +382,156 @@ fn a_second_defer_on_the_line_needs_a_line_of_its_own() {
     assert_eq!(ids_of("defer p(1) defer p(2)"), ["R3.two_statements"]);
 }
 
+/// The lines of the changes that are reported as lost in the body of a function with the `mut`
+/// parameter `log`.
+fn lost_in(text: &str) -> Vec<u32> {
+    let head = "void add(mut []int xs, int n) { xs.push(n) }
+
+void bump(mut int n) { n += 1 }
+
+int!str half(int n) {
+	if n % 2 == 1 { return err(\"odd\") }
+	return n / 2
+}
+
+int!str run(mut []int log, bool b) {
+";
+    let diags = dif::check_source(&format!("{head}{text}\n\tlog.push(0)\n\treturn 0\n}}\n"));
+    let first = head.lines().count() as u32;
+    let lost = |d: &dif::diag::Diag| {
+        assert!(d.code == "R6", "{text}: {d:#?}");
+        d.pos.line - first
+    };
+    diags.iter().map(lost).collect()
+}
+
 #[test]
-fn a_deferred_change_that_nothing_reads_is_not_reported_as_lost_too() {
-    let text = "[]int own = [1]\n\tprint(own)\n\tdefer own.push(2)";
-    assert_eq!(ids_of(text), ["R23.changes"]);
+fn a_deferred_change_counts_as_read_if_one_way_out_reads_it() {
+    #[rustfmt::skip]
+    let read = [
+        "\tdefer log.push(1)",
+        "\t[]int xs = []\n\tif b {\n\t\tdefer xs.push(1)\n\t}\n\tprint(xs)",
+        "\t[]int xs = []\n\tif b {\n\t\tdefer xs.push(1)\n\t\tif log.is_empty() { return 1 }\n\t}\n\tprint(xs)",
+        "\tint n = 0\n\tfor int i in range(3) {\n\t\tdefer bump(mut n)\n\t\tif i == 1 { break }\n\t\tif i == 2 { return 1 }\n\t\tcontinue\n\t}\n\tprint(n)",
+        "\tint n = 0\n\twhile n < 3 {\n\t\tdefer bump(mut n)\n\t\tlog.push(1)\n\t}",
+        "\tint n = 0\n\twhile true {\n\t\tdefer bump(mut n)\n\t\tbreak\n\t}\n\tprint(n)",
+        "\tint n = 1\n\tint m = if b {\n\t\tdefer bump(mut n)\n\t\tn\n\t} else {\n\t\t2\n\t}\n\tprint(n + m)",
+        "\tint n = 1\n\tswitch log.len() {\n\tcase 0:\n\t\tdefer bump(mut n)\n\t\tprint(1)\n\tdefault:\n\t\tprint(2)\n\t}\n\tprint(n)",
+        // the change before the line is read by the call at the end
+        "\t[]int xs = []\n\tif b {\n\t\tdefer xs.push(1)\n\t\txs.push(2)\n\t}\n\tprint(xs)",
+        // the index is read at the line
+        "\tint k = 0\n\tk = log.len() - 1\n\tdefer bump(mut log[k])",
+        // each step of `for … in try` can leave the function
+        "\tfor int x in try [half(2), half(3)] {\n\t\tlog = [x]\n\t}\n\tlog = []",
+    ];
+    for text in read {
+        assert_eq!(lost_in(text), [], "{text}");
+    }
+}
+
+#[test]
+fn a_deferred_change_that_no_way_out_reads_is_lost_at_its_line() {
+    #[rustfmt::skip]
+    let lost = [
+        // the last of them to run, and only that one
+        ("\t[]int xs = []\n\tdefer add(mut xs, 1)\n\tdefer add(mut xs, 2)", 2),
+        ("\tint n = 0\n\tif b {\n\t\tdefer bump(mut n)\n\t\treturn n\n\t}\n\tprint(n)", 3),
+        ("\tint n = 0\n\tif b {\n\t\tdefer bump(mut n)\n\t\tprint(n)\n\t}\n\tn = 2\n\tprint(n)", 3),
+        ("\tfor int i in range(3) {\n\t\tdefer bump(mut i)\n\t\tprint(i)\n\t}", 2),
+        // the value is replaced before the call reads it
+        ("\tint n = 0\n\tif b {\n\t\tn = 1\n\t\tdefer bump(mut n)\n\t\tn = 2\n\t}\n\tprint(n)", 3),
+        // a way out before the line does not run the call
+        ("\tint n = 0\n\tif b {\n\t\tn = 1\n\t\tif log.is_empty() { return 1 }\n\t\tn = 2\n\t\tdefer bump(mut n)\n\t}\n\tprint(n)", 3),
+        // `break` runs the calls of the loop, not those around it
+        ("\tdefer log.push(1)\n\tfor int i in range(3) {\n\t\tlog = [i]\n\t\tbreak\n\t}\n\tlog = []", 3),
+        // `return` in a literal runs the calls of the literal
+        ("\tdefer log.push(1)\n\tlog = [1]\n\tint() f = int() { return 1 }\n\tlog = []\n\tprint(f())", 2),
+        // the value of a branch is settled before
+        ("\tint m = if b {\n\t\tint n = 1\n\t\tdefer bump(mut n)\n\t\tn\n\t} else {\n\t\t2\n\t}\n\tprint(m)", 3),
+        ("\tvoid() f = void() {\n\t\t[]int xs = []\n\t\tdefer xs.push(1)\n\t\tprint(xs)\n\t}\n\tf()\n\tlog.push(1)", 3),
+    ];
+    for (text, line) in lost {
+        assert_eq!(lost_in(text), [line], "{text}");
+    }
+}
+
+#[test]
+fn a_test_reports_a_lost_deferred_change() {
+    let src = "test \"t\" {\n\t[]int xs = []\n\tdefer xs.push(1)\n\texpect(xs.is_empty())\n}\n";
+    let found: Vec<_> = (dif::check_source(src).iter())
+        .map(|d| (d.id, d.pos.line, d.pos.col))
+        .collect();
+    assert_eq!(found, [("R6.dead_change", 3, 8)]);
+}
+
+/// The element is looked up when the call runs, with the index of the `defer` line.
+#[test]
+fn an_element_that_is_gone_at_the_end_aborts_at_the_defer_line() {
+    let src = "void add(mut []int xs, int n) { xs.push(n) }
+
+void run(mut [][]int grid) {
+	int last = grid.len() - 1
+	defer print(\"never shown\")
+	defer add(mut grid[last], 7)
+	last = 0
+	_ = grid.pop()
+	print(\"{last} {grid}\")
+}
+
+void main() {
+	[][]int grid = [[1], [2], [3]]
+	run(mut grid)
+	print(grid)
+}
+";
+    let (out, err, code) = run("gone", src);
+    assert_eq!((out.as_str(), code), ("0 [[1], [2]]\n", Some(2)));
+    let want = "panic: index 2 out of bounds for length 2 (main.dif:6:20)";
+    assert!(err.starts_with(want), "{err}");
+}
+
+#[test]
+fn an_element_that_comes_after_the_defer_line_is_found() {
+    let src = "void main() {
+	[][]int grid = []
+	if grid.is_empty() {
+		defer grid[1].push(7)
+		grid = [[1], [2]]
+	}
+	print(grid)
+}
+";
+    let want = ("[[1], [2, 7]]\n".to_string(), String::new(), Some(0));
+    assert_eq!(run("later", src), want);
+}
+
+#[test]
+fn overlapping_elements_abort_when_the_call_runs() {
+    let src = "void both(mut int a, mut int b) {
+	a += b
+	b += a
+}
+
+void run(mut []int xs, int i, int j) {
+	int k = j
+	defer both(mut xs[i], mut xs[k])
+	k = i
+	print(\"{xs} {k}\")
+}
+
+void main() {
+	[]int xs = [1, 2]
+	run(mut xs, 0, 1)
+	run(mut xs, 1, 1)
+	print(xs)
+}
+";
+    let (out, err, code) = run("overlap", src);
+    assert_eq!((out.as_str(), code), ("[1, 2] 0\n[3, 5] 1\n", Some(2)));
+    assert_eq!(
+        err,
+        "panic: overlapping mut arguments: index 1 (main.dif:8:8)\n"
+    );
 }
 
 #[test]

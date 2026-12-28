@@ -411,7 +411,8 @@ struct Emitter<'a> {
     bufs: Vec<String>,
     /// What the open blocks do when they end, innermost last; each block from its last entry back.
     scopes: Vec<Vec<AtEnd<'a>>>,
-    /// The receivers and arguments of deferred calls, by span: the variables that hold them (R23).
+    /// The values of deferred calls, by span: the variables that hold receivers and arguments,
+    /// and the indices of the places that the call changes (R23).
     held: HashMap<(u32, u32), String>,
     /// `scopes.len()` at the start of the body of each open loop.
     loops: Vec<usize>,
@@ -997,8 +998,9 @@ impl<'a> Emitter<'a> {
         self.held.get(&(e.pos.offset, e.end))
     }
 
-    /// `defer X` (R23): the receiver and the arguments of the call go into variables of the
-    /// block now; every way out of the block runs the call on them (`deferred`).
+    /// `defer X` (R23): what the call takes as values goes into variables of the block now;
+    /// every way out of the block runs the call on them (`deferred`). A place that the call
+    /// changes is found again there, from its variable and the indices of this line.
     fn defer(&mut self, s: &'a Stmt, d: usize) {
         for x in s.called().map_or(Vec::new(), |e| self.operands_of(e)) {
             let t = self.ty(x);
@@ -1016,20 +1018,62 @@ impl<'a> Emitter<'a> {
     }
 
     /// What a call evaluates before it runs, left to right: the function value or the receiver,
-    /// then the arguments. Literals and constants stay in the call.
+    /// then the arguments; of a place that it changes, the indices. Literals and constants stay
+    /// in the call.
     fn operands_of(&self, e: &'a Expr) -> Vec<&'a Expr> {
         let ExprKind::Call(f, args) = &e.kind else {
             unreachable!("the parser lets only a call be deferred")
         };
-        let receiver = match &f.kind {
-            _ if matches!(self.ty(f), Ty::Func(_)) => Some(&**f),
-            ExprKind::Field(b, _) if self.enum_of(b).is_none() && self.module_of(b).is_none() => {
-                Some(&**b)
+        let receiver = match (&f.kind, self.changed_receiver(f)) {
+            _ if matches!(self.ty(f), Ty::Func(_)) => vec![&**f],
+            (_, Some(place)) => place_indices(place),
+            (ExprKind::Field(b, _), None)
+                if self.enum_of(b).is_none() && self.module_of(b).is_none() =>
+            {
+                vec![&**b]
+            }
+            _ => Vec::new(),
+        };
+        let arguments = args.iter().flat_map(|a| match &a.kind {
+            ExprKind::Mut(x) => place_indices(x),
+            _ => vec![a],
+        });
+        let operands = receiver.into_iter().chain(arguments);
+        operands.filter(|x| !self.plain(x)).collect()
+    }
+
+    /// The receiver in the callee `f` if the method changes it.
+    fn changed_receiver(&self, f: &'a Expr) -> Option<&'a Expr> {
+        match &f.kind {
+            ExprKind::Field(b, m) if self.enum_of(b).is_none() && self.module_of(b).is_none() => {
+                self.changes_receiver(b, m).then_some(&**b)
             }
             _ => None,
+        }
+    }
+
+    /// Does a pending `defer` change the variable `name`?
+    fn changed_at_end(&self, name: &str) -> bool {
+        let calls = self.scopes.iter().flatten().filter_map(|x| match x {
+            AtEnd::Call(s) => s.called(),
+            AtEnd::Release(..) => None,
+        });
+        let mut places = calls.flat_map(|e| self.changed_places(e));
+        places.any(|p| self.path_of(p).is_some_and(|(root, _)| root == name))
+    }
+
+    /// The places a call changes: its receiver and its `mut` arguments.
+    fn changed_places(&self, e: &'a Expr) -> Vec<&'a Expr> {
+        let ExprKind::Call(f, args) = &e.kind else {
+            return Vec::new();
         };
-        let operands = receiver.into_iter().chain(args);
-        operands.filter(|x| !self.plain(x)).collect()
+        let arguments = args.iter().filter_map(|a| match &a.kind {
+            ExprKind::Mut(x) => Some(&**x),
+            _ => None,
+        });
+        (self.changed_receiver(f).into_iter())
+            .chain(arguments)
+            .collect()
     }
 
     /// The call of a `defer` at one way out of its block, with the release of what it used.
@@ -1688,7 +1732,8 @@ impl<'a> Emitter<'a> {
     }
 
     /// `return e`: the value first, then everything the function owns is released. A
-    /// variable that is returned is moved out instead of copied.
+    /// variable that is returned is moved out instead of copied, unless a pending `defer` still
+    /// changes it.
     fn return_value(&mut self, e: &'a Expr, d: usize) {
         let mut inner = e;
         while let ExprKind::Paren(x) = &inner.kind {
@@ -1700,7 +1745,7 @@ impl<'a> Emitter<'a> {
                 if self.managed(t) && t == self.ret && !self.derefs.contains(n.as_str()) =>
             {
                 let name = format!("d_{n}");
-                self.owns(&name).then_some(name)
+                (self.owns(&name) && !self.changed_at_end(n)).then_some(name)
             }
             _ => None,
         };

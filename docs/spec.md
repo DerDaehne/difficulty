@@ -399,7 +399,6 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R18.test_twice` |  | test "…" is declared twice |
 | `R28.no_print_value` |  | `…` has no value to print |
 | `R28.no_text_value` |  | `…` has no value to put into text |
-| `R23.changes` |  | defer cannot change a variable yet: `…` changes `…` |
 | `R23.not_a_call` |  | defer takes a call, not … |
 | `R23.try` |  | defer cannot use `try`: `…` runs when the block ends and cannot leave the function there |
 | `R25.default_param` | ja | parameters have no defaults |
@@ -1137,6 +1136,8 @@ Teil 2a legt fest:
   - an einem Parameter ohne `mut`: `` the change to `p.x` is lost: `p` is a copy `` (bei einer ganzen Änderung `` the change to `p` is lost … ``), Hinweis `take it as mut: ` und die Signatur samt `mut`;
   - sonst: `` `x.y` is changed but never read afterwards ``, Hinweis `use the value, or remove the change`.
   
+  Ein `defer` (R23) ändert und liest seine Orte nicht an seiner Zeile, sondern auf jedem Weg aus seinem Block, nach dem Rückgabewert. Seine Änderung ist verloren, wenn sie nach keinem dieser Wege gelesen wird; ein weiteres `defer`, das danach läuft und denselben Ort ändert, liest sie. Gemeldet wird sie an der `defer`-Zeile. An einer Variable, die nicht Parameter ist, lautet der Hinweis `` `xs.push(1)` runs when the block ends, and nothing reads `xs` after that: call it without defer before `xs` is read, or read `xs` after the block ``.
+
   Gemeldet wird je Ort (Wurzel mit Feldpfad) die erste verlorene Änderung. Der Anfangswert einer Deklaration ist keine Änderung: `int x = 0` gefolgt von `x = 1; x = 2; print(x)` meldet `x = 1`.
 - **Keine Aliase.** In einem Aufruf geht ein Ort höchstens einmal veränderbar hinein: als `self` einer Methode mit `mut self` oder als `mut`-Argument. Zwei solche Orte dürfen sich nicht überlappen (`a` und `a.x`, oder zweimal `a.x`), sonst `R6` am zweiten, Meldung `` `p` goes into this call changeable twice ``, Hinweis `pass it changeable only once`. Liest der Aufruf denselben Ort zusätzlich als Argument ohne `mut`, bekommt dieses Argument den Wert von vor dem Aufruf. Ein Aufruf im Argument eines anderen ist ein eigener Aufruf: `f(mut a, g(mut a))` ist erlaubt, `g` ist fertig, bevor `f` beginnt.
 
@@ -2767,13 +2768,14 @@ main.dif:5:6: error[R18]: test "sum" is declared twice
 
 ### R23 — `defer`
 
-**Regel.** `defer X` merkt den Aufruf X vor: Empfänger und Argumente werden sofort ausgewertet, der Aufruf läuft am Ende des umgebenden Blocks, auf jedem Weg hinaus (Ende, `return`, `try`, `break`, `continue`). Mehrere `defer` laufen in umgekehrter Reihenfolge. Ein Ergebnis vom Typ `T!E` braucht `_ =`. Ein Abbruch (R14) beendet das Programm ohne `defer`.
+**Regel.** `defer X` merkt den Aufruf X vor: Empfänger und Argumente werden sofort ausgewertet, der Aufruf läuft am Ende des umgebenden Blocks, auf jedem Weg hinaus (Ende, `return`, `try`, `break`, `continue`). Von einem Ort, den er ändert (`mut`, `mut self`), stehen sofort nur die Indizes fest; sein Wert ist der am Blockende. Mehrere `defer` laufen in umgekehrter Reihenfolge. Ein Ergebnis vom Typ `T!E` braucht `_ =`. Ein Abbruch (R14) beendet das Programm ohne `defer`.
 
 ```ebnf
 defer_stmt  = "defer" ( call_stmt | discard ) ;   (* ein Aufruf ohne try *)
 ```
 
 - **Auswertung.** An der `defer`-Zeile werden der Funktionswert oder der Empfänger und dann die Argumente ausgewertet, von links nach rechts (R29). Der Aufruf bekommt diese Werte, auch wenn sich die Variablen danach ändern. `try` in einem Argument ist erlaubt und läuft sofort; scheitert es, ist das `defer` nicht erreicht. Auch die Bedingung von `defer assert(a == b)` und `defer expect(a == b)` wird sofort ausgewertet; ist sie falsch, zeigt der Fehlschlag am Blockende ihren Text ohne die Werte der Teilausdrücke.
+- **Änderungen.** Ein `mut`-Argument und der Empfänger einer Methode mit `mut self` sind Orte, wie `&x` in Go. Welcher Ort es ist, steht an der `defer`-Zeile fest: die Variable und die dort ausgewerteten Indizes. Gelesen und geändert wird er erst beim Aufruf, mit dem Wert, den die Variable dann hat; `xs[i]` ist das Element der Liste, die am Blockende in `xs` steht. Erst der Aufruf prüft, ob es das Element gibt und ob sich zwei Orte überlappen (R6); der Abbruch nennt die Stelle der `defer`-Zeile. Ein Rückgabewert steht vorher fest: nach `defer xs.push(1)` liefert `return xs` die Liste ohne die 1.
 - **Block.** Es zählt der innerste Block, auch ein Zweig von `if` als Wert, ein `case` und der Rumpf einer Schleife, eines Funktionsliterals oder eines Tests. Anders als in Go wartet `defer` nicht auf das Ende der Funktion: in einer Schleife läuft es am Ende jedes Durchlaufs.
 - **Wege hinaus.**
 
@@ -2791,7 +2793,6 @@ defer_stmt  = "defer" ( call_stmt | discard ) ;   (* ein Aufruf ohne try *)
 - **R13** gilt für X wie für die Anweisung ohne `defer`; der Hinweis nennt das `defer` mit: `` discard it explicitly with `defer _ = f()` ``. Ein Aufruf ohne Wirkung hat den Hinweis `remove the line`.
 - **`try`.** `defer try f()` ist `R23` am `try`, ID `R23.try`, Meldung `` defer cannot use `try`: `f()` runs when the block ends and cannot leave the function there ``, Hinweis `defer _ = f()` (`defer f()`, wenn `f` nichts liefert).
 - **Nur ein Aufruf.** Jede andere Anweisung hinter `defer` und jeder andere Ausdruck, auch hinter `_ =`, ist `R23` an ihrem Anfang, ID `R23.not_a_call`, Meldung `defer takes a call, not …` mit dem Text der Zuweisung, der Deklaration oder des Ausdrucks, dem ersten Wort jeder anderen Anweisung, `a block`, `a function literal` oder `the call of a function literal`; Hinweis `put the statements in a function and defer its call`, hinter einem Namen `to call it, write defer bye(…)`. Steht nichts hinter `defer`, zeigt die Meldung auf das `defer`: `defer takes a call, and none follows`, Hinweis `write the call on the same line: defer f(…)`.
-- **Noch nicht:** ein Aufruf mit `mut`-Argument oder einer Methode, die ihren Empfänger ändert, ist `R23` am Aufruf, ID `R23.changes`, Meldung `` defer cannot change a variable yet: `xs.push(1)` changes `xs` ``, Hinweis `without defer, write it before each way out of the block: xs.push(1)`.
 - Keine dieser Meldungen hat einen Fix.
 
 ```dif
@@ -2864,16 +2865,38 @@ main.dif:3:8: error[R23]: defer takes a call, not `x = 1`
   hint: put the statements in a function and defer its call
 ```
 
-```dif error R23
-void add(mut []int xs) {
+```dif
+void add(mut []int xs, int n) {
+	xs.push(n)
+}
+
+void run(mut []int log) {
+	int n = 1
+	defer add(mut log, n)
+	n = 5
+	log.push(n)
+}
+
+void main() {
+	[]int log = []
+	run(mut log)
+	print(log)
+}
+```
+
+Ausgabe: `[5, 1]`.
+
+```dif error R6
+void main() {
+	[]int xs = []
 	defer xs.push(1)
 	print(xs)
 }
 ```
 
 ```
-main.dif:2:8: error[R23]: defer cannot change a variable yet: `xs.push(1)` changes `xs`
-  hint: without defer, write it before each way out of the block: xs.push(1)
+main.dif:3:8: error[R6]: `xs` is changed but never read afterwards
+  hint: `xs.push(1)` runs when the block ends, and nothing reads `xs` after that: call it without defer before `xs` is read, or read `xs` after the block
 ```
 
 ### R24 — C-Callbacks mit Kontext

@@ -390,6 +390,22 @@ impl<'a> Emitter<'a> {
         Self::with_pre(pre, body)
     }
 
+    /// Does the method `m` change its receiver `base`?
+    pub(super) fn changes_receiver(&self, base: &Expr, m: &str) -> bool {
+        match self.ty(base) {
+            Ty::Named(id) => {
+                let method = self.methods.get(&(id as usize, m));
+                method.is_some_and(|f| self.changes_self(f))
+            }
+            Ty::List(_) => matches!(
+                m,
+                "push" | "pop" | "insert" | "remove" | "sort" | "reverse" | "swap" | "sort_by"
+            ),
+            Ty::Map(_) => matches!(m, "remove" | "add"),
+            _ => false,
+        }
+    }
+
     /// Methods of lists and arrays.
     fn seq_method(
         &mut self,
@@ -407,11 +423,7 @@ impl<'a> Emitter<'a> {
             _ => self.dty(el),
         };
         let at = self.place(at);
-        let changes = matches!(
-            m,
-            "push" | "pop" | "insert" | "remove" | "sort" | "reverse" | "swap" | "sort_by"
-        );
-        let mut items = vec![if changes {
+        let mut items = vec![if self.changes_receiver(base, m) {
             Arg::Addr(base)
         } else {
             Arg::Ref(base)
@@ -568,7 +580,7 @@ impl<'a> Emitter<'a> {
             _ => (self.dty(kt), self.dty(vt)),
         };
         let place = self.place(at);
-        let mut items = vec![if matches!(m, "remove" | "add") {
+        let mut items = vec![if self.changes_receiver(base, m) {
             Arg::Addr(base)
         } else {
             Arg::Ref(base)

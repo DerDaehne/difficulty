@@ -371,3 +371,16 @@ pub enum StrSeg {
     /// The removed `{x:spec}` (§1.4), kept for the checker's `S1.format_spec`.
     Fmt(Expr, crate::lexer::Fmt),
 }
+
+/// The index expressions in a place (`xs[i].rows[j]`: `i`, `j`), left to right.
+pub fn place_indices(place: &Expr) -> Vec<&Expr> {
+    match &place.kind {
+        ExprKind::Paren(x) | ExprKind::Field(x, _) => place_indices(x),
+        ExprKind::Index(b, i, _) => {
+            let mut all = place_indices(b);
+            all.push(i);
+            all
+        }
+        _ => Vec::new(),
+    }
+}
