@@ -117,7 +117,8 @@ fn ok_programs_leak_nothing() {
 }
 
 fn ok_programs(san: bool) {
-    let all = files("tests/ok");
+    // tests/forms writes what `dif fmt` would change, so that those forms still run
+    let all = [files("tests/ok"), files("tests/forms")].concat();
     assert!(all.len() >= 10);
     for f in all {
         let name = f.file_stem().unwrap().to_string_lossy().into_owned();

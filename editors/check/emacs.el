@@ -1,8 +1,9 @@
 ;;; emacs.el --- check dif-mode against the shared sample  -*- lexical-binding: t; -*-
 
 ;; emacs -Q --batch -l editors/check/emacs.el [FILE.dif…]
-;; Byte-compiles the mode, compares its faces with editors/sample/expected.tsv and
-;; re-indents the sample and the FILE arguments to compare them with what is written.
+;; Byte-compiles the mode, compares its faces with editors/sample/expected.tsv,
+;; re-indents the sample and the FILE arguments to compare them with what is written,
+;; and runs `dif-format' with the `dif' of target/debug.
 
 ;;; Code:
 
@@ -95,13 +96,63 @@
     (message "emacs: %d files re-indented, %d lines differ" (length files) differing)
     (= differing 0)))
 
+(defconst dif-check-messy "void main() {\nint x=1\n    if x>0 {\nprint( x )\n}\n}\n")
+(defconst dif-check-tidy "void main() {\n\tint x = 1\n\tif x > 0 { print(x) }\n}\n")
+(defconst dif-check-broken "void main() {\nint x=\n}\n")
+
+(defun dif-check-saved (text on-save)
+  "What a file holds after TEXT is saved with `dif-format-on-save' set to ON-SAVE."
+  (let ((file (make-temp-file "dif-check" nil ".dif"))
+        (dif-format-on-save on-save))
+    (unwind-protect
+        (with-current-buffer (find-file-noselect file)
+          (dif-mode)
+          (insert text)
+          (let ((inhibit-message t)) (save-buffer))
+          (kill-buffer)
+          (with-temp-buffer
+            (insert-file-contents file)
+            (buffer-string)))
+      (delete-file file))))
+
+(defun dif-check-formatted (text)
+  "The buffer and the message after `dif-format' on TEXT."
+  (with-temp-buffer
+    (insert text)
+    (dif-mode)
+    (let* ((inhibit-message t)
+           (said (dif-format)))
+      (cons (buffer-string) said))))
+
+(defun dif-check-format ()
+  (let* ((bin (expand-file-name "../target/debug" dif-check-root))
+         (exec-path (cons bin exec-path))
+         (broken (dif-check-formatted dif-check-broken))
+         (results
+          `(("dif-format" . ,(equal (car (dif-check-formatted dif-check-messy)) dif-check-tidy))
+            ("a syntax error keeps the text" . ,(equal (car broken) dif-check-broken))
+            ("a syntax error is reported"
+             . ,(string-match-p "error\\[S1\\]" (format "%s" (cdr broken))))
+            ("format on save" . ,(equal (dif-check-saved dif-check-messy t) dif-check-tidy))
+            ("saving as written" . ,(equal (dif-check-saved dif-check-messy nil) dif-check-messy))
+            ("saving a syntax error" . ,(equal (dif-check-saved dif-check-broken t) dif-check-broken))
+            ("no dif keeps the text"
+             . ,(let ((exec-path nil))
+                  (equal (dif-check-saved dif-check-messy t) dif-check-messy)))))
+         (wrong (delq nil (mapcar (lambda (r) (unless (cdr r) (car r))) results))))
+    (dolist (name wrong)
+      (message "format: %s FAILED" name))
+    (message "emacs: %d format cases checked, %d wrong" (length results) (length wrong))
+    (not wrong)))
+
 (let ((ok (dif-check-compile)))
   (when ok
     (setq ok (dif-check-sample))
     (setq ok (and (dif-check-indent
                    (cons (expand-file-name "sample/main.dif" dif-check-root)
                          command-line-args-left))
-                  ok)))
+                  ok))
+    (setq ok (and (dif-check-format) ok)))
   (setq command-line-args-left nil)
   (kill-emacs (if ok 0 1)))
 ;;; emacs.el ends here

@@ -1896,3 +1896,106 @@ fn struct_literals(src: &str) -> Vec<Vec<(usize, usize)>> {
     }
     found
 }
+
+/// Where a `.dif` file of the repository may differ from the form `dif fmt` writes: in tests/err
+/// the text is the test case, tests/fmt holds inputs of the layout, the programs of tests/forms
+/// test the forms `dif fmt` removes, and editors/sample is the sample for highlighting and
+/// indentation, with `some(x)` and blocks over several lines.
+const OTHER_FORMS: [&str; 4] = ["editors/sample", "tests/err", "tests/fmt", "tests/forms"];
+
+/// Programs of several files, one per folder; some do not parse on purpose.
+const MODULE_CASES: &str = "tests/modules";
+
+/// What `dif fmt --check` is run on: each `.dif` file outside `OTHER_FORMS`, and each case of
+/// `MODULE_CASES` as a whole, so that its modules are found.
+fn checked_paths() -> Vec<String> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(ROOT).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if path.is_dir() && name != "target" && !name.starts_with('.') {
+            dif_files(&path, &mut files);
+        }
+    }
+    let mut paths: Vec<String> = files
+        .iter()
+        .map(|f| f.strip_prefix(ROOT).unwrap().display().to_string())
+        .filter(|f| !OTHER_FORMS.iter().any(|o| Path::new(f).starts_with(o)))
+        .map(|f| match f.strip_prefix("tests/modules/") {
+            Some(rest) => format!("{MODULE_CASES}/{}", rest.split('/').next().unwrap()),
+            None => f,
+        })
+        .collect();
+    paths.sort();
+    paths.dedup();
+    paths
+}
+
+#[test]
+fn every_dif_file_of_the_repository_is_in_the_form_of_dif_fmt() {
+    let paths = checked_paths();
+    assert!(paths.len() >= 150, "{}", paths.len());
+    let wrong: Vec<String> = paths
+        .iter()
+        .filter_map(|path| {
+            let (out, err, code) = dif(Path::new(ROOT), &["fmt", "--check", path], "");
+            // 1 without a name on stdout: a file has a syntax error on purpose
+            let broken = path.starts_with(MODULE_CASES) && code == 1;
+            let ok = out.is_empty() && (code == 0 || broken);
+            (!ok).then(|| format!("{path}: {out}{err}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "run `dif fmt` on:\n{}", wrong.join("\n"));
+}
+
+/// The ```dif blocks of a document that are no `error` example, as the programs they stand for:
+/// (line, path, text, modules of the ```dif file blocks before it).
+fn valid_blocks(doc: &str) -> Vec<(usize, String, String, Memory)> {
+    let text = std::fs::read_to_string(Path::new(ROOT).join(doc)).unwrap();
+    let mut lines = text.lines().enumerate();
+    let (mut blocks, mut modules) = (Vec::new(), Memory::default());
+    while let Some((at, line)) = lines.next() {
+        let Some(kind) = line.strip_prefix("```dif") else {
+            continue;
+        };
+        let kind = kind.trim();
+        let body = lines.by_ref().map(|(_, l)| l).take_while(|l| *l != "```");
+        let body: Vec<&str> = body.collect();
+        let src = if kind.starts_with("snippet") || kind.starts_with("panic") {
+            let inner: String = body.iter().map(|l| indented(l)).collect();
+            format!("void main() {{\n{inner}}}\n")
+        } else {
+            body.join("\n") + "\n"
+        };
+        if let Some(path) = kind.strip_prefix("file ") {
+            modules.0.insert(path.into(), src.clone().into_bytes());
+            blocks.push((at + 1, path.to_string(), src, Memory::default()));
+        } else if !kind.starts_with("error") {
+            let modules = std::mem::take(&mut modules);
+            blocks.push((at + 1, "main.dif".to_string(), src, modules));
+        }
+    }
+    blocks
+}
+
+/// A line of a body, one level deeper.
+fn indented(line: &str) -> String {
+    match line {
+        "" => "\n".to_string(),
+        line => format!("\t{line}\n"),
+    }
+}
+
+#[test]
+fn every_valid_example_of_the_documents_is_in_the_form_of_dif_fmt() {
+    for (doc, at_least) in [("docs/spec.md", 60), ("README.md", 4), ("llms.txt", 8)] {
+        let blocks = valid_blocks(doc);
+        assert!(blocks.len() >= at_least, "{doc}: {}", blocks.len());
+        for (line, path, src, modules) in blocks {
+            let start = Start::single(&path, src.as_bytes());
+            let got = dif::format_program(&start, &modules)
+                .unwrap_or_else(|d| panic!("{doc}:{line}: {d:#?}\n{src}"));
+            assert_eq!(got, src, "{doc}:{line}: not as `dif fmt` writes it:\n{got}");
+        }
+    }
+}

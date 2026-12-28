@@ -33,9 +33,7 @@ int square(int n) {
 void main() {
 	int total = 0
 	for int i in range(1, LIMIT) {
-		if i % 2 == 0 {
-			continue
-		}
+		if i % 2 == 0 { continue }
 		total += square(i)
 	}
 	print("sum of odd squares below {LIMIT}: {total}")
@@ -234,16 +232,12 @@ enum AgeErr {
 }
 
 ?int half(int n) {
-	if n % 2 != 0 {
-		return none
-	}
+	if n % 2 != 0 { return none }
 	return n / 2
 }
 
 int!AgeErr check_age(int n) {
-	if n < 0 {
-		return err(AgeErr.Negative)
-	}
+	if n < 0 { return err(AgeErr.Negative) }
 	return n
 }
 
@@ -298,9 +292,7 @@ enum HallErr {
 }
 
 void!HallErr book(int n) {
-	if n > 5 {
-		return err(HallErr.NoSeat(n))
-	}
+	if n > 5 { return err(HallErr.NoSeat(n)) }
 	print("booked {n}")
 }
 
@@ -355,9 +347,7 @@ struct Task {
 
 f64 mean([]int xs) {
 	int sum = 0
-	for int x in xs {
-		sum += x
-	}
+	for int x in xs { sum += x }
 	return f64(sum) / f64(xs.len())
 }
 
@@ -366,17 +356,13 @@ void!io.IoErr main() {
 	xs.push(4)
 	xs.sort()
 	map[str]int counts = {}
-	for str w in "to be or to be".split(" ") {
-		counts[w] = (counts[w] ?? 0) + 1
-	}
+	for str w in "to be or to be".split(" ") { counts[w] = (counts[w] ?? 0) + 1 }
 	Task t = Task{title: " Write "}
 	t.tags.push("doc")
 	t.title = t.title.trim().upper()
 	print("{xs} {xs[0]} {counts} {t}")
 	print("{mean(xs).fixed(2)} {u8(200).wrap_add(100)} {int((2.7).round())}")
-	for str line in try io.lines() {
-		print(line.len())
-	}
+	for str line in try io.lines() { print(line.len()) }
 }
 ```
 
@@ -459,16 +445,12 @@ print(xs[i])
 ```dif
 int sum_with([]int xs, int(int) f) {
 	int total = 0
-	for int x in xs {
-		total += f(x)
-	}
+	for int x in xs { total += f(x) }
 	return total
 }
 
 void times(int n, void() body) {
-	for int i in range(n) {
-		body()
-	}
+	for int i in range(n) { body() }
 }
 
 int inc(int n) {
@@ -510,7 +492,7 @@ str connect(Conn c) {
 }
 
 void main() {
-	print(connect(Conn{host: "a.de", tls: true}))   // a.de:80 true
+	print(connect(Conn{host: "a.de", tls: true})) // a.de:80 true
 }
 ```
 

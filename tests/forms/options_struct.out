@@ -1,0 +1,3 @@
+a.de:80 tls=true
+b.de:80 tls=false
+c.de:8080 tls=false

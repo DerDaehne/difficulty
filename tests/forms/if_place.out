@@ -1,0 +1,46 @@
+some(3) some(3) ok(1) ok(none)
+[] {} 3 1
+none [1, 2] 255 {"k": 1}
+0
+Box{a: some(1), names: [], small: 1}
+[some(1), none, none] [1] {"k": none}
+false
+false
+true
+true
+false
+true
+some(1) [[]]
+none [[1]]
+some(3) some(4) err(E.Neg)
+7 true [] Pair{first: 1, second: none}
+1
+9
+4
+none none err(E.Neg) err(E.Neg)
+[1] {"a": 1} 4 0.5
+some(5) [] 0 {"a": 1, "k": 2}
+103
+Box{a: none, names: ["n"], small: 2}
+[none, none, some(9)] [2] {"k": some(2)}
+true
+true
+false
+false
+true
+false
+none []
+some(2) [[], [2]]
+none none err(E.Neg)
+-5 false ["s"] Pair{first: 2, second: some("t")}
+1
+9
+5
+err(E.Big(10)) err(E.Neg) ok(4) err(E.Big(10)) ok(none) ok(some(4))
+twice 2
+none
+some(4)
+none
+some(33)
+none
+Box{a: none, names: [], small: 7}

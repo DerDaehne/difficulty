@@ -7,6 +7,7 @@
 ;;; Commentary:
 
 ;; Font-lock, tab indentation and `//' comments for difficulty.
+;; `M-x dif-format' runs `dif fmt' over the buffer; `dif-format-on-save' does it on every save.
 ;; Install: put this file on `load-path' and (require 'dif-mode).
 
 ;;; Code:
@@ -28,6 +29,10 @@
 (defgroup dif nil
   "Editing difficulty source files."
   :group 'languages)
+
+(defcustom dif-format-on-save nil
+  "Whether saving a buffer runs `dif-format' first."
+  :type 'boolean)
 
 (defface dif-variant-face '((t :inherit font-lock-constant-face)) "Variant of an enum.")
 (defface dif-module-face '((t :inherit font-lock-type-face)) "Module name.")
@@ -206,6 +211,35 @@
     (indent-line-to (dif--target-indentation))
     (when (> offset 0) (forward-char offset))))
 
+(defun dif-format ()
+  "Run `dif fmt' over the buffer; keep the text and show the message if it fails."
+  (interactive)
+  (save-restriction
+    (widen)
+    (let ((messages (make-temp-file "dif-fmt")))
+      (unwind-protect
+          (dif--format-with messages)
+        (delete-file messages)))))
+
+(defun dif--format-with (messages)
+  "Replace the buffer by `dif fmt' of it; errors go to the file MESSAGES."
+  (let ((source (current-buffer))
+        (coding-system-for-read 'utf-8-unix)
+        (coding-system-for-write 'utf-8-unix))
+    (with-temp-buffer
+      (let ((result (current-buffer)))
+        (if (eql 0 (with-current-buffer source
+                     (call-process-region nil nil "dif" nil (list result messages) nil "fmt" "-")))
+            (with-current-buffer source
+              ;; obsolete from Emacs 31 on; its successor takes another call in older ones
+              (with-suppressed-warnings ((obsolete replace-buffer-contents))
+                (replace-buffer-contents result)))
+          (insert-file-contents messages nil nil nil t)
+          (message "%s" (buffer-substring (point-min) (line-end-position))))))))
+
+(defun dif--format-before-save ()
+  (when dif-format-on-save (dif-format)))
+
 ;;;###autoload
 (define-derived-mode dif-mode prog-mode "dif"
   "Major mode for editing difficulty source files."
@@ -215,7 +249,8 @@
   (setq-local comment-end "")
   (setq-local indent-line-function #'dif-indent-line)
   (setq-local indent-tabs-mode t)
-  (setq-local tab-width 4))
+  (setq-local tab-width 4)
+  (add-hook 'before-save-hook #'dif--format-before-save nil t))
 
 ;;;###autoload
 (add-to-list 'auto-mode-alist '("\\.dif\\'" . dif-mode))

@@ -809,13 +809,7 @@ discard     = "_" "=" expr ;
 
 ```dif snippet
 int n = 3
-if n > 0 {
-	n -= 1
-} else if n == 0 {
-	print("null")
-} else {
-	print("negativ")
-}
+if n > 0 { n -= 1 } else if n == 0 { print("null") } else { print("negativ") }
 print(n)
 ```
 
@@ -855,9 +849,7 @@ const int LIMIT = 100
 
 void main() {
 	int total = 0
-	for int i in range(10) {
-		total += i
-	}
+	for int i in range(10) { total += i }
 	print(total)
 }
 ```
@@ -997,9 +989,7 @@ xs.push(4)
 print(xs)
 print(ys)
 for int x in xs {
-	if x == 10 {
-		xs.push(99)
-	}
+	if x == 10 { xs.push(99) }
 }
 print(xs.len())
 ```
@@ -1058,9 +1048,7 @@ struct Tree {
 
 int Tree.total() {
 	int sum = self.value
-	for Tree k in self.kids {
-		sum += k.total()
-	}
+	for Tree k in self.kids { sum += k.total() }
 	return sum
 }
 
@@ -1529,9 +1517,7 @@ Kann der Wert fehlen, nennt der Hinweis die Form, die geht. Bei `?bool` in `if`,
 
 ```dif snippet
 int n = 3
-while n > 0 && n != 7 {
-	n -= 1
-}
+while n > 0 && n != 7 { n -= 1 }
 ```
 
 ```dif error R9
@@ -1667,9 +1653,7 @@ Teil 2c legt fest:
 
 ```dif snippet
 for int i in range(1, 4) {
-	if i == 2 {
-		continue
-	}
+	if i == 2 { continue }
 	print(i)
 }
 ```
@@ -1703,13 +1687,9 @@ int!ParseErr parse(str s) {
 
 int!ParseErr total([]str parts) {
 	[](int!ParseErr) rs = []
-	for str p in parts {
-		rs.push(parse(p))
-	}
+	for str p in parts { rs.push(parse(p)) }
 	int sum = 0
-	for int n in try rs {
-		sum += n
-	}
+	for int n in try rs { sum += n }
 	return sum
 }
 
@@ -1810,19 +1790,13 @@ enum FormErr {
 }
 
 int!AgeErr check_age(int n) {
-	if n < 0 {
-		return err(AgeErr.Negative)
-	}
-	if n > 150 {
-		return err(AgeErr.TooOld(n))
-	}
+	if n < 0 { return err(AgeErr.Negative) }
+	if n > 150 { return err(AgeErr.TooOld(n)) }
 	return n
 }
 
 ?int half(int n) {
-	if n % 2 != 0 {
-		return none
-	}
+	if n % 2 != 0 { return none }
 	return n / 2
 }
 
@@ -1875,13 +1849,9 @@ enum AppErr {
 }
 
 int!ParseErr parse_amount(str raw) {
-	if raw.is_empty() {
-		return err(ParseErr.Empty)
-	}
+	if raw.is_empty() { return err(ParseErr.Empty) }
 	int n = raw.parse_int() ?? -1
-	if n < 0 {
-		return err(ParseErr.NotANumber(raw))
-	}
+	if n < 0 { return err(ParseErr.NotANumber(raw)) }
 	return n
 }
 
@@ -1913,9 +1883,7 @@ enum HallErr {
 }
 
 void!HallErr book(int n) {
-	if n > 5 {
-		return err(HallErr.NoSeat(n))
-	}
+	if n > 5 { return err(HallErr.NoSeat(n)) }
 	print("booked {n}")
 }
 
@@ -2672,9 +2640,7 @@ enum ParseErr {
 }
 
 int!ParseErr first(int n) {
-	if n == 0 {
-		return err(ParseErr.Empty)
-	}
+	if n == 0 { return err(ParseErr.Empty) }
 	return n
 }
 
@@ -2692,16 +2658,12 @@ test "first of zero" {
 
 test "overflow" {
 	int big = 9223372036854775807
-	expect_panic("integer overflow", void() {
-		print(big + 1)
-	})
+	expect_panic("integer overflow", void() { print(big + 1) })
 	expect(big > 0)
 }
 
 test "no panic" {
-	expect_panic("overflow", void() {
-		print("fine")
-	})
+	expect_panic("overflow", void() { print("fine") })
 }
 
 test "wrong sum" {
@@ -2712,14 +2674,14 @@ test "wrong sum" {
 ```
 
 ```
-FAIL main.dif:21 test "first of zero"
-    main.dif:24:10: try failed: ParseErr.Empty
-FAIL main.dif:36 test "no panic"
-    main.dif:37:2: expected a panic containing "overflow", but the block finished
+FAIL main.dif:19 test "first of zero"
+    main.dif:22:10: try failed: ParseErr.Empty
+FAIL main.dif:32 test "no panic"
+    main.dif:33:2: expected a panic containing "overflow", but the block finished
     output:
         fine
-FAIL main.dif:42 test "wrong sum"
-    main.dif:45:2: expect failed: a + 2 == 5 || a == 0
+FAIL main.dif:36 test "wrong sum"
+    main.dif:39:2: expect failed: a + 2 == 5 || a == 0
         a + 2 = 4
         a = 2
     output:
@@ -2730,7 +2692,7 @@ test result: 2 passed, 3 failed
 Mit `--json` (eine Zeile, Exit-Code 1):
 
 ```
-{"tests":[{"file":"main.dif","line":16,"name":"addition","status":"ok"},{"file":"main.dif","line":21,"name":"first of zero","status":"fail","failure":{"kind":"try","line":24,"column":10,"offset":293,"message":"try failed: ParseErr.Empty","values":[],"output":""}},{"file":"main.dif","line":28,"name":"overflow","status":"ok"},{"file":"main.dif","line":36,"name":"no panic","status":"fail","failure":{"kind":"panics","line":37,"column":2,"offset":477,"message":"expected a panic containing \"overflow\", but the block finished","values":[],"output":"fine\n"}},{"file":"main.dif","line":42,"name":"wrong sum","status":"fail","failure":{"kind":"expect","line":45,"column":2,"offset":584,"message":"expect failed: a + 2 == 5 || a == 0","values":[{"expr":"a + 2","value":"4"},{"expr":"a","value":"2"}],"output":"checking\n"}}],"passed":2,"failed":3}
+{"tests":[{"file":"main.dif","line":14,"name":"addition","status":"ok"},{"file":"main.dif","line":19,"name":"first of zero","status":"fail","failure":{"kind":"try","line":22,"column":10,"offset":290,"message":"try failed: ParseErr.Empty","values":[],"output":""}},{"file":"main.dif","line":26,"name":"overflow","status":"ok"},{"file":"main.dif","line":32,"name":"no panic","status":"fail","failure":{"kind":"panics","line":33,"column":2,"offset":471,"message":"expected a panic containing \"overflow\", but the block finished","values":[],"output":"fine\n"}},{"file":"main.dif","line":36,"name":"wrong sum","status":"fail","failure":{"kind":"expect","line":39,"column":2,"offset":575,"message":"expect failed: a + 2 == 5 || a == 0","values":[{"expr":"a + 2","value":"4"},{"expr":"a","value":"2"}],"output":"checking\n"}}],"passed":2,"failed":3}
 ```
 
 ```dif error R18
@@ -3057,18 +3019,22 @@ struct Button {
 	void() on_press
 }
 
-int double(int n) { return n * 2 }
-int triple(int n) { return n * 3 }
+int double(int n) {
+	return n * 2
+}
+int triple(int n) {
+	return n * 3
+}
 
 void main() {
 	int n = 3
 	Button b = Button{label: "ok", on_press: void() { print(n) }}
 	n = 4
-	b.on_press()                      // gibt 3 aus: die Kopie von n entstand bei der Auswertung
-	print(n)                          // 4
+	b.on_press() // gibt 3 aus: die Kopie von n entstand bei der Auswertung
+	print(n)     // 4
 	[](int(int)) ops = [double, triple]
-	print(ops[1](5))                  // 15
-	print(ops[0] == double)           // true
+	print(ops[1](5))        // 15
+	print(ops[0] == double) // true
 }
 ```
 
@@ -3093,23 +3059,17 @@ main.dif:6:14: error[R4]: unknown name `fact`
 
 ```dif
 void times(int n, void() body) {
-	for int i in range(n) {
-		body()
-	}
+	for int i in range(n) { body() }
 }
 
 int sum_with([]int xs, int(int) f) {
 	int total = 0
-	for int x in xs {
-		total += f(x)
-	}
+	for int x in xs { total += f(x) }
 	return total
 }
 
 void main() {
-	times(3, void() {
-		print("hi")
-	})
+	times(3, void() { print("hi") })
 	int factor = 10
 	print(sum_with([1, 2, 3], int(int x) { return x * factor }))
 	factor = 100
@@ -3125,9 +3085,7 @@ enum ParseErr {
 }
 
 int!ParseErr check(int n) {
-	if n < 0 {
-		return err(ParseErr.Negative(n))
-	}
+	if n < 0 { return err(ParseErr.Negative(n)) }
 	return n
 }
 
@@ -3139,13 +3097,9 @@ void main() {
 	})
 	print(rs)
 	if xs.any(bool(int x) {
-		if x < 0 {
-			return true
-		}
+		if x < 0 { return true }
 		return false
-	}) {
-		print("has negative")
-	}
+	}) { print("has negative") }
 }
 ```
 
@@ -3427,9 +3381,7 @@ named_type  = IDENT [ "." IDENT ] [ targs ] ;                     (* ergänzt R2
 
 ```dif
 T max[ordered T](T a, T b) {
-	if a > b {
-		return a
-	}
+	if a > b { return a }
 	return b
 }
 
@@ -3448,9 +3400,7 @@ Pair[B, A] Pair[A, B].swapped() {
 
 []B convert[A, B]([]A xs, B(A) f) {
 	[]B out = []
-	for A x in xs {
-		out.push(f(x))
-	}
+	for A x in xs { out.push(f(x)) }
 	return out
 }
 
@@ -3476,12 +3426,12 @@ enum Tree[T] {
 
 int Tree[T].count() {
 	switch self {
-		case Tree.Empty:
-			return 0
-		case Tree.Leaf(x):
-			return 1
-		case Tree.Node(l, r):
-			return l.count() + r.count()
+	case Tree.Empty:
+		return 0
+	case Tree.Leaf(x):
+		return 1
+	case Tree.Node(l, r):
+		return l.count() + r.count()
 	}
 }
 
@@ -3509,9 +3459,7 @@ enum Tree[T] {
 }
 
 T max[ordered T](T a, T b) {
-	if a > b {
-		return a
-	}
+	if a > b { return a }
 	return b
 }
 
@@ -3765,12 +3713,8 @@ Teil 2c legt fest:
 ```dif
 void main() {
 	map[str]int counts = {}
-	for str w in "to be or not to be".split(" ") {
-		counts[w] = (counts[w] ?? 0) + 1
-	}
-	for str k, int v in counts {
-		print("{k}: {v}")
-	}
+	for str w in "to be or not to be".split(" ") { counts[w] = (counts[w] ?? 0) + 1 }
+	for str k, int v in counts { print("{k}: {v}") }
 	print(counts)
 	print(counts["be"])
 	print(counts["xx"])
@@ -4285,9 +4229,7 @@ void main() {
 	}
 	print(os.args().len())
 	print(os.env("NO_SUCH_VARIABLE_XYZ") ?? "unset")
-	if os.args().len() > 5 {
-		os.exit(3)
-	}
+	if os.args().len() > 5 { os.exit(3) }
 	print("done")
 }
 ```
@@ -4351,9 +4293,7 @@ use std.io
 
 void!io.IoErr main() {
 	int total = 0
-	for str line in try io.lines() {
-		total += line.trim().parse_int() ?? 0
-	}
+	for str line in try io.lines() { total += line.trim().parse_int() ?? 0 }
 	print(total)
 }
 ```

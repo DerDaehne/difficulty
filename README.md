@@ -34,9 +34,7 @@ int square(int n) {
 void main() {
 	int total = 0
 	for int i in range(1, LIMIT) {
-		if i % 2 == 0 {
-			continue
-		}
+		if i % 2 == 0 { continue }
 		total += square(i)
 	}
 	print("Summe der ungeraden Quadrate unter {LIMIT}: {total}")
@@ -101,9 +99,7 @@ main.dif:11:8: error[R6]: `shift` changes its `p`; pass it as mut
 
 ```dif
 ?int half(int n) {
-	if n % 2 != 0 {
-		return none
-	}
+	if n % 2 != 0 { return none }
 	return n / 2
 }
 
@@ -128,12 +124,8 @@ enum ParseErr {
 }
 
 int!ParseErr parse_amount(int raw) {
-	if raw == 0 {
-		return err(ParseErr.Empty)
-	}
-	if raw > 100 {
-		return err(ParseErr.TooBig(raw))
-	}
+	if raw == 0 { return err(ParseErr.Empty) }
+	if raw > 100 { return err(ParseErr.TooBig(raw)) }
 	return raw
 }
 
@@ -292,6 +284,11 @@ cargo run -- test examples/ledger.dif
 Syntax-Hervorhebung, Einrückung (ein Tab je Ebene) und `//`-Kommentare für `.dif`-Dateien in
 Vim/Neovim, Emacs und VS Code. Die Befehle laufen im Wurzelordner des Repositorys.
 
+Vim/Neovim und Emacs rufen zum Formatieren `dif fmt` auf; `dif` muss dafür im `PATH` liegen. In Vim/Neovim
+formatiert `gq` die ganze Datei (auch bei `gqq`), in Emacs `M-x dif-format`, mit
+`(setq dif-format-on-save t)` bei jedem Speichern. Bei einem Syntaxfehler bleibt der Text, wie er ist. In
+VS Code gibt es dafür keinen Befehl; `dif fmt datei.dif` im Terminal formatiert die Datei.
+
 Vim/Neovim, als Paket verlinkt (Vim: `~/.vim/pack` statt `~/.local/share/nvim/site/pack`):
 
 ```sh
@@ -381,7 +378,9 @@ Zed braucht eine Erweiterung, die noch fehlt: in `extension.toml` ein Abschnitt 
 Alle werden gegen [dieselbe Beispieldatei](editors/sample/main.dif) geprüft, von Hand:
 
 - Neovim: `nvim -u NONE --headless -l editors/check/nvim.lua`
-- Emacs: `emacs -Q --batch -l editors/check/emacs.el`
+- `gq` in Vim und Neovim (nach `cargo build`): `vim -Nu NONE -i NONE -es -S editors/check/format.vim`,
+  `nvim -u NONE -i NONE --headless -S editors/check/format.vim`
+- Emacs (nach `cargo build`): `emacs -Q --batch -l editors/check/emacs.el`
 - TextMate: `node editors/check/textmate.js` (braucht `vscode-textmate` und `vscode-oniguruma`)
 - Tree-sitter in Neovim: `nvim -u NONE --headless -l editors/check/tree-sitter.lua dif.so`
 - Tree-sitter: `node editors/check/tree-sitter.js` (braucht die `tree-sitter`-CLI und `cargo build`)

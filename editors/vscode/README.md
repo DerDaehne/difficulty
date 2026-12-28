@@ -9,3 +9,5 @@ ln -s "$PWD" ~/.vscode/extensions/difficulty.dif-0.1.0     # run in editors/vsco
 
 The grammar `syntaxes/dif.tmLanguage.json` is a plain TextMate grammar; Sublime Text and
 JetBrains IDEs can load it as a TextMate bundle.
+
+There is no format command: `dif fmt file.dif` in a terminal writes the file in the one form.
