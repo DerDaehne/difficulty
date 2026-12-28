@@ -2101,14 +2101,6 @@ DIF_FN(bool, dif_io_copy_file, (dif_str from, dif_str to, dif_ioerr *e)) {
     close(fd);
     return !err || (dif_ioerr_errno(e, source.read_failed ? from : to, err), false);
 }
-// read_lines(path): the lines of the file as str.lines() splits them; *out is owned
-DIF_FN(bool, dif_io_read_lines, (dif_str path, dif_list **out, dif_ioerr *e)) {
-    dif_str text;
-    if (!dif_io_read_file(path, &text, e)) return false;
-    *out = dif_str_lines(text);
-    dif_str_dec(text);
-    return true;
-}
 // write_lines(path, lines): every line followed by \n, written like write_file
 DIF_FN(bool, dif_io_write_lines, (dif_str path, const dif_list *lines, dif_ioerr *e)) {
     dif_buf b = dif_buf_new();

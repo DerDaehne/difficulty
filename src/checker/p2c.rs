@@ -61,14 +61,13 @@ const LIST_METHODS: &[&str] = &[
     "count", "sort", "reverse", "swap", "slice", "join", "filter", "map", "sort_by", "any", "all",
 ];
 const MAP_METHODS: &[&str] = &["len", "has", "remove", "add", "keys", "values"];
-/// Functions of `io` and `os`.
+/// Functions of `io` and `os` that the compiler and the runtime provide; `std_text` has the rest.
 const IO_FUNCS: &[&str] = &[
     "lines",
     "read_line",
     "read_file",
     "write_file",
     "copy_file",
-    "read_lines",
     "write_lines",
     "eprint",
 ];
@@ -1364,6 +1363,7 @@ impl<'a> Checker<'a> {
         self.uses_2c = true;
         let funcs = if module == "io" { IO_FUNCS } else { OS_FUNCS };
         let (int, st) = (Ty::Int, Ty::Str);
+        let written = self.std_function(module, name);
         let io_err = self.standard_io_err().map_or(Ty::Err, Ty::Named);
         // (parameters, result, effect)
         let spec: Option<(Vec<Ty>, Ty, bool)> = match (module, name) {
@@ -1382,10 +1382,6 @@ impl<'a> Checker<'a> {
             ("io", "write_file" | "copy_file") => {
                 Some((vec![st, st], self.res(Ty::Void, io_err), true))
             }
-            ("io", "read_lines") => {
-                let l = self.list(st);
-                Some((vec![st], self.res(l, io_err), false))
-            }
             ("io", "write_lines") => {
                 let l = self.list(st);
                 Some((vec![st, l], self.res(Ty::Void, io_err), true))
@@ -1396,13 +1392,21 @@ impl<'a> Checker<'a> {
             ("os", "env") => Some((vec![st], self.opt(st), false)),
             ("os", "mtime") => Some((vec![st], self.res(int, io_err), false)),
             ("os", "cache_dir") => Some((vec![st], self.res(st, io_err), true)),
+            _ if written.is_some() => written.map(|id| {
+                let f = &self.fns[id];
+                (f.params.iter().map(|p| p.ty).collect(), f.ret, false)
+            }),
             _ => {
                 for a in args {
                     self.rvalue(a);
                 }
                 let msg = format!("`{module}` has no function `{name}`");
-                let hint =
-                    closest(name, funcs.iter().copied()).map(|c| format!("did you mean {c}?"));
+                let written = crate::std_text::functions(module);
+                let names = funcs
+                    .iter()
+                    .copied()
+                    .chain(written.iter().map(String::as_str));
+                let hint = closest(name, names).map(|c| format!("did you mean {c}?"));
                 self.err("R4.no_function", e.pos, msg, hint);
                 return (Ty::Err, Val::Runtime);
             }
@@ -1433,9 +1437,30 @@ impl<'a> Checker<'a> {
             for (a, p) in args.iter().zip(&params) {
                 self.at_place(*p, a, None);
             }
-            return self.module_effect(e, ret, effect);
+            return match written {
+                Some(id) => self.std_effect(e, ret, id),
+                None => self.module_effect(e, ret, effect),
+            };
         }
         self.module_effect(e, Ty::Void, true)
+    }
+
+    /// The function `name` of a standard module, if it is written in difficulty.
+    fn std_function(&self, module: &str, name: &str) -> Option<usize> {
+        let k = self.whole.files.standard(module)?;
+        let public = self.whole.modules[k].public.contains(name);
+        self.stored[k].funcs.get(name).copied().filter(|_| public)
+    }
+
+    /// As for a function of the program: what it does decides (R13).
+    fn std_effect(&mut self, e: &Expr, ret: Ty, id: usize) -> (Ty, Val) {
+        if let Some(cur) = self.cur {
+            self.facts[cur].calls.push(id);
+        }
+        self.effect_in_default(e, Some(id));
+        self.last_callee = Some(id);
+        self.last_effect = None;
+        (ret, Val::Runtime)
     }
 
     fn module_effect(&mut self, e: &Expr, ret: Ty, effect: bool) -> (Ty, Val) {

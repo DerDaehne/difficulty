@@ -30,6 +30,7 @@ mod typedef;
 pub use forms::Forms;
 pub(crate) use forms::Span;
 pub use modules::{imports, order, Import, Whole};
+pub use p2c::STD_MODULES;
 use place::{Given, Site};
 
 /// The sized number types of part 2c (R8); `int` is `Ty::Int`.

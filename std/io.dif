@@ -1,0 +1,7 @@
+use std.io
+
+// The lines of the file as `lines()` splits them.
+pub []str!io.IoErr read_lines(str path) {
+	str text = try io.read_file(path)
+	return text.lines()
+}

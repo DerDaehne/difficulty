@@ -11,6 +11,8 @@ pub struct FileAt {
     /// Where the file starts in `Files::src`: byte offset and number of lines before it.
     pub offset: u32,
     pub line: u32,
+    /// The standard module whose embedded text this is.
+    pub std: Option<&'static str>,
 }
 
 /// The standard error type as programs and messages write it.
@@ -56,6 +58,7 @@ impl Files {
             dotted,
             offset: self.src.len() as u32,
             line: self.breaks.len() as u32,
+            std: None,
         };
         let start = self.src.len();
         self.list.push(at);
@@ -82,6 +85,11 @@ impl Files {
             1 => String::new(),
             _ => format!("#{k}#"),
         }
+    }
+
+    /// The file with the functions of the standard module `std` that are written in difficulty.
+    pub fn standard(&self, std: &str) -> Option<usize> {
+        self.list.iter().position(|f| f.std == Some(std))
     }
 
     /// The file of a byte offset of `src`.

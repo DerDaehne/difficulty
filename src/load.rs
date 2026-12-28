@@ -8,13 +8,17 @@ use std::path::{Path, PathBuf};
 use crate::ast::{Decl, Module, UseDecl};
 use crate::diag::{Diag, Pos};
 use crate::value_hint::{self, Unfilled};
-use crate::{generics, lexer, parser};
+use crate::{generics, lexer, parser, std_text};
 
 /// Where the files of a program come from; paths are built from the start file or base folder.
 pub trait Source: Sync {
     /// The one identity of the file behind a path: two paths to one file give the same.
     fn identity(&self, path: &Path) -> std::io::Result<PathBuf>;
     fn read(&self, path: &Path) -> std::io::Result<Vec<u8>>;
+    /// The text of the functions of a standard module that are written in difficulty.
+    fn standard(&self, module: &str) -> Option<&str> {
+        std_text::embedded(module)
+    }
 }
 
 /// The file system; symbolic links are followed.
@@ -84,6 +88,8 @@ pub(crate) struct File {
     pub diags: Vec<Diag>,
     /// The hints of `diags` that wait for a value.
     pub unfilled: Vec<Unfilled>,
+    /// The standard module whose embedded text this is.
+    pub std: Option<&'static str>,
     id: Option<PathBuf>,
 }
 
@@ -122,6 +128,7 @@ pub(crate) fn load(start: &Start, source: &dyn Source) -> Program {
     let diags = loader.out.files.iter_mut();
     let diags = diags.flat_map(|f| std::mem::take(&mut f.diags));
     loader.out.diags.extend(diags);
+    loader.add_standard();
     loader.out
 }
 
@@ -165,6 +172,7 @@ impl Loader<'_> {
             module,
             diags,
             unfilled,
+            std: None,
             id,
         });
         index
@@ -208,6 +216,25 @@ impl Loader<'_> {
             file.diags = diags;
             file.unfilled = unfilled;
         }
+    }
+
+    /// The functions of the standard library that the program calls and that are written in
+    /// difficulty, as files behind its own.
+    fn add_standard(&mut self) {
+        let files = &self.out.files;
+        let modules: Vec<_> = files.iter().map(|f| (&f.module, f.src.as_str())).collect();
+        let source = self.source;
+        let needed = std_text::needed(&modules, |std| source.standard(std));
+        self.out.files.extend(needed.into_iter().map(|t| File {
+            path: format!("<std.{}>", t.std),
+            dotted: format!("std.{}", t.std),
+            src: t.src.to_string(),
+            module: t.module,
+            diags: Vec::new(),
+            unfilled: Vec::new(),
+            std: Some(t.std),
+            id: None,
+        }));
     }
 
     /// Depth first from the start file, each file's `use` lines from top to bottom. The stack

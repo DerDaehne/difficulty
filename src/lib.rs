@@ -14,6 +14,7 @@ pub mod lexer;
 pub mod live;
 pub mod load;
 pub mod parser;
+mod std_text;
 mod value_hint;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -291,14 +292,19 @@ fn check_loaded(start: &Start, program: load::Program) -> Result<Front, Checked>
     let mut modules = Vec::new();
     for file in program.files {
         files.add(file.path, file.dotted, &file.src, only);
+        if let Some(at) = files.list.last_mut() {
+            at.std = file.std;
+        }
         let at = files.list.last().map_or((0, 0), |f| (f.offset, f.line));
         modules.push(generics::moved(file.module, at.0, at.1));
     }
     let imports = checker::imports(&modules);
-    let used = checker::order(&modules);
+    let standard = (0..modules.len()).filter(|&k| files.list[k].std.is_some());
+    let used: Vec<usize> = standard.chain(checker::order(&modules)).collect();
     match check_modules(&files, modules, &used, &imports) {
         Ok((modules, mut info)) => {
             let mut hints = std::mem::take(&mut info.hints);
+            hints.retain(|d| files.list[files.of_offset(d.pos.offset)].std.is_none());
             hints.iter_mut().for_each(|d| files.localize(d));
             // stable: the order within a file stays the checker's
             hints.sort_by_cached_key(order);
@@ -313,6 +319,10 @@ fn check_loaded(start: &Start, program: load::Program) -> Result<Front, Checked>
         }
         Err(mut diags) => {
             diags.iter_mut().for_each(|d| files.localize(d));
+            for file in files.list.iter().filter(|f| f.std.is_some()) {
+                let own = diags.iter().find(|d| *d.file == *file.path);
+                assert!(own.is_none(), "internal error: {own:?}");
+            }
             diags.sort_by_cached_key(order);
             Err(Checked {
                 diags,
