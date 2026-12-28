@@ -300,3 +300,29 @@ fn a_cycle_of_three_functions_is_reported_from_outside_only() {
     );
     assert_eq!(found, [want]);
 }
+
+#[test]
+fn a_replaced_change_of_a_mut_parameter_is_not_called_a_copy() {
+    let body = "\tp.x = 1\n\tp = P{x: 2}\n";
+    let function = format!("void f(mut P p) {{\n{body}}}\n");
+    let literal = format!("void(mut P) f() {{\n\treturn void(mut P p) {{\n{body}\t}}\n}}\n");
+    for f in [function, literal] {
+        let found = one(&format!("struct P {{\n\tint x\n}}\n\n{f}"));
+        let want = "`p.x` is changed but never read afterwards";
+        let hint = "use the value, or remove the change";
+        assert_eq!(found, ("R6", want.to_string(), hint.to_string()));
+    }
+}
+
+/// `xs[f(mut xs)]` looks up the element after `f` (R29), so that lookup reads the change.
+#[test]
+fn an_element_reads_what_its_index_changed() {
+    let renew = "int renew(mut []int xs) {\n\txs = [7, 8]\n\treturn 1\n}\n\n";
+    clean(&format!(
+        "{renew}void main() {{\n\t[]int xs = [1]\n\tprint(xs[renew(mut xs)])\n}}\n"
+    ));
+    let (code, ..) = one(&format!(
+        "{renew}void main() {{\n\t[]int xs = [1]\n\tprint(xs.slice(renew(mut xs), 1))\n}}\n"
+    ));
+    assert_eq!(code, "R6");
+}

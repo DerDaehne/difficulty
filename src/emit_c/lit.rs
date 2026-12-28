@@ -21,7 +21,6 @@ struct FnState<'a> {
     lows: HashMap<&'a str, i64>,
     steady: HashSet<&'a str>,
     operands: Vec<super::Operand>,
-    idx_temps: HashMap<(u32, u32), String>,
     ret: Ty,
     in_test: bool,
     nested: usize,
@@ -43,7 +42,6 @@ impl<'a> Emitter<'a> {
             lows: std::mem::take(&mut self.lows),
             steady: std::mem::take(&mut self.steady),
             operands: std::mem::take(&mut self.operands),
-            idx_temps: std::mem::take(&mut self.idx_temps),
             ret: self.ret,
             in_test: self.in_test,
             nested: std::mem::take(&mut self.nested),
@@ -64,7 +62,6 @@ impl<'a> Emitter<'a> {
         self.lows = s.lows;
         self.steady = s.steady;
         self.operands = s.operands;
-        self.idx_temps = s.idx_temps;
         self.ret = s.ret;
         self.in_test = s.in_test;
         self.nested = s.nested;
@@ -306,8 +303,8 @@ impl<'a> Emitter<'a> {
     }
 
     /// `f(args)` for a function value `f`: a parameter or captured value, a field, an
-    /// element. Anything but a name is copied into a temporary first, so that the call
-    /// keeps the code alive however its arguments change the place.
+    /// element. Anything but a name that no argument changes is copied into a temporary first,
+    /// so that the call keeps the code alive however its arguments change the place.
     pub(super) fn call_value(
         &mut self,
         e: &'a Expr,
@@ -326,7 +323,9 @@ impl<'a> Emitter<'a> {
             .collect();
         let (pre, fv) = match &f.kind {
             _ if self.held(f).is_some() => (String::new(), self.bor(f)),
-            ExprKind::Ident(n) => (String::new(), self.name_ref(n)),
+            ExprKind::Ident(n) if !args.iter().any(|a| self.sets(a, n)) => {
+                (String::new(), self.name_ref(n))
+            }
             _ => {
                 let t = self.ty(f);
                 let v = self.bor(f);

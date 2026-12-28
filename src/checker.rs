@@ -1758,7 +1758,9 @@ impl<'a> Checker<'a> {
             let slot = if root == "self" && f.mut_self.is_none() {
                 Some(None)
             } else {
-                f.params.iter().position(|p| p.name == root).map(Some)
+                (f.params.iter())
+                    .position(|p| p.name == root && p.mut_pos.is_none())
+                    .map(Some)
             };
             match slot {
                 Some(k) => {

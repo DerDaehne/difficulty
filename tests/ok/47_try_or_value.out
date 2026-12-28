@@ -8,3 +8,6 @@ err(Bad.Missing)
 err(Bad.Odd)
 ok(4)
 err(Bad.Odd)
+err("after 2")
+err("none yet")
+["after 1", "after 2"]

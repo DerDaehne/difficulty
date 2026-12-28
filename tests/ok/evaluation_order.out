@@ -1,0 +1,57 @@
+say 0
+newer 2
+newer 2 ["new 2", "newer 2"]
+new 2newer 2
+501
+3
+["newer 2"]
+true
+newer
+2
+newer
+new 2newer 2newer 2
+new 2-2-newer 2
+say 0
+say 1
+2
+6
+[[5, 7], [7, 8]]
+table
+say 1
+say 0
+3
+30
+b2
+r2
+["two 3"]
+20
+8
+2
+4
+say 2
+y
+5 3 5 xyz
+7
+say 1
+2
+5
+1
+say 0
+say 8
+[[1, 2, 8], [3, 4, 1]]
+[0, 2, 8, 9] [[1, 2, 8], [3, 4, 1]]
+[[0, 2, 8, 9], [3, 4, 1]]
+7
+[[5, 7], [7, 8]]
+[1, 8, 9]
+say 4
+say 0
+say 2
+say 5
+[4, 8, 5]
+say 1
+say 0
+[6, 7, 5]
+say 10
+13
+11

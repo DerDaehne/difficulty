@@ -3645,6 +3645,24 @@ Teil 1 legt den Ganzzahl-Teil fest:
 - `<<` und `>>` verschieben um `0 … 63` Stellen; `>>` ist arithmetisch (füllt mit dem Vorzeichen). `<<` rechnet auf den 64 Bits: was über Bit 63 hinausgeschoben wird, geht verloren, ohne Abbruch, beim Kompilieren wie zur Laufzeit. Andere Weiten brechen ab (R14).
 - `wrap_add`, `wrap_sub`, `wrap_mul` rechnen modulo 2⁶⁴ (§4.3).
 - Auswertungsreihenfolge: Operanden von links nach rechts, Argumente von links nach rechts, bei einer Zuweisung erst der Ort, dann der Wert. Bei `xs[f()] = g()` heißt das: zuerst die Teilausdrücke des Ortes von links nach rechts (`f()`, auch verschachtelte Indizes und Felder), dann der Wert (`g()`), erst danach die Indexprüfung (R14) und das Schreiben; ändert `g()` die Liste, gilt die Prüfung für die Liste nach `g()`. Dasselbe gilt für `+=` und die anderen Zuweisungsoperatoren (der alte Wert wird erst nach `g()` gelesen) und für `m[k] = v` (erst `k`, dann `v`).
+- **Lesen eines Elements.** Für `xs[i]`, `s[i]` und `m[k]` gilt dasselbe wie beim Schreiben: erst die Indizes von links nach rechts, dann der Zugriff auf die Liste, den Text oder die Map, die danach in der Variablen steht; erst dabei wird der Index geprüft (R14). Beginnt der Ausdruck nicht mit einer Variablen (`f()[g()]`), kommt dieser Wert zuerst. Jeder andere Operand ist fertig gelesen, bevor der nächste an der Reihe ist: `xs.len() + f(mut xs)`, `g(xs[0], f(mut xs))` und `xs.slice(f(mut xs), 2)` nehmen links den Wert vor `f`. Von einem Ort, den ein Aufruf ändert (`mut xs[i]`, `xs[i].push(v)`), werden die Indizes der Reihe nach mit den anderen Argumenten ausgewertet; gelesen und geändert wird er erst danach.
+
+```dif
+int renew(mut []int xs) {
+	xs = [7, 8]
+	return 1
+}
+
+void main() {
+	[]int xs = [1, 2]
+	print(xs[renew(mut xs)])
+	xs = [1, 2, 3]
+	print(xs.len() + renew(mut xs))
+	print(xs)
+}
+```
+
+Ausgabe: `8`, `4`, `[7, 8]`.
 
 ```dif snippet
 print(-7 / 2)

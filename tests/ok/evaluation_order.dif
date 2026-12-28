@@ -1,0 +1,187 @@
+// The indices of an element first, left to right, then the element of what is in the variable by
+// then; any other operand is read before the next one runs (R29).
+struct Box {
+	[]str names
+	[][]int rows
+}
+
+int Box.refresh(mut self) {
+	self.names = ["r{self.names.len()}", "s"]
+	return 0
+}
+
+str Box.first(mut self) {
+	return self.names[self.refresh()]
+}
+
+int say(int x) {
+	print("say {x}")
+	return x
+}
+
+int next(mut int x) {
+	x += 1
+	return x
+}
+
+int renew(mut []str xs) {
+	xs = ["new {xs.len()}", "newer {xs.len()}"]
+	return 1
+}
+
+int renew_rows(mut [][]int rows) {
+	rows = [[5, 6], [7, 8]]
+	return 1
+}
+
+int refill(mut Box b) {
+	b = Box{names: ["b{b.names.len()}", "c"], rows: [[10], [20, 30]]}
+	return 1
+}
+
+int replace(mut []Box boxes) {
+	boxes = [Box{names: ["one"], rows: []}, Box{names: ["two {boxes.len()}"], rows: []}]
+	return 1
+}
+
+int shorten(mut str s) {
+	s = "{s.len()} xyz"
+	return 3
+}
+
+str rename(mut map[str]int m) {
+	m = {"key {m.len()}": 7}
+	return "key 1"
+}
+
+int swap_in(mut int(int) f) {
+	int k = f(1)
+	f = int(int x) { return x * k }
+	return 3
+}
+
+[]int row(mut int i) {
+	i += 1
+	return [10, 20, 30]
+}
+
+[][]int table() {
+	print("table")
+	return [[1, 2], [3, 4]]
+}
+
+int count(str first, int rest) {
+	return first.len() * 100 + rest
+}
+
+void grow(mut []int one, [][]int before) {
+	one.push(9)
+	one[0] = 0
+	print("{one} {before}")
+}
+
+void set(int before, mut int a, mut int b, int after) {
+	a = before
+	b = after
+}
+
+void elements() {
+	[]str xs = ["old {say(0)}", "older"]
+	print(xs[renew(mut xs)])
+	print("{xs[renew(mut xs)]} {xs}")
+	print(xs[0] + xs[renew(mut xs)])
+	print(count(xs[0], renew(mut xs)))
+	print(xs.len() + renew(mut xs))
+	print(xs.slice(renew(mut xs), 2))
+	print(xs[0] == xs[renew(mut xs) - 1])
+	for str part in xs[renew(mut xs)].split(" ") { print(part) }
+	switch xs[renew(mut xs)] {
+	case "newer 2":
+		print("newer")
+	default:
+		print("other")
+	}
+	print(xs.join(xs[renew(mut xs)]))
+	str sep = "-{xs.len()}-"
+	print(xs.join(sep))
+}
+
+void nested() {
+	[][]int rows = [[1, 2], [3, 4]]
+	print(rows[say(0)][say(1)])
+	print(rows[0][renew_rows(mut rows)])
+	rows[0][renew_rows(mut rows)] += 1
+	print(rows)
+	print(table()[say(1)][say(0)])
+	Box b = Box{names: ["a"], rows: [[1]]}
+	print(b.rows[refill(mut b)][refill(mut b)])
+	print(b.names[refill(mut b) - 1])
+	print(b.first())
+	[]Box boxes = [b, b, b]
+	print(boxes[replace(mut boxes)].names)
+	int i = 0
+	print(row(mut i)[i])
+	print(rows[i][next(mut i) - 1])
+	print(i)
+	int seen = rows[if i == 2 {
+		rows = [[0], [4]]
+		1
+	} else {
+		0
+	}][0]
+	print(seen)
+}
+
+void texts_and_maps() {
+	str s = "ab {say(2)}"
+	print(s[shorten(mut s)])
+	print("{s.len()} {shorten(mut s)} {s}")
+	map[str]int m = {"a": 1}
+	print(m[rename(mut m)] ?? 0)
+	[]map[str]int ms = [{"a": 1}, {"b": 2}]
+	print(ms[say(1)]["b"] ?? say(9))
+	int i = 0
+	ms = [{"1": 5}, {"1": 6}]
+	print(ms[i]["{next(mut i)}"] ?? 0)
+	print(i)
+}
+
+void changed_places() {
+	[][]int rows = [[1, 2], [3, 4]]
+	rows[say(0)].push(say(8))
+	int k = 0
+	rows[next(mut k)].push(k)
+	print(rows)
+	grow(mut rows[0], rows)
+	print(rows)
+	print(next(mut rows[0][renew_rows(mut rows)]))
+	print(rows)
+	[]int xs = [1, 2, 3]
+	int last = xs.len() - 1
+	set(8, mut xs[k], mut xs[last], 9)
+	print(xs)
+	set(say(4), mut xs[say(0)], mut xs[say(2)], say(5))
+	print(xs)
+	xs[say(1)] = if xs.len() == 3 {
+		xs[say(0)] = 6
+		7
+	} else {
+		8
+	}
+	print(xs)
+}
+
+void function_values() {
+	int base = say(10)
+	int(int) f = int(int x) { return x + base }
+	print(f(swap_in(mut f)))
+	print(f(1))
+}
+
+void main() {
+	elements()
+	nested()
+	texts_and_maps()
+	changed_places()
+	function_values()
+}

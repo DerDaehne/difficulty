@@ -384,3 +384,11 @@ pub fn place_indices(place: &Expr) -> Vec<&Expr> {
         _ => Vec::new(),
     }
 }
+
+/// The variable or the value that the place `e` starts from.
+pub fn place_start(e: &Expr) -> &Expr {
+    match &e.kind {
+        ExprKind::Paren(x) | ExprKind::Field(x, _) | ExprKind::Index(x, ..) => place_start(x),
+        _ => e,
+    }
+}

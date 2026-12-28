@@ -26,6 +26,16 @@ int!Bad sum([]?int xs, [](int!str) ys) {
 	return total
 }
 
+// the value after `or` is read in every round, so the round before keeps it
+int!str last([](int!str) xs, mut []str seen) {
+	str text = "none yet"
+	for int n in try xs or text {
+		text = "after {n}"
+		seen.push(text)
+	}
+	return seen.len()
+}
+
 void main() {
 	print(half(6))
 	print(half(none))
@@ -38,4 +48,8 @@ void main() {
 	int!Bad(?int) own = int!Bad(?int x) { return try x or Bad.Odd }
 	print(own(4))
 	print(own(none))
+	[]str seen = []
+	print(last([1, 2, err("no {4}"), 5], mut seen))
+	print(last([err("no {5}")], mut seen))
+	print(seen)
 }

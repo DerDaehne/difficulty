@@ -153,14 +153,17 @@ impl<'a> Emitter<'a> {
             unreachable!("an index of a map")
         };
         let (kt, vt) = self.info.maps[i as usize];
-        let (pre, v) = self.ordered(&[Arg::Ref(base), Arg::RefAt(idx, kt)]);
+        let outer = self.held.clone();
+        let pre = self.before_key(base, idx);
+        let (map, key) = (self.bor(base), self.bor(idx));
+        let key = self.wrap(kt, self.ty(idx), key);
+        self.held = outer;
         let copy = self.copy(vt, "*p_");
         let body = format!(
-            "({{ {kc} k_ = {}; const {vc} *p_ = (const {vc} *)dif_map_get(&{}, &{}, {}, &k_, {}); {} }})",
-            v[1],
+            "({{ {kc} k_ = {}; const {vc} *p_ = (const {vc} *)dif_map_get(&{}, &{}, {map}, &k_, {}); {} }})",
+            key,
             self.dty(kt),
             self.dty(vt),
-            v[0],
             self.place(bp),
             {
                 let opt = self.c_ty(self.ty(e));
@@ -170,6 +173,21 @@ impl<'a> Emitter<'a> {
             vc = self.c_ty(vt),
         );
         Self::with_pre(pre, body)
+    }
+
+    /// The C that evaluates what comes before the key `idx` of the map `base`, where C leaves
+    /// that order open (R29). The key itself always comes before the lookup.
+    fn before_key(&mut self, base: &'a Expr, idx: &'a Expr) -> String {
+        let start = place_start(base);
+        let is_variable = matches!(start.kind, ExprKind::Ident(_) | ExprKind::SelfRef);
+        let mut parts = place_indices(base);
+        parts.extend((!is_variable).then_some(start));
+        parts.push(idx);
+        if self.conflict(&parts) {
+            Self::sequence(self.hold_indices(base))
+        } else {
+            String::new()
+        }
     }
 
     // ---- conversions T(x) (R31) ----
@@ -438,6 +456,9 @@ impl<'a> Emitter<'a> {
             "filter" | "map" | "sort_by" | "any" | "all" => {
                 items.push(Arg::Ref(&args[0]));
             }
+            // a literal holds no memory that the call must release
+            "join" if self.plain(&args[0]) => items.push(Arg::Val(&args[0], Ty::Str)),
+            "join" => items.push(Arg::Ref(&args[0])),
             _ => items.extend(args.iter().map(|a| Arg::Val(a, Ty::Int))),
         }
         let (pre, v) = self.ordered(&items);

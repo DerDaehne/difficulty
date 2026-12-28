@@ -1,0 +1,15 @@
+// expect: error[R6] 7:2
+struct P {
+	int x
+}
+
+void reset(mut P p) {
+	p.x = 1
+	p = P{x: 2}
+}
+
+void main() {
+	P p = P{x: 0}
+	reset(mut p)
+	print(p)
+}

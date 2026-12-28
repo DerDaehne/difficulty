@@ -97,8 +97,8 @@ use it or discard it: `_ = f(x)`.
 **Numbers (R29, R14).** Overflow of `+ - *` and unary `-` aborts; `a.wrap_add(b)`
 `wrap_sub` `wrap_mul` wrap modulo 2^bits of the type (`(0).wrap_sub(x)`). `/` rounds toward 0,
 `%` has the sign of the dividend (`-7 / 2 == -3`, `-7 % 3 == -1`). Division by 0 and
-`INT_MIN / -1` abort. Shifts take 0 … 63 places, `>>` keeps the sign. Operands and
-arguments are evaluated left to right. Literals: `1_000`, `0xff`, `0b1010`, no leading zeros.
+`INT_MIN / -1` abort. Shifts take 0 … 63 places, `>>` keeps the sign. Operands run
+left to right, in `x[i]` `i` first. Literals: `1_000`, `0xff`, `0b1010`, no leading zeros.
 Literals and `const` are computed exactly at compile time; only the result must fit; a
 certain abort there (`1 / 0`) is R14.
 

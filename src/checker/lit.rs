@@ -386,7 +386,8 @@ impl<'a> Checker<'a> {
                 if !fr.declared.contains(&root) {
                     continue; // a captured name: reported as a lost change already
                 }
-                if l.params.iter().any(|p| p.name == root) {
+                let is_copy = |p: &Param| p.name == root && p.mut_pos.is_none();
+                if l.params.iter().any(is_copy) {
                     let msg = format!("the change to `{place}` is lost: `{root}` is a copy");
                     self.err("R6.lost_copy", pos, msg, None);
                 } else {

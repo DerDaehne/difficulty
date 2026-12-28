@@ -13,6 +13,7 @@ use crate::ast::*;
 use crate::checker::{Import, Info, Num, Ty, TypeBody};
 use crate::diag::Pos;
 use crate::files::Files;
+use crate::live;
 use names::{Places, Taken};
 
 mod builtins;
@@ -349,7 +350,6 @@ fn emitter<'a>(unit: &Unit<'a>) -> Emitter<'a> {
         uid: 0,
         lows: HashMap::new(),
         steady: HashSet::new(),
-        idx_temps: HashMap::new(),
         caps: HashMap::new(),
         lit_protos: String::new(),
         lit_defs: String::new(),
@@ -411,8 +411,8 @@ struct Emitter<'a> {
     bufs: Vec<String>,
     /// What the open blocks do when they end, innermost last; each block from its last entry back.
     scopes: Vec<Vec<AtEnd<'a>>>,
-    /// The values of deferred calls, by span: the variables that hold receivers and arguments,
-    /// and the indices of the places that the call changes (R23).
+    /// Values evaluated ahead of the C that uses them, by span of the expression: the receivers
+    /// and arguments of deferred calls (R23), and what comes before an access to a place (R29).
     held: HashMap<(u32, u32), String>,
     /// `scopes.len()` at the start of the body of each open loop.
     loops: Vec<usize>,
@@ -428,9 +428,6 @@ struct Emitter<'a> {
     lows: HashMap<&'a str, i64>,
     /// The `int` parameters of the current function that are never changed.
     steady: HashSet<&'a str>,
-    /// Runtime indices of the `mut` places of the call being built, by span of the index:
-    /// evaluated once, before the overlap check (R6).
-    idx_temps: HashMap<(u32, u32), String>,
     /// The values a literal captured, by name: where its body finds them.
     caps: HashMap<String, String>,
     /// Environments and prototypes of literals and wrappers; their definitions.
@@ -442,83 +439,6 @@ struct Emitter<'a> {
     items: Vec<parts::Item>,
     /// The helpers that the text written so far refers to.
     uses: RefCell<BTreeSet<types::Helper>>,
-}
-
-/// Does `n` get changed in `stmts`: assigned, or passed as `mut`?
-fn changes(stmts: &[Stmt], n: &str) -> bool {
-    stmts.iter().any(|s| match s {
-        Stmt::Var(v) => sets(&v.value, n),
-        Stmt::Assign { place, value, .. } => {
-            matches!(&place.kind, ExprKind::Ident(p) if p == n) || sets(value, n)
-        }
-        Stmt::If {
-            branches,
-            otherwise,
-            ..
-        } => {
-            branches
-                .iter()
-                .any(|(c, b)| sets(c, n) || changes(&b.stmts, n))
-                || otherwise.as_ref().is_some_and(|b| changes(&b.stmts, n))
-        }
-        Stmt::While { cond, body, .. } => sets(cond, n) || changes(&body.stmts, n),
-        Stmt::For { iter, body, .. } => sets(iter, n) || changes(&body.stmts, n),
-        Stmt::Switch {
-            subject,
-            cases,
-            default,
-            ..
-        } => {
-            sets(subject, n)
-                || cases.iter().any(|c| changes(&c.body.stmts, n))
-                || default.as_ref().is_some_and(|d| changes(&d.0.stmts, n))
-        }
-        Stmt::Return(e, _) => e.as_ref().is_some_and(|e| sets(e, n)),
-        Stmt::Call(e) | Stmt::Discard(e, _) => sets(e, n),
-        Stmt::Defer(call, _) => changes(std::slice::from_ref(&**call), n),
-        Stmt::Break(_) | Stmt::Continue(_) => false,
-    })
-}
-
-fn sets(e: &Expr, n: &str) -> bool {
-    match &e.kind {
-        ExprKind::Mut(x) => matches!(&x.kind, ExprKind::Ident(p) if p == n) || sets(x, n),
-        ExprKind::Named(_, x)
-        | ExprKind::Unary(_, x)
-        | ExprKind::Paren(x)
-        | ExprKind::Field(x, _)
-        | ExprKind::SomeVal(x)
-        | ExprKind::ErrVal(x)
-        | ExprKind::OkVal(Some(x)) => sets(x, n),
-        ExprKind::Try(x, or) => sets(x, n) || or.as_ref().is_some_and(|o| sets(&o.alt, n)),
-        ExprKind::Binary(_, l, r, _) | ExprKind::Index(l, r, _) => sets(l, n) || sets(r, n),
-        ExprKind::ListLit(items) => items.iter().any(|x| sets(x, n)),
-        ExprKind::MapLit(entries) => entries.iter().any(|(k, v)| sets(k, n) || sets(v, n)),
-        ExprKind::Call(f, args) => sets(f, n) || args.iter().any(|a| sets(a, n)),
-        ExprKind::StructLit(_, inits) => inits.iter().any(|i| sets(&i.value, n)),
-        ExprKind::Str(segs) => segs
-            .iter()
-            .any(|s| matches!(s, StrSeg::Expr(x) if sets(x, n))),
-        ExprKind::IfExpr(branches, last) => {
-            let vb = |b: &ValueBlock| {
-                changes(&b.stmts, n) || b.value.as_ref().is_some_and(|v| sets(v, n))
-            };
-            branches.iter().any(|(c, b)| sets(c, n) || vb(b)) || vb(last)
-        }
-        // no `_` arm: a new expression kind must be classified here (it could change `n`)
-        ExprKind::Int(_)
-        | ExprKind::Float(_)
-        | ExprKind::Rune(_)
-        | ExprKind::Bool(_)
-        | ExprKind::Ident(_)
-        | ExprKind::SelfRef
-        | ExprKind::NoneVal
-        | ExprKind::OkVal(None)
-        | ExprKind::FuncLit(_)
-        | ExprKind::TypeApp(..)
-        | ExprKind::Missing
-        | ExprKind::BlockAfterCall => false,
-    }
 }
 
 /// A C string literal; bytes outside printable ASCII as octal escapes.
@@ -547,7 +467,101 @@ fn c_int(v: i64) -> String {
     }
 }
 
-impl Emitter<'_> {
+impl<'a> Emitter<'a> {
+    /// Does `n` get changed in `stmts`: assigned, passed as `mut`, or by a method?
+    fn changes(&self, stmts: &'a [Stmt], n: &str) -> bool {
+        let is_n = |p: &'a Expr| self.path_of(p).is_some_and(|(root, _)| root == n);
+        stmts.iter().any(|s| match s {
+            Stmt::Var(v) => self.sets(&v.value, n),
+            Stmt::Assign { place, value, .. } => {
+                is_n(place) || self.sets(place, n) || self.sets(value, n)
+            }
+            Stmt::If {
+                branches,
+                otherwise,
+                ..
+            } => {
+                branches
+                    .iter()
+                    .any(|(c, b)| self.sets(c, n) || self.changes(&b.stmts, n))
+                    || otherwise
+                        .as_ref()
+                        .is_some_and(|b| self.changes(&b.stmts, n))
+            }
+            Stmt::While { cond, body, .. } => self.sets(cond, n) || self.changes(&body.stmts, n),
+            Stmt::For { iter, body, .. } => self.sets(iter, n) || self.changes(&body.stmts, n),
+            Stmt::Switch {
+                subject,
+                cases,
+                default,
+                ..
+            } => {
+                self.sets(subject, n)
+                    || cases.iter().any(|c| self.changes(&c.body.stmts, n))
+                    || default
+                        .as_ref()
+                        .is_some_and(|d| self.changes(&d.0.stmts, n))
+            }
+            Stmt::Return(e, _) => e.as_ref().is_some_and(|e| self.sets(e, n)),
+            Stmt::Call(e) | Stmt::Discard(e, _) => self.sets(e, n),
+            Stmt::Defer(call, _) => self.changes(std::slice::from_ref(&**call), n),
+            Stmt::Break(_) | Stmt::Continue(_) => false,
+        })
+    }
+
+    /// Does evaluating `e` change the variable `n`?
+    fn sets(&self, e: &'a Expr, n: &str) -> bool {
+        let is_n = |p: &'a Expr| self.path_of(p).is_some_and(|(root, _)| root == n);
+        match &e.kind {
+            ExprKind::Mut(x)
+            | ExprKind::Named(_, x)
+            | ExprKind::Unary(_, x)
+            | ExprKind::Paren(x)
+            | ExprKind::Field(x, _)
+            | ExprKind::SomeVal(x)
+            | ExprKind::ErrVal(x)
+            | ExprKind::OkVal(Some(x)) => self.sets(x, n),
+            ExprKind::Try(x, or) => {
+                self.sets(x, n) || or.as_ref().is_some_and(|o| self.sets(&o.alt, n))
+            }
+            ExprKind::Binary(_, l, r, _) | ExprKind::Index(l, r, _) => {
+                self.sets(l, n) || self.sets(r, n)
+            }
+            ExprKind::ListLit(items) => items.iter().any(|x| self.sets(x, n)),
+            ExprKind::MapLit(entries) => entries
+                .iter()
+                .any(|(k, v)| self.sets(k, n) || self.sets(v, n)),
+            ExprKind::Call(f, args) => {
+                self.changed_places(e).into_iter().any(is_n)
+                    || self.sets(f, n)
+                    || args.iter().any(|a| self.sets(a, n))
+            }
+            ExprKind::StructLit(_, inits) => inits.iter().any(|i| self.sets(&i.value, n)),
+            ExprKind::Str(segs) => segs
+                .iter()
+                .any(|s| matches!(s, StrSeg::Expr(x) if self.sets(x, n))),
+            ExprKind::IfExpr(branches, last) => {
+                let vb = |b: &'a ValueBlock| {
+                    self.changes(&b.stmts, n) || b.value.as_ref().is_some_and(|v| self.sets(v, n))
+                };
+                branches.iter().any(|(c, b)| self.sets(c, n) || vb(b)) || vb(last)
+            }
+            // no `_` arm: a new expression kind must be classified here (it could change `n`)
+            ExprKind::Int(_)
+            | ExprKind::Float(_)
+            | ExprKind::Rune(_)
+            | ExprKind::Bool(_)
+            | ExprKind::Ident(_)
+            | ExprKind::SelfRef
+            | ExprKind::NoneVal
+            | ExprKind::OkVal(None)
+            | ExprKind::FuncLit(_)
+            | ExprKind::TypeApp(..)
+            | ExprKind::Missing
+            | ExprKind::BlockAfterCall => false,
+        }
+    }
+
     /// Can evaluating `e` have an effect that order matters for (R29)? A call can change a
     /// place; `try` can leave the function, so it must happen before whatever follows it.
     /// `wrap_add` and its kin on integers and `len` change nothing: only their operands count.
@@ -626,6 +640,24 @@ enum Arg<'a> {
     Ref(&'a Expr),
     RefAt(&'a Expr, Ty),
     Addr(&'a Expr),
+}
+
+impl<'a> Arg<'a> {
+    /// The operand if the call takes its value.
+    fn value(&self) -> Option<&'a Expr> {
+        match *self {
+            Arg::Val(e, _) | Arg::Ref(e) | Arg::RefAt(e, _) => Some(e),
+            Arg::Addr(_) => None,
+        }
+    }
+
+    /// What is evaluated before the call: the operand, or the indices of a place.
+    fn parts(&self) -> Vec<&'a Expr> {
+        match *self {
+            Arg::Addr(e) => place_indices(e),
+            _ => self.value().into_iter().collect(),
+        }
+    }
 }
 
 impl<'a> Emitter<'a> {
@@ -1505,7 +1537,7 @@ impl<'a> Emitter<'a> {
         self.start_fn(ret, false);
         self.steady = (f.params.iter())
             .filter(|p| p.mut_pos.is_none() && self.ty_of(&p.ty) == Ty::Int)
-            .filter(|p| !changes(&f.body.stmts, &p.name))
+            .filter(|p| !self.changes(&f.body.stmts, &p.name))
             .map(|p| p.name.as_str())
             .collect();
         if let Some(r) = &f.recv {
@@ -1766,24 +1798,94 @@ impl<'a> Emitter<'a> {
     /// The parts of the place first, left to right, then the value, and only then the check of
     /// the indices and the write (R29): the indices are evaluated into temporaries here.
     fn assign(&mut self, place: &'a Expr, op: &str, value: &'a Expr, pos: Pos, d: usize) {
-        self.hoist_indices(place, d);
+        let outer = self.held.clone();
+        for step in self.hold_indices(place) {
+            self.line(d, &format!("{step};"));
+        }
         self.assign_inner(place, op, value, pos, d);
-        self.idx_temps.clear();
+        self.held = outer;
     }
 
-    fn hoist_indices(&mut self, e: &'a Expr, d: usize) {
+    /// The C assignments that evaluate what comes before the access to the place `e`, left to
+    /// right: the value it starts from, unless that is a variable, and the indices. The key of a
+    /// map stays with its access.
+    fn hold_indices(&mut self, e: &'a Expr) -> Vec<String> {
         match &e.kind {
-            ExprKind::Paren(x) | ExprKind::Field(x, _) => self.hoist_indices(x, d),
+            ExprKind::Paren(x) => self.hold_indices(x),
+            ExprKind::Field(x, _) if self.enum_of(x).is_none() => self.hold_indices(x),
             ExprKind::Index(b, i, _) => {
-                self.hoist_indices(b, d);
-                if matches!(self.ty(b), Ty::List(_)) && !self.plain(i) {
-                    let v = self.at(Ty::Int, i);
-                    let t = self.temp("int64_t".into(), "t");
-                    self.line(d, &format!("{t} = {v};"));
-                    self.idx_temps.insert((i.pos.offset, i.end), t);
+                let mut steps = self.hold_indices(b);
+                if !matches!(self.ty(b), Ty::Map(_)) {
+                    steps.extend(self.hold(i, Ty::Int));
                 }
+                steps
             }
-            _ => {}
+            ExprKind::Ident(_) | ExprKind::SelfRef => Vec::new(),
+            _ => self.hold(e, self.ty(e)).into_iter().collect(),
+        }
+    }
+
+    /// The C assignment that evaluates `e` now; from here on its temporary stands for `e`.
+    fn hold(&mut self, e: &'a Expr, t: Ty) -> Option<String> {
+        if self.plain(e) || self.held(e).is_some() {
+            return None;
+        }
+        let v = self.at(t, e);
+        let (name, step) = if self.managed(t) {
+            let m = self.mtemp(t);
+            let step = format!("{}, {m} = {v}", self.drop_e(t, &m));
+            (m, step)
+        } else {
+            let m = self.temp(self.c_ty(t), "t");
+            let step = format!("{m} = {v}");
+            (m, step)
+        };
+        self.held.insert((e.pos.offset, e.end), name);
+        Some(step)
+    }
+
+    /// The C of an access to the place `e` that `access` writes. What comes before the access
+    /// goes into temporaries first where C leaves the order open (R29).
+    fn in_place(&mut self, e: &'a Expr, access: impl FnOnce(&mut Self) -> String) -> String {
+        if !self.order_is_open(e) {
+            return access(self);
+        }
+        let outer = self.held.clone();
+        let pre = Self::sequence(self.hold_indices(e));
+        let v = access(self);
+        self.held = outer;
+        Self::with_pre(pre, v)
+    }
+
+    fn sequence(steps: Vec<String>) -> String {
+        steps.into_iter().map(|s| s + ", ").collect()
+    }
+
+    /// Does the C of the place `e` leave open what runs first: an index, another index, or the
+    /// read of the variable or value it starts from?
+    fn order_is_open(&self, e: &'a Expr) -> bool {
+        let indices = place_indices(e);
+        // an element of an element is looked up only after every index
+        let late = indices.iter().skip(1).any(|i| self.has_call(i));
+        let parts: Vec<_> = std::iter::once(place_start(e)).chain(indices).collect();
+        late || self.conflict(&parts)
+    }
+
+    /// Does the order of any two of the expressions matter?
+    fn conflict(&self, parts: &[&'a Expr]) -> bool {
+        (parts.iter().enumerate()).any(|(k, a)| parts[k + 1..].iter().any(|b| self.clash(a, b)))
+    }
+
+    fn clash(&self, a: &'a Expr, b: &'a Expr) -> bool {
+        self.has_call(a) && self.disturbs(a, b) || self.has_call(b) && self.disturbs(b, a)
+    }
+
+    /// Can the calls in `a` change what `b` gives, or run before an abort in `b`?
+    fn disturbs(&self, a: &'a Expr, b: &'a Expr) -> bool {
+        match &b.kind {
+            ExprKind::Ident(n) => self.sets(a, n),
+            ExprKind::SelfRef => self.sets(a, "self"),
+            _ => !self.plain(b) && self.held(b).is_none(),
         }
     }
 
@@ -2031,14 +2133,12 @@ impl<'a> Emitter<'a> {
                 match bt {
                     Ty::List(i) => {
                         let el = self.info.lists[i as usize];
-                        let l = self.bor(base);
-                        let i = self.at(Ty::Int, idx);
-                        Some(format!(
-                            "(*(const {} *)dif_list_at(&{}, {l}, {i}, {}))",
-                            self.c_ty(el),
-                            self.dty(el),
-                            self.place(*bp)
-                        ))
+                        let element = self.in_place(e, |s| {
+                            let l = s.bor(base);
+                            let i = s.at(Ty::Int, idx);
+                            format!("dif_list_at(&{}, {l}, {i}, {})", s.dty(el), s.place(*bp))
+                        });
+                        Some(format!("(*(const {} *){element})", self.c_ty(el)))
                     }
                     _ => None,
                 }
@@ -2095,7 +2195,7 @@ impl<'a> Emitter<'a> {
                 Ty::List(i) => {
                     let el = self.info.lists[i as usize];
                     let l = self.lvalue(base);
-                    let i = self.index_value(idx);
+                    let i = self.at(Ty::Int, idx);
                     format!(
                         "(*({} *)dif_list_wat(&{}, &({l}), {i}, {}))",
                         self.c_ty(el),
@@ -2248,11 +2348,11 @@ impl<'a> Emitter<'a> {
             ExprKind::TypeApp(..) | ExprKind::Missing | ExprKind::BlockAfterCall => "0".into(),
             ExprKind::ListLit(items) => self.list_lit(e, items),
             ExprKind::MapLit(entries) => self.map_lit(e, entries),
-            ExprKind::Index(base, idx, bp) if self.ty(base) == Ty::Str => {
-                let (pre, v) = self.ordered(&[Arg::Ref(base), Arg::Val(idx, Ty::Int)]);
-                let at = format!("dif_str_at({}, {}, {})", v[0], v[1], self.place(*bp));
-                Self::with_pre(pre, at)
-            }
+            ExprKind::Index(base, idx, bp) if self.ty(base) == Ty::Str => self.in_place(e, |s| {
+                let text = s.bor(base);
+                let i = s.at(Ty::Int, idx);
+                format!("dif_str_at({text}, {i}, {})", s.place(*bp))
+            }),
             ExprKind::Index(base, idx, bp) => self.map_get(e, base, idx, *bp),
             // at a `?T!E` place the checker records the result type: build the `?T`, then wrap it
             ExprKind::NoneVal | ExprKind::SomeVal(_) => {
@@ -2704,37 +2804,50 @@ impl<'a> Emitter<'a> {
     }
 
     /// Operands left to right (R29): when one of them calls something, all of them go
-    /// into temporaries first (a call can change a place another operand reads).
+    /// into temporaries first (a call can change a place another operand reads). A place that is
+    /// changed is looked up last; before that only its indices are evaluated.
     fn ordered(&mut self, items: &[Arg<'a>]) -> (String, Vec<String>) {
-        let calls = items.iter().any(
-            |a| matches!(a, Arg::Val(e, _) | Arg::Ref(e) | Arg::RefAt(e, _) if self.has_call(e)),
-        );
+        self.ordered_call(items, None)
+    }
+
+    /// `ordered` for a call at `at` whose C arguments are the operands themselves: with the check
+    /// that two places it changes do not overlap (R6).
+    fn ordered_call(&mut self, items: &[Arg<'a>], at: Option<Pos>) -> (String, Vec<String>) {
+        let overlaps = at.map_or(Vec::new(), |_| self.overlaps(items));
+        let open = self.place_is_early(items);
+        let calls = items
+            .iter()
+            .any(|a| a.value().is_some_and(|e| self.has_call(e)));
+        let early = items.len() >= 2 && (calls || open || at.is_some() && self.shares(items));
+        let outer = self.held.clone();
         let mut pre = String::new();
         let mut vals = Vec::new();
         for a in items {
             match *a {
-                Arg::Addr(e) => vals.push(format!("(&({}))", self.lvalue(e))),
+                Arg::Addr(e) => {
+                    if open || !overlaps.is_empty() || self.order_is_open(e) {
+                        pre += &Self::sequence(self.hold_indices(e));
+                    }
+                    vals.push(format!("(&({}))", self.lvalue(e)));
+                }
                 Arg::Val(e, want) => {
                     let v = self.at(want, e);
-                    let plain = self.plain(e);
-                    if calls && items.len() >= 2 && !plain {
-                        if self.managed(want) {
-                            // moved into the call: nothing is left to release
-                            let t = self.mtemp(want);
-                            let _ = write!(pre, "{t} = {v}, ");
-                            vals.push(Self::take_temp(&t));
-                        } else {
-                            let t = self.temp(self.c_ty(want), "t");
-                            let _ = write!(pre, "{t} = {v}, ");
-                            vals.push(t);
-                        }
-                    } else {
+                    if !early || self.plain(e) {
                         vals.push(v);
+                    } else if self.managed(want) {
+                        // moved into the call: nothing is left to release
+                        let t = self.mtemp(want);
+                        let _ = write!(pre, "{t} = {v}, ");
+                        vals.push(Self::take_temp(&t));
+                    } else {
+                        let t = self.temp(self.c_ty(want), "t");
+                        let _ = write!(pre, "{t} = {v}, ");
+                        vals.push(t);
                     }
                 }
                 Arg::Ref(e) | Arg::RefAt(e, _) => {
                     let t = self.ty(e);
-                    let v = if calls && items.len() >= 2 && !self.plain(e) {
+                    let v = if early && !self.plain(e) {
                         let v = self.expr(e);
                         if self.managed(t) {
                             let m = self.mtemp(t);
@@ -2755,7 +2868,38 @@ impl<'a> Emitter<'a> {
                 }
             }
         }
+        for equal in overlaps {
+            pre += &self.overlap_check(&equal, at.unwrap_or_default());
+        }
+        self.held = outer;
         (pre, vals)
+    }
+
+    /// Does the order of an index of a place that is changed and another operand matter?
+    fn place_is_early(&self, items: &[Arg<'a>]) -> bool {
+        (items.iter().enumerate()).any(|(k, a)| {
+            let Arg::Addr(place) = a else {
+                return false;
+            };
+            let others = items.iter().enumerate().filter(|(j, _)| *j != k);
+            let others: Vec<_> = others.flat_map(|(_, b)| b.parts()).collect();
+            let indices = place_indices(place);
+            (indices.iter()).any(|i| others.iter().any(|o| self.clash(i, o)))
+        })
+    }
+
+    /// Does an operand copy a list whose element another one changes? The copy comes first: the
+    /// lookup of the element makes the list unshared, and the copy would share it again.
+    fn shares(&self, items: &[Arg<'a>]) -> bool {
+        let lists = items.iter().filter_map(|a| match a {
+            Arg::Addr(e) if !place_indices(e).is_empty() => self.path_of(e),
+            _ => None,
+        });
+        let copies: Vec<_> = (items.iter())
+            .filter_map(Arg::value)
+            .filter(|e| self.managed(self.ty(e)))
+            .collect();
+        (lists.into_iter()).any(|(root, _)| copies.iter().any(|e| live::reads(e, root)))
     }
 
     /// An operand that no call can change: a literal or a constant.
@@ -2894,21 +3038,10 @@ impl<'a> Emitter<'a> {
         items: &[Arg<'a>],
         at: Pos,
     ) -> String {
-        let outer = self.idx_temps.clone();
-        let guard = self.overlap_guard(items, at);
-        let (pre, mut vals) = self.ordered(items);
-        self.idx_temps = outer;
+        let (pre, mut vals) = self.ordered_call(items, Some(at));
         vals.splice(0..0, lead);
         let call = format!("{name}({})", vals.join(", "));
-        Self::with_pre(guard + &pre, call)
-    }
-
-    /// The index of an element: the value, or the temporary that holds it for a call.
-    fn index_value(&mut self, idx: &'a Expr) -> String {
-        match self.idx_temps.get(&(idx.pos.offset, idx.end)) {
-            Some(t) => t.clone(),
-            None => self.at(Ty::Int, idx),
-        }
+        Self::with_pre(pre, call)
     }
 
     /// `"a {x} b"`: a fresh buffer, filled left to right.
@@ -2981,6 +3114,9 @@ fn paren(c: &str) -> String {
     format!("({c})")
 }
 
+/// The index of an element: its value if it is a constant, and the expression.
+type ElementIndex<'e> = (Option<i64>, &'e Expr);
+
 /// A step of the path of a place from its root variable: a field, or an element whose
 /// index is a constant or only known at run time.
 enum Step<'e> {
@@ -3032,10 +3168,9 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    /// Two `mut` places of one call whose elements can be the same only when run-time
-    /// indices are equal: the call aborts then (R6, R14). The indices are evaluated once,
-    /// here, in the order of the arguments.
-    fn overlap_guard(&mut self, items: &[Arg<'a>], at: Pos) -> String {
+    /// The pairs of `mut` places of one call whose elements are the same only when run-time
+    /// indices are equal: of each pair, the indices to compare (R6).
+    fn overlaps(&self, items: &[Arg<'a>]) -> Vec<Vec<[ElementIndex<'a>; 2]>> {
         let paths: Vec<_> = items
             .iter()
             .filter_map(|a| match a {
@@ -3043,90 +3178,48 @@ impl<'a> Emitter<'a> {
                 _ => None,
             })
             .collect();
-        let mut conds: Vec<(Vec<(String, String)>, String)> = Vec::new();
+        let mut pairs = Vec::new();
         for (x, (rx, sx)) in paths.iter().enumerate() {
             for (ry, sy) in &paths[x + 1..] {
-                if rx != ry {
-                    continue;
-                }
-                // equal indices that must match for the two places to be the same
-                let mut same: Vec<(&Expr, &Expr, Option<i64>, Option<i64>)> = Vec::new();
-                let mut disjoint = false;
-                for (a, b) in sx.iter().zip(sy) {
-                    match (a, b) {
-                        (Step::Field(f), Step::Field(g)) if f != g => disjoint = true,
-                        (Step::Index(Some(i), _), Step::Index(Some(j), _)) if i != j => {
-                            disjoint = true
-                        }
-                        (Step::Index(i, ie), Step::Index(j, je)) if i.is_none() || j.is_none() => {
-                            same.push((ie, je, *i, *j))
-                        }
-                        _ => {}
-                    }
-                    if disjoint {
-                        break;
-                    }
-                }
-                if !disjoint && !same.is_empty() {
-                    let names: Vec<(String, String)> = same
-                        .iter()
-                        .map(|(ie, je, i, j)| (self.idx_name(ie, *i), self.idx_name(je, *j)))
-                        .collect();
-                    conds.push((names.clone(), names[0].0.clone()));
+                if rx == ry {
+                    pairs.extend(equal_indices(sx, sy));
                 }
             }
         }
-        // the indices of every place that takes part, each evaluated once
-        let mut pre = String::new();
-        for (_, steps) in &paths {
-            for s in steps {
-                if let Step::Index(None, ie) = s {
-                    if !self.idx_temps.contains_key(&(ie.pos.offset, ie.end)) && !conds.is_empty() {
-                        let t = self.temp("int64_t".into(), "t");
-                        let v = self.at(Ty::Int, ie);
-                        let _ = write!(pre, "{t} = {v}, ");
-                        self.idx_temps.insert((ie.pos.offset, ie.end), t);
-                    }
-                }
+        pairs
+    }
+
+    /// The abort of a call at `at` when all these indices, held by now, are equal (R14).
+    fn overlap_check(&self, equal: &[[ElementIndex<'a>; 2]], at: Pos) -> String {
+        let text = |(known, e): ElementIndex<'a>| match known {
+            Some(k) => format!("INT64_C({k})"),
+            None => self.held(e).cloned().unwrap_or_default(),
+        };
+        let same: Vec<String> = (equal.iter())
+            .map(|&[a, b]| format!("{} == {}", text(a), text(b)))
+            .collect();
+        format!(
+            "(({}) ? dif_overlap((int)({}), {}) : (void)0), ",
+            same.join(" && "),
+            text(equal[0][0]),
+            self.place(at)
+        )
+    }
+}
+
+/// The indices that must be equal for the places at the end of two paths to be the same; `None`
+/// if they never are, or if no index is known only at run time.
+fn equal_indices<'e>(a: &[Step<'e>], b: &[Step<'e>]) -> Option<Vec<[ElementIndex<'e>; 2]>> {
+    let mut equal = Vec::new();
+    for steps in a.iter().zip(b) {
+        match steps {
+            (Step::Field(f), Step::Field(g)) if f != g => return None,
+            (Step::Index(Some(i), _), Step::Index(Some(j), _)) if i != j => return None,
+            (&Step::Index(i, x), &Step::Index(j, y)) if i.is_none() || j.is_none() => {
+                equal.push([(i, x), (j, y)]);
             }
-        }
-        let mut out = pre;
-        for (names, shown) in conds {
-            let eqs: Vec<String> = names
-                .iter()
-                .map(|(a, b)| format!("{} == {}", self.temp_of(a), self.temp_of(b)))
-                .collect();
-            let _ = (shown, at);
-            let _ = write!(
-                out,
-                "(({}) ? dif_overlap((int)({}), {}) : (void)0), ",
-                eqs.join(" && "),
-                self.temp_of(&names[0].0),
-                self.place(at)
-            );
-        }
-        out
-    }
-
-    /// A marker for the index of a step: `k<n>` for a constant, else the span of the expression.
-    fn idx_name(&self, e: &Expr, k: Option<i64>) -> String {
-        match k {
-            Some(k) => format!("c{k}"),
-            None => format!("s{}:{}", e.pos.offset, e.end),
+            _ => {}
         }
     }
-
-    /// The C text of an index marker made by `idx_name`.
-    fn temp_of(&self, marker: &str) -> String {
-        if let Some(k) = marker.strip_prefix('c') {
-            return format!("INT64_C({k})");
-        }
-        let span = marker.trim_start_matches('s');
-        let (a, b) = span.split_once(':').unwrap_or(("0", "0"));
-        let key = (a.parse().unwrap_or(0), b.parse().unwrap_or(0));
-        self.idx_temps
-            .get(&key)
-            .cloned()
-            .unwrap_or_else(|| "0".into())
-    }
+    (!equal.is_empty()).then_some(equal)
 }

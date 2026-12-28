@@ -67,7 +67,7 @@ int grow(mut []?int l, mut map[?int]int m) {
 	return 9
 }
 
-// the receiver is read before a call in the argument changes it (R29)
+// a receiver is read before a call in the argument changes it, the map of `g[k]` after it (R29)
 void order() {
 	[]?int l = [1]
 	map[?int]int m = {1: 1}

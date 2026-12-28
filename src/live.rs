@@ -342,9 +342,13 @@ impl<'c> Live<'c> {
                     }
                     let mut h = exit.clone();
                     h.extend(body_in);
-                    if matches!(iter.kind, ExprKind::Try(..)) {
+                    if let ExprKind::Try(_, or) = &iter.kind {
                         // each step can leave the function with the error of its element
-                        h.extend(l.leave_function());
+                        let end = l.leave_function();
+                        if let Some(o) = or {
+                            h.extend(l.top(&o.alt, &[], end.clone()));
+                        }
+                        h.extend(end);
                     }
                     h
                 });
@@ -442,7 +446,7 @@ impl<'c> Live<'c> {
     fn expr(&mut self, e: &Expr, mut live: Set) -> Set {
         match &e.kind {
             ExprKind::Ident(_) | ExprKind::SelfRef | ExprKind::Field(..) | ExprKind::Index(..) => {
-                self.place(e, "", live)
+                self.place(e, live)
             }
             ExprKind::Call(f, args) => {
                 if let Some(chs) = self.changes.get(&(e.pos.offset, e.end)) {
@@ -542,9 +546,21 @@ impl<'c> Live<'c> {
         }
     }
 
-    /// Read a field chain: `p.a.b` reads the path `p.a.b`; an index reads the container
-    /// (the suffix after it is dropped) and the index expression.
-    fn place(&mut self, e: &Expr, suffix: &str, mut live: Set) -> Set {
+    /// Reads a place: its indices left to right, then the variable it starts from; any other
+    /// value it starts from comes before the indices (R29).
+    fn place(&mut self, e: &Expr, live: Set) -> Set {
+        let start = place_start(e);
+        if matches!(start.kind, ExprKind::Ident(_) | ExprKind::SelfRef) {
+            let live = self.access(e, "", live);
+            return self.indices(e, live);
+        }
+        let live = self.indices(e, live);
+        self.expr(start, live)
+    }
+
+    /// A field chain `p.a.b` reads the path `p.a.b`; an index reads the container (the suffix
+    /// after it is dropped).
+    fn access(&mut self, e: &Expr, suffix: &str, mut live: Set) -> Set {
         match &e.kind {
             ExprKind::Ident(n) => {
                 if suffix.is_empty() && self.report {
@@ -552,19 +568,15 @@ impl<'c> Live<'c> {
                     *self.last.entry((e.pos.offset, e.end)).or_insert(true) &= last;
                 }
                 live.insert(format!("{n}{suffix}"));
-                live
             }
             ExprKind::SelfRef => {
                 live.insert(format!("self{suffix}"));
-                live
             }
-            ExprKind::Field(b, f) => self.place(b, &format!(".{f}{suffix}"), live),
-            ExprKind::Index(b, i, _) => {
-                live = self.expr(i, live);
-                self.place(b, "", live)
-            }
-            _ => self.expr(e, live),
+            ExprKind::Field(b, f) => return self.access(b, &format!(".{f}{suffix}"), live),
+            ExprKind::Index(b, ..) | ExprKind::Paren(b) => return self.access(b, "", live),
+            _ => unreachable!("a place starts from a variable"),
         }
+        live
     }
 
     fn value_block(&mut self, vb: &ValueBlock, live: Set) -> Set {
@@ -588,6 +600,19 @@ fn count(e: &Expr, into: &mut HashMap<String, u32>) {
             *into.entry(n.clone()).or_insert(0) += 1;
         }
     });
+}
+
+/// Does `e` name the variable `root`?
+pub fn reads(e: &Expr, root: &str) -> bool {
+    let mut found = false;
+    walk(e, &mut |x| {
+        found |= match &x.kind {
+            ExprKind::Ident(n) => n == root,
+            ExprKind::SelfRef => root == "self",
+            _ => false,
+        }
+    });
+    found
 }
 
 /// Every sub-expression of `e`; a literal or an `if` is visited itself, not inside.
