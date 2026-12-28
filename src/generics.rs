@@ -878,10 +878,12 @@ impl<'e> Walk<'e> {
 
     fn lit(&mut self, l: &mut FuncLit) {
         // `T() { … }` of a type parameter is a literal; its type argument may be no name
-        if self.env.iter().any(|(param, _)| *param == l.ret.name) {
-            l.alt = None;
+        if let Some(ret) = &mut l.ret {
+            if self.env.iter().any(|(param, _)| *param == ret.name) {
+                l.alt = None;
+            }
+            self.ty(ret);
         }
-        self.ty(&mut l.ret);
         for p in &mut l.params {
             self.param(p);
         }

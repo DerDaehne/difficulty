@@ -299,8 +299,8 @@ void!HallErr main() {
 ```
 
 **Tests (R18).** `test "name" { … }` at the top level, checked with `expect(cond)`;
-`dif run` and `dif build` skip them. `expect_panic("text", void() { … })` passes only if the
-block panics with a message containing `text` (not empty); the test goes on.
+`dif run` and `dif build` skip them. `expect_panic("text", (): f(1))` passes only if the
+literal panics with a message containing `text` (not empty); the test goes on.
 `try` in a test fails the test with `try failed: …`.
 
 `dif test [path] [filter] [--all] [--json]` runs every test in its own process; `path` is a file or
@@ -417,9 +417,10 @@ print(xs[i])
   `[](int(int))`, a map `map[str](int(int))`; or name it: `typedef int(int) Fn`, then `[]Fn`
   (`typedef T Name` at the top level, any type, a second name, not a new type). Call it with
   `f(x)`, `h.on_press(x)`, `ops[0](x)`; `mut` where the type says.
-- **Literal** `R(T x) { … }`: a value wherever a value stands (argument, variable, field, list,
-  `return`). It starts `X (`, then `)`, `mut` or `T name`, and `{` on the line of the `)`:
-  `times(3, void() { print("hi") })`. `Name() { … }` is a literal returning the type `Name`.
+- **Literal** `T x: value`, each parameter with its type: `Item a, Item b: a.n > b.n`, without parameters
+  `(): f(1)`. The place gives the return type. Where nothing is returned one call or assignment:
+  `mut App a: a.n += 1`. Several statements: braces, no colon, `return` as usual:
+  `items.map(Item a { … return x })`, `() { … }`. It stands wherever a value stands.
 - **No block after a call.** `times(3) { … }` is R26 (`R26.block_argument`); `dif fix` writes the
   literal. In a header a literal stays inside the
   call's parentheses.
@@ -434,7 +435,7 @@ print(xs[i])
 - **Equality and text.** Same literal (source place) and equal captured values; `print(f)` shows
   `fn@main.dif:12:5` for a literal, the name for a named function or constructor (`add`, `Shape.Box`).
 - **Effect (R13).** A call has an effect if its function or one of its literals does (`print`, a call
-  with effect); `any_of(xs, bool(int x) { print(x) … })` is a valid statement, a pure one is R13.
+  with effect); `any_of(xs, int x { print(x) … })` is a valid statement, a pure one is R13.
   A call of a stored function has an effect.
 
 ```dif
@@ -457,14 +458,12 @@ struct Button {
 
 void main() {
 	int factor = 10
-	times(2, void() {
-		print(sum_with([1, 2], int(int x) { return x * factor }))
-	})
-	Button b = Button{label: "ok", on_click: str(int n) { return "clicked {n + factor}" }}
+	times(2, (): print(sum_with([1, 2], int x: x * factor)))
+	Button b = Button{label: "ok", on_click: int n: "clicked {n + factor}"}
 	factor = 0
 	print(factor)
 	print(b.on_click(1))
-	[](int(int)) fs = [int(int x) { return x * 2 }, inc]
+	[](int(int)) fs = [int x: x * 2, inc]
 	print(fs[0](4))
 }
 ```
@@ -551,12 +550,12 @@ struct Person {
 void main() {
 	[]Person people = [Person{name: "Ada", age: 36}, Person{name: "Bo", age: 17}]
 	int limit = 18
-	[]Person adults = people.filter(bool(Person p) { return p.age >= limit })
-	print(adults.map(str(Person p) { return p.name }))
-	people.sort_by(bool(Person a, Person b) { return a.age < b.age })
-	print(people.map(str(Person p) { return p.name }).join(" "))
-	print(people.any(bool(Person p) { return p.age < limit }))
-	print(people.all(bool(Person p) { return p.age >= limit }))
+	[]Person adults = people.filter(Person p: p.age >= limit)
+	print(adults.map(Person p: p.name))
+	people.sort_by(Person a, Person b: a.age < b.age)
+	print(people.map(Person p: p.name).join(" "))
+	print(people.any(Person p: p.age < limit))
+	print(people.all(Person p: p.age >= limit))
 }
 ```
 

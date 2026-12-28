@@ -1,0 +1,5 @@
+// expect: error[R2] 4:19
+
+void main() {
+	print([1, 2].map(n: n + 1))
+}

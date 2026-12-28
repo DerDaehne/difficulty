@@ -1,0 +1,20 @@
+nut5 fig2
+1
+[10, 4]
+[2]
+add 10
+sub 2
+3
+3
+6
+8
+42
+7
+6
+2
+Shape.Square(2)
+7
+5
+App{n: 0, log: ["n is 2"]}
+some(4)
+81

@@ -1223,9 +1223,17 @@ impl<'a> Checker<'a> {
             self.err("R4.no_method", e.pos, msg, hint);
             return (Ty::Err, Val::Runtime);
         };
+        if self.literal_without_types(bt, m, &s.params, args) {
+            return (Ty::Err, Val::Runtime);
+        }
         if let (Ty::List(i), "map") = (bt, m) {
             // no generics: the result type is the return type of the literal (§4.7)
             let el = self.lists[i as usize];
+            if let [a] = args {
+                if matches!(&a.kind, ExprKind::FuncLit(l) if l.ret.is_none()) {
+                    return (self.map_short_lit(e, el, a), Val::Runtime);
+                }
+            }
             let r = if args.len() == 1 {
                 self.literal_ret(&args[0])
             } else {
@@ -1373,7 +1381,7 @@ impl<'a> Checker<'a> {
     fn literal_ret(&mut self, a: &'a Expr) -> Option<Ty> {
         match &a.kind {
             ExprKind::FuncLit(l) if self.is_literal(a) => {
-                let r = self.ty(&l.ret, true);
+                let r = self.ty(l.ret.as_ref()?, true);
                 self.preset_ret = Some(r);
                 Some(r)
             }

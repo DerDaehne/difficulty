@@ -766,6 +766,8 @@ impl GenType<'_> {
 /// A function literal being checked: names declared outside it are captured (R26).
 struct LitFrame {
     ret: Ty,
+    /// Nobody told `ret` yet: the next `return` with a value does.
+    ret_open: bool,
     /// `scopes.len()` before its parameters.
     base: usize,
     captured: Vec<(String, Ty)>,

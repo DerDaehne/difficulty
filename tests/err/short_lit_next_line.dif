@@ -1,0 +1,8 @@
+// expect: error[R3] 4:2
+void main() {
+	int(int) f = int x
+	{
+		return x
+	}
+	print(f(1))
+}

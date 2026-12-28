@@ -1935,3 +1935,46 @@ int f(int n): return n
    write the value alone: n
 ->
 int f(int n): n
+
+==
+[]int f([]int xs) { return xs.map(n: n + 1) }
+-- 1:35 R2.literal_param_type: the parameter `n` of this function literal has no type
+   write int n: …
+->
+[]int f([]int xs) { return xs.map(int n: n + 1) }
+
+==
+bool(int, int) less() { return int a, b: a < b }
+-- 1:39 R2.literal_param_type: the parameter `b` of this function literal has no type
+   every parameter has its own: int a, int b
+->
+bool(int, int) less() { return int a, int b: a < b }
+
+==
+void(int) f() { return int n: n }
+-- 1:31 R8.return_void_value: `n` is a value, but nothing is returned here: a call or an assignment stands behind this `:`
+->
+void(int) f() { return int n: print(n) }
+
+==
+int(int) f() { return int n: }
+-- 1:28 R3.colon_no_body: nothing stands behind the `:` of the function literal `int n`
+   write its value there, or its statements in braces: int n { … }
+->
+int(int) f() { return int n: n }
+
+==
+int(int) f() {
+	return int n
+	{
+		return n
+	}
+}
+-- 3:2 R3.body_next_line: the `{` of this function literal is on the next line, but belongs behind its parameters
+   int n {
+->
+int(int) f() {
+	return int n {
+		return n
+	}
+}

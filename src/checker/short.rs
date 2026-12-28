@@ -39,6 +39,7 @@ impl<'a> Checker<'a> {
     /// returned. In a `void!E` function both can stand there, so the type of `e` decides.
     pub(super) fn gives(&mut self, e: &'a Expr) {
         let want = match (self.frames.last(), self.cur) {
+            (Some(fr), _) if fr.ret_open => return self.ret(Some(e), e.pos),
             (Some(fr), _) => fr.ret,
             (None, Some(id)) => self.fns[id].ret,
             (None, None) => Ty::Err,
@@ -66,5 +67,69 @@ impl<'a> Checker<'a> {
             flat(self.text(e))
         );
         self.err("R8.return_void_value", e.pos, msg, None);
+    }
+}
+
+impl<'a> Checker<'a> {
+    /// `xs.map(x: value)`, `xs.sort_by(a, b: value)`: read as arguments, but meant as a function
+    /// literal whose parameters lack their types.
+    pub(super) fn literal_without_types(
+        &mut self,
+        list: Ty,
+        method: &str,
+        params: &[Ty],
+        args: &[Expr],
+    ) -> bool {
+        let types: Vec<Ty> = match (method, list, params) {
+            ("map", Ty::List(i), _) => vec![self.lists[i as usize]],
+            (_, _, [Ty::Func(i)]) => self.ftys[*i as usize].1.iter().map(|p| p.0).collect(),
+            _ => return false,
+        };
+        let mut names = Vec::new();
+        for (k, a) in args.iter().enumerate() {
+            match &a.kind {
+                ExprKind::Ident(n) if k + 1 < args.len() => names.push(n),
+                ExprKind::Named(n, _) if k + 1 == args.len() => names.push(n),
+                _ => return false,
+            }
+        }
+        let [first, ..] = names[..] else {
+            return false;
+        };
+        if names.len() != types.len() {
+            return false;
+        }
+        let typed: Vec<String> = (types.iter().zip(&names))
+            .map(|(t, n)| format!("{} {n}", self.code_ty(*t)))
+            .collect();
+        let msg = format!("the parameter `{first}` of this function literal has no type");
+        let hint = format!("write {}: …", typed.join(", "));
+        self.err("R2.literal_param_type", args[0].pos, msg, Some(hint));
+        true
+    }
+
+    /// `xs.map(T x: value)`: the type of the value is that of the new elements (§4.7).
+    pub(super) fn map_short_lit(&mut self, call: &'a Expr, el: Ty, a: &'a Expr) -> Ty {
+        self.arg_value(call, Ty::Err, a);
+        self.last_callee = None;
+        self.last_effect = Some(false);
+        let found = match self.exprs.get(&(a.pos.offset, a.end)) {
+            Some(Ty::Func(i)) => self.ftys[*i as usize].0,
+            _ => Ty::Err,
+        };
+        let want = self.func_ty(found, vec![(el, false)]);
+        let got = self.exprs[&(a.pos.offset, a.end)];
+        match found {
+            Ty::Err => Ty::Err,
+            Ty::Void => {
+                self.map_needs_value(want, a);
+                Ty::Err
+            }
+            _ if got != want => {
+                self.expect(want, got, a);
+                Ty::Err
+            }
+            _ => self.list(found),
+        }
     }
 }

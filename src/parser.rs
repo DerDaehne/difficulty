@@ -3787,6 +3787,9 @@ impl<'a> Parser<'a> {
 
     fn primary(&mut self) -> Expr {
         let p = self.pos();
+        if self.short_lit_ahead() {
+            return self.short_lit();
+        }
         if let Some(name_only) = self.lit_ahead() {
             return self.func_lit(name_only);
         }
@@ -3952,7 +3955,7 @@ impl<'a> Parser<'a> {
                 pos: p,
                 end,
             }
-        } else if self.is_kw("mut") {
+        } else if self.is_kw("mut") && !self.short_lit_ahead() {
             let p = self.pos();
             self.bump();
             let inner = self.expr();
@@ -5591,7 +5594,7 @@ impl<'a> Parser<'a> {
         });
         Expr {
             kind: ExprKind::FuncLit(Box::new(FuncLit {
-                ret,
+                ret: Some(ret),
                 params,
                 body,
                 alt,

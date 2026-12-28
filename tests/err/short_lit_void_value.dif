@@ -1,0 +1,7 @@
+// expect: error[R8] 7:32
+
+void each([]int xs, void(int) f) {
+	for int x in xs: f(x)
+}
+
+void main() { each([1], int x: x) }

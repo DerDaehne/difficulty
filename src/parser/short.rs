@@ -341,3 +341,156 @@ impl<'a> Parser<'a> {
         }
     }
 }
+
+/// Function literals without a return type (R26).
+impl<'a> Parser<'a> {
+    /// Is `T a, mut U b` or `()` here, with a `:` or a `{` behind it? A type and a name side by
+    /// side are never a value, so nothing else can be meant.
+    pub(super) fn short_lit_ahead(&self) -> bool {
+        if self.header {
+            return false;
+        }
+        let body = |k: usize| match self.peek_n(k) {
+            Tok::Op(":") => true,
+            // `short_lit` reports a `{` on the next line
+            Tok::Nl => *self.peek_n(k + 1) == Tok::Op("{"),
+            Tok::Op("{") => true,
+            _ => false,
+        };
+        if self.is_op("(") {
+            return *self.peek_n(1) == Tok::Op(")") && body(2);
+        }
+        let mut k = 0;
+        loop {
+            let first = k == 0;
+            k += usize::from(*self.peek_n(k) == Tok::Kw("mut"));
+            // `T a, b: …`: the type of `b` is forgotten, `short_params` reports it
+            let untyped = !first && matches!(self.peek_n(k), Tok::Ident(_));
+            if untyped && body(k + 1) {
+                return true;
+            }
+            if !matches!(self.peek_n(k), Tok::Ident(_) | Tok::Op("[" | "?" | "(")) {
+                return false;
+            }
+            let Some(name) = self.type_end(k) else {
+                return false;
+            };
+            if !matches!(self.peek_n(name), Tok::Ident(_)) {
+                return false;
+            }
+            if *self.peek_n(name + 1) != Tok::Op(",") {
+                return body(name + 1);
+            }
+            k = name + 2;
+        }
+    }
+
+    pub(super) fn short_lit(&mut self) -> Expr {
+        let p = self.pos();
+        self.not_printed(p);
+        let params = self.short_params();
+        let head = self.text(p.offset, self.last_end);
+        let colon = self.is_op(":") && !self.block_behind_colon(head);
+        let head_end = self.last_end;
+        if !colon {
+            self.skip_nl();
+        }
+        let at = self.pos();
+        if !colon && self.text(head_end, at.offset).contains('\n') {
+            let msg = "the `{` of this function literal is on the next line, but belongs behind its parameters";
+            let d = Diag::new("R3.body_next_line", at, msg)
+                .hint(format!("{head} {{"))
+                .fix(head_end, at.offset, " ");
+            self.report(d);
+        }
+        let body = if colon {
+            self.short_lit_body(head)
+        } else {
+            self.block()
+        };
+        Expr {
+            kind: ExprKind::FuncLit(Box::new(FuncLit {
+                ret: None,
+                params,
+                body,
+                alt: None,
+            })),
+            pos: p,
+            end: self.last_end,
+        }
+    }
+
+    /// `()` or `T a, mut U b`.
+    fn short_params(&mut self) -> Vec<Param> {
+        let mut params = Vec::new();
+        if self.is_op("(") {
+            self.bump();
+            self.bump(); // )
+            return params;
+        }
+        loop {
+            let mut_pos = self.is_kw("mut").then(|| self.pos());
+            if mut_pos.is_some() {
+                self.bump();
+            }
+            let ty = match params.last() {
+                Some(before) if matches!(self.peek_n(1), Tok::Op(":" | "{")) => {
+                    self.param_without_type(before)
+                }
+                _ => self.type_ref(),
+            };
+            let Some((name, pos)) = self.name() else {
+                return params;
+            };
+            params.push(Param {
+                ty,
+                name,
+                pos,
+                mut_pos,
+                default: None,
+            });
+            if !self.is_op(",") {
+                return params;
+            }
+            self.bump();
+        }
+    }
+
+    /// At the `b` of `T a, b: …`: reported, and read as if it had the type of `before`.
+    fn param_without_type(&mut self, before: &Param) -> TypeRef {
+        let at = self.pos();
+        let name = self.text(at.offset, self.tok(0).end);
+        let ty = self.written(&before.ty.name);
+        let msg = format!("the parameter `{name}` of this function literal has no type");
+        let hint = format!(
+            "every parameter has its own: {ty} {}, {ty} {name}",
+            before.name
+        );
+        self.err("R2.literal_param_type", at, msg, Some(hint));
+        before.ty.clone()
+    }
+
+    /// The value, call or assignment behind the `:` of the literal `head`.
+    fn short_lit_body(&mut self, head: &str) -> Block {
+        let at = self.pos();
+        self.bump(); // :
+        if self.is_kw("return") {
+            if let Some(block) = self.return_behind_colon(at) {
+                return block;
+            }
+        }
+        if matches!(
+            self.peek(),
+            Tok::Nl | Tok::Eof | Tok::Op("}" | ")" | "]" | ",")
+        ) {
+            let msg = format!("nothing stands behind the `:` of the function literal `{head}`");
+            let hint =
+                format!("write its value there, or its statements in braces: {head} {{ … }}");
+            self.err("R3.colon_no_body", at, msg, Some(hint));
+        }
+        Block {
+            stmts: self.gives().into_iter().collect(),
+            pos: at,
+        }
+    }
+}

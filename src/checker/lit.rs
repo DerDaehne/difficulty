@@ -56,6 +56,14 @@ impl<'a> Checker<'a> {
 
     /// `return` inside a literal: the value is the literal's, not the function's.
     pub(super) fn lit_ret(&mut self, want: Ty, value: Option<&'a Expr>, p: Pos) {
+        let open = (self.frames.last_mut()).is_some_and(|fr| std::mem::take(&mut fr.ret_open));
+        if let (true, Some(e)) = (open, value) {
+            let (t, _) = self.rvalue(e);
+            if let Some(fr) = self.frames.last_mut() {
+                fr.ret = t;
+            }
+            return;
+        }
         match value {
             None if !self.no_value(want) && want != Ty::Err => {
                 let msg = format!(
@@ -192,7 +200,7 @@ impl<'a> Checker<'a> {
     pub(super) fn call_of(&self, e: &'a Expr) -> &'a Expr {
         match &e.kind {
             ExprKind::FuncLit(l) => match &l.alt {
-                Some(alt) if !self.is_type_name(&l.ret.name) => alt,
+                Some(alt) if !(l.ret.iter()).any(|r| self.is_type_name(&r.name)) => alt,
                 _ => e,
             },
             _ => e,
@@ -211,14 +219,14 @@ impl<'a> Checker<'a> {
             self.block_argument(l.body.pos, e.end, None);
             return (Ty::Err, Val::Runtime);
         }
-        let t = self.lit_body(e, l);
+        let t = self.lit_body(e, l, place);
         (t, Val::Runtime)
     }
 
     /// `Name[T]() { … }` where `Name` is a generic function: a call with a block, not a literal
     /// of a type.
     fn names_generic_fn(&self, l: &FuncLit) -> bool {
-        let base = l.ret.name.split_once('[').map(|(b, _)| b);
+        let base = (l.ret.as_ref()).and_then(|r| Some(r.name.split_once('[')?.0));
         base.is_some_and(|b| self.gen_funcs.contains_key(b))
     }
 
@@ -296,7 +304,7 @@ impl<'a> Checker<'a> {
                     self.block_argument(l.body.pos, a.end, None);
                     return;
                 }
-                let t = self.lit_body(a, l);
+                let t = self.lit_body(a, l, pt);
                 self.expect(pt, t, a);
                 effect = self.last_lit_effect;
             }
@@ -343,19 +351,22 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// The body of a literal: its function type.
-    fn lit_body(&mut self, e: &'a Expr, l: &'a FuncLit) -> Ty {
-        let ret = match self.preset_ret.take() {
-            Some(r) => r,
-            None => self.ty(&l.ret, true),
+    /// The body of a literal: its function type. A return type that is not written is that of
+    /// the function type at `place`; without one the first value the body gives tells it.
+    fn lit_body(&mut self, e: &'a Expr, l: &'a FuncLit, place: Ty) -> Ty {
+        let told = match (self.preset_ret.take(), &l.ret, place) {
+            (Some(r), ..) => Some(r),
+            (None, Some(written), _) => Some(self.ty(written, true)),
+            (None, None, Ty::Func(i)) => Some(self.ftys[i as usize].0),
+            (None, None, _) => None,
         };
         let mut ps = Vec::new();
         for p in &l.params {
             ps.push((self.ty(&p.ty, false), p.mut_pos.is_some()));
         }
-        let fty = self.func_ty(ret, ps.clone());
         self.frames.push(LitFrame {
-            ret,
+            ret: told.unwrap_or(Ty::Void),
+            ret_open: told.is_none(),
             base: self.scopes.len(),
             captured: Vec::new(),
             declared: Vec::new(),
@@ -374,6 +385,8 @@ impl<'a> Checker<'a> {
         self.returns = outer;
         self.scopes.pop();
         self.ctx = ctx;
+        let ret = self.frames.last().map_or(Ty::Err, |fr| fr.ret);
+        let fty = self.func_ty(ret, ps);
         if !self.no_value(ret) && ret != Ty::Err && !terminates(&l.body, &self.complete) {
             let msg = "the literal does not return a value on every path";
             let hint = format!("end it with return, e.g. return {}", self.zero(ret));

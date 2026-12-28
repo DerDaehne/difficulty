@@ -1,0 +1,7 @@
+// expect: error[R2] 5:20
+
+void main() {
+	[]int xs = [2, 1]
+	xs.sort_by(int a, b: a < b)
+	print(xs)
+}

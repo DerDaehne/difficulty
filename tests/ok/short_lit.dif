@@ -1,0 +1,81 @@
+struct Item {
+	str name
+	int amount
+}
+
+struct App {
+	int n
+	[]str log
+}
+
+struct Button {
+	str label
+	void(mut App) click
+}
+
+struct Op {
+	str name
+	int(int) run
+}
+
+enum Shape {
+	Square(int side)
+	Dot
+}
+
+U apply[T, U](T x, U(T) f): f(x)
+
+int twice(int(int) f, int n): f(f(n))
+
+void each([]int xs, void(int) f) {
+	for int x in xs: f(x)
+}
+
+int call(int() f): f()
+
+int(int) adder(int n): int a: a + n
+
+void main() {
+	[]Item items = [Item{name: "fig", amount: 2}, Item{name: "nut", amount: 5}]
+	items.sort_by(Item a, Item b: a.amount > b.amount)
+	print(items.map(Item a: "{a.name}{a.amount}").join(" "))
+	int least = 3
+	print(items.filter(Item a: a.amount > least).len())
+	print(items.map(Item a: a.amount * 2))
+	print(items.map(Item a: a.amount).filter(int n: 1 < n < 4))
+	[]Op ops = [
+		Op{name: "add", run: int a: a + 3},
+		Op{name: "sub", run: int a { return a - 1 }}
+	]
+	for Op op in ops: print("{op.name} {twice(op.run, 4)}")
+	print(twice(int n: if n > 5 { n - 4 } else { n + 2 }, 5))
+	each([1, 2], int x: print(x * least))
+	each([7], int x {
+		int y = x + 1
+		print(y)
+	})
+	print(call((): 41 + 1))
+	print(call(() { return 7 }))
+	print(apply(3, int x: x * 2))
+	print(apply("ab", str s: s.len()))
+	print(apply(2, int x: Shape.Square(x)))
+	print(adder(2)(5))
+	int(int, int) add = int a, int b: a + b
+	print(add(2, 3))
+	Button b = Button{label: "+", click: mut App a: a.n += 1}
+	Button c = Button{label: "log", click: mut App a {
+		a.log.push("n is {a.n}")
+		a.n = 0
+	}}
+	App app = App{n: 0, log: []}
+	void(mut App) click = b.click
+	click(mut app)
+	click(mut app)
+	click = c.click
+	click(mut app)
+	print(app)
+	?int maybe = apply(4, int x: some x)
+	print(maybe)
+	[](int(int)) fs = [int a: a, int a: a * a]
+	print(fs[1](9))
+}

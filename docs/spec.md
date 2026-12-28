@@ -97,7 +97,7 @@ Die Textausgabe ändert sich dadurch nicht. Beispiel (`var x = 5` in Zeile 2 von
 
 **`dif fmt [--check] <datei.dif | ordner | ->`** bringt eine Datei in eine Form: ihren Leerraum und die Formen aus §0 (Blöcke, Klammern, Kommas, Muster, `x` statt `some(x)`, Feldreihenfolge). Sonst bleibt jedes Token, und jeder Kommentar bleibt, in derselben Reihenfolge. Das Programm bedeutet danach dasselbe. Der Compiler nimmt jede Anordnung an.
 
-**Kurzformen.** Eine Datei, in der eine der Kurzformen steht (einzeiliger Rumpf hinter `:` R3, Vergleichskette §2, `some x` und `err x` ohne Klammern R12, `case ok n:` R10, ein Feld ohne Wert R5), ordnet `dif fmt` noch nicht: es meldet `S1` an der ersten und lässt die Datei, wie sie ist (Exit 1).
+**Kurzformen.** Eine Datei, in der eine der Kurzformen steht (einzeiliger Rumpf hinter `:` R3, Funktionsliteral ohne Rückgabetyp R26, Vergleichskette §2, `some x` und `err x` ohne Klammern R12, `case ok n:` R10, ein Feld ohne Wert R5), ordnet `dif fmt` noch nicht: es meldet `S1` an der ersten und lässt die Datei, wie sie ist (Exit 1).
 
 - **Blöcke.** Einzeilig steht nach der Regel in §0 ein Block aus einer Anweisung (bei `if` als Wert auch: einem Wert) hinter `if`, `else`, `while`, `for` und als Rumpf eines Funktionsliterals. Mehrzeilig bleibt er, wenn die Anweisung selbst einen Block enthält (`if` als Anweisung, `while`, `for`, `switch`, ein Funktionsliteral), über mehrere Zeilen geht oder einen Raw-String hat, oder wenn ein Kommentar im Block steht. Beginnt der Kopf von `if`, `else if`, `while` oder `for` über der Zeile seines `{` (ein Umbruch im Kopf, ein mehrzeiliges Funktionsliteral, ein Raw-String), steht der Block mehrzeilig, in einer Kette dann jeder Zweig. Die Zeile zählt vom ersten Tab bis zu ihrem nächsten Umbruch, mit allem, was hinter `}` folgt. Eine Kette aus `if`, `else if` und `else` steht nur dann in einer Zeile, wenn sie vom ersten `{` bis zum letzten `}` hineinpasst und jeder Zweig kurz sein darf; sonst stehen alle Zweige mehrzeilig. Ein `if` als Wert ist kein eigener Block der Anweisung: `if a { x = if b { 1 } else { 2 } }` bleibt eine Zeile. Ist sie zu lang, bricht zuerst der äußere Block um, danach wird der innere neu beurteilt. Stehen mehrere Blöcke nebeneinander in einer Zeile, etwa zwei Funktionsliterale in einem Aufruf, wird von links nach rechts beurteilt. Mehrzeilig stehen immer der Rumpf einer Funktion und eines `test`, `switch` und `struct`. Ein leerer Block bleibt, wie er ist.
 
@@ -242,6 +242,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R1.stmt_outside_fn` |  | statement outside a function |
 | `R2.decl_needs_type` | ja | `…` has no type: `var` does not say which one |
 | `R2.foreign_fn_keyword` |  | this function starts with `…` instead of its return type |
+| `R2.literal_param_type` |  | the parameter `…` of this function literal has no type |
 | `R2.loop_var_type` |  | the loop variable `…` has no type |
 | `R2.needs_value` |  | `…` needs a value |
 | `R2.not_declared` |  | `…` is not declared |
@@ -251,11 +252,11 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R2.typedef_cycle` |  | `…` is defined by itself |
 | `R2.typedef_form` | ja | `type … = …` does not exist: `typedef` gives a type a second name |
 | `R3.body_expected_brace` |  | expected `{` to start the body of … (`if`, the function), found … |
-| `R3.body_next_line` | ja | the `{` of … is on the next line, but belongs at the end of this one |
+| `R3.body_next_line` | ja | the `{` of … is on the next line, but belongs at the end of this one (of this function literal …, but belongs behind its parameters) |
 | `R3.branch_expected_brace` |  | expected `{` to start a branch, found … |
 | `R3.case_next_line` |  | … is on the line of `case` (`default`), but its statements start on the next line (… is on the line of `switch`, but its cases start on the next line) |
 | `R3.colon_before_block` | ja | a `:` stands in front of this block, but a block follows its header directly |
-| `R3.colon_no_body` |  | nothing stands behind the `:` of … (`if`, the function) |
+| `R3.colon_no_body` |  | nothing stands behind the `:` of … (`if`, the function, the function literal `…`) |
 | `R3.colon_return` | ja | `return` stands behind this `:`, but the `:` already means that the value is returned |
 | `R3.colon_statement` |  | … stands behind the `:` of …, which takes only a call, an assignment, return, break or continue (return, break, continue or a one-line if) |
 | `R3.elif` | ja | `elif` does not exist |
@@ -3167,12 +3168,15 @@ main.dif:3:32: error[R25]: the parameter `port` has a default value, which does 
 
 ### R26 — Funktionswerte
 
-**Regel.** Ein Funktionswert hat den Typ `R(T1, T2)` und wird geschrieben wie eine Funktion ohne Namen: `R(T1 a, T2 b) { … }`. Ein Literal ist ein Wert wie jeder andere: es steht als Argument, in einer Variable, einem Feld, einem Element einer Liste oder einer Map und als Rückgabewert, und lebt, solange ein Wert es hält. Beim Auswerten nimmt es eine Momentaufnahme (eine Kopie) jedes Namens ringsum, den es benutzt, und ändert nie etwas ringsum. `return` und `try` darin beenden das Literal. Benannte Funktionen und Varianten-Konstruktoren haben keine Umgebung und sind ebenso gewöhnliche Werte (unten, „Funktionswerte speichern“). Ändert ein Funktionswert einen Parameter, steht `mut` in seinem Typ.
+**Regel.** Ein Funktionswert hat den Typ `R(T1, T2)` und wird geschrieben wie eine Funktion ohne Namen und Rückgabetyp: `T1 a, T2 b: wert` oder `T1 a, T2 b { … }`, ohne Parameter `(): wert`; auch mit Rückgabetyp, `R(T1 a, T2 b) { … }`. Ein Literal ist ein Wert wie jeder andere: es steht als Argument, in einer Variable, einem Feld, einem Element einer Liste oder einer Map und als Rückgabewert, und lebt, solange ein Wert es hält. Beim Auswerten nimmt es eine Momentaufnahme (eine Kopie) jedes Namens ringsum, den es benutzt, und ändert nie etwas ringsum. `return` und `try` darin beenden das Literal. Benannte Funktionen und Varianten-Konstruktoren haben keine Umgebung und sind ebenso gewöhnliche Werte (unten, „Funktionswerte speichern“). Ändert ein Funktionswert einen Parameter, steht `mut` in seinem Typ.
 
 ```ebnf
 func_type   = type "(" [ ftype_param { "," ftype_param } [ "," ] ] ")" ;   (* überall, wo ein Typ steht, R2 *)
 ftype_param = [ "mut" ] type ;
-func_lit    = type "(" [ lit_param { "," lit_param } [ "," ] ] ")" block ;   (* überall, wo ein Ausdruck steht, §2 *)
+func_lit    = short_params ( ":" gives | block )      (* überall, wo ein Ausdruck steht, §2 *)
+            | type "(" [ lit_param { "," lit_param } [ "," ] ] ")" block ;
+short_params = "(" ")" | lit_param { "," lit_param } ;
+gives       = expr | assign ;
 lit_param   = [ "mut" ] type IDENT ;
 ```
 
@@ -3182,10 +3186,60 @@ Teil 2d legt fest, was zu M2 gehört: Literale an Aufrufen, Funktionstypen als T
 
 **Literal.**
 
-- Ein Literal hat den Rückgabetyp vorn (R2), dann Parameter wie eine Funktion (ohne Funktionstypen unter ihnen) und einen Rumpf: `bool(Person p) { return p.age >= 18 }`. **Erkennung.** Ein Ausdruck ist ein Literal, wenn es mit `X (` beginnt, direkt danach `mut` oder ein `type` mit Namen (`int x`, `mut int x`) steht oder die Klammer leer ist, und hinter der `)` ein `{` folgt. „Dieselbe Zeile“ heißt dabei die Zeile im Quelltext: in Klammern erzeugt der Lexer kein Zeilenende (§1.3), die Regel prüft die physische Zeile. Die Form entscheidet so: `mut` oder `type Name` nach der `(` ist nur bei einem Literal möglich (ein Ausdruck, `int x` ist keiner); beginnt `X` mit `?`, `[` oder `map[` oder ist ein eingebauter Typname, ist es immer ein Literal. `Name() { … }` mit einem Namen und leerer Klammer ist ein Literal ohne Parameter mit dem Rückgabetyp `Name`; der Parser braucht dafür keinen Namen aufzulösen. `Name(x) { … }` mit Ausdrücken und `Name() { … }` einer Funktion sind die alte Form des Blocks (unten, `R26.block_argument`), `T(x)` ohne `{` die Umwandlung (R31).
+- Ein Literal mit Rückgabetyp nennt ihn vorn (R2), dann Parameter wie eine Funktion (ohne Funktionstypen unter ihnen) und einen Rumpf: `bool(Person p) { return p.age >= 18 }`. **Erkennung.** Ein Ausdruck ist ein Literal, wenn es mit `X (` beginnt, direkt danach `mut` oder ein `type` mit Namen (`int x`, `mut int x`) steht oder die Klammer leer ist, und hinter der `)` ein `{` folgt. „Dieselbe Zeile“ heißt dabei die Zeile im Quelltext: in Klammern erzeugt der Lexer kein Zeilenende (§1.3), die Regel prüft die physische Zeile. Die Form entscheidet so: `mut` oder `type Name` nach der `(` ist nur bei einem Literal möglich (ein Ausdruck, `int x` ist keiner); beginnt `X` mit `?`, `[` oder `map[` oder ist ein eingebauter Typname, ist es immer ein Literal. `Name() { … }` mit einem Namen und leerer Klammer ist ein Literal ohne Parameter mit dem Rückgabetyp `Name`; der Parser braucht dafür keinen Namen aufzulösen. `Name(x) { … }` mit Ausdrücken und `Name() { … }` einer Funktion sind die alte Form des Blocks (unten, `R26.block_argument`), `T(x)` ohne `{` die Umwandlung (R31).
 - Sein Typ ist `R(T1, T2)`; er muss dem Funktionstyp des Parameters genau gleichen: Rückgabetyp, Parametertypen und `mut` (Namen zählen nicht). Sonst `R8` am Literal, Meldung `` expected bool(int), found int(int) ``, ohne Hinweis. In Meldungen stehen Funktionstypen so: `bool(int)`, `void(mut App, Msg)`, `int!ParseErr(int)`.
 - Der Rumpf ist ein eigener Funktionsrumpf (R3, R8): `return` verlässt nur das Literal und liefert einen `R`; ein Literal mit Rückgabetyp endet auf jedem Weg mit `return` und Wert, sonst `R8` am ersten Zeichen des Literals, Meldung `` the literal does not return a value on every path ``, Hinweis `end it with return, e.g. return false` (wie bei Funktionen mit `0`, `false`, `""` oder `…`). `try` gilt für das Literal wie für eine Funktion (R12): es ist `R12`, wenn der Rückgabetyp `R` kein `T!E` oder `?T` ist; ein Fehler beendet nur das Literal, nicht die Funktion ringsum. `break` und `continue` sehen keine Schleife außerhalb des Literals: sie sind dort `R11` (`` `break` outside a loop ``), auch wenn das Literal in einer Schleife steht.
 - **Namen.** Parameter und Variablen des Literals folgen R4 ohne Ausnahme: ein Name, der an dieser Stelle schon gilt (auch ein Parameter der umgebenden Funktion oder eines äußeren Literals), wird nicht noch einmal deklariert. Literale dürfen in Literalen stehen; ein inneres sieht die Namen aller äußeren.
+
+**Literal ohne Rückgabetyp.**
+
+- **Form.** Ein Typ und ein Name nebeneinander (`Item a`) sind nie ein Wert; folgt ihnen `:` oder `{`, ist es ein Literal: `items.map(Item a: a.name)`, `items.sort_by(Item a, Item b: a.amount > b.amount)`, `(): save()`. Jeder Parameter nennt seinen Typ, auch mit `mut` davor (`mut App a: a.n += 1`). In einer Kopfzeile steht es wie jedes Literal in den Klammern eines Aufrufs.
+- **Rumpf.** Hinter `:` steht in derselben Zeile der Wert, den das Literal zurückgibt; gibt es nichts zurück, ein Aufruf oder eine Zuweisung. Der Wert reicht bis zum Komma, zur Klammer oder zum Ende der Zeile. Mehrere Anweisungen stehen in `{ }` ohne `:` davor und geben mit `return` zurück. `: return x`, `: {` und ein leerer Rumpf sind `R3` wie bei Funktionen; hinter `:` ist `{` eine Map.
+- **Rückgabetyp.** Er kommt von der Stelle: vom Funktionstyp der Variable, des Parameters, des Felds oder Elements. Der Wert im Rumpf hat damit selbst eine Stelle, `?int(str) f = str s: none` ist gültig. Legt die Stelle den Rückgabetyp nicht fest (`map`, ein offener Typparameter, R27), ist es der Typ des ersten zurückgegebenen Werts; hat der keinen eigenen, bleibt es dessen Fehler (`xs.map(int n: none)` ist `R12`).
+- **Fehlender Typ.** `xs.map(n: n + 1)` und `int a, b: a < b` sind `R2` am Parameter, Meldung `` the parameter `n` of this function literal has no type ``, Hinweis `write int n: …` mit den Typen der Stelle. Steht hinter `:` ein Wert, wo nichts zurückgegeben wird, ist es `R8`, Meldung `` `x` is a value, but nothing is returned here: a call or an assignment stands behind this `:` ``.
+
+```dif
+struct App {
+	int n
+}
+
+struct Button {
+	str label
+	void(mut App) click
+}
+
+void main() {
+	[]int xs = [3, 1, 2]
+	xs.sort_by(int a, int b: a > b)
+	print(xs.map(int x: "<{x}>").join(" "))
+	App app = App{n: 1}
+	Button b = Button{label: "+", click: mut App a: a.n += 1}
+	void(mut App) click = b.click
+	click(mut app)
+	click = mut App a {
+		print("{a.n} back to 0")
+		a.n = 0
+	}
+	click(mut app)
+	void() done = (): print("done with {app.n}")
+	done()
+}
+```
+
+Ausgabe: `<3> <2> <1>`, `2 back to 0`, `done with 0`.
+
+```dif error R2
+void main() {
+	[]int xs = [2, 1]
+	xs.sort_by(int a, b: a < b)
+	print(xs)
+}
+```
+
+```
+main.dif:3:20: error[R2]: the parameter `b` of this function literal has no type
+  hint: every parameter has its own: int a, int b
+```
 
 **Funktionstypen als Parameter.**
 
@@ -4557,7 +4611,7 @@ main.dif:2:18: error[R16]: `io` is not imported
 
 ### 4.7 Listen mit Funktionsargument (Teil 2d)
 
-Für eine Liste `[]T`. Der Funktionstyp des Arguments steht in der Signatur (R26); an der Stelle steht ein Literal: `xs.filter(bool(int x) { return x > 1 })`. Außer `sort_by` ändert keine dieser Methoden `self`; die Wirkung eines Aufrufs kommt vom Literal (R13, R26). Ein Literal liest Kopien der Namen ringsum und ändert nie etwas dort (R26, R6 Teil 2d); wer ringsum etwas ändern will, schreibt eine `for`-Schleife. `filter` und `map` liefern eine neue Liste. `map` nimmt wie die anderen jeden Wert eines Funktionstyps (`fs[0]`, `o ?? f`); was keine Funktion ist, ist `R8` am Argument, etwa `` `map` needs a function that takes int, found none ``.
+Für eine Liste `[]T`. Der Funktionstyp des Arguments steht in der Signatur (R26); an der Stelle steht ein Literal: `xs.filter(int x: x > 1)`. Außer `sort_by` ändert keine dieser Methoden `self`; die Wirkung eines Aufrufs kommt vom Literal (R13, R26). Ein Literal liest Kopien der Namen ringsum und ändert nie etwas dort (R26, R6 Teil 2d); wer ringsum etwas ändern will, schreibt eine `for`-Schleife. `filter` und `map` liefern eine neue Liste. `map` nimmt wie die anderen jeden Wert eines Funktionstyps (`fs[0]`, `o ?? f`); was keine Funktion ist, ist `R8` am Argument, etwa `` `map` needs a function that takes int, found none ``.
 
 | Signatur | Verhalten | Wirkung |
 |---|---|---|

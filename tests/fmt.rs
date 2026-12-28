@@ -776,6 +776,8 @@ fn a_file_with_a_short_form_is_refused_and_stays_as_it_is() {
         ("?int n = some  3", 2, 11),
         ("if true:  print(1)", 2, 9),
         ("while true: if true:  break", 2, 12),
+        ("int(int) f = int x:  x", 2, 15),
+        ("void() f = () { print(1) }", 2, 13),
         ("int x = 1\n\tP p = P{ x}", 3, 11),
     ];
     for (body, line, col) in forms {

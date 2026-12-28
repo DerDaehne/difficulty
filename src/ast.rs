@@ -375,7 +375,8 @@ pub enum ExprKind {
 /// function, not a type: the checker decides by the name.
 #[derive(Debug, Clone)]
 pub struct FuncLit {
-    pub ret: TypeRef,
+    /// Not written in `T x: value` and `T x { … }`: the place tells it, or else the body.
+    pub ret: Option<TypeRef>,
     pub params: Vec<Param>,
     pub body: Block,
     pub alt: Option<Box<Expr>>,
