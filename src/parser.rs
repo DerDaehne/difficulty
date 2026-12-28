@@ -3202,7 +3202,7 @@ impl<'a> Parser<'a> {
             self.bump();
         }
         let to = self.head_expr();
-        let written = self.text(from.pos.offset, self.last_end);
+        let written = flat(self.text(from.pos.offset, self.last_end));
         let end = match (&to.kind, inclusive) {
             (ExprKind::Int(n), true) => (n + 1).to_string(),
             (_, true) if binds_like_plus(&to) => format!("{} + 1", self.expr_text(&to)),
@@ -3215,8 +3215,8 @@ impl<'a> Parser<'a> {
         };
         let name = vars.first().map_or("i", |v| v.name.as_str());
         let msg = format!("`{written}` does not exist: `range` gives the numbers of a loop");
-        let hint =
-            (!matches!(to.kind, ExprKind::Missing)).then(|| format!("for int {name} in {range}"));
+        let hint = (!matches!(to.kind, ExprKind::Missing))
+            .then(|| format!("for int {name} in {}", flat(&range)));
         self.err("R11.dot_range", dots, msg, hint);
         self.missing(from.pos)
     }

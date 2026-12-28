@@ -1257,3 +1257,17 @@ void main() {
 	[]bool xs = [true]
 	print(xs)
 }
+
+==
+int one(int n) { return n }
+
+void main() {
+	for int i in 0..one(
+		2) { print(i) }
+}
+-- 4:16 R11.dot_range: `0..one( 2)` does not exist: `range` gives the numbers of a loop
+   for int i in range(one( 2))
+->
+int one(int n) { return n }
+
+void main() { for int i in range(one(2)) { print(i) } }
