@@ -52,11 +52,9 @@ impl<'a> Emitter<'a> {
 
     pub(super) fn assert(&mut self, e: &'a Expr, a: &'a Expr) -> String {
         let text = super::c_string(self.text_of(a).as_bytes());
+        let at = self.place(e.pos);
         self.checked(a, |operands, n| {
-            format!(
-                "dif_assert_fail({text}, {}, {}, {n}, {operands});",
-                e.pos.line, e.pos.col
-            )
+            format!("dif_assert_fail({text}, {at}, {n}, {operands});")
         })
     }
 
@@ -69,13 +67,12 @@ impl<'a> Emitter<'a> {
         let (pre, v) = self.ordered(&items);
         let drop = self.drop_e(el, "x_");
         let body = format!(
-            "({{ {} x_ = {}; dif_list *r_ = dif_list_repeat(&{}, &x_, {}, {}, {}); {drop}; r_; }})",
+            "({{ {} x_ = {}; dif_list *r_ = dif_list_repeat(&{}, &x_, {}, {}); {drop}; r_; }})",
             self.c_ty(el),
             v[0],
             self.dty(el),
             v[1],
-            e.pos.line,
-            e.pos.col
+            self.place(e.pos)
         );
         Self::with_pre(pre, body)
     }
@@ -132,13 +129,12 @@ impl<'a> Emitter<'a> {
             let (ko, vo) = (self.at(kt, k), self.at(vt, v));
             let _ = write!(
                 c,
-                "{{ {} k_ = {ko}; {} v_ = {vo}; dif_map_set(&{}, &{}, &{m}, &k_, &v_, {}, {}); }} ",
+                "{{ {} k_ = {ko}; {} v_ = {vo}; dif_map_set(&{}, &{}, &{m}, &k_, &v_, {}); }} ",
                 self.c_ty(kt),
                 self.c_ty(vt),
                 self.dty(kt),
                 self.dty(vt),
-                k.pos.line,
-                k.pos.col
+                self.place(k.pos)
             );
         }
         let _ = write!(c, "{}; }})", Self::take_temp(&m));
@@ -160,13 +156,12 @@ impl<'a> Emitter<'a> {
         let (pre, v) = self.ordered(&[Arg::Ref(base), Arg::RefAt(idx, kt)]);
         let copy = self.copy(vt, "*p_");
         let body = format!(
-            "({{ {kc} k_ = {}; const {vc} *p_ = (const {vc} *)dif_map_get(&{}, &{}, {}, &k_, {}, {}); {} }})",
+            "({{ {kc} k_ = {}; const {vc} *p_ = (const {vc} *)dif_map_get(&{}, &{}, {}, &k_, {}); {} }})",
             v[1],
             self.dty(kt),
             self.dty(vt),
             v[0],
-            bp.line,
-            bp.col,
+            self.place(bp),
             {
                 let opt = self.c_ty(self.ty(e));
                 format!("{opt} o_ = {{0}}; if (p_) {{ o_.some = true; o_.v = {copy}; }} o_;")
@@ -185,30 +180,30 @@ impl<'a> Emitter<'a> {
         if tt == st {
             return v;
         }
-        let (l, c) = (e.pos.line, e.pos.col);
+        let at = self.place(e.pos);
         let ct = self.c_ty(tt);
         match (tt, st) {
             (Ty::Str, Ty::Rune) => format!("dif_rune_str({v})"),
             (Ty::Rune, s) => match int_kind(s) {
-                Some((_, true)) => format!("dif_rune_s((int64_t)({v}), {l}, {c})"),
-                _ => format!("dif_rune_u((uint64_t)({v}), {l}, {c})"),
+                Some((_, true)) => format!("dif_rune_s((int64_t)({v}), {at})"),
+                _ => format!("dif_rune_u((uint64_t)({v}), {at})"),
             },
             (Ty::Num(Num::F64), s) => match int_kind(s) {
-                Some((_, true)) => format!("dif_s2f((int64_t)({v}), {l}, {c})"),
-                _ => format!("dif_u2f((uint64_t)({v}), {l}, {c})"),
+                Some((_, true)) => format!("dif_s2f((int64_t)({v}), {at})"),
+                _ => format!("dif_u2f((uint64_t)({v}), {at})"),
             },
             (t, Ty::Num(Num::F64)) => {
                 let (bits, sgn) = int_kind(t).unwrap_or((64, true));
                 let f = if sgn { "dif_f2s" } else { "dif_f2u" };
-                format!("(({ct}){f}({v}, {bits}, {sgn}, {l}, {c}))")
+                format!("(({ct}){f}({v}, {bits}, {sgn}, {at}))")
             }
             (t, s) => {
                 let (bits, sgn) = int_kind(t).unwrap_or((64, true));
                 match int_kind(s) {
                     Some((_, true)) => {
-                        format!("(({ct})dif_conv_s((int64_t)({v}), {bits}, {sgn}, {l}, {c}))")
+                        format!("(({ct})dif_conv_s((int64_t)({v}), {bits}, {sgn}, {at}))")
                     }
-                    _ => format!("(({ct})dif_conv_u((uint64_t)({v}), {bits}, {sgn}, {l}, {c}))"),
+                    _ => format!("(({ct})dif_conv_u((uint64_t)({v}), {bits}, {sgn}, {at}))"),
                 }
             }
         }
@@ -224,9 +219,9 @@ impl<'a> Emitter<'a> {
         args: &'a [Expr],
     ) -> String {
         let bt = self.ty(base);
-        let (l, c) = self.name_pos(base);
+        let at = self.name_pos(base);
         match bt {
-            Ty::Str => self.str_method(e, base, m, args, (l, c)),
+            Ty::Str => self.str_method(e, base, m, args, at),
             Ty::Rune => {
                 let v = self.expr(base);
                 if m == "to_digit" {
@@ -238,7 +233,10 @@ impl<'a> Emitter<'a> {
             }
             Ty::Num(Num::F64) if m == "fixed" => {
                 let (pre, v) = self.ordered(&[Arg::Val(base, bt), Arg::Val(&args[0], Ty::Int)]);
-                Self::with_pre(pre, format!("dif_f64_fixed({}, {}, {l}, {c})", v[0], v[1]))
+                Self::with_pre(
+                    pre,
+                    format!("dif_f64_fixed({}, {}, {})", v[0], v[1], self.place(at)),
+                )
             }
             Ty::Num(Num::F64) => {
                 let mut items = vec![Arg::Val(base, bt)];
@@ -252,9 +250,9 @@ impl<'a> Emitter<'a> {
                 };
                 Self::with_pre(pre, format!("{f}({})", v.join(", ")))
             }
-            Ty::List(_) => self.seq_method(e, base, m, args, (l, c)),
-            Ty::Map(_) => self.map_method(base, m, args, (l, c)),
-            t => self.int_method(e, base, t, m, args, (l, c)),
+            Ty::List(_) => self.seq_method(e, base, m, args, at),
+            Ty::Map(_) => self.map_method(base, m, args, at),
+            t => self.int_method(e, base, t, m, args, at),
         }
     }
 
@@ -265,7 +263,7 @@ impl<'a> Emitter<'a> {
         t: Ty,
         m: &str,
         args: &'a [Expr],
-        at: (usize, usize),
+        at: Pos,
     ) -> String {
         if m == "pad" {
             // the decimal text, filled on the left (§4.3)
@@ -299,8 +297,9 @@ impl<'a> Emitter<'a> {
                     None => "0".into(),
                 };
                 format!(
-                    "(({ct})dif_abs((int64_t)({}), {min}, {}, {}))",
-                    v[0], at.0, at.1
+                    "(({ct})dif_abs((int64_t)({}), {min}, {}))",
+                    v[0],
+                    self.place(at)
                 )
             }
             "min" | "max" => {
@@ -339,7 +338,7 @@ impl<'a> Emitter<'a> {
         base: &'a Expr,
         m: &str,
         args: &'a [Expr],
-        at: (usize, usize),
+        at: Pos,
     ) -> String {
         let mut items = vec![Arg::Ref(base)];
         for a in args {
@@ -349,12 +348,12 @@ impl<'a> Emitter<'a> {
             });
         }
         let (pre, v) = self.ordered(&items);
-        let (l, c) = at;
+        let at = self.place(at);
         let body = match m {
             "len" => format!("({}.n)", v[0]),
             "is_empty" => format!("({}.n == 0)", v[0]),
             "runes" => format!("dif_str_runes({})", v[0]),
-            "split" => format!("dif_str_split({}, {}, {l}, {c})", v[0], v[1]),
+            "split" => format!("dif_str_split({}, {}, {at})", v[0], v[1]),
             "lines" => format!("dif_str_lines({})", v[0]),
             "trim" => format!("dif_str_trim({}, true, true)", v[0]),
             "trim_start" => format!("dif_str_trim({}, true, false)", v[0]),
@@ -366,8 +365,8 @@ impl<'a> Emitter<'a> {
                 let setup = format!("int64_t r_ = dif_find({}, {});", v[0], v[1]);
                 self.some_if(self.ty(e), &setup, "r_ >= 0", "r_")
             }
-            "replace" => format!("dif_str_replace({}, {}, {}, {l}, {c})", v[0], v[1], v[2]),
-            "repeat" => format!("dif_str_repeat({}, {}, {l}, {c})", v[0], v[1]),
+            "replace" => format!("dif_str_replace({}, {}, {}, {at})", v[0], v[1], v[2]),
+            "repeat" => format!("dif_str_repeat({}, {}, {at})", v[0], v[1]),
             "pad_left" | "pad_right" => {
                 format!(
                     "dif_str_pad({}, {}, {})",
@@ -376,7 +375,7 @@ impl<'a> Emitter<'a> {
                     (m == "pad_left") as i32
                 )
             }
-            "slice" => format!("dif_str_slice({}, {}, {}, {l}, {c})", v[0], v[1], v[2]),
+            "slice" => format!("dif_str_slice({}, {}, {}, {at})", v[0], v[1], v[2]),
             "parse_int" => {
                 let setup = "int64_t r_ = 0;";
                 let cond = format!("dif_parse_int({}, &r_)", v[0]);
@@ -398,7 +397,7 @@ impl<'a> Emitter<'a> {
         base: &'a Expr,
         m: &str,
         args: &'a [Expr],
-        at: (usize, usize),
+        at: Pos,
     ) -> String {
         let bt = self.ty(base);
         let el = self.elem_of(bt);
@@ -407,7 +406,7 @@ impl<'a> Emitter<'a> {
             "len" | "is_empty" | "any" | "all" | "join" => String::new(),
             _ => self.dty(el),
         };
-        let (l, c) = at;
+        let at = self.place(at);
         let changes = matches!(
             m,
             "push" | "pop" | "insert" | "remove" | "sort" | "reverse" | "swap" | "sort_by"
@@ -439,9 +438,12 @@ impl<'a> Emitter<'a> {
                     format!("({n} == 0)")
                 }
             }
-            "push" => format!("({{ {ect} x_ = {}; dif_list_push(&{d}, {}, &x_); }})", v[1], v[0]),
+            "push" => format!(
+                "({{ {ect} x_ = {}; dif_list_push(&{d}, {}, &x_); }})",
+                v[1], v[0]
+            ),
             "insert" => format!(
-                "({{ int64_t i_ = {}; {ect} x_ = {}; dif_list_insert(&{d}, {}, i_, &x_, {l}, {c}); }})",
+                "({{ int64_t i_ = {}; {ect} x_ = {}; dif_list_insert(&{d}, {}, i_, &x_, {at}); }})",
                 v[1], v[2], v[0]
             ),
             "pop" => {
@@ -452,7 +454,7 @@ impl<'a> Emitter<'a> {
                 )
             }
             "remove" => format!(
-                "({{ {ect} x_ = {{0}}; dif_list_remove(&{d}, {}, {}, &x_, {l}, {c}); x_; }})",
+                "({{ {ect} x_ = {{0}}; dif_list_remove(&{d}, {}, {}, &x_, {at}); x_; }})",
                 v[0], v[1]
             ),
             "first" | "last" => {
@@ -478,9 +480,9 @@ impl<'a> Emitter<'a> {
                 "({{ {ect} x_ = {}; dif_list_count(&{d}, {}, &x_); }})",
                 v[1], v[0]
             ),
-            "swap" => format!("dif_list_swap(&{d}, {}, {}, {}, {l}, {c})", v[0], v[1], v[2]),
+            "swap" => format!("dif_list_swap(&{d}, {}, {}, {}, {at})", v[0], v[1], v[2]),
             "sort" | "reverse" => format!("dif_list_{m}(&{d}, {})", v[0]),
-            "slice" => format!("dif_list_slice(&{d}, {}, {}, {}, {l}, {c})", v[0], v[1], v[2]),
+            "slice" => format!("dif_list_slice(&{d}, {}, {}, {}, {at})", v[0], v[1], v[2]),
             "filter" | "map" | "any" | "all" => {
                 // one loop over the elements; the function gets a copy of each (spec 4.7)
                 let fty = self.c_ty(self.ty(&args[0]));
@@ -556,13 +558,7 @@ impl<'a> Emitter<'a> {
         name
     }
 
-    fn map_method(
-        &mut self,
-        base: &'a Expr,
-        m: &str,
-        args: &'a [Expr],
-        at: (usize, usize),
-    ) -> String {
+    fn map_method(&mut self, base: &'a Expr, m: &str, args: &'a [Expr], at: Pos) -> String {
         let Ty::Map(i) = self.ty(base) else {
             unreachable!("map method on a non-map")
         };
@@ -571,7 +567,7 @@ impl<'a> Emitter<'a> {
             "len" => (String::new(), String::new()),
             _ => (self.dty(kt), self.dty(vt)),
         };
-        let (l, c) = at;
+        let place = self.place(at);
         let mut items = vec![if matches!(m, "remove" | "add") {
             Arg::Addr(base)
         } else {
@@ -588,28 +584,18 @@ impl<'a> Emitter<'a> {
         let body = match m {
             "len" => format!("dif_map_len({})", v[0]),
             "has" => format!(
-                "({{ {kc} k_ = {}; dif_map_has(&{kd}, &{vd}, {}, &k_, {l}, {c}); }})",
+                "({{ {kc} k_ = {}; dif_map_has(&{kd}, &{vd}, {}, &k_, {place}); }})",
                 v[1], v[0]
             ),
             "remove" => format!(
-                "({{ {kc} k_ = {}; dif_map_remove(&{kd}, &{vd}, {}, &k_, {l}, {c}); }})",
+                "({{ {kc} k_ = {}; dif_map_remove(&{kd}, &{vd}, {}, &k_, {place}); }})",
                 v[1], v[0]
             ),
             "add" => {
                 let vc = self.c_ty(vt);
-                let sum = self.op(
-                    "+",
-                    vt,
-                    "*p_".into(),
-                    "x_".into(),
-                    Pos {
-                        line: l as u32,
-                        col: c as u32,
-                        offset: 0,
-                    },
-                );
+                let sum = self.op("+", vt, "*p_".into(), "x_".into(), at);
                 format!(
-                    "({{ {kc} k_ = {}; {vc} x_ = {}; {vc} *p_ = ({vc} *)dif_map_slot(&{kd}, &{vd}, {}, &k_, {l}, {c}); *p_ = {sum}; }})",
+                    "({{ {kc} k_ = {}; {vc} x_ = {}; {vc} *p_ = ({vc} *)dif_map_slot(&{kd}, &{vd}, {}, &k_, {place}); *p_ = {sum}; }})",
                     v[1], v[2], v[0]
                 )
             }
@@ -629,10 +615,11 @@ impl<'a> Emitter<'a> {
         name: &str,
         args: &'a [Expr],
     ) -> String {
-        let (l, c) = self.name_pos(base);
+        let at = self.name_pos(base);
         if let Some(func) = self.std_function(module, name) {
-            return self.std_call(func, args, (l, c));
+            return self.std_call(func, args, at);
         }
+        let at = self.place(at);
         let r = self.c_ty(self.ty(e));
         let items: Vec<Arg<'a>> = args
             .iter()
@@ -680,11 +667,11 @@ impl<'a> Emitter<'a> {
                 v[0],
                 io_err = self.helper(Helper::IoErr)
             ),
-            ("os", "args") => format!("dif_os_args({l}, {c})"),
-            ("os", "exit") => format!("dif_os_exit({}, {l}, {c})", v[0]),
+            ("os", "args") => format!("dif_os_args({at})"),
+            ("os", "exit") => format!("dif_os_exit({}, {at})", v[0]),
             _ => {
                 let setup = "dif_str s_ = DIF_EMPTY;";
-                let cond = format!("dif_os_env({}, &s_, {l}, {c})", v[0]);
+                let cond = format!("dif_os_env({}, &s_, {at})", v[0]);
                 self.some_if(self.ty(e), setup, &cond, "s_")
             }
         };
@@ -699,14 +686,14 @@ impl<'a> Emitter<'a> {
 
     /// An abort in the standard library names the place where the program called it. The place
     /// before comes back however the call ends: the library may have called the caller.
-    fn std_call(&mut self, func: &'a Func, args: &'a [Expr], at: (usize, usize)) -> String {
+    fn std_call(&mut self, func: &'a Func, args: &'a [Expr], at: Pos) -> String {
         let items = self.args_of(func, args, None);
         let call = self.apply(&self.cname(func), &items, at);
         if self.files.list[self.cur].std.is_some() {
             return call;
         }
-        let (line, col) = at;
-        format!("({{ __attribute__((cleanup(dif_caller_back))) dif_place at_ = dif_caller; dif_caller = (dif_place){{{line}, {col}}}; {call}; }})")
+        let place = self.place(at);
+        format!("({{ __attribute__((cleanup(dif_caller_back))) dif_place at_ = dif_caller; dif_caller = (dif_place){{{place}}}; {call}; }})")
     }
 
     // ---- loops over collections, results and stdin ----
@@ -770,12 +757,12 @@ impl<'a> Emitter<'a> {
         self.own_local(st, s.clone());
         if let Some((base, a, b)) = part {
             let (ca, cb) = (self.at(Ty::Int, a), self.at(Ty::Int, b));
-            let (l, c) = self.name_pos(base);
+            let at = self.place(self.name_pos(base));
             self.line(d + 1, &format!("int64_t {lo} = {ca}, {hi} = {cb};"));
             self.line(
                 d + 1,
                 &format!(
-                    "if ({lo} < 0 || {lo} > {hi} || {hi} > dif_list_len({s})) dif_panicf({l}, {c}, \"slice %\" PRId64 \"..%\" PRId64 \" out of bounds for length %\" PRId64, {lo}, {hi}, dif_list_len({s}));"
+                    "if ({lo} < 0 || {lo} > {hi} || {hi} > dif_list_len({s})) dif_panicf({at}, \"slice %\" PRId64 \"..%\" PRId64 \" out of bounds for length %\" PRId64, {lo}, {hi}, dif_list_len({s}));"
                 ),
             );
         }

@@ -95,30 +95,30 @@ impl<'a> Emitter<'a> {
 
     /// Name and `typedef` of every function type: a function pointer and the environment.
     pub(super) fn fn_type_defs(&self) -> Vec<(String, String)> {
-        let mut defs = Vec::new();
-        for (i, (r, ps)) in self.info.ftys.iter().enumerate() {
-            if self.info.hidden.contains(&Ty::Func(i as u32)) {
-                continue;
-            }
-            let mut p = vec!["void *".to_string()];
-            p.extend(self.fn_params(ps));
-            let def = format!(
-                "typedef struct {{ {} (*fn)({}); dif_env *env; }} dfn_{i};\n",
-                self.c_ty(*r),
-                p.join(", ")
-            );
-            defs.push((format!("dfn_{i}"), def));
-        }
-        defs
+        let types = self.universe().into_iter();
+        types.filter_map(|t| self.fn_type_def(t)).collect()
     }
 
-    /// The environment of a function without captured values: shared, never freed.
+    fn fn_type_def(&self, t: Ty) -> Option<(String, String)> {
+        let Ty::Func(i) = t else { return None };
+        let (ret, params) = &self.info.ftys[i as usize];
+        let mut c_params = vec!["void *".to_string()];
+        c_params.extend(self.fn_params(params));
+        let name = self.c_ty(t);
+        let def = format!(
+            "typedef struct {{ {} (*fn)({}); dif_env *env; }} {name};\n",
+            self.c_ty(*ret),
+            c_params.join(", ")
+        );
+        Some((name, def))
+    }
+
+    /// The environment of a function without captured values: shared, never freed. `text` is C.
     fn static_env(&mut self, name: &str, text: &str) -> String {
         let env = format!("dsenv_{name}");
         let _ = writeln!(
             self.lit_protos,
-            "static dif_env {env} = {{0, {}, NULL, NULL, NULL}};",
-            super::c_string(text.as_bytes())
+            "static dif_env {env} = {{0, {text}, NULL, NULL, NULL}};"
         );
         format!("&{env}")
     }
@@ -131,15 +131,16 @@ impl<'a> Emitter<'a> {
         let (fty, caps) = (info.ty, info.captures.clone());
         let id = self.uid;
         self.uid += 1;
-        let name = format!("dl{id}");
+        let name = format!("dl{id}_{}", self.owner);
         let text = format!("fn@{}", self.files.place(e.pos.line, e.pos.col));
+        let text = self.places.text(format!("{name}_text"), text);
         self.lit_fn(&name, l, fty, &caps);
         let ct = self.c_ty(fty);
         if caps.is_empty() {
             let env = self.static_env(&name, &text);
             return format!("(({ct}){{{name}, {env}}})");
         }
-        self.env_helpers(&name, &text, &caps);
+        self.env_helpers(&name, &caps);
         let mut fill = String::new();
         for (n, ty) in &caps {
             let src = self.name_ref(n);
@@ -147,13 +148,12 @@ impl<'a> Emitter<'a> {
             let _ = write!(fill, "en{id}->f_{n} = {v}; ");
         }
         format!(
-            "({{ struct {name}_env *en{id} = dif_alloc(sizeof *en{id}); en{id}->h = (dif_env){{1, {}, {name}_eq, {name}_hash, {name}_drop}}; {fill}({ct}){{{name}, &en{id}->h}}; }})",
-            super::c_string(text.as_bytes())
+            "({{ struct {name}_env *en{id} = dif_alloc(sizeof *en{id}); en{id}->h = (dif_env){{1, {text}, {name}_eq, {name}_hash, {name}_drop}}; {fill}({ct}){{{name}, &en{id}->h}}; }})"
         )
     }
 
     /// Release, equality and hash of the captured values of a literal (R28).
-    fn env_helpers(&mut self, name: &str, _text: &str, caps: &[(String, Ty)]) {
+    fn env_helpers(&mut self, name: &str, caps: &[(String, Ty)]) {
         let st = format!("struct {name}_env");
         let mut drop = String::new();
         let mut eq = Vec::new();
@@ -229,7 +229,7 @@ impl<'a> Emitter<'a> {
     /// A named function as a value: through a wrapper that ignores the environment.
     pub(super) fn fn_value(&mut self, f: &'a Func, fty: Ty) -> String {
         let c = self.cname(f);
-        // `dw_x` for `d_x`, `dw1_x` for `d1_x` of a module
+        // `dw_x` for `d_x`, `dw3net_x` for `d3net_x` of a module
         let name = match c.strip_prefix("d_") {
             Some(rest) => format!("dw_{rest}"),
             None => format!("dw{}", &c[1..]),
@@ -259,7 +259,7 @@ impl<'a> Emitter<'a> {
             );
             let _ = writeln!(self.lit_protos, "{header};");
             let _ = writeln!(self.lit_defs, "{header} {{ (void)e_; {body} }}");
-            self.static_env(&name, &f.name);
+            self.static_env(&name, &c_string(f.name.as_bytes()));
             self.share(&name, start);
         }
         let env = format!("&dsenv_{name}");
@@ -268,7 +268,8 @@ impl<'a> Emitter<'a> {
 
     /// A variant constructor `E.V` as a value.
     pub(super) fn ctor_value(&mut self, eid: u32, variant: &str, fty: Ty) -> String {
-        let name = format!("dwv_{}_{variant}", self.tcid(eid));
+        let of = self.tcid(eid);
+        let name = format!("dwv{}{of}_{variant}", of.len());
         if !self.shared.contains_key(&name) {
             let start = self.mark("");
             let k = self.variant_index(eid, variant);
@@ -288,7 +289,8 @@ impl<'a> Emitter<'a> {
                 .rsplit('.')
                 .next()
                 .unwrap_or_default();
-            self.static_env(&name, &format!("{shown}.{variant}"));
+            let text = format!("{shown}.{variant}");
+            self.static_env(&name, &c_string(text.as_bytes()));
             let _ = writeln!(self.lit_protos, "{header};");
             let _ = writeln!(
                 self.lit_defs,
@@ -333,7 +335,7 @@ impl<'a> Emitter<'a> {
             &format!("{fv}.fn"),
             Some(format!("{fv}.env")),
             &items,
-            (e.pos.line as usize, e.pos.col as usize),
+            e.pos,
         );
         Self::with_pre(pre, call)
     }

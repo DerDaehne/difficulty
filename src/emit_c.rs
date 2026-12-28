@@ -1,5 +1,6 @@
 //! C11 output for a checked module: one C file per program, or parts of it (spec §6, R14, R29).
-//! Names get the prefix `d_`; `#line` points every statement at the `.dif` source.
+//! Names get the prefix `d_`; `#line` points every statement at the `.dif` source, for a debugger
+//! and the reports of sanitizers (only in the program as one file).
 //! The runtime `rt/dif_rt.h` is embedded into the file; whether its functions are compiled there or
 //! come from an object file is decided by the call of the C compiler (DIF_RT_SHARED).
 
@@ -12,9 +13,11 @@ use crate::ast::*;
 use crate::checker::{Import, Info, Num, Ty, TypeBody};
 use crate::diag::Pos;
 use crate::files::Files;
+use names::{Places, Taken};
 
 mod builtins;
 mod lit;
+mod names;
 mod parts;
 mod types;
 
@@ -308,7 +311,12 @@ fn emitter<'a>(unit: &Unit<'a>) -> Emitter<'a> {
     let mut line_starts = vec![0u32];
     line_starts.extend(src.match_indices('\n').map(|(i, _)| i as u32 + 1));
     let info: &'a Info = unit.info;
+    let mut taken = Taken::default();
     Emitter {
+        type_names: names::type_names(unit.files, info, &mut taken),
+        places: Places::new(unit, &mut taken),
+        taken,
+        owner: String::new(),
         file: c_string(unit.files.list[0].path.as_bytes()),
         files: unit.files,
         cur: 0,
@@ -324,7 +332,7 @@ fn emitter<'a>(unit: &Unit<'a>) -> Emitter<'a> {
         operands: Vec::new(),
         shows_values: false,
         info,
-        fn_ords: HashMap::new(),
+        fn_names: HashMap::new(),
         derefs: HashSet::new(),
         temps: Vec::new(),
         mtemps: Vec::new(),
@@ -357,6 +365,12 @@ struct Operand {
 }
 
 struct Emitter<'a> {
+    /// The name part of each type in C.
+    type_names: HashMap<Ty, String>,
+    places: Places,
+    taken: Taken,
+    /// The C name of the function being written: part of the names of what belongs to it.
+    owner: String,
     /// The C string of the start file.
     file: String,
     files: &'a Files,
@@ -381,9 +395,8 @@ struct Emitter<'a> {
     /// The program has a condition with an operand to show.
     shows_values: bool,
     info: &'a Info,
-    /// Ordinal of each function instance (`max[int]`) among the functions, by the offset of
-    /// its name, for its C name.
-    fn_ords: HashMap<u32, usize>,
+    /// The C name of each function instance (`max[int]`), by the offset of its name.
+    fn_names: HashMap<u32, String>,
     /// Names of the current function that are pointers (`mut` parameters, `self`).
     derefs: HashSet<&'a str>,
     /// Temporaries of the current function without counted memory: C type and name.
@@ -401,6 +414,7 @@ struct Emitter<'a> {
     out: String,
     /// Depth of statements inside an expression (no `#line` there).
     nested: usize,
+    /// The next number for a name within `owner`.
     uid: usize,
     /// Proven lower bounds of `int` parameters that the function never changes: after
     /// `if n < K { return }` the rest of the block knows `n >= K`, so `n - c` cannot overflow.
@@ -868,7 +882,7 @@ impl<'a> Emitter<'a> {
     }
 
     /// Line and column (in characters) of a byte offset, for the position of an abort.
-    fn pos_of(&self, offset: u32) -> (usize, usize) {
+    fn pos_of(&self, offset: u32) -> Pos {
         let offset = offset % self.info.stride;
         // the line among all files: a panic of a module finds the file from it
         let line = self.line_starts.partition_point(|&s| s <= offset) - 1;
@@ -877,16 +891,31 @@ impl<'a> Emitter<'a> {
             .src
             .get(from..offset as usize)
             .map_or(0, |s| s.chars().count());
-        (line + 1, col + 1)
+        Pos {
+            line: line as u32 + 1,
+            col: col as u32 + 1,
+            offset,
+        }
     }
 
     /// Position of the name of a method or function after `base.` (R14).
-    fn name_pos(&self, base: &Expr) -> (usize, usize) {
+    fn name_pos(&self, base: &Expr) -> Pos {
         let rest = &self.src[(base.end % self.info.stride) as usize..];
         let skip = rest
             .find(|c: char| !(c.is_whitespace() || c == '.'))
             .unwrap_or(0);
         self.pos_of(base.end + skip as u32)
+    }
+
+    /// The arguments `line, col` of a runtime function that can abort.
+    fn place(&self, p: Pos) -> String {
+        format!("{}, {}", self.places.line(p.line), p.col)
+    }
+
+    /// The arguments `line, col, offset` of a failure report of a test.
+    fn test_place(&self, p: Pos) -> String {
+        let offset = self.places.offset(p.line, p.offset % self.info.stride);
+        format!("{}, {offset}", self.place(p))
     }
 
     // ---- ownership of temporaries and blocks ----
@@ -973,12 +1002,11 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    /// The prefix of the C names of file `k`; no name of a program starts with a digit, so
-    /// `d1_` of the first module meets no name of the start file.
-    fn prefix(k: usize) -> String {
+    /// The prefix of the C names of file `k`: `d_`, or `d3net4http_` for the module `net.http`.
+    fn prefix(&self, k: usize) -> String {
         match k {
             0 => "d_".into(),
-            _ => format!("d{k}_"),
+            _ => format!("d{}", names::module_prefix(self.files, k)),
         }
     }
 
@@ -1002,8 +1030,10 @@ impl<'a> Emitter<'a> {
                     }
                     None => {
                         if f.name.contains('[') {
-                            let n = self.fn_ords.len();
-                            self.fn_ords.insert(f.pos.offset, n);
+                            let text = names::hashed(&names::stable_key(self.files, &f.name));
+                            let name = format!("{}0f_{text}", self.prefix(self.cur));
+                            let name = self.taken.unique(name);
+                            self.fn_names.insert(f.pos.offset, name);
                             let key = format!("{}{}", self.files.mark(self.cur), f.name);
                             self.instances.insert(key, f);
                         }
@@ -1012,7 +1042,7 @@ impl<'a> Emitter<'a> {
                 },
                 Decl::Const(v) => {
                     let t = self.ty_of(&v.ty);
-                    let c = format!("{}{}", Self::prefix(self.cur), v.name);
+                    let c = format!("{}{}", self.prefix(self.cur), v.name);
                     self.names.consts.insert(&v.name, (t, c));
                 }
                 Decl::Struct(s) => {
@@ -1118,6 +1148,8 @@ impl<'a> Emitter<'a> {
             match d {
                 Decl::Const(v) => {
                     // a function, so consts may use each other in any order
+                    let name = self.names.consts[v.name.as_str()].1.clone();
+                    self.own(name.clone());
                     self.start_fn(Ty::Void, false);
                     let t = self.ty_of(&v.ty);
                     let value = self.at(t, &v.value);
@@ -1127,7 +1159,6 @@ impl<'a> Emitter<'a> {
                     } else {
                         format!("{} r_ = {value}; {rel}return r_;", self.c_ty(t))
                     };
-                    let name = self.names.consts[v.name.as_str()].1.clone();
                     let _ = writeln!(
                         c,
                         "static inline {} {name}(void) {{\n{}    {ret}\n}}",
@@ -1158,9 +1189,10 @@ impl<'a> Emitter<'a> {
                 .enumerate()
             {
                 let start = self.mark(&c);
-                c.push_str(&self.test_fn(k, d));
-                self.item(format!("dt_{k}"), start, &c);
-                let _ = writeln!(runs, "    case {k}: dt_{k}(); break;");
+                let name = self.taken.unique(format!("dt_{}", names::hashed(&d.name)));
+                c.push_str(&self.test_fn(&name, d));
+                let _ = writeln!(runs, "    case {k}: {name}(); break;");
+                self.item(name, start, &c);
             }
             let start = self.mark(&c);
             let _ = write!(
@@ -1193,11 +1225,18 @@ impl<'a> Emitter<'a> {
         self.finish(false, protos, c)
     }
 
-    /// One `test` block as `static void dt_<k>(void)`.
-    fn test_fn(&mut self, k: usize, t: &'a TestDecl) -> String {
+    /// The function `name` that starts now numbers what belongs to it on its own.
+    fn own(&mut self, name: String) {
+        self.owner = name;
+        self.uid = 0;
+    }
+
+    /// One `test` block as `static void dt_<name>(void)`.
+    fn test_fn(&mut self, name: &str, t: &'a TestDecl) -> String {
+        self.own(name.to_string());
         self.start_fn(Ty::Void, true);
         self.block_body(&t.body, 1);
-        let mut c = format!("static void dt_{k}(void) {{\n");
+        let mut c = format!("static void {name}(void) {{\n");
         let tail = self.fn_tail(&t.body, false);
         c.push_str(&self.temp_decls());
         c.push_str(&self.out);
@@ -1239,20 +1278,19 @@ impl<'a> Emitter<'a> {
         c
     }
 
-    /// The C name of a function or method. An instance of a generic declaration has a name that
-    /// starts with a digit after the prefix, which no name of a program does.
+    /// The C name of a function or method. The length of the type name keeps `A.b_c` and `A_b.c`
+    /// apart.
     fn cname(&self, f: &Func) -> String {
         match &f.recv {
             Some(r) => {
                 let k = self.file_of(f.pos.offset);
-                format!("dm_{}_{}", self.type_cid(&r.name, k), f.name)
+                let of = self.type_cid(&r.name, k);
+                format!("dm{}{of}_{}", of.len(), f.name)
             }
+            // an instance has a digit after the prefix, which no name of a program has
             None => {
-                let prefix = Self::prefix(self.file_of(f.pos.offset));
-                match self.fn_ords.get(&f.pos.offset) {
-                    Some(n) => format!("{prefix}{n}f_{}", types::sanitize(&f.name)),
-                    None => format!("{prefix}{}", f.name),
-                }
+                let instance = self.fn_names.get(&f.pos.offset).cloned();
+                instance.unwrap_or_else(|| self.prefix(self.file_of(f.pos.offset)) + &f.name)
             }
         }
     }
@@ -1326,6 +1364,7 @@ impl<'a> Emitter<'a> {
 
     fn func(&mut self, f: &'a Func) -> String {
         let ret = self.ty_of(&f.ret);
+        self.own(self.cname(f));
         self.start_fn(ret, false);
         self.steady = (f.params.iter())
             .filter(|p| p.mut_pos.is_none() && self.ty_of(&p.ty) == Ty::Int)
@@ -1621,11 +1660,10 @@ impl<'a> Emitter<'a> {
                 let (ko, vo) = (self.at(kt, k), self.at(vt, value));
                 let lv = self.lvalue(b);
                 let l = format!(
-                    "{{ {kc} k_ = {ko}; {vc} v_ = {vo}; dif_map_set(&{}, &{}, &({lv}), &k_, &v_, {}, {}); }}",
+                    "{{ {kc} k_ = {ko}; {vc} v_ = {vo}; dif_map_set(&{}, &{}, &({lv}), &k_, &v_, {}); }}",
                     self.dty(kt),
                     self.dty(vt),
-                    bp.line,
-                    bp.col,
+                    self.place(*bp),
                     kc = self.c_ty(kt),
                     vc = self.c_ty(vt),
                 );
@@ -1859,11 +1897,10 @@ impl<'a> Emitter<'a> {
                         let l = self.bor(base);
                         let i = self.at(Ty::Int, idx);
                         Some(format!(
-                            "(*(const {} *)dif_list_at(&{}, {l}, {i}, {}, {}))",
+                            "(*(const {} *)dif_list_at(&{}, {l}, {i}, {}))",
                             self.c_ty(el),
                             self.dty(el),
-                            bp.line,
-                            bp.col
+                            self.place(*bp)
                         ))
                     }
                     _ => None,
@@ -1923,11 +1960,10 @@ impl<'a> Emitter<'a> {
                     let l = self.lvalue(base);
                     let i = self.index_value(idx);
                     format!(
-                        "(*({} *)dif_list_wat(&{}, &({l}), {i}, {}, {}))",
+                        "(*({} *)dif_list_wat(&{}, &({l}), {i}, {}))",
                         self.c_ty(el),
                         self.dty(el),
-                        bp.line,
-                        bp.col
+                        self.place(*bp)
                     )
                 }
                 _ => unreachable!("an index that is not a place"),
@@ -2016,10 +2052,10 @@ impl<'a> Emitter<'a> {
                 let t = self.ty(x);
                 let v = self.expr(x);
                 match (*op, t) {
-                    ("-", Ty::Int) => format!("dif_neg({v}, {}, {})", e.pos.line, e.pos.col),
+                    ("-", Ty::Int) => format!("dif_neg({v}, {})", self.place(e.pos)),
                     ("-", Ty::Num(Num::F64)) => format!("(-{v})"),
                     ("-", Ty::Num(n)) => {
-                        format!("dif_neg_{}({v}, {}, {})", n.name(), e.pos.line, e.pos.col)
+                        format!("dif_neg_{}({v}, {})", n.name(), self.place(e.pos))
                     }
                     ("~", Ty::Num(_)) => format!("(({})~{v})", self.c_ty(t)),
                     (o, _) => format!("({o}{v})"),
@@ -2071,7 +2107,7 @@ impl<'a> Emitter<'a> {
             ExprKind::MapLit(entries) => self.map_lit(e, entries),
             ExprKind::Index(base, idx, bp) if self.ty(base) == Ty::Str => {
                 let (pre, v) = self.ordered(&[Arg::Ref(base), Arg::Val(idx, Ty::Int)]);
-                let at = format!("dif_str_at({}, {}, {}, {})", v[0], v[1], bp.line, bp.col);
+                let at = format!("dif_str_at({}, {}, {})", v[0], v[1], self.place(*bp));
                 Self::with_pre(pre, at)
             }
             ExprKind::Index(base, idx, bp) => self.map_get(e, base, idx, *bp),
@@ -2157,10 +2193,8 @@ impl<'a> Emitter<'a> {
                 _ => "dif_buf b = dif_buf_new(); dif_put(&b, \"none\", 4);".to_string(),
             };
             return format!(
-                "{{ {text} dif_try_fail({}, {}, {}, dif_take(&b)); }}",
-                p.line,
-                p.col,
-                p.offset % self.info.stride
+                "{{ {text} dif_try_fail({}, dif_take(&b)); }}",
+                self.test_place(p)
             );
         }
         let r = self.c_ty(self.ret);
@@ -2233,12 +2267,9 @@ impl<'a> Emitter<'a> {
         let fty = self.ty(&args[1]);
         let (ct, f) = (self.c_ty(fty), self.expr(&args[1]));
         let drop = self.drop_e(fty, &format!("xf{id}"));
-        let p = e.pos;
         format!(
-            "({{ {ct} xf{id} = {f}; dif_expect_panic({}, {}, {}, {}, {}, xf{id}.fn, xf{id}.env); {drop}; }})",
-            p.line,
-            p.col,
-            p.offset % self.info.stride,
+            "({{ {ct} xf{id} = {f}; dif_expect_panic({}, {}, {}, xf{id}.fn, xf{id}.env); {drop}; }})",
+            self.test_place(e.pos),
             c_string(text.as_bytes()),
             text.len()
         )
@@ -2247,13 +2278,9 @@ impl<'a> Emitter<'a> {
     /// `expect(cond)` (R18).
     fn expect(&mut self, e: &'a Expr, cond: &'a Expr) -> String {
         let text = c_string(self.text_of(cond).as_bytes());
-        let p = e.pos;
-        let offset = p.offset % self.info.stride;
+        let at = self.test_place(e.pos);
         self.checked(cond, |operands, n| {
-            format!(
-                "dif_expect_fail({}, {}, {offset}, {text}, {n}, {operands});",
-                p.line, p.col
-            )
+            format!("dif_expect_fail({at}, {text}, {n}, {operands});")
         })
     }
 
@@ -2301,7 +2328,7 @@ impl<'a> Emitter<'a> {
             let text = c_string(o.text.as_bytes());
             let _ = write!(list, "{{{text}, &{}, &xv{k}, {done}}}, ", self.dty(o.ty));
         }
-        let name = format!("dfail{}", operands[0].id);
+        let name = format!("dfail{}_{}", operands[0].id, self.owner);
         let header = format!(
             "static __attribute__((noinline, cold, unused)) _Noreturn void {name}({})",
             params.join(", ")
@@ -2612,9 +2639,9 @@ impl<'a> Emitter<'a> {
     }
 
     fn op(&mut self, op: &str, t: Ty, a: String, b: String, p: Pos) -> String {
-        let at = format!("{}, {}", p.line, p.col);
         let ct = self.c_ty(t);
         let number = matches!(t, Ty::Int | Ty::Num(_));
+        let at = if number { self.place(p) } else { String::new() };
         let scalar = number || matches!(t, Ty::Bool | Ty::Rune);
         match (op, t) {
             ("+", Ty::Str) => format!("dif_cat({a}, {b})"),
@@ -2662,20 +2689,12 @@ impl<'a> Emitter<'a> {
             {
                 let func = self.instances[&self.info.callees[&(e.pos.offset, e.end)]];
                 let items = self.args_of(func, args, None);
-                self.apply(
-                    &self.cname(func),
-                    &items,
-                    (e.pos.line as usize, e.pos.col as usize),
-                )
+                self.apply(&self.cname(func), &items, e.pos)
             }
             ExprKind::Ident(name) if self.names.funcs.contains_key(name.as_str()) => {
                 let func = self.names.funcs[name.as_str()];
                 let items = self.args_of(func, args, None);
-                self.apply(
-                    &self.cname(func),
-                    &items,
-                    (e.pos.line as usize, e.pos.col as usize),
-                )
+                self.apply(&self.cname(func), &items, e.pos)
             }
             ExprKind::Ident(_) => self.convert(e, &args[0]),
             _ => unreachable!("call of something that is not a function"),
@@ -2712,7 +2731,7 @@ impl<'a> Emitter<'a> {
         items
     }
 
-    fn apply(&mut self, name: &str, items: &[Arg<'a>], at: (usize, usize)) -> String {
+    fn apply(&mut self, name: &str, items: &[Arg<'a>], at: Pos) -> String {
         self.apply_with(name, None, items, at)
     }
 
@@ -2722,7 +2741,7 @@ impl<'a> Emitter<'a> {
         name: &str,
         lead: Option<String>,
         items: &[Arg<'a>],
-        at: (usize, usize),
+        at: Pos,
     ) -> String {
         let outer = self.idx_temps.clone();
         let guard = self.overlap_guard(items, at);
@@ -2865,7 +2884,7 @@ impl<'a> Emitter<'a> {
     /// Two `mut` places of one call whose elements can be the same only when run-time
     /// indices are equal: the call aborts then (R6, R14). The indices are evaluated once,
     /// here, in the order of the arguments.
-    fn overlap_guard(&mut self, items: &[Arg<'a>], at: (usize, usize)) -> String {
+    fn overlap_guard(&mut self, items: &[Arg<'a>], at: Pos) -> String {
         let paths: Vec<_> = items
             .iter()
             .filter_map(|a| match a {
@@ -2929,11 +2948,10 @@ impl<'a> Emitter<'a> {
             let _ = (shown, at);
             let _ = write!(
                 out,
-                "(({}) ? dif_overlap((int)({}), {}, {}) : (void)0), ",
+                "(({}) ? dif_overlap((int)({}), {}) : (void)0), ",
                 eqs.join(" && "),
                 self.temp_of(&names[0].0),
-                at.0,
-                at.1
+                self.place(at)
             );
         }
         out

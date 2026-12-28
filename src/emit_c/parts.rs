@@ -4,9 +4,9 @@
 //! was.
 
 use std::collections::{BTreeMap, HashMap};
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 
+use super::names::{hash, Constant};
 use super::{Emitter, PRELUDE, RT, RT_INCLUDE, TEST_RUNTIME, UNICODE};
 
 /// A constant or an equality up to this many bytes of C is copied into every part that uses it:
@@ -64,6 +64,7 @@ pub struct Code {
     lit_defs: String,
     items: Vec<Item>,
     shared: BTreeMap<String, Shared>,
+    constants: BTreeMap<String, Constant>,
 }
 
 /// Something with a name at the top level of the C.
@@ -122,6 +123,7 @@ impl Emitter<'_> {
             lit_defs: std::mem::take(&mut self.lit_defs),
             items: std::mem::take(&mut self.items),
             shared: std::mem::take(&mut self.shared),
+            constants: self.places.take(),
         }
     }
 }
@@ -142,6 +144,7 @@ impl Code {
         c.extend(self.types.iter().map(|t| t.1.as_str()));
         c.extend([helper_protos.as_str(), &self.protos]);
         c.extend(self.helpers.iter().map(|h| h.def.as_str()));
+        c.extend(self.constants.iter().map(|(name, k)| k.inside(name)));
         c.push_str(&self.lit_protos);
         if self.tests {
             c.push_str(TEST_RUNTIME);
@@ -162,8 +165,21 @@ impl Code {
         let uses = uses(&pieces);
         let owned = shares(&pieces, count);
         let used = owned.iter().enumerate().filter(|(_, own)| !own.is_empty());
-        used.map(|(k, own)| self.head(k == 0) + &part(&pieces, &uses, own))
-            .collect()
+        used.map(|(k, own)| {
+            let constants = if k == 0 {
+                self.constant_definitions()
+            } else {
+                String::new()
+            };
+            self.head(k == 0) + &part(&pieces, &uses, own) + &constants
+        })
+        .collect()
+    }
+
+    /// What changes with every line of the program: only one part has it.
+    fn constant_definitions(&self) -> String {
+        let constants = self.constants.iter();
+        constants.map(|(name, k)| k.definition(name)).collect()
     }
 
     fn head(&self, first: bool) -> String {
@@ -191,8 +207,15 @@ impl Code {
             def: String::new(),
             copied: true,
         });
+        let constants = self.constants.iter().map(|(name, k)| Piece {
+            name: name.clone(),
+            decl: k.declaration(name),
+            def: String::new(),
+            copied: true,
+        });
         types
             .chain(fn_types)
+            .chain(constants)
             .chain(self.helpers.iter().flat_map(helper_pieces))
             .chain(self.shared.iter().map(|(name, s)| self.wrapper(name, s)))
             .chain(self.items.iter().map(|i| self.function(i)))
@@ -236,14 +259,20 @@ impl Code {
             start.defs..end.defs,
             shared().map(|s| &s.defs),
         );
-        let code = &self.code[start.code..end.code];
-        if protos.is_empty() && is_short(code) {
-            return function(&item.name, code, true);
+        let code = without_line_marks(&self.code[start.code..end.code]);
+        if protos.is_empty() && is_short(&code) {
+            return function(&item.name, &code, true);
         }
-        let mut piece = function(&item.name, code, false);
-        piece.def = [&protos, piece.def.as_str(), &defs].concat();
+        let mut piece = function(&item.name, &code, false);
+        piece.def = [&protos, piece.def.as_str(), &without_line_marks(&defs)].concat();
         piece
     }
+}
+
+/// Parts are for `dif run` and `dif test`, where no debugger reads the `#line` of a statement.
+fn without_line_marks(code: &str) -> String {
+    let lines = code.split_inclusive('\n');
+    lines.filter(|l| !l.starts_with("#line ")).collect()
 }
 
 fn type_name(name: &str) -> String {
@@ -344,9 +373,7 @@ fn rank(name: &str) -> u64 {
     if name == "main" {
         return 0;
     }
-    let mut hasher = DefaultHasher::new();
-    name.hash(&mut hasher);
-    hasher.finish()
+    hash(name)
 }
 
 /// Found in the text itself, so nothing a part names can be missing. A local variable called like

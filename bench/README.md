@@ -108,5 +108,19 @@ Why these numbers: reading the runtime costs every part about 0.06 s of CPU time
 Peak memory of all C compilers together (PSS): 160 MB before and 371 MB now for 2 941 lines, 333 and
 630 MB for 10 871 lines, 514 and 662 MB for `dif test` with four files of 2 945 lines.
 
+How little of the C a small change of the program changes (10 871 dense lines, or six modules of
+1 798 lines; 16 parts, 3 798 C functions without those of the runtime):
+
+| Change | Functions before | Functions | Parts before | Parts |
+|---|---|---|---|---|
+| another constant in a function | 1 | 1 | 1 | 1 |
+| a line in the middle | 425 | 1 | 16 | 2 |
+| a comment line at the top | 946 | 0 | 16 | 1 |
+| an unused struct at the top | 853, and 474 with a new name | 0 | 16 | 1 |
+| a line in one of six modules | 338 | 1 | 16 | 2 |
+
+The first part changes with every line: it has the table with the start of each declaration, from
+which the C of a function counts its lines.
+
 Speed of the program, one file and 16 parts, CPU time in ms, median of 5: `wc.dif` with 10 MB 71 and
 71; 60 million rounds of small functions, methods and comparisons in different parts 240 and 237.

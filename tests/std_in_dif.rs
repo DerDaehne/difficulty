@@ -199,8 +199,8 @@ fn only_the_needed_functions_of_the_library_come_into_the_program() {
         dif::program_code(&start, &library()).unwrap().whole()
     };
     let used = c("use std.io as sio\n\nvoid main() {\n\tprint(\"{sio.fourth([1])}\")\n}\n");
-    assert!(used.contains("d1_fourth(") && used.contains("d1_pick("));
-    assert!(!used.contains("d1_first(") && !used.contains("unused("));
+    assert!(used.contains("d3std2io_fourth(") && used.contains("d3std2io_pick("));
+    assert!(!used.contains("d3std2io_first(") && !used.contains("unused("));
     let through_os = c("use std.os\n\nvoid main() {\n\tprint(os.far([1]))\n}\n");
     assert!(through_os.contains("_far(") && through_os.contains("_fourth("));
     // the name alone is no call: comment, text, a function and a field of the program

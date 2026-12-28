@@ -2,10 +2,10 @@
 //! operations (copy, release) and the helpers of struct, enum, `?T` and `T!E` values
 //! (equality, text form, hash). The runtime owns everything that is generic.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write;
 
-use super::{parts, Emitter};
+use super::{names, parts, Emitter};
 use crate::checker::{Num, Ty, TypeBody};
 use crate::files::{IO_ERR, IO_ERR_KEY};
 
@@ -41,19 +41,9 @@ pub(super) enum Helper {
 impl<'a> Emitter<'a> {
     // ---- names ----
 
-    /// The name part of the C names of a type. An instance of a generic type starts with its
-    /// number, so no type of the program can have the same.
+    /// The name part of the C names of a declared type.
     pub(super) fn tcid(&self, id: u32) -> String {
-        let name = &self.info.types[id as usize].name;
-        let module = self.info.type_modules[id as usize];
-        if name.contains('[') {
-            format!("{id}_{}", sanitize(name))
-        } else if module == 0 || name == IO_ERR {
-            cid(name)
-        } else {
-            // `d_1m_P`: no type of the start file starts with a digit
-            format!("{module}m_{}", cid(name))
-        }
+        self.sfx(Ty::Named(id))
     }
 
     /// `tcid` of the type called `name` in file `k`.
@@ -85,24 +75,15 @@ impl<'a> Emitter<'a> {
             Ty::List(_) => "dif_list *".into(),
             Ty::Map(_) => "dif_map *".into(),
             Ty::Named(id) => format!("d_{}", self.tcid(id)),
-            Ty::Opt(i) => format!("dif_o{i}"),
-            Ty::Res(i) => format!("dif_r{i}"),
-            Ty::Func(i) => format!("dfn_{i}"),
+            Ty::Opt(_) | Ty::Res(_) => format!("dif{}", self.sfx(t)),
+            Ty::Func(_) => format!("dfn{}", self.sfx(t)),
             Ty::Void | Ty::Err => "void".into(),
         }
     }
 
     /// Name part of the helpers (`dif_eq_…`, `dif_put_…`, `dif_print_…`) of a type.
     pub(super) fn sfx(&self, t: Ty) -> String {
-        match t {
-            Ty::Named(id) => self.tcid(id),
-            Ty::Opt(i) => format!("__o{i}"),
-            Ty::Res(i) => format!("__r{i}"),
-            Ty::List(i) => format!("__l{i}"),
-            Ty::Map(i) => format!("__m{i}"),
-            Ty::Func(i) => format!("__f{i}"),
-            _ => String::new(),
-        }
+        self.type_names.get(&t).cloned().unwrap_or_default()
     }
 
     /// The C name of a helper, for a reference to it: whoever writes the name needs the helper.
@@ -276,39 +257,61 @@ impl<'a> Emitter<'a> {
     /// Name and definition of every type of the module, after the types it contains (a value has
     /// a fixed size, R5).
     pub(super) fn type_defs(&self) -> Vec<(String, String)> {
-        let mut done = HashSet::new();
-        let mut defs = Vec::new();
-        for t in self.universe() {
-            self.type_def(t, &mut done, &mut defs);
-        }
-        defs
+        let types = self.universe().into_iter();
+        types.filter_map(|t| self.type_def(t)).collect()
     }
 
-    /// All types that can have a definition or descriptor.
+    /// All types that can have a definition, each after those it contains. Only the types
+    /// themselves decide the order: the checker numbers them as the program mentions them.
     pub(super) fn universe(&self) -> Vec<Ty> {
-        let n = self.info;
-        (0..n.types.len() as u32)
-            .map(Ty::Named)
-            .chain((0..n.opts.len() as u32).map(Ty::Opt))
-            .chain((0..n.ress.len() as u32).map(Ty::Res))
-            .chain((0..n.lists.len() as u32).map(Ty::List))
-            .chain((0..n.maps.len() as u32).map(Ty::Map))
-            .chain((0..n.ftys.len() as u32).map(Ty::Func))
-            .filter(|t| !n.hidden.contains(t))
-            .collect()
+        let shown = names::all_types(self.info).filter(|t| !self.info.hidden.contains(t));
+        let mut types: Vec<Ty> = shown.collect();
+        let mut levels = HashMap::new();
+        types.sort_by_key(|&t| (self.level(t, &mut levels), &self.type_names[&t]));
+        types
     }
 
-    fn type_def(&self, t: Ty, done: &mut HashSet<Ty>, defs: &mut Vec<(String, String)>) {
-        if !matches!(t, Ty::Named(_) | Ty::Opt(_) | Ty::Res(_)) || !done.insert(t) {
-            return;
+    /// How many types are inside each other in `t`.
+    fn level(&self, t: Ty, known: &mut HashMap<Ty, usize>) -> usize {
+        if let Some(&level) = known.get(&t) {
+            return level;
         }
+        let inner = self.contained(t).into_iter();
+        let level = inner.map(|u| self.level(u, known) + 1).max().unwrap_or(0);
+        known.insert(t, level);
+        level
+    }
+
+    /// The types whose definition has to stand before that of `t`.
+    fn contained(&self, t: Ty) -> Vec<Ty> {
+        let info = self.info;
+        match t {
+            Ty::Opt(i) => vec![info.opts[i as usize]],
+            Ty::Res(i) => vec![info.ress[i as usize].0, info.ress[i as usize].1],
+            Ty::Named(i) => match &info.types[i as usize].body {
+                TypeBody::Struct(fs) => fs.iter().map(|f| f.1).collect(),
+                TypeBody::Enum(vs) => {
+                    let fields = vs.iter().flat_map(|v| v.1.iter().map(|f| f.0));
+                    fields.filter(|&f| !self.boxed(i, f)).collect()
+                }
+            },
+            Ty::Func(i) => {
+                let (ret, params) = &info.ftys[i as usize];
+                let types = params.iter().map(|p| p.0).chain([*ret]);
+                types.filter(|t| matches!(t, Ty::Func(_))).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn type_def(&self, t: Ty) -> Option<(String, String)> {
         let members = |fs: &mut dyn Iterator<Item = (Ty, String)>| -> Vec<String> {
             fs.map(|(t, n)| format!("{} {n};", self.c_ty(t))).collect()
         };
-        let (contained, body): (Vec<Ty>, String) = match t {
+        let body = match t {
             Ty::Opt(i) => {
                 let v = self.info.opts[i as usize];
-                (vec![v], format!("bool some; {} v;", self.c_ty(v)))
+                format!("bool some; {} v;", self.c_ty(v))
             }
             Ty::Res(i) => {
                 let (v, e) = self.info.ress[i as usize];
@@ -317,19 +320,11 @@ impl<'a> Emitter<'a> {
                 } else {
                     format!(" {} v;", self.c_ty(v))
                 };
-                (vec![v, e], format!("bool ok;{value} {} e;", self.c_ty(e)))
+                format!("bool ok;{value} {} e;", self.c_ty(e))
             }
             Ty::Named(i) => {
                 let d = &self.info.types[i as usize];
-                let contained: Vec<Ty> = match &d.body {
-                    TypeBody::Struct(fs) => fs.iter().map(|f| f.1).collect(),
-                    TypeBody::Enum(vs) => vs
-                        .iter()
-                        .flat_map(|v| v.1.iter().map(|f| f.0))
-                        .filter(|&f| !self.boxed(i, f))
-                        .collect(),
-                };
-                let body = match &d.body {
+                match &d.body {
                     TypeBody::Struct(fs) => {
                         let mut m = members(&mut fs.iter().map(|f| (f.1, format!("f_{}", f.0))));
                         if m.is_empty() {
@@ -358,17 +353,13 @@ impl<'a> Emitter<'a> {
                             format!("int64_t tag; union {{ {} }} u;", arms.join(" "))
                         }
                     }
-                };
-                (contained, body)
+                }
             }
-            _ => return,
+            _ => return None,
         };
-        for u in contained {
-            self.type_def(u, done, defs);
-        }
         let n = self.c_ty(t);
         let def = format!("struct {n} {{ {body} }};\n");
-        defs.push((n, def));
+        Some((n, def))
     }
 
     /// The helpers in `roots` and all that these refer to in turn.
@@ -387,7 +378,9 @@ impl<'a> Emitter<'a> {
             header: self.helper_header(h),
             def,
         };
-        written.into_iter().map(text).collect()
+        let mut helpers: Vec<parts::Helper> = written.into_iter().map(text).collect();
+        helpers.sort_by(|a, b| a.name.cmp(&b.name));
+        helpers
     }
 
     fn helper_header(&self, h: Helper) -> String {
