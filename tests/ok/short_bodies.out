@@ -18,3 +18,8 @@ none
 E.Odd(9)
 some(-4)
 err(E.Odd(5))
+ok
+ok
+ok
+err("top")
+Lift{floor: 2}

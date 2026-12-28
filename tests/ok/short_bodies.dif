@@ -26,6 +26,21 @@ void!E both(int n): try _need(n)
 
 void!E never(): err E.Odd(0)
 
+void!E tried(int n): _ = half(n)
+
+void!E run(void!E() step): step()
+
+struct Lift {
+	int floor
+}
+
+void!str rise(mut Lift l) {
+	if l.floor > 1: return err "top"
+	l.floor += 1
+}
+
+void!str again(mut Lift l): rise(mut l)
+
 ?int first([]int xs) {
 	for int x in xs: return some x
 	return none
@@ -71,4 +86,10 @@ void main() {
 	print(minus)
 	int!E bad = err (E.Odd(5))
 	print(bad)
+	print(tried(3))
+	print(run((): _ = half(3)))
+	Lift lift = Lift{floor: 1}
+	print(again(mut lift))
+	print(again(mut lift))
+	print(lift)
 }

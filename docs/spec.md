@@ -758,7 +758,7 @@ map_type   = "map" "[" elem_type "]" elem_type ;        (* R30 *)
 elem_type  = [ "?" ] base_type | "(" type ")" ;         (* []?int: Liste von ?int; ?[]int: ?Liste; [](int!E): Liste von Ergebnissen *)
                                                         (* Klammern sind nur nötig, wenn der Elementtyp ein `!E` enthält; sonst sind sie überflüssig (§0) *)
 func_decl  = type IDENT "(" [ params ] ")" func_body ;
-func_body  = block | ":" expr | ":" simple ;   (* expr: der Rückgabewert; simple bei void, R3 *)
+func_body  = block | ":" expr | ":" simple | ":" gives ;   (* expr: der Rückgabewert; simple bei void, R3; gives bei void!E, R26 *)
 params     = param { "," param } [ "," ] ;
 param      = [ "mut" ] type IDENT | func_type IDENT ;   (* mut: R6; func_type: R26 *)
 var_decl   = [ "const" ] type IDENT "=" expr ;
@@ -856,7 +856,7 @@ discard     = "_" "=" expr ;
 - **Einzeiliger Rumpf.** Hinter `if`, `for`, `while` und dem Kopf einer Funktion steht statt eines Blocks auch `:` und genau eine einfache Anweisung in derselben Zeile: ein Aufruf, eine Zuweisung, `return`, `break` oder `continue` (`if n < 0: return none`, `for int x in xs: print(x)`). Fehlt sie (`if c:` am Zeilenende), ist es `R3` am `:`, Meldung `` nothing stands behind the `:` of `if` ``; eine andere Anweisung (`switch`, eine Schleife, eine Deklaration) ist `R3`, Meldung `` a declaration stands behind the `:` of `if`, which takes only a call, an assignment, return, break or continue ``; Hinweis jeweils `put the body in braces: if c { … }`.
 - **Ein `if` hinter einer Schleife.** Hinter `for …:` und `while …:` darf ein einzeiliges `if` stehen, `for bool b in seats: if b: n += 1`, und nur eines. Hat es ein `{` statt des `:`, ist das `R3`, Meldung `` expected `:` and one statement for this `if` behind the `:` of `for`, found `{` ``, Hinweis `put the body of the loop in braces: for bool b in seats { if b { … } }`. Zwei Bedingungen verbindet `&&`.
 - **Kein `else` hinter einem einzeiligen `if`**, auch nicht in der nächsten Zeile und nicht mit `else …:` hinter `}`: `R3`, Meldung `` this `else` follows an `if` with a one-line body, which takes no else `` (bzw. `` this `else` has a one-line body, but only a single `if` takes one ``), Hinweis `put both bodies in braces: if c { … } else { … }`. Als Wert hat `if` ein `else` (R15).
-- **Funktion mit einem Wert.** `int square(int n): n * n` gibt den Wert hinter dem `:` zurück, `void greet(str name): print(name)` führt die eine Anweisung aus. Bei `void!E` darf beides stehen: ein Aufruf ohne Ergebnis (`try save()`) oder ein Wert vom Typ `void!E` (`save()`, `err E.V`). `: return x` ist `R3`, Meldung `` `return` stands behind this `:`, but the `:` already means that the value is returned ``, mit Fix.
+- **Funktion mit einem Wert.** `int square(int n): n * n` gibt den Wert hinter dem `:` zurück, `void greet(str name): print(name)` führt die eine Anweisung aus. Bei `void!E` darf beides stehen: ein Aufruf ohne Ergebnis (`try save()`), eine Zuweisung, ein verworfenes Ergebnis (`_ = count()`) oder ein Wert vom Typ `void!E` (`save()`, `err E.V`). `: return x` ist `R3`, Meldung `` `return` stands behind this `:`, but the `:` already means that the value is returned ``, mit Fix.
 - **`:` und `{` stehen nie zusammen.** `if c: {` ist `R3`, Meldung `` a `:` stands in front of this block, but a block follows its header directly ``, mit Fix. Hinter einem `:` ist `{` immer eine Map (R30): `map[str]int none_yet(): {}`.
 - Ohne `:` steht ein Rumpf in `{ }`, auch bei einer einzigen Anweisung: `if x > 0 print(x)` ist `R3`, Hinweis `put the body in braces: if x > 0 { … }`.
 - Ein Block aus einer einzigen Anweisung darf in einer Zeile stehen, `if x < 0 { return -1 }`; `dif fmt` setzt diese Form nach der Regel in §0 (Länge höchstens 100 Zeichen). Beides wird angenommen.
@@ -3296,7 +3296,7 @@ ftype_param = [ "mut" ] type ;
 func_lit    = short_params ( ":" gives | block )      (* überall, wo ein Ausdruck steht, §2 *)
             | type "(" [ lit_param { "," lit_param } [ "," ] ] ")" block ;
 short_params = "(" ")" | lit_param { "," lit_param } ;
-gives       = expr | assign ;
+gives       = expr | assign | discard ;
 lit_param   = [ "mut" ] type IDENT ;
 ```
 
@@ -3314,7 +3314,7 @@ Teil 2d legt fest, was zu M2 gehört: Literale an Aufrufen, Funktionstypen als T
 **Literal ohne Rückgabetyp.**
 
 - **Form.** Ein Typ und ein Name nebeneinander (`Item a`) sind nie ein Wert; folgt ihnen `:` oder `{`, ist es ein Literal: `items.map(Item a: a.name)`, `items.sort_by(Item a, Item b: a.amount > b.amount)`, `(): save()`. Jeder Parameter nennt seinen Typ, auch mit `mut` davor (`mut App a: a.n += 1`). In einer Kopfzeile steht es wie jedes Literal in den Klammern eines Aufrufs.
-- **Rumpf.** Hinter `:` steht in derselben Zeile der Wert, den das Literal zurückgibt; gibt es nichts zurück, ein Aufruf oder eine Zuweisung. Der Wert reicht bis zum Komma, zur Klammer oder zum Ende der Zeile. Mehrere Anweisungen stehen in `{ }` ohne `:` davor und geben mit `return` zurück. `: return x`, `: {` und ein leerer Rumpf sind `R3` wie bei Funktionen; hinter `:` ist `{` eine Map.
+- **Rumpf.** Hinter `:` steht in derselben Zeile der Wert, den das Literal zurückgibt; gibt es nichts zurück, ein Aufruf, eine Zuweisung oder `_ = f()`. Bei `void!E` darf beides stehen (R3). Der Wert reicht bis zum Komma, zur Klammer oder zum Ende der Zeile. Mehrere Anweisungen stehen in `{ }` ohne `:` davor und geben mit `return` zurück. `: return x`, `: {` und ein leerer Rumpf sind `R3` wie bei Funktionen; hinter `:` ist `{` eine Map.
 - **Rückgabetyp.** Er kommt von der Stelle: vom Funktionstyp der Variable, des Parameters, des Felds oder Elements. Der Wert im Rumpf hat damit selbst eine Stelle, `?int(str) f = str s: none` ist gültig. Legt die Stelle den Rückgabetyp nicht fest (`map`, ein offener Typparameter, R27), ist es der Typ des ersten zurückgegebenen Werts; hat der keinen eigenen, bleibt es dessen Fehler (`xs.map(int n: none)` ist `R12`).
 - **Fehlender Typ.** `xs.map(n: n + 1)` und `int a, b: a < b` sind `R2` am Parameter, Meldung `` the parameter `n` of this function literal has no type ``, Hinweis `write int n: …` mit den Typen der Stelle. Steht hinter `:` ein Wert, wo nichts zurückgegeben wird, ist es `R8`, Meldung `` `x` is a value, but nothing is returned here: a call or an assignment stands behind this `:` ``.
 

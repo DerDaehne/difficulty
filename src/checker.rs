@@ -2241,6 +2241,12 @@ impl<'a> Checker<'a> {
         self.last_callee = None;
         self.last_effect = None;
         let (t, _) = self.expr(e);
+        self.unused_call(e, t, before, deferred);
+    }
+
+    /// Reports the call `e` of type `t`, just checked, if its result is lost or it does nothing
+    /// (R13); `before` is the number of messages in front of the check.
+    fn unused_call(&mut self, e: &'a Expr, t: Ty, before: usize, deferred: bool) {
         let effect = match (&self.derived, self.last_callee) {
             (Some(d), Some(id)) => d[id].effect,
             _ => self.last_effect.unwrap_or(true),

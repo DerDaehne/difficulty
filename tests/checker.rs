@@ -242,6 +242,18 @@ fn ten_thousand_lines_are_fast() {
     assert!(t.elapsed().as_millis() < 1000, "{:?}", t.elapsed());
 }
 
+/// Each level is checked once: with two looks at every body this would take days.
+#[test]
+fn short_literals_inside_each_other_are_fast() {
+    let calls = format!("{}leaf(){}", "run((): ".repeat(40), ")".repeat(40));
+    let src = format!(
+        "enum E {{ A }}\n\nvoid!E run(void!E() f): f()\n\nvoid!E leaf(): err A\n\nvoid!E go(): {calls}\n\nvoid main() {{\n    print(go())\n    _ = {calls}\n}}\n"
+    );
+    let t = std::time::Instant::now();
+    clean(&src);
+    assert!(t.elapsed().as_secs() < 5, "{:?}", t.elapsed());
+}
+
 #[test]
 fn long_chains_are_bounded() {
     // a long chain is a deep tree: one diagnostic instead of a stack overflow

@@ -2406,3 +2406,17 @@ void f(Seat s) {
 	case Box(n): print(n)
 	}
 }
+
+==
+enum E { A }
+
+void nothing(): print(2)
+
+void!E b(): (nothing())
+-- 5:13 R8.return_void_value: `(nothing())` is a value, but nothing is returned here: a call or an assignment stands behind this `:`
+->
+enum E { A }
+
+void nothing(): print(2)
+
+void!E b(): nothing()

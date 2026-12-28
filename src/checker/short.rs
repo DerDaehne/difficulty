@@ -44,15 +44,11 @@ impl<'a> Checker<'a> {
             (None, Some(id)) => self.fns[id].ret,
             (None, None) => Ty::Err,
         };
-        let is_call = match want {
-            Ty::Void => true,
-            Ty::Res(i) if self.ress[i as usize].0 == Ty::Void => {
-                self.quiet(|c| c.expr(e)).0 .0 == Ty::Void
+        if want != Ty::Void {
+            if !self.no_value(want) || !self.call_or_result(want, e) {
+                self.ret(Some(e), e.pos);
             }
-            _ => false,
-        };
-        if !is_call {
-            return self.ret(Some(e), e.pos);
+            return;
         }
         let call = match &e.kind {
             ExprKind::Try(x, _) => x,
@@ -62,11 +58,46 @@ impl<'a> Checker<'a> {
             return self.call_stmt(e, false);
         }
         self.expr(e);
+        self.value_behind_void(e);
+    }
+
+    fn value_behind_void(&mut self, e: &Expr) {
         let msg = format!(
             "`{}` is a value, but nothing is returned here: a call or an assignment stands behind this `:`",
             flat(self.text(e))
         );
         self.err("R8.return_void_value", e.pos, msg, None);
+    }
+
+    /// `e` behind the `:` of a `void!E` function, if it is a call or a `try`: checked once, and
+    /// then its type tells whether it is the result or a statement. `false` for anything else.
+    fn call_or_result(&mut self, want: Ty, e: &'a Expr) -> bool {
+        if !matches!(
+            e.without_parens().kind,
+            ExprKind::Call(..) | ExprKind::Try(..)
+        ) {
+            return false;
+        }
+        if let Some((t, _)) = self.variant_at(want, e) {
+            self.exprs.insert((e.pos.offset, e.end), t);
+            return true;
+        }
+        let before = self.diags.len();
+        (self.last_callee, self.last_effect) = (None, None);
+        self.place_ty = self.peeled(want);
+        let (t, v) = self.expr(e);
+        match &e.kind {
+            _ if t != Ty::Void => {
+                let (t, _) = self.settle(want, t, v, e);
+                self.exprs.insert((e.pos.offset, e.end), t);
+            }
+            ExprKind::Paren(_) => self.value_behind_void(e),
+            ExprKind::Try(x, _) if !matches!(x.kind, ExprKind::Call(..) | ExprKind::Missing) => {
+                self.value_behind_void(e);
+            }
+            _ => self.unused_call(e, t, before, false),
+        }
+        true
     }
 }
 

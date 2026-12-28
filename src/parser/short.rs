@@ -336,8 +336,11 @@ impl<'a> Parser<'a> {
     }
 
     /// What stands behind a `:` whose place decides between a value and a statement: an
-    /// expression or an assignment.
+    /// expression, an assignment or a discarded result.
     pub(super) fn gives(&mut self) -> Option<Stmt> {
+        if matches!(self.peek(), Tok::Ident(w) if w == "_") && *self.peek_n(1) == Tok::Op("=") {
+            return self.stmt();
+        }
         let e = self.expr();
         match self.peek() {
             Tok::Op(o) if ASSIGN_OPS.contains(o) => {
