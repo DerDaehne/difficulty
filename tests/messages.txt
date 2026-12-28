@@ -2408,6 +2408,153 @@ void f(Seat s) {
 }
 
 ==
+void f(int n) {
+	switch n {
+	case 1:: print(1)
+	case 2::
+		print(2)
+	default:: print(3)
+	}
+	if n > 1:: print(4)
+	for int i in range(3):: print(i)
+	while n > 9:: return
+	int k = if n > 1:: 1 else:: 2
+	str s = switch n {
+	case 1:: "a"
+	default: "b"
+	}
+	int(int) h = int x:: x + k
+	print("{s}{h(1)}")
+}
+
+void g():: print(1)
+
+int h():: 3
+-- 3:9 R3.second_colon: a second `:` stands behind the `:` of `case`
+   remove it
+-- 8:11 R3.second_colon: a second `:` stands behind the `:` of `if`
+   remove it
+-- 9:24 R3.second_colon: a second `:` stands behind the `:` of `for`
+   remove it
+-- 10:14 R3.second_colon: a second `:` stands behind the `:` of `while`
+   remove it
+-- 11:19 R3.second_colon: a second `:` stands behind the `:` of `if`
+   remove it
+-- 13:9 R3.second_colon: a second `:` stands behind the `:` of `case`
+   remove it
+-- 16:21 R3.second_colon: a second `:` stands behind the `:` of the function literal `int x`
+   remove it
+-- 20:10 R3.second_colon: a second `:` stands behind the `:` of the function
+   remove it
+-- 22:9 R3.second_colon: a second `:` stands behind the `:` of the function
+   remove it
+->
+void f(int n) {
+	switch n {
+	case 1: print(1)
+	default: print(3)
+	}
+}
+
+==
+void run(void(int) f): f(1)
+
+void two(int n, bool(int, int) f): print(f(n, n))
+
+void main() {
+	run(x: print(x))
+	two(1, a, b: a < b)
+}
+-- 6:6 R2.literal_param_type: the parameter `x` of this function literal has no type
+   write int x: …
+-- 7:9 R2.literal_param_type: the parameter `a` of this function literal has no type
+   write int a, int b: …
+->
+void run(void(int) f): f(1)
+
+void two(int n, bool(int, int) f): print(f(n, n))
+
+void main() {
+	run(int x: print(x))
+	two(1, int a, int b: a < b)
+}
+
+==
+void f(int a) {
+	print("{if a > 2: 1 else: 2}")
+}
+-- 2:10 S1.interp_if: the `:` of this `if` starts a format, because it stands in the `{…}` of a string
+   put the `if` in parentheses: {(if …: … else: …)}
+->
+void f(int a) {
+	print("{(if a > 2: 1 else: 2)}")
+}
+
+==
+void f(int n) {
+	switch n {
+	case 1: int k = 3
+	default: print(n)
+	}
+}
+-- 3:10 R3.colon_statement: a declaration stands behind the `:` of `case`, which takes only a call, an assignment, return or continue
+   break the line after the `:`
+->
+void f(int n) {
+	switch n {
+	case 1:
+		int k = 3
+		print(k)
+	default: print(n)
+	}
+}
+
+==
+int f(int n) {
+	int k = if n > 1: int j = 3 else: 3
+	int m = switch n {
+	case 1: int j = 3
+	default: 3
+	}
+	return k + m
+}
+-- 2:20 R3.colon_declaration: a declaration stands behind the `:` of `if`, which takes only a value
+   put the lines in braces, with the value as the last: { … }
+-- 4:10 R3.colon_declaration: a declaration stands behind the `:` of `case`, which takes only a value
+   break the line after the `:` and end with the value
+->
+int f(int n) {
+	int k = if n > 1 {
+		int j = 3
+		j
+	} else { 3 }
+	int m = switch n {
+	case 1:
+		int j = 3
+		j
+	default: 3
+	}
+	return k + m
+}
+
+==
+enum Seat { free, Taken }
+
+void main() {
+	Seat s = free
+	print(s)
+}
+-- 4:11 R4.unknown_name: unknown name `free`
+   write Seat.free: only a variant with an upper case letter goes without its enum
+->
+enum Seat { free, Taken }
+
+void main() {
+	Seat s = Seat.free
+	print(s)
+}
+
+==
 enum E { A }
 
 void nothing(): print(2)

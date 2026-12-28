@@ -117,9 +117,15 @@ impl<'a> Checker<'a> {
     ) -> bool {
         let types: Vec<Ty> = match (method, list, params) {
             ("map", Ty::List(i), _) => vec![self.lists[i as usize]],
-            (_, _, [Ty::Func(i)]) => self.ftys[*i as usize].1.iter().map(|p| p.0).collect(),
+            (_, _, [.., Ty::Func(i)]) => self.ftys[*i as usize].1.iter().map(|p| p.0).collect(),
             _ => return false,
         };
+        // `two(1, a, b: value)`: the names stand where the last argument belongs
+        let first_name = params.len().saturating_sub(1);
+        if args.len() <= first_name {
+            return false;
+        }
+        let args = &args[first_name..];
         let mut names = Vec::new();
         for (k, a) in args.iter().enumerate() {
             match &a.kind {

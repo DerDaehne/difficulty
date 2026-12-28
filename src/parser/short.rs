@@ -131,6 +131,7 @@ impl<'a> Parser<'a> {
     pub(super) fn short_body(&mut self, what: &str, header_start: u32) -> Option<Block> {
         let at = self.pos();
         let head = self.text(header_start, self.last_end);
+        self.second_colon(&named_head(what));
         if self.block_behind_colon(head) {
             return Some(self.block());
         }
@@ -206,6 +207,7 @@ impl<'a> Parser<'a> {
             };
             let what = match owner {
                 "`for`" | "`while`" => "return, break, continue or a one-line if",
+                "`case`" | "`default`" => "return or continue",
                 _ => "return, break or continue",
             };
             let msg = format!(
@@ -215,6 +217,20 @@ impl<'a> Parser<'a> {
             return None;
         }
         self.stmt()
+    }
+
+    /// At the `:` of `owner`: a second one behind it is reported and left out.
+    pub(super) fn second_colon(&mut self, owner: &str) {
+        if !self.is_op(":") || *self.peek_n(1) != Tok::Op(":") {
+            return;
+        }
+        let (at, end) = (self.tok(1).pos, self.tok(1).end);
+        let msg = format!("a second `:` stands behind the `:` of {owner}");
+        let d = Diag::new("R3.second_colon", at, msg)
+            .hint("remove it")
+            .fix(at.offset, end, "");
+        self.report(d);
+        self.bump();
     }
 
     /// At a `:` with a block behind it: reports the `:` and goes to the `{`. A `{` behind a `:`
@@ -283,6 +299,7 @@ impl<'a> Parser<'a> {
     pub(super) fn short_function(&mut self, ret: &TypeRef, header: u32) -> Option<Block> {
         let at = self.pos();
         let head = self.text(header, self.last_end);
+        self.second_colon(&named_head("function"));
         if self.block_behind_colon(head) {
             return Some(self.block());
         }
@@ -484,6 +501,7 @@ impl<'a> Parser<'a> {
 
     /// The value, call or assignment behind the `:` of the literal `head`.
     fn short_lit_body(&mut self, head: &str) -> Block {
+        self.second_colon(&format!("the function literal `{head}`"));
         let at = self.pos();
         self.bump(); // :
         if self.is_kw("return") {
@@ -504,6 +522,24 @@ impl<'a> Parser<'a> {
             stmts: self.gives().into_iter().collect(),
             pos: at,
         }
+    }
+}
+
+impl<'a> Parser<'a> {
+    /// `"{if c: a else: b}"`: in a string the first `:` starts a format, so the `if` has no
+    /// value. Reported, and everything in the braces is skipped.
+    pub(super) fn short_if_as_format(&mut self) -> bool {
+        if !self.is_kw("if") {
+            return false;
+        }
+        let msg =
+            "the `:` of this `if` starts a format, because it stands in the `{…}` of a string";
+        let hint = "put the `if` in parentheses: {(if …: … else: …)}";
+        self.err("S1.interp_if", self.pos(), msg, Some(hint.into()));
+        while *self.peek() != Tok::Eof {
+            self.bump();
+        }
+        true
     }
 }
 
@@ -542,6 +578,7 @@ impl<'a> Parser<'a> {
 
     /// What a case gives: the value on its line, or lines that end with it.
     fn case_value(&mut self, word: &str) -> Option<ValueBlock> {
+        self.second_colon(&named_head(word));
         let pos = self.pos();
         let header = std::mem::replace(&mut self.header, false);
         let block = if *self.peek_n(1) == Tok::Nl {
@@ -549,7 +586,7 @@ impl<'a> Parser<'a> {
             self.value_lines("case of switch", pos)
                 .map(|(stmts, value)| ValueBlock { stmts, value, pos })
         } else {
-            self.value_behind_colon()
+            self.value_behind_colon(&named_head(word))
                 .filter(|_| self.case_line_ends(word).is_some())
         };
         self.header = header;
@@ -593,10 +630,11 @@ impl<'a> Parser<'a> {
     /// `: value` as a branch of `if`.
     pub(super) fn short_branch(&mut self) -> Option<ValueBlock> {
         self.not_printed(self.pos());
+        self.second_colon("`if`");
         if self.block_behind_colon("if …") {
             return self.value_block();
         }
-        self.value_behind_colon()
+        self.value_behind_colon("`if`")
     }
 
     /// Does the last branch so far stand behind a `:`?
@@ -615,7 +653,7 @@ impl<'a> Parser<'a> {
     }
 
     /// `: value`, or `: return x` and the like, which gives none.
-    fn value_behind_colon(&mut self) -> Option<ValueBlock> {
+    fn value_behind_colon(&mut self, owner: &str) -> Option<ValueBlock> {
         let pos = self.pos();
         self.bump(); // :
         if matches!(
@@ -625,6 +663,16 @@ impl<'a> Parser<'a> {
             let msg = "no value stands behind this `:`";
             let hint = "write the value on the same line";
             self.err("R3.colon_no_body", pos, msg, Some(hint.into()));
+            return None;
+        }
+        if self.decl_start() && !self.short_lit_ahead() {
+            let msg =
+                format!("a declaration stands behind the `:` of {owner}, which takes only a value");
+            let hint = match owner {
+                "`if`" => "put the lines in braces, with the value as the last: { … }",
+                _ => "break the line after the `:` and end with the value",
+            };
+            self.err("R3.colon_declaration", self.pos(), msg, Some(hint.into()));
             return None;
         }
         let leaves = matches!(self.peek(), Tok::Kw("return" | "break" | "continue"));

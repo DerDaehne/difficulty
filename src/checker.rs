@@ -4409,6 +4409,12 @@ impl<'a> Checker<'a> {
         let named = |a: &Expr| matches!(a.kind, ExprKind::Named(..));
         let positional = !args.iter().any(named);
         let slot = tys.get(args.len()).map(|t| t.0);
+        let types: Vec<Ty> = tys.iter().map(|t| t.0).collect();
+        let is_param =
+            |a: &Expr| matches!(&a.kind, ExprKind::Named(n, _) if ps.iter().any(|p| p.name == *n));
+        if !args.iter().any(is_param) && self.literal_without_types(Ty::Err, name, &types, args) {
+            return None;
+        }
         if positional && (args.len() == n || self.block_fills(args.len(), n, slot)) {
             return Some(args.iter().enumerate().collect());
         }

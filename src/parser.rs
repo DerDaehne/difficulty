@@ -3886,7 +3886,10 @@ impl<'a> Parser<'a> {
                     sub.generics = self.generics.clone();
                     sub.loaded = self.loaded;
                     sub.own_modules = self.own_modules.clone();
-                    let e = sub.expr();
+                    let e = match part {
+                        StrPart::Fmt(..) if sub.short_if_as_format() => sub.missing(sub.pos()),
+                        _ => sub.expr(),
+                    };
                     if *sub.peek() != Tok::Eof {
                         let p = sub.pos();
                         let msg = format!(
@@ -4543,6 +4546,7 @@ impl<'a> Parser<'a> {
     /// The statements after `case …:` up to the next `case`, `default` or `}`; or the one on its
     /// line.
     fn case_body(&mut self, word: &str) -> Option<Block> {
+        self.second_colon(&format!("`{word}`"));
         let colon = self.pos();
         self.bump(); // :
         let pos = self.pos();

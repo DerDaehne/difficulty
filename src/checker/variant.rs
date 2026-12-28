@@ -117,9 +117,11 @@ impl<'a> Checker<'a> {
         ids.sort_unstable();
         let id = ids.into_iter().find(|id| self.has_variant(*id, name))?;
         let full = format!("{}.{name}", self.pasted(id));
-        Some(format!(
-            "write {full}: nothing at this place tells the enum"
-        ))
+        let why = match could_be_variant(name) {
+            true => "nothing at this place tells the enum",
+            false => "only a variant with an upper case letter goes without its enum",
+        };
+        Some(format!("write {full}: {why}"))
     }
 
     /// `case Taken:` over the enum `id`.
