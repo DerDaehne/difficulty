@@ -439,13 +439,13 @@ void f(bool b) {
 ==
 void f(int n) {
 	switch n {
-	case 1: print(1)
+	case 1: { print(1) }
 	default:
 		print(2)
 	}
 }
--- 3:10 R3.case_next_line: `print` is on the line of `case`, but its statements start on the next line
-   break the line after the `:`
+-- 3:10 R3.case_next_line: `{` stands behind the `:` of `case`, but a case has no braces
+   write its statements on the lines below, up to the next case
 ->
 void f(int n) {
 	switch n {
@@ -2070,4 +2070,64 @@ void f(?int r) {
 	case none:
 		print(0)
 	}
+}
+
+==
+void f(int n) {
+	switch n {
+	case 1: print(1)
+		print(2)
+	default: print(3)
+	}
+}
+-- 4:3 R3.case_next_line: `print` follows a `case` that is complete on its line
+   break the line after the `:` if the case has several lines
+->
+void f(int n) {
+	switch n {
+	case 1:
+		print(1)
+		print(2)
+	default: print(3)
+	}
+}
+
+==
+str f(int n) {
+	return switch n {
+	case 1: print(1)
+	default: "b"
+	}
+}
+-- 3:10 R15.branch_no_value: this case of switch gives no value
+   end the case with the value on a line of its own
+->
+str f(int n) {
+	return switch n {
+	case 1: "a"
+	default: "b"
+	}
+}
+
+==
+bool f(int n) { return if n > 1: true else false }
+-- 1:44 R3.branch_expected_brace: expected `:` behind `else`, found `false`
+   else: false
+->
+bool f(int n) { return if n > 1: true else: false }
+
+==
+void f(int n) {
+	print(switch n {
+	case 1: 3
+	default: "x"
+	})
+}
+-- 2:8 R8.branch_types: the cases of switch give int and str
+->
+void f(int n) {
+	print(switch n {
+	case 1: 3
+	default: 4
+	})
 }

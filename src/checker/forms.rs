@@ -70,6 +70,11 @@ impl<'a> Checker<'a> {
                     self.keep_some(value, elements);
                 }
             }
+            ExprKind::SwitchExpr(s) => {
+                for value in s.blocks().filter_map(|b| b.value.as_ref()) {
+                    self.keep_some(value, elements);
+                }
+            }
             ExprKind::ListLit(items) if elements => {
                 items.iter().for_each(|x| self.keep_some(x, true));
             }
@@ -172,6 +177,9 @@ fn computes_ints(x: &Expr) -> bool {
             let blocks = branches.iter().map(|b| &b.1).chain([&**last]);
             blocks.filter_map(|b| b.value.as_ref()).any(computes_ints)
         }
+        ExprKind::SwitchExpr(s) => (s.blocks())
+            .filter_map(|b| b.value.as_ref())
+            .any(computes_ints),
         _ => false,
     }
 }

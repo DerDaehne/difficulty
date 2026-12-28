@@ -133,3 +133,29 @@ impl<'a> Checker<'a> {
         }
     }
 }
+
+impl<'a> Checker<'a> {
+    /// `switch` as a value: the cases of the statement, each with a value like a branch of `if`.
+    pub(super) fn switch_value(
+        &mut self,
+        e: &'a Expr,
+        s: &'a ValueSwitch,
+        place: Option<(Ty, Site)>,
+    ) -> (Ty, Val) {
+        let mut ty: Option<Ty> = None;
+        self.switch(
+            &s.subject,
+            &s.cases,
+            s.default.as_ref(),
+            e.pos,
+            &mut |c, vb| {
+                c.branch(&mut ty, e, vb, place, "case of switch");
+            },
+        );
+        if ty.is_none() {
+            let msg = "no case of this switch gives a value";
+            self.err("R15.no_branch_value", e.pos, msg, None);
+        }
+        (ty.unwrap_or(Ty::Err), Val::Runtime)
+    }
+}

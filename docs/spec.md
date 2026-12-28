@@ -97,7 +97,7 @@ Die Textausgabe ändert sich dadurch nicht. Beispiel (`var x = 5` in Zeile 2 von
 
 **`dif fmt [--check] <datei.dif | ordner | ->`** bringt eine Datei in eine Form: ihren Leerraum und die Formen aus §0 (Blöcke, Klammern, Kommas, Muster, `x` statt `some(x)`, Feldreihenfolge). Sonst bleibt jedes Token, und jeder Kommentar bleibt, in derselben Reihenfolge. Das Programm bedeutet danach dasselbe. Der Compiler nimmt jede Anordnung an.
 
-**Kurzformen.** Eine Datei, in der eine der Kurzformen steht (einzeiliger Rumpf hinter `:` R3, Funktionsliteral ohne Rückgabetyp R26, Vergleichskette §2, `some x` und `err x` ohne Klammern R12, `case ok n:` R10, ein Feld ohne Wert R5), ordnet `dif fmt` noch nicht: es meldet `S1` an der ersten und lässt die Datei, wie sie ist (Exit 1).
+**Kurzformen.** Eine Datei, in der eine der Kurzformen steht (einzeiliger Rumpf hinter `:` R3, R10 und R15, `switch` als Wert R10, Funktionsliteral ohne Rückgabetyp R26, Vergleichskette §2, `some x` und `err x` ohne Klammern R12, `case ok n:` R10, ein Feld ohne Wert R5), ordnet `dif fmt` noch nicht: es meldet `S1` an der ersten und lässt die Datei, wie sie ist (Exit 1).
 
 - **Blöcke.** Einzeilig steht nach der Regel in §0 ein Block aus einer Anweisung (bei `if` als Wert auch: einem Wert) hinter `if`, `else`, `while`, `for` und als Rumpf eines Funktionsliterals. Mehrzeilig bleibt er, wenn die Anweisung selbst einen Block enthält (`if` als Anweisung, `while`, `for`, `switch`, ein Funktionsliteral), über mehrere Zeilen geht oder einen Raw-String hat, oder wenn ein Kommentar im Block steht. Beginnt der Kopf von `if`, `else if`, `while` oder `for` über der Zeile seines `{` (ein Umbruch im Kopf, ein mehrzeiliges Funktionsliteral, ein Raw-String), steht der Block mehrzeilig, in einer Kette dann jeder Zweig. Die Zeile zählt vom ersten Tab bis zu ihrem nächsten Umbruch, mit allem, was hinter `}` folgt. Eine Kette aus `if`, `else if` und `else` steht nur dann in einer Zeile, wenn sie vom ersten `{` bis zum letzten `}` hineinpasst und jeder Zweig kurz sein darf; sonst stehen alle Zweige mehrzeilig. Ein `if` als Wert ist kein eigener Block der Anweisung: `if a { x = if b { 1 } else { 2 } }` bleibt eine Zeile. Ist sie zu lang, bricht zuerst der äußere Block um, danach wird der innere neu beurteilt. Stehen mehrere Blöcke nebeneinander in einer Zeile, etwa zwei Funktionsliterale in einem Aufruf, wird von links nach rechts beurteilt. Mehrzeilig stehen immer der Rumpf einer Funktion und eines `test`, `switch` und `struct`. Ein leerer Block bleibt, wie er ist.
 
@@ -253,10 +253,10 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R2.typedef_form` | ja | `type … = …` does not exist: `typedef` gives a type a second name |
 | `R3.body_expected_brace` |  | expected `{` to start the body of … (`if`, the function), found … |
 | `R3.body_next_line` | ja | the `{` of … is on the next line, but belongs at the end of this one (of this function literal …, but belongs behind its parameters) |
-| `R3.branch_expected_brace` |  | expected `{` to start a branch, found … |
-| `R3.case_next_line` |  | … is on the line of `case` (`default`), but its statements start on the next line (… is on the line of `switch`, but its cases start on the next line) |
+| `R3.branch_expected_brace` |  | expected `{` to start a branch, found … (expected `:` behind `else`, found …) |
+| `R3.case_next_line` |  | … is on the line of `switch`, but its cases start on the next line (`{` stands behind the `:` of `case`, but a case has no braces; … follows a `case` that is complete on its line) |
 | `R3.colon_before_block` | ja | a `:` stands in front of this block, but a block follows its header directly |
-| `R3.colon_no_body` |  | nothing stands behind the `:` of … (`if`, the function, the function literal `…`) |
+| `R3.colon_no_body` |  | nothing stands behind the `:` of … (`if`, the function, the function literal `…`; no value stands behind this `:`) |
 | `R3.colon_return` | ja | `return` stands behind this `:`, but the `:` already means that the value is returned |
 | `R3.colon_statement` |  | … stands behind the `:` of …, which takes only a call, an assignment, return, break or continue (return, break, continue or a one-line if) |
 | `R3.elif` | ja | `elif` does not exist |
@@ -310,7 +310,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R8.arg_count` |  | `…` takes … argument(s), found … |
 | `R8.assign_fn` |  | cannot assign to function `…` |
 | `R8.binary_types` | ja | cannot apply `…` to … and … |
-| `R8.branch_types` |  | the branches of if give … and … |
+| `R8.branch_types` |  | the branches of if (the cases of switch) give … and … |
 | `R8.case_range` |  | case … does not fit in … |
 | `R8.case_type` |  | case … is …, the switch is over … |
 | `R8.chain_void` |  | `…` needs a value, but the call before it returns nothing |
@@ -387,9 +387,9 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R14.div_zero` |  | `…` is a division by zero |
 | `R14.fixed_digits` |  | fixed: … digits, … |
 | `R14.shift_range` |  | shift by … out of range 0..… |
-| `R15.branch_no_value` |  | this branch of if gives no value |
+| `R15.branch_no_value` |  | this branch of if (this case of switch) gives no value |
 | `R15.if_needs_else` |  | this `if` is used as a value, but has none when its condition is false |
-| `R15.no_branch_value` |  | no branch of this if gives a value |
+| `R15.no_branch_value` |  | no branch of this if (no case of this switch) gives a value |
 | `R16.foreign_method` |  | `…` cannot be a method here: its type `…` belongs to another module |
 | `R16.module_not_found` |  | module `…` not found |
 | `R16.module_unreadable` |  | cannot read module `…`: … |
@@ -703,7 +703,7 @@ postfix  = primary { suffix } ;
 args     = arg { "," arg } [ "," ] ;
 arg      = [ "mut" ] expr | func_lit ;               (* nach mut steht ein Ort (place, R3); R6; func_lit: R26 *)
 primary  = INT | FLOAT | STRING | RUNE | "true" | "false" | IDENT | "self" | "(" expr ")"
-         | struct_lit | variant_val | if_expr | "none" | err_val | some_val
+         | struct_lit | variant_val | if_expr | switch_expr | "none" | err_val | some_val
          | list_lit | map_lit ;   (* R5, R7, R15, R12, R30 *)
 ```
 
@@ -986,7 +986,7 @@ Teil 2a legt fest (Griffe, Listen, Maps und das Speichermodell: „R5, Teil 2c�
 - Ein Literal darf über mehrere Zeilen gehen: Zeilenumbrüche sind nach `{`, nach `,` und vor `}` erlaubt, ein abschließendes Komma ebenso.
 - Felder liest und ändert man mit `p.x` und `p.x = 1`.
 - Ein `enum` zählt seine Varianten auf, getrennt durch `,` oder Zeilenumbruch. Eine Variante kann benannte Werte tragen (`NoSuchSeat(int row, int seat)`). Man schreibt Varianten mit ihrem Typ, `Seat.Free`, `BookErr.NoSuchSeat(3, 5)`, oder ohne ihn, wo die Stelle ihn nennt (unten); die Werte stehen in Reihenfolge. An die Werte kommt man nur über `switch` (R10).
-- **Variante ohne Typ.** Wo die Stelle (R8) ein `enum` nennt, auch hinter `?` und `!`, genügt der Name einer Variante, die mit einem Großbuchstaben beginnt: `Seat s = Free`, `book(Taken)`, `return err NoSeat(3)`, `try x or BadLine(text)`, `if s == Taken`, `[]Seat xs = [Free, Taken]`. Eine Stelle sind Deklaration, Zuweisung, Argument, `return`, Feld, Element, der Fehler von `err` und hinter `or`, die Werte einer Variante und die Zweige eines `if` an einer solchen Stelle; bei `for Seat s in [Free, Taken]` nennt die Schleifenvariable den Typ, bei `==` und `!=` die linke Seite den der rechten. Die linke Seite bekommt nie einen: `Taken == s` ist `R4`, ebenso `print(Taken)`, Meldung `` unknown name `Taken` ``, Hinweis `write Seat.Taken: nothing at this place tells the enum`. Kennt das `enum` den Namen nicht, ist es `R4`, Meldung `` `Seat` has no variant `Tooken` ``.
+- **Variante ohne Typ.** Wo die Stelle (R8) ein `enum` nennt, auch hinter `?` und `!`, genügt der Name einer Variante, die mit einem Großbuchstaben beginnt: `Seat s = Free`, `book(Taken)`, `return err NoSeat(3)`, `try x or BadLine(text)`, `if s == Taken`, `[]Seat xs = [Free, Taken]`. Eine Stelle sind Deklaration, Zuweisung, Argument, `return`, Feld, Element, der Fehler von `err` und hinter `or`, die Werte einer Variante und die Zweige eines `if` oder Fälle eines `switch` an einer solchen Stelle; bei `for Seat s in [Free, Taken]` nennt die Schleifenvariable den Typ, bei `==` und `!=` die linke Seite den der rechten. Die linke Seite bekommt nie einen: `Taken == s` ist `R4`, ebenso `print(Taken)`, Meldung `` unknown name `Taken` ``, Hinweis `write Seat.Taken: nothing at this place tells the enum`. Kennt das `enum` den Namen nicht, ist es `R4`, Meldung `` `Seat` has no variant `Tooken` ``.
 - **Zweite Bedeutung.** Heißt an einer solchen Stelle auch eine Variable, eine `const`, eine Funktion oder ein Typ so, ist der kurze Name `R4`, ID `R4.variant_or_other`, Meldung `` `Taken` is the variant `Seat.Taken` and also the const `Taken` ``, Hinweis `write Seat.Taken for the variant, or give the const another name`. Eine Variante mit kleinem Anfangsbuchstaben braucht immer ihren Typ.
 - **Selbstenthaltung.** Ein `enum` darf sich in der Nutzlast einer Variante enthalten: direkt (`enum Expr { Num(int n), Add(Expr a, Expr b) }`), wechselseitig mit einem anderen `enum` und über ein `struct`-Feld, das in der Nutzlast steht. Regel: jeder Kreis, der über mindestens eine Variante läuft, ist erlaubt. Der Compiler legt eine Nutzlast, die zum `enum` zurückführt, unsichtbar in einen gezählten Block; für das Programm ändert sich nichts: ein Wert hat keine Zyklen, Kopieren ist ein Zählerschritt (ein Block ist nach dem Teilen unveränderlich, ein `switch` bindet Kopien), `==` und die Textform (R28) laufen durch die Blöcke, die Freigabe ist iterativ (Freigabe, `==`, Textform und Hash laufen ohne Rekursion über den Stapel: auch ein Wert mit einer Million Ebenen sprengt ihn nicht; der Hash zählt nur die obersten 64 Ebenen, gleiche Werte haben weiter gleichen Hash). Ein Kreis, der nur über `struct`-Felder (und `?T` / `T!E` darin) läuft, hat keine feste Größe: `R5` am Namen des ersten Typs im Kreis (`struct Node { Node next }`, `struct A { B b }` mit `struct B { A a }`), Meldung `` `Node` contains itself ``, Hinweis `a value has a fixed size; keep linked values in a list`. Über eine Liste oder Map (Teil 2c) enthält sich ein Typ ohnehin nicht selbst.
 - Namen von `struct` und `enum` leben im Modul wie Funktionen (R4). Feld- und Methodennamen eines Typs sind verschieden voneinander (R4).
@@ -1650,12 +1650,18 @@ main.dif:3:8: error[R9]: condition is int, not bool
 
 ### R10 — `switch`
 
-**Regel.** `switch` deckt jeden möglichen Wert ab: alle Varianten oder `default`. Jeder `case` ist ein eigener Block und endet von selbst. Varianten eines `enum` schreibt man ohne ihren Typ, wo die Stelle ihn nennt, sonst mit ihm; `T!E` und `?T` sind keine `enum`s, sie haben die eingebauten Formen `ok`, `err`, `some`, `none`.
+**Regel.** `switch` deckt jeden möglichen Wert ab: alle Varianten oder `default`. Jeder `case` ist ein eigener Block und endet von selbst. Wo ein Ausdruck steht, gibt `switch` den Wert seines Falls. Varianten eines `enum` schreibt man ohne ihren Typ, wo die Stelle ihn nennt, sonst mit ihm; `T!E` und `?T` sind keine `enum`s, sie haben die eingebauten Formen `ok`, `err`, `some`, `none`.
 
 ```ebnf
 switch_stmt = "switch" expr "{" NL { NL } { case } [ default ] "}" ;
-case        = "case" pattern { "," pattern } ":" NL { stmt NL { NL } } ;
-default     = "default" ":" NL { stmt NL { NL } } ;
+case        = "case" pattern { "," pattern } ":" case_body ;
+default     = "default" ":" case_body ;
+case_body   = simple NL { NL } | NL { stmt NL { NL } } ;   (* simple: R3 *)
+switch_expr = "switch" expr "{" NL { NL } { value_case } [ value_default ] "}" ;
+value_case  = "case" pattern { "," pattern } ":" case_value ;
+value_default = "default" ":" case_value ;
+case_value  = ( expr | leave ) NL { NL } | NL { NL } { stmt NL { NL } } ( expr | leave ) NL { NL } ;
+leave       = "return" [ expr ] | "break" | "continue" ;
 pattern     = [ "-" ] INT | STRING | RUNE | variant_pat | result_pat ;
 variant_pat = IDENT { "." IDENT } [ "(" binding { "," binding } ")" ] ;   (* V, E.V, mit Modul io.E.V, oder eine const *)
 result_pat  = "ok" [ inside ] | "err" [ inside ] | "some" [ inside ] | "none" ;
@@ -1666,19 +1672,20 @@ binding     = IDENT | "_" ;
 Teil 2a legt fest:
 
 - `switch` geht über `int` (und die anderen Ganzzahltypen, Teil 2c), `rune` (Teil 2c), `str`, `enum` und (Teil 2b) `T!E` und `?T`. Über einem anderen Typ (`f64`, Listen, Maps, Structs) ist es `R10`, Meldung `` cannot switch over bool `` (bzw. den Typ), für `bool` mit Hinweis `use if`.
-- Nach `{` und nach jedem `case …:` und `default:` folgt ein Zeilenumbruch. Eine Anweisung in derselben Zeile (`case 0: return 1`, `switch s { … }` in einer Zeile) ist `R3`, Meldung `` … is on the line of `case`, but its statements start on the next line ``.
-- Ein `case` nennt einen oder mehrere Werte. Seine Anweisungen stehen in den folgenden Zeilen bis zum nächsten `case`, `default` oder `}`; sie bilden einen eigenen Block. Es gibt kein Durchfallen; ein `case` ohne Anweisungen tut nichts.
+- Nach `{` folgt ein Zeilenumbruch, jeder `case` und `default` beginnt eine Zeile; sonst `R3`, Meldung `` `case` is on the line of `switch`, but its cases start on the next line ``.
+- **Fall in einer Zeile.** Hinter `:` darf eine einfache Anweisung stehen (R3): `case 0: return 1`, `case Free: print("free")`. Dann ist der Fall fertig; eine weitere Anweisung darunter ist `R3`, Meldung `` `print` follows a `case` that is complete on its line ``, Hinweis `` break the line after the `:` if the case has several lines ``. Ein Fall hat kein `{ }`: `case 3: { print(1) }` ist `R3`, Meldung `` `{` stands behind the `:` of `case`, but a case has no braces ``.
+- Ein `case` nennt einen oder mehrere Werte. Mehrere Anweisungen stehen in den folgenden Zeilen bis zum nächsten `case`, `default` oder `}`; sie bilden einen eigenen Block. Es gibt kein Durchfallen; ein `case` ohne Anweisungen tut nichts.
 - **Werte über Ganzzahltypen, `rune` und `str`:** Literale oder `const`-Namen dieses Typs (bei `rune` `'a'`). Ein Wert anderen Typs ist `R8`, ein unbekannter Name `R4`.
 - **Werte über einem `enum E`:** nur Varianten, mit oder ohne Typ (`case Free:`, `case Seat.Free:`); das `enum` ist das des `switch`. Ein Name mit großem Anfangsbuchstaben ist in einem Muster immer eine Variante oder `const`, nie ein neuer Name; kennt das `enum` ihn nicht, ist er `R4` (`` `Seat` has no variant `Fre` ``), hat er noch eine Bedeutung, `R4.variant_or_other` (R5). Eine Variante mit kleinem Anfangsbuchstaben ohne Typ ist `R10`, Meldung `` `…` is a variant of `…`, but its type is missing in front of it ``. Ein Literal, ein `const` oder eine Variante eines anderen `enum` ist `R8`.
 - **Bindungen.** `case Rect:` passt auf jede `Rect`, gleich welche Werte sie trägt. Wer Werte braucht, bindet sie in Klammern, für jeden Wert der Variante einen Eintrag in Reihenfolge: einen Namen, oder `_` zum Überspringen: `case Rect(w, _):`. Er beginnt mit einem Kleinbuchstaben; `case Rect(W, _):` ist `R10`, Meldung `` `W` would be a new name here, but a new name in a pattern starts with a lower case letter ``, Hinweis `write w, or _ for a value that is not used`. Der Name hat den Typ des Werts der Variante (R2). Ein Typ davor (`case Shape.Rect(int w, _):`), auch nur vor einem Teil der Namen, ist `R10` am ersten Typ, Meldung `` this pattern gives `…` a type, but `…` already tells it ``, Hinweis das Muster ohne Typen (`case Shape.Rect(w, _):`), mit Fix, je Muster einmal; welcher Typ dort steht, spielt keine Rolle. Falsche Anzahl oder ein falscher Typ in der alten Form ist `R8`, Meldung `` `Shape.Rect` has the values int w, int h ``. Klammern nur aus `_` sind `R10`, Hinweis `case Rect:`. Bindungen gibt es nur, wenn der `case` genau einen Wert nennt (`R10`). Gebundene Namen gelten im Block des `case` und folgen R4.
 - Über einem `enum` ist jede Variante behandelt oder es steht ein `default`; sonst `R10` am `switch`, Meldung `switch does not handle ` mit den fehlenden Varianten in Deklarationsreihenfolge, getrennt durch `, ` (`switch does not handle Seat.Taken, Seat.Reserved`), Hinweis `add case Seat.Taken: …, or default:` mit der ersten fehlenden. Über Zahlen, `rune` und `str` ist `default` Pflicht (`R10`). Ein `default`, der nie erreicht wird, weil alle Varianten behandelt sind, ist `R10`.
 - `default` steht als letzter Zweig. Ein Wert, der schon in einem früheren `case` steht, ist `R10` mit der Position des ersten.
+- **`switch` als Wert.** Wo ein Ausdruck steht (`str s = switch n { … }`, `return switch …`, Argument, `int f(E e): switch e { … }`), gibt der gewählte Fall den Wert: `case 1: "one"`, oder mehrere Zeilen, deren letzte der Wert ist, wie im Zweig eines `if` (R15). Vollständigkeit, Muster und Bindungen gelten unverändert. Stelle, Typ der Fälle und Fälle, die mit `return` enden, folgen R15; ein Fall ohne Wert ist `R15`, Meldung `this case of switch gives no value`, zwei Typen ohne Stelle sind `R8`, Meldung `the cases of switch give int and str`. Am Anfang einer Anweisung ist `switch` immer die Anweisung, in einer Kopfzeile steht der Wert in Klammern wie jedes `{` (R3).
 - `break` steht nie direkt in einem `switch` (R11); `continue` und `return` dürfen dort stehen.
 - Endet jeder Zweig eines vollständigen `switch` mit `return`, endet auch der `switch` dort (für „`return` auf jedem Weg“).
 
 Teil 2b ergänzt `switch` über `T!E` und `?T` (Beispiele bei R12):
 
-- `switch` ist eine Anweisung und gibt keinen Wert. Wo ein Ausdruck stehen muss (`str s = switch n { … }`, `return switch …`, Argument), ist er `S1`, Meldung `` expected an expression, found `switch` ``, Hinweis `switch gives no value: declare a variable first and set it in each case, or call a function with a return in each case`; seine Fälle werden dann nicht gelesen.
 - `switch` geht auch über `T!E` (Muster `ok`, `err`) und `?T` (Muster `some`, `none`). Ein Muster der falschen Art (`case some:` über `T!E`, `case ok:` über `int`) ist `R8`, Meldung `` `some` needs a switch over ?T, found int!AgeErr ``. Über `T!E`, `void!E` und `?T` nennt der Hinweis die Fälle des Typs (`an int!AgeErr has the cases ok(n) and err(e)`, `a void!AgeErr has the cases ok and err(e)`, `a ?int has the cases some(n) and none`; ist `n` oder `e` vergeben, `n2` bzw. `e2`). Je `switch` steht diese Meldung einmal, am ersten falschen Fall, und daneben keine über fehlende Fälle.
 - **Muster in Mustern.** Hinter `ok`, `err` und `some` darf statt eines Namens eine Variante des `enum` darin stehen, auch mit ihren Werten: `case err BadLine(line):`, `case some Taken:`, `case err(E.V(x)):`. Weiter hinein sieht ein Muster nicht. Vollständig ist der `switch`, wenn jede Variante darin behandelt ist oder ein Fall für den Rest folgt (`case err e:`, `case err:`, `default`); sonst nennt `R10` die fehlenden (`switch does not handle err Seat.Taken`). Ein Fall für den Rest, der nach allen Varianten steht, ist `R10`, Meldung `case err is never reached: every variant of its value has a case already`.
 - Ein Name dahinter bindet den Wert: `case ok n:`, `case err e:`, `case some x:`, auch in Klammern (`case ok(n):`); der Name hat den Typ des Werts von `T!E` bzw. `?T`, `_` überspringt; ein Typ davor ist `R10` wie bei Varianten. Ohne Namen passt es auf jeden Wert (`case err:`). `ok` bei `void!E` hat keinen Wert, `none` nie: Klammern dort sind `R10`, Meldung `` `ok` has no value in void!E `` (bzw. `` `none` has no value ``), Hinweis `case ok:` (bzw. `case none:`).
@@ -1784,6 +1791,54 @@ void main() {
 ```
 main.dif:6:11: error[R4]: `Taken` is the variant `Seat.Taken` and also the const `Taken`
   hint: write Seat.Taken for the variant, or give the const another name
+```
+
+```dif
+enum Shape {
+	Square(int side)
+	Rect(int w, int h)
+	Dot
+}
+
+int area(Shape s): switch s {
+	case Square(side): side * side
+	case Rect(w, h):
+		int a = w * h
+		a
+	case Dot: 0
+}
+
+void main() {
+	print(area(Rect(3, 4)) + area(Dot))
+	for int n in [1, 7] {
+		str word = switch n {
+			case 1: "one"
+			default: "many"
+		}
+		print(word)
+	}
+	switch area(Square(2)) {
+	case 4: print("four")
+	default: print("other")
+	}
+}
+```
+
+Ausgabe: `12`, `one`, `many`, `four`.
+
+```dif error R3
+void main() {
+	switch 3 {
+	case 3: print(1)
+		print(2)
+	default: print(3)
+	}
+}
+```
+
+```
+main.dif:4:3: error[R3]: `print` follows a `case` that is complete on its line
+  hint: break the line after the `:` if the case has several lines
 ```
 
 Ein unvollständiger `switch` meldet nur `R10`, nicht zusätzlich das fehlende `return`.
@@ -2447,10 +2502,11 @@ panic: integer overflow in +: 9223372036854775807 + 1 (main.dif:3:15)
 
 ### R15 — `if` als Ausdruck
 
-**Regel.** `if` mit `else` liefert einen Wert, wenn jeder Zweig mit einem Ausdruck endet.
+**Regel.** `if` mit `else` liefert einen Wert, wenn jeder Zweig mit einem Ausdruck endet; kurz `if c: a else: b`.
 
 ```ebnf
-if_expr     = "if" expr value_block { "else" "if" expr value_block } "else" value_block ;
+if_expr     = "if" expr branch { "else" "if" expr branch } "else" branch ;
+branch      = value_block | ":" ( expr | leave ) ;         (* leave: R10 *)
 value_block = "{" { NL } { stmt NL { NL } } expr { NL } "}" ;
 ```
 
@@ -2459,6 +2515,7 @@ Teil 2a legt fest:
 - `if` als Ausdruck steht überall, wo ein Ausdruck stehen kann, außer am Anfang einer Anweisung (dort ist es die `if`-Anweisung aus R3) und ungeklammert in einer Kopfzeile (R3).
 - Jeder Zweig ist ein Block, dessen letzte Zeile ein Ausdruck ist; davor dürfen Anweisungen stehen. Der Wert des Zweigs ist dieser Ausdruck; ein `if`-Ausdruck in der letzten Zeile ist erlaubt.
 - **Zweige, die nie ankommen.** Ein Zweig darf statt mit einem Wert mit `return`, `break` oder `continue` enden; er gibt dann keinen Wert und gilt für den Typ nicht, mindestens ein Zweig muss einen Wert geben, sonst `R15` am `if`, Meldung `no branch of this if gives a value`. Beim Rücksprung wird alles Gehaltene freigegeben wie bei `try` (R12, R29); `break` und `continue` brauchen eine umgebende Schleife (R3).
+- **Kurzer Zweig.** Hinter `:` steht der Wert allein, in derselben Zeile: `int m = if a < b: a else: b`, `if n < 0: "neg" else if n == 0: "zero" else: "pos"`. `else` steht in der Zeile des Werts davor (`R3.else_next_line`) und hat selbst ein `:`, sonst `R3`, Meldung `` expected `:` behind `else`, found `false` ``, Hinweis `else: false`. Der Wert hinter dem letzten `:` reicht so weit wie jeder Ausdruck: `if c: 1 else: 2 * 4` gibt 1 oder 8; mit Klammern `(if c: 1 else: 2) * 4`. Braucht ein Zweig mehrere Zeilen, steht er in `{ }` ohne `:`; hinter `:` ist `{` eine Map (`R3.colon_before_block`).
 - `else` ist Pflicht: `R15` am `if`, Meldung `` this `if` is used as a value, but has none when its condition is false ``, Hinweis mit `else { … }`. Endet ein Zweig nicht mit einem Ausdruck mit Wert (sondern mit einer Anweisung oder einem `void`-Aufruf), ist das `R15`, Meldung `this branch of if gives no value`.
 - **Stelle der Zweige.** Hat das `if` eine Stelle (R8: Deklaration, Zuweisung mit `=`, Argument, `return`, Feld, Element einer Liste oder Map, anderer Operand von `==` und `!=`), gilt sie in jedem Zweig, als stünde der Wert des Zweigs direkt dort: Literale, `[]`, `{}`, `none`, `err(e)` und Generics nehmen ihren Typ von ihr, und ein `T` passt an `?T` und `T!E` (R31), außer als Operand von `==` und `!=` (R28; dort `some(3)`). Ein `if` im Zweig gibt sie weiter. Ein Wert, der nicht passt, ist `R8` an diesem Wert, nicht am `if`, mit der Meldung und dem Hinweis dieser Stelle.
 - Ohne Stelle (`print(if …)`, Operand von `+`, Argument für einen offenen Typparameter) haben alle Zweige denselben Typ, sonst `R8` am `if`, Meldung `` the branches of if give int and str ``; ein Literal ist dann `int` oder `f64`.
@@ -2478,6 +2535,15 @@ print("{sign} {abs}")
 ```
 
 Ausgabe: `negativ 3`.
+
+```dif snippet
+int n = 0
+print(if n < 0: "neg" else if n == 0: "zero" else: "pos")
+int small = if n < 5: n else: 5
+print(small)
+```
+
+Ausgabe: `zero`, `0`.
 
 ```dif
 enum E { Neg }

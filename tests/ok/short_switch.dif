@@ -1,0 +1,136 @@
+enum Shape {
+	Rect(int w, int h)
+	Circle(int r)
+	Dot
+}
+
+struct Card {
+	str title
+	int size
+}
+
+str name(Shape s): switch s {
+	case Rect(w, h): if w == h: "square" else: "rect"
+	case Circle: "circle"
+	case Dot: "dot"
+}
+
+int area(Shape s) {
+	return switch s {
+		case Rect(w, h): w * h
+		case Circle(r):
+			int square = r * r
+			3 * square
+		case Dot: 0
+	}
+}
+
+int!str checked(int n) {
+	if n < 0: return err "below"
+	return n
+}
+
+int found(int n) {
+	int v = switch checked(n) {
+		case ok x: x + 1
+		case err _: return -1
+	}
+	return v * 10
+}
+
+void show(Shape s) {
+	switch s {
+	case Rect(w, _): print("w {w}")
+	case Circle(r):
+		print("r")
+		print(r)
+	case Dot: return
+	}
+	print("shown")
+}
+
+int grade(int n): if n > 8: 1 else if n > 5: 2 else: 3 * n
+
+?str word(int n): switch n {
+	case 1, 2: "low"
+	case 3: some "three"
+	default: none
+}
+
+int looped([]int xs) {
+	int sum = 0
+	for int x in xs {
+		sum += switch x {
+			case 0: continue
+			case 1:
+				sum += 100
+				1
+			default: if x > 5 { x } else: 0 - x
+		}
+	}
+	return sum
+}
+
+void main() {
+	[]Shape all = [Rect(2, 2), Rect(2, 3), Circle(2), Dot]
+	for Shape s in all: print("{name(s)} {area(s)}")
+	print(all.map(Shape s: switch s {
+		case Dot: "."
+		default: name(s)
+	}))
+	print(found(4))
+	print(found(-4))
+	for Shape s in all: show(s)
+	print([grade(9), grade(6), grade(2)])
+	for int n in [1, 3, 4]: print(word(n))
+	print(looped([0, 1, 7, 2]))
+	int n = 3
+	Card c = Card{title: if n == 3: "three" else: "other", size: switch n {
+		case 3: 30
+		default: 0
+	}}
+	print(c)
+	[]str parts = [
+		if n > 2: "big" else: "small",
+		switch n {
+			case 1: "one"
+			default: "many"
+		},
+		"end",
+	]
+	print(parts)
+	print(1 + (if n > 2: 2 else: 3) * 4)
+	print(if n > 5: 2 else: 3 * 4)
+	[]Shape made = [if n == 3: Dot else: Circle(1), switch n {
+		case 3: Rect(1, 1)
+		default: Dot
+	}]
+	print(made)
+	print(all[3] == if n == 3: Dot else: Circle(1))
+	str long = switch parts[0] {
+		case "big": parts[2] + parts[1]
+		default: ""
+	}
+	print(long)
+	[]int seen = []
+	for int k in range(0, 6) {
+		int got = if k % 2 == 0: continue else: k
+		if k > 4: break
+		seen.push(got)
+	}
+	print(seen)
+	map[str]int m = if n > 1: {"a": 1} else: {}
+	print(m)
+	f64 half = 1
+	half = if n == 3: 1 else: 2.5
+	print(half)
+	half = switch n {
+		case 1: 2.5
+		default: 2
+	}
+	print(half)
+	print(some 2 == some switch n {
+		case 1: 1
+		default: 2
+	})
+}

@@ -1787,7 +1787,7 @@ impl<'a> Checker<'a> {
             }
             ExprKind::Field(b, _) => self.generic_enum_name(b).is_some(),
             ExprKind::StructLit(..) => self.generic_struct_lit(e),
-            ExprKind::IfExpr(..) => true,
+            ExprKind::IfExpr(..) | ExprKind::SwitchExpr(_) => true,
             _ => false,
         }
     }

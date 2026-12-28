@@ -1,0 +1,9 @@
+// expect: error[R15] 6:11
+
+void main() {
+	int n = 3
+	print(switch n {
+		case 3: print(1)
+		default: 2
+	})
+}

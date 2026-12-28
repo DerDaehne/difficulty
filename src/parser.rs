@@ -300,6 +300,15 @@ const ASSIGN_OPS: &[&str] = &[
     "=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=",
 ];
 
+/// The subject and what stands in the braces of a `switch`.
+type SwitchParts<B> = (Expr, Cases<B>);
+
+/// The cases and the default of a `switch`.
+type Cases<B> = (Vec<Case<B>>, Option<(B, Pos)>);
+
+/// Reads the `:` behind `case` or `default` and what belongs to it.
+type CaseBody<'a, B> = fn(&mut Parser<'a>, &str) -> Option<B>;
+
 const COMPARISONS: &[&str] = &["==", "!=", "<", "<=", ">", ">="];
 
 const FOREIGN_FUNC: &[&str] = &["def", "fn", "function", "func"];
@@ -310,7 +319,7 @@ const FOREIGN_VAR: &[&str] = &["var", "let", "auto"];
 fn binds_like_plus(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::Binary(op, ..) => level(op) >= level("+"),
-        ExprKind::IfExpr(..) => false,
+        ExprKind::IfExpr(..) | ExprKind::SwitchExpr(_) => false,
         _ => true,
     }
 }
@@ -3819,7 +3828,7 @@ impl<'a> Parser<'a> {
             Tok::Kw(k) if self.reserved.contains(k) => ExprKind::Ident(k.to_string()),
             Tok::Kw("none") => ExprKind::NoneVal,
             Tok::Kw("some" | "err" | "ok") => return self.form_value(),
-            Tok::Kw("switch") => return self.switch_as_value(),
+            Tok::Kw("switch") => return self.switch_value(),
             Tok::Str(parts) => {
                 self.bump();
                 let segs = self.string_parts(parts);
@@ -3864,18 +3873,6 @@ impl<'a> Parser<'a> {
             pos: p,
             end: self.last_end,
         }
-    }
-
-    /// `switch x { … }` where a value stands: one message; its cases are not read.
-    fn switch_as_value(&mut self) -> Expr {
-        let p = self.pos();
-        let msg = format!("expected an expression, found {}", describe(self.peek()));
-        let hint = "switch gives no value: declare a variable first and set it in each case, or call a function with a return in each case";
-        self.err("S1.expected_expr", p, msg, Some(hint.into()));
-        self.bump();
-        self.skip_operand();
-        self.skip_block();
-        self.missing(p)
     }
 
     fn string_parts(&mut self, parts: &[StrPart]) -> Vec<StrSeg> {
@@ -4237,20 +4234,26 @@ impl<'a> Parser<'a> {
             branches.push((c, b));
             if *self.peek() == Tok::Nl && *self.peek_n(1) == Tok::Kw("else") {
                 let at = self.tok(1).pos;
-                let hint = "} else {".to_string();
-                let d = Diag::new(
-                    "R3.else_next_line",
-                    at,
-                    "this `else` is on a new line, but belongs after the `}` of the line before",
-                )
-                .hint(hint)
-                .fix(self.last_end, at.offset, " ");
+                let braces = self.text(self.last_end - 1, self.last_end) == "}";
+                let (before, hint) = match braces {
+                    true => ("after the `}` of the line before", "} else {"),
+                    false => ("behind the value of the line before", "if …: … else: …"),
+                };
+                let msg = format!("this `else` is on a new line, but belongs {before}");
+                let d = Diag::new("R3.else_next_line", at, msg).hint(hint).fix(
+                    self.last_end,
+                    at.offset,
+                    " ",
+                );
                 self.report(d);
                 self.skip_nl();
             }
             if !self.is_kw("else") {
                 let text = self.text(p.offset, self.last_end);
-                let hint = format!("{text} else {{ … }}");
+                let hint = match self.is_short(&branches) {
+                    true => format!("{text} else: …"),
+                    false => format!("{text} else {{ … }}"),
+                };
                 let msg = "this `if` is used as a value, but has none when its condition is false";
                 self.err("R15.if_needs_else", p, msg, Some(hint));
                 return self.missing(p);
@@ -4259,6 +4262,10 @@ impl<'a> Parser<'a> {
             if self.is_kw("if") {
                 self.bump();
                 continue;
+            }
+            if self.is_short(&branches) && !self.is_op(":") && !self.is_op("{") {
+                self.else_without_colon();
+                return self.missing(p);
             }
             let Some(last) = self.value_block() else {
                 return self.missing(p);
@@ -4278,6 +4285,9 @@ impl<'a> Parser<'a> {
     /// A branch of `if` as a value: statements, and an expression as the last line.
     fn value_block(&mut self) -> Option<ValueBlock> {
         let pos = self.pos();
+        if self.is_op(":") {
+            return self.short_branch();
+        }
         if !self.is_op("{") {
             let msg = format!(
                 "expected `{{` to start a branch, found {}",
@@ -4294,34 +4304,7 @@ impl<'a> Parser<'a> {
         }
         self.bump(); // {
         let header = std::mem::replace(&mut self.header, false);
-        self.skip_nl();
-        let mut stmts = Vec::new();
-        let value = loop {
-            if self.is_op("}") || *self.peek() == Tok::Eof {
-                if matches!(
-                    stmts.last(),
-                    Some(Stmt::Return(..) | Stmt::Break(_) | Stmt::Continue(_))
-                ) {
-                    break Some(None);
-                }
-                let msg = "this branch of if gives no value";
-                let hint = "end the branch with the value on a line of its own";
-                self.err("R15.branch_no_value", pos, msg, Some(hint.into()));
-                break None;
-            }
-            if self.last_line() && !self.statement_line() {
-                let v = self.expr();
-                self.skip_nl();
-                break Some(Some(v));
-            }
-            let before = self.i;
-            if let Some(s) = self.unit(|p| p.stmt()) {
-                stmts.push(s);
-            }
-            if self.i == before {
-                self.bump();
-            }
-        };
+        let read = self.value_lines("branch of if", pos);
         self.header = header;
         if self.is_op("}") {
             self.bump();
@@ -4330,11 +4313,45 @@ impl<'a> Parser<'a> {
             self.skip_rest_of_block();
         }
         self.leave();
-        Some(ValueBlock {
-            stmts,
-            value: value?,
-            pos,
-        })
+        let (stmts, value) = read?;
+        Some(ValueBlock { stmts, value, pos })
+    }
+
+    /// Statements and the value on the last line, up to the `}` or the next `case`. No value if
+    /// the last statement leaves.
+    fn value_lines(&mut self, what: &str, start: Pos) -> Option<(Vec<Stmt>, Option<Expr>)> {
+        self.skip_nl();
+        let mut stmts = Vec::new();
+        loop {
+            if matches!(
+                self.peek(),
+                Tok::Op("}") | Tok::Kw("case" | "default") | Tok::Eof
+            ) {
+                if matches!(
+                    stmts.last(),
+                    Some(Stmt::Return(..) | Stmt::Break(_) | Stmt::Continue(_))
+                ) {
+                    return Some((stmts, None));
+                }
+                let msg = format!("this {what} gives no value");
+                let part = what.split(' ').next().unwrap_or(what);
+                let hint = format!("end the {part} with the value on a line of its own");
+                self.err("R15.branch_no_value", start, msg, Some(hint));
+                return None;
+            }
+            if self.last_line() && !self.statement_line() {
+                let v = self.expr();
+                self.skip_nl();
+                return Some((stmts, Some(v)));
+            }
+            let before = self.i;
+            if let Some(s) = self.unit(|p| p.stmt()) {
+                stmts.push(s);
+            }
+            if self.i == before {
+                self.bump();
+            }
+        }
     }
 
     /// Is the line at the cursor the last one before the `}` of its block?
@@ -4352,7 +4369,7 @@ impl<'a> Parser<'a> {
                     while *self.peek_n(k) == Tok::Nl {
                         k += 1;
                     }
-                    return *self.peek_n(k) == Tok::Op("}");
+                    return matches!(self.peek_n(k), Tok::Op("}") | Tok::Kw("case" | "default"));
                 }
                 _ => {}
             }
@@ -4364,10 +4381,9 @@ impl<'a> Parser<'a> {
     fn statement_line(&self) -> bool {
         match self.peek() {
             Tok::Kw(
-                "return" | "break" | "continue" | "while" | "for" | "switch" | "const" | "else"
-                | "defer",
+                "return" | "break" | "continue" | "while" | "for" | "const" | "else" | "defer",
             ) => return true,
-            Tok::Kw("if") => return false,
+            Tok::Kw("if" | "switch") => return false,
             Tok::Ident(w) if w == "_" && *self.peek_n(1) == Tok::Op("=") => return true,
             Tok::Ident(_) | Tok::Kw("void") if self.name_at(1) => return true,
             _ => {}
@@ -4390,6 +4406,18 @@ impl<'a> Parser<'a> {
 
     fn switch_stmt(&mut self) -> Option<Stmt> {
         let pos = self.pos();
+        let (subject, (cases, default)) = self.switch_parts(Self::case_body)?;
+        Some(Stmt::Switch {
+            subject,
+            cases,
+            default,
+            pos,
+        })
+    }
+
+    /// `switch x { … }`; `body` reads what stands behind `case …:`.
+    fn switch_parts<B>(&mut self, body: CaseBody<'a, B>) -> Option<SwitchParts<B>> {
+        let pos = self.pos();
         self.bump(); // switch
         let subject = self.head_expr();
         if !self.is_op("{") {
@@ -4398,7 +4426,11 @@ impl<'a> Parser<'a> {
                 describe(self.peek())
             );
             let head = self.text(pos.offset, self.last_end);
-            let hint = format!("put the cases in braces: {head} {{ … }}");
+            let head = head.split('\n').next().filter(|l| l.len() == head.len());
+            let hint = format!(
+                "put the cases in braces: {} {{ … }}",
+                head.unwrap_or("switch …")
+            );
             self.err("R3.switch_expected_brace", self.pos(), msg, Some(hint));
             return None;
         }
@@ -4409,12 +4441,12 @@ impl<'a> Parser<'a> {
             return None;
         }
         self.bump(); // {
-        let result = self.switch_body(subject, open, pos);
+        let read = self.switch_cases(open, body);
         self.leave();
-        result
+        Some((subject, read?))
     }
 
-    fn switch_body(&mut self, subject: Expr, open: Pos, pos: Pos) -> Option<Stmt> {
+    fn switch_cases<B>(&mut self, open: Pos, body: CaseBody<'a, B>) -> Option<Cases<B>> {
         if !matches!(self.peek(), Tok::Nl) && !self.is_op("}") {
             let at = self.pos();
             let msg = format!(
@@ -4428,7 +4460,7 @@ impl<'a> Parser<'a> {
         self.mark(open, Mark::Block);
         self.skip_nl();
         let mut cases = Vec::new();
-        let mut default: Option<(Block, Pos)> = None;
+        let mut default: Option<(B, Pos)> = None;
         loop {
             if self.drop_inner_pubs() {
                 self.skip_nl();
@@ -4466,10 +4498,11 @@ impl<'a> Parser<'a> {
                         }
                         self.bump();
                     }
-                    if !self.expect_op(":") {
+                    if !self.is_op(":") {
+                        self.expect_op(":");
                         return self.bail();
                     }
-                    let Some(body) = self.case_body("case") else {
+                    let Some(body) = body(self, "case") else {
                         return self.bail();
                     };
                     cases.push(Case {
@@ -4487,10 +4520,11 @@ impl<'a> Parser<'a> {
                         self.err("R10.two_defaults", dpos, msg, Some(hint));
                         return self.bail();
                     }
-                    if !self.expect_op(":") {
+                    if !self.is_op(":") {
+                        self.expect_op(":");
                         return self.bail();
                     }
-                    let Some(body) = self.case_body("default") else {
+                    let Some(body) = body(self, "default") else {
                         return self.bail();
                     };
                     default = Some((body, dpos));
@@ -4503,25 +4537,17 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-        Some(Stmt::Switch {
-            subject,
-            cases,
-            default,
-            pos,
-        })
+        Some((cases, default))
     }
 
-    /// The statements after `case …:` up to the next `case`, `default` or `}`.
+    /// The statements after `case …:` up to the next `case`, `default` or `}`; or the one on its
+    /// line.
     fn case_body(&mut self, word: &str) -> Option<Block> {
+        let colon = self.pos();
+        self.bump(); // :
         let pos = self.pos();
         if !matches!(self.peek(), Tok::Nl) {
-            let msg = format!(
-                "{} is on the line of `{word}`, but its statements start on the next line",
-                describe(self.peek())
-            );
-            let hint = "break the line after the `:`";
-            self.err("R3.case_next_line", pos, msg, Some(hint.into()));
-            return None;
+            return self.case_line(word, colon);
         }
         self.skip_nl();
         let mut stmts = Vec::new();

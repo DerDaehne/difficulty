@@ -2181,7 +2181,9 @@ impl<'a> Checker<'a> {
                 cases,
                 default,
                 pos,
-            } => self.switch(subject, cases, default.as_ref(), *pos),
+            } => self.switch(subject, cases, default.as_ref(), *pos, &mut |c, b| {
+                c.block(b);
+            }),
             Stmt::Break(p) => match self.ctx.last() {
                 Some(Ctx::Switch) => {
                     let hint = "leave the loop after the switch, or return".to_string();
@@ -2467,12 +2469,13 @@ impl<'a> Checker<'a> {
 
     // ---- switch (R10) ----
 
-    fn switch(
+    fn switch<B>(
         &mut self,
         subject: &'a Expr,
-        cases: &'a [Case],
-        default: Option<&'a (Block, Pos)>,
+        cases: &'a [Case<B>],
+        default: Option<&'a (B, Pos)>,
         pos: Pos,
+        body: &mut dyn FnMut(&mut Self, &'a B),
     ) {
         let (t, _) = self.rvalue(subject);
         let over: Option<Ty> = match t {
@@ -2515,13 +2518,13 @@ impl<'a> Checker<'a> {
                 }
             }
             self.ctx.push(Ctx::Switch);
-            self.block(&case.body);
+            body(self, &case.body);
             self.ctx.pop();
             self.scopes.pop();
         }
         if let Some((b, _)) = default {
             self.ctx.push(Ctx::Switch);
-            self.block(b);
+            body(self, b);
             self.ctx.pop();
         }
         match over {
@@ -2717,7 +2720,10 @@ impl<'a> Checker<'a> {
                     Kind::Struct(_) => return None,
                 };
                 let key = format!("{}.{name}", self.said(eid));
-                let code = format!("{}.{name}", self.pasted(eid));
+                let code = match short {
+                    true => name.clone(),
+                    false => format!("{}.{name}", self.pasted(eid)),
+                };
                 if over != Ty::Err && over != Ty::Named(eid) {
                     return wrong(self, key, Ty::Named(eid), *pos);
                 }
@@ -3130,6 +3136,7 @@ impl<'a> Checker<'a> {
             ExprKind::StructLit(name, inits) => self.struct_lit(e, name, inits, place),
             ExprKind::Chain(terms, ops) => self.chain(terms, ops),
             ExprKind::IfExpr(branches, last) => self.if_expr(e, branches, last, None),
+            ExprKind::SwitchExpr(s) => self.switch_value(e, s, None),
             ExprKind::Named(_, x) => {
                 // a builtin call: the value alone, where the name stood
                 let hint = format!("pass it by position: {}", self.text(x));
@@ -3816,35 +3823,7 @@ impl<'a> Checker<'a> {
             if let Some(c) = c {
                 self.cond(c, "if");
             }
-            self.scopes.push(Vec::new());
-            for s in &vb.stmts {
-                self.stmt(s);
-            }
-            let found = (vb.value.as_ref()).map(|v| (v, self.branch_value(v, place)));
-            self.scopes.pop();
-            let Some((value, t)) = found else {
-                continue; // ends in return, break or continue: never arrives
-            };
-            if t == Ty::Void {
-                let hint = "end the branch with the value on a line of its own";
-                let msg = "this branch of if gives no value";
-                self.err("R15.branch_no_value", value.pos, msg, Some(hint.into()));
-                return (Ty::Err, Val::Runtime);
-            }
-            match ty {
-                None => ty = Some(t),
-                Some(Ty::Err) => {}
-                Some(first) if t != first && t != Ty::Err => {
-                    let msg = format!(
-                        "the branches of if give {} and {}",
-                        self.tn(first),
-                        self.tn(t)
-                    );
-                    self.err("R8.branch_types", e.pos, msg, None);
-                    return (Ty::Err, Val::Runtime);
-                }
-                _ => {}
-            }
+            self.branch(&mut ty, e, vb, place, "branch of if");
         }
         if ty.is_none() {
             self.err(
@@ -3855,6 +3834,47 @@ impl<'a> Checker<'a> {
             );
         }
         (ty.unwrap_or(Ty::Err), Val::Runtime)
+    }
+
+    /// One branch of `e`, an `if` or a `switch` as a value; `ty` is the type of those before it.
+    fn branch(
+        &mut self,
+        ty: &mut Option<Ty>,
+        e: &'a Expr,
+        vb: &'a ValueBlock,
+        place: Option<(Ty, Site)>,
+        what: &str,
+    ) {
+        self.scopes.push(Vec::new());
+        for s in &vb.stmts {
+            self.stmt(s);
+        }
+        let found = (vb.value.as_ref()).map(|v| (v, self.branch_value(v, place)));
+        self.scopes.pop();
+        let Some((value, t)) = found else {
+            return; // ends in return, break or continue: never arrives
+        };
+        match *ty {
+            Some(Ty::Err) => {}
+            _ if t == Ty::Void => {
+                let part = what.split(' ').next().unwrap_or(what);
+                let hint = format!("end the {part} with the value on a line of its own");
+                let msg = format!("this {what} gives no value");
+                self.err("R15.branch_no_value", value.pos, msg, Some(hint));
+                *ty = Some(Ty::Err);
+            }
+            None => *ty = Some(t),
+            Some(first) if t != first && t != Ty::Err => {
+                let (first, t) = (self.tn(first), self.tn(t));
+                let whole = what
+                    .replacen("branch", "branches", 1)
+                    .replacen("case", "cases", 1);
+                let msg = format!("the {whole} give {first} and {t}");
+                self.err("R8.branch_types", e.pos, msg, None);
+                *ty = Some(Ty::Err);
+            }
+            Some(_) => {}
+        }
     }
 
     /// The type of the value of one branch. With a place it is that of the place, also after an
@@ -4696,6 +4716,9 @@ impl<'a> Checker<'a> {
             ExprKind::IfExpr(branches, last) if !matches!(want, Ty::Err | Ty::Void) => {
                 self.typed(e, |c| c.if_expr(e, branches, last, Some((want, site))))
             }
+            ExprKind::SwitchExpr(s) if !matches!(want, Ty::Err | Ty::Void) => {
+                self.typed(e, |c| c.switch_value(e, s, Some((want, site))))
+            }
             _ => {
                 let target = self.peeled(want);
                 let lit_float = target == Ty::Num(Num::F64) && lit_only(e);
@@ -5267,11 +5290,11 @@ fn distance(a: &str, b: &str) -> usize {
     row[b.len()]
 }
 
-/// Is `e` an `if` used as a value?
+/// Is `e` an `if` or a `switch` used as a value?
 fn is_if_value(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::Paren(x) => is_if_value(x),
-        _ => matches!(e.kind, ExprKind::IfExpr(..)),
+        _ => matches!(e.kind, ExprKind::IfExpr(..) | ExprKind::SwitchExpr(_)),
     }
 }
 

@@ -1,0 +1,7 @@
+// expect: error[R3] 5:18
+
+void main() {
+	int n = 3
+	int x = if n > 1: { 1 } else { 2 }
+	print(x)
+}

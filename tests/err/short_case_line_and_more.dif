@@ -1,0 +1,9 @@
+// expect: error[R3] 6:3
+
+void main() {
+	switch 3 {
+	case 3: print(1)
+		print(2)
+	default: print(3)
+	}
+}

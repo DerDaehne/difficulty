@@ -107,7 +107,16 @@ impl<'a> Parser<'a> {
             Tok::Ident(_) | Tok::Int(_) | Tok::Float(_) | Tok::Str(_) | Tok::Rune(_) => true,
             Tok::Kw(k) => matches!(
                 *k,
-                "true" | "false" | "none" | "some" | "err" | "ok" | "self" | "try" | "if"
+                "true"
+                    | "false"
+                    | "none"
+                    | "some"
+                    | "err"
+                    | "ok"
+                    | "self"
+                    | "try"
+                    | "if"
+                    | "switch"
             ),
             Tok::Op("{") => !self.header,
             Tok::Op(o) => matches!(*o, "[" | "-" | "!" | "~"),
@@ -492,5 +501,134 @@ impl<'a> Parser<'a> {
             stmts: self.gives().into_iter().collect(),
             pos: at,
         }
+    }
+}
+
+/// `case X: value`, `switch` as a value, and `if c: a else: b` (R10, R15).
+impl<'a> Parser<'a> {
+    pub(super) fn switch_value(&mut self) -> Expr {
+        let p = self.pos();
+        self.not_printed(p);
+        let Some((subject, (cases, default))) = self.switch_parts(Self::case_value) else {
+            return self.missing(p);
+        };
+        let switch = ValueSwitch {
+            subject,
+            cases,
+            default,
+        };
+        Expr {
+            kind: ExprKind::SwitchExpr(Box::new(switch)),
+            pos: p,
+            end: self.last_end,
+        }
+    }
+
+    /// The statement on the line of `case …:`.
+    pub(super) fn case_line(&mut self, word: &str, colon: Pos) -> Option<Block> {
+        self.no_case_block(word)?;
+        self.not_printed(colon);
+        let hint = "break the line after the `:`".to_string();
+        let stmt = self.short_statement(colon, &named_head(word), hint)?;
+        self.case_line_ends(word)?;
+        Some(Block {
+            stmts: vec![stmt],
+            pos: colon,
+        })
+    }
+
+    /// What a case gives: the value on its line, or lines that end with it.
+    fn case_value(&mut self, word: &str) -> Option<ValueBlock> {
+        let pos = self.pos();
+        let header = std::mem::replace(&mut self.header, false);
+        let block = if *self.peek_n(1) == Tok::Nl {
+            self.bump(); // :
+            self.value_lines("case of switch", pos)
+                .map(|(stmts, value)| ValueBlock { stmts, value, pos })
+        } else {
+            self.value_behind_colon()
+                .filter(|_| self.case_line_ends(word).is_some())
+        };
+        self.header = header;
+        block
+    }
+
+    /// Reports a `{` behind `case …:` that is no map.
+    fn no_case_block(&mut self, word: &str) -> Option<()> {
+        if !self.is_op("{") || self.map_at(0) {
+            return Some(());
+        }
+        let msg = format!("`{{` stands behind the `:` of `{word}`, but a case has no braces");
+        let hint = "write its statements on the lines below, up to the next case";
+        self.err("R3.case_next_line", self.pos(), msg, Some(hint.into()));
+        None
+    }
+
+    /// After a case on one line comes the next case, not more of this one.
+    fn case_line_ends(&mut self, word: &str) -> Option<()> {
+        let on_line = *self.peek() != Tok::Nl;
+        self.skip_nl();
+        let next = matches!(
+            self.peek(),
+            Tok::Kw("case" | "default") | Tok::Op("}") | Tok::Eof
+        );
+        if next && (!on_line || self.is_op("}")) {
+            return Some(());
+        }
+        let msg = format!(
+            "{} follows a `{word}` that is complete on its line",
+            describe(self.peek())
+        );
+        let hint = match next || on_line {
+            true => "every case starts on a line of its own",
+            false => "break the line after the `:` if the case has several lines",
+        };
+        self.err("R3.case_next_line", self.pos(), msg, Some(hint.into()));
+        None
+    }
+
+    /// `: value` as a branch of `if`.
+    pub(super) fn short_branch(&mut self) -> Option<ValueBlock> {
+        self.not_printed(self.pos());
+        if self.block_behind_colon("if …") {
+            return self.value_block();
+        }
+        self.value_behind_colon()
+    }
+
+    /// Does the last branch so far stand behind a `:`?
+    pub(super) fn is_short(&self, branches: &[(Expr, ValueBlock)]) -> bool {
+        let at = branches.last().map_or(0, |(_, b)| b.pos.offset);
+        self.text(at, at + 1) == ":"
+    }
+
+    /// `if c: a else b`.
+    pub(super) fn else_without_colon(&mut self) {
+        let (at, found) = (self.pos(), describe(self.peek()));
+        let value = self.expr();
+        let msg = format!("expected `:` behind `else`, found {found}");
+        let hint = format!("else: {}", self.expr_text(&value));
+        self.err("R3.branch_expected_brace", at, msg, Some(hint));
+    }
+
+    /// `: value`, or `: return x` and the like, which gives none.
+    fn value_behind_colon(&mut self) -> Option<ValueBlock> {
+        let pos = self.pos();
+        self.bump(); // :
+        if matches!(
+            self.peek(),
+            Tok::Nl | Tok::Eof | Tok::Kw("else") | Tok::Op("}" | ")" | "]" | ",")
+        ) {
+            let msg = "no value stands behind this `:`";
+            let hint = "write the value on the same line";
+            self.err("R3.colon_no_body", pos, msg, Some(hint.into()));
+            return None;
+        }
+        let leaves = matches!(self.peek(), Tok::Kw("return" | "break" | "continue"));
+        let (stmts, value) = match leaves {
+            true => (vec![self.stmt()?], None),
+            false => (Vec::new(), Some(self.expr())),
+        };
+        Some(ValueBlock { stmts, value, pos })
     }
 }

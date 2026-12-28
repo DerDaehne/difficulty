@@ -1,0 +1,12 @@
+// expect: error[R10] 8:13
+
+enum E {
+	A
+	B
+}
+
+int f(E e): switch e {
+	case A: 1
+}
+
+void main() { print(f(A)) }

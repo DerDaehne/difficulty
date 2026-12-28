@@ -962,6 +962,18 @@ impl<'e> Walk<'e> {
                 }
                 self.value_block(last);
             }
+            ExprKind::SwitchExpr(s) => {
+                self.expr(&mut s.subject);
+                for c in &mut s.cases {
+                    c.pats.iter_mut().for_each(|p| self.pattern(p));
+                    self.value_block(&mut c.body);
+                    self.pos(&mut c.pos);
+                }
+                if let Some((b, p)) = &mut s.default {
+                    self.value_block(b);
+                    self.pos(p);
+                }
+            }
             ExprKind::OkVal(x) => {
                 if let Some(x) = x {
                     self.expr(x);

@@ -60,7 +60,8 @@ impl<'a> Checker<'a> {
             ExprKind::Binary(..)
             | ExprKind::Unary(..)
             | ExprKind::Try(..)
-            | ExprKind::IfExpr(..) => format!("({})", self.text(e)),
+            | ExprKind::IfExpr(..)
+            | ExprKind::SwitchExpr(_) => format!("({})", self.text(e)),
             _ => self.text(e).to_string(),
         }
     }

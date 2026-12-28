@@ -1,0 +1,31 @@
+square 4
+rect 6
+circle 12
+dot 0
+["square", "rect", "circle", "."]
+50
+-1
+w 2
+shown
+w 2
+shown
+r
+2
+shown
+[1, 2, 6]
+some("low")
+some("three")
+none
+106
+Card{title: "three", size: 30}
+["big", "many", "end"]
+9
+12
+[Shape.Dot, Shape.Rect(1, 1)]
+true
+endmany
+[1, 3]
+{"a": 1}
+1
+2
+true

@@ -120,7 +120,7 @@ fn mistakes() {
         ("Shape s = Shape.Dot\nswitch s {\ncase Shape.Rect(_, _):\n    print(1)\ndefault:\n    print(2)\n}", "R10", "this pattern names none of the values of `Shape.Rect`"),
         ("Shape s = Shape.Dot\nswitch s {\ncase Shape.Rect(w):\n    print(w)\ndefault:\n    print(2)\n}", "R8", "has the values int w, int h"),
         ("Shape s = Shape.Dot\nswitch s {\ncase Seat.Free:\n    print(1)\ndefault:\n    print(2)\n}", "R8", "the switch is over Shape"),
-        ("int n = 1\nswitch n {\ncase 0: print(0)\ndefault:\n    print(1)\n}", "R3", "`print` is on the line of `case`, but its statements start on the next line"),
+        ("int n = 1\nswitch n {\ncase 0: { print(0) }\ndefault:\n    print(1)\n}", "R3", "`{` stands behind the `:` of `case`, but a case has no braces"),
         // R11
         ("for int i in range(3) {\n    switch i {\n    case 0:\n        break\n    default:\n        print(i)\n    }\n}", "R11", "this `break` is directly inside a switch, where every case ends without one"),
         // R15

@@ -181,10 +181,25 @@ pub struct Variant {
 }
 
 #[derive(Debug, Clone)]
-pub struct Case {
+pub struct Case<B = Block> {
     pub pats: Vec<Pattern>,
-    pub body: Block,
+    pub body: B,
     pub pos: Pos,
+}
+
+/// `switch` as a value: every case gives one, or leaves with `return`, `break` or `continue`.
+#[derive(Debug, Clone)]
+pub struct ValueSwitch {
+    pub subject: Expr,
+    pub cases: Vec<Case<ValueBlock>>,
+    pub default: Option<(ValueBlock, Pos)>,
+}
+
+impl ValueSwitch {
+    pub fn blocks(&self) -> impl Iterator<Item = &ValueBlock> {
+        let last = self.default.iter().map(|(b, _)| b);
+        self.cases.iter().map(|c| &c.body).chain(last)
+    }
 }
 
 /// The `or` part of `try`: the position of `or` and the value (R12). `bind` is the removed
@@ -369,6 +384,7 @@ pub enum ExprKind {
     StructLit(String, Vec<FieldInit>),
     /// `if c { … } else if … else { … }` as a value.
     IfExpr(Vec<(Expr, ValueBlock)>, Box<ValueBlock>),
+    SwitchExpr(Box<ValueSwitch>),
     /// `name: value` as an argument (R25); the position is the name.
     Named(String, Box<Expr>),
     /// `mut place` as an argument (R6).

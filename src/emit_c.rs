@@ -88,6 +88,7 @@ fn is_literal(e: &Expr) -> bool {
         | ExprKind::StructLit(..)
         | ExprKind::Chain(..)
         | ExprKind::IfExpr(..)
+        | ExprKind::SwitchExpr(_)
         | ExprKind::Mut(_)
         | ExprKind::Named(..)
         | ExprKind::SomeVal(_)
@@ -514,6 +515,10 @@ impl<'a> Emitter<'a> {
         })
     }
 
+    fn block_sets(&self, b: &'a ValueBlock, n: &str) -> bool {
+        self.changes(&b.stmts, n) || b.value.as_ref().is_some_and(|v| self.sets(v, n))
+    }
+
     /// Does evaluating `e` change the variable `n`?
     fn sets(&self, e: &'a Expr, n: &str) -> bool {
         let is_n = |p: &'a Expr| self.path_of(p).is_some_and(|(root, _)| root == n);
@@ -547,10 +552,11 @@ impl<'a> Emitter<'a> {
                 .iter()
                 .any(|s| matches!(s, StrSeg::Expr(x) if self.sets(x, n))),
             ExprKind::IfExpr(branches, last) => {
-                let vb = |b: &'a ValueBlock| {
-                    self.changes(&b.stmts, n) || b.value.as_ref().is_some_and(|v| self.sets(v, n))
-                };
+                let vb = |b| self.block_sets(b, n);
                 branches.iter().any(|(c, b)| self.sets(c, n) || vb(b)) || vb(last)
+            }
+            ExprKind::SwitchExpr(s) => {
+                self.sets(&s.subject, n) || s.blocks().any(|b| self.block_sets(b, n))
             }
             // no `_` arm: a new expression kind must be classified here (it could change `n`)
             ExprKind::Int(_)
@@ -592,7 +598,10 @@ impl<'a> Emitter<'a> {
                 }
                 _ => true,
             },
-            ExprKind::IfExpr(..) | ExprKind::Try(..) | ExprKind::FuncLit(_) => true,
+            ExprKind::IfExpr(..)
+            | ExprKind::SwitchExpr(_)
+            | ExprKind::Try(..)
+            | ExprKind::FuncLit(_) => true,
             ExprKind::Named(_, x)
             | ExprKind::Unary(_, x)
             | ExprKind::Paren(x)
@@ -627,6 +636,14 @@ impl<'a> Emitter<'a> {
             | ExprKind::BlockAfterCall => false,
         }
     }
+}
+
+/// Does the last of `stmts` leave the block, so that nothing behind it runs?
+fn leaves(stmts: &[Stmt]) -> bool {
+    matches!(
+        stmts.last(),
+        Some(Stmt::Return(..) | Stmt::Break(_) | Stmt::Continue(_))
+    )
 }
 
 /// What a block does on every way out.
@@ -1600,11 +1617,7 @@ impl<'a> Emitter<'a> {
         self.line(depth - 1, "{");
         self.push_scope();
         self.block_body(b, depth);
-        let ends = matches!(
-            b.stmts.last(),
-            Some(Stmt::Return(..) | Stmt::Break(_) | Stmt::Continue(_))
-        );
-        self.pop_scope(depth, !ends);
+        self.pop_scope(depth, !leaves(&b.stmts));
         self.line(depth - 1, "}");
     }
 
@@ -1738,7 +1751,13 @@ impl<'a> Emitter<'a> {
                 cases,
                 default,
                 ..
-            } => self.switch(subject, cases, default.as_ref().map(|d| &d.0), d),
+            } => {
+                let default = default.as_ref().map(|d| &d.0);
+                self.switch(subject, cases, default, d, false, &mut |s, b, d| {
+                    s.block_body(b, d);
+                    leaves(&b.stmts)
+                });
+            }
             Stmt::Break(_) | Stmt::Continue(_) => {
                 let kw = if matches!(s, Stmt::Break(_)) {
                     "break;"
@@ -1996,12 +2015,16 @@ impl<'a> Emitter<'a> {
 
     /// `switch`: an if-chain over the subject, evaluated once. No C `switch`: case values
     /// may be `const` names, nothing falls through, and `continue` reaches the loop (R10).
-    fn switch(
+    /// `body` writes what a case does and tells whether it leaves. With `all` the last case needs
+    /// no test: a value is set on every way, which the C compiler sees only so.
+    fn switch<B>(
         &mut self,
         subject: &'a Expr,
-        cases: &'a [Case],
-        default: Option<&'a Block>,
+        cases: &'a [Case<B>],
+        default: Option<&'a B>,
         d: usize,
+        all: bool,
+        body: &mut dyn FnMut(&mut Self, &'a B, usize) -> bool,
     ) {
         let st = self.ty(subject);
         let s = format!("s{}", self.uid);
@@ -2025,8 +2048,14 @@ impl<'a> Emitter<'a> {
                 .iter()
                 .map(|p| self.pattern_test(p, &s, st))
                 .collect();
-            let kw = if k == 0 { "if" } else { "else if" };
-            self.line(d + 1, &format!("{kw} ({}) {{", tests.join(" || ")));
+            let last = all && default.is_none() && k + 1 == cases.len();
+            let head = match (k, last) {
+                (0, true) => String::new(),
+                (_, true) => "else ".to_string(),
+                (0, _) => format!("if ({}) ", tests.join(" || ")),
+                _ => format!("else if ({}) ", tests.join(" || ")),
+            };
+            self.line(d + 1, &format!("{head}{{"));
             self.push_scope();
             let binds = match case.pats.as_slice() {
                 [p] => self.pattern_binds(p, &s, st),
@@ -2038,11 +2067,7 @@ impl<'a> Emitter<'a> {
                 self.line(d + 2, &format!("(void)d_{name};"));
                 self.own_local(t, format!("d_{name}"));
             }
-            self.block_body(&case.body, d + 2);
-            let ends = matches!(
-                case.body.stmts.last(),
-                Some(Stmt::Return(..) | Stmt::Break(_) | Stmt::Continue(_))
-            );
+            let ends = body(self, &case.body, d + 2);
             self.pop_scope(d + 2, !ends);
             self.line(d + 1, "}");
         }
@@ -2050,7 +2075,11 @@ impl<'a> Emitter<'a> {
             if !cases.is_empty() {
                 self.line(d + 1, "else");
             }
-            self.block(b, d + 2);
+            self.line(d + 1, "{");
+            self.push_scope();
+            let ends = body(self, b, d + 2);
+            self.pop_scope(d + 2, !ends);
+            self.line(d + 1, "}");
         }
         self.pop_scope(d + 1, true);
         self.line(d, "}");
@@ -2217,6 +2246,7 @@ impl<'a> Emitter<'a> {
             | ExprKind::StructLit(..)
             | ExprKind::Chain(..)
             | ExprKind::IfExpr(..)
+            | ExprKind::SwitchExpr(_)
             | ExprKind::Mut(_)
             | ExprKind::Named(..)
             | ExprKind::NoneVal
@@ -2279,6 +2309,7 @@ impl<'a> Emitter<'a> {
             | ExprKind::StructLit(..)
             | ExprKind::Chain(..)
             | ExprKind::IfExpr(..)
+            | ExprKind::SwitchExpr(_)
             | ExprKind::Mut(_)
             | ExprKind::Named(..)
             | ExprKind::NoneVal
@@ -2409,6 +2440,7 @@ impl<'a> Emitter<'a> {
             ExprKind::StructLit(_, inits) => self.struct_lit(e, inits),
             ExprKind::Chain(terms, ops) => self.chain(terms, ops),
             ExprKind::IfExpr(branches, last) => self.if_expr(self.ty(e), branches, last),
+            ExprKind::SwitchExpr(s) => self.switch_value(self.ty(e), s),
             ExprKind::Mut(x) => format!("(&({}))", self.lvalue(x)),
             ExprKind::Named(_, x) => self.expr(x),
             ExprKind::FuncLit(l) => self.func_lit(e, l),
@@ -2780,8 +2812,23 @@ impl<'a> Emitter<'a> {
         std::mem::replace(&mut self.out, saved)
     }
 
-    fn value_block(&mut self, vb: &'a ValueBlock, r: &str, t: Ty) {
-        self.push_scope();
+    fn switch_value(&mut self, t: Ty, s: &'a ValueSwitch) -> String {
+        let r = format!("r{}", self.uid);
+        self.uid += 1;
+        let saved = std::mem::take(&mut self.out);
+        self.nested += 1;
+        let _ = writeln!(self.out, "({{ {} {r};", self.c_ty(t));
+        let default = s.default.as_ref().map(|d| &d.0);
+        self.switch(&s.subject, &s.cases, default, 1, true, &mut |c, vb, _| {
+            c.value_lines(vb, &r, t);
+            vb.value.is_none()
+        });
+        let _ = write!(self.out, "{r}; }})");
+        self.nested -= 1;
+        std::mem::replace(&mut self.out, saved)
+    }
+
+    fn value_lines(&mut self, vb: &'a ValueBlock, r: &str, t: Ty) {
         for s in &vb.stmts {
             self.stmt(s, 1);
         }
@@ -2789,6 +2836,11 @@ impl<'a> Emitter<'a> {
             let v = self.at(t, value);
             let _ = writeln!(self.out, "{r} = {v};");
         }
+    }
+
+    fn value_block(&mut self, vb: &'a ValueBlock, r: &str, t: Ty) {
+        self.push_scope();
+        self.value_lines(vb, r, t);
         self.pop_scope(1, true);
         let _ = writeln!(self.out, "}}");
     }
@@ -3260,6 +3312,7 @@ impl<'a> Emitter<'a> {
             | ExprKind::StructLit(..)
             | ExprKind::Chain(..)
             | ExprKind::IfExpr(..)
+            | ExprKind::SwitchExpr(_)
             | ExprKind::Mut(_)
             | ExprKind::Named(..)
             | ExprKind::NoneVal

@@ -461,6 +461,20 @@ impl<'c> Live<'c> {
                 }
                 acc
             }
+            ExprKind::SwitchExpr(s) => {
+                let mut acc = match &s.default {
+                    Some((b, _)) => self.value_block(b, live.clone()),
+                    None => Set::default(),
+                };
+                for c in &s.cases {
+                    let mut inner = self.value_block(&c.body, live.clone());
+                    for b in c.pats.iter().flat_map(Pattern::binds) {
+                        kill(&mut inner, &b.name);
+                    }
+                    acc.extend(inner);
+                }
+                self.expr(&s.subject, acc)
+            }
             ExprKind::Str(segs) => {
                 for s in segs.iter().rev() {
                     if let StrSeg::Expr(x) | StrSeg::Fmt(x, _) = s {
@@ -573,11 +587,14 @@ impl<'c> Live<'c> {
     }
 }
 
-/// Does `e` hold a function literal or an `if` value?
+/// Does `e` hold a function literal, or an `if` or `switch` as a value?
 fn has_complex(e: &Expr) -> bool {
     let mut found = false;
     walk(e, &mut |x| {
-        found |= matches!(x.kind, ExprKind::FuncLit(_) | ExprKind::IfExpr(..));
+        found |= matches!(
+            x.kind,
+            ExprKind::FuncLit(_) | ExprKind::IfExpr(..) | ExprKind::SwitchExpr(_)
+        );
     });
     found
 }
