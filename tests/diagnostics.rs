@@ -245,7 +245,10 @@ fn comments_and_strings_cut_cleanly() {
     // a format, known or not, is one S1 at its `:`; the expression is still read
     let d = one(&in_main("int x = 1\nprint(\"{x:q}\")"));
     assert_eq!((d.id, d.pos.line, d.pos.col), ("S1.format_spec", 3, 14));
-    assert_eq!(d.msg, "format specs in a string do not exist");
+    assert_eq!(
+        d.msg,
+        "`{x:q}` has a format after the `:`, which does not exist"
+    );
     let d = one(&in_main("print(\"{y:.f}\")"));
     assert_eq!(d.id, "R4.unknown_name");
     // an operator at the start of a line says why

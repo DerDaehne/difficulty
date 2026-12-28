@@ -128,7 +128,7 @@ fn mistakes() {
         ("int n = 1\nprint(if n > 0 { 1 } else { \"a\" })", "R8", "the branches of if give int and str"),
         ("int n = 1\nint m = if n > 0 {\n    n = 2\n} else {\n    3\n}\nprint(m)", "R15", "this branch of if gives no value"),
         // R3
-        ("Point p = Point{x: 0}\nif p == Point{x: 0} {\n    print(p)\n}", "S1", "a struct literal in a header needs parentheses"),
+        ("Point p = Point{x: 0}\nif p == Point{x: 0} {\n    print(p)\n}", "S1", "`Point{…}` needs parentheses here: its `{` would start the block"),
     ];
     for (body, code, msg) in cases {
         let (c, m) = one(&prog(body));

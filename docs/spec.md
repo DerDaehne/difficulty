@@ -163,43 +163,43 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `H1.param_copy` |  | `…` is changed here but taken without mut: every call copies it unless the caller passes its last use |
 | `L1.invalid_utf8` |  | byte … is not valid UTF-8 |
 | `L1.invisible` | ja | invisible character U+… is only allowed in strings and comments |
-| `L1.non_ascii` |  | `…` is only allowed in strings and comments |
-| `L1.unexpected_char` |  | unexpected character `…` |
+| `L1.non_ascii` |  | `…` is used in the code, but is only allowed in strings and comments (the name `…` contains `…`, which is not an ASCII letter) |
+| `L1.unexpected_char` |  | `…` is not used in difficulty |
 | `L1.utf16` |  | this file is UTF-16, source files are UTF-8 |
 | `L10.raw_indent` |  | this line does not begin with the indentation of the closing backtick (expected `2 tabs`, found `8 spaces`) |
-| `L10.raw_single_line` | ja | a raw string must span several lines |
+| `L10.raw_single_line` | ja | this raw string is on one line, but a raw string starts with a line break |
 | `L10.raw_unclosed` |  | raw string is not closed (on this line) |
 | `L2.block_comment` |  | block comments `/* … */` do not exist |
-| `L2.doc_comment` | ja | `///` does not exist |
-| `L2.interp_comment` |  | comments are not allowed in an interpolation |
+| `L2.doc_comment` | ja | `///` does not exist: every comment starts with `//` |
+| `L2.interp_comment` |  | this comment is inside the `{…}` of a string, which takes only a value |
 | `L3.semicolon` | ja | `;` is not used in difficulty |
-| `L4.int_too_big` |  | integer literal is larger than 2^64 - 1 |
+| `L4.int_too_big` |  | the number `…` is larger than 2^64 - 1, the largest value of any integer type |
 | `L5.string_unclosed` |  | string is not closed on this line |
-| `L6.bad_unicode_escape` |  | invalid unicode escape |
+| `L6.bad_unicode_escape` |  | `…` names no character |
 | `L6.brace_unclosed` |  | `{` in a string is not closed |
-| `L6.not_unicode` |  | not a Unicode character |
+| `L6.not_unicode` |  | `…` is not a Unicode character |
 | `L6.single_rbrace` | ja | single `}` in a string |
-| `L6.unknown_escape` |  | unknown escape sequence |
+| `L6.unknown_escape` |  | unknown escape `…` |
 | `L7.incdec` | ja | `++` / `--` does not exist |
 | `L7.wrap_operator` | ja | `+%` / `-%` / `*%` does not exist |
-| `L8.bad_digit` |  | `…` is not a hex digit (binary digit) |
-| `L8.exponent_digits` |  | exponent without digits |
-| `L8.exponent_underscore` |  | `_` is not allowed in an exponent |
-| `L8.leading_zero` |  | integer literal with a leading zero |
-| `L8.method_on_literal` |  | a method on a number literal needs parentheses |
-| `L8.number_tail` |  | a number cannot be directly followed by `…` |
-| `L8.prefix_case` | ja | write the prefix as `0x`, directly followed by a digit |
-| `L8.prefix_no_digits` |  | `0x` without digits |
-| `L9.rune_empty` |  | a rune literal holds exactly one character |
-| `L9.rune_many` |  | a rune literal holds exactly one character |
+| `L8.bad_digit` |  | `…` contains `…`, which is not a hex digit (binary digit) |
+| `L8.exponent_digits` |  | `…` is not a number: no digit follows the `e` |
+| `L8.exponent_underscore` |  | `…` has a `_` in its exponent |
+| `L8.leading_zero` |  | the number `…` starts with a zero |
+| `L8.method_on_literal` |  | `…` needs parentheses around the number |
+| `L8.number_tail` |  | `…` is not a number: `…` directly follows the digits |
+| `L8.prefix_case` | ja | `…` does not start with `0x` (`0b`) and a digit |
+| `L8.prefix_no_digits` |  | `…` is not a number: it has no digits |
+| `L9.rune_empty` |  | `''` holds no character, but a rune is exactly one |
+| `L9.rune_many` |  | `…` holds more than one character, but a rune is exactly one |
 | `L9.rune_unclosed` |  | rune literal is not closed |
 | `S1.assign_in_cond` | ja | `=` assigns; compare with `==` |
-| `S1.assign_target` |  | cannot assign to `…` |
+| `S1.assign_target` |  | cannot assign to `…`: it is not a variable, field or element |
 | `S1.block_unclosed` |  | this block is never closed |
-| `S1.case_string_interp` |  | a case value is a plain string |
-| `S1.else_without_if` |  | `else` without `if` |
-| `S1.empty_interp` |  | empty interpolation `{}` |
-| `S1.empty_params` |  | an empty parameter list is written `()` |
+| `S1.case_string_interp` |  | this case value contains `{…}`, but a case compares with a fixed string |
+| `S1.else_without_if` |  | this `else` has no `if` in front of it |
+| `S1.empty_interp` |  | the `{}` in this string holds no value |
+| `S1.empty_params` |  | `void` is in the parameter list of `…`, but is not a parameter |
 | `S1.expected_case` |  | expected `case` or `default`, found … |
 | `S1.expected_case_value` |  | expected a case value, found … |
 | `S1.expected_error_type` |  | expected the error type after `!`, found … |
@@ -211,23 +211,23 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `S1.expected_use` |  | expected a module name after `use`, found … |
 | `S1.f32_unavailable` |  | `f32` is not available in v0 |
 | `S1.fn_needs_params` |  | function `…` needs a parameter list |
-| `S1.format_spec` | ja | format specs in a string do not exist |
-| `S1.interp_extra` |  | an interpolation holds one expression; found … after it |
-| `S1.interp_forbidden` |  | `…` inside an interpolation |
+| `S1.format_spec` | ja | `{…}` has a format after the `:`, which does not exist |
+| `S1.interp_extra` |  | the `{…}` of a string holds one value, but … follows it |
+| `S1.interp_forbidden` |  | `…` cannot be used inside the `{…}` of a string |
 | `S1.needs_value` |  | `…` needs a value: …(x) |
-| `S1.nested_function` |  | functions cannot be nested |
+| `S1.nested_function` |  | `…` is declared inside `…` (the test), but functions cannot be nested |
 | `S1.rbrace_missing` |  | expected `}` to close `{`, found … |
 | `S1.reserved_name` |  | `…` is a reserved word and cannot be a name |
-| `S1.stray_rbrace` |  | unexpected `}` |
-| `S1.struct_lit_header` | ja | a struct literal in a header needs parentheses |
+| `S1.stray_rbrace` |  | this `}` closes nothing: no block is open here |
+| `S1.struct_lit_header` | ja | `…{…}` needs parentheses here: its `{` would start the block |
 | `S1.struct_lit_unclosed` |  | expected `}` to close `…{`, found … |
 | `S1.too_deep` |  | nesting is deeper than … levels |
-| `S1.too_many_ops` |  | an expression has more than … operators |
-| `S1.type_nested` |  | this type is nested too far |
-| `S1.typedef_params` |  | a typedef has no type parameters |
+| `S1.too_many_ops` |  | this expression has more than … operators |
+| `S1.type_nested` |  | `…` has a `?` or `!E` too many |
+| `S1.typedef_params` |  | `…` is a typedef and cannot have type parameters |
 | `S1.unclosed_bracket` |  | `(` (`[`) is never closed |
-| `S1.unexpected_token` |  | unexpected … |
-| `S2.chained_cmp` |  | comparisons cannot be chained |
+| `S1.unexpected_token` |  | unexpected … after … |
+| `S2.chained_cmp` |  | `…` chains comparisons, but each one compares only two values |
 | `S3.mixed_and_or` |  | `&&` and `\|\|` are mixed without parentheses |
 | `S4.no_effect` |  | `…` does nothing as a statement |
 | `R1.main_params` |  | `main` takes no parameters |
@@ -451,9 +451,9 @@ Ein Bezeichner, der ein Schlüsselwort oder ein reserviertes Wort ist (§1.5), i
 
 ### 1.2 Kommentare
 
-`//` bis Zeilenende. Die Dokumentation einer Deklaration ist der Block aus `//`-Zeilen direkt über ihr (`dif doc` und Doc-Tests lesen ihn ab M6). `///` gibt es nicht: `L2` am ersten Schrägstrich, Meldung `` `///` does not exist ``, Hinweis `documentation is the // block directly above the declaration`, mit `fix` (`///` wird `//`). Gemeint sind genau drei Schrägstriche, auf die kein weiterer folgt; `////…` ist ein gewöhnlicher Kommentar. Jede Zeile mit `///` ist eine eigene Meldung. In einem String, einem Raw-String und einem Blockkommentar ist `///` Text; im Ausdruck einer Interpolation `{…}` ist es Code und wird gemeldet, ohne `fix` (ein `//` würde den Rest des Ausdrucks verschlucken), Hinweis `comments are not allowed in an interpolation; remove the slashes`. `/* … */` gibt es nicht: `L2`, Hinweis `use // for comments`. Ein `/* …` ohne `*/` endet mit seiner Zeile; ein `/* … */` über mehrere Zeilen beendet die Zeile wie ein Zeilenumbruch.
+`//` bis Zeilenende. Die Dokumentation einer Deklaration ist der Block aus `//`-Zeilen direkt über ihr (`dif doc` und Doc-Tests lesen ihn ab M6). `///` gibt es nicht: `L2` am ersten Schrägstrich, Meldung `` `///` does not exist: every comment starts with `//` ``, Hinweis `documentation is the // block directly above the declaration`, mit `fix` (`///` wird `//`). Gemeint sind genau drei Schrägstriche, auf die kein weiterer folgt; `////…` ist ein gewöhnlicher Kommentar. Jede Zeile mit `///` ist eine eigene Meldung. In einem String, einem Raw-String und einem Blockkommentar ist `///` Text; im Ausdruck einer Interpolation `{…}` ist es Code und wird gemeldet, ohne `fix` (ein `//` würde den Rest des Ausdrucks verschlucken), Hinweis `` the `{…}` of a string takes only a value; remove the slashes ``. `/* … */` gibt es nicht: `L2`, Hinweis `use // for comments`. Ein `/* …` ohne `*/` endet mit seiner Zeile; ein `/* … */` über mehrere Zeilen beendet die Zeile wie ein Zeilenumbruch.
 
-**Kommentar in einer Interpolation.** Im Ausdruck einer Interpolation `{…}` ist jeder Kommentar ein Fehler ohne `fix`, denn `//` würde den Rest des Ausdrucks still verschlucken und jedes Löschen änderte das Programm oder verwürfe Text. `//` (auch `////…`) ist `L2.interp_comment` am ersten Schrägstrich, Meldung `comments are not allowed in an interpolation`, Hinweis `remove the comment; write it on its own line outside the string`. `/* … */` bleibt `L2.block_comment` mit dem Hinweis `comments are not allowed in an interpolation; remove the comment`; `///` bleibt wie oben. Der früheste von `//`, `/*` und `:` im Text der Interpolation gilt: steht ein Kommentaranfang vor dem Doppelpunkt, ist der Doppelpunkt Kommentartext (`{x // note: hi}` meldet nur den Kommentar); steht der Doppelpunkt zuerst, ist es die entfallene Formatangabe (`{x:5 // 2}` ist `S1.format_spec`, §1.4). Jeder Kommentar meldet genau einmal; ein `//` oder `/*` im Text eines früheren Kommentars zählt nicht. Danach entfällt die Interpolation, es folgt keine weitere Meldung aus ihrem Ausdruck, und der String läuft hinter der `}` normal weiter.
+**Kommentar in einer Interpolation.** Im Ausdruck einer Interpolation `{…}` ist jeder Kommentar ein Fehler ohne `fix`, denn `//` würde den Rest des Ausdrucks still verschlucken und jedes Löschen änderte das Programm oder verwürfe Text. `//` (auch `////…`) ist `L2.interp_comment` am ersten Schrägstrich, Meldung `` this comment is inside the `{…}` of a string, which takes only a value ``, Hinweis `remove the comment; write it on its own line outside the string`. `/* … */` bleibt `L2.block_comment` mit dem Hinweis `` the `{…}` of a string takes only a value; remove the comment ``; `///` bleibt wie oben. Der früheste von `//`, `/*` und `:` im Text der Interpolation gilt: steht ein Kommentaranfang vor dem Doppelpunkt, ist der Doppelpunkt Kommentartext (`{x // note: hi}` meldet nur den Kommentar); steht der Doppelpunkt zuerst, ist es die entfallene Formatangabe (`{x:5 // 2}` ist `S1.format_spec`, §1.4). Jeder Kommentar meldet genau einmal; ein `//` oder `/*` im Text eines früheren Kommentars zählt nicht. Danach entfällt die Interpolation, es folgt keine weitere Meldung aus ihrem Ausdruck, und der String läuft hinter der `}` normal weiter.
 
 ```dif error L2
 /// Sums two numbers.
@@ -467,7 +467,7 @@ void main() {
 ```
 
 ```
-main.dif:1:1: error[L2]: `///` does not exist
+main.dif:1:1: error[L2]: `///` does not exist: every comment starts with `//`
   hint: documentation is the // block directly above the declaration
 ```
 
@@ -504,7 +504,7 @@ rchar    = (* jedes Zeichen außer "'", "\" und dem Zeilenende *) ;
 - Ein String reicht nicht über das Zeilenende hinaus (`L5`). Eine unbekannte Escape-Sequenz ist `L6`. `\{` und `\}` schreiben eine wörtliche Klammer; ein einzelnes `}` ohne `\` ist `L6`.
 - `{expr}` setzt den Wert von `expr` als Text ein; `expr` muss `text` sein (R28). Im Ausdruck einer Interpolation stehen keine Strings und keine geschweiften Klammern (`S1`) und keine Kommentare (`L2`, §1.2); im Text um sie herum und in Raw-Strings sind `//` und `/* */` Text.
 - **Raw-String.** `` `…` `` ist ein String ohne Escapes und ohne Interpolation, Typ `str`: `\`, `"`, `{` und `}` stehen so da, wie sie geschrieben sind. Ihn gibt es nur mehrzeilig, und er ist dann immer erlaubt, auch ohne eines dieser Zeichen im Inhalt. Mehrzeilig ist er, wenn unmittelbar nach dem öffnenden Backtick das Zeilenende folgt; der schließende Backtick steht allein auf seiner Zeile, davor nur Tabs oder Leerzeichen, die Einrückung. Auf den schließenden Backtick darf `.`, `)` oder `,` folgen (`` `….len() ``). Diese Einrückung wird von jeder Inhaltszeile abgezogen; eine Zeile, die nicht genau mit dieser Zeichenfolge beginnt, ist `L10` an dieser Zeile, Meldung `` this line does not begin with the indentation of the closing backtick (expected 2 tabs, found 8 spaces) ``. Es zählen die Zeichen, nicht die Breite: Tabs und Leerzeichen sind nicht austauschbar, auch wenn sie gleich weit einrücken (`found none`, wenn die Zeile gar nicht einrückt). Ausgenommen sind Zeilen, die nur aus Tabs und Leerzeichen bestehen: sie gelten als leer, auch wenn sie nicht mit der Einrückung beginnen, und ergeben im Wert eine leere Zeile. Der Wert endet mit dem Zeilenende der letzten Inhaltszeile, ein `\n` am Ende ist also enthalten. Zeilenende ist `\n` oder `\r\n`. Nur eine Zeile, die nach ihrer Einrückung mit einem Backtick beginnt, auf den nichts oder `.`, `)` oder `,` folgt, schließt den Raw-String; jeder andere Backtick ist Inhalt (`` `one line` `` in einer Inhaltszeile bleibt Text). In einer Interpolation `{…}` steht kein Raw-String (`S1`, wie jeder String).
-- **Einzeiliger Raw-String.** Folgt auf den öffnenden Backtick nicht das Zeilenende und steht der schließende Backtick auf derselben Zeile, ist das `L10` am öffnenden Backtick, Meldung `` a raw string must span several lines ``, Hinweis der gewöhnliche String mit den Escapes `\\`, `\"`, `\{` und `\}` (`` "\{\"n\": 3\}" `` für `` `{"n": 3}` ``), mit `fix` (der gewöhnliche String ersetzt das Literal; die Ersetzung ist für jeden Inhalt eindeutig). Fehlt der schließende Backtick auf der Zeile, ist es `L10`, Meldung `` raw string is not closed on this line ``, ohne `fix`.
+- **Einzeiliger Raw-String.** Folgt auf den öffnenden Backtick nicht das Zeilenende und steht der schließende Backtick auf derselben Zeile, ist das `L10` am öffnenden Backtick, Meldung `` this raw string is on one line, but a raw string starts with a line break ``, Hinweis der gewöhnliche String mit den Escapes `\\`, `\"`, `\{` und `\}` (`` "\{\"n\": 3\}" `` für `` `{"n": 3}` ``), mit `fix` (der gewöhnliche String ersetzt das Literal; die Ersetzung ist für jeden Inhalt eindeutig). Fehlt der schließende Backtick auf der Zeile, ist es `L10`, Meldung `` raw string is not closed on this line ``, ohne `fix`.
 
 ```dif snippet
 str body = `
@@ -529,7 +529,7 @@ void main() {
 ```
 
 ```
-main.dif:2:10: error[L10]: a raw string must span several lines
+main.dif:2:10: error[L10]: this raw string is on one line, but a raw string starts with a line break
   hint: "\{\"n\": 3\}"
 ```
 
@@ -560,9 +560,9 @@ main.dif:2:10: error[L10]: raw string is not closed on this line
   hint: add a backtick at the end of the string
 ```
 
-- **Zahl-Literale.** `INT` und `FLOAT` stehen ohne Typ da; welchen Typ sie haben und ob sie passen, legt R8 fest. Ein Literal mit Punkt oder Exponenten ist ein Float-Literal, eines ohne beides ein Ganzzahl-Literal. Eine Methode auf einem Zahl-Literal steht in Klammern, `(5).abs()`; `5.abs()` ist `L8`, Hinweis `put the number in parentheses: (5).abs()`.
-- **rune-Literal.** `'a'` ist ein einzelner Unicode-Codepoint vom Typ `rune`; `'\n'`, `'\''`, `'\u{1F600}'` und `'é'` sind es ebenso. Die Escapes sind dieselben wie im String; `'"'` und `'{'` brauchen keinen. Ein Literal, das leer ist (`''`), mehr als einen Codepoint enthält (`'ab'`, auch ein Buchstabe mit angehängtem Akzent) oder vor dem Zeilenende nicht schließt, ist `L9` an dem öffnenden `'`. Meldung bei leerem oder zu langem Inhalt: `` a rune literal holds exactly one character ``, Hinweis `use a string for more than one character: "ab"` (bei `''`: `write a character between the quotes: 'a'`); bei fehlendem Ende `` rune literal is not closed ``, Hinweis `add ' at the end`. `\u{…}` mit einem Wert über 10FFFF oder einem Surrogat (D800 … DFFF) ist `L6`, Meldung `` not a Unicode character ``, im String wie im rune-Literal.
-- **Keine Formatangabe.** In einer Interpolation steht nur `{ausdruck}`; formatiert wird mit Methoden (§4.2, §4.3): `{x.fixed(2)}`, `{n.pad(3, '0')}`, `{s.pad_left(8)}`, `{s.pad_right(10)}`. Die entfallene Form `{x:…}` (ein `:` im Ausdruck einer Interpolation, außerhalb von Klammern und rune-Literalen: `{c == ':'}` ist ein Ausdruck) ist `S1` am `:`, Meldung `format specs in a string do not exist`. Geben Methoden genau denselben Text, sind sie Hinweis und Fix: `{x:.2f}` → `{x.fixed(2)}`, `{x:8.2f}` → `{x.fixed(2).pad_left(8)}`, `{x:<9.1f}` → `{x.fixed(1).pad_right(9)}`, `{n:02}` → `{n.pad(2, '0')}`, `{n:5}` und `{n:>5}` an einer Ganzzahl → `{n.pad(5, ' ')}`, `{s:>8}` → `{s.pad_left(8)}`, `{s:<10}` und `{s:10}` an einem `str` → `{s.pad_right(10)}`; ein Wert, der kein Name, Aufruf, Feld, Index oder Klammerausdruck ist, kommt in Klammern (`{2.5:.0f}` → `{(2.5).fixed(0)}`). Sonst ist der Hinweis `format with methods: x.fixed(2), n.pad(3, '0'), s.pad_left(8); put other values in a str variable first`, ohne Fix: `{x:g}` (entfällt ohne Nachfolger; `{x}` schreibt die kürzeste genaue Form), `{x:08.2f}`, `{n:<5}`, eine Breite an `f64` ohne `.Nf` oder an `bool`, `rune`, Enum oder Liste, eine unbekannte Angabe wie `{x:q}`. Hat der Wert selbst einen Fehler, wird nur dieser gemeldet.
+- **Zahl-Literale.** `INT` und `FLOAT` stehen ohne Typ da; welchen Typ sie haben und ob sie passen, legt R8 fest. Ein Literal mit Punkt oder Exponenten ist ein Float-Literal, eines ohne beides ein Ganzzahl-Literal. Eine Methode auf einem Zahl-Literal steht in Klammern, `(5).abs()`; `5.abs()` ist `L8`, Hinweis `write (5).abs()`.
+- **rune-Literal.** `'a'` ist ein einzelner Unicode-Codepoint vom Typ `rune`; `'\n'`, `'\''`, `'\u{1F600}'` und `'é'` sind es ebenso. Die Escapes sind dieselben wie im String; `'"'` und `'{'` brauchen keinen. Ein Literal, das leer ist (`''`), mehr als einen Codepoint enthält (`'ab'`, auch ein Buchstabe mit angehängtem Akzent) oder vor dem Zeilenende nicht schließt, ist `L9` an dem öffnenden `'`. Meldung bei zu langem Inhalt: `` `'ab'` holds more than one character, but a rune is exactly one ``, Hinweis `write a string: "ab"` mit dem Inhalt des Literals; bei `''`: `` `''` holds no character, but a rune is exactly one ``, Hinweis `write a character between the quotes: 'a'`; bei fehlendem Ende `` rune literal is not closed ``, Hinweis `add ' at the end`. `\u{…}` mit einem Wert über 10FFFF oder einem Surrogat (D800 … DFFF) ist `L6`, Meldung `` `…` is not a Unicode character ``, im String wie im rune-Literal.
+- **Keine Formatangabe.** In einer Interpolation steht nur `{ausdruck}`; formatiert wird mit Methoden (§4.2, §4.3): `{x.fixed(2)}`, `{n.pad(3, '0')}`, `{s.pad_left(8)}`, `{s.pad_right(10)}`. Die entfallene Form `{x:…}` (ein `:` im Ausdruck einer Interpolation, außerhalb von Klammern und rune-Literalen: `{c == ':'}` ist ein Ausdruck) ist `S1` am `:`, Meldung `` `{…}` has a format after the `:`, which does not exist ``. Geben Methoden genau denselben Text, sind sie Hinweis und Fix: `{x:.2f}` → `{x.fixed(2)}`, `{x:8.2f}` → `{x.fixed(2).pad_left(8)}`, `{x:<9.1f}` → `{x.fixed(1).pad_right(9)}`, `{n:02}` → `{n.pad(2, '0')}`, `{n:5}` und `{n:>5}` an einer Ganzzahl → `{n.pad(5, ' ')}`, `{s:>8}` → `{s.pad_left(8)}`, `{s:<10}` und `{s:10}` an einem `str` → `{s.pad_right(10)}`; ein Wert, der kein Name, Aufruf, Feld, Index oder Klammerausdruck ist, kommt in Klammern (`{2.5:.0f}` → `{(2.5).fixed(0)}`). Sonst ist der Hinweis `format with methods: x.fixed(2), n.pad(3, '0'), s.pad_left(8); put other values in a str variable first`, ohne Fix: `{x:g}` (entfällt ohne Nachfolger; `{x}` schreibt die kürzeste genaue Form), `{x:08.2f}`, `{n:<5}`, eine Breite an `f64` ohne `.Nf` oder an `bool`, `rune`, Enum oder Liste, eine unbekannte Angabe wie `{x:q}`. Hat der Wert selbst einen Fehler, wird nur dieser gemeldet.
 
 ```dif snippet
 rune a = 'a'
@@ -582,8 +582,8 @@ void main() {
 ```
 
 ```
-main.dif:2:11: error[L9]: a rune literal holds exactly one character
-  hint: use a string for more than one character: "ab"
+main.dif:2:11: error[L9]: `'ab'` holds more than one character, but a rune is exactly one
+  hint: write a string: "ab"
 ```
 
 ### 1.5 Wörter
@@ -800,7 +800,7 @@ discard     = "_" "=" expr ;
 - Ein Block aus einer einzigen Anweisung darf in einer Zeile stehen, `if x < 0 { return -1 }`; `dif fmt` setzt diese Form nach der Regel in §0 (Länge höchstens 100 Zeichen). Beides wird angenommen.
 - Das `{` eines Blocks steht in derselben Zeile wie seine Kopfzeile; `}` und `else` stehen in einer Zeile (`} else {`).
 - Zwei Anweisungen in einer Zeile sind `R3`, Hinweis `put each statement on its own line`. Folgt einer Anweisung ein Token, das keine Anweisung beginnen kann (`)`, `=`), ist das `S1`.
-- Die Kopfzeile endet am ersten `{` auf Klammerebene 0. Darum ist `if hall.is_full() { … }` immer eine Bedingung mit Rumpf, nie ein Aufruf. Ein Struct-Literal oder ein `if`-Ausdruck in einer Kopfzeile steht deshalb in Klammern: `if p == (Point{x: 0, y: 0}) {`. Ein Struct-Literal ohne Klammern dort ist `S1` am Typnamen, Meldung `a struct literal in a header needs parentheses`, Hinweis mit der geklammerten Kopfzeile. Ein Map-Literal (R30) steht dort ebenso in Klammern; ungeklammert ist es `S1` an seinem `{`, Meldung `a map literal in a header needs parentheses`. Ein Listen-Literal braucht keine Klammern: `for int x in [1, 2, 3] {`. Ein Funktionsliteral steht in den Klammern seines Aufrufs und beendet die Kopfzeile nicht.
+- Die Kopfzeile endet am ersten `{` auf Klammerebene 0. Darum ist `if hall.is_full() { … }` immer eine Bedingung mit Rumpf, nie ein Aufruf. Ein Struct-Literal oder ein `if`-Ausdruck in einer Kopfzeile steht deshalb in Klammern: `if p == (Point{x: 0, y: 0}) {`. Ein Struct-Literal ohne Klammern dort ist `S1` am Typnamen, Meldung `` `…{…}` needs parentheses here: its `{` would start the block ``, Hinweis mit der geklammerten Kopfzeile. Ein Map-Literal (R30) steht dort ebenso in Klammern; ungeklammert ist es `S1` an seinem `{`, Hinweis `a map here needs parentheses: ({…})`. Ein Listen-Literal braucht keine Klammern: `for int x in [1, 2, 3] {`. Ein Funktionsliteral steht in den Klammern seines Aufrufs und beendet die Kopfzeile nicht.
 - Klammern um die Bedingung sind erlaubt (`if (x > 0) {` ist ein Klammerausdruck); `dif fmt` entfernt nur Klammern, die nichts bewirken, nicht die, ohne die ein `{` in der Kopfzeile den Kopf beenden würde (um ein Struct- oder Map-Literal); die Ausnahmen stehen in §0.3b.
 - `elif` (Python) und `elsif` (Ruby, Perl) sind `R3`, Hinweis `use else if`, auch direkt nach `}`; der Zweig wird danach wie `else if` gelesen.
 - `=` in einer Bedingung (`if x = 1 {`) ist `S1`, Hinweis `if x == 1 {`.
@@ -1772,7 +1772,7 @@ Teil 2b legt fest:
   - falsche Form oder falscher Fehlertyp: `` `try` gives AgeErr, but the function returns int!FormErr `` (statt `AgeErr` steht `none` bei `?T`), Hinweis `translate it with try … or FormErr.V(…)`; bei einer Funktion `?U` stattdessen `handle the error with ?? or switch`.
   - `x` kann nicht scheitern: `` `try` needs a result of type T!E or ?T, found int ``, Hinweis `remove try`.
   - `or` in einer Funktion, die kein `U!F` liefert: `` `or` needs a function that returns U!F ``, Hinweis `remove the or part, or return int!F` (bei einer Funktion `?(U!G)`: `remove the or part, or return U!G`; bei `?` vor einem Funktionstyp nur `remove the or part`).
-  - `or` ohne `try` ist `S1`, Meldung `` unexpected `or` ``, Hinweis `or belongs to try: try f() or E.V(…)`.
+  - `or` ohne `try` ist `S1`, Meldung `` unexpected `or` after `)` ``, Hinweis `or belongs to try: try f() or E.V(…)`.
 - **`try x or e`:** `e` wird nur ausgewertet, wenn `x` scheitert; es ersetzt den ursprünglichen Fehler (er ist danach nicht mehr erreichbar). Für `?T` ersetzt es `none`. Hat `e` nicht den Fehlertyp der Funktion, ist es `R8`. `or` gehört zum unmittelbar davorstehenden `try` und umfasst genau einen `postfix`-Ausdruck: `try f() or E.V(1) + 2` ist `(try f() or E.V(1)) + 2`.
 - **`or F.V`.** Der Ausdruck hinter `or` hat eine von zwei Formen, nach seinem Typ: ein Wert vom Fehlertyp `F` der Funktion (wie bei `or e`), oder ein Varianten-Konstruktor `F.V` ohne Klammern (R26), dessen **genau eine** Nutzlast den Fehlertyp von `x` hat: bei `try io.read_file(path) or AppErr.Io` wandert die Ursache unverändert in die Variante. Hat `V` eine andere Nutzlast, ist es `R8` am Konstruktor, Meldung `` `AppErr.Msg` holds str, but the cause is ParseErr ``; hat `V` mehrere, `` `AppErr.Two` has 2 values, but the cause is one ``; Hinweis jeweils `handle the error with switch: case ok(…): … case err(…): …`. Eine Variante ohne Nutzlast ist ein gewöhnlicher Wert. Für `?T` gibt es die Form `F.V` nicht (`F.V` mit Nutzlast ist dort `R8`, Meldung `` `F.V` needs its values: F.V(…) ``).
 - **Die entfallene Form `or err(E e): w`** ist `R12` am `err`, Meldung `` `or err(…): …` does not exist ``. Steht als `w` genau `F.V(e)`, ein Varianten-Konstruktor mit dem gebundenen Namen als einzigem Argument, ist der Hinweis `or F.V` und `dif fix` ersetzt `err(E e): F.V(e)` durch `F.V`; ob die Variante passt, prüft danach die Regel oben. Sonst, auch bei einer Methode oder Funktion, die die Ursache nimmt (`w.make(e)`, `wrap(e)`), ist der Hinweis `handle the error with switch: case ok(…): … case err(…): …`, ohne Fix. Der Checker meldet die Form (der Fix braucht die Typen); `w` wird nicht weiter geprüft. Ob hinter `or` diese Form oder ein Wert `err(x)` steht, entscheidet das `:` hinter der schließenden Klammer.
@@ -3730,7 +3730,7 @@ void main() {
 ```
 
 ```
-main.dif:3:11: error[S1]: format specs in a string do not exist
+main.dif:3:11: error[S1]: `{x:.2f}` has a format after the `:`, which does not exist
   hint: {x.fixed(2)}
 ```
 

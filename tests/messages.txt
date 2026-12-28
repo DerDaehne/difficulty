@@ -1,0 +1,322 @@
+==
+void main() { print(1)→ }
+-- 1:23 L1.non_ascii: `→` is used in the code, but is only allowed in strings and comments
+->
+void main() { print(1) }
+
+==
+int größe() { return 1 }
+-- 1:7 L1.non_ascii: the name `größe` contains `ö`, which is not an ASCII letter
+   names use ASCII letters, digits and _
+->
+int groesse() { return 1 }
+
+==
+void main() { print(“a”) }
+-- 1:21 L1.non_ascii: `“` is used in the code, but is only allowed in strings and comments
+   write a string with the plain quote "
+-- 1:23 L1.non_ascii: `”` is used in the code, but is only allowed in strings and comments
+   write a string with the plain quote "
+->
+void main() { print("a") }
+
+==
+void main() { print(1) } # end
+-- 1:26 L1.unexpected_char: `#` is not used in difficulty
+   comments start with //
+->
+void main() { print(1) } // end
+
+==
+str s() { return `a {"b"}` }
+-- 1:18 L10.raw_single_line: this raw string is on one line, but a raw string starts with a line break
+   "a \{\"b\"\}"
+->
+str s() { return "a \{\"b\"\}" }
+
+==
+/// says one
+int one() { return 1 }
+-- 1:1 L2.doc_comment: `///` does not exist: every comment starts with `//`
+   documentation is the // block directly above the declaration
+->
+// says one
+int one() { return 1 }
+
+==
+void main() { print("{1 // one}") }
+-- 1:25 L2.interp_comment: this comment is inside the `{…}` of a string, which takes only a value
+   remove the comment; write it on its own line outside the string
+->
+void main() {
+	// one
+	print("{1}")
+}
+
+==
+void main() { print(99999999999999999999) }
+-- 1:21 L4.int_too_big: the number `99999999999999999999` is larger than 2^64 - 1, the largest value of any integer type
+->
+void main() { print(9999999999) }
+
+==
+void main() { print("\u{}") }
+-- 1:22 L6.bad_unicode_escape: `\u{}` names no character
+   write hex digits in braces: \u{1F600}
+->
+void main() { print("\u{1F600}") }
+
+==
+void main() { print("\u{110000}") }
+-- 1:22 L6.not_unicode: `\u{110000}` is not a Unicode character
+->
+void main() { print("\u{10FFFF}") }
+
+==
+void main() { print("\q") }
+-- 1:22 L6.unknown_escape: unknown escape `\q`
+   known escapes: \n \t \r \\ \" \' \{ \} \0 \u{…}
+->
+void main() { print("\\q") }
+
+==
+void main() { print(0b12) }
+-- 1:21 L8.bad_digit: `0b12` contains `2`, which is not a binary digit
+->
+void main() { print(0b11) }
+
+==
+void main() { print(1e) }
+-- 1:21 L8.exponent_digits: `1e` is not a number: no digit follows the `e`
+->
+void main() { print(1e3) }
+
+==
+void main() { print(1_0e1_0) }
+-- 1:21 L8.exponent_underscore: `1_0e1_0` has a `_` in its exponent
+   write 1_0e10
+->
+void main() { print(1_0e10) }
+
+==
+void main() { print(010) }
+-- 1:21 L8.leading_zero: the number `010` starts with a zero
+   write 10; octal literals do not exist
+->
+void main() { print(10) }
+
+==
+void main() { print(5.abs()) }
+-- 1:21 L8.method_on_literal: `5.abs` needs parentheses around the number
+   write (5).abs()
+->
+void main() { print((5).abs()) }
+
+==
+void main() { print(10k) }
+-- 1:21 L8.number_tail: `10k` is not a number: `k` directly follows the digits
+->
+void main() { print(10) }
+
+==
+void main() { print(0XFF) }
+-- 1:21 L8.prefix_case: `0XFF` does not start with `0x` and a digit
+   write 0xff
+->
+void main() { print(0xff) }
+
+==
+void main() { print(0x) }
+-- 1:21 L8.prefix_no_digits: `0x` is not a number: it has no digits
+->
+void main() { print(0x0) }
+
+==
+void main() { print('') }
+-- 1:21 L9.rune_empty: `''` holds no character, but a rune is exactly one
+   write a character between the quotes: 'a'
+->
+void main() { print('a') }
+
+==
+void main() { print('a{\u{41}"') }
+-- 1:21 L9.rune_many: `'a{\u{41}"'` holds more than one character, but a rune is exactly one
+   write a string: "a\{\u{41}\""
+->
+void main() { print("a\{\u{41}\"") }
+
+==
+int f(int n) {
+	n + 1 = 3
+	return n
+}
+-- 2:2 S1.assign_target: cannot assign to `n + 1`: it is not a variable, field or element
+->
+int f(int n) {
+	int m = 3
+	return n + m
+}
+
+==
+void f(str s) {
+	switch s {
+	case "a{1}":
+		print(1)
+	default:
+		print(2)
+	}
+}
+-- 3:7 S1.case_string_interp: this case value contains `{…}`, but a case compares with a fixed string
+   write \{ and \} for literal braces
+->
+void f(str s) {
+	switch s {
+	case "a\{1\}":
+		print(1)
+	default:
+		print(2)
+	}
+}
+
+==
+void f(bool b) {
+	print(1)
+	else { print(2) }
+}
+-- 3:2 S1.else_without_if: this `else` has no `if` in front of it
+   write it directly after the `}` of an if: if … { … } else { … }
+->
+void f(bool b) { if b { print(1) } else { print(2) } }
+
+==
+void main() { print("{}") }
+-- 1:22 S1.empty_interp: the `{}` in this string holds no value
+   write \{\} for literal braces
+->
+void main() { print("\{\}") }
+
+==
+int one(void) { return 1 }
+-- 1:9 S1.empty_params: `void` is in the parameter list of `one`, but is not a parameter
+   int one() {
+->
+int one() { return 1 }
+
+==
+void f(f64 x) { print("{x:.2f}") }
+-- 1:26 S1.format_spec: `{x:.2f}` has a format after the `:`, which does not exist
+   {x.fixed(2)}
+->
+void f(f64 x) { print("{x.fixed(2)}") }
+
+==
+void main() { print("{1 2}") }
+-- 1:25 S1.interp_extra: the `{…}` of a string holds one value, but number `2` follows it
+->
+void main() { print("{1} {2}") }
+
+==
+void main() { print("{"a"}") }
+-- 1:23 S1.interp_forbidden: `"` cannot be used inside the `{…}` of a string
+   compute the value in a variable first
+->
+void main() {
+	str a = "a"
+	print("{a}")
+}
+
+==
+void outer() {
+	int inner() { return 1 }
+	print(inner())
+}
+-- 2:6 S1.nested_function: `inner` is declared inside `outer`, but functions cannot be nested
+   move `inner` out of `outer` and pass the variables it uses as parameters (mut if it changes them)
+->
+int inner() { return 1 }
+
+void outer() { print(inner()) }
+
+==
+void main() { print(1) }
+}
+-- 2:1 S1.stray_rbrace: this `}` closes nothing: no block is open here
+   remove it
+->
+void main() { print(1) }
+
+==
+struct P {
+	int x
+}
+
+void f(P p) { if p == P{x: 0} { print(1) } }
+-- 5:23 S1.struct_lit_header: `P{…}` needs parentheses here: its `{` would start the block
+   void f(P p) { if p == (P{x: 0}) { print(1) } }
+->
+struct P {
+	int x
+}
+
+void f(P p) { if p == (P{x: 0}) { print(1) } }
+
+==
+void f(??int x) { print(1) }
+-- 1:8 S1.type_nested: `??int` has a `?` or `!E` too many
+   a type has at most one ? and one !E
+->
+void f(?int x) { print(1) }
+
+==
+typedef []T Row[T]
+-- 1:16 S1.typedef_params: `Row` is a typedef and cannot have type parameters
+   name a type with its arguments written out: typedef []int Ints
+->
+typedef []int Ints
+
+==
+bool f(int a, int b, int c) { return a < b < c }
+-- 1:44 S2.chained_cmp: `a < b < c` chains comparisons, but each one compares only two values
+   write a < b && b < c
+->
+bool f(int a, int b, int c) { return a < b && b < c }
+
+==
+void main() {
+	mut int x = 1
+	print(x)
+}
+-- 2:2 S1.expected_expr: expected an expression, found `mut`
+   mut goes only in front of an argument or a parameter; a variable can change without it
+->
+void main() {
+	int x = 1
+	print(x)
+}
+
+==
+int f() { return try -g() }
+
+int!str g() { return 1 }
+-- 1:22 S1.expected_expr: expected an expression, found `-`
+   the sign goes before try: -try g()
+->
+int!str f() { return -try g() }
+
+int!str g() { return 1 }
+
+==
+int f(int x) { return (mut x) }
+-- 1:24 S1.expected_expr: expected an expression, found `mut`
+   mut goes only in front of an argument or a parameter; a variable can change without it
+->
+int f(int x) { return (x) }
+
+==
+void f(map[str]int m) { for str k, int v in {"a": 1} { print("{k} {v}") } }
+-- 1:45 S1.expected_expr: expected an expression, found `{`
+   a map here needs parentheses: ({…})
+-- 1:46 S4.no_effect: `"a"` does nothing as a statement
+   use the value: assign it, pass it to a function, or return it
+->
+void f(map[str]int m) { for str k, int v in ({"a": 1}) { print("{k} {v}") } }

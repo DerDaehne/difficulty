@@ -90,8 +90,8 @@ fn redundant_parens_in_types() {
 fn literals() {
     ok(&in_main("rune a = 'a'\nrune b = '\\n'\nrune c = '\\''\nrune d = '\\u{1F600}'\nrune e = 'é'\nrune f = '\"'\nprint(\"{a}{b}{c}{d}{e}{f}\")"));
     ok(&in_main("f64 a = 1.5\nf64 b = 1e3\nf64 c = 0.0\nf64 d = 5\nf64 e = 1_000.5e-2\nprint(\"{a}{b}{c}{d}{e}\")"));
-    assert_eq!(diags(&in_main("rune a = ''")), ["2:14 L9 a rune literal holds exactly one character | write a character between the quotes: 'a'"]);
-    assert_eq!(diags(&in_main("rune a = 'ab'")), ["2:14 L9 a rune literal holds exactly one character | use a string for more than one character: \"ab\""]);
+    assert_eq!(diags(&in_main("rune a = ''")), ["2:14 L9 `''` holds no character, but a rune is exactly one | write a character between the quotes: 'a'"]);
+    assert_eq!(diags(&in_main("rune a = 'ab'")), ["2:14 L9 `'ab'` holds more than one character, but a rune is exactly one | write a string: \"ab\""]);
     assert_eq!(
         diags(&in_main("rune a = 'a")),
         ["2:14 L9 rune literal is not closed | add ' at the end"]
@@ -103,13 +103,16 @@ fn literals() {
     );
     assert_eq!(
         diags(&in_main("rune a = '\\u{D800}'")),
-        ["2:15 L6 not a Unicode character"]
+        ["2:15 L6 `\\u{D800}` is not a Unicode character"]
     );
     assert_eq!(
         diags(&in_main("str a = \"\\u{110000}\"")),
-        ["2:14 L6 not a Unicode character"]
+        ["2:14 L6 `\\u{110000}` is not a Unicode character"]
     );
-    assert_eq!(diags(&in_main("print(5.abs())")), ["2:11 L8 a method on a number literal needs parentheses | put the number in parentheses: (5).abs()"]);
+    assert_eq!(
+        diags(&in_main("print(5.abs())")),
+        ["2:11 L8 `5.abs` needs parentheses around the number | write (5).abs()"]
+    );
     bad(
         "f64 a = 1e400",
         "2:13 R8 expected f64, found 1e400 | the value does not fit in f64",
@@ -199,7 +202,10 @@ fn format_specs_are_methods() {
             ("S1.format_spec", 3, col),
             "{body}"
         );
-        assert_eq!(d.msg, "format specs in a string do not exist");
+        assert_eq!(
+            d.msg,
+            format!("`{{{x}:{spec}}}` has a format after the `:`, which does not exist")
+        );
         if fix.is_empty() {
             assert_eq!(
                 (d.hint.as_deref(), d.fix.is_none()),
@@ -218,7 +224,7 @@ fn format_specs_are_methods() {
     // an empty value before the format is an empty interpolation, at the `{`
     bad(
         "print(\"a{:5}b\")",
-        "2:13 S1 empty interpolation `{}` | write \\{\\} for literal braces",
+        "2:13 S1 the `{}` in this string holds no value | write \\{\\} for literal braces",
     );
     // a `:` in brackets or in a rune literal is no format
     ok(&in_main(
@@ -886,10 +892,15 @@ fn file_cut_off_gives_one_message() {
 #[test]
 fn nested_optional_in_parens_is_s1() {
     let hint = "a type has at most one ? and one !E";
-    let want = |pos: &str| vec![format!("{pos} S1 this type is nested too far | {hint}")];
+    let of = |ty: &str, pos: &str| {
+        vec![format!(
+            "{pos} S1 `{ty}` has a `?` or `!E` too many | {hint}"
+        )]
+    };
+    let want = |pos: &str| of("?(?int)", pos);
     assert_eq!(diags(&in_main("?(?int) c = none")), want("2:5"));
-    assert_eq!(diags(&in_main("??int c = none")), want("2:5"));
-    assert_eq!(diags(&in_main("[]?(?int) c = []")), want("2:5"));
+    assert_eq!(diags(&in_main("??int c = none")), of("??int", "2:5"));
+    assert_eq!(diags(&in_main("[]?(?int) c = []")), of("[]?(?int)", "2:5"));
     assert_eq!(diags("void f(?(?int) a) {\n}\n"), want("1:8"));
     assert_eq!(diags("struct S {\n    ?(?int) a\n}\n"), want("2:5"));
 }
@@ -940,7 +951,7 @@ fn format_colon_outside_brackets_and_runes() {
     assert_eq!(
         diags(&prog(r#"print("{q == '\'':5}")"#)),
         [format!(
-            "8:22 S1 format specs in a string do not exist | {methods}"
+            "8:22 S1 `{{q == '\\'':5}}` has a format after the `:`, which does not exist | {methods}"
         )]
     );
     ok(&prog(r#"print("{q == '\''} {f(n)}")"#));

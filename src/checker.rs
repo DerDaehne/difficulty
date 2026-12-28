@@ -4181,11 +4181,11 @@ impl<'a> Checker<'a> {
         if t == Ty::Err {
             return; // the value has its own error; one cause, one message
         }
-        let d = Diag::new(
-            "S1.format_spec",
-            f.pos,
-            "format specs in a string do not exist",
+        let msg = format!(
+            "`{{{}:{}}}` has a format after the `:`, which does not exist",
+            f.expr, f.spec
         );
+        let d = Diag::new("S1.format_spec", f.pos, msg);
         let Some(calls) = format_methods(&f.spec, t) else {
             let hint = "format with methods: x.fixed(2), n.pad(3, '0'), s.pad_left(8); \
                         put other values in a str variable first";

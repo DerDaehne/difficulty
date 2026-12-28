@@ -9,11 +9,11 @@ use std::path::PathBuf;
 mod dif_command;
 
 const RAW: &str = "L10.raw_single_line";
-const RAW_MSG: &str = "a raw string must span several lines";
+const RAW_MSG: &str = "this raw string is on one line, but a raw string starts with a line break";
 const DOC: &str = "L2.doc_comment";
-const DOC_MSG: &str = "`///` does not exist";
+const DOC_MSG: &str = "`///` does not exist: every comment starts with `//`";
 const DOC_HINT: &str = "documentation is the // block directly above the declaration";
-const DOC_HINT_INTERP: &str = "comments are not allowed in an interpolation; remove the slashes";
+const DOC_HINT_INTERP: &str = "the `{…}` of a string takes only a value; remove the slashes";
 
 /// (id, line:col, message, hint) of every diagnostic.
 fn got(src: &str) -> Vec<(String, String, String, String)> {
@@ -254,7 +254,7 @@ fn raw_in_an_interpolation_is_still_s1() {
         &[(
             "S1.interp_forbidden",
             "2:12",
-            "`\"` inside an interpolation",
+            "`\"` cannot be used inside the `{…}` of a string",
             "compute the value in a variable first",
         )],
     );

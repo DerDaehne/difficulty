@@ -636,7 +636,11 @@ impl<'a> Parser<'a> {
                     self.err(
                         "S1.unexpected_token",
                         p,
-                        format!("unexpected {}", describe(t)),
+                        format!(
+                            "unexpected {} after {}",
+                            describe(t),
+                            describe(&self.t[self.i.saturating_sub(1)].tok)
+                        ),
                         hint,
                     );
                 }
@@ -1109,7 +1113,7 @@ impl<'a> Parser<'a> {
             "move `{name}` out of {from} and pass the variables it uses as parameters \
              (mut if it changes them)"
         );
-        let msg = "functions cannot be nested";
+        let msg = format!("`{name}` is declared inside {from}, but functions cannot be nested");
         self.emit(Diag::new("S1.nested_function", self.tok(k).pos, msg).hint(hint));
         let _ = self.unit(|p| p.func());
         true
@@ -1173,8 +1177,8 @@ impl<'a> Parser<'a> {
             let before = self.i;
             if self.is_op("}") {
                 let p = self.pos();
-                let hint = "no block is open here; remove it".to_string();
-                self.err("S1.stray_rbrace", p, "unexpected `}`", Some(hint));
+                let msg = "this `}` closes nothing: no block is open here";
+                self.err("S1.stray_rbrace", p, msg, Some("remove it".into()));
                 self.bump();
                 self.skip_nl();
                 continue;
@@ -1391,7 +1395,7 @@ impl<'a> Parser<'a> {
         let ty = self.type_ref();
         let (name, pos) = self.name()?;
         if self.is_op("[") {
-            let msg = "a typedef has no type parameters";
+            let msg = format!("`{name}` is a typedef and cannot have type parameters");
             let hint = "name a type with its arguments written out: typedef []int Ints";
             self.err("S1.typedef_params", self.pos(), msg, Some(hint.into()));
             while !matches!(self.peek(), Tok::Nl | Tok::Eof) {
@@ -1473,7 +1477,10 @@ impl<'a> Parser<'a> {
             self.err(
                 "S1.type_nested",
                 p,
-                "this type is nested too far",
+                format!(
+                    "`{}` has a `?` or `!E` too many",
+                    flat(self.text(p.offset, self.last_end))
+                ),
                 Some(hint),
             );
             name = "?".into();
@@ -1593,7 +1600,8 @@ impl<'a> Parser<'a> {
                     "expected the error type after `!`, found {}",
                     describe(self.peek())
                 );
-                self.err("S1.expected_error_type", at, msg, None);
+                let hint = "name the type of the error, for example int!str";
+                self.err("S1.expected_error_type", at, msg, Some(hint.into()));
                 return false;
             }
             errs += 1;
@@ -2114,7 +2122,7 @@ impl<'a> Parser<'a> {
         self.bump();
         if self.is_op("]") {
             self.bump();
-            let msg = format!("`{name}` has no type parameters; remove `[]`");
+            let msg = format!("`{name}[]` names no type parameter; remove `[]`");
             let d = Diag::new("R27.empty_type_params", open, msg);
             self.emit(d.fix(open.offset, self.last_end, ""));
             return out;
@@ -2330,12 +2338,9 @@ impl<'a> Parser<'a> {
             if self.is_kw("void") && *self.peek_n(1) == Tok::Op(")") {
                 let p = self.pos();
                 let hint = format!("{}() {{", self.text(header, open.offset));
-                self.err(
-                    "S1.empty_params",
-                    p,
-                    "an empty parameter list is written `()`",
-                    Some(hint),
-                );
+                let msg =
+                    format!("`void` is in the parameter list of `{name}`, but is not a parameter");
+                self.err("S1.empty_params", p, msg, Some(hint));
                 self.bump();
             }
             // `name: T` and `-> T` from other languages: one R2 with the whole header
@@ -2936,7 +2941,9 @@ impl<'a> Parser<'a> {
             Tok::Kw("defer") => self.defer_stmt(),
             Tok::Kw("const") => self.var_decl(false).map(Stmt::Var),
             Tok::Kw("else") => {
-                self.err("S1.else_without_if", p, "`else` without `if`", None);
+                let hint = "write it directly after the `}` of an if: if … { … } else { … }";
+                let msg = "this `else` has no `if` in front of it";
+                self.err("S1.else_without_if", p, msg, Some(hint.into()));
                 None
             }
             Tok::Ident(w) if w == "_" && *self.peek_n(1) == Tok::Op("=") => {
@@ -3229,7 +3236,10 @@ impl<'a> Parser<'a> {
                     return None; // already reported
                 }
                 if !is_place(&e) {
-                    let msg = format!("cannot assign to `{}`", self.expr_text(&e));
+                    let msg = format!(
+                        "cannot assign to `{}`: it is not a variable, field or element",
+                        flat(self.expr_text(&e))
+                    );
                     self.err("S1.assign_target", e.pos, msg, None);
                     return None;
                 }
@@ -3307,7 +3317,7 @@ impl<'a> Parser<'a> {
             self.ops += 1;
             if self.ops > MAX_OPS {
                 if self.ops == MAX_OPS + 1 {
-                    let msg = format!("an expression has more than {MAX_OPS} operators");
+                    let msg = format!("this expression has more than {MAX_OPS} operators");
                     let hint = "split it into several variables".to_string();
                     self.err("S1.too_many_ops", opos, msg, Some(hint));
                 }
@@ -3389,12 +3399,11 @@ impl<'a> Parser<'a> {
             .map(|(k, o)| format!("{} {o} {}", terms[k], terms[k + 1]))
             .collect();
         let hint = format!("write {}", pairs.join(" && "));
-        self.err(
-            "S2.chained_cmp",
-            opos,
-            "comparisons cannot be chained",
-            Some(hint),
+        let msg = format!(
+            "`{}` chains comparisons, but each one compares only two values",
+            flat(self.text(lhs.pos.offset, end))
         );
+        self.err("S2.chained_cmp", opos, msg, Some(hint));
         Expr {
             kind: ExprKind::Missing,
             pos: lhs.pos,
@@ -3670,6 +3679,10 @@ impl<'a> Parser<'a> {
                     Tok::Op(o) if line_start && (level(o).is_some() || ASSIGN_OPS.contains(o)) => {
                         Some("a line that starts with an operator does not continue the line above; put the operator at the end of that line".into())
                     }
+                    Tok::Op("{") if self.header && *self.peek_n(2) == Tok::Op(":") => {
+                        Some("a map here needs parentheses: ({…})".into())
+                    }
+                    Tok::Kw("mut") => Some("mut goes only in front of an argument or a parameter; a variable can change without it".into()),
                     _ => None,
                 };
                 self.err("S1.expected_expr", p, msg, hint);
@@ -3711,7 +3724,7 @@ impl<'a> Parser<'a> {
                     if *sub.peek() != Tok::Eof {
                         let p = sub.pos();
                         let msg = format!(
-                            "an interpolation holds one expression; found {} after it",
+                            "the `{{…}}` of a string holds one value, but {} follows it",
                             describe(sub.peek())
                         );
                         sub.err("S1.interp_extra", p, msg, None);
@@ -4024,7 +4037,9 @@ impl<'a> Parser<'a> {
                 &self.src[a..b],
                 &self.src[b..end]
             );
-            let msg = "a struct literal in a header needs parentheses";
+            let name = self.src[a..b].split('{').next().unwrap_or_default();
+            let msg =
+                format!("`{name}{{…}}` needs parentheses here: its `{{` would start the block");
             let d = Diag::new("S1.struct_lit_header", p, msg).hint(hint).fix(
                 a as u32,
                 b as u32,
@@ -4380,12 +4395,8 @@ impl<'a> Parser<'a> {
                         StrPart::Lit(s) => text.push_str(s),
                         StrPart::Expr(_) | StrPart::Fmt(..) => {
                             let hint = "write \\{ and \\} for literal braces".to_string();
-                            self.err(
-                                "S1.case_string_interp",
-                                p,
-                                "a case value is a plain string",
-                                Some(hint),
-                            );
+                            let msg = "this case value contains `{…}`, but a case compares with a fixed string";
+                            self.err("S1.case_string_interp", p, msg, Some(hint));
                             return None;
                         }
                     }
@@ -4440,7 +4451,9 @@ impl<'a> Parser<'a> {
             }
             other => {
                 let msg = format!("expected a case value, found {}", describe(other));
-                self.err("S1.expected_case_value", p, msg, None);
+                let hint =
+                    "a case names a number, a rune, a string, a const or a variant of an enum";
+                self.err("S1.expected_case_value", p, msg, Some(hint.into()));
                 None
             }
         }

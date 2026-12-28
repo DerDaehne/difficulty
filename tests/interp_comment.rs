@@ -11,13 +11,13 @@ mod dif_command;
 type Diag = (&'static str, &'static str, &'static str, &'static str);
 
 const IC: &str = "L2.interp_comment";
-const IC_MSG: &str = "comments are not allowed in an interpolation";
+const IC_MSG: &str = "this comment is inside the `{…}` of a string, which takes only a value";
 const IC_HINT: &str = "remove the comment; write it on its own line outside the string";
 const BC: &str = "L2.block_comment";
 const BC_MSG: &str = "block comments `/* … */` do not exist";
-const BC_HINT: &str = "comments are not allowed in an interpolation; remove the comment";
+const BC_HINT: &str = "the `{…}` of a string takes only a value; remove the comment";
 const DOC: &str = "L2.doc_comment";
-const DOC_HINT: &str = "comments are not allowed in an interpolation; remove the slashes";
+const DOC_HINT: &str = "the `{…}` of a string takes only a value; remove the slashes";
 
 const fn ic(pos: &'static str) -> Diag {
     (IC, pos, IC_MSG, IC_HINT)
@@ -183,7 +183,7 @@ fn a_colon_before_the_comment_is_still_a_format() {
         want(&[(
             "S1.format_spec",
             "3:12",
-            "format specs in a string do not exist",
+            "`{x:5 // 2}` has a format after the `:`, which does not exist",
             "format with methods: x.fixed(2), n.pad(3, '0'), s.pad_left(8); put other values in a str variable first",
         )])
     );
@@ -198,7 +198,7 @@ fn nested_braces_are_reported_before_the_comment() {
         (
             "S1.interp_forbidden".to_string(),
             "3:16".to_string(),
-            "`{` inside an interpolation".to_string(),
+            "`{` cannot be used inside the `{…}` of a string".to_string(),
             "compute the value in a variable first".to_string()
         )
     );
@@ -209,7 +209,12 @@ fn nested_braces_are_reported_before_the_comment() {
 fn doc_comment_in_an_interpolation_is_unchanged() {
     rejected(
         "a{x /// 2}b",
-        &[(DOC, "3:13", "`///` does not exist", DOC_HINT)],
+        &[(
+            DOC,
+            "3:13",
+            "`///` does not exist: every comment starts with `//`",
+            DOC_HINT,
+        )],
     );
 }
 

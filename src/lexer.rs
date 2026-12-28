@@ -208,6 +208,11 @@ impl<'a> Lexer<'a> {
         self.toks.push(Token { tok, pos, end });
     }
 
+    /// The source from the byte offset `from` up to here.
+    fn text_from(&self, from: u32) -> &'a str {
+        &self.src[(from - self.base) as usize..(self.byte() - self.base) as usize]
+    }
+
     /// Attaches a fix to the diagnostic just reported.
     fn fix_last(&mut self, offset: u32, end: u32, text: impl Into<String>) {
         if let Some(d) = self.diags.last_mut() {
@@ -241,7 +246,7 @@ impl<'a> Lexer<'a> {
                         self.err(
                             "L2.interp_comment",
                             p,
-                            "comments are not allowed in an interpolation",
+                            "this comment is inside the `{…}` of a string, which takes only a value",
                             Some("remove the comment; write it on its own line outside the string"),
                         );
                     }
@@ -250,11 +255,12 @@ impl<'a> Lexer<'a> {
                         // inside an interpolation `//` would swallow the rest of the
                         // expression, so there the slashes go and nothing is fixed
                         let hint = if self.fragment {
-                            "comments are not allowed in an interpolation; remove the slashes"
+                            "the `{…}` of a string takes only a value; remove the slashes"
                         } else {
                             "documentation is the // block directly above the declaration"
                         };
-                        self.err("L2.doc_comment", p, "`///` does not exist", Some(hint));
+                        let msg = "`///` does not exist: every comment starts with `//`";
+                        self.err("L2.doc_comment", p, msg, Some(hint));
                         if !self.fragment {
                             self.fix_last(p.offset, p.offset + 3, "//");
                         }
@@ -340,7 +346,7 @@ impl<'a> Lexer<'a> {
             p,
             "block comments `/* … */` do not exist",
             Some(if self.fragment {
-                "comments are not allowed in an interpolation; remove the comment"
+                "the `{…}` of a string takes only a value; remove the comment"
             } else {
                 "use // for comments"
             }),
@@ -390,7 +396,7 @@ impl<'a> Lexer<'a> {
                 self.err(
                     "L1.non_ascii",
                     q,
-                    format!("`{c}` is only allowed in strings and comments"),
+                    format!("the name `{text}` contains `{c}`, which is not an ASCII letter"),
                     Some("names use ASCII letters, digits and _"),
                 );
             }
@@ -422,10 +428,16 @@ impl<'a> Lexer<'a> {
                 return;
             }
             if digits.is_empty() {
-                let msg = format!("`{prefix}` without digits");
+                let msg = format!(
+                    "`{}` is not a number: it has no digits",
+                    self.text_from(p.offset)
+                );
                 self.err("L8.prefix_no_digits", p, msg, None);
             } else if mark.is_ascii_uppercase() || underscore {
-                let msg = format!("write the prefix as `{prefix}`, directly followed by a digit");
+                let msg = format!(
+                    "`{}` does not start with `{prefix}` and a digit",
+                    self.text_from(p.offset)
+                );
                 let hint = format!("write {prefix}{}", digits.to_lowercase());
                 self.err("L8.prefix_case", p, msg, Some(&hint));
                 let text = format!("{prefix}{}", digits.to_lowercase());
@@ -461,12 +473,7 @@ impl<'a> Lexer<'a> {
             }
             if self.peek() == Some('_') {
                 self.skip_word();
-                self.err(
-                    "L8.exponent_underscore",
-                    p,
-                    "`_` is not allowed in an exponent",
-                    None,
-                );
+                self.exponent_underscore(p);
                 self.push(Tok::Float(text), p);
                 return;
             }
@@ -483,8 +490,8 @@ impl<'a> Lexer<'a> {
                 .map(|&(_, c)| c)
                 .take_while(|c| c.is_alphanumeric() || *c == '_')
                 .collect();
-            let hint = format!("put the number in parentheses: ({raw}).{word}()");
-            let msg = "a method on a number literal needs parentheses";
+            let hint = format!("write ({raw}).{word}()");
+            let msg = format!("`{raw}.{word}` needs parentheses around the number");
             self.err("L8.method_on_literal", p, msg, Some(&hint));
         }
         if float {
@@ -498,14 +505,21 @@ impl<'a> Lexer<'a> {
                 "write {}; octal literals do not exist",
                 if trimmed.is_empty() { "0" } else { trimmed }
             );
-            self.err(
-                "L8.leading_zero",
-                p,
-                "integer literal with a leading zero",
-                Some(&hint),
-            );
+            let msg = format!("the number `{raw}` starts with a zero");
+            self.err("L8.leading_zero", p, msg, Some(&hint));
         }
         self.push_int(&int_part, 10, p);
+    }
+
+    /// `1e1_0`, read up to its end.
+    fn exponent_underscore(&mut self, p: Pos) {
+        let raw = self.text_from(p.offset);
+        let msg = format!("`{raw}` has a `_` in its exponent");
+        let (number, exponent) = raw.split_at(raw.find(['e', 'E']).unwrap_or(0));
+        let digits = exponent.replace('_', "");
+        let hint = (!digits.contains(|c: char| c.is_alphabetic() && !c.eq_ignore_ascii_case(&'e')))
+            .then(|| format!("write {number}{digits}"));
+        self.err("L8.exponent_underscore", p, msg, hint.as_deref());
     }
 
     /// Letters, digits or `_` directly after a number: one `L8` for the whole word.
@@ -518,14 +532,21 @@ impl<'a> Lexer<'a> {
         if exponent && matches!(self.peek(), Some('+' | '-')) {
             self.adv();
         }
+        let raw = self.text_from(p.offset);
         let (id, msg) = if exponent {
-            ("L8.exponent_digits", "exponent without digits".to_string())
+            (
+                "L8.exponent_digits",
+                format!("`{raw}` is not a number: no digit follows the `{c}`"),
+            )
         } else if kind != "decimal" && c.is_ascii_alphanumeric() {
-            ("L8.bad_digit", format!("`{c}` is not a {kind} digit"))
+            (
+                "L8.bad_digit",
+                format!("`{raw}` contains `{c}`, which is not a {kind} digit"),
+            )
         } else {
             (
                 "L8.number_tail",
-                format!("a number cannot be directly followed by `{c}`"),
+                format!("`{raw}` is not a number: `{c}` directly follows the digits"),
             )
         };
         self.err(id, p, msg, None);
@@ -565,12 +586,11 @@ impl<'a> Lexer<'a> {
             }
         }
         if too_big {
-            self.err(
-                "L4.int_too_big",
-                p,
-                "integer literal is larger than 2^64 - 1",
-                None,
+            let msg = format!(
+                "the number `{}` is larger than 2^64 - 1, the largest value of any integer type",
+                self.text_from(p.offset)
             );
+            self.err("L4.int_too_big", p, msg, None);
         }
         self.push(Tok::Int(v), p);
     }
@@ -687,7 +707,7 @@ impl<'a> Lexer<'a> {
                 self.err(
                     "L10.raw_single_line",
                     p,
-                    "a raw string must span several lines",
+                    "this raw string is on one line, but a raw string starts with a line break",
                     Some(&plain),
                 );
                 let end = self.byte();
@@ -792,7 +812,7 @@ impl<'a> Lexer<'a> {
             self.adv();
             if empty {
                 let hint = "write a character between the quotes: 'a'";
-                let msg = "a rune literal holds exactly one character";
+                let msg = "`''` holds no character, but a rune is exactly one";
                 self.err("L9.rune_empty", p, msg, Some(hint));
             }
         } else if self.rest_of_line_has('\'') {
@@ -800,9 +820,10 @@ impl<'a> Lexer<'a> {
                 self.adv();
             }
             self.adv();
-            let hint = "use a string for more than one character: \"ab\"";
-            let msg = "a rune literal holds exactly one character";
-            self.err("L9.rune_many", p, msg, Some(hint));
+            let raw = self.text_from(p.offset);
+            let hint = format!("write a string: {}", as_string(&raw[1..raw.len() - 1]));
+            let msg = format!("`{raw}` holds more than one character, but a rune is exactly one");
+            self.err("L9.rune_many", p, msg, Some(&hint));
         } else {
             while !matches!(self.peek(), None | Some('\n')) {
                 self.adv();
@@ -836,31 +857,32 @@ impl<'a> Lexer<'a> {
                     match u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
                         Some(c) => lit.push(c),
                         None => {
-                            self.err("L6.not_unicode", p, "not a Unicode character", None);
+                            let msg = format!(
+                                "`{}` is not a Unicode character",
+                                self.text_from(p.offset)
+                            );
+                            self.err("L6.not_unicode", p, msg, None);
                         }
                     }
                 } else {
-                    self.err(
-                        "L6.bad_unicode_escape",
-                        p,
-                        "invalid unicode escape",
-                        Some("write hex digits in braces: \\u{1F600}"),
-                    );
                     while !matches!(self.peek(), None | Some('\n' | '"' | '}')) {
                         self.adv();
                     }
                     if self.peek() == Some('}') {
                         self.adv();
                     }
+                    let msg = format!("`{}` names no character", self.text_from(p.offset));
+                    let hint = "write hex digits in braces: \\u{1F600}";
+                    self.err("L6.bad_unicode_escape", p, msg, Some(hint));
                 }
                 return;
             }
             None | Some('\n') => return, // the caller reports the open string (L5)
-            _ => {
+            Some(c) => {
                 self.err(
                     "L6.unknown_escape",
                     p,
-                    "unknown escape sequence",
+                    format!("unknown escape `\\{c}`"),
                     Some("known escapes: \\n \\t \\r \\\\ \\\" \\' \\{ \\} \\0 \\u{…}"),
                 );
                 return;
@@ -896,7 +918,7 @@ impl<'a> Lexer<'a> {
                         "S1.interp_forbidden",
                         q,
                         format!(
-                            "`{}` inside an interpolation",
+                            "`{}` cannot be used inside the `{{…}}` of a string",
                             if c == '`' { '"' } else { c }
                         ),
                         Some("compute the value in a variable first"),
@@ -949,7 +971,7 @@ impl<'a> Lexer<'a> {
             self.err(
                 "S1.empty_interp",
                 open,
-                "empty interpolation `{}`",
+                "the `{}` in this string holds no value",
                 Some("write \\{\\} for literal braces"),
             );
             return None;
@@ -1008,14 +1030,14 @@ impl<'a> Lexer<'a> {
         } else if c.is_ascii() {
             (
                 "L1.unexpected_char",
-                format!("unexpected character `{c}`"),
-                None,
+                format!("`{c}` is not used in difficulty"),
+                (c == '#').then_some("comments start with //"),
             )
         } else {
             (
                 "L1.non_ascii",
-                format!("`{c}` is only allowed in strings and comments"),
-                None,
+                format!("`{c}` is used in the code, but is only allowed in strings and comments"),
+                matches!(c, '“' | '”' | '„').then_some("write a string with the plain quote \""),
             )
         };
         self.err(id, p, msg, hint);
@@ -1053,6 +1075,29 @@ fn is_invisible(c: char) -> bool {
         && (c.is_whitespace()
             || c.is_control()
             || matches!(c, '\u{200B}'..='\u{200F}' | '\u{2060}' | '\u{FEFF}'))
+}
+
+/// The text between the quotes of a rune literal as a string literal.
+fn as_string(inner: &str) -> String {
+    let mut out = String::from('"');
+    let mut chars = inner.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            out.push(c);
+            out.extend(chars.next());
+            if out.ends_with('u') && chars.peek() == Some(&'{') {
+                out.extend(chars.by_ref().take_while(|&c| c != '}'));
+                out.push('}');
+            }
+            continue;
+        }
+        if matches!(c, '"' | '{' | '}') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('"');
+    out
 }
 
 /// The indentation in words: `1 tab`, `2 tabs`, `4 spaces`, `1 tab and 2 spaces`.

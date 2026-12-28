@@ -228,7 +228,7 @@ fn broken_use_lines_are_syntax_errors_at_their_place() {
             "use std.io.x",
             "S1.unexpected_token",
             11,
-            "unexpected `.`".into(),
+            "unexpected `.` after `io`".into(),
             None,
         ),
     ];

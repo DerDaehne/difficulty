@@ -55,14 +55,14 @@ fn types() {
         "??int f() {\n    return 1\n}\n",
         "S1",
         "1:1",
-        "this type is nested too far",
+        "`??int` has a `?` or `!E` too many",
         "a type has at most one ? and one !E",
     );
     bad(
         "enum E { Bad }\nint!E!E f() {\n    return 1\n}\n",
         "S1",
         "2:1",
-        "this type is nested too far",
+        "`int!E!E` has a `?` or `!E` too many",
         "a type has at most one ? and one !E",
     );
     bad(
@@ -347,7 +347,7 @@ fn try_r12() {
         "void main() {\n    int x = 1 or 2\n}\n",
         "S1",
         "2:15",
-        "unexpected `or`",
+        "unexpected `or` after number `1`",
         "or belongs to try: try f() or E.V(…)",
     );
     // `try` of a call as a statement is the call (R3); its result still counts (R13)
