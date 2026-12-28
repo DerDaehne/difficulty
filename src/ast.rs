@@ -206,6 +206,7 @@ pub enum Pattern {
     Name(String, Pos),
     /// `E.V`, or `E.V(T a, _)` with bindings (`None` is `_`).
     Variant {
+        /// Empty for `V(a, _)`: the enum the switch is over.
         ty: String,
         name: String,
         binds: Option<Vec<Option<Bind>>>,
@@ -218,6 +219,32 @@ pub enum Pattern {
         bind: Option<Option<Bind>>,
         pos: Pos,
     },
+    /// `ok`, `err` or `some` with a variant of what it holds: `err BadLine(line)`.
+    Inside {
+        kind: &'static str,
+        inner: Box<Pattern>,
+        pos: Pos,
+    },
+}
+
+impl Pattern {
+    /// The names it binds.
+    pub fn binds(&self) -> Vec<&Bind> {
+        match self {
+            Pattern::Variant { binds, .. } => binds.iter().flatten().flatten().collect(),
+            Pattern::Result { bind, .. } => bind.iter().flatten().collect(),
+            Pattern::Inside { inner, .. } => inner.binds(),
+            Pattern::Int(..) | Pattern::Str(..) | Pattern::Rune(..) | Pattern::Name(..) => {
+                Vec::new()
+            }
+        }
+    }
+}
+
+/// May `name` stand for a variant without its enum? In a pattern it always does, so a new name
+/// starts with a lower case letter (R10).
+pub fn could_be_variant(name: &str) -> bool {
+    name.starts_with(|c: char| c.is_ascii_uppercase())
 }
 
 /// A branch of `if` as a value: statements, then the value. A branch that ends in

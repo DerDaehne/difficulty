@@ -1,0 +1,152 @@
+enum Shape {
+	Rect(int w, int h)
+	Named(str name)
+	Dot
+}
+
+enum Seat {
+	Free
+	Held(Shape by)
+	Taken
+}
+
+enum ReadErr {
+	BadLine(int line)
+	Empty
+}
+
+enum AppErr {
+	Read(ReadErr cause)
+	Closed
+}
+
+enum Tree[T] {
+	Leaf(T value)
+	Node(Tree[T] left, Tree[T] right)
+}
+
+struct Row {
+	Seat first = Free
+	?Seat second
+}
+
+const Seat START = Taken
+
+int area(Shape s) {
+	switch s {
+	case Rect(w, h):
+		return w * h
+	case Named:
+		return -1
+	case Dot:
+		return 0
+	}
+}
+
+int!ReadErr parse(int n) {
+	if n < 0: return err BadLine(-n)
+	if n == 0 { return err Empty }
+	return n
+}
+
+int!AppErr load(int n) {
+	if n == 7 { return err Closed }
+	return try parse(n) or Read
+}
+
+int!AppErr strict(int n): try parse(n) or Closed
+
+?Shape pick(int n) {
+	if n == 1: return some Dot
+	if n == 2: return Rect(n, 3)
+	if n == 3: return Named("c")
+	return none
+}
+
+str told(int n) {
+	switch parse(n) {
+	case ok v:
+		return "ok {v}"
+	case err BadLine(line):
+		return "line {line}"
+	case err Empty:
+		return "empty"
+	}
+}
+
+str deep(int n) {
+	switch load(n) {
+	case ok(v):
+		return "{v}"
+	case err(AppErr.Closed):
+		return "closed"
+	case err(Read(cause)):
+		return "read {cause == Empty}"
+	}
+}
+
+str picked(int n) {
+	switch pick(n) {
+	case some Rect(_, h):
+		return "h {h}"
+	case some Named(name):
+		return "name " + name
+	case some s:
+		return "other {area(s)}"
+	case none:
+		return "none"
+	}
+}
+
+int sum(Tree[int] t) {
+	switch t {
+	case Leaf(v):
+		return v
+	case Node(left, right):
+		return sum(left) + sum(right)
+	}
+}
+
+T first[T](T a, []T rest): a
+
+void main() {
+	[]Seat seats = [Free, Taken, Held(Rect(2, 3))]
+	seats.push(Free)
+	seats[0] = Held(Dot)
+	print(seats)
+	print(seats[1] == Taken && seats[2] != Free)
+	print(seats[2] == Held(Rect(2, 3)))
+	print(seats.contains(Taken))
+	print(seats == [Held(Dot), Taken, Held(Rect(2, 3)), Free])
+	print(seats.filter(Seat s: s == Free).len())
+	print(area(Rect(4, 5)) + area(Dot) + area(Named("n")))
+	for int n in [3, -4, 0]: print(told(n))
+	for int n in [3, -4, 0, 7]: print(deep(n))
+	for int n in range(0, 4): print(picked(n))
+	print(strict(-1) == err Closed)
+	Row r = Row{second: Taken}
+	print(r)
+	print(r.second == some Taken)
+	r = Row{first: Taken, second: Held(Dot)}
+	print(r)
+	print(START == Taken)
+	Seat now = if seats.len() > 2 { Taken } else { Free }
+	print(now)
+	map[str]Seat by = {"a": Free}
+	by["b"] = Taken
+	print(by)
+	print(by["b"] ?? Free)
+	print(sum(Node(Leaf(1), Node(Leaf(2), Leaf(3)))))
+	[]Seat many = repeat(Free, 2)
+	print(many)
+	for Seat s in [Free, Held(Dot)]: print(s)
+	for int i, Seat s in [Taken]: print("{i} {s}")
+	Seat one = first(Taken, [Free])
+	print(one)
+	switch now {
+	case Free, Taken:
+		print("plain")
+	case Seat.Held:
+		print("held")
+	}
+}

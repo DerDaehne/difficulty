@@ -1,6 +1,6 @@
-//! The hints around patterns and `try` (R10, R12): a case of the other form, a pattern inside
-//! `ok(…)`, `err(…)` or `some(…)`, and a sign behind `try`. Every suggestion a hint makes is
-//! written out as a program, built and run.
+//! Patterns and the hints around them and `try` (R10, R12): a case of the other form, a pattern
+//! inside `ok(…)`, `err(…)` or `some(…)`, and a sign behind `try`. Every suggestion a hint makes
+//! is written out as a program, built and run.
 
 mod dif_command;
 
@@ -95,70 +95,28 @@ fn test_a_wrong_case_over_a_plain_type_and_a_missing_case_stay_as_they_were() {
 }
 
 #[test]
-fn test_a_pattern_inside_a_pattern_shows_the_second_switch_once() {
-    let cases = case("ok(v)", "print(v)")
-        + &case("err(E.Two(a, _))", "print(a)")
-        + &case("err(E.Zero)", "print(0)");
-    let want = "R10.nested_pattern 14:11: a pattern does not look inside err(…) (case err(e): then switch e { case E.Two(a): … })";
-    let want = want.replace("E.Two(a)", "E.Two(a, _)");
-    assert_eq!(only(&switch("int!E", "1", &cases)), want);
-
-    for (ty, pattern, want) in [
-        (
-            "int!E",
-            "err(E.Zero)",
-            "err(e): then switch e { case E.Zero: … }",
-        ),
-        (
-            "int!E",
-            "err(E.Two(int a, str b))",
-            "err(e): then switch e { case E.Two(a, b): … }",
-        ),
-        (
-            "int!E",
-            "err(E.Two(_, _))",
-            "err(e): then switch e { case E.Two: … }",
-        ),
-        (
-            "?E",
-            "some(E.Zero)",
-            "some(x): then switch x { case E.Zero: … }",
-        ),
-        (
-            "E!str",
-            "ok(E.Two(a, b))",
-            "ok(n): then switch n { case E.Two(a, b): … }",
-        ),
-    ] {
-        let kind = &pattern[..pattern.find('(').unwrap()];
-        let src = switch(
-            ty,
-            "E.Zero",
-            &(case(pattern, "print(1)") + "\tdefault:\n\t\tprint(2)\n"),
-        );
-        let want = format!(
-            "R10.nested_pattern 12:{}: a pattern does not look inside {kind}(…) (case {want})",
-            8 + kind.len()
-        );
-        assert_eq!(only(&src), want);
+fn test_a_pattern_inside_a_pattern_takes_the_value_of_its_variant() {
+    for (value, printed) in [("err(E.Two(8, \"s\"))", "8\ns\n"), ("err(E.Zero)", "0\n")] {
+        let bracketed = case("ok(v)", "print(v)")
+            + &case("err(E.Two(a, b))", "print(a)\n\t\tprint(b)")
+            + &case("err(E.Zero)", "print(0)");
+        prints(&switch("int!E", value, &bracketed), printed);
+        let short = case("ok v", "print(v)")
+            + &case("err Two(a, b)", "print(a)\n\t\tprint(b)")
+            + &case("err Zero", "print(0)");
+        prints(&switch("int!E", value, &short), printed);
     }
+    let cases = case("some(E.Two(_, b))", "print(b)") + "\tdefault:\n\t\tprint(2)\n";
+    prints(&switch("?E", "E.Two(1, \"t\")", &cases), "t\n");
+    prints(&switch("?E", "E.Zero", &cases), "2\n");
+    prints(&switch("?E", "none", &cases), "2\n");
 }
 
 #[test]
-fn test_the_second_switch_prints_the_value_of_the_variant_also_where_e_is_taken() {
-    let src = switch(
-        "int!E",
-        "err(E.Two(8, \"s\"))",
-        &(case("err(E.Two(a, b))", "print(a)\n\t\tprint(b)") + "\tdefault:\n\t\tprint(2)\n"),
-    )
-    .replace("\tswitch f() {", "\tint e = 1\n\tprint(e)\n\tswitch f() {");
-    let want = "case err(e2): then switch e2 { case E.Two(a, b): … }";
-    assert_eq!(check_source(&src)[0].hint.as_deref(), Some(want));
-    let followed = src.replace(
-        "case err(E.Two(a, b)):\n\t\tprint(a)\n\t\tprint(b)\n",
-        "case err(e2):\n\t\tswitch e2 {\n\t\tcase E.Two(a, b):\n\t\t\tprint(a)\n\t\t\tprint(b)\n\t\tdefault:\n\t\t\tprint(3)\n\t\t}\n",
-    );
-    prints(&followed, "1\n8\ns\n");
+fn test_a_missing_variant_inside_a_pattern_is_named() {
+    let cases = case("ok(v)", "print(v)") + &case("err(E.Zero)", "print(0)");
+    let want = "R10.switch_missing 11:2: switch does not handle err E.Two (add case err E.Two: …, or default:)";
+    assert_eq!(only(&switch("int!E", "1", &cases)), want);
 }
 
 #[test]

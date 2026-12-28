@@ -1552,7 +1552,7 @@ impl<'a> Checker<'a> {
             elem = Some(self.res(Ty::Str, io_err));
         } else {
             // a list, also `range(…)` (a list of int that the loop never builds), or a map
-            match self.rvalue(src).0 {
+            match self.loop_source(vars, src) {
                 Ty::List(i) => elem = Some(self.lists[i as usize]),
                 Ty::Map(i) => pair = Some(self.maps[i as usize]),
                 Ty::Err => {}

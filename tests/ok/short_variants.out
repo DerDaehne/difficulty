@@ -1,0 +1,33 @@
+[Seat.Held(Shape.Dot), Seat.Taken, Seat.Held(Shape.Rect(2, 3)), Seat.Free]
+true
+true
+true
+true
+1
+19
+ok 3
+line 4
+empty
+3
+read false
+read true
+closed
+none
+other 0
+h 3
+name c
+true
+Row{first: Seat.Free, second: some(Seat.Taken)}
+true
+Row{first: Seat.Taken, second: some(Seat.Held(Shape.Dot))}
+true
+Seat.Taken
+{"a": Seat.Free, "b": Seat.Taken}
+Seat.Taken
+6
+[Seat.Free, Seat.Free]
+Seat.Free
+Seat.Held(Shape.Dot)
+0 Seat.Taken
+Seat.Taken
+plain

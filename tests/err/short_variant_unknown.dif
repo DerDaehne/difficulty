@@ -1,0 +1,12 @@
+// expect: error[R4] 10:11
+
+enum Seat {
+	Free
+	Held(int by)
+	Taken
+}
+
+void main() {
+	Seat s = Tooken
+	print(s)
+}

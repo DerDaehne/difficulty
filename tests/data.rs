@@ -112,7 +112,7 @@ fn mistakes() {
         ("Point p = Point{x: 1}\nprint(p.summ())", "R4", "`Point` has no method `summ`"),
         ("print(self)", "R7", "`self` is used in `main`, which is not a method"),
         // R10
-        ("Seat s = Seat.Free\nswitch s {\ncase Free:\n    print(1)\ndefault:\n    print(2)\n}", "R10", "`Free` is a variant of `Seat`, but its type is missing in front of it"),
+        ("Seat s = Seat.Free\nswitch s {\ncase Fre:\n    print(1)\ndefault:\n    print(2)\n}", "R4", "`Seat` has no variant `Fre`"),
         ("Seat s = Seat.Free\nswitch s {\ncase Seat.Free:\n    print(1)\ncase Seat.Taken:\n    print(2)\ndefault:\n    print(3)\n}", "R10", "default is never reached"),
         ("int n = 1\nswitch n {\ncase 1:\n    print(1)\n}", "R10", "switch over int needs default"),
         ("int n = 1\nswitch n {\ncase 1:\n    print(1)\ncase 1:\n    print(2)\ndefault:\n    print(3)\n}", "R10", "case 1 is already handled"),

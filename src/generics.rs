@@ -873,6 +873,10 @@ impl<'e> Walk<'e> {
                 }
                 self.pos(pos);
             }
+            Pattern::Inside { inner, pos, .. } => {
+                self.pattern(inner);
+                self.pos(pos);
+            }
         }
     }
 

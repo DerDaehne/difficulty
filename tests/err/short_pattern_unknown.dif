@@ -1,0 +1,20 @@
+// expect: error[R4] 13:11
+
+enum Seat {
+	Free
+	Held(int by)
+	Taken
+}
+
+void f(int!Seat r) {
+	switch r {
+	case ok v:
+		print(v)
+	case err Tooken:
+		print(1)
+	case err e:
+		print(e)
+	}
+}
+
+void main() { f(3) }

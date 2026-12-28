@@ -281,8 +281,9 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R4.no_variant` |  | `…` has no variant `…` |
 | `R4.pass_const_mut` |  | cannot pass const `…` as mut |
 | `R4.predefined_name` |  | `…` is a predefined name |
-| `R4.unknown_name` | ja | unknown name `…` (the field `…` has no value, and there is no variable `…`) |
+| `R4.unknown_name` | ja | unknown name `…` (`…` is not a const, and … has no variants; the field `…` has no value, and there is no variable `…`) |
 | `R4.unknown_type` |  | unknown type `…` |
+| `R4.variant_or_other` |  | `…` is the variant `…` and also the … `…` |
 | `R4.var_outside_fn` |  | variable `…` outside a function |
 | `R5.array_type` | ja | `…` is an array of fixed size, which does not exist |
 | `R5.contains_itself` |  | `…` contains itself |
@@ -350,7 +351,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R10.default_needed` |  | switch over … needs default |
 | `R10.default_not_last` |  | this case comes after the default at …:…, which must be the last branch |
 | `R10.default_unreachable` |  | default is never reached: every variant is handled |
-| `R10.nested_pattern` |  | a pattern does not look inside …(…) |
+| `R10.new_name_case` |  | `…` would be a new name here, but a new name in a pattern starts with a lower case letter |
 | `R10.none_no_value` |  | `none` has no value |
 | `R10.nothing_bound` |  | this pattern names none of the values of `…` |
 | `R10.ok_no_value` |  | `ok` has no value in … |
@@ -984,7 +985,9 @@ Teil 2a legt fest (Griffe, Listen, Maps und das Speichermodell: „R5, Teil 2c�
 - Ein Feld ohne Wert nimmt die Variable, den Parameter oder die `const` seines Namens: `Item{name, amount: 3}` heißt `Item{name: name, amount: 3}`. Gibt es keine, ist es `R4` am Feld, Meldung `` the field `name` has no value, and there is no variable `name` ``, Hinweis `write name: …`.
 - Ein Literal darf über mehrere Zeilen gehen: Zeilenumbrüche sind nach `{`, nach `,` und vor `}` erlaubt, ein abschließendes Komma ebenso.
 - Felder liest und ändert man mit `p.x` und `p.x = 1`.
-- Ein `enum` zählt seine Varianten auf, getrennt durch `,` oder Zeilenumbruch. Eine Variante kann benannte Werte tragen (`NoSuchSeat(int row, int seat)`). Man schreibt Varianten immer mit ihrem Typ: `Seat.Free`, `BookErr.NoSuchSeat(3, 5)` mit den Werten in Reihenfolge. An die Werte kommt man nur über `switch` (R10).
+- Ein `enum` zählt seine Varianten auf, getrennt durch `,` oder Zeilenumbruch. Eine Variante kann benannte Werte tragen (`NoSuchSeat(int row, int seat)`). Man schreibt Varianten mit ihrem Typ, `Seat.Free`, `BookErr.NoSuchSeat(3, 5)`, oder ohne ihn, wo die Stelle ihn nennt (unten); die Werte stehen in Reihenfolge. An die Werte kommt man nur über `switch` (R10).
+- **Variante ohne Typ.** Wo die Stelle (R8) ein `enum` nennt, auch hinter `?` und `!`, genügt der Name einer Variante, die mit einem Großbuchstaben beginnt: `Seat s = Free`, `book(Taken)`, `return err NoSeat(3)`, `try x or BadLine(text)`, `if s == Taken`, `[]Seat xs = [Free, Taken]`. Eine Stelle sind Deklaration, Zuweisung, Argument, `return`, Feld, Element, der Fehler von `err` und hinter `or`, die Werte einer Variante und die Zweige eines `if` an einer solchen Stelle; bei `for Seat s in [Free, Taken]` nennt die Schleifenvariable den Typ, bei `==` und `!=` die linke Seite den der rechten. Die linke Seite bekommt nie einen: `Taken == s` ist `R4`, ebenso `print(Taken)`, Meldung `` unknown name `Taken` ``, Hinweis `write Seat.Taken: nothing at this place tells the enum`. Kennt das `enum` den Namen nicht, ist es `R4`, Meldung `` `Seat` has no variant `Tooken` ``.
+- **Zweite Bedeutung.** Heißt an einer solchen Stelle auch eine Variable, eine `const`, eine Funktion oder ein Typ so, ist der kurze Name `R4`, ID `R4.variant_or_other`, Meldung `` `Taken` is the variant `Seat.Taken` and also the const `Taken` ``, Hinweis `write Seat.Taken for the variant, or give the const another name`. Eine Variante mit kleinem Anfangsbuchstaben braucht immer ihren Typ.
 - **Selbstenthaltung.** Ein `enum` darf sich in der Nutzlast einer Variante enthalten: direkt (`enum Expr { Num(int n), Add(Expr a, Expr b) }`), wechselseitig mit einem anderen `enum` und über ein `struct`-Feld, das in der Nutzlast steht. Regel: jeder Kreis, der über mindestens eine Variante läuft, ist erlaubt. Der Compiler legt eine Nutzlast, die zum `enum` zurückführt, unsichtbar in einen gezählten Block; für das Programm ändert sich nichts: ein Wert hat keine Zyklen, Kopieren ist ein Zählerschritt (ein Block ist nach dem Teilen unveränderlich, ein `switch` bindet Kopien), `==` und die Textform (R28) laufen durch die Blöcke, die Freigabe ist iterativ (Freigabe, `==`, Textform und Hash laufen ohne Rekursion über den Stapel: auch ein Wert mit einer Million Ebenen sprengt ihn nicht; der Hash zählt nur die obersten 64 Ebenen, gleiche Werte haben weiter gleichen Hash). Ein Kreis, der nur über `struct`-Felder (und `?T` / `T!E` darin) läuft, hat keine feste Größe: `R5` am Namen des ersten Typs im Kreis (`struct Node { Node next }`, `struct A { B b }` mit `struct B { A a }`), Meldung `` `Node` contains itself ``, Hinweis `a value has a fixed size; keep linked values in a list`. Über eine Liste oder Map (Teil 2c) enthält sich ein Typ ohnehin nicht selbst.
 - Namen von `struct` und `enum` leben im Modul wie Funktionen (R4). Feld- und Methodennamen eines Typs sind verschieden voneinander (R4).
 
@@ -1647,16 +1650,16 @@ main.dif:3:8: error[R9]: condition is int, not bool
 
 ### R10 — `switch`
 
-**Regel.** `switch` deckt jeden möglichen Wert ab: alle Varianten oder `default`. Jeder `case` ist ein eigener Block und endet von selbst. Varianten eines `enum` schreibt man mit ihrem Typ; `T!E` und `?T` sind keine `enum`s, sie haben die eingebauten Formen `ok`, `err`, `some`, `none`.
+**Regel.** `switch` deckt jeden möglichen Wert ab: alle Varianten oder `default`. Jeder `case` ist ein eigener Block und endet von selbst. Varianten eines `enum` schreibt man ohne ihren Typ, wo die Stelle ihn nennt, sonst mit ihm; `T!E` und `?T` sind keine `enum`s, sie haben die eingebauten Formen `ok`, `err`, `some`, `none`.
 
 ```ebnf
 switch_stmt = "switch" expr "{" NL { NL } { case } [ default ] "}" ;
 case        = "case" pattern { "," pattern } ":" NL { stmt NL { NL } } ;
 default     = "default" ":" NL { stmt NL { NL } } ;
-pattern     = [ "-" ] INT | STRING | RUNE | IDENT | IDENT "." IDENT { "." IDENT } [ "(" binding { "," binding } ")" ]   (* E.V, mit Modul io.E.V *)
-            | result_pat ;
+pattern     = [ "-" ] INT | STRING | RUNE | variant_pat | result_pat ;
+variant_pat = IDENT { "." IDENT } [ "(" binding { "," binding } ")" ] ;   (* V, E.V, mit Modul io.E.V, oder eine const *)
 result_pat  = "ok" [ inside ] | "err" [ inside ] | "some" [ inside ] | "none" ;
-inside      = binding | "(" binding ")" ;
+inside      = binding | variant_pat | "(" ( binding | variant_pat ) ")" ;
 binding     = IDENT | "_" ;
 ```
 
@@ -1666,8 +1669,8 @@ Teil 2a legt fest:
 - Nach `{` und nach jedem `case …:` und `default:` folgt ein Zeilenumbruch. Eine Anweisung in derselben Zeile (`case 0: return 1`, `switch s { … }` in einer Zeile) ist `R3`, Meldung `` … is on the line of `case`, but its statements start on the next line ``.
 - Ein `case` nennt einen oder mehrere Werte. Seine Anweisungen stehen in den folgenden Zeilen bis zum nächsten `case`, `default` oder `}`; sie bilden einen eigenen Block. Es gibt kein Durchfallen; ein `case` ohne Anweisungen tut nichts.
 - **Werte über Ganzzahltypen, `rune` und `str`:** Literale oder `const`-Namen dieses Typs (bei `rune` `'a'`). Ein Wert anderen Typs ist `R8`, ein unbekannter Name `R4`.
-- **Werte über einem `enum E`:** nur Varianten, immer qualifiziert (`E.V`). Eine unqualifizierte Variante (`case Free:`) ist `R10`, Meldung `` `…` is a variant of `…`, but its type is missing in front of it ``, Hinweis `case Seat.Free:`. Ein Literal, ein `const` oder eine Variante eines anderen `enum` ist `R8`.
-- **Bindungen.** `case Shape.Rect:` passt auf jede `Rect`, gleich welche Werte sie trägt. Wer Werte braucht, bindet sie in Klammern, für jeden Wert der Variante einen Eintrag in Reihenfolge: einen Namen, oder `_` zum Überspringen: `case Shape.Rect(w, _):`. Der Name hat den Typ des Werts der Variante (R2). Ein Typ davor (`case Shape.Rect(int w, _):`), auch nur vor einem Teil der Namen, ist `R10` am ersten Typ, Meldung `` this pattern gives `…` a type, but `…` already tells it ``, Hinweis das Muster ohne Typen (`case Shape.Rect(w, _):`), mit Fix, je Muster einmal; welcher Typ dort steht, spielt keine Rolle. Falsche Anzahl oder ein falscher Typ in der alten Form ist `R8`, Meldung `` `Shape.Rect` has the values int w, int h ``. Klammern nur aus `_` sind `R10`, Hinweis `case Shape.Rect:`. Bindungen gibt es nur, wenn der `case` genau einen Wert nennt (`R10`). Gebundene Namen gelten im Block des `case` und folgen R4.
+- **Werte über einem `enum E`:** nur Varianten, mit oder ohne Typ (`case Free:`, `case Seat.Free:`); das `enum` ist das des `switch`. Ein Name mit großem Anfangsbuchstaben ist in einem Muster immer eine Variante oder `const`, nie ein neuer Name; kennt das `enum` ihn nicht, ist er `R4` (`` `Seat` has no variant `Fre` ``), hat er noch eine Bedeutung, `R4.variant_or_other` (R5). Eine Variante mit kleinem Anfangsbuchstaben ohne Typ ist `R10`, Meldung `` `…` is a variant of `…`, but its type is missing in front of it ``. Ein Literal, ein `const` oder eine Variante eines anderen `enum` ist `R8`.
+- **Bindungen.** `case Rect:` passt auf jede `Rect`, gleich welche Werte sie trägt. Wer Werte braucht, bindet sie in Klammern, für jeden Wert der Variante einen Eintrag in Reihenfolge: einen Namen, oder `_` zum Überspringen: `case Rect(w, _):`. Er beginnt mit einem Kleinbuchstaben; `case Rect(W, _):` ist `R10`, Meldung `` `W` would be a new name here, but a new name in a pattern starts with a lower case letter ``, Hinweis `write w, or _ for a value that is not used`. Der Name hat den Typ des Werts der Variante (R2). Ein Typ davor (`case Shape.Rect(int w, _):`), auch nur vor einem Teil der Namen, ist `R10` am ersten Typ, Meldung `` this pattern gives `…` a type, but `…` already tells it ``, Hinweis das Muster ohne Typen (`case Shape.Rect(w, _):`), mit Fix, je Muster einmal; welcher Typ dort steht, spielt keine Rolle. Falsche Anzahl oder ein falscher Typ in der alten Form ist `R8`, Meldung `` `Shape.Rect` has the values int w, int h ``. Klammern nur aus `_` sind `R10`, Hinweis `case Rect:`. Bindungen gibt es nur, wenn der `case` genau einen Wert nennt (`R10`). Gebundene Namen gelten im Block des `case` und folgen R4.
 - Über einem `enum` ist jede Variante behandelt oder es steht ein `default`; sonst `R10` am `switch`, Meldung `switch does not handle ` mit den fehlenden Varianten in Deklarationsreihenfolge, getrennt durch `, ` (`switch does not handle Seat.Taken, Seat.Reserved`), Hinweis `add case Seat.Taken: …, or default:` mit der ersten fehlenden. Über Zahlen, `rune` und `str` ist `default` Pflicht (`R10`). Ein `default`, der nie erreicht wird, weil alle Varianten behandelt sind, ist `R10`.
 - `default` steht als letzter Zweig. Ein Wert, der schon in einem früheren `case` steht, ist `R10` mit der Position des ersten.
 - `break` steht nie direkt in einem `switch` (R11); `continue` und `return` dürfen dort stehen.
@@ -1677,9 +1680,9 @@ Teil 2b ergänzt `switch` über `T!E` und `?T` (Beispiele bei R12):
 
 - `switch` ist eine Anweisung und gibt keinen Wert. Wo ein Ausdruck stehen muss (`str s = switch n { … }`, `return switch …`, Argument), ist er `S1`, Meldung `` expected an expression, found `switch` ``, Hinweis `switch gives no value: declare a variable first and set it in each case, or call a function with a return in each case`; seine Fälle werden dann nicht gelesen.
 - `switch` geht auch über `T!E` (Muster `ok`, `err`) und `?T` (Muster `some`, `none`). Ein Muster der falschen Art (`case some:` über `T!E`, `case ok:` über `int`) ist `R8`, Meldung `` `some` needs a switch over ?T, found int!AgeErr ``. Über `T!E`, `void!E` und `?T` nennt der Hinweis die Fälle des Typs (`an int!AgeErr has the cases ok(n) and err(e)`, `a void!AgeErr has the cases ok and err(e)`, `a ?int has the cases some(n) and none`; ist `n` oder `e` vergeben, `n2` bzw. `e2`). Je `switch` steht diese Meldung einmal, am ersten falschen Fall, und daneben keine über fehlende Fälle.
-- Ein Muster sieht nicht in `ok`, `err` oder `some` hinein: `case err(E.V(x)):`, `case some(E.V):`, auch mit einem Typ davor, ist `R10` am Namen des `enum`, Meldung `a pattern does not look inside err(…)` (mit dem Wort des Musters), Hinweis `case err(e): then switch e { case E.V(x): … }` mit einem in der Datei noch unbenutzten Namen, einmal je `switch`. `case err(m.T e):` nennt einen Typ und ist kein solches Muster.
+- **Muster in Mustern.** Hinter `ok`, `err` und `some` darf statt eines Namens eine Variante des `enum` darin stehen, auch mit ihren Werten: `case err BadLine(line):`, `case some Taken:`, `case err(E.V(x)):`. Weiter hinein sieht ein Muster nicht. Vollständig ist der `switch`, wenn jede Variante darin behandelt ist oder ein Fall für den Rest folgt (`case err e:`, `case err:`, `default`); sonst nennt `R10` die fehlenden (`switch does not handle err Seat.Taken`). Ein Fall für den Rest, der nach allen Varianten steht, ist `R10`, Meldung `case err is never reached: every variant of its value has a case already`.
 - Ein Name dahinter bindet den Wert: `case ok n:`, `case err e:`, `case some x:`, auch in Klammern (`case ok(n):`); der Name hat den Typ des Werts von `T!E` bzw. `?T`, `_` überspringt; ein Typ davor ist `R10` wie bei Varianten. Ohne Namen passt es auf jeden Wert (`case err:`). `ok` bei `void!E` hat keinen Wert, `none` nie: Klammern dort sind `R10`, Meldung `` `ok` has no value in void!E `` (bzw. `` `none` has no value ``), Hinweis `case ok:` (bzw. `case none:`).
-- Vollständig ist ein `switch` über `T!E`, wenn `ok` und `err` behandelt sind, über `?T`, wenn `some` und `none` behandelt sind, sonst steht ein `default`. Sonst `R10` am `switch`, Meldung `switch does not handle none` (bzw. `err`; fehlen beide: `ok, err` bzw. `some, none`), Hinweis `add case none: …, or default:`. Doppelte Muster und ein überflüssiges `default` sind `R10` wie bei `enum`.
+- Vollständig ist ein `switch` über `T!E`, wenn `ok` und `err` behandelt sind, über `?T`, wenn `some` und `none` behandelt sind, sonst steht ein `default`. Sonst `R10` am `switch`, Meldung `switch does not handle none` (bzw. `err`, oder eine Variante darin: `err Seat.Taken`; fehlen beide: `ok, err` bzw. `some, none`), Hinweis `add case none: …, or default:`. Doppelte Muster und ein überflüssiges `default` sind `R10` wie bei `enum`.
 
 ```dif
 enum Shape {
@@ -1690,11 +1693,11 @@ enum Shape {
 
 int area(Shape s) {
 	switch s {
-	case Shape.Square(side):
+	case Square(side):
 		return side * side
-	case Shape.Rect(w, h):
+	case Rect(w, h):
 		return w * h
-	case Shape.Dot:
+	case Dot:
 		return 0
 	}
 }
@@ -1711,7 +1714,7 @@ str classify(int n) {
 }
 
 void main() {
-	print(area(Shape.Rect(3, 4)))
+	print(area(Rect(3, 4)))
 	print(classify(7))
 	print(Shape.Square(2))
 }
@@ -1733,6 +1736,54 @@ str symbol(Seat s) {
 ```
 main.dif:4:2: error[R10]: switch does not handle Seat.Taken
   hint: add case Seat.Taken: …, or default:
+```
+
+```dif
+enum LineErr {
+	Empty
+	BadLine(str line)
+}
+
+int!LineErr parse(str line) {
+	if line.is_empty() { return err Empty }
+	return try line.parse_int() or BadLine(line)
+}
+
+void show(str line) {
+	switch parse(line) {
+	case ok n:
+		print(n)
+	case err BadLine(text):
+		print("bad: {text}")
+	case err Empty:
+		print("empty")
+	}
+}
+
+void main() {
+	show("12")
+	show("x")
+	show("")
+	print(parse("") == err Empty)
+}
+```
+
+Ausgabe: `12`, `bad: x`, `empty`, `true`.
+
+```dif error R4
+enum Seat { Free, Taken }
+
+const int Taken = 1
+
+void main() {
+	Seat s = Taken
+	print("{s} {Taken}")
+}
+```
+
+```
+main.dif:6:11: error[R4]: `Taken` is the variant `Seat.Taken` and also the const `Taken`
+  hint: write Seat.Taken for the variant, or give the const another name
 ```
 
 Ein unvollständiger `switch` meldet nur `R10`, nicht zusätzlich das fehlende `return`.

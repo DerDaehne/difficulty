@@ -89,7 +89,7 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 | R7 | Eine Methode ist eine Funktion an einem Typ: `R T.name(params)`. In ihr ist `self` der Ort, an dem sie aufgerufen wird. Ändert sie `self`, steht `mut self` als erster Parameter. Methoden ohne `mut self` gehen auch auf Ausdrücken. | `hall.book(3, 5)` · `(dx * dx + dy * dy).sqrt()` · `xs.push(4)` · `int Hall.free() { return self.seats.count(Seat.Free) }` |
 | R8 | Typen mischen sich nie von selbst. Operatoren verlangen gleiche Typen; `T(x)` wandelt exakt um oder bricht ab; absichtlich runden mit `round()`/`trunc()`; Text baut man mit `"{x}"`. Ausdrücke nur aus Literalen rechnen im Typ ihrer Stelle; ohne Stelle ist ein Literal ohne Punkt `int`, mit Punkt `f64`; Float-Literale werden auf den nächsten Wert gerundet. „Steht beim Kompilieren fest“ heißt: nur Literale und `const`. | `f64(n)` · `int(x.round())` · `f64 h = 7 / 2` ist `3.5` · `int k = 7 / 2` ist `3` · `print(7 / 2)` ist `3` |
 | R9 | Bedingungen sind `bool`, nichts anderes. | `if xs.len() > 0` statt `if xs` |
-| R10 | `switch` deckt jeden möglichen Wert ab: alle Varianten oder `default`. Jeder `case` ist ein eigener Block und endet von selbst. Varianten eines `enum` schreibt man mit ihrem Typ; `T!E` und `?T` sind keine `enum`s, sie haben die eingebauten Formen `ok`, `err`, `some`, `none`. | `case Seat.Taken:` · `case ok(n):` |
+| R10 | `switch` deckt jeden möglichen Wert ab: alle Varianten oder `default`. Jeder `case` ist ein eigener Block und endet von selbst. Varianten eines `enum` schreibt man ohne ihren Typ, wo die Stelle ihn nennt, sonst mit ihm; `T!E` und `?T` sind keine `enum`s, sie haben die eingebauten Formen `ok`, `err`, `some`, `none`. | `case Taken:` · `case ok n:` · `case err NoSeat(n):` |
 | R11 | Schleifen: `for T x in …` (über `range(n)`, `range(a, b)`, Listen, `io.lines()`, Kanäle), `for int i, T x in xs` (Index und Element), `for K k, V v in m` (Schlüssel und Wert) und `while cond`. `break` und `continue` gehören zur innersten Schleife; `break` steht nie direkt in einem `switch`, weil es dort in C und Go den `switch` verließe. | `for str line in io.lines() { … }` · `case Msg.Quit: return` |
 | R12 | Kann eine Funktion scheitern, steht es im Rückgabetyp: `T!E` heißt Wert oder `err(e)`, `?T` heißt Wert oder `none`. Erfolg gibt man einfach zurück. `try x` reicht einen Fehler gleichen Typs weiter; `try x or E.V(…)` übersetzt ihn vorher in einen eigenen. | `int!AgeErr parse_age(str s)` · `try s.parse_int() or AgeErr.NotANumber(s)` |
 | R13 | Ein Ergebnis vom Typ `T!E` oder `?T` wird immer verwendet: `try`, `??`, `switch` oder bewusst `_ =`. Jeder andere Aufruf braucht eine Wirkung: sein Ergebnis wird verwendet, oder er ändert etwas (`mut`, `self`), macht Ein-/Ausgabe, ruft C oder startet einen Task. Ein Aufruf ohne Wirkung ist ein Fehler. | `int a = parse_age(s) ?? 0` · `hall.book(3, 5)` allein → Fehler · `add(2, 3)` allein → Fehler |
@@ -126,7 +126,7 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 | wie tief sich einzeilige Rümpfe schachteln | `:` heißt „ergibt“ und trägt Kurzes: genau eine Anweisung ohne eigenen Rumpf. Einzige Ausnahme ist ein einzeiliges `if` hinter `for …:` und `while …:` (`for bool b in seats: if b: n += 1`), der Filter einer Schleife; zwei `if` schreibt man mit `&&`, zwei Schleifen mit `{}` (R3) |
 | `break` im `switch` (in C verlässt es den `switch`, in Go auch) | `break` gehört nur zu Schleifen und steht nie direkt im `switch` (R11) |
 | `default` bei `enum` optional, bei `int`/`str` Pflicht | eine Regel: jeder mögliche Wert ist abgedeckt (R10) |
-| `ok`/`err`/`some`/`none` ohne Typ, obwohl Varianten immer einen Typ tragen | `T!E` und `?T` sind keine `enum`s, sondern eingebaute Formen (R10) |
+| `ok`/`err`/`some`/`none` stehen immer ohne Typ, Varianten nur, wo die Stelle ihn nennt | `T!E` und `?T` sind keine `enum`s, sondern eingebaute Formen (R10) |
 | Kanal, Task, `shared`, C-Objekt verhalten sich nicht wie unabhängige Kopien | sie sind Griffe: kopiert wird der Griff (R5) |
 | C-structs mit 50 Feldern, ohne Defaults in der Deklaration | C-Regel: nicht genannte Felder sind 0 (R17) |
 | C-Callbacks brauchen App-Zustand, es gibt aber keine veränderlichen Globalen | Kontext-Variable aus `main` (R24) |
@@ -326,7 +326,7 @@ str classify(int n) {
 
 - `switch` hat kein Fallthrough, ein `case` endet von selbst. `break` steht nie direkt im `switch` (in C und Go würde es dort den `switch` verlassen, nicht die Schleife; das wäre eine Falle). Wer aus einer Schleife heraus will, entscheidet das nach dem `switch` oder kehrt mit `return` zurück; `continue` ist eindeutig und erlaubt.
 - Über einem `enum` muss jede Variante behandelt sein oder ein `default` stehen; über `int`/`str` ist `default` Pflicht.
-- Varianten sind immer qualifiziert: `Seat.Taken`, `BookErr.NoBlock(n)`.
+- Varianten stehen ohne Typ, wo die Stelle ihn nennt (`Seat s = Taken`, `s == Taken`, `case NoBlock(n):`), sonst mit ihm (`print(Seat.Taken)`). In einem Muster ist ein Name mit großem Anfangsbuchstaben eine Variante, ein neuer Name beginnt klein: ein Tippfehler wird so nie zu einem neuen Namen, der alles fängt.
 - Schleifen: `for int i in range(n)`, `for int i in range(a, b)`, `for Seat s in hall.seats`, `for str line in io.lines()`, `while cond`, dazu `break` und `continue`. `for` iteriert über einen Schnappschuss (O(1) dank Referenzzählung), Änderungen am Original im Rumpf sind also sicher.
 
 ### 4.5 Fehler: `?T`, `T!E`, `try`, `??`, Panics
@@ -1479,7 +1479,7 @@ Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate)
 | Fehler | `int!AgeErr parse_age(str s)`, `void!BookErr`, `?str`; `try`, `err(...)` |
 | Verzweigung | `switch`/`case`, kein Fallthrough, vollständig |
 | Schleifen | `for int i in range(n)`, `range(a, b)`, `for T x in xs`, `while` |
-| enum-Varianten | immer qualifiziert: `Seat.Taken` |
+| enum-Varianten | ohne Typ, wo die Stelle ihn nennt: `Seat s = Taken`; sonst `Seat.Taken` |
 | Klammern um Bedingungen | keine (`if x > 0 {`) |
 | struct-Literale | `Point{x: 1, y: 2}` |
 | Komfort-Features in v0 | nur `??` und `if` als Ausdruck (keine `is`-Muster, keine Textmuster) |

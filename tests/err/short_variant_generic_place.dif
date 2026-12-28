@@ -1,0 +1,11 @@
+// expect: error[R4] 11:24
+
+enum Seat {
+	Free
+	Held(int by)
+	Taken
+}
+
+T id[T](T a): a
+
+void main() { print(id(Taken)) }

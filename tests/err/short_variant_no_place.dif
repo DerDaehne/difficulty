@@ -1,0 +1,9 @@
+// expect: error[R4] 9:21
+
+enum Seat {
+	Free
+	Held(int by)
+	Taken
+}
+
+void main() { print(Taken) }

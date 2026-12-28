@@ -1,0 +1,14 @@
+// expect: error[R4] 12:11
+
+enum Seat {
+	Free
+	Held(int by)
+	Taken
+}
+
+const int Taken = 3
+
+void main() {
+	Seat s = Taken
+	print(s)
+}

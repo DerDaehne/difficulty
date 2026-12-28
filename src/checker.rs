@@ -29,6 +29,7 @@ use modules::Names;
 mod p2c;
 mod place;
 mod typedef;
+mod variant;
 pub use forms::Forms;
 pub(crate) use forms::Span;
 pub(crate) use generic::extra_type_args;
@@ -1944,7 +1945,8 @@ impl<'a> Checker<'a> {
             Some("a function literal cannot call itself; use a named function".to_string())
         } else {
             let near = closest(name, self.visible().into_iter());
-            self.module_hint(name)
+            self.full_name_hint(name)
+                .or_else(|| self.module_hint(name))
                 .or_else(|| near.map(|c| format!("did you mean {c}?")))
         };
         self.err(
@@ -2487,6 +2489,7 @@ impl<'a> Checker<'a> {
         let mut seen: Vec<(String, Pos)> = Vec::new();
         // the first `ok` over `?T` (or `some` over `T!E`) is the one message for them all
         let mut mixed_up = false;
+        let mut broken = false;
         for case in cases {
             self.scopes.push(Vec::new());
             for pat in &case.pats {
@@ -2500,15 +2503,13 @@ impl<'a> Checker<'a> {
                 mixed_up |= other_form;
                 let found = self.pattern(pat, over, case.pats.len());
                 if found.is_none() {
+                    // the case it was meant to be is not missing
+                    broken |= matches!(over, Ty::Opt(_) | Ty::Res(_));
                     self.bind_nothing(pat, over);
                 }
                 if let Some((key, p)) = found {
-                    match seen.iter().find(|(k, _)| *k == key) {
-                        Some((_, first)) => {
-                            let msg =
-                                format!("case {key} is already handled at {}", self.at(*first));
-                            self.err("R10.case_duplicate", p, msg, None);
-                        }
+                    match self.already_handled(&key, over, &seen) {
+                        Some(msg) => self.err("R10.case_duplicate", p, msg, None),
                         None => seen.push((key, p)),
                     }
                 }
@@ -2525,23 +2526,9 @@ impl<'a> Checker<'a> {
         }
         match over {
             Some(Ty::Named(_) | Ty::Opt(_) | Ty::Res(_)) => {
-                let all: Vec<String> = match over {
-                    Some(Ty::Named(id)) => match &self.types[id as usize].kind {
-                        Kind::Enum(vs) => vs
-                            .iter()
-                            .map(|v| format!("{}.{}", self.said(id), v.name))
-                            .collect(),
-                        Kind::Struct(_) => Vec::new(),
-                    },
-                    Some(Ty::Opt(_)) => vec!["some".into(), "none".into()],
-                    _ => vec!["ok".into(), "err".into()],
-                };
-                let missing: Vec<&String> = all
-                    .iter()
-                    .filter(|v| !seen.iter().any(|(k, _)| k == *v))
-                    .collect();
+                let missing = self.missing_cases(over.unwrap_or(Ty::Err), &seen);
                 match (missing.first(), default) {
-                    (Some(first), None) if !mixed_up => {
+                    (Some(first), None) if !mixed_up && !broken => {
                         let list: Vec<&str> = missing.iter().map(|s| s.as_str()).collect();
                         let msg = format!("switch does not handle {}", list.join(", "));
                         let case = match (over, first.rsplit_once('.')) {
@@ -2580,14 +2567,13 @@ impl<'a> Checker<'a> {
     /// A pattern that fails and has to do with another module: the names it binds still exist, so
     /// their uses add no second message.
     fn bind_nothing(&mut self, pat: &'a Pattern, over: Ty) {
-        let Pattern::Variant { ty, binds, .. } = pat else {
-            return;
-        };
         let foreign = matches!(over, Ty::Named(id) if self.foreign(id).is_some());
-        if !foreign && !ty.contains('.') {
-            return;
+        match pat {
+            Pattern::Variant { ty, .. } if foreign || ty.is_empty() || ty.contains('.') => {}
+            Pattern::Inside { .. } => {}
+            _ => return,
         }
-        for bind in binds.iter().flatten().flatten() {
+        for bind in pat.binds() {
             self.declare(&bind.name, bind.pos, Ty::Err, false, Val::Runtime, None);
         }
     }
@@ -2637,6 +2623,11 @@ impl<'a> Checker<'a> {
                 if let Ty::Named(id) = over {
                     let is_variant = matches!(&self.types[id as usize].kind,
                         Kind::Enum(vs) if vs.iter().any(|v| v.name == n));
+                    if could_be_variant(n) && !self.consts.contains_key(n.as_str())
+                        || is_variant && could_be_variant(n)
+                    {
+                        return self.name_pattern(id, n, *p);
+                    }
                     if is_variant {
                         let hint = format!("case {}.{n}:", self.pasted(id));
                         let msg = format!(
@@ -2646,6 +2637,10 @@ impl<'a> Checker<'a> {
                         self.err("R10.variant_qualified", *p, msg, Some(hint));
                         return None;
                     }
+                }
+                if could_be_variant(n) && self.other_meaning(n).is_none() {
+                    self.no_enum_for(n, *p, over);
+                    return None;
                 }
                 let (t, v) = self.lookup(n, *p);
                 if t == Ty::Err || over == Ty::Err {
@@ -2669,7 +2664,13 @@ impl<'a> Checker<'a> {
                 if self.unimported(ty, *pos) {
                     return None;
                 }
-                let found = (self.enum_id(ty))
+                let short = ty.is_empty();
+                let of_place = if short {
+                    Some(self.enum_of_pattern(name, *pos, over)?)
+                } else {
+                    None
+                };
+                let found = (of_place.or_else(|| self.enum_id(ty)))
                     .or_else(|| self.generic_enum_of(ty, over))
                     .or_else(|| self.typedef_pattern(ty, name, binds, *pos, over));
                 let Some(eid) = found else {
@@ -2759,6 +2760,9 @@ impl<'a> Checker<'a> {
             }
             Pattern::Result { kind, bind, pos } => {
                 self.result_pattern(kind, bind, *pos, over, values)
+            }
+            Pattern::Inside { kind, inner, pos } => {
+                self.inside_pattern(kind, inner, *pos, over, values)
             }
         }
     }
@@ -3264,6 +3268,9 @@ impl<'a> Checker<'a> {
             && (self.types_from_other_operand(l) || self.types_from_other_operand(r))
         {
             return self.equal_generic(op, l, r, opos);
+        }
+        if matches!(op, "==" | "!=") && self.names_a_variant(r) {
+            return self.equal_at(op, l, r, opos, true);
         }
         let (lt, lv) = self.expr(l);
         let (rt, rv) = self.expr(r);
@@ -4618,6 +4625,10 @@ impl<'a> Checker<'a> {
                 return (Ty::Err, Val::Runtime);
             }
         }
+        if let Some(r) = self.variant_at(want, e) {
+            self.exprs.insert((e.pos.offset, e.end), r.0);
+            return r;
+        }
         let r = match &e.kind {
             ExprKind::Paren(x) if !matches!(x.kind, ExprKind::Missing) => {
                 self.at_site(want, x, site)
@@ -4727,10 +4738,13 @@ impl<'a> Checker<'a> {
             (ExprKind::NoneVal | ExprKind::ErrVal(_) | ExprKind::SomeVal(_), Some(w)) => {
                 self.at_place(w, x, None)
             }
-            _ => {
-                let (t, v) = self.expr(x);
-                self.finish(t, v, x, inner_want)
-            }
+            _ => match inner_want.and_then(|w| self.variant_at(w, x)) {
+                Some(found) => found,
+                None => {
+                    let (t, v) = self.expr(x);
+                    self.finish(t, v, x, inner_want)
+                }
+            },
         };
         // in an instance (R27) `x` may be optional because its type parameter is
         if matches!(xt, Ty::Opt(_)) && !self.in_copy(e) {
@@ -4824,7 +4838,7 @@ impl<'a> Checker<'a> {
             self.or_err_bind(*at, name, &o.alt);
             return;
         }
-        if let (Some(c), Some((eid, name))) = (cause, self.short_variant(&o.alt)) {
+        if let (Some(c), Some((eid, name))) = (cause, self.cause_variant(f, &o.alt)) {
             if Ty::Named(eid) == f {
                 let Kind::Enum(vs) = &self.types[eid as usize].kind else {
                     return;
@@ -5347,7 +5361,7 @@ fn format_methods(spec: &str, t: Ty) -> Option<String> {
 
 /// `ok` or `err` over `?T`, `some` or `none` over `T!E`.
 fn of_the_other_form(pat: &Pattern, over: Ty) -> bool {
-    let Pattern::Result { kind, .. } = pat else {
+    let (Pattern::Result { kind, .. } | Pattern::Inside { kind, .. }) = pat else {
         return false;
     };
     match over {

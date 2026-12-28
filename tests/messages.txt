@@ -1978,3 +1978,96 @@ int(int) f() {
 		return n
 	}
 }
+
+==
+enum Seat { Free, Taken }
+void f(Seat s) { print(Taken == s) }
+-- 2:24 R4.unknown_name: unknown name `Taken`
+   write Seat.Taken: nothing at this place tells the enum
+->
+enum Seat { Free, Taken }
+void f(Seat s) { print(s == Taken) }
+
+==
+enum Seat { Free, Taken }
+const int Taken = 1
+Seat f() { return Taken }
+-- 3:19 R4.variant_or_other: `Taken` is the variant `Seat.Taken` and also the const `Taken`
+   write Seat.Taken for the variant, or give the const another name
+->
+enum Seat { Free, Taken }
+const int Taken = 1
+Seat f() { return Seat.Taken }
+
+==
+enum Seat { Free, Taken }
+void f(int!Seat r) {
+	switch r {
+	case ok n:
+		print(n)
+	case err Tooken:
+		print(1)
+	case err:
+		print(2)
+	}
+}
+-- 6:11 R4.no_variant: `Seat` has no variant `Tooken`
+   did you mean Taken?
+->
+enum Seat { Free, Taken }
+void f(int!Seat r) {
+	switch r {
+	case ok n:
+		print(n)
+	case err Taken:
+		print(1)
+	case err:
+		print(2)
+	}
+}
+
+==
+enum Seat { Free, Taken }
+void f(int!Seat r) {
+	switch r {
+	case ok n:
+		print(n)
+	case err Taken:
+		print(1)
+	}
+}
+-- 3:2 R10.switch_missing: switch does not handle err Seat.Free
+   add case err Seat.Free: …, or default:
+->
+enum Seat { Free, Taken }
+void f(int!Seat r) {
+	switch r {
+	case ok n:
+		print(n)
+	case err Taken:
+		print(1)
+	case err Free:
+		print(2)
+	}
+}
+
+==
+void f(?int r) {
+	switch r {
+	case some N:
+		print(1)
+	case none:
+		print(0)
+	}
+}
+-- 3:12 R4.unknown_name: `N` is not a const, and int has no variants
+   a new name in a pattern starts with a lower case letter
+->
+void f(?int r) {
+	switch r {
+	case some n:
+		print(n)
+	case none:
+		print(0)
+	}
+}

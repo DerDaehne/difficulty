@@ -4597,23 +4597,10 @@ impl<'a> Parser<'a> {
                     ty = self.type_key(&ty, &name);
                     name = self.name()?.0;
                 }
-                let mut binds = None;
-                if self.is_op("(") {
-                    let open = self.pos();
-                    self.bump();
-                    let mut list = Vec::new();
-                    while !self.is_op(")") {
-                        list.push(self.bind()?);
-                        if !self.is_op(",") {
-                            break;
-                        }
-                        self.bump();
-                    }
-                    if !self.close(open, ")") {
-                        return None;
-                    }
-                    binds = Some(list);
-                }
+                let binds = match self.is_op("(") {
+                    true => Some(self.variant_binds()?),
+                    false => None,
+                };
                 Some(Pattern::Variant {
                     ty,
                     name,
@@ -4622,9 +4609,19 @@ impl<'a> Parser<'a> {
                 })
             }
             Tok::Ident(n) => {
-                let n = n.clone();
+                let name = n.clone();
                 self.bump();
-                Some(Pattern::Name(n, p))
+                if !could_be_variant(&name) || !self.is_op("(") {
+                    return Some(Pattern::Name(name, p));
+                }
+                self.not_printed(p);
+                let binds = Some(self.variant_binds()?);
+                Some(Pattern::Variant {
+                    ty: String::new(),
+                    name,
+                    binds,
+                    pos: p,
+                })
             }
             other => {
                 let msg = format!("expected a case value, found {}", describe(other));
@@ -4898,6 +4895,21 @@ impl<'a> Parser<'a> {
         d.fix(at.offset, close, to)
     }
 
+    /// `(a, _)` behind a variant.
+    fn variant_binds(&mut self) -> Option<Vec<Option<Bind>>> {
+        let open = self.pos();
+        self.bump();
+        let mut list = Vec::new();
+        while !self.is_op(")") {
+            list.push(self.bind()?);
+            if !self.is_op(",") {
+                break;
+            }
+            self.bump();
+        }
+        self.close(open, ")").then_some(list)
+    }
+
     /// `ok`, `err`, `some`, `none`, each with an optional `(name)`, `(T name)` or `(_)`.
     fn result_pattern(&mut self) -> Option<Pattern> {
         let pos = self.pos();
@@ -4909,16 +4921,20 @@ impl<'a> Parser<'a> {
         if self.is_op("(") {
             let open = self.pos();
             self.bump();
-            bind = Some(match self.nested_variant_len() {
-                Some(len) if *kind != "none" => {
-                    self.nested_pattern(kind, len)?;
-                    None
-                }
-                _ => self.bind()?,
-            });
+            if self.variant_ahead() {
+                self.not_printed(pos);
+                let inner = Box::new(self.pattern()?);
+                let closed = self.close(open, ")");
+                return closed.then_some(Pattern::Inside { kind, inner, pos });
+            }
+            bind = Some(self.bind()?);
             if !self.close(open, ")") {
                 return None;
             }
+        } else if self.variant_ahead() {
+            self.not_printed(pos);
+            let inner = Box::new(self.pattern()?);
+            return Some(Pattern::Inside { kind, inner, pos });
         } else if matches!(self.peek(), Tok::Ident(_)) {
             self.not_printed(pos);
             bind = Some(self.bind()?);
@@ -4926,85 +4942,18 @@ impl<'a> Parser<'a> {
         Some(Pattern::Result { kind, bind, pos })
     }
 
-    /// The tokens of the variant path where `E.V)` or `E.V(a, b))` is next, with a module
-    /// before `E` if there is one; `err(io.IoErr e)` names a type and is none.
-    fn nested_variant_len(&self) -> Option<usize> {
+    /// Is a variant next, `V` or `E.V`? `err(E e)` and `err(io.IoErr e)` name a type, the old
+    /// form of a binding.
+    fn variant_ahead(&self) -> bool {
         let Tok::Ident(first) = self.peek() else {
-            return None;
+            return false;
         };
-        let module = self.modules.contains(first) || self.own_modules.contains(first);
-        let len = if module { 5 } else { 3 };
-        let is_path = (1..len).all(|i| match self.peek_n(i) {
-            Tok::Op(".") => i % 2 == 1,
-            Tok::Ident(_) => i % 2 == 0,
-            _ => false,
-        });
-        let ends = match self.peek_n(len) {
-            Tok::Op(")") => true,
-            Tok::Op("(") => self.plain_binds_at(len),
-            _ => false,
-        };
-        (is_path && ends).then_some(len)
-    }
-
-    /// Do names (`_`, or a type and a name) and `))` follow the `(` at `open`?
-    fn plain_binds_at(&self, open: usize) -> bool {
-        // a name ends each binding; `E.V` there would be one more pattern
-        let named = |i: usize| {
-            matches!(self.peek_n(i - 1), Tok::Ident(_)) && *self.peek_n(i - 2) != Tok::Op(".")
-        };
-        let mut depth = 0;
-        for i in open.. {
-            match self.peek_n(i) {
-                Tok::Op("(" | "[") => depth += 1,
-                Tok::Op(")" | "]") if depth > 1 => depth -= 1,
-                Tok::Op(")") => {
-                    let complete = i == open + 1 || named(i);
-                    return complete && *self.peek_n(i + 1) == Tok::Op(")");
-                }
-                Tok::Op(",") if depth == 1 && !named(i) => break,
-                Tok::Eof | Tok::Nl | Tok::Str(_) | Tok::Float(_) | Tok::Rune(_) => break,
-                _ => {}
-            }
+        let mut k = 1;
+        while *self.peek_n(k) == Tok::Op(".") && matches!(self.peek_n(k + 1), Tok::Ident(_)) {
+            k += 2;
         }
-        false
-    }
-
-    /// Reads `E.V(x)` inside `ok(…)`, `err(…)` or `some(…)` and shows the second `switch`
-    /// that takes it apart (R10).
-    fn nested_pattern(&mut self, kind: &str, path_len: usize) -> Option<()> {
-        let at = self.pos();
-        let path = self.text(at.offset, self.tok(path_len - 1).end);
-        let Pattern::Variant { binds, .. } = self.pattern()? else {
-            return None;
-        };
-        let names: Vec<&str> = (binds.iter().flatten())
-            .map(|b| b.as_ref().map_or("_", |b| b.name.as_str()))
-            .collect();
-        let inner = if names.iter().all(|n| *n == "_") {
-            path.to_string()
-        } else {
-            format!("{path}({})", names.join(", "))
-        };
-        let outer = self.unwritten_name(match kind {
-            "err" => "e",
-            "some" => "x",
-            _ => "n",
-        });
-        let msg = format!("a pattern does not look inside {kind}(…)");
-        let hint = format!("case {kind}({outer}): then switch {outer} {{ case {inner}: … }}");
-        self.err("R10.nested_pattern", at, msg, Some(hint));
-        Some(())
-    }
-
-    /// `base`, or `base2`, `base3`, …: the first that the file does not use.
-    fn unwritten_name(&self, base: &str) -> String {
-        let written =
-            |name: &str| (self.t.iter()).any(|t| matches!(&t.tok, Tok::Ident(w) if w == name));
-        std::iter::once(base.to_string())
-            .chain((2..).map(|i| format!("{base}{i}")))
-            .find(|name| !written(name))
-            .unwrap_or_default()
+        let ends = !matches!(self.peek_n(k), Tok::Ident(_) | Tok::Op("[" | "!"));
+        ends && (k > 1 || could_be_variant(first))
     }
 
     /// One binding of a pattern (R10): `_` (`None`), a name followed by `,` or `)`, or the old
@@ -5022,6 +4971,14 @@ impl<'a> Parser<'a> {
             self.mark(start, Mark::BindType(self.i - first));
         }
         let (name, pos) = self.name()?;
+        if could_be_variant(&name) {
+            let msg = format!(
+                "`{name}` would be a new name here, but a new name in a pattern starts with a lower case letter"
+            );
+            let lower = name.to_ascii_lowercase();
+            let hint = format!("write {lower}, or _ for a value that is not used");
+            self.err("R10.new_name_case", pos, msg, Some(hint));
+        }
         Some(Some(Bind { ty, name, pos }))
     }
 }

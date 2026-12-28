@@ -1,0 +1,12 @@
+// expect: error[R4] 11:8
+
+enum Seat {
+	Free
+	Held(int by)
+	Taken
+}
+
+void main() {
+	Seat s = Seat.Free
+	print(Taken == s)
+}

@@ -1,0 +1,275 @@
+//! Variants without the name of their enum, which the place tells: `Taken`, `Rect(1, 2)`,
+//! and patterns inside `ok`, `err` and `some` (R10).
+
+use super::*;
+use crate::ast::could_be_variant;
+
+/// `Taken`, or `Rect(1, 2)` with its values.
+fn short_form(e: &Expr) -> Option<(&Expr, &str, Option<&[Expr]>)> {
+    let (name, args) = match &e.kind {
+        ExprKind::Call(f, args) => (&**f, Some(&args[..])),
+        _ => (e, None),
+    };
+    match &name.kind {
+        ExprKind::Ident(n) if could_be_variant(n) => Some((name, n, args)),
+        _ => None,
+    }
+}
+
+impl<'a> Checker<'a> {
+    fn has_variant(&self, id: u32, name: &str) -> bool {
+        matches!(&self.types[id as usize].kind, Kind::Enum(vs) if vs.iter().any(|v| v.name == name))
+    }
+
+    /// The enum at the place `want`, below `?` and `!`.
+    fn enum_at(&self, want: Ty) -> Option<u32> {
+        match self.peeled(want) {
+            Ty::Named(id) if matches!(self.types[id as usize].kind, Kind::Enum(_)) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// What `name` means without an enum, in words.
+    pub(super) fn other_meaning(&self, name: &str) -> Option<&'static str> {
+        if self.local(name).is_some() {
+            Some("variable")
+        } else if self.consts.contains_key(name) {
+            Some("const")
+        } else if self.funcs.contains_key(name) || self.gen_funcs.contains_key(name) {
+            Some("function")
+        } else {
+            self.names_type(name).then_some("type")
+        }
+    }
+
+    /// Is `name` a variant of the enum `id` and nothing else? A second meaning is an error.
+    fn only_a_variant(&mut self, id: u32, name: &str, pos: Pos) -> bool {
+        let Some(other) = self.other_meaning(name) else {
+            return true;
+        };
+        let full = format!("{}.{name}", self.pasted(id));
+        let msg = format!("`{name}` is the variant `{full}` and also the {other} `{name}`");
+        let hint = format!("write {full} for the variant, or give the {other} another name");
+        self.err("R4.variant_or_other", pos, msg, Some(hint));
+        false
+    }
+
+    /// `e` as a variant of the enum at the place `want`; `None` if it is something else.
+    pub(super) fn variant_at(&mut self, want: Ty, e: &'a Expr) -> Option<(Ty, Val)> {
+        let (at, name, args) = short_form(e)?;
+        let id = self.enum_at(want)?;
+        if !self.has_variant(id, name) && self.other_meaning(name).is_some() {
+            return None;
+        }
+        if self.has_variant(id, name) && !self.only_a_variant(id, name, at.pos) {
+            return Some((Ty::Err, Val::Runtime));
+        }
+        self.enum_bases.insert((at.pos.offset, at.end), id);
+        let (t, v) = self.typed(e, |c| {
+            let found = c.variant(e, id, name, args);
+            c.last_callee = None;
+            c.last_effect = Some(false);
+            found
+        });
+        Some(self.settle(want, t, v, e))
+    }
+
+    /// `or BadLine` in a function that fails with the enum `f`: the cause goes into it (R12).
+    pub(super) fn cause_variant(&mut self, f: Ty, alt: &'a Expr) -> Option<(u32, &'a str)> {
+        let ExprKind::Ident(name) = &alt.kind else {
+            return self.short_variant(alt);
+        };
+        let id = self.enum_at(f).filter(|_| could_be_variant(name))?;
+        if !self.has_variant(id, name) || self.other_meaning(name).is_some() {
+            return None;
+        }
+        self.enum_bases.insert((alt.pos.offset, alt.end), id);
+        Some((id, name))
+    }
+
+    /// Does the right side of `==` need the type of the left to know its variants?
+    pub(super) fn names_a_variant(&self, e: &Expr) -> bool {
+        if let Some((_, name, _)) = short_form(e) {
+            let known = |id: u32| self.has_variant(id, name);
+            return self.other_meaning(name).is_none() || (0..self.types.len() as u32).any(known);
+        }
+        match &e.kind {
+            ExprKind::Paren(x) | ExprKind::SomeVal(x) => self.names_a_variant(x),
+            ExprKind::ListLit(items) => items.iter().any(|x| self.names_a_variant(x)),
+            _ => false,
+        }
+    }
+
+    /// The type of what a `for` goes over: its variable tells the enum in `for Seat s in [Free]`.
+    pub(super) fn loop_source(&mut self, vars: &'a [Param], src: &'a Expr) -> Ty {
+        let last = vars.last().filter(|_| self.names_a_variant(src));
+        let Some(var) = last else {
+            return self.rvalue(src).0;
+        };
+        let element = self.quiet(|c| c.ty(&var.ty, false)).0;
+        let want = self.list(element);
+        self.at_place(want, src, None).0
+    }
+
+    /// The hint for a variant at a place that does not tell its enum.
+    pub(super) fn full_name_hint(&self, name: &str) -> Option<String> {
+        let mut ids: Vec<u32> = self.type_ids.values().copied().collect();
+        ids.sort_unstable();
+        let id = ids.into_iter().find(|id| self.has_variant(*id, name))?;
+        let full = format!("{}.{name}", self.pasted(id));
+        Some(format!(
+            "write {full}: nothing at this place tells the enum"
+        ))
+    }
+
+    /// `case Taken:` over the enum `id`.
+    pub(super) fn name_pattern(&mut self, id: u32, name: &str, pos: Pos) -> Option<(String, Pos)> {
+        if self.has_variant(id, name) {
+            let key = format!("{}.{name}", self.said(id));
+            return self.only_a_variant(id, name, pos).then_some((key, pos));
+        }
+        self.no_variant(id, name, pos);
+        None
+    }
+
+    fn no_variant(&mut self, id: u32, name: &str, pos: Pos) {
+        let names: Vec<&str> = match &self.types[id as usize].kind {
+            Kind::Enum(vs) => vs.iter().map(|v| v.name).collect(),
+            Kind::Struct(_) => Vec::new(),
+        };
+        let near = closest(name, names.iter().copied()).map(|c| format!("did you mean {c}?"));
+        let all = || format!("it has {}", names.join(", "));
+        let msg = format!("`{}` has no variant `{name}`", self.said(id));
+        self.err("R4.no_variant", pos, msg, near.or_else(|| Some(all())));
+    }
+
+    /// An upper case name in a pattern where the value `over` is no enum.
+    pub(super) fn no_enum_for(&mut self, name: &str, pos: Pos, over: Ty) {
+        if over == Ty::Err {
+            return;
+        }
+        let over = self.tn(over);
+        let msg = format!("`{name}` is not a const, and {over} has no variants");
+        let hint = "a new name in a pattern starts with a lower case letter";
+        self.err("R4.unknown_name", pos, msg, Some(hint.into()));
+    }
+
+    /// The enum of `case Rect(w, _)`: the one the switch is over.
+    pub(super) fn enum_of_pattern(&mut self, name: &str, pos: Pos, over: Ty) -> Option<u32> {
+        let id = match over {
+            Ty::Named(id) if self.enum_at(over).is_some() => id,
+            Ty::Err => return None,
+            _ => {
+                let msg = format!(
+                    "`{name}(…)` is a variant of an enum, but the value here is {}",
+                    self.tn(over)
+                );
+                self.err("R8.case_type", pos, msg, None);
+                return None;
+            }
+        };
+        if !self.has_variant(id, name) {
+            self.no_variant(id, name, pos);
+            return None;
+        }
+        self.only_a_variant(id, name, pos).then_some(id)
+    }
+
+    /// `err BadLine(line)`: a pattern for what `ok`, `err` or `some` holds.
+    pub(super) fn inside_pattern(
+        &mut self,
+        kind: &'static str,
+        inner: &'a Pattern,
+        pos: Pos,
+        over: Ty,
+        values: usize,
+    ) -> Option<(String, Pos)> {
+        self.result_pattern(kind, &None, pos, over, values)?;
+        let held = match (over, kind) {
+            (Ty::Res(i), "err") => self.ress[i as usize].1,
+            (Ty::Res(i), _) => self.ress[i as usize].0,
+            (Ty::Opt(i), "some") => self.opts[i as usize],
+            _ => Ty::Void,
+        };
+        if held == Ty::Void {
+            let msg = format!("`{kind}` has no value in {}", self.tn(over));
+            let hint = Some(format!("case {kind}:"));
+            self.err("R10.ok_no_value", pos, msg, hint);
+            return None;
+        }
+        let (key, _) = self.pattern(inner, held, values)?;
+        Some((format!("{kind} {key}"), pos))
+    }
+
+    /// The cases a switch over `over` still needs, given the keys of those it has.
+    pub(super) fn missing_cases(&self, over: Ty, seen: &[(String, Pos)]) -> Vec<String> {
+        let has = |key: &str| seen.iter().any(|(k, _)| k == key);
+        let parts = match over {
+            Ty::Named(_) => {
+                return self
+                    .variant_keys("", over)
+                    .into_iter()
+                    .filter(|k| !has(k))
+                    .collect()
+            }
+            Ty::Opt(i) => [("some", self.opts[i as usize]), ("none", Ty::Void)],
+            Ty::Res(i) => {
+                let (value, error) = self.ress[i as usize];
+                [("ok", value), ("err", error)]
+            }
+            _ => return Vec::new(),
+        };
+        let mut missing = Vec::new();
+        for (kind, held) in parts.into_iter().filter(|(kind, _)| !has(kind)) {
+            let keys = self.variant_keys(&format!("{kind} "), held);
+            match keys.iter().any(|k| has(k)) {
+                true => missing.extend(keys.into_iter().filter(|k| !has(k))),
+                false => missing.push(kind.to_string()),
+            }
+        }
+        missing
+    }
+
+    fn variant_keys(&self, before: &str, t: Ty) -> Vec<String> {
+        let Ty::Named(id) = t else {
+            return Vec::new();
+        };
+        match &self.types[id as usize].kind {
+            Kind::Enum(vs) => {
+                let said = self.said(id);
+                vs.iter()
+                    .map(|v| format!("{before}{said}.{}", v.name))
+                    .collect()
+            }
+            Kind::Struct(_) => Vec::new(),
+        }
+    }
+
+    /// Is the case `key` never reached? The cases before it are `seen`.
+    pub(super) fn already_handled(
+        &self,
+        key: &str,
+        over: Ty,
+        seen: &[(String, Pos)],
+    ) -> Option<String> {
+        let whole = key.split_once(' ').map_or(key, |(kind, _)| kind);
+        let covers = |k: &str| k == key || (k == whole && matches!(over, Ty::Opt(_) | Ty::Res(_)));
+        if let Some((_, first)) = seen.iter().find(|(k, _)| covers(k)) {
+            return Some(format!(
+                "case {key} is already handled at {}",
+                self.at(*first)
+            ));
+        }
+        let before = format!("{key} ");
+        let split = matches!(key, "ok" | "err" | "some")
+            && seen.iter().any(|(k, _)| k.starts_with(&before));
+        (split
+            && !self
+                .missing_cases(over, seen)
+                .iter()
+                .any(|k| k.starts_with(key)))
+        .then(|| {
+            format!("case {key} is never reached: every variant of its value has a case already")
+        })
+    }
+}

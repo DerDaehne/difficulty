@@ -1304,7 +1304,6 @@ fn a_message_names_a_type_by_its_module_path_and_a_hint_by_the_bound_name() {
             "main.dif:5:14 R8.type_mismatch expected a.x.Point, found b.x.Point | ",
             "main.dif:7:2 R10.switch_missing switch does not handle a.x.Shape.Circle | add case x.Shape.Circle: …, or default:",
             "main.dif:12:7 R4.no_variant `a.x.Shape` has no variant `Empt` | did you mean x.Shape.Empty?",
-            "main.dif:14:7 R10.variant_qualified `Empty` is a variant of `a.x.Shape`, but its type is missing in front of it | case x.Shape.Empty:",
             "main.dif:19:14 R5.missing_fields `a.x.Point` needs a value for `y` | x.Point{y: 0}",
             "main.dif:20:8 R4.no_field `a.x.Point` has no field `z` | did you mean x?",
             "main.dif:21:15 R8.type_mismatch expected b.x.Shape, found a.x.Shape | ",

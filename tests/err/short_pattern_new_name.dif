@@ -1,0 +1,18 @@
+// expect: error[R10] 13:12
+
+enum Seat {
+	Free
+	Held(int by)
+	Taken
+}
+
+void f(Seat s) {
+	switch s {
+	case Free, Taken:
+		print(1)
+	case Held(By):
+		print(By)
+	}
+}
+
+void main() { f(Free) }

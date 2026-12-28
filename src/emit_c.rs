@@ -890,6 +890,18 @@ impl<'a> Emitter<'a> {
     }
 
     /// The enum a pattern `E.V` is over: the type of the switch, or the enum called `E`.
+    /// `E.V`, or `V` where the place tells the enum: the enum and the variant.
+    fn named_variant(&self, e: &'a Expr) -> Option<(u32, &'a str)> {
+        match &e.kind {
+            ExprKind::Field(base, name) => Some((self.enum_of(base)?, name)),
+            ExprKind::Ident(name) => {
+                let id = self.info.enum_bases.get(&(e.pos.offset, e.end))?;
+                Some((*id, name))
+            }
+            _ => None,
+        }
+    }
+
     fn enum_for(&self, ty: &str, over: Ty) -> u32 {
         match over {
             // the checker let only a pattern of this enum through
@@ -2016,41 +2028,8 @@ impl<'a> Emitter<'a> {
             let kw = if k == 0 { "if" } else { "else if" };
             self.line(d + 1, &format!("{kw} ({}) {{", tests.join(" || ")));
             self.push_scope();
-            let binds: Vec<(String, Ty, String)> = match case.pats.as_slice() {
-                [Pattern::Variant {
-                    ty,
-                    name,
-                    binds: Some(binds),
-                    ..
-                }] => {
-                    // a binding has the type of its field, written or not (R2)
-                    let eid = self.enum_for(ty, st);
-                    let k = self.variant_index(eid, name);
-                    let fields = self.variant_fields(eid, k);
-                    (binds.iter().enumerate())
-                        .filter_map(|(j, b)| b.as_ref().map(|b| (j, b)))
-                        .map(|(j, b)| {
-                            (
-                                b.name.clone(),
-                                fields[j],
-                                self.fld(eid, k, j, format!("{s}.u.v{k}.f{j}")),
-                            )
-                        })
-                        .collect()
-                }
-                [Pattern::Result {
-                    kind,
-                    bind: Some(Some(b)),
-                    ..
-                }] => {
-                    let (member, t) = match (st, *kind) {
-                        (Ty::Res(i), "err") => ("e", self.info.ress[i as usize].1),
-                        (Ty::Res(i), _) => ("v", self.info.ress[i as usize].0),
-                        (Ty::Opt(i), _) => ("v", self.info.opts[i as usize]),
-                        _ => unreachable!("a result pattern over {st:?}"),
-                    };
-                    vec![(b.name.clone(), t, format!("{s}.{member}"))]
-                }
+            let binds = match case.pats.as_slice() {
+                [p] => self.pattern_binds(p, &s, st),
                 _ => Vec::new(),
             };
             for (name, t, from) in binds {
@@ -2077,11 +2056,74 @@ impl<'a> Emitter<'a> {
         self.line(d, "}");
     }
 
+    /// The member of the value `s` that `kind` holds, and its type.
+    fn held_by(&self, kind: &str, s: &str, st: Ty) -> (String, Ty) {
+        let (member, t) = match (st, kind) {
+            (Ty::Res(i), "err") => ("e", self.info.ress[i as usize].1),
+            (Ty::Res(i), _) => ("v", self.info.ress[i as usize].0),
+            (Ty::Opt(i), _) => ("v", self.info.opts[i as usize]),
+            _ => unreachable!("a result pattern over {st:?}"),
+        };
+        (format!("{s}.{member}"), t)
+    }
+
+    /// The names `p` binds, each with its type and its place in the value `s`.
+    fn pattern_binds(&mut self, p: &Pattern, s: &str, st: Ty) -> Vec<(String, Ty, String)> {
+        match p {
+            Pattern::Variant {
+                ty,
+                name,
+                binds: Some(binds),
+                ..
+            } => {
+                // a binding has the type of its field, written or not (R2)
+                let eid = self.enum_for(ty, st);
+                let k = self.variant_index(eid, name);
+                let fields = self.variant_fields(eid, k);
+                let named = (binds.iter().enumerate()).filter_map(|(j, b)| Some((j, b.as_ref()?)));
+                named
+                    .map(|(j, b)| {
+                        let from = self.fld(eid, k, j, format!("{s}.u.v{k}.f{j}"));
+                        (b.name.clone(), fields[j], from)
+                    })
+                    .collect()
+            }
+            Pattern::Result {
+                kind,
+                bind: Some(Some(b)),
+                ..
+            } => {
+                let (from, t) = self.held_by(kind, s, st);
+                vec![(b.name.clone(), t, from)]
+            }
+            Pattern::Inside { kind, inner, .. } => {
+                let (held, t) = self.held_by(kind, s, st);
+                self.pattern_binds(inner, &held, t)
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn result_test(kind: &str, s: &str) -> String {
+        match kind {
+            "ok" => format!("{s}.ok"),
+            "err" => format!("!{s}.ok"),
+            "some" => format!("{s}.some"),
+            _ => format!("!{s}.some"),
+        }
+    }
+
     fn pattern_test(&mut self, p: &Pattern, s: &str, st: Ty) -> String {
         match p {
             Pattern::Int(v, _) => format!("{s} == {}", self.int_const(st, *v as i64)),
             Pattern::Str(t, _) => format!("dif_eq({s}, {})", self.str_lit(t)),
             Pattern::Rune(c, _) => format!("{s} == UINT32_C({c})"),
+            Pattern::Name(n, _) if matches!(st, Ty::Named(_)) => {
+                format!(
+                    "{s}.tag == {}",
+                    self.variant_index(self.enum_for("", st), n)
+                )
+            }
             Pattern::Name(n, _) => {
                 let (t, name) = self.names.consts[n.as_str()].clone();
                 match t {
@@ -2096,12 +2138,12 @@ impl<'a> Emitter<'a> {
                 let eid = self.enum_for(ty, st);
                 format!("{s}.tag == {}", self.variant_index(eid, name))
             }
-            Pattern::Result { kind, .. } => match *kind {
-                "ok" => format!("{s}.ok"),
-                "err" => format!("!{s}.ok"),
-                "some" => format!("{s}.some"),
-                _ => format!("!{s}.some"),
-            },
+            Pattern::Result { kind, .. } => Self::result_test(kind, s),
+            Pattern::Inside { kind, inner, .. } => {
+                let (held, t) = self.held_by(kind, s, st);
+                let inner = self.pattern_test(inner, &held, t);
+                format!("({} && {inner})", Self::result_test(kind, s))
+            }
         }
     }
 
@@ -2137,6 +2179,7 @@ impl<'a> Emitter<'a> {
             ExprKind::Ident(n) if self.names.funcs.contains_key(n.as_str()) => None,
             // a generic function as a value (R27)
             ExprKind::Ident(_) if self.info.callees.contains_key(&(e.pos.offset, e.end)) => None,
+            ExprKind::Ident(_) if self.named_variant(e).is_some() => None,
             ExprKind::Ident(n) if !self.names.consts.contains_key(n.as_str()) => {
                 Some(self.name_ref(n))
             }
@@ -2309,6 +2352,10 @@ impl<'a> Emitter<'a> {
             ExprKind::Rune(c) => format!("UINT32_C({c})"),
             ExprKind::Bool(b) => b.to_string(),
             ExprKind::Str(segs) => self.text(segs),
+            ExprKind::Ident(_) if self.named_variant(e).is_some() => {
+                let (eid, name) = self.named_variant(e).unwrap_or_default();
+                self.variant(eid, name, &[])
+            }
             ExprKind::Ident(n) => format!("{}()", self.names.consts[n.as_str()].1),
             ExprKind::Unary(op, x) => {
                 let t = self.ty(x);
@@ -2464,15 +2511,11 @@ impl<'a> Emitter<'a> {
         match (self.ret, or) {
             (Ty::Res(i), Some(o)) => {
                 let et = self.info.ress[i as usize].1;
-                let short = match &o.alt.kind {
-                    ExprKind::Field(base, name) => self
-                        .enum_of(base)
-                        .filter(|&eid| Ty::Named(eid) == et)
-                        .map(|eid| (eid, self.variant_index(eid, name)))
-                        // without a payload `F.V` is a value, not a place for the cause
-                        .filter(|&(eid, k)| !self.variant_fields(eid, k).is_empty()),
-                    _ => None,
-                };
+                let short = (self.named_variant(&o.alt))
+                    .filter(|&(eid, _)| Ty::Named(eid) == et)
+                    .map(|(eid, name)| (eid, self.variant_index(eid, name)))
+                    // without a payload `F.V` is a value, not a place for the cause
+                    .filter(|&(eid, k)| !self.variant_fields(eid, k).is_empty());
                 let (alt, spent) = match short {
                     // `F.V`: the cause moves into the variant, nothing is left to release
                     Some((eid, k)) => (
@@ -3025,11 +3068,11 @@ impl<'a> Emitter<'a> {
         if let Ty::Func(fi) = self.ty(f) {
             return self.call_value(e, f, fi, args);
         }
+        if let Some((eid, name)) = self.named_variant(f) {
+            return self.variant(eid, name, args);
+        }
         match &f.kind {
             ExprKind::Field(base, m) => {
-                if let Some(eid) = self.enum_of(base) {
-                    return self.variant(eid, m, args);
-                }
                 if let Some(module) = self.module_of(base) {
                     return self.module_call(e, base, module, m, args);
                 }

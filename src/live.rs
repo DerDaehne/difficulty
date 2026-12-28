@@ -366,23 +366,8 @@ impl<'c> Live<'c> {
                 };
                 for c in cases {
                     let mut inner = self.block(&c.body, live.clone());
-                    for p in &c.pats {
-                        match p {
-                            Pattern::Variant {
-                                binds: Some(bs), ..
-                            } => {
-                                for b in bs.iter().flatten() {
-                                    kill(&mut inner, &b.name);
-                                }
-                            }
-                            Pattern::Result {
-                                bind: Some(Some(b)),
-                                ..
-                            } => {
-                                kill(&mut inner, &b.name);
-                            }
-                            _ => {}
-                        }
+                    for b in c.pats.iter().flat_map(Pattern::binds) {
+                        kill(&mut inner, &b.name);
                     }
                     acc.extend(inner);
                 }

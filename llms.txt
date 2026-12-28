@@ -156,11 +156,11 @@ void shift(mut Point p, int dx): p.x += dx
 
 int area(Shape s) {
 	switch s {
-	case Shape.Square(side):
+	case Square(side):
 		return side * side
-	case Shape.Rect(w, _):
+	case Rect(w, _):
 		return w
-	case Shape.Dot:
+	case Dot:
 		return 0
 	}
 }
@@ -170,7 +170,7 @@ void main() {
 	Point b = a
 	shift(mut b, 5)
 	b.scale(2)
-	int n = if b.x > 10 { area(Shape.Square(3)) } else { 0 }
+	int n = if b.x > 10 { area(Square(3)) } else { 0 }
 	print("{a} {b} {b.moved(1)} {n} {Shape.Rect(3, 4)}")
 }
 ```
@@ -183,9 +183,10 @@ Output: `Point{x: 1, y: 2} Point{x: 12, y: 4} Point{x: 13, y: 4} 9 Shape.Rect(3,
   `Point{x: 1}`; `Item{name, n: 3}` takes the variable `name` for the field `name`. Assignment, parameters and return copy the value. A struct cannot
   contain itself except through a list or map.
 - **`enum` (R5).** `enum Seat { Free, Taken }`; variants may carry values
-  (`NoSuchSeat(int row, int seat)`). Always written with the type: `Seat.Free`,
-  `BookErr.NoSuchSeat(3, 5)`. Values are read only through `switch`. An enum may
-  contain itself in a variant (`Add(Expr a, Expr b)`): the compiler boxes it, no cycles.
+  (`NoSuchSeat(int row, int seat)`). Without the type where the place gives it
+  (declaration, argument, field, element, `return`, `err`, `or`, right of `==` `!=`, patterns):
+  `Seat s = Free`, `if s == Taken: …`. Elsewhere `print(Seat.Free)`. Values are read only through `switch`. An enum may
+  contain itself in a variant (`Add(Expr a, Expr b)`).
 - **`mut` (R6).** A function that changes an argument takes `mut T p`, the caller writes
   `mut`: `shift(mut b, 5)`; places are variables, fields, elements. R6: a `mut` parameter
   never changed, a change never read afterwards (also to a copy), one place passed
@@ -195,7 +196,8 @@ Output: `Point{x: 1, y: 2} Point{x: 12, y: 4} Point{x: 13, y: 4} 9 Shape.Rect(3,
   (`int Point.sum() { … }`). `a.scale(2)` needs a variable or field then, no `mut`
   at the call; others work on any expression: `fresh().total()`.
 - **`switch` (R10).** Over numbers, `rune`, `str` or `enum`; values are literals, `const`
-  names or `E.V`; `case 1, 2:` lists values; bindings `case E.V(w, _):` take the types of the variant (`_` skips).
+  names or variants; `case 1, 2:` lists values; bindings `case Rect(w, _):` take the types of the variant (`_` skips).
+  In a pattern an upper-case name is a variant, new names start lower case.
   No fall-through; `continue` and `return` work inside, `break` not directly. Every variant
   is handled or there is a `default`; over other types `default` is required. It gives no value.
 - **`if` as a value (R15).** `str s = if n < 0 { "neg" } else { "pos" }`; `else` is
@@ -234,7 +236,7 @@ enum AgeErr {
 }
 
 int!AgeErr check_age(int n) {
-	if n < 0: return err AgeErr.Negative
+	if n < 0: return err Negative
 	return n
 }
 
@@ -256,24 +258,24 @@ void main() {
 Output: `some(4)`, `-1`, `err(AgeErr.Negative)`, `ok 8`
 
 - **Types (R12).** `?T` is a `T` or `none`; `T!E` is a `T` or an error `E` (any type);
-  `void!E` is nothing or an error. Written, a type has one `?` and
-  one `!E`; a `typedef` or type parameter may add more.
+  `void!E` is nothing or an error. A type has at most one `?` and one `!E`.
   Success is returned plainly: `return n`; failure is
-  `return none` or `return err AgeErr.Negative`; `err x`, `some x` bind like `try`. `none`, `err e` take their type from
+  `return none` or `return err Negative`; `err x`, `some x` bind like `try`. `none`, `err e` take their type from
   the place they stand in (declaration, argument, `return`, the other side of `==`); alone
   it is R12. `some x` is for comparing: `x == some 3`; `x == 3` is R8. `ok x`
   exists only as a pattern.
 - `?T` has only `none`, `err …` needs `T!E`; before maths on a `?int`: `try`, `??` or `switch`.
 - **`try x`** (functions and tests only): the value of `x`, or the function returns at
   once with the same error or `none`. `try x or e` runs `e` only on failure and turns the
-  error into the function's own type: `e` is such a value, or `F.V` alone when that variant
-  holds exactly the cause (`try read() or AppErr.Io`; not for `?T`). Anything else with
+  error into the function's own type: `e` is such a value, or a variant alone when it
+  holds exactly the cause (`try read() or Io`; not for `?T`). Anything else with
   the error: `switch`. Another error type without `or` is R12.
   `try` binds like a sign: `try f(a) + try f(b)`; as a statement `try f()`.
 - **`a ?? b`**: `a` if it has a value, else `b` (evaluated only then); `a` is `?T` or `T!E`.
 - **`switch` (R10)** over `T!E`: `case ok n:` and `case err e:`; over `?T`:
   `case some n:` and `case none:`; `case ok:` for `void!E`; `_` skips the
-  value; both forms or a `default` are needed.
+  value; both forms or a `default` are needed. A pattern looks inside: `case err NoSeat(n):`;
+  then all variants or a last `case err e:` are needed.
 - **Use (R13).** A `T!E` or `?T` is always used: `try`, `??`, `switch`, argument,
   `return`, or discarded with `_ = f()`; a bare `f()` statement is R13.
 - **Equality and text (R28).** `==` compares `?T` with `?T` and `T!E` with `T!E`;
@@ -287,7 +289,7 @@ enum HallErr {
 }
 
 void!HallErr book(int n) {
-	if n > 5: return err HallErr.NoSeat(n)
+	if n > 5: return err NoSeat(n)
 	print("booked {n}")
 }
 
@@ -430,8 +432,8 @@ print(xs[i])
   arguments (counted, no deep copy) and never changes anything outside: a change to a captured name
   is R6 (`return the value or use a for loop`). Handles stay the same handle. `return` and `try`
   end only the literal; `break`/`continue` do not see an outer loop (R11). A stored value keeps its
-  copies: later changes to the names do not reach it. A literal cannot call its own variable (R4:
-  `unknown name`); recurse through a named function.
+  copies: later changes to the names do not reach it. A literal cannot call itself: use a
+  named function.
 - **Equality and text.** Same literal (source place) and equal captured values; `print(f)` shows
   `fn@main.dif:12:5` for a literal, the name for a named function or constructor (`add`, `Shape.Box`).
 - **Effect (R13).** A call has an effect if its function or one of its literals does (`print`, a call
@@ -494,7 +496,7 @@ receiver (`A Pair[A, B].left()`) and has none of its own. The only constraint is
 written; every instance is its own type and code (`Pair[int, str]`).
 
 - **Type from the place:** what the arguments leave open comes from where the value goes, as
-  for `none`, `[]`, `{}`: `[]int xs = empty()`, `Tree[int] t = Tree.Empty`,
+  for `none`, `[]`, `{}`: `[]int xs = empty()`, `Tree[int] t = Empty`,
   `int(int, int) f = max`, `Pair[int, str] p = Pair{first: 1, second: "a"}`. Type arguments
   stand only in types: `max[int](3, 5)`, `Tree[int].Empty` are R27; the fix removes them if
   every type stays the same. Else, and without a place (R27): declare a variable with the
@@ -519,7 +521,7 @@ enum Tree[T] {
 
 void main() {
 	Pair[int, str] p = Pair{first: max(3, 5), second: "a"}
-	Tree[int] t = Tree.Leaf(p.left())
+	Tree[int] t = Leaf(p.left())
 	print(p)
 	print(t)
 }
@@ -577,7 +579,6 @@ Output: `["Ada"]`, `Bo Ada`, `true`, `false`
 | prototype `int f();`, nested function | R3, S1 | one top-level function, any order |
 | `f(x)` result unused | R13 | `int y = f(x)` or `_ = f(x)` |
 | `shift(b, 5)` when `shift` takes `mut` | R6 | `shift(mut b, 5)` |
-| `case Free:` in a `switch` over an enum | R10 | `case Seat.Free:` |
 | assignment to an undeclared name | R2 | declare it: `int x = …` |
 
 ## Limits
