@@ -1,0 +1,118 @@
+// What `defer` can call (R23): each form runs on the values of its own line.
+use std.io
+use std.os
+
+struct File {
+	str name
+}
+
+void File.close(str why) {
+	print("close {self.name}: {why}")
+}
+
+bool!str File.flush() {
+	defer print("flush {self.name} ends")
+	return err("full")
+}
+
+enum Shape {
+	Dot
+	Line(int n)
+}
+
+void Shape.show() {
+	print(self)
+}
+
+const str WHY = "done"
+
+void each([]int xs, void(int) f) {
+	defer print("each ends")
+	for int x in xs { defer f(x) }
+}
+
+void Shape.become(mut self, int n) {
+	defer self.show()
+	defer print("become {n}")
+	self = Shape.Line(n)
+}
+
+T last_of[T]([]T xs, T other) {
+	defer print("last_of {xs}")
+	T r = xs.last() ?? other
+	defer print("found {r}")
+	return r
+}
+
+void show[T](T x) {
+	print("show {x}")
+}
+
+void twice[T](T x) {
+	defer show(x)
+	defer show([x, x])
+}
+
+void apply(void(str) f, str s) {
+	f(s)
+}
+
+void hello(str s) {
+	print("hello {s}")
+}
+
+void main() {
+	File f = File{name: "a"}
+	defer f.close(WHY)
+	defer _ = f.flush()
+	defer File{name: "literal"}.close("{f.name}!")
+	f.name = "b"
+
+	Shape s = Shape.Line(2)
+	defer s.show()
+	s = Shape.Dot
+	defer print(s)
+	s = Shape.Line(3)
+	print(s)
+
+	int n = 1
+	void(str) g = void(str t) {
+		defer print("literal ends with {n}")
+		print("literal {t} {n}")
+	}
+	defer g("one")
+	n = 2
+	defer apply(void(str t) { print("argument {t} {n}") }, "two")
+	defer apply(hello, "you")
+	g = hello
+	defer g("me")
+	n = 3
+
+	[]int xs = [1, 2, 3]
+	defer print(xs)
+	defer print(xs.len())
+	defer _ = xs.any(bool(int x) {
+		print("any {x} {n}")
+		return x == 2
+	})
+	defer _ = xs[0].min(n)
+	defer _ = xs.map(int(int x) { return x + n })
+	defer _ = (f.flush())
+	defer _ = io.read_file("/does/not/exist")
+	defer _ = os.env("HOME")
+	defer _ = u8(n)
+	defer assert(n == 3)
+	defer assert(n + 1 == 4)
+	xs = []
+	n = 4
+	print("{xs} {n}")
+
+	Shape t = Shape.Dot
+	t.become(9)
+	print(t)
+	each([7, 8], void(int x) { print("each {x}") })
+	print(last_of(["x", "y"], "z"))
+	print(last_of([], 4))
+	twice(5)
+	twice("five")
+}

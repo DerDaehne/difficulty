@@ -845,6 +845,10 @@ impl<'e> Walk<'e> {
                 self.expr(e);
                 self.pos(p);
             }
+            Stmt::Defer(call, p) => {
+                self.stmt(call);
+                self.pos(p);
+            }
         }
     }
 

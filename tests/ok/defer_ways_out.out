@@ -1,0 +1,95 @@
+block end
+  in the block
+  block, second
+  block, first
+  after the block
+  function
+not reached
+  reached
+  reached late
+  reached
+loops
+  continue inside
+  inner 0.0
+  case 2
+  inner 0.1
+  default
+  inner 0.2
+  round 0
+  continue inside
+  inner 1.0
+  break inside
+  inner 1.1
+  round 1 goes on
+  round 1
+  continue inside
+  inner 2.0
+  case 2
+  inner 2.1
+  round 2
+  function
+sources
+  list a
+  list b
+  map x 1
+  rune h
+  rune i
+  slice 6
+  slice 7
+value first
+  value 1
+  deferred
+1
+try
+  positive 1 ends
+  positive 2 ends
+  sum 3
+  not after a failure
+  tries ends
+ok(3)
+  positive 1 ends
+  positive -2 ends
+  tries ends
+err(Err.Low(-2))
+  positive -3 ends
+  tries_or ends
+err(Err.Deep(Err.Low(-3)))
+  positive -4 ends
+  error first 7
+  tries_or_value ends
+err(Err.Low(7))
+  tries_optional ends
+some(2)
+  tries_optional ends
+none
+  element 1
+  element 2
+  sum ends
+ok(3)
+  element 1
+  sum ends
+err(Err.Low(9))
+choice
+  branch value 3
+  branch of 3
+  after the choice
+  choice ends
+13
+  branch that returns
+  choice ends
+0
+  after the choice
+  choice ends
+9
+argument
+  positive 1 ends
+  the argument was fine
+  argument 1
+ok(1)
+  positive -1 ends
+err(Err.Low(-1))
+  all_return ends
+1
+  all_return ends
+2
+main ends

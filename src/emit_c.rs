@@ -338,6 +338,7 @@ fn emitter<'a>(unit: &Unit<'a>) -> Emitter<'a> {
         mtemps: Vec::new(),
         bufs: Vec::new(),
         scopes: Vec::new(),
+        held: HashMap::new(),
         loops: Vec::new(),
         used: Vec::new(),
         out: String::new(),
@@ -405,8 +406,10 @@ struct Emitter<'a> {
     mtemps: Vec<(Ty, String)>,
     /// Text builders of the current function (released on every exit).
     bufs: Vec<String>,
-    /// Values owned by the open blocks (C name, type), innermost last.
-    scopes: Vec<Vec<(Ty, String)>>,
+    /// What the open blocks do when they end, innermost last; each block from its last entry back.
+    scopes: Vec<Vec<AtEnd<'a>>>,
+    /// The receivers and arguments of deferred calls, by span: the variables that hold them (R23).
+    held: HashMap<(u32, u32), String>,
     /// `scopes.len()` at the start of the body of each open loop.
     loops: Vec<usize>,
     /// Temporaries used by the statement being emitted; released when it ends.
@@ -468,6 +471,7 @@ fn changes(stmts: &[Stmt], n: &str) -> bool {
         }
         Stmt::Return(e, _) => e.as_ref().is_some_and(|e| sets(e, n)),
         Stmt::Call(e) | Stmt::Discard(e, _) => sets(e, n),
+        Stmt::Defer(call, _) => changes(std::slice::from_ref(&**call), n),
         Stmt::Break(_) | Stmt::Continue(_) => false,
     })
 }
@@ -544,6 +548,9 @@ impl Emitter<'_> {
     /// place; `try` can leave the function, so it must happen before whatever follows it.
     /// `wrap_add` and its kin on integers and `len` change nothing: only their operands count.
     fn has_call(&self, e: &Expr) -> bool {
+        if self.held(e).is_some() {
+            return false;
+        }
         match &e.kind {
             ExprKind::Call(f, args) => match &f.kind {
                 ExprKind::Field(base, m)
@@ -595,6 +602,15 @@ impl Emitter<'_> {
             | ExprKind::BlockAfterCall => false,
         }
     }
+}
+
+/// What a block does on every way out.
+#[derive(Clone)]
+enum AtEnd<'a> {
+    /// Releases a value it owns: type and C name.
+    Release(Ty, String),
+    /// Runs the call of a `defer` (R23).
+    Call(&'a Stmt),
 }
 
 /// An operand of a call: an owned value (with the type of its place, so `T` becomes
@@ -946,29 +962,94 @@ impl<'a> Emitter<'a> {
         if !emit {
             return;
         }
-        for (t, n) in items.iter().rev() {
-            let l = format!("{};", self.drop_e(*t, n));
+        for item in items.iter().rev() {
+            let l = self.at_end(item);
             self.line(d, &l);
+        }
+    }
+
+    /// The C statement for one entry of a block that ends.
+    fn at_end(&mut self, item: &AtEnd<'a>) -> String {
+        match item {
+            AtEnd::Release(t, n) => format!("{};", self.drop_e(*t, n)),
+            AtEnd::Call(s) => self.deferred(s),
         }
     }
 
     fn own_local(&mut self, t: Ty, name: String) {
         if self.managed(t) {
             if let Some(s) = self.scopes.last_mut() {
-                s.push((t, name));
+                s.push(AtEnd::Release(t, name));
             }
         }
     }
 
+    /// Does an open block own the variable `name`?
+    fn owns(&self, name: &str) -> bool {
+        (self.scopes.iter().flatten()).any(|x| matches!(x, AtEnd::Release(_, n) if n == name))
+    }
+
+    /// The variable that holds `e` for a deferred call.
+    fn held(&self, e: &Expr) -> Option<&String> {
+        self.held.get(&(e.pos.offset, e.end))
+    }
+
+    /// `defer X` (R23): the receiver and the arguments of the call go into variables of the
+    /// block now; every way out of the block runs the call on them (`deferred`).
+    fn defer(&mut self, s: &'a Stmt, d: usize) {
+        for x in s.called().map_or(Vec::new(), |e| self.operands_of(e)) {
+            let t = self.ty(x);
+            let (ct, v) = (self.c_ty(t), self.expr(x));
+            let name = format!("df{}", self.uid);
+            self.uid += 1;
+            self.line(d, &format!("{ct} {name} = {v};"));
+            self.line(d, &format!("(void){name};"));
+            self.own_local(t, name.clone());
+            self.held.insert((x.pos.offset, x.end), name);
+        }
+        if let Some(scope) = self.scopes.last_mut() {
+            scope.push(AtEnd::Call(s));
+        }
+    }
+
+    /// What a call evaluates before it runs, left to right: the function value or the receiver,
+    /// then the arguments. Literals and constants stay in the call.
+    fn operands_of(&self, e: &'a Expr) -> Vec<&'a Expr> {
+        let ExprKind::Call(f, args) = &e.kind else {
+            unreachable!("the parser lets only a call be deferred")
+        };
+        let receiver = match &f.kind {
+            _ if matches!(self.ty(f), Ty::Func(_)) => Some(&**f),
+            ExprKind::Field(b, _) if self.enum_of(b).is_none() && self.module_of(b).is_none() => {
+                Some(&**b)
+            }
+            _ => None,
+        };
+        let operands = receiver.into_iter().chain(args);
+        operands.filter(|x| !self.plain(x)).collect()
+    }
+
+    /// The call of a `defer` at one way out of its block, with the release of what it used.
+    fn deferred(&mut self, s: &'a Stmt) -> String {
+        let Some(e) = s.called() else {
+            unreachable!("the parser lets only a call be deferred")
+        };
+        let mark = self.used.len();
+        let mut c = self.call_stmt(e);
+        for (t, n) in self.used.split_off(mark) {
+            let _ = write!(c, " {}", self.rel(t, &n));
+        }
+        c
+    }
+
     /// C statements that release everything the open blocks from `depth` on own and, with
     /// `temps`, every temporary and text builder (an exit leaves the function).
-    fn release_from(&self, depth: usize, temps: bool, except: Option<&str>) -> String {
+    fn release_from(&mut self, depth: usize, temps: bool, except: Option<&str>) -> String {
         let mut c = String::new();
-        for scope in self.scopes[depth.min(self.scopes.len())..].iter().rev() {
-            for (t, n) in scope.iter().rev() {
-                if except != Some(n.as_str()) {
-                    let _ = write!(c, "{}; ", self.drop_e(*t, n));
-                }
+        let open = self.scopes[depth.min(self.scopes.len())..].concat();
+        for item in open.iter().rev() {
+            if !matches!(item, AtEnd::Release(_, n) if except == Some(n.as_str())) {
+                let _ = write!(c, "{} ", self.at_end(item));
             }
         }
         if temps {
@@ -1253,6 +1334,7 @@ impl<'a> Emitter<'a> {
         self.loops.clear();
         self.used.clear();
         self.out.clear();
+        self.held.clear();
         self.derefs.clear();
         self.lows.clear();
         self.steady.clear();
@@ -1494,7 +1576,7 @@ impl<'a> Emitter<'a> {
             Stmt::Assign { pos, .. } | Stmt::If { pos, .. } | Stmt::While { pos, .. } => *pos,
             Stmt::For { pos, .. } | Stmt::Break(pos) | Stmt::Continue(pos) => *pos,
             Stmt::Switch { pos, .. } => *pos,
-            Stmt::Return(_, pos) | Stmt::Discard(_, pos) => *pos,
+            Stmt::Return(_, pos) | Stmt::Discard(_, pos) | Stmt::Defer(_, pos) => *pos,
             Stmt::Call(e) => e.pos,
         };
         if self.nested == 0 {
@@ -1573,28 +1655,24 @@ impl<'a> Emitter<'a> {
                 self.line(d, &format!("{{ {rel}{ok} }}"));
             }
             Stmt::Return(Some(e), _) => self.return_value(e, d),
-            Stmt::Call(e) => {
-                let t = self.ty(e);
-                let v = self.expr(e);
-                if self.managed(t) {
-                    let l = format!("{{ {} x_ = {v}; {}; }}", self.c_ty(t), self.drop_e(t, "x_"));
-                    self.line(d, &l);
-                } else if t == Ty::Void {
-                    self.line(d, &format!("{v};"));
-                } else {
-                    self.line(d, &format!("(void)({v});"));
-                }
+            Stmt::Call(e) | Stmt::Discard(e, _) => {
+                let l = self.call_stmt(e);
+                self.line(d, &l);
             }
-            Stmt::Discard(e, _) => {
-                let t = self.ty(e);
-                let v = self.expr(e);
-                if self.managed(t) {
-                    let l = format!("{{ {} x_ = {v}; {}; }}", self.c_ty(t), self.drop_e(t, "x_"));
-                    self.line(d, &l);
-                } else {
-                    self.line(d, &format!("(void)({v});"));
-                }
-            }
+            Stmt::Defer(call, _) => self.defer(call, d),
+        }
+    }
+
+    /// The C statement that evaluates `e` and drops its value.
+    fn call_stmt(&mut self, e: &'a Expr) -> String {
+        let t = self.ty(e);
+        let v = self.expr(e);
+        if self.managed(t) {
+            format!("{{ {} x_ = {v}; {}; }}", self.c_ty(t), self.drop_e(t, "x_"))
+        } else if t == Ty::Void {
+            format!("{v};")
+        } else {
+            format!("(void)({v});")
         }
     }
 
@@ -1611,7 +1689,7 @@ impl<'a> Emitter<'a> {
                 if self.managed(t) && t == self.ret && !self.derefs.contains(n.as_str()) =>
             {
                 let name = format!("d_{n}");
-                (self.scopes.iter().flatten().any(|(_, x)| *x == name)).then_some(name)
+                self.owns(&name).then_some(name)
             }
             _ => None,
         };
@@ -1877,6 +1955,9 @@ impl<'a> Emitter<'a> {
     /// The C text of a place that is only read: no count is raised. `None` if the
     /// expression is not such a place.
     fn place_ref(&mut self, e: &'a Expr) -> Option<String> {
+        if let Some(name) = self.held(e) {
+            return Some(name.clone());
+        }
         match &e.kind {
             ExprKind::Ident(n) if self.names.funcs.contains_key(n.as_str()) => None,
             // a generic function as a value (R27)
@@ -2003,14 +2084,20 @@ impl<'a> Emitter<'a> {
             return None;
         };
         let name = format!("d_{n}");
-        let owned = self.scopes.iter().flatten().any(|(_, x)| *x == name);
-        let ok = self.managed(t) && owned && !self.derefs.contains(n.as_str());
+        let ok = self.managed(t) && self.owns(&name) && !self.derefs.contains(n.as_str());
         (ok && self.info.moves.contains(&(e.pos.offset, e.end)))
             .then(|| format!("DIF_MOVE({name})"))
     }
 
     /// An owned value of the expression.
     fn expr(&mut self, e: &'a Expr) -> String {
+        if let Some(name) = self.held(e) {
+            // the call runs once on each way out: the value moves into it
+            return match self.managed(self.ty(e)) {
+                true => Self::take_temp(name),
+                false => name.clone(),
+            };
+        }
         if let Some(v) = self.info.folded.get(&(e.pos.offset, e.end)) {
             return self.int_const(self.ty(e), *v);
         }
@@ -2198,7 +2285,6 @@ impl<'a> Emitter<'a> {
             );
         }
         let r = self.c_ty(self.ret);
-        let rel = self.release_from(0, true, None);
         match (self.ret, or) {
             (Ty::Res(i), Some(o)) => {
                 let et = self.info.ress[i as usize].1;
@@ -2225,8 +2311,14 @@ impl<'a> Emitter<'a> {
                     self.c_ty(et)
                 )
             }
-            (Ty::Res(_), None) => format!("{{ {r} r_ = (({r}){{.e = {y}.e}}); {rel}return r_; }}"),
-            _ => format!("{{ {rel}return (({r}){{0}}); }}"),
+            (Ty::Res(_), None) => {
+                let rel = self.release_from(0, true, None);
+                format!("{{ {r} r_ = (({r}){{.e = {y}.e}}); {rel}return r_; }}")
+            }
+            _ => {
+                let rel = self.release_from(0, true, None);
+                format!("{{ {rel}return (({r}){{0}}); }}")
+            }
         }
     }
 
@@ -2368,6 +2460,9 @@ impl<'a> Emitter<'a> {
     /// The boolean skeleton of a condition: `&&`, `||`, `!`, parentheses and comparisons;
     /// anything else is a leaf. `call_later`: a call runs before the condition is decided.
     fn cond_tree(&mut self, e: &'a Expr, call_later: bool, skippable: bool) -> String {
+        if let Some(name) = self.held(e) {
+            return name.clone(); // decided at the `defer`: its operands are gone
+        }
         match &e.kind {
             ExprKind::Paren(x) => self.cond_tree(x, call_later, skippable),
             ExprKind::Unary("!", x) => {

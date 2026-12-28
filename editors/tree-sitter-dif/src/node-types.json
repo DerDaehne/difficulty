@@ -1023,47 +1023,99 @@
           "named": true
         },
         {
-          "type": "break_statement",
+          "type": "binary_expression",
           "named": true
         },
         {
-          "type": "const_declaration",
+          "type": "call_expression",
           "named": true
         },
         {
-          "type": "continue_statement",
+          "type": "false",
           "named": true
         },
         {
-          "type": "defer_statement",
+          "type": "field_expression",
           "named": true
         },
         {
-          "type": "expression_statement",
+          "type": "float",
           "named": true
         },
         {
-          "type": "for_statement",
+          "type": "function_literal",
           "named": true
         },
         {
-          "type": "if_statement",
+          "type": "identifier",
           "named": true
         },
         {
-          "type": "return_statement",
+          "type": "if_expression",
           "named": true
         },
         {
-          "type": "switch_statement",
+          "type": "index_expression",
           "named": true
         },
         {
-          "type": "variable_declaration",
+          "type": "integer",
           "named": true
         },
         {
-          "type": "while_statement",
+          "type": "list_literal",
+          "named": true
+        },
+        {
+          "type": "map_literal",
+          "named": true
+        },
+        {
+          "type": "none",
+          "named": true
+        },
+        {
+          "type": "parenthesized_expression",
+          "named": true
+        },
+        {
+          "type": "raw_string",
+          "named": true
+        },
+        {
+          "type": "rune",
+          "named": true
+        },
+        {
+          "type": "self",
+          "named": true
+        },
+        {
+          "type": "string",
+          "named": true
+        },
+        {
+          "type": "struct_literal",
+          "named": true
+        },
+        {
+          "type": "true",
+          "named": true
+        },
+        {
+          "type": "try_expression",
+          "named": true
+        },
+        {
+          "type": "type_instance",
+          "named": true
+        },
+        {
+          "type": "unary_expression",
+          "named": true
+        },
+        {
+          "type": "wrapped_value",
           "named": true
         }
       ]

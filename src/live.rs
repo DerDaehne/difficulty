@@ -270,6 +270,8 @@ impl<'c> Live<'c> {
                 }
             }
             Stmt::Call(e) | Stmt::Discard(e, _) => self.top(e, &[], live),
+            // the receiver and the arguments are read here, not where the call runs (R23)
+            Stmt::Defer(call, _) => self.stmt(call, live),
         }
     }
 

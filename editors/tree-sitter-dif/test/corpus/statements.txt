@@ -260,3 +260,33 @@ void main() {
             (call_expression
               (identifier)
               (arguments))))))))
+
+==================
+Deferred calls
+==================
+
+void f() {
+	defer g(1)
+	defer _ = xs.pop()
+}
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (defer_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (integer))))
+      (defer_statement
+        (assignment
+          (identifier)
+          (call_expression
+            (field_expression
+              (identifier)
+              (field_identifier))
+            (arguments)))))))

@@ -324,7 +324,8 @@ module.exports = grammar({
 
 		return_statement: ($) => seq("return", optional($._expression)),
 
-		defer_statement: ($) => seq("defer", $._statement),
+		// A call, or `_ = f()`.
+		defer_statement: ($) => seq("defer", choice($._expression, $.assignment)),
 
 		// A call, or the value of a branch of `if`.
 		expression_statement: ($) => $._expression,

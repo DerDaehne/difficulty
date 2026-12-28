@@ -279,6 +279,22 @@ pub enum Stmt {
     Return(Option<Expr>, Pos),
     Call(Expr),
     Discard(Expr, Pos),
+    /// `defer X`: a `Call` or a `Discard` that runs at the end of the block (R23).
+    Defer(Box<Stmt>, Pos),
+}
+
+impl Stmt {
+    /// The expression of a `Call` or `Discard` without parentheses around it.
+    pub fn called(&self) -> Option<&Expr> {
+        let (Stmt::Call(e) | Stmt::Discard(e, _)) = self else {
+            return None;
+        };
+        let mut inner = e;
+        while let ExprKind::Paren(x) = &inner.kind {
+            inner = x;
+        }
+        Some(inner)
+    }
 }
 
 #[derive(Debug, Clone)]

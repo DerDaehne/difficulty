@@ -399,6 +399,9 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R18.test_twice` |  | test "…" is declared twice |
 | `R28.no_print_value` |  | `…` has no value to print |
 | `R28.no_text_value` |  | `…` has no value to put into text |
+| `R23.changes` |  | defer cannot change a variable yet: `…` changes `…` |
+| `R23.not_a_call` |  | defer takes a call, not … |
+| `R23.try` |  | defer cannot use `try`: `…` runs when the block ends and cannot leave the function there |
 | `R25.default_param` | ja | parameters have no defaults |
 | `R25.named_argument` | ja | arguments are passed by position |
 | `R26.block_argument` | ja | a block after a call is not an argument |
@@ -782,7 +785,8 @@ main.dif:1:1: error[R2]: a type gets a second name with typedef
 ```ebnf
 block       = "{" { NL } [ stmt { NL { NL } stmt } { NL } ] "}" ;
 stmt        = var_decl | assign | if_stmt | while_stmt | for_stmt | switch_stmt
-            | "break" | "continue" | return_stmt | call_stmt | discard ;
+            | "break" | "continue" | return_stmt | call_stmt | discard
+            | defer_stmt ;                 (* defer_stmt: R23 *)
 if_stmt     = "if" expr block { "else" "if" expr block } [ "else" block ] ;
 assign      = place assign_op expr ;
 assign_op   = "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" ;
@@ -1771,7 +1775,7 @@ Teil 2b legt fest:
 - **Kanonisch** ist an einer `?T`-Stelle `x` statt `some(x)` (R31). `dif fmt` macht `some(x)` zu `x`, wenn die Stelle ein Ziel ist: Deklaration, Zuweisung, Argument, `return`, Feld, Element oder Wert einer Variante (Ausnahmen: §0.3b). Nie als Operand von `==` und `!=`: dort bleibt `x == some(3)` stehen (`x == 3` wäre `R8`). Der Compiler meldet `some(x)` an einem Ziel nicht.
 - **`ok(x)`** gibt es nur als Muster in `switch`; als Ausdruck ist es `R12`, Meldung `` `ok` is only a pattern in switch ``, Hinweis `return the value directly: return 1`.
 - `void` steht auch in `int!void` nur als Rückgabetyp (R2); `?T!E` mit `?T` als Wert ist erlaubt.
-- **`try x`** hat den Typ `T`, wenn `x` ein `T!E` oder `?T` ist, und gilt nur in Funktionen und `test`-Blöcken (R18). Ist `x` ein Fehler oder `none`, kehrt die Funktion sofort mit genau diesem Fehler bzw. `none` zurück; sonst rechnet der Ausdruck mit dem Wert weiter. `try` bindet wie ein Vorzeichen (§2): `try f(a) + try f(b)` ist `(try f(a)) + (try f(b))`. Als Anweisung steht `try f()` für den Aufruf `f()` (R3); der Wert `T` zählt für R13 wie das Ergebnis eines Aufrufs. Ein Vorzeichen steht vor `try`, nicht dahinter: `try -x` (ebenso `~`, `!`) ist `S1`, Meldung `` expected an expression, found `-` ``, Hinweis `the sign goes before try: -try x`, mit Fix.
+- **`try x`** hat den Typ `T`, wenn `x` ein `T!E` oder `?T` ist, und gilt nur in Funktionen und `test`-Blöcken (R18). Ist `x` ein Fehler oder `none`, kehrt die Funktion sofort mit genau diesem Fehler bzw. `none` zurück (vorher laufen die `defer` der offenen Blöcke, R23); sonst rechnet der Ausdruck mit dem Wert weiter. `try` bindet wie ein Vorzeichen (§2): `try f(a) + try f(b)` ist `(try f(a)) + (try f(b))`. Als Anweisung steht `try f()` für den Aufruf `f()` (R3); der Wert `T` zählt für R13 wie das Ergebnis eines Aufrufs. Ein Vorzeichen steht vor `try`, nicht dahinter: `try -x` (ebenso `~`, `!`) ist `S1`, Meldung `` expected an expression, found `-` ``, Hinweis `the sign goes before try: -try x`, mit Fix.
 
   | `x` | Funktion gibt | `try x` | `try x or e` |
   |---|---|---|---|
@@ -2643,7 +2647,7 @@ Teil 2b legt fest:
 - **Der Name** ist ein einfacher String ohne `{ }` und nicht leer; sonst `R18`, Meldung `a test needs a name` bzw. `a test name is plain text`, Hinweis `remove the { }`. Zwei Tests desselben Moduls mit gleichem Namen sind `R18` am zweiten Namen, Meldung `` test "sum" is declared twice ``, Hinweis `first declared at main.dif:1:6`.
 - **`expect(cond)`** ist eine eingebaute Funktion (§4) mit einer `bool`-Bedingung (R9). Sie steht nur direkt in einem `test`-Block, auch in `if`, `while`, `for` und `switch` darin; sonst `R18`, Meldung `` `expect` is only for tests ``, Hinweis `use assert(n > 0) in functions` (mit der Bedingung). Ist die Bedingung `false`, scheitert der Test an dieser Stelle; die übrigen Anweisungen laufen nicht mehr.
 - **Teilausdrücke.** Die Bedingung wird als Baum gelesen: `&&`, `||`, `!` und Klammern bilden das Gerüst, jeder Vergleich (`==`, `!=`, `<`, `<=`, `>`, `>=`) hat zwei Operanden, jeder andere Ausdruck am Blatt zählt für sich. Zu jedem Operanden und Blatt, das kein Literal und weder `true` noch `false` ist, zeigt der Fehlschlag die Zeile `<Quelltext> = <Wert>`; Werte stehen in der Textform von R28, ein `str` in Anführungszeichen. Jeder Quelltext erscheint einmal, in der Reihenfolge des Quelltexts; was wegen `&&`/`||` nicht ausgewertet wurde, fehlt. Jeder Teilausdruck wird nur einmal ausgewertet.
-- **`try` im Test** gilt für jedes `T!E` und `?T`, ohne dass der Test einen Fehlertyp hat (R12). Scheitert es, scheitert der Test an der Stelle des `try` mit `try failed: ` und der Textform des Fehlers bzw. `none`.
+- **`try` und `defer` im Test.** `try` gilt für jedes `T!E` und `?T`, ohne dass der Test einen Fehlertyp hat (R12). Scheitert es, scheitert der Test an der Stelle des `try` mit `try failed: ` und der Textform des Fehlers bzw. `none`. Wie bei einem falschen `expect` endet der Testprozess dort, ohne die `defer` der offenen Blöcke (R23); endet der Rumpf ohne Fehler, laufen sie.
 - **`expect_panic("text", void() { … })`** ist eine eingebaute Funktion (§4) und steht wie `expect` nur in einem `test`-Block (auch in einem Funktionsliteral darin); sonst `R18`, Meldung `` `expect_panic` belongs in a test ``, Hinweis `in a program assert(cond) aborts`. `text` ist ein String-Literal ohne `{ }` und nicht leer: ein leerer Text ist `R18`, Meldung `` expect_panic needs a message text ``, Hinweis `give the part of the panic message to look for`; ist er kein reines Literal (ein Name, eine Interpolation, eine Verkettung), ist es `R18`, Meldung `` the message of expect_panic is a plain string literal ``. Das zweite Argument ist ein Wert vom Typ `void()`, meist ein Literal; für `try` darin gilt R12 (ein `void()` hat keinen Ergebnistyp). Der Aufruf führt es in einem eigenen Prozess aus (Unix; Windows gehört nicht zu v0) und besteht, wenn es mit einem Panic (R14) abbricht, dessen Meldung (ohne `panic: ` und ohne Position) `text` enthält; nie wird gegen den Quelltext verglichen. Danach läuft der Test weiter, und es darf mehrere Aufrufe je Test geben. Die Ausgabe des Literals vor dem Panic erscheint wie jede Ausgabe des Tests. Bricht es nicht ab, oder mit einem anderen Panic, scheitert der Test an dem Aufruf. Ein `expect` darin, das scheitert, ist kein Panic, sondern ein Fehlschlag des Tests an dieser Stelle. `expect_panic` zählt für R13 als Wirkung. Der Kopf `test "x" panics "text" { }` der früheren Fassung ist `R18`, Meldung `` `panics` in the test head does not exist ``, Hinweis `expect_panic("text", void() { … })`, an `panics`; das `fix` setzt den Rumpf in ein Literal und fehlt, wenn der Rumpf ein `try` enthält oder der Text kein nicht leeres Literal ist.
 - **`dif test [pfad] [filter] [--all] [--json]`** übersetzt alle `.dif`-Dateien unter `pfad` (eine Datei oder ein Ordner, rekursiv; Standard `.`) und führt Tests aus; die Form von `main` wird nicht geprüft, und ein Abbruch in einem anderen Modul nennt dessen Datei und Stelle (in `--json` steht dann `failure.file`, `offset` zählt in dieser Datei). Es laufen die Tests, deren Name `filter` enthält (Groß- und Kleinschreibung zählt; ohne `filter` alle). Der Filter braucht also einen Pfad: `dif test . addition`. **Jeder Test läuft in einem eigenen Prozess**; ein Panic, ein Absturz in C-Code oder eine Zeitüberschreitung (10 Sekunden) trifft nur diesen Test. Die Tests laufen parallel, die Ausgabe steht in der Reihenfolge der Dateien (nach Pfad) und darin der Deklaration. Was ein Test mit `print` ausgibt, wird aufgefangen und nur bei einem Fehlschlag gezeigt. Doc-Tests, `--coverage` und `--sanitize` folgen mit v0.2.
 - **Text.** Je gescheitertem Test eine Zeile `FAIL <datei>:<zeile> test "<name>"` (der Name wie im Quelltext, maskiert wie ein `str` in einer Textform, R28; `<zeile>` ist die des Worts `test`, der Pfad so, wie ihn `dif test` gefunden hat). Ein bestandener Test hat keine Zeile; er zählt nur in der Schlusszeile. Mit `--all` steht in der Reihenfolge der Tests auch für ihn eine Zeile, `ok   <datei>:<zeile> test "<name>"`. Nach einer `FAIL`-Zeile stehen, um 4 Leerzeichen eingerückt: der Grund `<datei>:<zeile>:<spalte>: <Meldung>` (ohne Position nur die Meldung), darunter um 8 eingerückt die Zeilen der Teilausdrücke (bei `expect` und bei einem gescheiterten `assert`, R14), und, wenn der Test etwas ausgegeben hat, die Zeile `    output:` mit den Zeilen der Ausgabe, um 8 eingerückt. Zuletzt `test result: <n> passed, <m> failed`. Alles geht auf stdout.
@@ -2801,9 +2805,114 @@ main.dif:5:6: error[R18]: test "sum" is declared twice
 
 ### R23 — `defer`
 
-**Regel.** `defer X` führt X am Ende des umgebenden Blocks aus, als stünde es dort, auf jedem Weg hinaus (Ende, `return`, `try`, `break`); Argumente werden erst dann ausgewertet. Mehrere `defer` laufen in umgekehrter Reihenfolge. Ein Ergebnis vom Typ `T!E` braucht `_ =`. Ein Abbruch (R14) beendet das Programm ohne `defer`.
+**Regel.** `defer X` merkt den Aufruf X vor: Empfänger und Argumente werden sofort ausgewertet, der Aufruf läuft am Ende des umgebenden Blocks, auf jedem Weg hinaus (Ende, `return`, `try`, `break`, `continue`). Mehrere `defer` laufen in umgekehrter Reihenfolge. Ein Ergebnis vom Typ `T!E` braucht `_ =`. Ein Abbruch (R14) beendet das Programm ohne `defer`.
 
-*Ausarbeitung mit M4.*
+```ebnf
+defer_stmt  = "defer" ( call_stmt | discard ) ;   (* ein Aufruf ohne try *)
+```
+
+- **Auswertung.** An der `defer`-Zeile werden der Funktionswert oder der Empfänger und dann die Argumente ausgewertet, von links nach rechts (R29). Der Aufruf bekommt diese Werte, auch wenn sich die Variablen danach ändern. `try` in einem Argument ist erlaubt und läuft sofort; scheitert es, ist das `defer` nicht erreicht. Auch die Bedingung von `defer assert(a == b)` und `defer expect(a == b)` wird sofort ausgewertet; ist sie falsch, zeigt der Fehlschlag am Blockende ihren Text ohne die Werte der Teilausdrücke.
+- **Block.** Es zählt der innerste Block, auch ein Zweig von `if` als Wert, ein `case` und der Rumpf einer Schleife, eines Funktionsliterals oder eines Tests. Anders als in Go wartet `defer` nicht auf das Ende der Funktion: in einer Schleife läuft es am Ende jedes Durchlaufs.
+- **Wege hinaus.**
+
+| Weg | Verhalten |
+|---|---|
+| Blockende, `break`, `continue` | die `defer` aller Blöcke, die verlassen werden, von innen nach außen |
+| `return e`, `try x`, `try x or e` | erst der Wert bzw. der Fehler, dann die `defer`, dann zurück; der Rückgabewert ändert sich nicht mehr |
+| `if` als Wert | erst der Wert des Zweigs, dann dessen `defer` |
+| Abbruch (R14), `os.exit`, Signal | kein `defer` |
+| `expect` falsch oder `try` gescheitert in einem `test` | kein `defer`: der Testprozess endet dort |
+| Abbruch in einem `defer`-Aufruf | wie jeder Abbruch, mit der Stelle des Aufrufs; weitere `defer` entfallen |
+| `defer` nicht erreicht | läuft nicht |
+
+- **Lebensdauer.** Die ausgewerteten Werte gehören dem Block wie Variablen (R5): was vor dem `defer` deklariert ist, lebt beim Aufruf noch, was danach kam, ist schon frei.
+- **R13** gilt für X wie für die Anweisung ohne `defer`; der Hinweis nennt das `defer` mit: `` discard it explicitly with `defer _ = f()` ``. Ein Aufruf ohne Wirkung hat den Hinweis `remove the line`.
+- **`try`.** `defer try f()` ist `R23` am `try`, ID `R23.try`, Meldung `` defer cannot use `try`: `f()` runs when the block ends and cannot leave the function there ``, Hinweis `defer _ = f()` (`defer f()`, wenn `f` nichts liefert).
+- **Nur ein Aufruf.** Jede andere Anweisung hinter `defer` und jeder andere Ausdruck, auch hinter `_ =`, ist `R23` an ihrem Anfang, ID `R23.not_a_call`, Meldung `defer takes a call, not …` mit dem Text der Zuweisung, der Deklaration oder des Ausdrucks, dem ersten Wort jeder anderen Anweisung, `a block`, `a function literal` oder `the call of a function literal`; Hinweis `put the statements in a function and defer its call`, hinter einem Namen `to call it, write defer bye(…)`. Steht nichts hinter `defer`, zeigt die Meldung auf das `defer`: `defer takes a call, and none follows`, Hinweis `write the call on the same line: defer f(…)`.
+- **Noch nicht:** ein Aufruf mit `mut`-Argument oder einer Methode, die ihren Empfänger ändert, ist `R23` am Aufruf, ID `R23.changes`, Meldung `` defer cannot change a variable yet: `xs.push(1)` changes `xs` ``, Hinweis `without defer, write it before each way out of the block: xs.push(1)`.
+- Keine dieser Meldungen hat einen Fix.
+
+```dif
+void bye(str s) {
+	print("bye {s}")
+}
+
+int f() {
+	int n = 1
+	defer bye("{n}")
+	n = 2
+	defer bye("second")
+	return n
+}
+
+void main() {
+	print(f())
+}
+```
+
+Ausgabe: `bye second`, `bye 1`, `2`.
+
+```dif
+int!str part(int n) {
+	if n > 2 { return err("too big") }
+	return n
+}
+
+int!str sum() {
+	defer print("sum ends")
+	int s = 0
+	for int i in range(5) {
+		defer print("round {i} ends")
+		if i == 1 { continue }
+		s += try part(i + 1)
+	}
+	return s
+}
+
+void main() {
+	print(sum())
+}
+```
+
+Ausgabe: `round 0 ends`, `round 1 ends`, `round 2 ends`, `sum ends`, `err("too big")`.
+
+```dif error R23
+int!str close(int n) { return err("cannot close {n}") }
+
+void main() {
+	defer try close(1)
+}
+```
+
+```
+main.dif:4:8: error[R23]: defer cannot use `try`: `close(1)` runs when the block ends and cannot leave the function there
+  hint: defer _ = close(1)
+```
+
+```dif error R23
+void main() {
+	int x = 0
+	defer x = 1
+	print(x)
+}
+```
+
+```
+main.dif:3:8: error[R23]: defer takes a call, not `x = 1`
+  hint: put the statements in a function and defer its call
+```
+
+```dif error R23
+void add(mut []int xs) {
+	defer xs.push(1)
+	print(xs)
+}
+```
+
+```
+main.dif:2:8: error[R23]: defer cannot change a variable yet: `xs.push(1)` changes `xs`
+  hint: without defer, write it before each way out of the block: xs.push(1)
+```
 
 ### R24 — C-Callbacks mit Kontext
 

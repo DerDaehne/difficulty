@@ -12,7 +12,8 @@ struct FnState<'a> {
     temps: Vec<(String, String)>,
     mtemps: Vec<(Ty, String)>,
     bufs: Vec<String>,
-    scopes: Vec<Vec<(Ty, String)>>,
+    scopes: Vec<Vec<AtEnd<'a>>>,
+    held: HashMap<(u32, u32), String>,
     loops: Vec<usize>,
     used: Vec<(Ty, String)>,
     out: String,
@@ -34,6 +35,7 @@ impl<'a> Emitter<'a> {
             mtemps: std::mem::take(&mut self.mtemps),
             bufs: std::mem::take(&mut self.bufs),
             scopes: std::mem::take(&mut self.scopes),
+            held: std::mem::take(&mut self.held),
             loops: std::mem::take(&mut self.loops),
             used: std::mem::take(&mut self.used),
             out: std::mem::take(&mut self.out),
@@ -54,6 +56,7 @@ impl<'a> Emitter<'a> {
         self.mtemps = s.mtemps;
         self.bufs = s.bufs;
         self.scopes = s.scopes;
+        self.held = s.held;
         self.loops = s.loops;
         self.used = s.used;
         self.out = s.out;
@@ -322,6 +325,7 @@ impl<'a> Emitter<'a> {
             })
             .collect();
         let (pre, fv) = match &f.kind {
+            _ if self.held(f).is_some() => (String::new(), self.bor(f)),
             ExprKind::Ident(n) => (String::new(), self.name_ref(n)),
             _ => {
                 let t = self.ty(f);

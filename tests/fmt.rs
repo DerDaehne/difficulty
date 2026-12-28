@@ -66,6 +66,18 @@ fn case_stands_below_switch_and_its_statements_one_deeper() {
 }
 
 #[test]
+fn a_deferred_call_is_laid_out_like_the_call_without_defer() {
+    assert_body(
+        "defer   f( a,b )\nif x{\ndefer  _=xs . len( )\n}\n    defer g(\n1,\n2\n) // last\n",
+        "defer f(a, b)\nif x { defer _ = xs.len() }\ndefer g(\n\t1,\n\t2,\n) // last\n",
+    );
+    assert_body(
+        "defer each(xs,void(int q){\nf(q)\ng(q)\n})\nfor int i in xs{\ndefer f(i)\ng(i)\n}\n",
+        "defer each(xs, void(int q) {\n\tf(q)\n\tg(q)\n})\nfor int i in xs {\n\tdefer f(i)\n\tg(i)\n}\n",
+    );
+}
+
+#[test]
 fn a_continued_line_is_one_level_deeper_than_its_statement() {
     assert_body("int x=a+\nb*\nc\n", "int x = a +\n\tb *\n\tc\n");
     assert_body(

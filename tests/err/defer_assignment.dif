@@ -1,0 +1,6 @@
+// expect: error[R23] 4:8
+void main() {
+	int x = 0
+	defer x = 1
+	print(x)
+}

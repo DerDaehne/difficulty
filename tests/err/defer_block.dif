@@ -1,0 +1,6 @@
+// expect: error[R23] 3:8
+void main() {
+	defer {
+		print("bye")
+	}
+}

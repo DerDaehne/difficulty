@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::*;
-use crate::checker::closest;
+use crate::checker::{closest, flat};
 use crate::diag::{Diag, Pos};
 use crate::lexer::{StrPart, Tok, Token};
 use crate::value_hint::Unfilled;
@@ -349,6 +349,8 @@ struct Parser<'a> {
     ops: u32,
     expr_level: u32,
     unclosed: bool,
+    /// Where the statement behind the last `defer` starts.
+    deferred: Option<u32>,
     /// The function or test that holds the block being read.
     outer: Option<Outer>,
     /// Reserved words already reported as names; their uses are not reported again.
@@ -413,6 +415,7 @@ impl<'a> Parser<'a> {
             ops: 0,
             expr_level: 0,
             unclosed: false,
+            deferred: None,
             outer: None,
             reserved: Vec::new(),
             no_fn: false,
@@ -2930,6 +2933,7 @@ impl<'a> Parser<'a> {
                 };
                 Some(Stmt::Return(value, p))
             }
+            Tok::Kw("defer") => self.defer_stmt(),
             Tok::Kw("const") => self.var_decl(false).map(Stmt::Var),
             Tok::Kw("else") => {
                 self.err("S1.else_without_if", p, "`else` without `if`", None);
@@ -2972,6 +2976,61 @@ impl<'a> Parser<'a> {
             _ if self.decl_start() => self.var_decl(false).map(Stmt::Var),
             _ => self.expr_stmt(),
         }
+    }
+
+    /// `defer X` (R23): any other statement than a call is reported.
+    fn defer_stmt(&mut self) -> Option<Stmt> {
+        let pos = self.pos();
+        self.bump();
+        let at = self.pos();
+        if matches!(self.peek(), Tok::Nl | Tok::Eof | Tok::Semi | Tok::Op("}")) {
+            let hint = "write the call on the same line: defer f(…)".to_string();
+            self.err(
+                "R23.not_a_call",
+                pos,
+                "defer takes a call, and none follows",
+                Some(hint),
+            );
+            return None;
+        }
+        if self.is_op("{") {
+            self.skip_block();
+            self.not_a_call(at, "a block");
+            return None;
+        }
+        let first = describe(self.peek());
+        self.deferred = Some(at.offset);
+        let what = match self.stmt()? {
+            s @ (Stmt::Call(_) | Stmt::Discard(..)) if is_deferrable(&s) => {
+                return Some(Stmt::Defer(Box::new(s), pos));
+            }
+            Stmt::Var(_) | Stmt::Assign { .. } | Stmt::Call(_) | Stmt::Discard(..) => {
+                format!("`{}`", flat(self.text(at.offset, self.last_end)))
+            }
+            _ => first,
+        };
+        self.not_a_call(at, &what);
+        None
+    }
+
+    /// `defer x`, `defer void() { … }`, `defer void() { … }()`.
+    fn deferred_value(&mut self, e: &Expr) {
+        match &e.kind {
+            ExprKind::Ident(n) => {
+                let msg = format!("defer takes a call, not `{n}`");
+                let hint = format!("to call it, write defer {n}(…)");
+                self.err("R23.not_a_call", e.pos, msg, Some(hint));
+            }
+            ExprKind::FuncLit(_) => self.not_a_call(e.pos, "a function literal"),
+            ExprKind::Call(..) => self.not_a_call(e.pos, "the call of a function literal"),
+            _ => self.not_a_call(e.pos, &format!("`{}`", flat(self.expr_text(e)))),
+        }
+    }
+
+    fn not_a_call(&mut self, at: Pos, what: &str) {
+        let hint = "put the statements in a function and defer its call".to_string();
+        let msg = format!("defer takes a call, not {what}");
+        self.err("R23.not_a_call", at, msg, Some(hint));
     }
 
     /// `pub` inside a block: reported, then the statement behind it is read as without it.
@@ -3183,10 +3242,21 @@ impl<'a> Parser<'a> {
             }
         }
         match &e.kind {
+            ExprKind::Call(f, _)
+                if matches!(f.kind, ExprKind::FuncLit(_))
+                    && self.deferred == Some(e.pos.offset) =>
+            {
+                self.deferred_value(&e);
+                None
+            }
             ExprKind::Call(..) => Some(Stmt::Call(e)),
             ExprKind::FuncLit(l) if l.alt.is_some() => Some(Stmt::Call(e)),
             ExprKind::Try(x, _) if matches!(x.kind, ExprKind::Call(..)) => Some(Stmt::Call(e)),
             ExprKind::Missing => None,
+            _ if self.deferred == Some(e.pos.offset) => {
+                self.deferred_value(&e);
+                None
+            }
             kind => {
                 let text = self.expr_text(&e);
                 let hint = match kind {
@@ -4107,7 +4177,8 @@ impl<'a> Parser<'a> {
     fn statement_line(&self) -> bool {
         match self.peek() {
             Tok::Kw(
-                "return" | "break" | "continue" | "while" | "for" | "switch" | "const" | "else",
+                "return" | "break" | "continue" | "while" | "for" | "switch" | "const" | "else"
+                | "defer",
             ) => return true,
             Tok::Kw("if") => return false,
             Tok::Ident(w) if w == "_" && *self.peek_n(1) == Tok::Op("=") => return true,
@@ -5005,6 +5076,21 @@ fn open_bracket(s: &str) -> usize {
     0
 }
 
+/// Does the statement consist of a call? `try` before it is the checker's `R23.try`.
+fn is_deferrable(s: &Stmt) -> bool {
+    let Some(mut e) = s.called() else {
+        return false;
+    };
+    if let ExprKind::Try(x, _) = &e.kind {
+        e = x;
+    }
+    match &e.kind {
+        ExprKind::Call(..) | ExprKind::Missing => true,
+        ExprKind::FuncLit(l) => l.alt.is_some(),
+        _ => false,
+    }
+}
+
 fn can_start_stmt(t: &Tok) -> bool {
     matches!(
         t,
@@ -5016,6 +5102,7 @@ fn can_start_stmt(t: &Tok) -> bool {
                     | "break"
                     | "continue"
                     | "return"
+                    | "defer"
                     | "const"
                     | "void"
                     | "self"

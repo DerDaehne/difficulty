@@ -1,0 +1,5 @@
+// expect: error[R23] 3:8
+void add(mut []int xs) {
+	defer xs.push(1)
+	print(xs)
+}

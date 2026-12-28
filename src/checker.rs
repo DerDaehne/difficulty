@@ -2169,46 +2169,7 @@ impl<'a> Checker<'a> {
                 }
             }
             Stmt::Return(value, p) => self.ret(value.as_ref(), *p),
-            Stmt::Call(e) => {
-                let e = self.call_of(e);
-                if self.is_literal(e) {
-                    return self.literal_statement(e);
-                }
-                let before = self.diags.len();
-                self.last_callee = None;
-                self.last_effect = None;
-                let (t, _) = self.expr(e);
-                let effect = match (&self.derived, self.last_callee) {
-                    (Some(d), Some(id)) => d[id].effect,
-                    _ => self.last_effect.unwrap_or(true),
-                };
-                let effect = effect || self.lit_effect_in(e);
-                // in a copy (R27) the declaration decided: there it may be the plain `T`
-                let must_use = matches!(t, Ty::Opt(_) | Ty::Res(_)) && !self.in_copy(e);
-                if must_use {
-                    let text = flat(self.text(e));
-                    let msg = format!("result of `{text}` is never used");
-                    let hint = format!(
-                        "use it with try, ?? or switch, or discard it explicitly with `_ = {text}`"
-                    );
-                    self.err("R13.unused_result", e.pos, msg, Some(hint));
-                } else if t == Ty::Void
-                    && !effect
-                    && self.diags.len() == before
-                    && !matches!(e.kind, ExprKind::Try(..))
-                    && !self.in_cycle(self.last_callee)
-                {
-                    let text = flat(self.text(e));
-                    let msg = format!("call of `{text}` has no effect");
-                    let hint = self.no_effect_hint();
-                    self.err("R13.no_effect", e.pos, msg, Some(hint));
-                } else if t != Ty::Void && t != Ty::Err && !effect {
-                    let text = flat(self.text(e));
-                    let msg = format!("result of `{text}` is never used");
-                    let hint = format!("use it, or discard it explicitly with `_ = {text}`");
-                    self.err("R13.unused_result", e.pos, msg, Some(hint));
-                }
-            }
+            Stmt::Call(e) => self.call_stmt(e, false),
             Stmt::Discard(e, _) => {
                 let (t, _) = self.rvalue(e);
                 if t == Ty::Void {
@@ -2221,7 +2182,129 @@ impl<'a> Checker<'a> {
                     );
                 }
             }
+            Stmt::Defer(call, _) => self.defer(call),
         }
+    }
+
+    /// A call as a statement (R13), or the call of a `defer`.
+    fn call_stmt(&mut self, e: &'a Expr, deferred: bool) {
+        let e = self.call_of(e);
+        if self.is_literal(e) {
+            return self.literal_statement(e);
+        }
+        let before = self.diags.len();
+        self.last_callee = None;
+        self.last_effect = None;
+        let (t, _) = self.expr(e);
+        let effect = match (&self.derived, self.last_callee) {
+            (Some(d), Some(id)) => d[id].effect,
+            _ => self.last_effect.unwrap_or(true),
+        };
+        let effect = effect || self.lit_effect_in(e);
+        // in a copy (R27) the declaration decided: there it may be the plain `T`
+        let must_use = matches!(t, Ty::Opt(_) | Ty::Res(_)) && !self.in_copy(e);
+        if must_use {
+            let text = flat(self.text(e));
+            let msg = format!("result of `{text}` is never used");
+            let hint = match deferred {
+                true => format!("discard it explicitly with `defer _ = {text}`"),
+                false => format!(
+                    "use it with try, ?? or switch, or discard it explicitly with `_ = {text}`"
+                ),
+            };
+            self.err("R13.unused_result", e.pos, msg, Some(hint));
+        } else if t == Ty::Void
+            && !effect
+            && self.diags.len() == before
+            && !matches!(e.kind, ExprKind::Try(..))
+            && !self.in_cycle(self.last_callee)
+        {
+            let text = flat(self.text(e));
+            let msg = format!("call of `{text}` has no effect");
+            let hint = match deferred {
+                true => "remove the line".to_string(),
+                false => self.no_effect_hint(),
+            };
+            self.err("R13.no_effect", e.pos, msg, Some(hint));
+        } else if t != Ty::Void && t != Ty::Err && !effect {
+            let text = flat(self.text(e));
+            let msg = format!("result of `{text}` is never used");
+            let hint = match deferred {
+                true => format!("discard it explicitly with `defer _ = {text}`"),
+                false => format!("use it, or discard it explicitly with `_ = {text}`"),
+            };
+            self.err("R13.unused_result", e.pos, msg, Some(hint));
+        }
+    }
+
+    /// `defer X` (R23): X follows the rules of the statement without `defer`, and it neither
+    /// leaves the function nor changes a variable.
+    fn defer(&mut self, call: &'a Stmt) {
+        let Some(e) = call.called() else {
+            unreachable!("the parser lets only a call be deferred")
+        };
+        let before = self.diags.len();
+        let tried = match &e.kind {
+            ExprKind::Try(x, _) => Some(&**x),
+            _ => None,
+        };
+        let mut t = Ty::Err;
+        match (tried, call) {
+            (Some(x), _) => t = self.rvalue(x).0,
+            (None, Stmt::Call(_)) => self.call_stmt(e, true),
+            _ => self.stmt_kind(call),
+        }
+        let x = tried.unwrap_or(e);
+        if let Some(name) = self.changed_variable(x) {
+            // the advice of R13 would only lead here
+            let found = self.diags.split_off(before);
+            let unused = found.iter().any(|d| d.id == "R13.unused_result");
+            self.diags
+                .extend(found.into_iter().filter(|d| d.code != "R13"));
+            let discards = unused || matches!(call, Stmt::Discard(..)) && tried.is_none();
+            return self.deferred_change(e, x, &name, discards);
+        }
+        if tried.is_none() || self.diags.len() > before {
+            return;
+        }
+        let text = flat(self.text(x));
+        let msg = format!(
+            "defer cannot use `try`: `{text}` runs when the block ends and cannot leave the function there"
+        );
+        let discard = if t == Ty::Void { "" } else { "_ = " };
+        self.err(
+            "R23.try",
+            e.pos,
+            msg,
+            Some(format!("defer {discard}{text}")),
+        );
+    }
+
+    /// The variable that the call `e` takes as `mut` or changes as its receiver.
+    fn changed_variable(&self, e: &Expr) -> Option<String> {
+        let ExprKind::Call(_, args) = &e.kind else {
+            return None;
+        };
+        let known = self.call_changes.get(&(e.pos.offset, e.end));
+        let argument = args.iter().find_map(|a| match &a.kind {
+            ExprKind::Mut(x) => self.root_of(x).map(|r| r.0),
+            _ => None,
+        });
+        argument.or_else(|| known?.first().map(|r| r.0.clone()))
+    }
+
+    /// `e` is the deferred expression and `call` the call in it.
+    fn deferred_change(&mut self, e: &'a Expr, call: &'a Expr, name: &str, discards: bool) {
+        let msg = format!(
+            "defer cannot change a variable yet: `{}` changes `{name}`",
+            flat(self.text(call))
+        );
+        let hint = format!(
+            "without defer, write it before each way out of the block: {}{}",
+            if discards { "_ = " } else { "" },
+            flat(self.text(e))
+        );
+        self.err("R23.changes", call.pos, msg, Some(hint));
     }
 
     fn assign(&mut self, place: &'a Expr, op: &str, value: &'a Expr, pos: Pos) {
@@ -5072,7 +5155,7 @@ fn lit_only(e: &Expr) -> bool {
 
 /// A call over several lines as one line: each line break and the indentation after it is
 /// one space (R13).
-fn flat(s: &str) -> String {
+pub(crate) fn flat(s: &str) -> String {
     s.split('\n')
         .enumerate()
         .map(|(i, l)| if i == 0 { l } else { l.trim_start() })

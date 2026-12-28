@@ -1,0 +1,182 @@
+// `defer` on every way out of a block (R23), inner blocks first, each block backwards.
+enum Err {
+	Low(int n)
+	Deep(Err cause)
+}
+
+void say(str s) {
+	print("  {s}")
+}
+
+int shown(str s, int n) {
+	print("  {s} {n}")
+	return n
+}
+
+int!Err positive(int n) {
+	defer say("positive {n} ends")
+	if n < 0 { return err(Err.Low(n)) }
+	return n
+}
+
+?int half(int n) {
+	if n % 2 != 0 { return none }
+	return n / 2
+}
+
+void block_end() {
+	defer say("function")
+	if true {
+		defer say("block, first")
+		defer say("block, second")
+		say("in the block")
+	}
+	say("after the block")
+}
+
+void not_reached(bool early) {
+	defer say("reached")
+	if early { return }
+	defer say("reached late")
+}
+
+void loops() {
+	defer say("function")
+	for int i in range(4) {
+		defer say("round {i}")
+		int k = 0
+		while true {
+			defer say("inner {i}.{k}")
+			k += 1
+			if k == 1 {
+				defer say("continue inside")
+				continue
+			}
+			if i == 1 {
+				defer say("break inside")
+				break
+			}
+			switch k {
+			case 2:
+				defer say("case 2")
+				if i == 2 { return }
+			default:
+				defer say("default")
+			}
+			if k == 3 { break }
+		}
+		if i == 0 { continue }
+		say("round {i} goes on")
+	}
+}
+
+void sources() {
+	for str s in ["a", "b"] { defer say("list {s}") }
+	map[str]int m = {"x": 1}
+	for str k, int v in m { defer say("map {k} {v}") }
+	for rune r in "hi".runes() {
+		defer say("rune {r}")
+		if r == 'h' { continue }
+		break
+	}
+	for int x in [5, 6, 7].slice(1, 3) { defer say("slice {x}") }
+}
+
+int value_first() {
+	int n = 1
+	defer say("deferred")
+	return shown("value", n)
+}
+
+int!Err tries(int n) {
+	defer say("tries ends")
+	int a = shown("sum", try positive(1) + try positive(n))
+	defer say("not after a failure")
+	return a
+}
+
+int!Err tries_or(int n) {
+	defer say("tries_or ends")
+	int a = try positive(n) or Err.Deep
+	return a
+}
+
+int!Err tries_or_value(int n) {
+	defer say("tries_or_value ends")
+	int a = try positive(n) or Err.Low(shown("error first", 7))
+	return a
+}
+
+?int tries_optional(int n) {
+	defer say("tries_optional ends")
+	return try half(n)
+}
+
+int!Err sum([](int!Err) xs) {
+	int s = 0
+	defer say("sum ends")
+	for int x in try xs {
+		defer say("element {x}")
+		s += x
+	}
+	return s
+}
+
+int choice(int n) {
+	defer say("choice ends")
+	int v = 10 + if n > 0 {
+		defer say("branch of {n}")
+		shown("branch value", n)
+	} else if n == 0 {
+		defer say("branch that returns")
+		return 0
+	} else {
+		-1
+	}
+	say("after the choice")
+	return v
+}
+
+int!Err argument(int n) {
+	defer say("argument {try positive(n)}")
+	say("the argument was fine")
+	return n
+}
+
+int all_return(bool b) {
+	defer say("all_return ends")
+	if b { return 1 } else { return 2 }
+}
+
+void main() {
+	defer print("main ends")
+	print("block end")
+	block_end()
+	print("not reached")
+	not_reached(true)
+	not_reached(false)
+	print("loops")
+	loops()
+	print("sources")
+	sources()
+	print("value first")
+	print(value_first())
+	print("try")
+	print(tries(2))
+	print(tries(-2))
+	print(tries_or(-3))
+	print(tries_or_value(-4))
+	print(tries_optional(4))
+	print(tries_optional(5))
+	print(sum([1, 2]))
+	print(sum([1, err(Err.Low(9)), 2]))
+	print("choice")
+	print(choice(3))
+	print(choice(0))
+	print(choice(-1))
+	print("argument")
+	print(argument(1))
+	print(argument(-1))
+	print(all_return(true))
+	print(all_return(false))
+}

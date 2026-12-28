@@ -1,0 +1,53 @@
+text 1 0
+text 1
+given 1 0
+given 1
+["a1", "b1"]
+["a1"]
+["a1", "b1"]
+{"k1": [1]}
+{"k1": [1], "more": [1, 1]}
+Tree.Node(Tree.Leaf, "n1", Tree.Leaf)
+Tree.Node(Tree.Node(Tree.Leaf, "n1", Tree.Leaf), "root", Tree.Node(Tree.Leaf, "n1", Tree.Leaf))
+Doc{title: "t1", lines: ["l1"], marks: {"m": [1]}}
+Doc{title: "t1", lines: ["l1", "late"], marks: {"m": [1]}}
+ok!
+["ab"]
+ok("ab-[\"ab\", \"ab+\"]ab!")
+ok!
+["abcd"]
+err(Err.Bad("long abcd"))
+Tree.Node(Tree.Leaf, "ab", Tree.Leaf)
+ok("ab-[\"ab+\"]ab!")
+Tree.Node(Tree.Leaf, "abcd", Tree.Leaf)
+err(Err.Tree(Tree.Node(Tree.Leaf, "abcd", Tree.Leaf)))
+inner 1 0
+<base 1>inner 1
+base 0 0
+base 0
+["kept 1"]
+word 2
+other ["kept 1", "changed"]
+captured ["kept 1"] word 2
+word 2 0
+["kept 1"]
+part 0 0
+list ["part 50", "part 49"] 100
+part 100 100
+list ["part 150", "part 149"] 200
+part 200 200
+list ["part 250", "part 248"] 300
+part 300 300
+list ["part 350", "part 349"] 400
+part 400 400
+list ["part 450", "part 449"] 500
+part 500 500
+list ["part 550", "part 548"] 600
+part 600 600
+list ["part 650", "part 649"] 700
+part 700 700
+list ["part 750", "part 749"] 800
+part 800 800
+list ["part 850", "part 848"] 900
+part 900 900
+list ["part 950", "part 949"] 1000

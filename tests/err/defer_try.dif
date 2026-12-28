@@ -1,0 +1,8 @@
+// expect: error[R23] 7:8
+int!str close(int n) {
+	return err("cannot close {n}")
+}
+
+void main() {
+	defer try close(1)
+}
