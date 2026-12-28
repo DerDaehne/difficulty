@@ -6,16 +6,20 @@ impl<'a> Checker<'a> {
     /// `a <= b < c`: every pair is compared as if it stood alone (R9).
     pub(super) fn chain(&mut self, terms: &'a [Expr], ops: &[(&'static str, Pos)]) -> (Ty, Val) {
         let found: Vec<(Ty, Val)> = terms.iter().map(|x| self.expr(x)).collect();
-        let mut result = Ty::Bool;
+        let (mut result, mut value) = (Ty::Bool, Val::Known);
         for (k, (op, opos)) in ops.iter().enumerate() {
             let left = (&terms[k], found[k].0, found[k].1);
             let right = (&terms[k + 1], found[k + 1].0, found[k + 1].1);
-            if self.arith(op, op, left, right, *opos).0 == Ty::Err {
+            let (t, v) = self.arith(op, op, left, right, *opos);
+            if t == Ty::Err {
                 result = Ty::Err;
                 break; // the operand between two comparisons is reported once
             }
+            if v == Val::Runtime {
+                value = v;
+            }
         }
-        (result, Val::Runtime)
+        (result, value)
     }
 
     /// `Item{name}` where no variable `name` exists: reported as a field without a value.

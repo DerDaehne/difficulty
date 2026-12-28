@@ -2420,3 +2420,14 @@ enum E { A }
 void nothing(): print(2)
 
 void!E b(): nothing()
+
+==
+int f(): 1
+
+const bool LATE = f() < 2 < 3
+-- 3:19 R4.const_runtime: the value of the global const `LATE` is known only when the program runs
+   a global const is computed when the program is compiled; make it a variable in a function
+->
+int f(): 1
+
+const bool EARLY = 1 < 2 < 3

@@ -17,3 +17,8 @@ true
 end
 true
 true
+true
+false
+true
+false
+[true, false]
