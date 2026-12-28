@@ -18,6 +18,7 @@ use crate::lexer::Fmt;
 use crate::live::{self, CallChanges};
 use crate::parser::written_as;
 
+mod forms;
 mod generic;
 mod lit;
 mod missing;
@@ -26,6 +27,8 @@ use modules::Names;
 mod p2c;
 mod place;
 mod typedef;
+pub use forms::Forms;
+pub(crate) use forms::Span;
 pub use modules::{imports, order, Import, Whole};
 use place::{Given, Site};
 
@@ -232,6 +235,8 @@ pub struct Info {
     pub moves: HashSet<(u32, u32)>,
     /// Hints (`dif check --hints`): not errors.
     pub hints: Vec<Diag>,
+    /// What `dif fmt` may write shorter or in another order.
+    pub forms: Forms,
     /// The instance a call or a type application calls, by span: `max[int]` for `max(3, 5)` (R27),
     /// with the mark of its file.
     pub callees: HashMap<(u32, u32), String>,
@@ -322,6 +327,7 @@ pub fn check(whole: &Whole, stride: u32) -> (Vec<Diag>, Info, Asked) {
         lits: c.lits,
         moves: c.moves,
         hints: c.hints,
+        forms: c.forms.without_kept(),
         callees: c.callees,
         enum_bases: c.enum_bases,
         aliases,
@@ -613,6 +619,7 @@ struct Checker<'a> {
     lost_hints: HashMap<u32, String>,
     moves: HashSet<(u32, u32)>,
     hints: Vec<Diag>,
+    forms: Forms,
     /// Reading the place of an assignment (a map entry in it is R30).
     assigning: bool,
     /// A builtin method or function called last: does it have an effect (R13)?
@@ -792,6 +799,7 @@ impl<'a> Checker<'a> {
             lost_hints: HashMap::new(),
             moves: HashSet::new(),
             hints: Vec::new(),
+            forms: Forms::default(),
             assigning: false,
             last_effect: None,
             lit_float: false,
@@ -3634,6 +3642,9 @@ impl<'a> Checker<'a> {
             let shown = self.type_text(id, false);
             let msg = format!("`{shown}` needs a value for {}", list.join(", "));
             self.err("R5.missing_fields", e.pos, msg, Some(hint));
+        } else if ok {
+            let declared: Vec<&str> = fields.iter().map(|f| f.0).collect();
+            self.note_order(e, &declared, inits);
         }
         if fields
             .iter()
@@ -4439,6 +4450,9 @@ impl<'a> Checker<'a> {
     /// `at_place`, told where the value stands for the hint of a misplaced one.
     fn at_site(&mut self, want: Ty, e: &'a Expr, site: Site) -> (Ty, Val) {
         let decl = site.decl();
+        if matches!(site, Site::Compare) {
+            self.keep_some(e, true);
+        }
         if want == Ty::Err {
             // the type of the place was reported; an empty literal needs no second message
             let empty = match &e.kind {
@@ -4476,6 +4490,7 @@ impl<'a> Checker<'a> {
                 match want {
                     Ty::Res(i) => {
                         let et = self.ress[i as usize].1;
+                        self.keep_some(x, false);
                         let (_, v) = self.at_place(et, x, None);
                         self.note_error(site, et);
                         (want, if v == Val::Runtime { v } else { Val::Known })
@@ -4506,6 +4521,7 @@ impl<'a> Checker<'a> {
                     }
                     (Ty::Err, Val::Runtime)
                 } else {
+                    self.note_some(want, e, x);
                     (t, v)
                 }
             }
@@ -4594,6 +4610,7 @@ impl<'a> Checker<'a> {
                 return (Ty::Err, Val::Runtime);
             }
         };
+        self.keep_some(r, false);
         self.at_place(inner, r, None);
         (inner, Val::Runtime)
     }
@@ -4685,6 +4702,7 @@ impl<'a> Checker<'a> {
                 }
             }
         }
+        self.keep_some(&o.alt, false);
         self.at_place(f, &o.alt, None);
     }
 

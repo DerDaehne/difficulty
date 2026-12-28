@@ -1020,6 +1020,28 @@ fn c_of(files: &HashMap<String, String>) -> Option<String> {
     .ok()
 }
 
+/// The first line that differs in two C texts, numbers aside.
+fn other_line(a: &str, b: &str) -> Option<String> {
+    let (a, b) = (masked(a), masked(b));
+    let mut lines = a.lines().zip(b.lines());
+    let differs = lines.find(|(a, b)| a != b && !same_fields(a, b));
+    let shown = differs.map(|(a, b)| format!("{a}\n{b}"));
+    shown.or_else(|| (a.lines().count() != b.lines().count()).then(|| "one is longer".into()))
+}
+
+/// Two lines that set the fields of a struct in another order.
+fn same_fields(a: &str, b: &str) -> bool {
+    let parts = |line: &str| {
+        let mut parts: Vec<String> = line
+            .split([';', '{', '}'])
+            .map(|p| p.trim().into())
+            .collect();
+        parts.sort();
+        parts
+    };
+    a.contains(".f_") && parts(a) == parts(b)
+}
+
 #[test]
 fn the_c_of_every_program_stays_the_same_but_for_numbers() {
     let programs = programs();
@@ -1032,7 +1054,7 @@ fn the_c_of_every_program_stays_the_same_but_for_numbers() {
             .map(|(k, v)| (k.clone(), formatted(v).unwrap_or(v.clone())));
         let after = c_of(&new.collect()).unwrap_or_else(|| panic!("{name}: no longer compiles"));
         let before = c_of(&files).unwrap();
-        assert!(masked(&after) == masked(&before), "{name}: other C");
+        assert_eq!(other_line(&before, &after), None, "{name}");
     }
 }
 
@@ -1050,7 +1072,7 @@ fn the_c_of_every_program_is_the_same_with_other_blocks_and_commas() {
             changed += usize::from(other != want);
             files.insert("main.dif".into(), other);
             let after = c_of(&files).unwrap_or_else(|| panic!("{name}: no longer compiles"));
-            assert!(masked(&after) == masked(&before), "{name}: other C");
+            assert_eq!(other_line(&before, &after), None, "{name}");
         }
     }
     println!("{changed} programs with other blocks and commas");
@@ -1059,6 +1081,13 @@ fn the_c_of_every_program_is_the_same_with_other_blocks_and_commas() {
 
 fn output_of(name: &str, src: &str) -> String {
     let c = dif::compile("main.dif", src.as_bytes()).unwrap_or_else(|d| panic!("{name}: {d:#?}"));
+    let ran = run_c(name, &c);
+    assert_eq!((ran.1, ran.2), (String::new(), Some(0)), "{name}");
+    ran.0
+}
+
+/// What the program prints on both channels, and its exit code.
+fn run_c(name: &str, c: &str) -> (String, String, Option<i32>) {
     let dir = fresh_dir(&format!("run-{name}"));
     let (c_file, exe) = (dir.join("main.c"), dir.join("main"));
     std::fs::write(&c_file, c).unwrap();
@@ -1070,14 +1099,10 @@ fn output_of(name: &str, src: &str) -> String {
         .output()
         .unwrap();
     assert!(built.status.success(), "{name}: {}", text(&built.stderr));
-    let ran = Command::new(&exe).current_dir(&dir).output().unwrap();
-    assert_eq!(
-        (text(&ran.stderr), ran.status.code()),
-        (String::new(), Some(0)),
-        "{name}"
-    );
+    let mut run = Command::new(&exe);
+    let ran = run.current_dir(&dir).stdin(Stdio::null()).output().unwrap();
     std::fs::remove_dir_all(&dir).unwrap();
-    text(&ran.stdout)
+    (text(&ran.stdout), text(&ran.stderr), ran.status.code())
 }
 
 /// The one program that prints lines and columns of its source (`fn@main.dif:29:9`): a block that
@@ -1373,4 +1398,491 @@ fn strings_keep_every_byte_and_line_ends_outside_become_lf() {
     let src = format!("void f(){{\r\n  g({a},{b} ,{c})// c \r\n\r\n\r\n  s={d}\r\n}}\r\n");
     let want = format!("void f() {{\n\tg({a}, {b}, {c}) // c\n\n\ts = {d}\n}}\n");
     assert_layout(&src, &want);
+}
+
+const TYPES: &str = "\
+struct P {
+	?int x
+	int y = 0
+}
+
+struct Box[T] {
+	T v
+	int n
+}
+
+void Box[T].put(mut self, T v) {
+	self.v = v
+}
+
+struct Defaults {
+	int a = make(1)
+	int b = 2
+}
+
+struct Outer {
+	Defaults first
+	int second
+}
+
+struct Named {
+	int n
+	str text
+}
+
+enum E { Bad, Of(?int v) }
+
+enum Tree[T] { Leaf(T v), Maybe(?T v), Plain(?int v) }
+
+typedef ?int Perhaps
+
+int make(int n) {
+	return 6 / n
+}
+
+?int give(?int a) {
+	return a
+}
+
+T same[T](T x) {
+	return x
+}
+
+T first[T](?T a, T b, ?int c) {
+	print(c)
+	return a ?? b
+}
+
+?int!E both(?int n) {
+	return n
+}
+
+";
+
+/// The statement in a function where these names are declared: `a`, `n`, `xs`, `m` and `p`.
+fn with_types(statement: &str) -> String {
+    let names =
+        "\t?int a = none\n\tint n = 1\n\t[]?int xs = []\n\tmap[str]?int m = {}\n\tP p = P{x: a}\n";
+    let names = format!("{names}\tprint(\"{{a}} {{n}} {{xs}} {{m}} {{p}}\")\n");
+    let tail = "\tprint(\"{a} {n} {xs} {m} {p}\")\n";
+    let statement: String = statement.lines().map(|l| format!("\t{l}\n")).collect();
+    format!("{TYPES}void main() {{\n{names}{statement}{tail}}}\n")
+}
+
+fn assert_typed(old: &str, new: &str) {
+    let (old, new) = (with_types(old), with_types(new));
+    dif::compile("main.dif", old.as_bytes()).unwrap_or_else(|d| panic!("{d:#?}\n{old}"));
+    assert_layout(&old, &new);
+    dif::compile("main.dif", new.as_bytes()).unwrap_or_else(|d| panic!("{d:#?}\n{new}"));
+}
+
+/// The statement stays although another one in the same function changes.
+fn assert_typed_stays(statement: &str) {
+    let next_to = |other: &str| format!("{statement}\n?int other = {other}\nprint(other)");
+    assert_typed(&next_to("some(1)"), &next_to("1"));
+}
+
+#[test]
+fn some_at_a_target_of_an_optional_type_becomes_its_value() {
+    for (old, new) in [
+        // declaration, assignment, argument, `return`
+        ("?int d = some(3)", "?int d = 3"),
+        ("const ?int D = some(3)", "const ?int D = 3"),
+        ("a = some(n + 1)", "a = n + 1"),
+        ("xs[0] = some(3)", "xs[0] = 3"),
+        ("m[\"k\"] = some(3)", "m[\"k\"] = 3"),
+        ("p.x = some(3)", "p.x = 3"),
+        ("a = give(some(3))", "a = give(3)"),
+        ("xs.push(some(3))", "xs.push(3)"),
+        (
+            "?int(int) f = ?int(int q) { return some(q) }",
+            "?int(int) f = ?int(int q) { return q }",
+        ),
+        (
+            "?int!E(int) f = ?int!E(int q) { return some(q) }",
+            "?int!E(int) f = ?int!E(int q) { return q }",
+        ),
+        ("print(first(none, 1, some(2)))", "print(first(none, 1, 2))"),
+        // a branch, a field, an element, the value of a variant
+        (
+            "a = if n > 0 { some(1) } else if n < 0 { some(2) } else { none }",
+            "a = if n > 0 { 1 } else if n < 0 { 2 } else { none }",
+        ),
+        ("p = P{x: some(3)}", "p = P{x: 3}"),
+        ("print(P{x: some(3)} == p)", "print(P{x: 3} == p)"),
+        ("print(same(P{x: some(3)}))", "print(same(P{x: 3}))"),
+        (
+            "Box[?int] b = Box{v: some(3), n: 1}",
+            "Box[?int] b = Box{v: 3, n: 1}",
+        ),
+        (
+            "Box[?int] b = Box{v: a, n: 1}\nb.put(some(3))\nprint(b)",
+            "Box[?int] b = Box{v: a, n: 1}\nb.put(3)\nprint(b)",
+        ),
+        ("xs = [some(1), none, some(n)]", "xs = [1, none, n]"),
+        ("xs = repeat(some(1), 3)", "xs = repeat(1, 3)"),
+        (
+            "m = {\"a\": some(1), \"b\": none}",
+            "m = {\"a\": 1, \"b\": none}",
+        ),
+        ("E e = E.Of(some(3))", "E e = E.Of(3)"),
+        (
+            "Tree[int] t = Tree.Plain(some(3))",
+            "Tree[int] t = Tree.Plain(3)",
+        ),
+        // one inside the other
+        ("?P q = some(P{y: 1, x: some(2)})", "?P q = P{x: 2, y: 1}"),
+        ("?[]?int q = some([some(1), a])", "?[]?int q = [1, a]"),
+        // parentheses, line breaks and numbers
+        ("a = (some(3))", "a = (3)"),
+        ("a = some((3))", "a = (3)"),
+        ("a = some(\n\t3\n)", "a = 3"),
+        ("a = give(some(\n\t3\n))", "a = give(3)"),
+        ("?str s = some(`\n\ta\n\t`)", "?str s = `\n\ta\n\t`"),
+        ("?f64 h = some(1)", "?f64 h = 1"),
+        ("?f64 h = some(-5)", "?f64 h = -5"),
+        ("?f64 h = some(1.0 / 2.0)", "?f64 h = 1.0 / 2.0"),
+    ] {
+        let used = |s: &str| {
+            if let Some(name) = declared(s) {
+                format!("{s}\nprint({name})")
+            } else {
+                s.into()
+            }
+        };
+        assert_typed(&used(old), &used(new));
+    }
+}
+
+#[test]
+fn some_changes_in_a_file_without_struct_literals() {
+    assert_body("?int a = some(1)\nprint(a)\n", "?int a = 1\nprint(a)\n");
+}
+
+/// The name that a line declares, if it is no name of `with_types`; a function has no text.
+fn declared(line: &str) -> Option<String> {
+    let (left, _) = line.split_once(" = ")?;
+    let (ty, name) = left.rsplit_once(' ')?;
+    (!ty.ends_with(')')).then(|| name.to_string())
+}
+
+#[test]
+fn some_stays_where_its_value_alone_would_mean_something_else() {
+    for line in [
+        // no place, or the operand of a comparison
+        "print(some(3))",
+        "print(a == some(3))",
+        "print(some(3) != a)",
+        "print(a == (some(3)))",
+        "print(a == if n > 0 { some(3) } else { none })",
+        "print(xs == [some(3)])",
+        "print([some(3), a])",
+        "print(Tree.Leaf(a) == Tree.Leaf(some(3)))",
+        // the argument tells a type parameter
+        "print(same(some(3)))",
+        "print(same((some(3))))",
+        "print(same(if n > 0 { some(3) } else { a }))",
+        "print(same([some(3)]))",
+        "print(same([[some(3)]]))",
+        "print(same({\"k\": some(3)}))",
+        "print(same(repeat(some(3), 2)))",
+        "print(same(if n > 0 { some(3) } else { none }))",
+        "print(first(some(3), 1, none))",
+        "Tree[?int] t = Tree.Leaf(some(3))\nprint(t)",
+        "Tree[int] t = Tree.Maybe(some(3))\nprint(t)",
+        // `??T` and `?(T!E)`
+        "?Perhaps d = some(3)\nprint(d)",
+        "?(int!E) d = some(3)\nprint(d)",
+        "?(int!E) d = some(err(E.Bad))\nprint(d)",
+        // no target of R12
+        "a = (both(none) ?? some(3))",
+        "int!Perhaps d = err(some(3))\nprint(d)",
+        "?int!Perhaps(int) f = ?int!Perhaps(int q) { return try both(q) or some(3) }\nprint(f(1))",
+        // a calculation of `int` would become one of `f64`
+        "?f64 h = some(1 / 2)\nprint(h)",
+        "?[]f64 h = some([1 / 2, 2.5])\nprint(h)",
+        // comments, and a line break that would end the statement
+        "a = some( // why\n\t3)",
+        "a = some(3 // why\n)",
+        "a = some(n\n\t+ 1)",
+        // behind the end of a raw string stands no `]`
+        "[]?str t = [some(`\n\ta\n\t`)]\nprint(t)",
+        // in a string every byte stays
+        "print(\"{give( some(3) )}\")",
+    ] {
+        assert_typed_stays(line);
+    }
+}
+
+#[test]
+fn fields_follow_the_declaration_if_no_value_can_have_an_effect() {
+    for (old, new) in [
+        ("p = P{y: 2, x: 1}", "p = P{x: 1, y: 2}"),
+        ("p = P{y: p.y, x: a}", "p = P{x: a, y: p.y}"),
+        ("p = P{y: -2, x: none,}", "p = P{x: none, y: -2}"),
+        ("p = P{\n\ty: 2, x: 1\n}", "p = P{\n\tx: 1, y: 2,\n}"),
+        ("p = P{\n\ty: 2,\n\tx: 1,\n}", "p = P{\n\tx: 1,\n\ty: 2,\n}"),
+        (
+            "Box[[]P] b = Box{n: 1, v: [P{y: 1, x: 2}]}\nprint(b)",
+            "Box[[]P] b = Box{v: [P{x: 2, y: 1}], n: 1}\nprint(b)",
+        ),
+        (
+            "Box[map[str]str] b = Box{n: n, v: {\"{n}\": \"{p.y}\"}}\nprint(b)",
+            "Box[map[str]str] b = Box{v: {\"{n}\": \"{p.y}\"}, n: n}\nprint(b)",
+        ),
+        (
+            "Box[str] b = Box{n: 1, v: `\n\ta\n\t`,}\nprint(b)",
+            "Box[str] b = Box{v: `\n\ta\n\t`, n: 1}\nprint(b)",
+        ),
+        (
+            "Named s = Named{text: `\n\ta\n\t`, n: 1}\nprint(s)",
+            "Named s = Named{n: 1, text: `\n\ta\n\t`,}\nprint(s)",
+        ),
+        (
+            "Outer o = Outer{second: 1, first: Defaults{b: 1, a: 2}}\nprint(o)",
+            "Outer o = Outer{first: Defaults{a: 2, b: 1}, second: 1}\nprint(o)",
+        ),
+    ] {
+        assert_typed(old, new);
+    }
+    for line in [
+        "p = P{y: make(1), x: make(2)}",
+        "p = P{y: make(1), x: 2}",
+        "p = P{y: 1, x: xs[0]}",
+        "p = P{y: n + 1, x: 2}",
+        "p = P{y: -n, x: 2}",
+        "p = P{y: 1, x: if n > 0 { 1 } else { 2 }}",
+        "p = P{y: 1, x: \"{make(1)}\".len()}",
+        "p = P{y: 1, x: P{y: make(1), x: 1}.x}",
+        "p = P{\n\ty: 2, // the larger one\n\tx: 1,\n}",
+        "p = P{\n\t// the larger one\n\ty: 2,\n\tx: 1,\n}",
+        "p = P{y: 2, x: 1, // the smaller one\n}",
+        "Box[str] b = Box{n: 1, v: \"{make(1)}\"}\nprint(b)",
+        // the default of `a` may abort
+        "Outer o = Outer{second: 1, first: Defaults{b: 1}}\nprint(o)",
+    ] {
+        assert_typed_stays(line);
+    }
+}
+
+#[test]
+fn a_struct_of_another_module_gives_the_order_of_its_own_declaration() {
+    let dir = fresh_dir("module-order");
+    std::fs::create_dir(dir.join("lib")).unwrap();
+    let shapes =
+        "pub struct Size {\n\tint w\n\t?int h\n}\n\npub struct Pair[A, B] {\n\tA a\n\tB b\n}\n";
+    std::fs::write(dir.join("lib/shapes.dif"), shapes).unwrap();
+    let old = "use lib.shapes\n\n// another order than in the module\nstruct Size {\n\t?int h\n\tint w\n}\n\nvoid main() {\n\tshapes.Size s = shapes.Size{h: some(2), w: 1}\n\tSize t = Size{w: 1, h: some(2)}\n\tshapes.Pair[int, ?Size] p = shapes.Pair{b: some(Size{w: 3, h: none}), a: 1}\n\tprint(\"{s} {t} {p}\")\n}\n";
+    let new = old
+        .replace("{h: some(2), w: 1}", "{w: 1, h: 2}")
+        .replace("{w: 1, h: some(2)}", "{h: 2, w: 1}")
+        .replace(
+            "{b: some(Size{w: 3, h: none}), a: 1}",
+            "{a: 1, b: Size{h: none, w: 3}}",
+        );
+    std::fs::write(dir.join("main.dif"), old).unwrap();
+    let ran = dif(&dir, &["run", "main.dif"], "");
+    assert_eq!(ran.2, 0, "{ran:?}");
+    assert_eq!(dif(&dir, &["fmt", "-"], old), said(&new, 0));
+    assert_eq!(
+        dif(&dir, &["fmt", "main.dif"], ""),
+        said("formatted main.dif\n", 0)
+    );
+    assert_eq!(std::fs::read_to_string(dir.join("main.dif")).unwrap(), new);
+    assert_eq!(dif(&dir, &["run", "main.dif"], ""), ran);
+    // the modules of a file below the named folder are found from that folder
+    std::fs::write(dir.join("lib/user.dif"), old).unwrap();
+    assert_eq!(
+        dif(&dir, &["fmt", "."], ""),
+        said("formatted lib/user.dif\n", 0)
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.join("lib/user.dif")).unwrap(),
+        new
+    );
+    // only the named file is written
+    assert_eq!(
+        std::fs::read_to_string(dir.join("lib/shapes.dif")).unwrap(),
+        shapes
+    );
+}
+
+#[test]
+fn with_an_error_in_types_or_modules_only_the_forms_with_types_stay_out() {
+    let dir = fresh_dir("no-types");
+    let program = |head: &str, value: &str| {
+        format!("{head}struct P {{\n\tint x\n\tint y\n}}\nvoid main() {{\n\t?int a = some(1)\n\tprint(\"{{a}} {{P{{y: 2, x: 1}}}}\")\n\tP p = P{{y: 2, x: {value}}}\n\tprint(p)\n}}\n").replace("{P{y: 2, x: 1}}", "")
+    };
+    std::fs::write(
+        dir.join("broken.dif"),
+        "pub int one() {\n\treturn \"1\"\n}\n",
+    )
+    .unwrap();
+    let untidy = |s: &str| s.replace("(p)", "( p )");
+    for (head, value) in [("", "\"1\""), ("use gone\n", "1"), ("use broken\n", "1")] {
+        let src = program(head, value);
+        assert_eq!(dif(&dir, &["fmt", "-"], &untidy(&src)), said(&src, 0));
+    }
+    let fine = program("", "1");
+    let typed = fine
+        .replace("some(1)", "1")
+        .replace("{y: 2, x: 1}", "{x: 1, y: 2}");
+    assert_eq!(dif(&dir, &["fmt", "-"], &untidy(&fine)), said(&typed, 0));
+}
+
+/// `some(…)` around the values of the programs of the repository, one at a time and then around
+/// all that take it. The C of the new text is that of the old one, or both programs print the same.
+#[test]
+fn some_around_any_value_means_the_same_after_formatting() {
+    let (mut gone, mut kept, mut ran) = (0, 0, 0);
+    for (k, (name, mut files)) in programs().into_iter().enumerate() {
+        let src = formatted(&files["main.dif"]).unwrap();
+        let mut other_c = Vec::new();
+        // every fourth, as all of them take minutes in a debug build
+        for (from, to) in values(&src).into_iter().skip(k % 4).step_by(4) {
+            let old = with_some(&src, &[(from, to)]);
+            files.insert("main.dif".into(), old.clone());
+            let Some(before) = c_of(&files) else {
+                continue;
+            };
+            let new = assert_only_forms_change(&name, &old);
+            files.insert("main.dif".into(), new.clone());
+            let after = c_of(&files).unwrap_or_else(|| panic!("{name}: no longer compiles\n{new}"));
+            let stays = old.matches("some(").count() == new.matches("some(").count();
+            kept += usize::from(stays);
+            gone += usize::from(!stays);
+            if other_line(&before, &after).is_some() {
+                assert!(!stays, "{name}: {old}\n--- got\n{new}");
+                let inside = other_c.last().is_some_and(|l: &(usize, usize)| from < l.1);
+                if !inside {
+                    other_c.push((from, to));
+                }
+            }
+        }
+        if other_c.is_empty() {
+            continue;
+        }
+        let old = with_some(&src, &other_c);
+        files.insert("main.dif".into(), old.clone());
+        let before = c_of(&files).unwrap();
+        files.insert("main.dif".into(), formatted(&old).unwrap());
+        let after = c_of(&files).unwrap();
+        assert_eq!(
+            run_c("some-old", &before),
+            run_c("some-new", &after),
+            "{name}\n{old}"
+        );
+        ran += 1;
+    }
+    println!("{gone} values lost their some(…), {kept} kept it, {ran} programs ran");
+    assert!(gone >= 20 && kept >= 100, "{gone} {kept}");
+}
+
+fn with_some(src: &str, values: &[(usize, usize)]) -> String {
+    let mut out = src.to_string();
+    for &(from, to) in values.iter().rev() {
+        out.replace_range(from..to, &format!("some({})", &src[from..to]));
+    }
+    out
+}
+
+/// The spans of the values that fill the space behind `=`, `return`, `(`, `[`, `,` or `:`.
+fn values(src: &str) -> Vec<(usize, usize)> {
+    let toks = lexer::lex(src).0;
+    let text = |k: usize| {
+        toks.get(k)
+            .map_or("", |t| &src[t.pos.offset as usize..t.end as usize])
+    };
+    let mut found = Vec::new();
+    for k in 1..toks.len() {
+        let starts = matches!(text(k - 1), "=" | "return" | "(" | "[" | "," | ":");
+        // `map` takes any type of value there, but only functions have C
+        let of_map = k > 1 && text(k - 2) == "map" && text(k - 1) == "(";
+        let empty = matches!(toks[k].tok, Tok::Nl | Tok::Eof) || text(k) == ")";
+        if !starts || of_map || empty {
+            continue;
+        }
+        let (mut depth, mut end) = (0, k);
+        while end < toks.len() {
+            let closes = matches!(text(end), ")" | "]" | "}");
+            let ends = closes || text(end) == "," || matches!(toks[end].tok, Tok::Nl | Tok::Eof);
+            if depth == 0 && ends {
+                break;
+            }
+            depth += i32::from(matches!(text(end), "(" | "[" | "{")) - i32::from(closes);
+            end += 1;
+        }
+        if end > k {
+            found.push((toks[k].pos.offset as usize, toks[end - 1].end as usize));
+        }
+    }
+    found
+}
+
+/// The fields of every struct literal in the programs of the repository backwards, one literal at
+/// a time: they come back in order, or stay because a value may have an effect.
+#[test]
+fn fields_written_backwards_come_back_or_stay() {
+    let (mut sorted, mut kept) = (0, 0);
+    for (name, mut files) in programs() {
+        let src = formatted(&files["main.dif"]).unwrap();
+        for fields in struct_literals(&src) {
+            let mut old = src.clone();
+            for (place, field) in fields.iter().rev().zip(&fields) {
+                old.replace_range(place.0..place.1, &src[field.0..field.1]);
+            }
+            files.insert("main.dif".into(), old.clone());
+            let Some(before) = c_of(&files) else { continue };
+            let new = assert_only_forms_change(&name, &old);
+            files.insert("main.dif".into(), new.clone());
+            let after = c_of(&files).unwrap_or_else(|| panic!("{name}: no longer compiles\n{new}"));
+            assert_eq!(
+                other_line(&before, &after),
+                None,
+                "{name}\n{old}\n--- got\n{new}"
+            );
+            if new == src {
+                sorted += 1;
+            } else {
+                assert_eq!(new, old, "{name}");
+                kept += 1;
+            }
+        }
+    }
+    println!("{sorted} literals sorted, {kept} kept");
+    assert!(sorted >= 50 && kept >= 20, "{sorted} {kept}");
+}
+
+/// The spans of the fields of each struct literal with at least two that have different lengths
+/// or texts, on one line.
+fn struct_literals(src: &str) -> Vec<Vec<(usize, usize)>> {
+    let toks = lexer::lex(src).0;
+    let text = |k: usize| {
+        toks.get(k)
+            .map_or("", |t| &src[t.pos.offset as usize..t.end as usize])
+    };
+    let mut found = Vec::new();
+    for open in 1..toks.len() {
+        let named = matches!(toks[open - 1].tok, Tok::Ident(_));
+        if text(open) != "{" || !named || text(open + 2) != ":" {
+            continue;
+        }
+        let (mut depth, mut k) = (0, open + 1);
+        let mut fields = vec![(toks[k].pos.offset as usize, 0)];
+        while depth > 0 || text(k) != "}" {
+            depth += i32::from(matches!(text(k), "(" | "[" | "{"));
+            depth -= i32::from(matches!(text(k), ")" | "]" | "}"));
+            if depth == 0 && text(k) == "," && text(k + 1) != "}" {
+                fields.last_mut().unwrap().1 = toks[k - 1].end as usize;
+                fields.push((toks[k + 1].pos.offset as usize, 0));
+            }
+            k += 1;
+        }
+        fields.last_mut().unwrap().1 = toks[k - 1].end as usize;
+        let one_line = !src[fields[0].0..fields[fields.len() - 1].1].contains('\n');
+        if fields.len() > 1 && one_line {
+            found.push(fields);
+        }
+    }
+    found
 }

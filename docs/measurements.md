@@ -477,3 +477,17 @@ um Operatoren. AMD Ryzen 7 7800X3D unter Last, `dif` als Release-Build, elf Läu
 | `dif check` derselben Datei zum Vergleich | 29,5 | – |
 
 Das Ziel von 100 ms ist erreicht. Beide Fassungen ergeben dieselben Bytes.
+
+Für `some(x)` und die Feldreihenfolge braucht `dif fmt` die Typen und prüft das Programm, aber nur
+wenn die Datei ein `some(` außerhalb eines Musters oder ein Struct-Literal enthält. 500 erzeugte
+Funktionen mit rund 10 500 Zeilen, dieselbe Maschine unter Last, 15 Läufe mit `--check` in ms:
+
+| Datei | Minimum | Median |
+|---|---|---|
+| ohne `some(` und Struct-Literal | 24 | 29 |
+| beides je Funktion, schon in der Form | 50 | 69 |
+| beides je Funktion, umzuschreiben (1 500 Stellen) | 98 | 113 |
+| `dif check` der mittleren Datei zum Vergleich | 25 | 34 |
+
+Umgeschriebenes wird noch einmal geprüft, bevor es angeordnet wird; das kostet die Zeit in der
+dritten Zeile.

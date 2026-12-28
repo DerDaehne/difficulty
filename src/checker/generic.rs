@@ -909,6 +909,15 @@ impl<'a> Checker<'a> {
         out
     }
 
+    /// `some(x)` stays in the arguments that tell one of the `n` type parameters.
+    fn keep_telling(&mut self, pats: &[Pat], pairs: &[(usize, &'a Expr)], n: usize) {
+        for (j, a) in pairs {
+            if (0..n).any(|i| mentions(&pats[*j], i)) {
+                self.keep_some(a, true);
+            }
+        }
+    }
+
     /// Infers the type parameters from the arguments and reports a conflict between two of
     /// them (`false`).
     fn infer(
@@ -1234,6 +1243,7 @@ impl<'a> Checker<'a> {
         let written = targs.and_then(|ts| self.written_types(ts, n, &result_only));
         let all_written = written.iter().flatten().filter(|b| b.is_some()).count() == n;
         let pairs = Self::arg_pairs(&g.params, args);
+        self.keep_telling(pats, &pairs, n);
         let mut told: Binds = vec![None; n];
         if all_written {
             self.quiet(|c| c.infer(&g.tparams, pats, &pairs, &pnames, &mut told));
@@ -1463,6 +1473,7 @@ impl<'a> Checker<'a> {
             .enumerate()
             .filter(|(k, _)| *k < pats.len())
             .collect();
+        self.keep_telling(pats, &pairs, n);
         let mut told: Binds = vec![None; n];
         if written.is_some() {
             self.quiet(|c| c.infer(tps, pats, &pairs, &pnames, &mut told));

@@ -8,6 +8,7 @@ pub mod emit_c;
 pub mod files;
 mod fmt;
 mod fmt_forms;
+mod fmt_typed;
 pub mod generics;
 pub mod lexer;
 pub mod live;
@@ -162,7 +163,8 @@ fn fix_with(
 }
 
 /// `dif fmt` on the start file (spec §0): its text in the one layout, or the lexical and syntax
-/// errors that prevent it, as `dif check` words them. Errors in names and types do not matter.
+/// errors that prevent it, as `dif check` words them. With errors in names, types or modules only
+/// the forms that need types are left as they are.
 pub fn format_program(start: &Start, source: &dyn Source) -> Result<String, Vec<Diag>> {
     on_big_stack(|| {
         let src = lexer::decode(start.bytes).map_err(|_| syntax_diags(start, source))?;
@@ -173,11 +175,22 @@ pub fn format_program(start: &Start, source: &dyn Source) -> Result<String, Vec<
         } else {
             vec![]
         };
-        if diags.is_empty() {
-            Ok(fmt::format(src, &toks, &marks))
-        } else {
-            Err(diags)
+        if !diags.is_empty() {
+            return Err(diags);
         }
+        let forms = |text: &str| {
+            let bytes = text.as_bytes();
+            let program = front(&Start { bytes, ..*start }, source).ok()?;
+            Some(program.info.forms)
+        };
+        // the types are those of the laid out text: a wrong type in a pattern is gone there
+        let text = fmt::format(src, &toks, &marks);
+        let Some(shorter) = fmt_typed::rewritten(&text, forms) else {
+            return Ok(text);
+        };
+        let (toks, lexical) = lexer::lex(&shorter);
+        let (_, marks) = parser::marks(&shorter, &toks, &lexical);
+        Ok(fmt::format(&shorter, &toks, &marks))
     })
 }
 

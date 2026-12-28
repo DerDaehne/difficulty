@@ -4,6 +4,12 @@ struct Point {
 	map[str]?int seen = {}
 }
 
+struct Seat {
+	?int row = none
+	?str name
+	Point at
+}
+
 enum Size {
 	Small
 	Big(int w, int h)
@@ -35,6 +41,17 @@ int apply(
 			2,
 		)
 	}
+}
+
+?int row_of(?Seat s, ?int other) {
+	Seat first = Seat{row: other, name: "a", at: Point{x: -1, seen: {"a": 1}}}
+	?Seat last = Seat{
+		name: "b", at: Point{x: 1},
+	}
+	[]?Seat all = [first, s,
+		last]
+	if all[0] == some(first) { return all.len() }
+	return if other == some(1) { 2 } else { row_of(first, 3) }
 }
 
 bool same(Point p, Size s, int!str r) {
