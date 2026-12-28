@@ -9,7 +9,7 @@ use std::process::Command;
 const LIST: &str = "` is not how a list is written: `[]` goes in front of the element type";
 const MAP: &str = "` is not how a map is written: a map type starts with `map`";
 const ARRAY: &str = "` is an array of fixed size, which does not exist";
-const POINTER: &str = "pointers do not exist";
+const POINTER: &str = ", and pointers do not exist";
 const PROTOTYPE: &str = "` is declared twice, and here it has no body";
 const PROTOTYPE_HINT: &str = "remove this line: functions may be used before they are declared";
 

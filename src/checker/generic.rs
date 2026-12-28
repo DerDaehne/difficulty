@@ -7,6 +7,7 @@
 
 use super::*;
 use crate::generics::{self, Flow, Request, MAX_TEXT};
+use crate::parser::type_written;
 
 /// A written type with holes: the type parameters of a generic declaration are `Param(i)`.
 #[derive(Clone, Debug)]
@@ -1135,10 +1136,7 @@ impl<'a> Checker<'a> {
     }
 
     fn report_old_form(&mut self, id: &'static str, (from, to): (u32, u32), hint: String) {
-        let msg = format!(
-            "type arguments are written only in types; remove `{}`",
-            self.span(from, to)
-        );
+        let msg = extra_type_args(self.span(from, to));
         self.err(id, self.pos_at(from), msg, Some(hint));
     }
 
@@ -1576,7 +1574,7 @@ impl<'a> Checker<'a> {
                 return Some(id);
             }
         }
-        let msg = format!("the type arguments of `{name}` come from the place on the left");
+        let msg = format!("nothing here says which `{name}[…]` this is");
         // the values tell which types the place would write
         let g = self.gen_types.get(name)?;
         let (decl, tps) = (g.decl, g.tparams);
@@ -1597,8 +1595,12 @@ impl<'a> Checker<'a> {
             .iter()
             .map(|b| b.map_or("…".to_string(), |b| self.code_ty(self.lit_default(b.0))))
             .collect();
+        let written = match self.text(e) {
+            text if text.contains('\n') => format!("{name}{{…}}"),
+            text => text.to_string(),
+        };
         let hint = format!(
-            "store it in a variable first: {name}[{}] p = {name}{{…}}",
+            "store it in a variable first: {name}[{}] p = {written}",
             ts.join(", ")
         );
         self.err("R27.struct_needs_type", e.pos, msg, Some(hint));
@@ -1656,11 +1658,20 @@ impl<'a> Checker<'a> {
     }
 }
 
+/// The message for `[int]` in `id[int](2)` (R27).
+pub(crate) fn extra_type_args(written: &str) -> String {
+    let written = type_written(written);
+    format!("`{written}` does not belong here: the compiler finds the type itself")
+}
+
 impl<'a> Checker<'a> {
     /// A method takes the type parameters of its type and has none of its own (R27).
     pub(super) fn method_tparams(&mut self, m: &Func) {
         if let Some(p) = m.tparams.first() {
-            let msg = "a method has no type parameters of its own";
+            let msg = format!(
+                "the method `{}` has its own type parameter `{}`, but only its type can have one",
+                m.name, p.name
+            );
             let hint = "write a function with the type parameter instead".to_string();
             self.err("R27.method_type_params", p.pos, msg, Some(hint));
         }

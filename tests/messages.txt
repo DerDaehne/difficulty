@@ -957,6 +957,264 @@ int f(bool b) {
 }
 
 ==
+struct P {
+	pub int x
+}
+-- 2:2 R16.pub_inner: this `pub` is before `int`, but only a declaration at the top level can be public
+   fields and methods of a pub type are visible; remove pub
+->
+struct P {
+	int x
+}
+
+==
+pub use std.io
+-- 1:1 R16.pub_target: `pub` cannot go before `use`: only a struct, enum, function, const or typedef can be public
+   remove pub
+->
+use std.io
+
+==
+void main() { print(1) }
+
+use std.io
+-- 3:1 R16.use_order: `use std.io` comes after another declaration, but every `use` belongs above them
+   move it to the top of the file
+->
+use std.io
+
+void main() { print(1) }
+
+==
+int f(int *p) { return p }
+-- 1:11 R17.pointer: `int*` is a pointer, and pointers do not exist
+   int p, or mut int p if the function changes the caller's variable (called with mut)
+->
+int f(int p) { return p }
+
+==
+int f(int p) { return *p }
+-- 1:23 R17.pointer: `*p` works with a pointer, and pointers do not exist
+   write p
+->
+int f(int p) { return p }
+
+==
+void main() { expect(1 == 1) }
+-- 1:15 R18.expect_outside_test: `expect` is used in `main`, but works only inside a test
+   use assert(1 == 1) in functions
+->
+void main() { assert(1 == 1) }
+
+==
+void main() { expect_panic("a", void() { assert(1 == 2) }) }
+-- 1:15 R18.expect_panic_outside_test: `expect_panic` is used in `main`, but works only inside a test
+   in a program assert(cond) aborts
+->
+void main() { assert(1 == 2) }
+
+==
+test "a" { expect_panic("{1}", void() { assert(1 == 2) }) }
+-- 1:25 R18.expect_panic_text: `"{1}"` is not a fixed string, but expect_panic needs its text written out
+   write the text in quotes, without {…}
+->
+test "a" { expect_panic("assert", void() { assert(1 == 2) }) }
+
+==
+test "a" { expect_panic("", void() { assert(1 == 2) }) }
+-- 1:25 R18.panics_needs_text: the text for expect_panic is empty
+   give the part of the panic message to look for
+->
+test "a" { expect_panic("assert", void() { assert(1 == 2) }) }
+
+==
+test "a{1}" { expect(1 == 1) }
+-- 1:6 R18.test_name_plain: this test name contains `{…}`, but a test name is plain text
+   remove the { }
+->
+test "a1" { expect(1 == 1) }
+
+==
+test { expect(1 == 1) }
+-- 1:6 R18.test_needs_name: this test has no name
+   test "name" { … }
+->
+test "one" { expect(1 == 1) }
+
+==
+test "" { expect(1 == 1) }
+-- 1:6 R18.test_needs_name: the name of this test is empty
+   write what the test checks between the quotes
+->
+test "one" { expect(1 == 1) }
+
+==
+void main() {
+	test "one" { expect(1 == 1) }
+}
+-- 2:2 R18.test_nested: this test is inside a function, but tests belong at the top level
+   move it out of the function
+->
+test "one" { expect(1 == 1) }
+
+==
+int add(int a, int b = 1) { return a + b }
+-- 1:22 R25.default_param: the parameter `b` has a default value, which does not exist
+   remove the defaults; for options take a struct with field defaults
+->
+int add(int a, int b) { return a + b }
+
+==
+int add(int a, int b) { return a + b }
+
+void main() { print(add(b: 1, a: 2)) }
+-- 3:25 R25.named_argument: `add` cannot take an argument by name (`b:`)
+   add(2, 1)
+->
+int add(int a, int b) { return a + b }
+
+void main() { print(add(2, 1)) }
+
+==
+void twice(void() f) {
+	f()
+	f()
+}
+
+void main() { twice() { print(1) } }
+-- 6:23 R26.block_argument: the block after the call of `twice` is not an argument
+   pass a function literal: twice(void() { … })
+->
+void twice(void() f) {
+	f()
+	f()
+}
+
+void main() { twice(void() { print(1) }) }
+
+==
+int one[]() { return 1 }
+-- 1:8 R27.empty_type_params: `one[]` names no type parameter; remove `[]`
+->
+int one() { return 1 }
+
+==
+int one() { return 1 }
+
+void main() { print(one[]()) }
+-- 3:24 R27.type_arg_inferred: `[]` does not belong here: the compiler finds the type itself
+   write one(…)
+->
+int one() { return 1 }
+
+void main() { print(one()) }
+
+==
+struct P {
+	int x
+}
+
+int P[].get() { return self.x }
+-- 5:6 R27.empty_type_params: `P[]` names no type parameter; remove `[]`
+->
+struct P {
+	int x
+}
+
+int P.get() { return self.x }
+
+==
+T same[T](T x) { return x }
+
+void main() { print(same[int](2)) }
+-- 3:25 R27.type_arg_inferred: `[int]` does not belong here: the compiler finds the type itself
+   same(2)
+->
+T same[T](T x) { return x }
+
+void main() { print(same(2)) }
+
+==
+enum Tree[T] {
+	Leaf(T x)
+}
+
+void main() {
+	Tree[int] t = Tree[int].Leaf(1)
+	print(t)
+}
+-- 6:20 R27.type_arg_inferred_variant: `[int]` does not belong here: the compiler finds the type itself
+   Tree.Leaf(1)
+->
+enum Tree[T] {
+	Leaf(T x)
+}
+
+void main() {
+	Tree[int] t = Tree.Leaf(1)
+	print(t)
+}
+
+==
+struct Box[T] {
+	T x
+}
+
+void main() { print(Box{x: 1}) }
+-- 5:21 R27.struct_needs_type: nothing here says which `Box[…]` this is
+   store it in a variable first: Box[int] p = Box{x: 1}
+->
+struct Box[T] {
+	T x
+}
+
+void main() {
+	Box[int] p = Box{x: 1}
+	print(p)
+}
+
+==
+struct Box[T] {
+	T x
+}
+
+void Box[T].show[U](int n) { print(n) }
+-- 5:18 R27.method_type_params: the method `show` has its own type parameter `U`, but only its type can have one
+   write a function with the type parameter instead
+->
+struct Box[T] {
+	T x
+}
+
+void Box[T].show(int n) { print(n) }
+
+==
+struct P {
+	int x
+}
+
+void f(map[str]P m) { m["a"].x = 1 }
+-- 5:23 R30.map_entry_change: `m["a"].x` changes an entry inside its map, which is not possible
+   read it, change the copy, and store it: m["a"] = …
+->
+struct P {
+	int x
+}
+
+void f(mut map[str]P m) { m["a"] = P{x: 1} }
+
+==
+T id[T](T x) { return x }
+
+void main() { print(id[](2)) }
+-- 3:23 R27.type_arg_inferred: `[]` does not belong here: the compiler finds the type itself
+   write id(…)
+->
+T id[T](T x) { return x }
+
+void main() { print(id(2)) }
+
+==
 void main() { for int i in 2..=5 { print(i) } }
 -- 1:29 R11.dot_range: `2..=5` does not exist: `range` gives the numbers of a loop
    for int i in range(2, 6)

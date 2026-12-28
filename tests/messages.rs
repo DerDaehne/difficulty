@@ -41,7 +41,7 @@ fn every_wrong_program_gives_these_messages() {
 #[test]
 fn the_program_that_follows_the_hints_compiles() {
     let all = cases();
-    assert!(all.len() > 30);
+    assert!(all.len() > 100);
     for case in all {
         assert_eq!(dif::check_source(case.right), [], "{}", case.right);
     }
@@ -55,5 +55,26 @@ fn messages_and_hints_are_short() {
             assert!(!line.ends_with('.'), "{line}");
             assert!(line.chars().count() <= 170, "{line}");
         }
+    }
+}
+
+/// Only `[]` and `[T]` have a sure repair; the end of `a..b` is a choice of the author.
+#[test]
+fn empty_brackets_have_a_fix_and_a_range_of_dots_has_none() {
+    let cases = [
+        (
+            "int one() { return 1 }\n\nvoid main() { print(one[]()) }\n",
+            Some("print(one())"),
+        ),
+        (
+            "struct P {\n\tint x\n}\n\nint P[].get() { return self.x }\n",
+            Some("int P.get()"),
+        ),
+        ("void main() { for int i in 0..3 { print(i) } }\n", None),
+    ];
+    for (wrong, fixed) in cases {
+        let (out, left, _) = dif::fix_source("main.dif", wrong, false);
+        assert_eq!(left.is_empty(), fixed.is_some(), "{wrong}");
+        assert!(out.contains(fixed.unwrap_or(wrong)), "{out}");
     }
 }

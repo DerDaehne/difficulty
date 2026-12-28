@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::*;
-use crate::checker::{closest, flat};
+use crate::checker::{closest, extra_type_args, flat};
 use crate::diag::{Diag, Pos};
 use crate::lexer::{StrPart, Tok, Token};
 use crate::value_hint::Unfilled;
@@ -1276,16 +1276,17 @@ impl<'a> Parser<'a> {
     /// behind it, so a comment stays.
     fn misplaced_pub(&mut self, inner: bool) -> Diag {
         let removable = self.removable_pub();
+        let next = describe(self.peek_n(1));
         let (id, msg, hint) = if inner {
             (
                 "R16.pub_inner",
-                "`pub` goes only before a top-level declaration",
+                format!("this `pub` is before {next}, but only a declaration at the top level can be public"),
                 "fields and methods of a pub type are visible; remove pub",
             )
         } else {
             (
                 "R16.pub_target",
-                "`pub` goes before a struct, enum, function, const or typedef",
+                format!("`pub` cannot go before {next}: only a struct, enum, function, const or typedef can be public"),
                 "remove pub",
             )
         };
@@ -2001,7 +2002,12 @@ impl<'a> Parser<'a> {
         let hint = self.pointer_hint(ty, stars);
         // only the first error of a statement is reported
         let reported = self.silent == 0 && self.frames.last().is_none_or(Option::is_none);
-        self.report(Diag::new("R17.pointer", at, "pointers do not exist").hint(hint));
+        let msg = format!(
+            "`{}{}` is a pointer, and pointers do not exist",
+            self.written(ty),
+            "*".repeat(stars)
+        );
+        self.report(Diag::new("R17.pointer", at, msg).hint(hint));
         // a `(` or `.` behind the name makes it a function
         if let (true, Tok::Ident(name)) = (reported, self.peek()) {
             if !matches!(self.peek_n(1), Tok::Op("(" | ".")) {
@@ -2154,7 +2160,7 @@ impl<'a> Parser<'a> {
         self.bump();
         if self.is_op("]") {
             self.bump();
-            let msg = format!("`{name}[]` names no type parameter; remove `[]`");
+            let msg = no_type_params(name);
             let d = Diag::new("R27.empty_type_params", open, msg);
             self.emit(d.fix(open.offset, self.last_end, ""));
             return out;
@@ -2482,6 +2488,10 @@ impl<'a> Parser<'a> {
         })
     }
 
+    fn empty_type_args(&self) -> bool {
+        self.is_op("[") && *self.peek_n(1) == Tok::Op("]")
+    }
+
     /// `[const] T name = value`. At the top level a hint keeps the `const`.
     fn var_decl(&mut self, top: bool) -> Option<VarDecl> {
         let is_const = self.is_kw("const");
@@ -2491,6 +2501,15 @@ impl<'a> Parser<'a> {
         self.declaring = true;
         let ty = self.type_ref();
         let (name, pos) = self.name()?;
+        if top && self.empty_type_args() && *self.peek_n(2) == Tok::Op(".") {
+            // `int P[].get()`: the receiver of a method
+            let open = self.pos();
+            self.bump();
+            self.bump();
+            let d = Diag::new("R27.empty_type_params", open, no_type_params(&name));
+            self.report(d.fix(open.offset, self.last_end, ""));
+            return None;
+        }
         if self.c_array_ahead() {
             let place = match (is_const, top) {
                 (_, true) => ArrayPlace::Global,
@@ -3031,7 +3050,7 @@ impl<'a> Parser<'a> {
                 self.err(
                     "R18.test_nested",
                     p,
-                    "tests are declared at the top level",
+                    "this test is inside a function, but tests belong at the top level",
                     Some(hint),
                 );
                 let _ = self.test_decl();
@@ -3581,7 +3600,8 @@ impl<'a> Parser<'a> {
         } else {
             format!("mut {text} if the function changes it, else {text}")
         };
-        self.report(Diag::new("R17.pointer", at, "pointers do not exist").hint(hint));
+        let msg = format!("`{op}{text}` works with a pointer, and pointers do not exist");
+        self.report(Diag::new("R17.pointer", at, msg).hint(hint));
         e
     }
 
@@ -3644,6 +3664,19 @@ impl<'a> Parser<'a> {
                         pos: start,
                         end,
                     };
+                    continue;
+                }
+                Tok::Op("[")
+                    if matches!(e.kind, ExprKind::Ident(_) | ExprKind::Field(..))
+                        && self.empty_type_args()
+                        && *self.peek_n(2) == Tok::Op("(") =>
+                {
+                    let hint = format!("write {}(…)", self.expr_text(&e));
+                    self.bump();
+                    self.bump();
+                    let msg = extra_type_args("[]");
+                    let d = Diag::new("R27.type_arg_inferred", open, msg).hint(hint);
+                    self.report(d.fix(open.offset, self.last_end, ""));
                     continue;
                 }
                 Tok::Op("[")
@@ -4715,7 +4748,7 @@ impl<'a> Parser<'a> {
             self.err(
                 "R18.test_needs_name",
                 name_pos,
-                "a test needs a name",
+                "this test has no name",
                 Some(hint),
             );
             return None;
@@ -4727,11 +4760,13 @@ impl<'a> Parser<'a> {
             self.err(
                 "R18.test_name_plain",
                 name_pos,
-                "a test name is plain text",
+                "this test name contains `{…}`, but a test name is plain text",
                 Some(hint),
             );
         } else if name.is_empty() {
-            self.err("R18.test_needs_name", name_pos, "a test needs a name", None);
+            let hint = "write what the test checks between the quotes".to_string();
+            let msg = "the name of this test is empty";
+            self.err("R18.test_needs_name", name_pos, msg, Some(hint));
         }
         let old = self.panics_head();
         self.enclose(pos.offset, None);
@@ -5242,6 +5277,11 @@ fn describe(t: &Tok) -> String {
         Tok::Nl => "end of line".into(),
         Tok::Eof => "end of file".into(),
     }
+}
+
+/// The message for the `[]` in `int one[]()` (R27).
+fn no_type_params(name: &str) -> String {
+    format!("`{name}[]` names no type parameter; remove `[]`")
 }
 
 /// What a body belongs to, as messages name it: a word of the source is quoted.

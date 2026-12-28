@@ -240,7 +240,13 @@ impl<'a> Checker<'a> {
     /// function literal that does the same, when that type has no parameters and the literal
     /// can go last: not after a named argument.
     pub(super) fn block_argument(&mut self, at: Pos, end: u32, call: Option<(&Expr, &[Expr], Ty)>) {
-        let msg = "a block after a call is not an argument";
+        let msg = match call.map(|(call, ..)| &call.kind) {
+            Some(ExprKind::Call(f, _)) => format!(
+                "the block after the call of `{}` is not an argument",
+                flat(self.text(f))
+            ),
+            _ => "this block after a call is not an argument".to_string(),
+        };
         let mut d = Diag::new("R26.block_argument", at, msg);
         let mut hint = "pass a function literal: R(T x) { … }".to_string();
         if let Some((call, args, pt)) = call {

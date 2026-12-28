@@ -25,7 +25,10 @@ fn statement() {
     let src = format!("{HEAD}void main() {{\n\ttimes(2) {{\n\t\tprint(\"hi\")\n\t}}\n}}\n");
     let d = one(&src);
     assert_eq!((d.id, d.pos.line, d.pos.col), ("R26.block_argument", 8, 11));
-    assert_eq!(d.msg, "a block after a call is not an argument");
+    assert_eq!(
+        d.msg,
+        "the block after the call of `times` is not an argument"
+    );
     assert_eq!(
         d.hint.as_deref(),
         Some("pass a function literal: times(2, void() { … })")

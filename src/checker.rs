@@ -29,6 +29,7 @@ mod place;
 mod typedef;
 pub use forms::Forms;
 pub(crate) use forms::Span;
+pub(crate) use generic::extra_type_args;
 pub use modules::{imports, order, Import, Whole};
 pub use p2c::STD_MODULES;
 use place::{Given, Site};
@@ -1303,12 +1304,16 @@ impl<'a> Checker<'a> {
 
     /// `f` is a method of a type of `file`, or of a standard type.
     fn not_the_file_of_the_type(&mut self, file: Option<usize>, f: &Func, pos: Pos) {
-        let place = match file {
-            Some(k) => self.whole.files.list[k].path.clone(),
-            None => "the module of the type".into(),
+        let written = f.recv.as_ref().map_or("", |r| r.name.as_str());
+        let msg = format!(
+            "`{}` cannot be a method here: its type `{}` belongs to another module",
+            f.name,
+            written.trim_start_matches("_.")
+        );
+        let hint = match file {
+            Some(k) => format!("put {} in {}", f.name, self.whole.files.list[k].path),
+            None => "write a function that takes the value as its first parameter".to_string(),
         };
-        let msg = "methods are declared in the module of their type";
-        let hint = format!("put {} in {place}", f.name);
         self.err("R16.foreign_method", pos, msg, Some(hint));
     }
 
@@ -1728,13 +1733,11 @@ impl<'a> Checker<'a> {
         }
         let eq = from + self.span(from, to).find('=').unwrap_or(0) as u32;
         let hint = "remove the defaults; for options take a struct with field defaults";
-        let d = Diag::new(
-            "R25.default_param",
-            self.pos_at(eq),
-            "parameters have no defaults",
-        )
-        .hint(hint)
-        .fix(from, to, text);
+        let name = (f.params.iter().find(|p| p.default.is_some())).map_or("", |p| p.name.as_str());
+        let msg = format!("the parameter `{name}` has a default value, which does not exist");
+        let d = Diag::new("R25.default_param", self.pos_at(eq), msg)
+            .hint(hint)
+            .fix(from, to, text);
         let key = self.off(f.pos.offset) as u32;
         self.default_fixes.push((key, self.diags.len()));
         self.diags.push(d);
@@ -3096,8 +3099,12 @@ impl<'a> Checker<'a> {
             ExprKind::Named(_, x) => {
                 // a builtin call: the value alone, where the name stood
                 let hint = format!("pass it by position: {}", self.text(x));
-                let msg = "arguments are passed by position";
-                self.err("R25.named_argument", e.pos, msg, Some(hint));
+                self.err(
+                    "R25.named_argument",
+                    e.pos,
+                    by_name("this call", e),
+                    Some(hint),
+                );
                 self.expr(x)
             }
             ExprKind::Mut(x) => {
@@ -3995,13 +4002,10 @@ impl<'a> Checker<'a> {
                 if !self.in_test {
                     let cond = args.first().map_or("cond", |a| self.text(a));
                     let hint = format!("use assert({cond}) in functions");
-                    let d = Diag::new(
-                        "R18.expect_outside_test",
-                        f.pos,
-                        "`expect` is only for tests",
-                    )
-                    .hint(hint)
-                    .fix(f.pos.offset, f.end, "assert");
+                    let msg = self.outside_test("expect");
+                    let d = Diag::new("R18.expect_outside_test", f.pos, msg)
+                        .hint(hint)
+                        .fix(f.pos.offset, f.end, "assert");
                     self.diags.push(d);
                     return (Ty::Err, Val::Runtime);
                 }
@@ -4354,7 +4358,13 @@ impl<'a> Checker<'a> {
             .map(|(p, v)| v.or_else(|| p.default.as_ref().map(|d| self.text(d))))
             .collect();
         let at = args.iter().find(|a| named(a)).map_or(e.pos, |a| a.pos);
-        let d = Diag::new("R25.named_argument", at, "arguments are passed by position");
+        let msg = match args.iter().find(|a| named(a)) {
+            Some(a) => by_name(&format!("`{name}`"), a),
+            None => format!(
+                "this call of `{name}` leaves out an argument, but default values do not exist"
+            ),
+        };
+        let d = Diag::new("R25.named_argument", at, msg);
         let d = match list.filter(|_| clear) {
             Some(list) => {
                 let list = list.join(", ");
@@ -4400,8 +4410,12 @@ impl<'a> Checker<'a> {
                 .collect();
             let head = self.span(e.pos.offset, args[0].pos.offset).trim_end();
             let hint = format!("{head}{})", vals.join(", "));
-            let msg = "arguments are passed by position";
-            self.err("R25.named_argument", a.pos, msg, Some(hint));
+            self.err(
+                "R25.named_argument",
+                a.pos,
+                by_name(&format!("`{name}`"), a),
+                Some(hint),
+            );
             return false;
         }
         let n = params.len();
@@ -4978,12 +4992,22 @@ impl<'a> Checker<'a> {
         (value, Val::Runtime)
     }
 
+    fn outside_test(&self, name: &str) -> String {
+        match self.cur {
+            Some(id) => format!(
+                "`{name}` is used in `{}`, but works only inside a test",
+                self.fns[id].decl.name
+            ),
+            None => format!("`{name}` works only inside a test"),
+        }
+    }
+
     /// `expect_panic("text", void() { … })`: only in a test; the text is a plain, non-empty
     /// literal and the second argument a function without parameters and result (R18).
     fn expect_panic(&mut self, e: &'a Expr, f: &'a Expr, args: &'a [Expr]) -> (Ty, Val) {
         if !self.in_test {
             let hint = "in a program assert(cond) aborts".to_string();
-            let msg = "`expect_panic` belongs in a test";
+            let msg = self.outside_test("expect_panic");
             self.err("R18.expect_panic_outside_test", f.pos, msg, Some(hint));
             return (Ty::Err, Val::Runtime);
         }
@@ -5005,12 +5029,16 @@ impl<'a> Checker<'a> {
             Some(false) => {}
             Some(true) => {
                 let hint = "give the part of the panic message to look for".to_string();
-                let msg = "expect_panic needs a message text";
+                let msg = "the text for expect_panic is empty";
                 self.err("R18.panics_needs_text", args[0].pos, msg, Some(hint));
             }
             None => {
-                let msg = "the message of expect_panic is a plain string literal";
-                self.err("R18.expect_panic_text", args[0].pos, msg, None);
+                let msg = format!(
+                    "`{}` is not a fixed string, but expect_panic needs its text written out",
+                    flat(self.text(&args[0]))
+                );
+                let hint = "write the text in quotes, without {…}";
+                self.err("R18.expect_panic_text", args[0].pos, msg, Some(hint.into()));
             }
         }
         if let Some(lit) = args.get(1) {
@@ -5212,6 +5240,15 @@ fn lit_only(e: &Expr) -> bool {
 
 /// A call over several lines as one line: each line break and the indentation after it is
 /// one space (R13).
+/// The message for the argument `a:` of `call` (R25).
+fn by_name(call: &str, a: &Expr) -> String {
+    let name = match &a.kind {
+        ExprKind::Named(name, _) => name,
+        _ => "…",
+    };
+    format!("{call} cannot take an argument by name (`{name}:`)")
+}
+
 pub(crate) fn flat(s: &str) -> String {
     s.split('\n')
         .enumerate()

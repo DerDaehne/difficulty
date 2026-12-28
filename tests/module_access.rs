@@ -1285,11 +1285,12 @@ fn an_unknown_type_of_a_module_suggests_a_public_one() {
 fn a_method_is_declared_in_the_file_of_its_type() {
     let main = "use net.geo\nuse std.io as sio\n\nint geo.Point.twice() {\n\treturn 2\n}\n\nint sio.IoErr.twice() {\n\treturn 2\n}\n\nvoid main() {\n}\n";
     let want = |line: u32, place: &str| {
-        format!("main.dif:{line}:5 R16.foreign_method methods are declared in the module of their type | put twice in {place}")
+        format!("main.dif:{line}:5 R16.foreign_method `twice` cannot be a method here: its type `geo.Point` belongs to another module | put twice in {place}")
     };
+    let standard = "main.dif:8:5 R16.foreign_method `twice` cannot be a method here: its type `io.IoErr` belongs to another module | write a function that takes the value as its first parameter";
     assert_eq!(
         told(&[("main.dif", main), ("net/geo.dif", PUBLIC)]),
-        [want(4, "net/geo.dif"), want(8, "the module of the type")]
+        [want(4, "net/geo.dif"), standard.to_string()]
     );
 }
 
@@ -1762,7 +1763,7 @@ fn the_standard_type_is_of_no_file_to_put_a_method_in() {
     let a = "use std.io\n\npub int g(io.IoErr e) {\n\treturn 1\n}\n";
     assert_eq!(
         told(&[("main.dif", main), ("a.dif", a)]),
-        ["main.dif:4:5 R16.foreign_method methods are declared in the module of their type | put f in the module of the type"]
+        ["main.dif:4:5 R16.foreign_method `f` cannot be a method here: its type `io.IoErr` belongs to another module | write a function that takes the value as its first parameter"]
     );
 }
 

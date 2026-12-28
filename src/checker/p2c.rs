@@ -109,7 +109,10 @@ impl<'a> Checker<'a> {
         let first = self.uses.iter().find(same).copied();
         if after_other {
             let hint = "move it to the top of the file".to_string();
-            let msg = "`use` comes before all other declarations";
+            let msg = format!(
+                "`use {}` comes after another declaration, but every `use` belongs above them",
+                u.path.join(".")
+            );
             self.err("R16.use_order", u.pos, msg, Some(hint));
         }
         if let Some(first) = first {
@@ -911,9 +914,31 @@ impl<'a> Checker<'a> {
     }
 
     pub(super) fn map_place_error(&mut self, place: &Expr) {
-        let msg = "a map entry is changed by assigning it";
-        let hint = "read it, change the copy, and store it: m[k] = v";
-        self.err("R30.map_entry_change", place.pos, msg, Some(hint.into()));
+        let msg = format!(
+            "`{}` changes an entry inside its map, which is not possible",
+            flat(self.text(place))
+        );
+        let entry = self.written_entry(place);
+        let hint = format!("read it, change the copy, and store it: {entry} = …");
+        self.err("R30.map_entry_change", place.pos, msg, Some(hint));
+    }
+
+    /// The `m[k]` in `m[k].x`; `m[k]` itself where its type is not known.
+    fn written_entry(&self, place: &Expr) -> String {
+        match &place.kind {
+            ExprKind::Index(base, ..)
+                if matches!(
+                    self.exprs.get(&(base.pos.offset, base.end)),
+                    Some(Ty::Map(_))
+                ) =>
+            {
+                flat(self.text(place))
+            }
+            ExprKind::Field(inner, _) | ExprKind::Index(inner, ..) | ExprKind::Paren(inner) => {
+                self.written_entry(inner)
+            }
+            _ => "m[k]".to_string(),
+        }
     }
 
     // ---- conversions T(x) (R31) ----

@@ -358,8 +358,8 @@ fn the_type_arguments_of_a_struct_literal_are_shown_under_the_alias() {
             "struct Box[T] {\n\tT v\n}\n\nvoid main() {\n\tprint(Box{v: {s}.IoErr.NotFound(\"a\")})\n}\n",
             "Box{",
             "R27.struct_needs_type",
-            "the type arguments of `Box` come from the place on the left",
-            Some("store it in a variable first: Box[{s}.IoErr] p = Box{…}"),
+            "nothing here says which `Box[…]` this is",
+            Some("store it in a variable first: Box[{s}.IoErr] p = Box{v: {s}.IoErr.NotFound(\"a\")}"),
         );
     }
 }

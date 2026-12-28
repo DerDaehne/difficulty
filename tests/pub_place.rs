@@ -7,12 +7,12 @@ use dif::{check_source, fix_source, Memory, Start};
 
 const INNER: (&str, &str, &str) = (
     "R16.pub_inner",
-    "`pub` goes only before a top-level declaration",
+    ", but only a declaration at the top level can be public",
     "fields and methods of a pub type are visible; remove pub",
 );
 const TARGET: (&str, &str, &str) = (
     "R16.pub_target",
-    "`pub` goes before a struct, enum, function, const or typedef",
+    ": only a struct, enum, function, const or typedef can be public",
     "remove pub",
 );
 
@@ -25,7 +25,11 @@ fn misplaced(src: &str, kind: (&str, &str, &str), at: &[(u32, u32)], fixed: &str
         .map(|d| {
             let hint = d.hint.clone().unwrap_or_default();
             let place = (d.pos.line, d.pos.col);
-            (d.id.to_string(), d.msg.clone(), hint, place)
+            // the message names the word behind `pub` in front of this part
+            let names = ["this `pub` is before ", "`pub` cannot go before "];
+            let same = names.iter().any(|n| d.msg.starts_with(n)) && d.msg.ends_with(kind.1);
+            let msg = if same { kind.1 } else { &d.msg };
+            (d.id.to_string(), msg.to_string(), hint, place)
         })
         .collect();
     let want: Vec<_> = at

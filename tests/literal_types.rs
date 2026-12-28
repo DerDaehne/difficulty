@@ -264,7 +264,7 @@ fn a_function_with_a_block_after_it_stays_a_call() {
         ("print([a].map(", "apply()", "))"),
     ] {
         let col = 2 + before.len() + call.len() + 1;
-        let want = format!("R26.block_argument 1:{col} a block after a call is not an argument");
+        let want = format!("R26.block_argument 1:{col} this block after a call is not an argument");
         let body = format!("{before}{call} {{ return 1 }}{after}");
         assert_eq!(messages(&body), [want], "{body}");
     }
@@ -276,8 +276,8 @@ fn a_generic_function_with_type_arguments_and_a_block_stays_a_call() {
     for (before, after) in [("", ""), ("print([a].map(", "))")] {
         let col = 2 + before.len();
         let want = [
-            format!("R27.type_arg_inferred 1:{} type arguments are written only in types; remove `[int]`", col + 5),
-            format!("R26.block_argument 1:{} a block after a call is not an argument", col + 13),
+            format!("R27.type_arg_inferred 1:{} `[int]` does not belong here: the compiler finds the type itself", col + 5),
+            format!("R26.block_argument 1:{} the block after the call of `apply[int]` is not an argument", col + 13),
         ];
         assert_eq!(
             messages(&format!("{before}{call}{after}")),

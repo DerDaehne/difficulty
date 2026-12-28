@@ -515,8 +515,8 @@ fn index_and_places() {
         "3:12 R8 cannot apply `+=` to ?int and int | m.add(\"a\", 1)",
     );
     let s = "struct P {\n    int x\n}\n\nvoid main() {\n    map[str]P m = {\"a\": P{x: 1}}\n    m[\"a\"].x = 2\n    print(m)\n}\n";
-    assert_eq!(diags(s), ["7:5 R30 a map entry is changed by assigning it | read it, change the copy, and store it: m[k] = v"]);
-    bad("map[str][]int m = {}\nm[\"a\"].push(1)", "3:5 R30 a map entry is changed by assigning it | read it, change the copy, and store it: m[k] = v");
+    assert_eq!(diags(s), ["7:5 R30 `m[\"a\"].x` changes an entry inside its map, which is not possible | read it, change the copy, and store it: m[\"a\"] = …"]);
+    bad("map[str][]int m = {}\nm[\"a\"].push(1)", "3:5 R30 `m[\"a\"]` changes an entry inside its map, which is not possible | read it, change the copy, and store it: m[\"a\"] = …");
     ok(&in_main(
         "map[str][]int m = {}\nm[\"a\"] = [1]\nprint(m[\"a\"] ?? [])",
     ));
@@ -649,7 +649,7 @@ fn std_modules() {
     ok(include_str!("check/part2c.dif"));
     assert_eq!(
         diags("void main() {\n    print(1)\n}\n\nuse std.io\n"),
-        ["5:1 R16 `use` comes before all other declarations | move it to the top of the file"]
+        ["5:1 R16 `use std.io` comes after another declaration, but every `use` belongs above them | move it to the top of the file"]
     );
     assert_eq!(
         diags("use std.io\nuse std.io\n\nvoid main() {\n    print(1)\n}\n"),
@@ -952,7 +952,7 @@ fn format_colon_outside_brackets_and_runes() {
     let prog = |line: &str| format!("{head}    {line}\n}}\n");
     assert_eq!(
         diags(&prog(r#"print("{f(a: n)}")"#)),
-        ["8:15 R25 arguments are passed by position | f(n)"]
+        ["8:15 R25 `f` cannot take an argument by name (`a:`) | f(n)"]
     );
     let methods = "format with methods: x.fixed(2), n.pad(3, '0'), s.pad_left(8); \
                    put other values in a str variable first";

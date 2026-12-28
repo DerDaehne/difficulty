@@ -358,17 +358,17 @@ fn hints_name_a_place() {
         ),
         (
             "print(max[f64](3, 5))",
-            "type arguments are written only in types; remove `[f64]`",
+            "`[f64]` does not belong here: the compiler finds the type itself",
             "f64 x = max(3, 5)",
         ),
         (
             "print(Tree[int].Empty)",
-            "type arguments are written only in types; remove `[int]`",
+            "`[int]` does not belong here: the compiler finds the type itself",
             "Tree[int] x = Tree.Empty",
         ),
         (
             "print(count[int]([]))",
-            "type arguments are written only in types; remove `[int]`",
+            "`[int]` does not belong here: the compiler finds the type itself",
             "[]int xs = []",
         ),
     ];

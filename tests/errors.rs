@@ -542,7 +542,7 @@ fn tests_r18() {
         "void check(int n) {\n    expect(n > 0)\n}\n",
         "R18",
         "2:5",
-        "`expect` is only for tests",
+        "`expect` is used in `check`, but works only inside a test",
         "use assert(n > 0) in functions",
     );
     bad(
@@ -556,15 +556,21 @@ fn tests_r18() {
         "void f() {\n    test \"inner\" {\n    }\n}\n",
         "R18",
         "2:5",
-        "tests are declared at the top level",
+        "this test is inside a function, but tests belong at the top level",
         "move it out of the function",
     );
-    bad("test \"\" {\n}\n", "R18", "1:6", "a test needs a name", "");
+    bad(
+        "test \"\" {\n}\n",
+        "R18",
+        "1:6",
+        "the name of this test is empty",
+        "write what the test checks between the quotes",
+    );
     bad(
         "test \"a {1} b\" {\n}\n",
         "R18",
         "1:6",
-        "a test name is plain text",
+        "this test name contains `{…}`, but a test name is plain text",
         "remove the { }",
     );
     bad(
@@ -772,7 +778,7 @@ fn expect_panic_r18() {
         &src,
         "R18",
         "13:5",
-        "`expect_panic` belongs in a test",
+        "`expect_panic` is used in `main`, but works only inside a test",
         "in a program assert(cond) aborts",
     );
     assert_eq!(ids(&src), ["R18.expect_panic_outside_test"]);
@@ -782,7 +788,7 @@ fn expect_panic_r18() {
         &src,
         "R18",
         "13:18",
-        "expect_panic needs a message text",
+        "the text for expect_panic is empty",
         "give the part of the panic message to look for",
     );
     assert_eq!(ids(&src), ["R18.panics_needs_text"]);
@@ -794,8 +800,8 @@ fn expect_panic_r18() {
             &src,
             "R18",
             "14:18",
-            "the message of expect_panic is a plain string literal",
-            "",
+            &format!("`{text}` is not a fixed string, but expect_panic needs its text written out"),
+            "write the text in quotes, without {…}",
         );
         assert_eq!(ids(&src), ["R18.expect_panic_text"], "{text}");
     }
