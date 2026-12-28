@@ -5,11 +5,12 @@ use dif::diag::{Diag, Pos};
 use std::path::PathBuf;
 use std::process::Command;
 
-const LIST: &str = "a list type is written `[]T`";
-const MAP: &str = "a map type is written `map[K]V`";
-const ARRAY: &str = "fixed-size arrays `[N]T` do not exist";
+/// Messages without the code they name in front.
+const LIST: &str = "` is not how a list is written: `[]` goes in front of the element type";
+const MAP: &str = "` is not how a map is written: a map type starts with `map`";
+const ARRAY: &str = "` is an array of fixed size, which does not exist";
 const POINTER: &str = "pointers do not exist";
-const PROTOTYPE: &str = "a function is declared once, with its body";
+const PROTOTYPE: &str = "` is declared twice, and here it has no body";
 const PROTOTYPE_HINT: &str = "remove this line: functions may be used before they are declared";
 
 /// The position of byte `offset`; the sources are ASCII.
@@ -28,11 +29,22 @@ fn diag(src: &str, id: &'static str, at: usize, msg: &str, hint: &str) -> Diag {
     d
 }
 
+/// `want` with the code that the only message of `got` names, when the rest of it is the same.
+fn named(got: &[Diag], mut want: Diag) -> Diag {
+    let same = |d: &&Diag| d.msg.starts_with('`') && d.msg.ends_with(&want.msg);
+    if let Some(d) = got.first().filter(same) {
+        want.msg = d.msg.clone();
+    }
+    want
+}
+
 /// Exactly `want`, and `dif fix` turns the program into `after`, which is then free of errors.
 /// Without a fix (`after` is `src`) the file is left alone.
 fn check(src: &str, want: Diag, after: &str) {
     let has_fix = want.fix.is_some();
-    assert_eq!(dif::check_source(src), std::slice::from_ref(&want), "{src}");
+    let got = dif::check_source(src);
+    let want = named(&got, want);
+    assert_eq!(got, std::slice::from_ref(&want), "{src}");
     let (out, rest, _) = dif::fix_source("main.dif", src, false);
     assert_eq!(out, after, "{src}");
     if has_fix {
@@ -227,7 +239,7 @@ fn a_list_form_in_the_return_type_of_a_literal_is_one_message() {
         src,
         "R5.list_form",
         src.find("[int").unwrap(),
-        "a list type is written `[]T`",
+        "`[int][]` is not how a list is written: `[]` goes in front of the element type",
         "[](int(int))",
     );
     let got = dif::check_source(src);
@@ -374,7 +386,8 @@ fn an_array_is_not_fixed_when_the_literal_counts_differently_or_is_missing() {
         let src = local(&format!("[3]int a = {value}"));
         let at = src.find("[3]").unwrap();
         let want = diag(&src, "R5.array_type", at, ARRAY, "use a list: []int");
-        assert_eq!(dif::check_source(&src)[..1], [want], "{src}");
+        let got = dif::check_source(&src);
+        assert_eq!(got[..1], [named(&got, want)], "{src}");
         let (out, _, n) = dif::fix_source("main.dif", &src, false);
         assert_eq!((out, n), (src, 0));
     }
@@ -504,7 +517,8 @@ fn a_java_length_is_fixed_only_when_the_elements_count_it() {
             if fixed {
                 want = want.fix(at as u32, at as u32 + 6, "[]int");
             }
-            assert_eq!(dif::check_source(&src)[..1], [want], "{src}");
+            let got = dif::check_source(&src);
+            assert_eq!(got[..1], [named(&got, want)], "{src}");
         }
     }
     // no initialiser counts a length, and two lengths are never compared
@@ -833,7 +847,8 @@ fn prototypes_of_methods_generics_and_other_types_are_found() {
             (start + proto.len() + 1) as u32,
             "",
         );
-        assert_eq!(dif::check_source(&src)[..1], [want], "{src}");
+        let got = dif::check_source(&src);
+        assert_eq!(got[..1], [named(&got, want)], "{src}");
     }
 }
 
@@ -855,7 +870,8 @@ fn a_prototype_that_would_lose_something_has_no_fix() {
         let (out, diags, n) = dif::fix_source("main.dif", &src, false);
         assert_eq!((out.as_str(), n), (src.as_str(), 0), "{line}");
         let found: Vec<_> = diags.iter().filter(|d| d.id == "R3.prototype").collect();
-        assert_eq!(found, [&prototype(&src, "twice")], "{line}: {diags:?}");
+        let want = named(&diags[..1], prototype(&src, "twice"));
+        assert_eq!(found, [&want], "{line}: {diags:?}");
     }
     // the receiver is part of the name: no definition of this one
     for line in ["int T.twice(int n);", "int thrice(int n);"] {
@@ -1075,7 +1091,8 @@ fn a_map_key_bounds_the_reading_of_its_suffix() {
         "map[[]int]str",
     );
     let want = want.fix(at as u32, at as u32 + 13, "map[[]int]str");
-    assert_eq!(dif::check_source(src), [want]);
+    let got = dif::check_source(src);
+    assert_eq!(got, [named(&got, want)]);
 }
 
 /// The unknown name outweighs a suffix behind it: the two readings, not a list of lists.

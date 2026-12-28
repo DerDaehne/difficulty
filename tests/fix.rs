@@ -716,7 +716,7 @@ fn an_array_of_another_length_keeps_its_line_next_to_other_fixes() {
     let d = Dir::new("array");
     d.file("a.dif", old.as_bytes());
     let message =
-        "a.dif:2:2: error[R5]: fixed-size arrays `[N]T` do not exist\n  hint: use a list: []int\n";
+        "a.dif:2:2: error[R5]: `[10]int` is an array of fixed size, which does not exist\n  hint: use a list: []int\n";
     let (json, _, code) = d.dif(&["check", "--json", "a.dif"]);
     assert_eq!(code, 1);
     assert!(json.contains("R5"), "{json}");

@@ -45,16 +45,17 @@ fn types_of_part_2c() {
     ok("[]int!str f() {\n    return [1]\n}\n\nvoid main() {\n    _ = f()\n}\n");
     assert_eq!(
         diags("void f([0]int a) {\n    print(a)\n}\n"),
-        ["1:8 R5 fixed-size arrays `[N]T` do not exist | use a list: []int"]
+        ["1:8 R5 `[0]int` is an array of fixed size, which does not exist | use a list: []int"]
     );
     assert_eq!(
         diags("void f(f32 a) {\n    print(a)\n}\n"),
         ["1:8 S1 `f32` is not available in v0 | use f64"]
     );
     // the removed `[N]T` (R5): one message at its `[`, at every type place
-    let arr = |line_col: &str, list: &str| {
-        format!("{line_col} R5 fixed-size arrays `[N]T` do not exist | use a list: {list}")
+    let sized = |line_col: &str, ty: &str, list: &str| {
+        format!("{line_col} R5 `{ty}` is an array of fixed size, which does not exist | use a list: {list}")
     };
+    let arr = |line_col: &str, list: &str| sized(line_col, &format!("[2]{}", &list[2..]), list);
     assert_eq!(
         diags("struct Node {\n    [2]Node kids\n}\n"),
         [arr("2:5", "[]Node")]
@@ -65,13 +66,16 @@ fn types_of_part_2c() {
     );
     assert_eq!(
         diags("[3]int f() {\n    return [1, 2, 3]\n}\n"),
-        [arr("1:1", "[]int")]
+        [sized("1:1", "[3]int", "[]int")]
     );
-    assert_eq!(diags(&in_main("[][3]int g = []")), [arr("2:7", "[]int")]);
+    assert_eq!(
+        diags(&in_main("[][3]int g = []")),
+        [sized("2:7", "[3]int", "[]int")]
+    );
     // `N` is declared nowhere, so it may be the key type of a map
     assert_eq!(
         diags(&in_main("[N]int a = []")),
-        [arr("2:5", "[]int, or a map: map[N]int")]
+        [sized("2:5", "[N]int", "[]int, or a map: map[N]int")]
     );
     let d = check_source(&in_main("[3]int row = [0, 0, 0]")).remove(0);
     let f = d.fix.unwrap();
@@ -865,7 +869,7 @@ fn pop_and_remove_are_changes_like_any_other() {
 fn negative_array_length_is_the_removed_array() {
     bad(
         "[-1]int a = [1]",
-        "2:5 R5 fixed-size arrays `[N]T` do not exist | use a list: []int",
+        "2:5 R5 `[-1]int` is an array of fixed size, which does not exist | use a list: []int",
     );
 }
 

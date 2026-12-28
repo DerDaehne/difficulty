@@ -51,7 +51,7 @@ fn foreign_syntax() {
     let d = one(&in_main("var x = 5\nprint(x)"));
     assert_eq!(
         (d.code, d.pos.line, d.pos.col, hint(&d)),
-        ("R2", 2, 5, "int x = 5")
+        ("R2", 2, 5, "the value is an int, so write int x = 5")
     );
     let d = one("fn add(a: int) {\n}\n");
     assert_eq!(d.code, "R2");
@@ -157,7 +157,7 @@ fn one_cause_one_message() {
         (
             "def helper():\n    return 1",
             "R2",
-            "the return type comes first: int add(int a, int b)",
+            "the return type comes first, for example int helper(int a, int b)",
         ),
     ];
     for (body, code, h) in cases {
@@ -178,7 +178,10 @@ fn one_cause_one_message() {
     assert_eq!((d.code, hint(&d)), ("S1", "void main() {"));
     // top level
     let d = one("let x = 5\n");
-    assert_eq!((d.code, hint(&d)), ("R2", "const int x = 5"));
+    assert_eq!(
+        (d.code, hint(&d)),
+        ("R2", "the value is an int, so write const int x = 5")
+    );
     let d = one("int x\n");
     let moved =
         "if it never changes: const int x = …; else declare it in main and pass it with mut";

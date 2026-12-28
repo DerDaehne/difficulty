@@ -1638,7 +1638,7 @@ fn arguments_after_a_type_of_a_module_that_takes_none_are_reported() {
     let main = "use geo\n\nvoid f(geo.P[int] p) {\n}\n\nvoid main() {\n}\n";
     assert_eq!(
         told(&[("main.dif", main), ("geo.dif", CROSS_GEO)]),
-        ["main.dif:3:8 R5.list_form a list type is written `[]T` | []geo.P"]
+        ["main.dif:3:8 R5.list_form `geo.P[…]` is not how a list is written: `[]` goes in front of the element type | []geo.P"]
     );
 }
 

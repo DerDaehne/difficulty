@@ -264,9 +264,21 @@ struct Header<'a> {
 /// messages of an expression.
 const MAX_BRACKET_DEPTH: u8 = 8;
 
-const LIST_FORM: &str = "a list type is written `[]T`";
+/// A type as it is written, on one line and without its comments.
+pub(crate) fn type_written(text: &str) -> String {
+    let code = |line: &str| line.split("//").next().unwrap_or(line).trim().to_string();
+    text.lines().map(code).collect::<Vec<_>>().join(" ")
+}
 
-const MAP_FORM: &str = "a map type is written `map[K]V`";
+fn list_form(written: &str) -> String {
+    let written = type_written(written);
+    format!("`{written}` is not how a list is written: `[]` goes in front of the element type")
+}
+
+fn map_form(written: &str) -> String {
+    let written = type_written(written);
+    format!("`{written}` is not how a map is written: a map type starts with `map`")
+}
 
 const ASSIGN_OPS: &[&str] = &[
     "=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>=",
@@ -1417,7 +1429,7 @@ impl<'a> Parser<'a> {
         let d = Diag::new(
             "R2.typedef_form",
             start,
-            "a type gets a second name with typedef",
+            format!("`type {name} = …` does not exist: `typedef` gives a type a second name"),
         )
         .hint(text.clone())
         .fix(start.offset, self.last_end, text);
@@ -1429,13 +1441,13 @@ impl<'a> Parser<'a> {
     fn foreign_func(&mut self) {
         let p = self.pos();
         let Tok::Ident(w) = self.peek() else { return };
-        let hint = "the return type comes first: int add(int a, int b)".to_string();
-        self.err(
-            "R2.foreign_fn_keyword",
-            p,
-            format!("functions start with their return type, not `{w}`"),
-            Some(hint),
-        );
+        let name = match self.peek_n(1) {
+            Tok::Ident(name) => name,
+            _ => "add",
+        };
+        let hint = format!("the return type comes first, for example int {name}(int a, int b)");
+        let msg = format!("this function starts with `{w}` instead of its return type");
+        self.err("R2.foreign_fn_keyword", p, msg, Some(hint));
         while *self.peek() != Tok::Eof && !self.is_op("{") {
             if *self.peek() == Tok::Nl && *self.peek_n(1) != Tok::Op("{") {
                 while *self.peek() == Tok::Nl && self.tok(1).pos.col > 1 {
@@ -1525,7 +1537,11 @@ impl<'a> Parser<'a> {
             (None, None) => return,
             (Some(at), _) => at,
         };
-        let msg = if forms.map { MAP_FORM } else { LIST_FORM };
+        let written = self.text(p.offset, self.last_end);
+        let msg = match forms.map {
+            true => map_form(written),
+            false => list_form(written),
+        };
         let mut hint = name.to_string();
         if forms.ambiguous {
             hint = format!("{hint} or {}", self.read_outward(start));
@@ -1813,7 +1829,10 @@ impl<'a> Parser<'a> {
             Some(key) => format!("use a list: {list}, or a map: map[{key}]{}", &list[2..]),
             None => format!("use a list: {list}"),
         };
-        let msg = "fixed-size arrays `[N]T` do not exist";
+        let msg = format!(
+            "`{}` is an array of fixed size, which does not exist",
+            type_written(self.text(open.offset, self.last_end))
+        );
         let mut d = Diag::new("R5.array_type", open, msg).hint(hint);
         if fixable && !self.has_comment(open.offset, close) {
             d = d.fix(open.offset, close, "[]");
@@ -1942,7 +1961,8 @@ impl<'a> Parser<'a> {
         let lists = "[]".repeat(lengths.len());
         ty.name = format!("{lists}{}", element_name(std::mem::take(&mut ty.name)));
         let text = format!("{} {name}", self.written(&ty.name));
-        let mut d = Diag::new("R5.list_form", open, LIST_FORM).hint(text.clone());
+        let written = self.text(ty.pos.offset, self.last_end);
+        let mut d = Diag::new("R5.list_form", open, list_form(written)).hint(text.clone());
         // C ignores the first length of a parameter; any further one is part of the type
         let lossy = lengths.iter().skip(1).any(Option::is_some);
         if !lossy && !self.has_comment(ty.pos.offset, self.last_end) {
@@ -2269,6 +2289,8 @@ impl<'a> Parser<'a> {
         }
         let start = self.pos().offset as usize;
         let at = self.tok(h.name_at).pos;
+        let first = self.tok(h.name_at + 1 - h.name.len()).pos.offset;
+        let name = self.text(first, self.tok(h.name_at).end);
         for _ in 0..h.end {
             self.bump();
         }
@@ -2276,7 +2298,7 @@ impl<'a> Parser<'a> {
             self.bump();
         }
         let hint = "remove this line: functions may be used before they are declared";
-        let msg = "a function is declared once, with its body";
+        let msg = format!("`{name}` is declared twice, and here it has no body");
         let mut d = Diag::new("R3.prototype", at, msg).hint(hint);
         let line = self.removable_line(start);
         if let Some((from, to)) = line.filter(|_| same.any(|d| d.signature == h.signature)) {
@@ -2344,7 +2366,7 @@ impl<'a> Parser<'a> {
                 self.bump();
             }
             // `name: T` and `-> T` from other languages: one R2 with the whole header
-            let mut foreign: Option<(Pos, &'static str, &str)> = None;
+            let mut foreign: Option<(Pos, &'static str, String)> = None;
             while !self.is_op(")") {
                 if self.drop_inner_pubs() {
                     continue;
@@ -2372,7 +2394,10 @@ impl<'a> Parser<'a> {
                 }
                 if matches!(self.peek(), Tok::Ident(_)) && *self.peek_n(1) == Tok::Op(":") {
                     let (n, p) = self.name()?;
-                    foreign.get_or_insert((p, "R2.type_first", "the type comes before the name"));
+                    let msg = format!(
+                        "the type of `{n}` comes after its name, but belongs in front of it"
+                    );
+                    foreign.get_or_insert((p, "R2.type_first", msg));
                     self.bump(); // :
                     let ty = self.type_ref();
                     params.push(Param {
@@ -2404,11 +2429,10 @@ impl<'a> Parser<'a> {
                 return None;
             }
             if self.is_op("-") && *self.peek_n(1) == Tok::Op(">") {
-                foreign.get_or_insert((
-                    self.pos(),
-                    "R2.return_first",
-                    "the return type comes first",
-                ));
+                let msg = format!(
+                    "the return type of `{name}` comes after the parameters, but belongs in front of the name"
+                );
+                foreign.get_or_insert((self.pos(), "R2.return_first", msg));
                 self.bump();
                 self.bump();
                 ret = self.type_ref();
@@ -2618,7 +2642,12 @@ impl<'a> Parser<'a> {
                 .as_ref()
                 .is_some_and(|v| self.keeps_length(v, &lengths));
 
-        let mut d = Diag::new("R5.list_form", open, LIST_FORM).hint(format!("{before}{text}"));
+        let written = self.text(ty.pos.offset, end);
+        let msg = match is_char {
+            true => format!("`{written}` is not how text is declared: its type is `str`"),
+            false => list_form(written),
+        };
+        let mut d = Diag::new("R5.list_form", open, msg).hint(format!("{before}{text}"));
         if fixable && !self.has_comment(ty.pos.offset, end) {
             let written = format!("{typed} {name}");
             d = d.fix(ty.pos.offset, end, self.unglued(&written, end));
@@ -2766,6 +2795,7 @@ impl<'a> Parser<'a> {
     fn foreign_var(&mut self, top: bool) -> Option<VarDecl> {
         let start = self.pos();
         self.bump();
+        let word = self.text(start.offset, self.last_end);
         let (name, pos) = self.name()?;
         if !self.expect_op("=") {
             return None;
@@ -2781,11 +2811,14 @@ impl<'a> Parser<'a> {
         let c = if top { "const " } else { "" };
         let v = self.expr_text(&value);
         let hint = match ty {
-            Some(t) => format!("{c}{t} {name} = {v}"),
+            Some(t) => {
+                let a = if t == "int" || t == "f64" { "an" } else { "a" };
+                format!("the value is {a} {t}, so write {c}{t} {name} = {v}")
+            }
             None => format!("write its type: {c}T {name} = {v}"),
         };
-        let mut d =
-            Diag::new("R2.decl_needs_type", start, "declarations name their type").hint(hint);
+        let msg = format!("`{name}` has no type: `{word}` does not say which one");
+        let mut d = Diag::new("R2.decl_needs_type", start, msg).hint(hint);
         if let Some(t) = ty {
             d = d.fix(start.offset, value.pos.offset, format!("{c}{t} {name} = "));
         }
@@ -2829,7 +2862,10 @@ impl<'a> Parser<'a> {
         let p = self.pos();
         let head = self.text(header_start, self.last_end);
         if *self.peek() == Tok::Nl && *self.peek_n(1) == Tok::Op("{") {
-            let msg = format!("the body of `{what}` must start on the same line");
+            let msg = format!(
+                "the `{{` of {} is on the next line, but belongs at the end of this one",
+                named_head(what)
+            );
             let d = Diag::new("R3.body_next_line", p, msg)
                 .hint(format!("{head} {{"))
                 .fix(self.last_end, self.tok(1).pos.offset, " ");
@@ -2838,7 +2874,8 @@ impl<'a> Parser<'a> {
             return Some(self.block());
         }
         let msg = format!(
-            "expected `{{` to start the body of `{what}`, found {}",
+            "expected `{{` to start the body of {}, found {}",
+            named_head(what),
             describe(self.peek())
         );
         self.err(
@@ -3069,7 +3106,7 @@ impl<'a> Parser<'a> {
                     let d = Diag::new(
                         "R3.else_next_line",
                         p,
-                        "`else` must be on the same line as `}`",
+                        "this `else` is on a new line, but belongs after the `}` of the line before",
                     )
                     .hint(hint)
                     .fix(self.last_end, p.offset, " ");
@@ -3173,13 +3210,14 @@ impl<'a> Parser<'a> {
                     t => format!("{} {}", self.written(t), v.name),
                 })
                 .collect();
-            let hint = format!("for {} in {}", list.join(", "), self.expr_text(&iter));
-            self.err(
-                "R2.loop_var_type",
-                p,
-                "loop variables name their type",
-                Some(hint),
-            );
+            let mut hint = format!("for {} in {}", list.join(", "), self.expr_text(&iter));
+            if list.iter().any(|v| v.starts_with("T ")) {
+                hint.push_str(", with the type of the values for T");
+            }
+            let untyped = vars.iter().find(|v| v.ty.name == "?");
+            let name = untyped.map_or("", |v| v.name.as_str());
+            let msg = format!("the loop variable `{name}` has no type");
+            self.err("R2.loop_var_type", p, msg, Some(hint));
         }
         let body = self.body("for", pos.offset)?;
         Some(Stmt::For {
@@ -3835,19 +3873,18 @@ impl<'a> Parser<'a> {
         }
         self.mark(open, Mark::Block);
         let mut fields = Vec::new();
-        let one_per_line = |p: &mut Self| {
+        let one_per_line = |p: &mut Self, before: String| {
             let at = p.pos();
             let hint = "put each field on its own line".to_string();
-            p.err(
-                "R3.fields_one_per_line",
-                at,
-                "fields of a struct stand one per line",
-                Some(hint),
+            let msg = format!(
+                "{} follows {before} on the same line, but each field needs its own line",
+                describe(p.peek())
             );
+            p.err("R3.fields_one_per_line", at, msg, Some(hint));
             p.bail::<StructDecl>()
         };
         if !matches!(self.peek(), Tok::Nl) && !self.is_op("}") {
-            return one_per_line(self);
+            return one_per_line(self, format!("the `{{` of `{name}`"));
         }
         self.skip_nl();
         while !self.is_op("}") && *self.peek() != Tok::Eof {
@@ -3877,7 +3914,9 @@ impl<'a> Parser<'a> {
                 default,
             });
             if !matches!(self.peek(), Tok::Nl) && !self.is_op("}") {
-                return one_per_line(self);
+                let field = fields.last().map_or("", |f| f.name.as_str());
+                let before = format!("the field `{field}`");
+                return one_per_line(self, before);
             }
             self.skip_nl();
         }
@@ -4067,7 +4106,7 @@ impl<'a> Parser<'a> {
                 let d = Diag::new(
                     "R3.else_next_line",
                     at,
-                    "`else` must be on the same line as `}`",
+                    "this `else` is on a new line, but belongs after the `}` of the line before",
                 )
                 .hint(hint)
                 .fix(self.last_end, at.offset, " ");
@@ -4113,7 +4152,8 @@ impl<'a> Parser<'a> {
                 "expected `{{` to start a branch, found {}",
                 describe(self.peek())
             );
-            self.err("R3.branch_expected_brace", pos, msg, None);
+            let hint = "put the value of each branch in braces: if … { … } else { … }";
+            self.err("R3.branch_expected_brace", pos, msg, Some(hint.into()));
             return None;
         }
         if !self.enter() {
@@ -4225,7 +4265,9 @@ impl<'a> Parser<'a> {
                 "expected `{{` to start the body of `switch`, found {}",
                 describe(self.peek())
             );
-            self.err("R3.switch_expected_brace", self.pos(), msg, None);
+            let head = self.text(pos.offset, self.last_end);
+            let hint = format!("put the cases in braces: {head} {{ … }}");
+            self.err("R3.switch_expected_brace", self.pos(), msg, Some(hint));
             return None;
         }
         let open = self.pos();
@@ -4243,12 +4285,12 @@ impl<'a> Parser<'a> {
     fn switch_body(&mut self, subject: Expr, open: Pos, pos: Pos) -> Option<Stmt> {
         if !matches!(self.peek(), Tok::Nl) && !self.is_op("}") {
             let at = self.pos();
-            self.err(
-                "R3.case_next_line",
-                at,
-                "the statements of a case start on the next line",
-                None,
+            let msg = format!(
+                "{} is on the line of `switch`, but its cases start on the next line",
+                describe(self.peek())
             );
+            let hint = "break the line after the `{`";
+            self.err("R3.case_next_line", at, msg, Some(hint.into()));
             return self.bail();
         }
         self.mark(open, Mark::Block);
@@ -4294,7 +4336,7 @@ impl<'a> Parser<'a> {
                     if !self.expect_op(":") {
                         return self.bail();
                     }
-                    let Some(body) = self.case_body() else {
+                    let Some(body) = self.case_body("case") else {
                         return self.bail();
                     };
                     cases.push(Case {
@@ -4313,7 +4355,7 @@ impl<'a> Parser<'a> {
                     if !self.expect_op(":") {
                         return self.bail();
                     }
-                    let Some(body) = self.case_body() else {
+                    let Some(body) = self.case_body("default") else {
                         return self.bail();
                     };
                     default = Some((body, dpos));
@@ -4335,15 +4377,15 @@ impl<'a> Parser<'a> {
     }
 
     /// The statements after `case …:` up to the next `case`, `default` or `}`.
-    fn case_body(&mut self) -> Option<Block> {
+    fn case_body(&mut self, word: &str) -> Option<Block> {
         let pos = self.pos();
         if !matches!(self.peek(), Tok::Nl) {
-            self.err(
-                "R3.case_next_line",
-                pos,
-                "the statements of a case start on the next line",
-                None,
+            let msg = format!(
+                "{} is on the line of `{word}`, but its statements start on the next line",
+                describe(self.peek())
             );
+            let hint = "break the line after the `:`";
+            self.err("R3.case_next_line", pos, msg, Some(hint.into()));
             return None;
         }
         self.skip_nl();
@@ -5145,6 +5187,14 @@ fn describe(t: &Tok) -> String {
         Tok::Semi => "`;`".into(),
         Tok::Nl => "end of line".into(),
         Tok::Eof => "end of file".into(),
+    }
+}
+
+/// What a body belongs to, as messages name it: a word of the source is quoted.
+fn named_head(what: &str) -> String {
+    match what {
+        "function" | "test" => format!("the {what}"),
+        _ => format!("`{what}`"),
     }
 }
 

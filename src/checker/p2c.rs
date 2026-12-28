@@ -429,7 +429,9 @@ impl<'a> Checker<'a> {
                 }
                 skip_arguments(s);
                 if found != Ty::Err {
-                    let msg = "a list type is written `[]T`";
+                    let msg = format!(
+                        "`{n}[…]` is not how a list is written: `[]` goes in front of the element type"
+                    );
                     self.err("R5.list_form", pos, msg, Some(format!("[]{n}")));
                 }
                 Ty::Err

@@ -611,11 +611,11 @@ fn main_forms_r1() {
     assert_eq!(m("enum E { A }\nvoid!E main() {\n}\n"), None);
     assert_eq!(
         m("int!E main() {\n    return 1\n}\n").as_deref(),
-        Some("`main` must return void or void!E")
+        Some("`main` returns int!E, but must return void or void!E")
     );
     assert_eq!(
         m("?int main() {\n    return 1\n}\n").as_deref(),
-        Some("`main` must return void or void!E")
+        Some("`main` returns ?int, but must return void or void!E")
     );
 }
 

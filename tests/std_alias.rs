@@ -330,7 +330,7 @@ fn an_arrow_return_type_is_shown_under_the_alias() {
             "int h({s}.IoErr e) -> {s}.IoErr {\n\treturn e\n}\n\nvoid main() {\n}\n",
             "->",
             "R2.return_first",
-            "the return type comes first",
+            "the return type of `h` comes after the parameters, but belongs in front of the name",
             Some("{s}.IoErr h({s}.IoErr e) {"),
         );
     }

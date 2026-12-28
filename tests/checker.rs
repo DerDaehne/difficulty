@@ -79,7 +79,7 @@ fn names_r4() {
     );
     assert_eq!(
         one("int f() {\n    return 1\n}\nconst int A = f()\n").1,
-        "a global const needs a value known at compile time"
+        "the value of the global const `A` is known only when the program runs"
     );
     assert_eq!(one(&in_main("Int x = 1")).2, "did you mean int?");
 }
@@ -215,7 +215,7 @@ fn main_r1() {
     assert_eq!(m("void f() {\n}\n").as_deref(), Some("no `main` function"));
     assert_eq!(
         m("int main() {\n    return 0\n}\n").as_deref(),
-        Some("`main` must return void or void!E")
+        Some("`main` returns int, but must return void or void!E")
     );
     assert_eq!(m("void main() {\n}\n"), None);
     assert_eq!(m("enum E { A }\nvoid!E main() {\n}\n"), None);

@@ -275,6 +275,19 @@ typedef []T Row[T]
 typedef []int Ints
 
 ==
+int f(int a, int b) {
+	int c = a b
+	return c
+}
+-- 2:12 R3.two_statements: two statements on one line
+   put each statement on its own line
+->
+int f(int a, int b) {
+	int c = a + b
+	return c
+}
+
+==
 bool f(int a, int b, int c) { return a < b < c }
 -- 1:44 S2.chained_cmp: `a < b < c` chains comparisons, but each one compares only two values
    write a < b && b < c
@@ -306,11 +319,297 @@ int!str f() { return -try g() }
 int!str g() { return 1 }
 
 ==
+int! f() { return 1 }
+-- 1:1 R1.stmt_outside_fn: statement outside a function
+   move it into a function, e.g. void main() { … }
+->
+int!str f() { return 1 }
+
+==
+void main() {
+	var x = 5
+	print(x)
+}
+-- 2:2 R2.decl_needs_type: `x` has no type: `var` does not say which one
+   the value is an int, so write int x = 5
+->
+void main() {
+	int x = 5
+	print(x)
+}
+
+==
+void main() {
+	let x = 5 + 1
+	print(x)
+}
+-- 2:2 R2.decl_needs_type: `x` has no type: `let` does not say which one
+   write its type: T x = 5 + 1
+->
+void main() {
+	int x = 5 + 1
+	print(x)
+}
+
+==
+fn twice(x) { return 2 * x }
+-- 1:1 R2.foreign_fn_keyword: this function starts with `fn` instead of its return type
+   the return type comes first, for example int twice(int a, int b)
+->
+int twice(int x) { return 2 * x }
+
+==
+void f([]int xs) { for x in xs { print(x) } }
+-- 1:24 R2.loop_var_type: the loop variable `x` has no type
+   for T x in xs, with the type of the values for T
+->
+void f([]int xs) { for int x in xs { print(x) } }
+
+==
+int f(int a) -> int { return a }
+-- 1:14 R2.return_first: the return type of `f` comes after the parameters, but belongs in front of the name
+   int f(int a) {
+->
+int f(int a) { return a }
+
+==
+int f(a: int) { return a }
+-- 1:7 R2.type_first: the type of `a` comes after its name, but belongs in front of it
+   int f(int a) {
+->
+int f(int a) { return a }
+
+==
+type Id = int
+-- 1:1 R2.typedef_form: `type Id = …` does not exist: `typedef` gives a type a second name
+   typedef int Id
+->
+typedef int Id
+
+==
+void f()
+{
+	print(1)
+}
+-- 1:9 R3.body_next_line: the `{` of the function is on the next line, but belongs at the end of this one
+   void f() {
+->
+void f() {
+	print(1)
+}
+
+==
+void f(bool b) {
+	if b print(1)
+}
+-- 2:7 R3.body_expected_brace: expected `{` to start the body of `if`, found `print`
+   put the body in braces: if b { … }
+->
+void f(bool b) {
+	if b { print(1) }
+}
+
+==
+void f(int n) {
+	switch n {
+	case 1: print(1)
+	default:
+		print(2)
+	}
+}
+-- 3:10 R3.case_next_line: `print` is on the line of `case`, but its statements start on the next line
+   break the line after the `:`
+->
+void f(int n) {
+	switch n {
+	case 1:
+		print(1)
+	default:
+		print(2)
+	}
+}
+
+==
+void f(int n) {
+	switch n { case 1:
+		print(1)
+	}
+}
+-- 2:13 R3.case_next_line: `case` is on the line of `switch`, but its cases start on the next line
+   break the line after the `{`
+->
+void f(int n) {
+	switch n {
+	case 1:
+		print(1)
+	default:
+		print(2)
+	}
+}
+
+==
+void f(int n) {
+	switch n
+	print(1)
+}
+-- 2:10 R3.switch_expected_brace: expected `{` to start the body of `switch`, found end of line
+   put the cases in braces: switch n { … }
+->
+void f(int n) {
+	switch n {
+	default:
+		print(1)
+	}
+}
+
+==
+void f(bool b) {
+	if b {
+		print(1)
+	}
+	else {
+		print(2)
+	}
+}
+-- 5:2 R3.else_next_line: this `else` is on a new line, but belongs after the `}` of the line before
+   } else {
+->
+void f(bool b) {
+	if b {
+		print(1)
+	} else {
+		print(2)
+	}
+}
+
+==
+struct P {
+	int x, int y
+}
+-- 2:7 R3.fields_one_per_line: `,` follows the field `x` on the same line, but each field needs its own line
+   put each field on its own line
+->
+struct P {
+	int x
+	int y
+}
+
+==
+struct P { int x }
+-- 1:12 R3.fields_one_per_line: `int` follows the `{` of `P` on the same line, but each field needs its own line
+   put each field on its own line
+->
+struct P {
+	int x
+}
+
+==
+int one()
+
+int one() { return 1 }
+-- 1:5 R3.prototype: `one` is declared twice, and here it has no body
+   remove this line: functions may be used before they are declared
+->
+int one() { return 1 }
+
+==
+int one() {
+	print(1)
+	return 1
+}
+
+const int ONE = one()
+-- 6:17 R4.const_runtime: the value of the global const `ONE` is known only when the program runs
+   a global const is computed when the program is compiled; make it a variable in a function
+->
+int one() {
+	print(1)
+	return 1
+}
+
+void main() {
+	int n = one()
+	print(n)
+}
+
+==
+void f([3]int xs) { print(xs) }
+-- 1:8 R5.array_type: `[3]int` is an array of fixed size, which does not exist
+   use a list: []int
+->
+void f([]int xs) { print(xs) }
+
+==
+int one() {
+	print(1)
+	return 1
+}
+
+struct P {
+	int x = one()
+}
+-- 7:10 R5.default_effect: this field default calls `one()`, which has an effect
+   give the field a constant or no default, and set it where the struct is built
+->
+int one() {
+	print(1)
+	return 1
+}
+
+struct P {
+	int x
+}
+
+P make() { return P{x: one()} }
+
+==
+void f(int[] xs) { print(xs) }
+-- 1:11 R5.list_form: `int[]` is not how a list is written: `[]` goes in front of the element type
+   []int
+->
+void f([]int xs) { print(xs) }
+
+==
+void f() {
+	char s[10] = "a"
+	print(s)
+}
+-- 2:8 R5.list_form: `char s[10]` is not how text is declared: its type is `str`
+   str s = "a"
+->
+void f() {
+	str s = "a"
+	print(s)
+}
+
+==
+void f([str]int m) { print(m.len()) }
+-- 1:8 R5.map_form: `[str]int` is not how a map is written: a map type starts with `map`
+   map[str]int
+->
+void f(map[str]int m) { print(m.len()) }
+
+==
 int f(int x) { return (mut x) }
 -- 1:24 S1.expected_expr: expected an expression, found `mut`
    mut goes only in front of an argument or a parameter; a variable can change without it
 ->
 int f(int x) { return (x) }
+
+==
+void add(mut []int xs) { xs.push(1) }
+
+void main() { add(mut [1]) }
+-- 3:19 R6.mut_not_place: `[1]` is not a variable, field or element, so it cannot be passed as mut
+   store the value in a variable first and pass that
+->
+void add(mut []int xs) { xs.push(1) }
+
+void main() {
+	[]int xs = [1]
+	add(mut xs)
+	print(xs)
+}
 
 ==
 void f(map[str]int m) { for str k, int v in {"a": 1} { print("{k} {v}") } }
@@ -320,3 +619,17 @@ void f(map[str]int m) { for str k, int v in {"a": 1} { print("{k} {v}") } }
    use the value: assign it, pass it to a function, or return it
 ->
 void f(map[str]int m) { for str k, int v in ({"a": 1}) { print("{k} {v}") } }
+
+==
+void main() {
+	[ // seats
+	bool] xs = [true]
+	print(xs)
+}
+-- 2:2 R5.list_form: `[ bool]` is not how a list is written: `[]` goes in front of the element type
+   []bool
+->
+void main() {
+	[]bool xs = [true]
+	print(xs)
+}

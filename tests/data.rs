@@ -102,7 +102,7 @@ fn mistakes() {
         ("print(Point)", "R8", "`Point` is a type"),
         // R6
         ("Point p = Point{x: 1}\nshift(mut p.x, 1)\nprint(p)", "R8", "expected Point, found int"),
-        ("shift(mut Point{x: 1}, 1)", "R6", "only a variable, field or element"),
+        ("shift(mut Point{x: 1}, 1)", "R6", "`Point{x: 1}` is not a variable, field or element, so it cannot be passed as mut"),
         ("const Point P = Point{x: 1}\nshift(mut P, 1)", "R4", "cannot pass const `P` as mut"),
         ("Point p = Point{x: 1}\nprint(p.sum(mut 1))", "R8", "takes 0 arguments"),
         ("int x = 0\nx = 1\nx = 2\nprint(x)", "R6", "`x` is changed but never read afterwards"),
@@ -120,7 +120,7 @@ fn mistakes() {
         ("Shape s = Shape.Dot\nswitch s {\ncase Shape.Rect(_, _):\n    print(1)\ndefault:\n    print(2)\n}", "R10", "nothing is bound"),
         ("Shape s = Shape.Dot\nswitch s {\ncase Shape.Rect(w):\n    print(w)\ndefault:\n    print(2)\n}", "R8", "has the values int w, int h"),
         ("Shape s = Shape.Dot\nswitch s {\ncase Seat.Free:\n    print(1)\ndefault:\n    print(2)\n}", "R8", "the switch is over Shape"),
-        ("int n = 1\nswitch n {\ncase 0: print(0)\ndefault:\n    print(1)\n}", "R3", "the statements of a case start on the next line"),
+        ("int n = 1\nswitch n {\ncase 0: print(0)\ndefault:\n    print(1)\n}", "R3", "`print` is on the line of `case`, but its statements start on the next line"),
         // R11
         ("for int i in range(3) {\n    switch i {\n    case 0:\n        break\n    default:\n        print(i)\n    }\n}", "R11", "`break` directly inside switch"),
         // R15
@@ -143,7 +143,7 @@ fn declarations() {
         (
             "struct P { int x }\n",
             "R3",
-            "fields of a struct stand one per line",
+            "`int` follows the `{` of `P` on the same line, but each field needs its own line",
         ),
         (
             "enum Tree {\n    Leaf\n    Node(Pair p)\n}\n\nstruct Pair {\n    Tree l\n    Pair r\n}\n",
@@ -168,7 +168,7 @@ fn declarations() {
         (
             "int noisy() {\n    print(1)\n    return 1\n}\n\nstruct P {\n    int x = noisy()\n}\n",
             "R5",
-            "a field default uses only constants",
+            "this field default calls `noisy()`, which has an effect",
         ),
         (
             "int sum(mut int a, int b) {\n    return a + b\n}\n",

@@ -376,14 +376,13 @@ pub fn main_diag(m: &Module) -> Option<Diag> {
     };
     match main {
         None => Some(Diag::new("R1.no_main", start, "no `main` function").hint(hint)),
-        Some(f) if f.ret.name != "void" && !f.ret.name.starts_with("void!") => Some(
-            Diag::new(
-                "R1.main_signature",
-                f.pos,
-                "`main` must return void or void!E",
-            )
-            .hint(hint),
-        ),
+        Some(f) if f.ret.name != "void" && !f.ret.name.starts_with("void!") => {
+            let msg = format!(
+                "`main` returns {}, but must return void or void!E",
+                f.ret.name.replace("_.", "")
+            );
+            Some(Diag::new("R1.main_signature", f.pos, msg).hint(hint))
+        }
         Some(f) if !f.params.is_empty() => {
             Some(Diag::new("R1.main_params", f.pos, "`main` takes no parameters").hint(hint))
         }
@@ -1487,8 +1486,11 @@ impl<'a> Checker<'a> {
                 if t == Ty::Err {
                     v = Val::Known; // reported; its users need no second message
                 } else if v == Val::Runtime {
-                    let msg = "a global const needs a value known at compile time";
-                    self.err("R4.const_runtime", d.value.pos, msg, None);
+                    let msg = format!(
+                        "the value of the global const `{key}` is known only when the program runs"
+                    );
+                    let hint = "a global const is computed when the program is compiled; make it a variable in a function";
+                    self.err("R4.const_runtime", d.value.pos, msg, Some(hint.into()));
                     v = Val::Known;
                 }
                 self.const_diags.extend(self.diags.drain(before..));
@@ -3077,8 +3079,10 @@ impl<'a> Checker<'a> {
                 self.expr(x)
             }
             ExprKind::Mut(x) => {
-                let msg = "only arguments of a call are passed with mut";
-                self.err("R6.mut_not_arg", e.pos, msg, None);
+                let text = flat(self.text(x));
+                let msg =
+                    format!("`mut {text}` is not an argument of a call, and only those take mut");
+                self.err("R6.mut_not_arg", e.pos, msg, Some(format!("write {text}")));
                 self.expr(x)
             }
             ExprKind::NoneVal => {
@@ -4217,8 +4221,13 @@ impl<'a> Checker<'a> {
             (Some(_), None) => false,
         };
         if effect {
-            let msg = "a field default uses only constants and functions without effect";
-            self.err("R5.default_effect", e.pos, msg, None);
+            let msg = format!(
+                "this field default calls `{}`, which has an effect",
+                flat(self.text(e))
+            );
+            let hint =
+                "give the field a constant or no default, and set it where the struct is built";
+            self.err("R5.default_effect", e.pos, msg, Some(hint.into()));
         }
     }
 
@@ -4384,8 +4393,12 @@ impl<'a> Checker<'a> {
                 }
                 (ExprKind::Mut(inner), true) => {
                     if !is_place(inner) {
-                        let msg = "only a variable, field or element can be passed as mut";
-                        self.err("R6.mut_not_place", a.pos, msg, None);
+                        let msg = format!(
+                            "`{}` is not a variable, field or element, so it cannot be passed as mut",
+                            flat(self.text(inner))
+                        );
+                        let hint = "store the value in a variable first and pass that".to_string();
+                        self.err("R6.mut_not_place", a.pos, msg, Some(hint));
                         continue;
                     }
                     if let Some((root, true)) = self.root_of(inner) {
