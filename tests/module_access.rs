@@ -2026,3 +2026,20 @@ fn a_broken_module_leaves_the_brackets_after_its_names_alone() {
     let files: Vec<&str> = diags.iter().map(|d| &*d.file).collect();
     assert_eq!(files, ["util.dif"], "{diags:#?}");
 }
+
+/// The value of a const is read in its own module: the `A` of `main.dif` is another one.
+#[test]
+fn a_case_with_an_enum_const_of_a_module_names_the_variant_of_that_module() {
+    let geo = "pub enum Seat { Free, Taken }\n\nconst Seat A = Free\n\npub const Seat FREE = A\n";
+    let main = "use geo\n\nconst geo.Seat A = geo.Seat.Taken\n\nvoid f(geo.Seat s) {\n\tif s == A: print(1)\n\tswitch s {\n\tcase geo.FREE: print(2)\n\tdefault: print(3)\n\t}\n}\n\nvoid main() {}\n";
+    let place = at(main, "geo.FREE", 0);
+    let want = diag(
+        "R8.case_const",
+        "main.dif",
+        place,
+        "`geo.FREE` is a const, but a case over geo.Seat names a variant",
+        Some("`geo.FREE` is this variant: write Free"),
+    )
+    .fix(place.offset, place.offset + 8, "Free");
+    assert_eq!(check(&[("main.dif", main), ("geo.dif", geo)]), [want]);
+}

@@ -906,7 +906,6 @@ impl<'a> Emitter<'a> {
         (matches!(self.info.types[i].body, TypeBody::Enum(_)) && !is_value).then_some(i as u32)
     }
 
-    /// The enum a pattern `E.V` is over: the type of the switch, or the enum called `E`.
     /// `E.V`, or `V` where the place tells the enum: the enum and the variant.
     fn named_variant(&self, e: &'a Expr) -> Option<(u32, &'a str)> {
         match &e.kind {
@@ -919,6 +918,7 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// The enum a pattern `E.V` is over: the type of the switch, or the enum called `E`.
     fn enum_for(&self, ty: &str, over: Ty) -> u32 {
         match over {
             // the checker let only a pattern of this enum through
@@ -934,8 +934,11 @@ impl<'a> Emitter<'a> {
 
     fn variant_index(&self, eid: u32, name: &str) -> usize {
         match &self.info.types[eid as usize].body {
-            TypeBody::Enum(vs) => vs.iter().position(|v| v.0 == name).unwrap_or(0),
-            TypeBody::Struct(_) => 0,
+            TypeBody::Enum(vs) => match vs.iter().position(|v| v.0 == name) {
+                Some(k) => k,
+                None => unreachable!("an enum has no variant `{name}`"),
+            },
+            TypeBody::Struct(_) => unreachable!("`{name}` is a variant of a struct"),
         }
     }
 

@@ -2061,7 +2061,7 @@ void f(?int r) {
 	}
 }
 -- 3:12 R4.unknown_name: `N` is not a const, and int has no variants
-   a new name in a pattern starts with a lower case letter
+   a new name in a pattern starts with a lower case letter: case some n:
 ->
 void f(?int r) {
 	switch r {
@@ -2178,5 +2178,231 @@ void f(?int o) {
 void f(?int o) {
 	if o == some 1 {
 		print(1)
+	}
+}
+
+==
+enum Seat { Free, Taken }
+
+const Seat FREE = Seat.Free
+
+void f(Seat s) {
+	switch s {
+	case FREE: print(1)
+	default: print(2)
+	}
+}
+-- 7:7 R8.case_const: `FREE` is a const, but a case over Seat names a variant
+   `FREE` is this variant: write Free
+->
+enum Seat { Free, Taken }
+
+void f(Seat s) {
+	switch s {
+	case Free: print(1)
+	default: print(2)
+	}
+}
+
+==
+enum E { A, B }
+
+const E X = E.B
+
+const E Y = (X)
+
+int!E h(int n): if n == 0: err A else: err B
+
+void f(?E o) {
+	switch h(0) {
+	case err X: print(1)
+	case ok n: print(n)
+	case err(e): print(e)
+	}
+	switch o {
+	case some Y: print(1)
+	case some A: print(2)
+	case none: print(3)
+	}
+}
+-- 11:11 R8.case_const: `X` is a const, but a case over E names a variant
+   `X` is this variant: write B
+-- 16:12 R8.case_const: `Y` is a const, but a case over E names a variant
+   `Y` is this variant: write B
+->
+enum E { A, B }
+
+int!E h(int n): if n == 0: err A else: err B
+
+void f(?E o) {
+	switch h(0) {
+	case err B: print(1)
+	case ok n: print(n)
+	case err(e): print(e)
+	}
+	switch o {
+	case some B: print(1)
+	case some A: print(2)
+	case none: print(3)
+	}
+}
+
+==
+enum Seat { low, Held(int n) }
+
+const Seat LOW = Seat.low
+
+const Seat HELD = Seat.Held(3)
+
+void f(Seat s) {
+	switch s {
+	case LOW: print(1)
+	case HELD: print(2)
+	default: print(3)
+	}
+}
+-- 9:7 R8.case_const: `LOW` is a const, but a case over Seat names a variant
+   `LOW` is this variant: write Seat.low
+-- 10:7 R8.case_const: `HELD` is a const, but a case over Seat names a variant
+   compare with == in an if instead
+->
+enum Seat { low, Held(int n) }
+
+const Seat HELD = Seat.Held(3)
+
+void f(Seat s) {
+	if s == HELD: print(2)
+	switch s {
+	case Seat.low: print(1)
+	default: print(3)
+	}
+}
+
+==
+struct P {
+	int x
+}
+
+const P START = P{x: 1}
+
+const ?int NONE = none
+
+void f(P!str p, ?int o) {
+	switch p {
+	case ok START: print(1)
+	default: print(2)
+	}
+	switch o {
+	case NONE: print(1)
+	default: print(2)
+	}
+}
+-- 11:10 R8.case_const_type: `START` is P, which a case cannot compare
+   compare with == in an if instead
+-- 15:7 R8.case_const_type: `NONE` is ?int, which a case cannot compare
+   compare with == in an if instead
+->
+struct P {
+	int x
+}
+
+void f(P!str p, ?int o) {
+	switch p {
+	case ok q: print(q == P{x: 1})
+	default: print(2)
+	}
+	if o == none: print(1)
+}
+
+==
+void f(int n, int limit) {
+	const int Half = 2
+	switch n {
+	case limit: print(1)
+	case Half: print(2)
+	default: print(3)
+	}
+}
+-- 4:7 R8.case_local: `limit` belongs to this function, but a case compares only with a literal or a const outside of functions
+   compare with == in an if instead
+-- 5:7 R8.case_local: `Half` belongs to this function, but a case compares only with a literal or a const outside of functions
+   compare with == in an if instead
+->
+const int HALF = 2
+
+void f(int n, int limit) {
+	if n == limit: print(1)
+	switch n {
+	case HALF: print(2)
+	default: print(3)
+	}
+}
+
+==
+int!str g(): 1
+
+void f(int n) {
+	switch g() {
+	case ok N: print(N)
+	case err e: print(e)
+	}
+	switch g() {
+	case ok(M): print(M)
+	case err E: print(E)
+	}
+	switch n {
+	case Big: print(Big)
+	default: print(1)
+	}
+}
+-- 5:10 R4.unknown_name: `N` is not a const, and int has no variants
+   a new name in a pattern starts with a lower case letter: case ok n2:
+-- 9:10 R4.unknown_name: `M` is not a const, and int has no variants
+   a new name in a pattern starts with a lower case letter: case ok m:
+-- 10:11 R4.unknown_name: `E` is not a const, and str has no variants
+   a new name in a pattern starts with a lower case letter: case err e:
+-- 13:7 R4.unknown_name: `Big` is not a const, and int has no variants
+   a new name in a pattern starts with a lower case letter
+->
+int!str g(): 1
+
+void f(int n) {
+	switch g() {
+	case ok n2: print(n2)
+	case err e: print(e)
+	}
+	switch g() {
+	case ok(m): print(m)
+	case err e: print(e)
+	}
+	print(n)
+}
+
+==
+enum Seat { Free, Taken, Box(int n) }
+
+const int Free = 3
+
+const int Box = 3
+
+void f(Seat s) {
+	switch s {
+	case Free: print(1)
+	case Taken: print(2)
+	case Box(n): print(n)
+	}
+}
+-- 9:7 R4.variant_or_other: `Free` is the variant `Seat.Free` and also the const `Free`
+   write Seat.Free for the variant, or give the const another name
+-- 11:7 R4.variant_or_other: `Box` is the variant `Seat.Box` and also the const `Box`
+   write Seat.Box for the variant, or give the const another name
+->
+enum Seat { Free, Taken, Box(int n) }
+
+void f(Seat s) {
+	switch s {
+	case Free: print(1)
+	case Taken: print(2)
+	case Box(n): print(n)
 	}
 }

@@ -1,0 +1,15 @@
+// expect: error[R8] 11:11
+
+enum E { A, B }
+
+const E X = E.B
+
+int!E half(int n): if n == 0: err A else: err B
+
+void main() {
+	switch half(0) {
+	case err X: print("X")
+	case ok n: print(n)
+	case err e: print(e)
+	}
+}

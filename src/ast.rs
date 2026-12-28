@@ -345,11 +345,7 @@ impl Stmt {
         let (Stmt::Call(e) | Stmt::Discard(e, _)) = self else {
             return None;
         };
-        let mut inner = e;
-        while let ExprKind::Paren(x) = &inner.kind {
-            inner = x;
-        }
-        Some(inner)
+        Some(e.without_parens())
     }
 }
 
@@ -358,6 +354,16 @@ pub struct Expr {
     pub kind: ExprKind,
     pub pos: Pos,
     pub end: u32,
+}
+
+impl Expr {
+    pub fn without_parens(&self) -> &Expr {
+        let mut inner = self;
+        while let ExprKind::Paren(x) = &inner.kind {
+            inner = x;
+        }
+        inner
+    }
 }
 
 #[derive(Debug, Clone)]

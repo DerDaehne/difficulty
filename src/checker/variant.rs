@@ -126,10 +126,89 @@ impl<'a> Checker<'a> {
     pub(super) fn name_pattern(&mut self, id: u32, name: &str, pos: Pos) -> Option<(String, Pos)> {
         if self.has_variant(id, name) {
             let key = format!("{}.{name}", self.said(id));
-            return self.only_a_variant(id, name, pos).then_some((key, pos));
+            self.only_a_variant(id, name, pos);
+            return Some((key, pos)); // the case is not missing as well
         }
         self.no_variant(id, name, pos);
         None
+    }
+
+    /// Can a case compare with the name `name` of type `t`? A global const of a plain type; the
+    /// variants of an enum stand in a case themselves (R10).
+    pub(super) fn compares_in_case(&mut self, name: &str, t: Ty, pos: Pos) -> bool {
+        if self.local(name).is_some() || !self.consts.contains_key(name) {
+            let msg = format!(
+                "`{name}` belongs to this function, but a case compares only with a literal or a const outside of functions"
+            );
+            let hint = "compare with == in an if instead";
+            self.err("R8.case_local", pos, msg, Some(hint.into()));
+            return false;
+        }
+        if t.is_number() || matches!(t, Ty::Bool | Ty::Rune | Ty::Str) {
+            return true;
+        }
+        let Some(id) = self.enum_at(t).filter(|_| matches!(t, Ty::Named(_))) else {
+            let msg = format!("`{name}` is {}, which a case cannot compare", self.tn(t));
+            let hint = "compare with == in an if instead";
+            self.err("R8.case_const_type", pos, msg, Some(hint.into()));
+            return false;
+        };
+        let msg = format!(
+            "`{name}` is a const, but a case over {} names a variant",
+            self.tn(t)
+        );
+        let mut d = Diag::new("R8.case_const", pos, msg);
+        d = match self.const_variant(name) {
+            Some((variant, false)) => {
+                let bare = could_be_variant(variant) && self.other_meaning(variant).is_none();
+                let written = match bare {
+                    true => variant.to_string(),
+                    false => format!("{}.{variant}", self.pasted(id)),
+                };
+                d.hint(format!("`{name}` is this variant: write {written}"))
+                    .fix(pos.offset, pos.offset + name.len() as u32, written)
+            }
+            _ => d.hint("compare with == in an if instead"),
+        };
+        self.diags.push(d);
+        false
+    }
+
+    /// The case that `case NAME:` with an enum const is meant to be, as a key of `pattern`.
+    pub(super) fn variant_of_const(&self, name: &str, t: Ty) -> Option<String> {
+        let id = self.enum_at(t)?;
+        let (variant, _) = self.const_variant(name).filter(|(_, holds)| !holds)?;
+        Some(format!("{}.{variant}", self.said(id)))
+    }
+
+    /// The variant that is the value of the global const `name`, and whether it holds values.
+    fn const_variant(&self, name: &str) -> Option<(&'a str, bool)> {
+        match self.consts.get(name)? {
+            ConstState::Done(_, _, at) => self.variant_consts.get(&at.offset).copied(),
+            _ => None,
+        }
+    }
+
+    /// Notes the variant that the const `decl` of type `t` has as its value. This happens in the
+    /// module of `decl`, where its names mean what is written.
+    pub(super) fn note_variant(&mut self, t: Ty, decl: &'a VarDecl) {
+        let Ty::Named(id) = t else { return };
+        let value = decl.value.without_parens();
+        let (head, holds) = match &value.kind {
+            ExprKind::Call(f, _) => (&**f, true),
+            _ => (value, false),
+        };
+        let short = self.enum_bases.contains_key(&(head.pos.offset, head.end));
+        let found: Option<(&'a str, bool)> = match &head.kind {
+            ExprKind::Field(base, name) if self.enum_of(base).is_some() => Some((name, holds)),
+            ExprKind::Ident(name) if short => Some((name, holds)),
+            ExprKind::Ident(name) if !holds => self.const_variant(name),
+            ExprKind::Field(..) => self.const_variant(self.text(head)),
+            _ => None,
+        };
+        if let Some(found) = found.filter(|(name, _)| self.has_variant(id, name)) {
+            self.variant_consts.insert(decl.pos.offset, found);
+        }
     }
 
     fn no_variant(&mut self, id: u32, name: &str, pos: Pos) {
@@ -143,15 +222,30 @@ impl<'a> Checker<'a> {
         self.err("R4.no_variant", pos, msg, near.or_else(|| Some(all())));
     }
 
+    /// A name in a pattern that means nothing, probably a new one with an upper case letter: it
+    /// exists, so its uses add no second message.
+    pub(super) fn declare_mistaken(&mut self, name: &str, pos: Pos) {
+        if could_be_variant(name) && self.other_meaning(name).is_none() {
+            self.declare(name, pos, Ty::Err, false, Val::Runtime, None);
+        }
+    }
+
     /// An upper case name in a pattern where the value `over` is no enum.
-    pub(super) fn no_enum_for(&mut self, name: &str, pos: Pos, over: Ty) {
+    pub(super) fn no_enum_for(&mut self, name: &str, pos: Pos, over: Ty, behind: Option<&str>) {
         if over == Ty::Err {
             return;
         }
         let over = self.tn(over);
         let msg = format!("`{name}` is not a const, and {over} has no variants");
-        let hint = "a new name in a pattern starts with a lower case letter";
-        self.err("R4.unknown_name", pos, msg, Some(hint.into()));
+        let rule = "a new name in a pattern starts with a lower case letter";
+        let hint = match behind {
+            Some(kind) => {
+                let lower = self.unused_name(&name.to_ascii_lowercase());
+                format!("{rule}: case {kind} {lower}:")
+            }
+            None => rule.to_string(),
+        };
+        self.err("R4.unknown_name", pos, msg, Some(hint));
     }
 
     /// The enum of `case Rect(w, _)`: the one the switch is over.
@@ -172,7 +266,8 @@ impl<'a> Checker<'a> {
             self.no_variant(id, name, pos);
             return None;
         }
-        self.only_a_variant(id, name, pos).then_some(id)
+        self.only_a_variant(id, name, pos);
+        Some(id)
     }
 
     /// `err BadLine(line)`: a pattern for what `ok`, `err` or `some` holds.
@@ -196,6 +291,13 @@ impl<'a> Checker<'a> {
             let hint = Some(format!("case {kind}:"));
             self.err("R10.ok_no_value", pos, msg, hint);
             return None;
+        }
+        if let Pattern::Name(name, at) = inner {
+            let means_nothing = could_be_variant(name) && self.other_meaning(name).is_none();
+            if means_nothing && self.enum_at(held).is_none() {
+                self.no_enum_for(name, *at, held, Some(kind));
+                return None;
+            }
         }
         let (key, _) = self.pattern(inner, held, values)?;
         Some((format!("{kind} {key}"), pos))

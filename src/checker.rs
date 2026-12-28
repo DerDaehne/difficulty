@@ -596,6 +596,9 @@ struct Checker<'a> {
     fns: Vec<FnInfo<'a>>,
     funcs: HashMap<&'a str, usize>,
     consts: HashMap<&'a str, ConstState<'a>>,
+    /// By the place of a global const whose value is a variant: its name, and whether it holds
+    /// values.
+    variant_consts: HashMap<u32, (&'a str, bool)>,
     scopes: Vec<Vec<Local>>,
     /// The function being checked, by id.
     cur: Option<usize>,
@@ -793,6 +796,7 @@ impl<'a> Checker<'a> {
             fns: Vec::new(),
             funcs: HashMap::new(),
             consts: HashMap::new(),
+            variant_consts: HashMap::new(),
             scopes: Vec::new(),
             cur: None,
             ctx: Vec::new(),
@@ -1529,6 +1533,7 @@ impl<'a> Checker<'a> {
                 }
                 self.const_diags.extend(self.diags.drain(before..));
                 let v = self.mask(ty, v);
+                self.note_variant(ty, d);
                 self.consts.insert(key, ConstState::Done(ty, v, d.pos));
                 Some((ty, v))
             }
@@ -2573,7 +2578,12 @@ impl<'a> Checker<'a> {
         let foreign = matches!(over, Ty::Named(id) if self.foreign(id).is_some());
         match pat {
             Pattern::Variant { ty, .. } if foreign || ty.is_empty() || ty.contains('.') => {}
-            Pattern::Inside { .. } => {}
+            Pattern::Inside { inner, .. } => {
+                if let Pattern::Name(name, at) = &**inner {
+                    self.declare_mistaken(name, *at);
+                }
+            }
+            Pattern::Name(name, at) => return self.declare_mistaken(name, *at),
             _ => return,
         }
         for bind in pat.binds() {
@@ -2626,7 +2636,9 @@ impl<'a> Checker<'a> {
                 if let Ty::Named(id) = over {
                     let is_variant = matches!(&self.types[id as usize].kind,
                         Kind::Enum(vs) if vs.iter().any(|v| v.name == n));
-                    if could_be_variant(n) && !self.consts.contains_key(n.as_str())
+                    if could_be_variant(n)
+                        && self.local(n).is_none()
+                        && !self.consts.contains_key(n.as_str())
                         || is_variant && could_be_variant(n)
                     {
                         return self.name_pattern(id, n, *p);
@@ -2642,7 +2654,7 @@ impl<'a> Checker<'a> {
                     }
                 }
                 if could_be_variant(n) && self.other_meaning(n).is_none() {
-                    self.no_enum_for(n, *p, over);
+                    self.no_enum_for(n, *p, over, None);
                     return None;
                 }
                 let (t, v) = self.lookup(n, *p);
@@ -2651,6 +2663,9 @@ impl<'a> Checker<'a> {
                 }
                 if t != over {
                     return wrong(self, n.clone(), t, *p);
+                }
+                if !self.compares_in_case(n, t, *p) {
+                    return self.variant_of_const(n, t).map(|key| (key, *p));
                 }
                 let key = match v {
                     Val::Int(x) => x.to_string(),

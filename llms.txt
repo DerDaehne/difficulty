@@ -195,8 +195,8 @@ Output: `Point{x: 1, y: 2} Point{x: 12, y: 4} Point{x: 13, y: 4} 9 Shape.Rect(3,
   changes it takes `mut self` first; a method that only reads has no written `self`
   (`int Point.sum() { … }`). `a.scale(2)` needs a variable or field then, no `mut`
   at the call; others work on any expression: `fresh().total()`.
-- **`switch` (R10).** Over numbers, `rune`, `str` or `enum`; values are literals, `const`
-  names or variants; `case 1: f()` holds one statement, several go on the lines below, no
+- **`switch` (R10).** Over numbers, `rune`, `str` or `enum`; values are literals, global
+  `const` names, or variants (only these for an `enum`); `case 1: f()` holds one statement, several go on the lines below, no
   braces. `case 1, 2:` lists values; bindings `case Rect(w, _):` take the types of the variant (`_` skips).
   In a pattern an upper-case name is a variant, new names start lower case.
   No fall-through; `continue` and `return` work inside, `break` not directly. Every variant
