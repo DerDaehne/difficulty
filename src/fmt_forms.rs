@@ -2,7 +2,7 @@
 //! the tokens and comments: it leaves some out, adds a comma or sets where a line must break.
 //! What the forms are about was marked by the parser.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::lexer::{self, Tok, Token};
 use crate::parser::Mark;
@@ -18,7 +18,8 @@ pub(crate) struct Item<'a> {
     pub column: usize,
     /// A statement or a similar line ends before it (§1.3).
     pub after_nl: bool,
-    /// Set for the `{` of a block that may stand on one line: the index of its `}`.
+    /// Set for the first `{` of an `else` chain, or of a single block, that may stand on one
+    /// line: the index of its last `}`.
     pub short_until: Option<usize>,
     mark: Option<Mark>,
     gone: bool,
@@ -50,8 +51,9 @@ impl Item<'_> {
         self.text.starts_with('`')
     }
 
-    fn is_block(&self) -> bool {
-        matches!(self.mark, Some(Mark::Block | Mark::ShortBlock))
+    /// The `{` of a block, but not of a branch of `if` as a value.
+    fn is_statement_block(&self) -> bool {
+        matches!(self.mark, Some(Mark::Block | Mark::ShortBlock(_)))
     }
 
     /// Starts a line with it, except with a comment behind code: that one ends its line anyway.
@@ -151,8 +153,8 @@ fn settled(items: Vec<Item>) -> Vec<Item> {
     out
 }
 
-/// The brackets with one of these marks, as the indices of both ends.
-fn marked(items: &[Item], marks: &[Mark]) -> Vec<(usize, usize)> {
+/// The brackets whose mark is `wanted`, as the indices of both ends.
+fn marked(items: &[Item], wanted: fn(&Mark) -> bool) -> Vec<(usize, usize)> {
     let mut found = Vec::new();
     let mut open = Vec::new();
     for (k, item) in items.iter().enumerate() {
@@ -160,7 +162,7 @@ fn marked(items: &[Item], marks: &[Mark]) -> Vec<(usize, usize)> {
             Some(Tok::Op("(" | "[" | "{")) => open.push(k),
             Some(Tok::Op(")" | "]" | "}")) => {
                 let from = open.pop().expect("brackets pair up in a text that parses");
-                if items[from].mark.is_some_and(|m| marks.contains(&m)) {
+                if items[from].mark.as_ref().is_some_and(wanted) {
                     found.push((from, k));
                 }
             }
@@ -188,7 +190,7 @@ fn direct(items: &[Item], open: usize, close: usize) -> Vec<usize> {
 
 /// `if (x > 0) {` to `if x > 0 {`, `[](?int)` to `[]?int`.
 fn parentheses(items: &mut [Item]) {
-    for (open, close) in marked(items, &[Mark::Parens]) {
+    for (open, close) in marked(items, |m| *m == Mark::Parens) {
         if needs_parentheses(items, open, close) {
             continue;
         }
@@ -234,7 +236,7 @@ fn pattern_types(items: &mut [Item]) {
 
 /// A comma behind the last value if the closing bracket starts a line, else none.
 fn trailing_commas(items: &mut [Item]) {
-    for (open, close) in marked(items, &[Mark::List]) {
+    for (open, close) in marked(items, |m| *m == Mark::List) {
         let token_before = |k: usize| (open..k).rev().find(|&k| !items[k].is_comment());
         let Some(last) = token_before(close).filter(|&k| k > open) else {
             continue;
@@ -258,7 +260,7 @@ fn trailing_commas(items: &mut [Item]) {
 
 /// `A, B` in an `enum` on one line, one variant per line and no commas on several.
 fn variants(items: &mut [Item]) {
-    for (open, close) in marked(items, &[Mark::Variants]) {
+    for (open, close) in marked(items, |m| *m == Mark::Variants) {
         let direct = direct(items, open, close);
         let lines = items[close].breaks > 0 || direct.iter().any(|&k| items[k].breaks > 0);
         for k in direct
@@ -281,23 +283,53 @@ fn variants(items: &mut [Item]) {
     }
 }
 
-/// Every block spans lines; the short ones are noted for the layout, which knows the lengths.
-/// An empty block stays as it is.
+/// Every block spans lines; the chains that may stand on one line are noted for the layout, which
+/// knows the lengths. An empty block stays as it is.
 fn blocks(items: &mut [Item]) {
-    for (open, close) in marked(items, &[Mark::Block, Mark::ShortBlock]) {
-        if open + 1 == close {
-            continue;
+    let mut chains: BTreeMap<u32, Vec<(usize, usize)>> = BTreeMap::new();
+    let is_block = |m: &Mark| matches!(m, Mark::Block | Mark::ShortBlock(_) | Mark::ValueBranch(_));
+    for (open, close) in marked(items, is_block) {
+        if let Some(Mark::ShortBlock(first) | Mark::ValueBranch(first)) = items[open].mark {
+            chains.entry(first).or_default().push((open, close));
         }
-        if items[open].mark == Some(Mark::ShortBlock) && is_simple(&items[open + 1..close]) {
+        if open + 1 < close {
+            items[open + 1].break_before();
+            items[close].break_before();
+        }
+    }
+    // inner chains first
+    for chain in chains.values().rev() {
+        let (open, close) = (chain[0].0, chain[chain.len() - 1].1);
+        let empty = chain.iter().all(|&(open, close)| open + 1 == close);
+        if !empty && may_be_short(items, chain) {
             items[open].short_until = Some(close);
         }
-        items[open + 1].break_before();
-        items[close].break_before();
     }
 }
 
-/// One statement on one line, without a comment, a raw string or a block of its own.
-fn is_simple(body: &[Item]) -> bool {
-    let plain = |i: &Item| !i.is_comment() && !i.is_raw_string() && !i.is_block();
-    body.iter().all(plain) && body[1..].iter().all(|i| i.breaks == 0)
+/// May every branch stand on one line, and does no header behind the first break?
+fn may_be_short(items: &[Item], chain: &[(usize, usize)]) -> bool {
+    let simple = |&(open, close): &(usize, usize)| {
+        if open + 1 == close {
+            return items[close].breaks == 0;
+        }
+        on_one_line(items, open + 1, close, |i| i.is_statement_block())
+    };
+    let header = |w: &[(usize, usize)]| on_one_line(items, w[0].1 + 1, w[1].0, |_| false);
+    chain.iter().all(simple) && chain.windows(2).all(header)
+}
+
+/// No line break behind the first item, no comment, no raw string and no `refused` item. Chains
+/// that may be short count as joined.
+fn on_one_line(items: &[Item], from: usize, to: usize, refused: fn(&Item) -> bool) -> bool {
+    let mut k = from;
+    while k < to {
+        let item = &items[k];
+        let breaks = k > from && item.breaks > 0;
+        if breaks || item.is_comment() || item.is_raw_string() || refused(item) {
+            return false;
+        }
+        k = item.short_until.unwrap_or(k) + 1;
+    }
+    true
 }

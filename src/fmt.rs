@@ -1,7 +1,7 @@
 //! `dif fmt` (spec §0): the one layout of a source file. It works on the tokens and comments
 //! and copies the text of each from the source. `fmt_forms` settles first which of them the
 //! canonical forms leave out or add and where lines must break; other line breaks stay where the
-//! author put them. Only the length of a short block on one line is judged here.
+//! author put them. Only the length of a short `else` chain or block on one line is judged here.
 
 use std::collections::HashMap;
 
@@ -132,11 +132,13 @@ impl<'a> Layout<'a> {
                 next += 1;
             }
             self.item(&items[k], items[k].breaks, items.get(next));
-            let mut last = k;
-            while let Some(close) = items[last].short_until {
-                last = self.short_block(items, last + 1, close);
+            while let Some(close) = items[k].short_until {
+                let Some(last) = self.short_chain(items, k, close) else {
+                    break; // every branch spans lines, the chains inside are judged there
+                };
+                k = last;
             }
-            k = last + 1;
+            k += 1;
         }
     }
 
@@ -150,34 +152,33 @@ impl<'a> Layout<'a> {
         }
     }
 
-    /// Lays out the block whose first token is `first`, on the line of its `{` if that line is
-    /// short enough then, and returns the last item it laid out. The line is counted up to where
-    /// it breaks next; a second block on it is judged after this one.
-    fn short_block(&mut self, items: &[Item<'a>], first: usize, close: usize) -> usize {
+    /// Lays out the chain between `open`, which is laid out already, and `close` on one line if
+    /// that line is short enough then, and returns the last item it laid out. The line is counted
+    /// up to where it breaks next; a second chain on it is judged after this one.
+    fn short_chain(&mut self, items: &[Item<'a>], open: usize, close: usize) -> Option<usize> {
         let start = self.code().len();
         let saved = Layout {
             lines: Vec::new(),
             frames: self.frames.clone(),
             ..*self
         };
-        let more = items[close..]
-            .windows(2)
-            .take_while(|w| w[0].short_until.is_none() && w[1].breaks == 0 && !w[1].is_comment());
-        let end = close + more.count();
-        for (k, item) in items.iter().enumerate().take(end + 1).skip(first) {
-            let breaks = if k == close { 0 } else { item.breaks };
-            self.item(item, if k == first { 0 } else { breaks }, None);
+        let goes_on = |k: usize| {
+            let next = items.get(k + 1);
+            items[k].short_until.is_none() && next.is_some_and(|n| n.breaks == 0 && !n.is_comment())
+        };
+        let mut last = open;
+        // a line with more bytes is too long in any case: a character has at most four
+        while self.code().len() - start <= 4 * SHORT_LINE && (last < close || goes_on(last)) {
+            last += 1;
+            self.item(&items[last], 0, None);
         }
         if self.width_around(start) <= SHORT_LINE {
-            return end;
+            return Some(last);
         }
         let lines = std::mem::take(&mut self.lines);
         *self = Layout { lines, ..saved };
         self.code().truncate(start);
-        for item in &items[first..=close] {
-            self.item(item, item.breaks, None);
-        }
-        close
+        None
     }
 
     /// The characters of the last line of code, of a raw string only the part on the line that

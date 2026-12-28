@@ -58,8 +58,11 @@ pub(crate) enum Mark {
     Variants,
     /// The `{` of a block that always spans lines.
     Block,
-    /// The `{` of a block that stands on one line if it is short.
-    ShortBlock,
+    /// The `{` of a block that stands on one line if it is short, with the offset of the first
+    /// `{` of its `else` chain: its own if there is none.
+    ShortBlock(u32),
+    /// The same for a branch of `if` as a value.
+    ValueBranch(u32),
 }
 
 fn read<'a>(
@@ -2811,7 +2814,7 @@ impl<'a> Parser<'a> {
             let open = self.pos();
             let block = self.block();
             if !matches!(what, "function" | "test") {
-                self.mark(open, Mark::ShortBlock);
+                self.mark(open, Mark::ShortBlock(open.offset));
             }
             return Some(block);
         }
@@ -3034,6 +3037,10 @@ impl<'a> Parser<'a> {
                 otherwise = Some(self.body("else", p.offset)?);
                 break;
             }
+        }
+        let first = branches[0].1.pos.offset;
+        for block in branches.iter().map(|b| &b.1).chain(&otherwise) {
+            self.mark(block.pos, Mark::ShortBlock(first));
         }
         Some(Stmt::If {
             branches,
@@ -4001,6 +4008,10 @@ impl<'a> Parser<'a> {
             let Some(last) = self.value_block() else {
                 return self.missing(p);
             };
+            let first = branches[0].1.pos.offset;
+            for block in branches.iter().map(|b| &b.1).chain([&last]) {
+                self.mark(block.pos, Mark::ValueBranch(first));
+            }
             return Expr {
                 kind: ExprKind::IfExpr(branches, Box::new(last)),
                 pos: p,
@@ -4025,7 +4036,6 @@ impl<'a> Parser<'a> {
             self.leave();
             return None;
         }
-        self.mark(pos, Mark::ShortBlock);
         self.bump(); // {
         let header = std::mem::replace(&mut self.header, false);
         self.skip_nl();
@@ -5080,7 +5090,7 @@ impl<'a> Parser<'a> {
         }
         let p = self.pos();
         self.block();
-        self.mark(p, Mark::ShortBlock);
+        self.mark(p, Mark::ShortBlock(p.offset));
         args.push(Expr {
             kind: ExprKind::BlockAfterCall,
             pos: p,
@@ -5241,7 +5251,7 @@ impl<'a> Parser<'a> {
         let bp = self.pos();
         let body = self.block();
         let block_end = self.last_end;
-        self.mark(bp, Mark::ShortBlock);
+        self.mark(bp, Mark::ShortBlock(bp.offset));
         let alt = name_only.then(|| {
             let blk = Expr {
                 kind: ExprKind::BlockAfterCall,

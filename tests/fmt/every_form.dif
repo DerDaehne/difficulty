@@ -37,7 +37,9 @@ int!io.IoErr read([]?int xs, mut map[str]int m) {
 	} else if x < 0 {
 		_ = f(x)
 		x += 1
-	} else { x = 'a'.code() }
+	} else {
+		x = 'a'.code()
+	}
 	for int i, ?int v in [1, 2] {
 		while true { break }
 		continue

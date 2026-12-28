@@ -28,7 +28,9 @@ int apply(
 	int(int) g = int(int q) { return q }
 	[](int!str) kept = [parse("1"), parse("a")]
 	?(int(int)) h = g
-	return if f(3) > 0 { 1 } else {
+	return if f(3) > 0 {
+		1
+	} else {
 		g(
 			2,
 		)

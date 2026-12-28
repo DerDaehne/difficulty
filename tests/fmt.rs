@@ -265,11 +265,6 @@ fn a_block_of_one_statement_stands_on_one_line() {
         "int x = if a {\n1\n} else {\n2\n}\n",
         "int x = if a { 1 } else { 2 }\n",
     );
-    // each branch is judged on its own
-    assert_body(
-        "if a {\nf()\ng()\n} else if b {\nf()\n} else {\ng()\n}\n",
-        "if a {\n\tf()\n\tg()\n} else if b { f() } else { g() }\n",
-    );
     assert_body("if a &&\nb {\nreturn\n}\n", "if a &&\n\tb { return }\n");
 }
 
@@ -284,8 +279,17 @@ fn every_other_block_spans_lines() {
         "if a {\n\treturn xs.map(int(int q) { return q })\n}\n",
     );
     assert_body(
-        "if a { x = if b { 1 } else { 2 } }\n",
-        "if a {\n\tx = if b { 1 } else { 2 }\n}\n",
+        "if a { if b { f() } else { g() } }\n",
+        "if a {\n\tif b { f() } else { g() }\n}\n",
+    );
+    assert_body(
+        "g(void() { if b { f() } })\n",
+        "g(void() {\n\tif b { f() }\n})\n",
+    );
+    assert_body("if a { switch x() {} }\n", "if a {\n\tswitch x() {}\n}\n");
+    assert_body(
+        "if a { switch x {\ncase 1:\nf() } }\n",
+        "if a {\n\tswitch x {\n\tcase 1:\n\t\tf()\n\t}\n}\n",
     );
     assert_body(
         "switch x {\ncase 1:\nf() }\n",
@@ -334,15 +338,10 @@ fn a_line_of_100_characters_is_short_and_one_of_101_is_not() {
         ("g(void()", ", 1)"),
         ("g(1, void()", ")"),
         ("if s == \"é漢\"", ""),
-        ("if a {\n\t\tg()\n\t\tg()\n\t} else", ""),
     ] {
-        let head_line = head.rsplit("\n\t").next().unwrap();
-        let above = &head[..head.len() - head_line.len()];
         for (width, short) in [(100, true), (101, false)] {
-            let line = format!("{}{}", above, line_of(width, head_line, tail));
-            let last = line.lines().last().unwrap();
-            let last = format!("\t{}", last.trim_start_matches('\t'));
-            assert_eq!(last.chars().count(), width, "{last}");
+            let line = line_of(width, head, tail);
+            assert_eq!(1 + line.trim_end().chars().count(), width, "{line}");
             let several = line.replace(" { f", " {\nf").replace(") }", ")\n}");
             let several_laid_out = line.replace(" { f", " {\n\t\tf").replace(") }", ")\n\t}");
             let want = if short { &line } else { &several_laid_out };
@@ -352,6 +351,118 @@ fn a_line_of_100_characters_is_short_and_one_of_101_is_not() {
             }
         }
     }
+}
+
+/// `short` has 100 characters with its tab once `N` is a name of the right length. It stays from
+/// every start; with a longer name all of them become `long`.
+fn assert_short_up_to_100(short: &str, long: &str) {
+    let name = "n".repeat(100 - short.trim_end().chars().count());
+    for (name, want) in [(name.clone(), short), (name + "n", long)] {
+        let with_name = |text: &str| text.replace('N', &name);
+        let half = short.replacen(" { ", " {\n", 1).replacen(" }", "\n}", 1);
+        for src in [short, long, &half] {
+            assert_body(&with_name(src), &with_name(want));
+            let commented = |text: &str| with_name(text).trim_end().to_string() + " // c\n";
+            assert_body(&commented(src), &commented(want));
+        }
+    }
+}
+
+#[test]
+fn the_branches_of_a_chain_stand_all_on_one_line_or_all_on_several() {
+    let two = "if a {\n\tf(N)\n} else {\n\tg()\n}\n";
+    assert_short_up_to_100("if a { f(N) } else { g() }\n", two);
+    assert_short_up_to_100(
+        "if a { f() } else if b { g(N) } else { h() }\n",
+        "if a {\n\tf()\n} else if b {\n\tg(N)\n} else {\n\th()\n}\n",
+    );
+    assert_short_up_to_100(
+        "x = if a { N } else if b { 1 } else { 2 }\n",
+        "x = if a {\n\tN\n} else if b {\n\t1\n} else {\n\t2\n}\n",
+    );
+    assert_short_up_to_100(
+        "xs = [f(if a { 1 } else { N }), 3]\n",
+        "xs = [f(if a {\n\t1\n} else {\n\tN\n}), 3]\n",
+    );
+    // characters count, not bytes
+    assert_short_up_to_100(
+        "if a { f(N) } else { g(\"漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢\") }\n",
+        "if a {\n\tf(N)\n} else {\n\tg(\"漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢\")\n}\n",
+    );
+    // a function literal in a header is no block in a branch
+    assert_short_up_to_100(
+        "if a { f(N) } else if g(bool(int q) { return q }) { h() }\n",
+        "if a {\n\tf(N)\n} else if g(bool(int q) { return q }) {\n\th()\n}\n",
+    );
+    // the chain behind a literal in its first header is judged for itself
+    assert_short_up_to_100(
+        "if h(bool(int q) { return q }) {} else { f(N) }\n",
+        "if h(bool(int q) { return q }) {} else {\n\tf(N)\n}\n",
+    );
+    // an empty branch stays as it is
+    assert_short_up_to_100("if a() {} else { f(N) }\n", "if a() {} else {\n\tf(N)\n}\n");
+}
+
+#[test]
+fn one_branch_that_is_not_short_breaks_all_of_a_chain() {
+    let bodies = ["f()\n\tg()", "// why\n\tf()", "f() // why", "f(1,\n\t\t2)"];
+    for body in bodies.into_iter().chain(["while b { f() }"]) {
+        for (first, middle, last) in [
+            (body, "x()", "y()"),
+            ("x()", body, "y()"),
+            ("x()", "y()", body),
+        ] {
+            assert_body(
+                &format!("if a {{\n{first}\n}} else if b {{\n{middle}\n}} else {{\n{last}\n}}\n"),
+                &format!(
+                    "if a {{\n\t{first}\n}} else if b {{\n\t{middle}\n}} else {{\n\t{last}\n}}\n"
+                ),
+            );
+        }
+    }
+    assert_body(
+        "if a { f() } else if b &&\nc { g() }\n",
+        "if a {\n\tf()\n} else if b &&\n\tc {\n\tg()\n}\n",
+    );
+    assert_body(
+        "if a &&\nb {\nf()\n} else { g() }\n",
+        "if a &&\n\tb { f() } else { g() }\n",
+    );
+    assert_body("if a { f() } else {\n}\n", "if a {\n\tf()\n} else {\n}\n");
+}
+
+#[test]
+fn if_as_a_value_is_no_block_of_its_own_and_the_outer_block_breaks_first() {
+    assert_short_up_to_100(
+        "return row.map(str(Seat s) { return if s == N { \"X\" } else { \".\" } }).join(\" \")\n",
+        "return row.map(str(Seat s) {\n\treturn if s == N { \"X\" } else { \".\" }\n}).join(\" \")\n",
+    );
+    assert_short_up_to_100(
+        "if a { x = if b { N } else { 2 } }\n",
+        "if a {\n\tx = if b { N } else { 2 }\n}\n",
+    );
+    assert_short_up_to_100(
+        "for int i in xs { x += if b { N } else { 2 } }\n",
+        "for int i in xs {\n\tx += if b { N } else { 2 }\n}\n",
+    );
+    assert_short_up_to_100(
+        "x = if a { if b { N } else { 1 } } else { 2 }\n",
+        "x = if a {\n\tif b { N } else { 1 }\n} else {\n\t2\n}\n",
+    );
+    // both blocks are too long
+    let name = "n".repeat(100);
+    assert_body(
+        &format!("if a {{ x = if b {{ {name} }} else {{ 2 }} }}\n"),
+        &format!("if a {{\n\tx = if b {{\n\t\t{name}\n\t}} else {{\n\t\t2\n\t}}\n}}\n"),
+    );
+    assert_body(
+        "if a { x = if b {\nf()\n1 } else { 2 } }\n",
+        "if a {\n\tx = if b {\n\t\tf()\n\t\t1\n\t} else {\n\t\t2\n\t}\n}\n",
+    );
+    assert_body(
+        "f() // a\nif a {\nx = if b { 1 } else { 2 }\n} // b\n",
+        "f()                                // a\nif a { x = if b { 1 } else { 2 } } // b\n",
+    );
 }
 
 #[test]
@@ -391,16 +502,11 @@ fn a_literal_in_a_block_is_judged_at_its_own_level() {
 #[test]
 fn blocks_on_one_line_are_judged_from_left_to_right() {
     let long = "n".repeat(60);
-    let both = format!("if a {{ f({long}) }} else {{ g({long}) }}\n");
-    let want = format!("if a {{ f({long}) }} else {{\n\tg({long})\n}}\n");
+    let both = format!("g(void() {{ f({long}) }}, void() {{ f({long}) }})\n");
+    let want = format!("g(void() {{ f({long}) }}, void() {{\n\tf({long})\n}})\n");
     assert_body(&both, &want);
-    let split = format!("if a {{\n\tf({long})\n}} else {{\n\tg({long})\n}}\n");
+    let split = both.replace("{ f", "{\nf").replace(") }", ")\n}");
     assert_body(&split, &want);
-    // the level of a line below a joined block follows that block's line
-    assert_body(
-        "if a &&\nb {\nf()\n} else if c(\n1) {\nf()\ng()\n}\n",
-        "if a &&\n\tb { f() } else if c(\n\t\t1) {\n\tf()\n\tg()\n}\n",
-    );
     // a raw string behind the block: only the line of the block counts
     let raw = format!("void f() {{\n\tg(void() {{ f() }}, `\n\t\t{long}{long}\n\t\t`)\n}}\n");
     assert_layout(&raw, &raw);
