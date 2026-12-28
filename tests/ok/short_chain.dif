@@ -36,6 +36,9 @@ void main() {
 	while 0 < calls.len() < 7 { calls.push(0) }
 	print(calls.len())
 	if 1 < calls.len() < 9 { print("end") }
+	u8 tiny = 9
+	print(300 > 200 > tiny)
+	print(1 < 2.5 < 3)
 }
 
 test "every operand of a chain is compared" {

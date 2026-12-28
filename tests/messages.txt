@@ -2131,3 +2131,52 @@ void f(int n) {
 	default: 4
 	})
 }
+
+==
+void f([]int xs) {
+	for int x in xs: if x > 0: { print(x) }
+}
+-- 2:27 R3.if_behind_loop: expected `:` and one statement for this `if` behind the `:` of `for`, found `{`
+   put the body of the loop in braces: for int x in xs { if x > 0 { … } }
+->
+void f([]int xs) {
+	for int x in xs { if x > 0 { print(x) } }
+}
+
+==
+bool f(?int o, int n) { return o == some n < 3 }
+-- 1:37 S2.word_operand: `some` takes only `n` here, not `n < 3`
+   write some (n < 3)
+->
+bool f(?int o, int n) { return o == some n && n < 3 }
+
+==
+void f(int n) {
+	if n > 1: { if n > 2: print(n) }
+}
+-- 2:10 R3.colon_before_block: a `:` stands in front of this block, but a block follows its header directly
+   if n > 1 { … }
+->
+void f(int n) {
+	if n > 1 { if n > 2: print(n) }
+}
+
+==
+bool f(int n) { return 1 < "a" < n }
+-- 1:26 R8.binary_types: cannot apply `<` to int and str
+->
+bool f(int n) { return 1 < 2 < n }
+
+==
+void f(?int o) {
+	if o == some {
+		print(1)
+	}
+}
+-- 2:15 S1.needs_value: `some` needs a value: some(x)
+->
+void f(?int o) {
+	if o == some 1 {
+		print(1)
+	}
+}
