@@ -1,0 +1,20 @@
+49
+abab
+hi bo
+[8, 2]
+6
+0
+2
+three 3
+three 7
+20
+err(E.Odd(3))
+half 2
+half 2
+true
+err(E.Odd(0))
+true
+none
+E.Odd(9)
+some(-4)
+err(E.Odd(5))

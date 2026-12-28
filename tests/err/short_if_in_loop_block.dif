@@ -1,0 +1,5 @@
+// expect: error[R3] 4:32
+
+void main() {
+	for int i in [1, 2]: if i > 1 { print(i) }
+}

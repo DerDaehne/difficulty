@@ -160,7 +160,7 @@ fn generic_names(toks: &[Token]) -> HashSet<String> {
                     }
                     j += 1;
                 }
-                if at(j + 1) == Some(&Tok::Op("{")) {
+                if matches!(at(j + 1), Some(Tok::Op("{" | ":"))) {
                     out.insert(n.clone());
                 }
             }
@@ -1205,6 +1205,9 @@ impl<'a> Parser<'a> {
             if depth == 0 {
                 break;
             }
+        }
+        if *self.peek_n(k) == Tok::Op(":") {
+            return true;
         }
         while *self.peek_n(k) == Tok::Nl {
             k += 1;
@@ -2314,7 +2317,7 @@ impl<'a> Parser<'a> {
             while *self.peek_n(j) == Tok::Nl {
                 j += 1;
             }
-            if *self.peek_n(j) == Tok::Op("{") {
+            if matches!(self.peek_n(j), Tok::Op("{" | ":")) {
                 found.push(h);
             }
         }
@@ -2510,7 +2513,11 @@ impl<'a> Parser<'a> {
             }
         }
         self.enclose(header, Some(&name));
-        let body = self.body("function", header)?;
+        let body = if self.is_op(":") {
+            self.short_function(&ret, header)?
+        } else {
+            self.body("function", header)?
+        };
         Some(Func {
             ret,
             recv,
@@ -2927,6 +2934,9 @@ impl<'a> Parser<'a> {
                 .fix(p.offset, p.offset + 1, "==");
             self.report(d);
         }
+        if self.is_op(":") && what != "test" {
+            return self.short_body(what, header_start);
+        }
         if self.is_op("{") {
             let open = self.pos();
             let block = self.block();
@@ -3178,7 +3188,13 @@ impl<'a> Parser<'a> {
         let pos = self.pos();
         self.bump();
         let cond = self.head_expr();
+        let short = self.is_op(":");
+        let head = flat(self.text(pos.offset, self.last_end));
         let body = self.body("if", pos.offset)?;
+        let braces = || format!("put both bodies in braces: {head} {{ … }} else {{ … }}");
+        if short && self.no_else_behind(braces()).is_none() {
+            return None;
+        }
         let mut branches = vec![(cond, body)];
         let mut otherwise = None;
         loop {
@@ -3385,23 +3401,7 @@ impl<'a> Parser<'a> {
                 let pos = self.pos();
                 self.bump();
                 let value = self.expr();
-                if matches!(e.kind, ExprKind::Missing) {
-                    return None; // already reported
-                }
-                if !is_place(&e) {
-                    let msg = format!(
-                        "cannot assign to `{}`: it is not a variable, field or element",
-                        flat(self.expr_text(&e))
-                    );
-                    self.err("S1.assign_target", e.pos, msg, None);
-                    return None;
-                }
-                return Some(Stmt::Assign {
-                    place: e,
-                    op,
-                    value,
-                    pos,
-                });
+                return self.assignment(e, op, value, pos);
             }
         }
         match &e.kind {
@@ -3438,6 +3438,27 @@ impl<'a> Parser<'a> {
                 None
             }
         }
+    }
+
+    /// `place op value`, both read already.
+    fn assignment(&mut self, place: Expr, op: &'static str, value: Expr, pos: Pos) -> Option<Stmt> {
+        if matches!(place.kind, ExprKind::Missing) {
+            return None; // already reported
+        }
+        if !is_place(&place) {
+            let msg = format!(
+                "cannot assign to `{}`: it is not a variable, field or element",
+                flat(self.expr_text(&place))
+            );
+            self.err("S1.assign_target", place.pos, msg, None);
+            return None;
+        }
+        Some(Stmt::Assign {
+            place,
+            op,
+            value,
+            pos,
+        })
     }
 
     // ---- expressions ----

@@ -288,6 +288,9 @@ pub enum Stmt {
     Break(Pos),
     Continue(Pos),
     Return(Option<Expr>, Pos),
+    /// The expression behind a `:` where a value or a call may stand: the value that is returned,
+    /// or a call if nothing is returned there.
+    Gives(Expr),
     Call(Expr),
     Discard(Expr, Pos),
     /// `defer X`: a `Call` or a `Discard` that runs at the end of the block (R23).

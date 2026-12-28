@@ -1,0 +1,5 @@
+// expect: error[S4] 3:16
+
+void f(int n): n
+
+void main() { f(1) }

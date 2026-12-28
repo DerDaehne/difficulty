@@ -397,6 +397,10 @@ impl<'c> Live<'c> {
                     None => end,
                 }
             }
+            Stmt::Gives(e) => {
+                let end = self.leave_function();
+                self.top(e, &[], end)
+            }
             Stmt::Call(e) | Stmt::Discard(e, _) => self.top(e, &[], live),
             Stmt::Defer(call, _) => {
                 // on the ways out before this line the call is not pending yet

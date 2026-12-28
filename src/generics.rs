@@ -844,7 +844,7 @@ impl<'e> Walk<'e> {
                 }
                 self.pos(p);
             }
-            Stmt::Call(e) => self.expr(e),
+            Stmt::Call(e) | Stmt::Gives(e) => self.expr(e),
             Stmt::Discard(e, p) => {
                 self.expr(e);
                 self.pos(p);

@@ -82,7 +82,7 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 |---|---|---|
 | R1 | Ein Programm besteht nur aus Deklarationen: `const`, `struct`, `enum`, Funktionen, `test`, `use`, `extern`. Es startet in `void main()` oder `void!E main()`. | `void main() { print("hi") }` |
 | R2 | Jede Deklaration nennt ihren Typ vorn: Variablen, Parameter, Felder, Schleifen- und `case`-Variablen. | `int n = 0` · `int add(int a, int b)` · `for int i in range(3)` |
-| R3 | Anweisungen enden am Zeilenende. Blöcke stehen in `{}`, Bedingungen ohne Klammern. Die Kopfzeile von `if`, `while`, `for` und `switch` endet am ersten `{`. | `if n > 0 { n -= 1 }` · `if hall.is_full() { … }` |
+| R3 | Anweisungen enden am Zeilenende. Mehrere stehen in `{}`, eine einzige darf hinter `:` in der Zeile ihres Kopfs stehen. Bedingungen stehen ohne Klammern. Die Kopfzeile von `if`, `while`, `for` und `switch` endet am ersten `{` oder `:`. | `if n > 0: n -= 1` · `if hall.is_full() { … }` · `int square(int n): n * n` |
 | R4 | Variablen sind veränderlich, `const` nicht. Global gibt es nur `const`. Ein Name gilt bis zum Ende seines Blocks und wird darin nicht neu deklariert. | `const int MAX = 8` |
 | R5 | Zuweisung und Rückgabe kopieren den Wert; die Kopie ist unabhängig, intern aber billig. Ein **Griff** ist ein Wert, dessen Kopie dasselbe Objekt bezeichnet (Kanal, Task, `shared`, Datei, C-Objekt und die Handle-Typen der Standardbibliothek wie `db.Conn`, `html.Page`, `xml.Writer`, `ui.Builder`): kopiert wird der Griff, nicht das Ding. Seine Methoden dürfen hinter den Griff schreiben, ohne den Wert zu ändern: kein `mut self`, kein `mut` am Aufruf, kein `R6`. Griffe entstehen nur in der Standardbibliothek und aus C (opake Typen); eigene Typen sind in v0 nie Griffe. Parameter ohne `mut` sind lokale Kopien, wie in C. | `Point b = a` · `b.x = 9` ändert `a` nicht |
 | R6 | Soll eine Funktion ein Argument ändern, steht `mut` in der Signatur und am Aufruf; die Änderung landet beim Aufrufer. Eine Änderung, die danach nie gelesen wird, ist ein Fehler (sie träfe nur eine Kopie). `mut` nimmt Orte: Variablen, Felder und Elemente. Ein Ort geht höchstens einmal veränderbar in einen Aufruf: als `self` oder als `mut`-Argument; überlappen zwei Orte, ist das ein Fehler, bei Elementen mit Laufzeit-Index ein Abbruch. Liest derselbe Aufruf einen Ort zusätzlich, bekommt der lesende Teil einen Schnappschuss. | `void shift(mut Point p, int dx)` · `shift(mut scene.player.pos, 5)` · `normalize(mut tasks[i])` · `void nudge(Point p) { p.x += 1 }` → Fehler |
@@ -123,6 +123,7 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 | vergessenes `mut` → Änderung landet still in einer Kopie, auch wenn die Funktion ein Ergebnis liefert | eine Funktion, die einen Parameter ändert, bekommt ihn mit `mut`; fehlt es, Fehler mit Fix (R6) |
 | Aufruf ohne Ergebnis und ohne Änderung | ein Aufruf ohne Wirkung ist ein Fehler (R13) |
 | `f64(n)` bricht ab, `int(2.5)` ist ein Compilerfehler | eine Regel: `T(x)` ist exakt oder bricht ab; steht der Wert schon beim Kompilieren fest, meldet es der Compiler (R8, R14) |
+| wie tief sich einzeilige Rümpfe schachteln | `:` heißt „ergibt“ und trägt Kurzes: genau eine Anweisung ohne eigenen Rumpf. Einzige Ausnahme ist ein einzeiliges `if` hinter `for …:` und `while …:` (`for bool b in seats: if b: n += 1`), der Filter einer Schleife; zwei `if` schreibt man mit `&&`, zwei Schleifen mit `{}` (R3) |
 | `break` im `switch` (in C verlässt es den `switch`, in Go auch) | `break` gehört nur zu Schleifen und steht nie direkt im `switch` (R11) |
 | `default` bei `enum` optional, bei `int`/`str` Pflicht | eine Regel: jeder mögliche Wert ist abgedeckt (R10) |
 | `ok`/`err`/`some`/`none` ohne Typ, obwohl Varianten immer einen Typ tragen | `T!E` und `?T` sind keine `enum`s, sondern eingebaute Formen (R10) |
@@ -188,7 +189,7 @@ void main() {
 }
 ```
 
-- Anweisungen enden am Zeilenende, keine Semikolons. `{}` ist immer Pflicht, Klammern um Bedingungen nicht (`if (x > 0)` kompiliert trotzdem, `dif fmt` entfernt sie).
+- Anweisungen enden am Zeilenende, keine Semikolons. Ein Rumpf steht in `{}` oder, wenn er eine Anweisung ist, hinter `:` in derselben Zeile; Klammern um Bedingungen nicht (`if (x > 0)` kompiliert trotzdem, `dif fmt` entfernt sie).
 - Explizites `return`. Kein Top-Level-Code: ein Programm besteht aus Deklarationen und `void main()`.
 - Kommentare nur `//`; der `//`-Block direkt über einer Deklaration ist ihre Dokumentation (wird von `dif doc` gelesen und als Doc-Tests ausgeführt).
 - Präzedenz wie C, mit drei Korrekturen: Bit-Operatoren binden stärker als Vergleiche (C-Falle `x & 1 == 0`), eine Kette `1 <= row <= rows` vergleicht jedes Paar (nur in eine Richtung, der mittlere Wert läuft einmal), `&&` und `||` gemischt nur mit Klammern. `try` bindet wie ein Vorzeichen (`try a + try b`), `or` gehört zum `try` davor, `??` bindet am schwächsten.

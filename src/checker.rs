@@ -2203,6 +2203,7 @@ impl<'a> Checker<'a> {
             }
             Stmt::Return(value, p) => self.ret(value.as_ref(), *p),
             Stmt::Call(e) => self.call_stmt(e, false),
+            Stmt::Gives(e) => self.gives(e),
             Stmt::Discard(e, _) => {
                 let (t, _) = self.rvalue(e);
                 if t == Ty::Void {
@@ -5174,7 +5175,7 @@ fn overlap(a: &Expr, b: &Expr) -> bool {
 /// switches that cover every value (R8, R10).
 fn terminates(b: &Block, complete: &HashSet<u32>) -> bool {
     match b.stmts.last() {
-        Some(Stmt::Return(..)) => true,
+        Some(Stmt::Return(..) | Stmt::Gives(_)) => true,
         Some(Stmt::If {
             branches,
             otherwise: Some(o),

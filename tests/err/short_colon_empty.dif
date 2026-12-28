@@ -1,0 +1,6 @@
+// expect: error[R3] 4:9
+
+void main() {
+	if true:
+		print("a")
+}

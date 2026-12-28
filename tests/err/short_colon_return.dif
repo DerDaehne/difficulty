@@ -1,0 +1,5 @@
+// expect: error[R3] 3:15
+
+int f(int n): return n
+
+void main() { print(f(1)) }

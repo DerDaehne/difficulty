@@ -1,0 +1,7 @@
+// expect: error[R3] 6:2
+
+void main() {
+	int n = 1
+	if n == 1: print("a")
+	else { print("b") }
+}

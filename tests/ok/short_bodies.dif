@@ -1,0 +1,74 @@
+enum E {
+	Odd(int n)
+}
+
+int square(int n): n * n
+
+str twice[T](T x): "{x}{x}"
+
+void greet(str name): print("hi {name}")
+
+void set(mut []int xs, int n): xs[0] = n
+
+int!E half(int n) {
+	if n % 2 == 1: return err E.Odd(n)
+	return n / 2
+}
+
+void!E need_even(int n): _need(n)
+
+void!E _need(int n) {
+	int h = try half(n)
+	print("half {h}")
+}
+
+void!E both(int n): try _need(n)
+
+void!E never(): err E.Odd(0)
+
+?int first([]int xs) {
+	for int x in xs: return some x
+	return none
+}
+
+void main() {
+	print(square(7))
+	print(twice("ab"))
+	greet("bo")
+	[]int xs = [1, 2]
+	set(mut xs, 8)
+	print(xs)
+	int n = 0
+	while n < 5: n += 2
+	print(n)
+	for int i in range(9) {
+		if i == 1: continue
+		if i == 3: break
+		print(i)
+	}
+	for int i in range(9): if i % 4 == 3: print("three {i}")
+	while n < 20: if n > 0: n += 7
+	print(n)
+	for int i, int x in xs: if x > 1 && i > 0: break
+	print(need_even(3))
+	print(need_even(4) == both(4))
+	print(never())
+	print(first(xs) == some 8)
+	?int gone = first([])
+	switch gone {
+	case some x:
+		print(x)
+	case none:
+		print("none")
+	}
+	switch half(9) {
+	case ok h:
+		print(h)
+	case err e:
+		print(e)
+	}
+	?int minus = some -square(2)
+	print(minus)
+	int!E bad = err (E.Odd(5))
+	print(bad)
+}

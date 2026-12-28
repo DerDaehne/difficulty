@@ -1,0 +1,7 @@
+// expect: error[R3] 4:12
+
+void main() {
+	while true: {
+		break
+	}
+}

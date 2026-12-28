@@ -19,21 +19,19 @@ dif test [path] [filter] [--all] [--json]   # run the `test` blocks, see part 2b
 Exit codes: 0 ok, 1 diagnostics (or an error from `void!E main`), 2 usage error, no C compiler, a
 panic, 3 internal error (C compiler rejects the generated C: a bug in dif).
 A diagnostic: `main.dif:3:11: error[R9]: condition is int, not bool` plus `hint: …`.
-Columns count characters. One diagnostic per mistake; fix the first, rerun.
+One diagnostic per mistake; fix the first, rerun.
 
 ## A program
 
 ```dif
 const int LIMIT = 10
 
-int square(int n) {
-	return n * n
-}
+int square(int n): n * n
 
 void main() {
 	int total = 0
 	for int i in range(1, LIMIT) {
-		if i % 2 == 0 { continue }
+		if i % 2 == 0: continue
 		total += square(i)
 	}
 	print("sum of odd squares below {LIMIT}: {total}")
@@ -42,7 +40,7 @@ void main() {
 
 - A program is functions and `const` declarations, in any order; it starts in `void main()`;
   `try` there needs `void!E main()` (`std.io`: `void!io.IoErr main()`).
-- Statements only inside functions. No global variables, only global `const`.
+- No statements and no variables outside functions, only `const`.
 
 ## Rules of part 1
 
@@ -50,14 +48,18 @@ void main() {
 with a binary operator, `=`, an assignment operator or `,`, inside `( )` and `[ ]`,
 or when the next line starts with `.`. Two statements on one line: R3.
 
-**Blocks.** Always `{ }`, the `{` on the line of its header, `} else {` on one line.
-No parentheses needed around conditions. `else if`, never `elif`.
-Indent with one tab per level; spaces only to align inside a line.
+**Bodies: `:` means "gives".** Several statements: `{ }`, the `{` on the line of its header,
+`} else {` on one line. One statement after `if`, `for`, `while` or a function: `:` and the
+statement on the same line: `if n < 0: return none`, `for int x in xs: if x > 3: print(x)`,
+`void hi(str s): print(s)`. A function that returns a value takes it without `return`:
+`int square(int n): n * n`. Never `:` and `{` together. No `else` behind a one-line `if`:
+use braces for all branches.
+Conditions need no parentheses. `else if`, never `elif`.
+Indent with one tab per level.
 
 **Declarations name their type first** and always have a value (R2):
 `int n = 0`, `bool done = false`, `str name = "dif"`, `const int K = 3`.
-Function: `int add(int a, int b) { … }`; no return value: `void`.
-Loop variables too: `for int i in range(n)`.
+Function: `int add(int a, int b): a + b` or with `{ … }`; no return value: `void`.
 
 **Names (R4).** A name lives until the end of its block, including inner blocks, and is
 never declared again there (no shadowing, also not as parameter or loop variable).
@@ -92,7 +94,6 @@ over a map), `while cond`; `break`, `continue` only inside loops. `range(n)` (0 
 
 **Results are used (R13).** A call that returns a value, used as a statement, is an error;
 use it or discard it: `_ = f(x)`.
-`print(x)` returns nothing and is a statement.
 
 **Numbers (R29, R14).** Overflow of `+ - *` and unary `-` aborts; `a.wrap_add(b)`
 `wrap_sub` `wrap_mul` wrap modulo 2^bits of the type (`(0).wrap_sub(x)`). `/` rounds toward 0,
@@ -151,9 +152,7 @@ void Point.scale(mut self, int k) {
 	self.y *= k
 }
 
-void shift(mut Point p, int dx) {
-	p.x += dx
-}
+void shift(mut Point p, int dx): p.x += dx
 
 int area(Shape s) {
 	switch s {
@@ -212,9 +211,7 @@ struct Point {
 	int y
 }
 
-void shift(mut Point p, int dx) {
-	p.x += dx
-}
+void shift(mut Point p, int dx): p.x += dx
 
 void main() {
 	Point b = Point{x: 1, y: 2}
@@ -232,18 +229,16 @@ enum AgeErr {
 }
 
 ?int half(int n) {
-	if n % 2 != 0 { return none }
+	if n % 2 != 0: return none
 	return n / 2
 }
 
 int!AgeErr check_age(int n) {
-	if n < 0 { return err AgeErr.Negative }
+	if n < 0: return err AgeErr.Negative
 	return n
 }
 
-int!AgeErr double_age(int n) {
-	return try check_age(n) * 2
-}
+int!AgeErr double_age(int n): try check_age(n) * 2
 
 void main() {
 	print(half(8))
@@ -292,7 +287,7 @@ enum HallErr {
 }
 
 void!HallErr book(int n) {
-	if n > 5 { return err HallErr.NoSeat(n) }
+	if n > 5: return err HallErr.NoSeat(n)
 	print("booked {n}")
 }
 
@@ -314,9 +309,7 @@ reason, each operand's value and what the test printed. Exit code 0 all
 passed, 1 a test failed or none was selected, 2 files do not compile. `--all` lists passed too. `--json`: docs/spec.md R18.
 
 ```dif test
-int add(int a, int b) {
-	return a + b
-}
+int add(int a, int b): a + b
 
 test "addition" {
 	expect(add(2, 3) == 5)
@@ -329,8 +322,8 @@ test "wrong sum" {
 ```
 
 ```
-FAIL main.dif:9 test "wrong sum"
-    main.dif:11:2: expect failed: a + 2 == 5
+FAIL main.dif:7 test "wrong sum"
+    main.dif:9:2: expect failed: a + 2 == 5
         a + 2 = 4
 test result: 1 passed, 1 failed
 ```
@@ -347,7 +340,7 @@ struct Task {
 
 f64 mean([]int xs) {
 	int sum = 0
-	for int x in xs { sum += x }
+	for int x in xs: sum += x
 	return f64(sum) / f64(xs.len())
 }
 
@@ -356,13 +349,13 @@ void!io.IoErr main() {
 	xs.push(4)
 	xs.sort()
 	map[str]int counts = {}
-	for str w in "to be or to be".split(" ") { counts[w] = (counts[w] ?? 0) + 1 }
+	for str w in "to be or to be".split(" "): counts[w] = (counts[w] ?? 0) + 1
 	Task t = Task{title: " Write "}
 	t.tags.push("doc")
 	t.title = t.title.trim().upper()
 	print("{xs} {xs[0]} {counts} {t}")
 	print("{mean(xs).fixed(2)} {u8(200).wrap_add(100)} {int((2.7).round())}")
-	for str line in try io.lines() { print(line.len()) }
+	for str line in try io.lines(): print(line.len())
 }
 ```
 
@@ -395,7 +388,7 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
 - **Modules (R16).** `use geo` loads `geo.dif` from the start file's folder, `use net.http` `net/http.dif`
   (named `http`); `as` renames; cycles are errors. Only `pub` names are seen outside, as
   `http.get()`, `http.Req{n: 1}`, `http.Code.Ok`; a `pub` signature needs `pub` types. Methods
-  stay in their type's module. Generics too: `http.max(1, 3)`. Text forms drop the module; a module's `main` is ordinary.
+  stay in their type's module. Generics too: `http.max(1, 3)`. Text forms drop the module.
 - **C (R17).** `extern "math.h" {`, lines like `f64 cbrt(f64 x)`, `}`: numbers and `bool`. `use std.c` has C's
   `int long size_t`: `c.int c.long c.size`. `dif test`, not `check`, compares with the header.
 - **`io`, `os` (R16).** `use std.io` / `use std.os` first. `io.lines()` (only as
@@ -428,7 +421,7 @@ print(xs[i])
   `return`). It starts `X (`, then `)`, `mut` or `T name`, and `{` on the line of the `)`:
   `times(3, void() { print("hi") })`. `Name() { … }` is a literal returning the type `Name`.
 - **No block after a call.** `times(3) { … }` is R26 (`R26.block_argument`); `dif fix` writes the
-  literal. The call is checked as without the block. In a header a literal stays inside the
+  literal. In a header a literal stays inside the
   call's parentheses.
 - **Named function or variant constructor** is a value too: `mapped(xs, triple)`, `bool(int) f = is_even`,
   `Shape(int) mk = Shape.Box`; the type must match exactly (R8). A method is no value (R26).
@@ -442,22 +435,20 @@ print(xs[i])
   `fn@main.dif:12:5` for a literal, the name for a named function or constructor (`add`, `Shape.Box`).
 - **Effect (R13).** A call has an effect if its function or one of its literals does (`print`, a call
   with effect); `any_of(xs, bool(int x) { print(x) … })` is a valid statement, a pure one is R13.
-  Calling a stored function as a statement has an effect, and gives the caller one.
+  A call of a stored function has an effect.
 
 ```dif
 int sum_with([]int xs, int(int) f) {
 	int total = 0
-	for int x in xs { total += f(x) }
+	for int x in xs: total += f(x)
 	return total
 }
 
 void times(int n, void() body) {
-	for int i in range(n) { body() }
+	for int i in range(n): body()
 }
 
-int inc(int n) {
-	return n + 1
-}
+int inc(int n): n + 1
 
 struct Button {
 	str label
@@ -489,9 +480,7 @@ struct Conn {
 	bool tls = false
 }
 
-str connect(Conn c) {
-	return "{c.host}:{c.port} {c.tls}"
-}
+str connect(Conn c): "{c.host}:{c.port} {c.tls}"
 
 void main() {
 	print(connect(Conn{host: "a.de", tls: true})) // a.de:80 true
@@ -522,9 +511,7 @@ struct Pair[A, B] {
 	B second
 }
 
-A Pair[A, B].left() {
-	return self.first
-}
+A Pair[A, B].left(): self.first
 
 enum Tree[T] {
 	Empty
@@ -580,7 +567,7 @@ Output: `["Ada"]`, `Bo Ada`, `true`, `false`
 | written | code | write instead |
 |---|---|---|
 | `var x = 5`, `let x = 5`, `auto x = 5` | R2 | `int x = 5` |
-| `def f():`, `fn f(a: int) -> int`, `function f()` | R2 | `int f(int a) { … }` |
+| `def f():`, `fn f(a: int) -> int`, `function f()` | R2 | `int f(int a): …` or `int f(int a) { … }` |
 | `for i in range(10)` | R2 | `for int i in range(10)` |
 | `for (int i = 0; i < n; i++)` | R11 | `for int i in range(n)` |
 | `elif`, `elsif` | R3 | `} else if … {` |

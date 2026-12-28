@@ -774,6 +774,8 @@ fn a_file_with_a_short_form_is_refused_and_stays_as_it_is() {
     let forms = [
         ("bool b = 1  < 2 < 3", 2, 11),
         ("?int n = some  3", 2, 11),
+        ("if true:  print(1)", 2, 9),
+        ("while true: if true:  break", 2, 12),
         ("int x = 1\n\tP p = P{ x}", 3, 11),
     ];
     for (body, line, col) in forms {

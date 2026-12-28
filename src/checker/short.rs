@@ -32,3 +32,39 @@ impl<'a> Checker<'a> {
         true
     }
 }
+
+/// What stands behind a `:`.
+impl<'a> Checker<'a> {
+    /// The body `: e` of a function or literal (R3): its value, or a call where nothing is
+    /// returned. In a `void!E` function both can stand there, so the type of `e` decides.
+    pub(super) fn gives(&mut self, e: &'a Expr) {
+        let want = match (self.frames.last(), self.cur) {
+            (Some(fr), _) => fr.ret,
+            (None, Some(id)) => self.fns[id].ret,
+            (None, None) => Ty::Err,
+        };
+        let is_call = match want {
+            Ty::Void => true,
+            Ty::Res(i) if self.ress[i as usize].0 == Ty::Void => {
+                self.quiet(|c| c.expr(e)).0 .0 == Ty::Void
+            }
+            _ => false,
+        };
+        if !is_call {
+            return self.ret(Some(e), e.pos);
+        }
+        let call = match &e.kind {
+            ExprKind::Try(x, _) => x,
+            _ => e,
+        };
+        if matches!(call.kind, ExprKind::Call(..) | ExprKind::Missing) {
+            return self.call_stmt(e, false);
+        }
+        self.expr(e);
+        let msg = format!(
+            "`{}` is a value, but nothing is returned here: a call or an assignment stands behind this `:`",
+            flat(self.text(e))
+        );
+        self.err("R8.return_void_value", e.pos, msg, None);
+    }
+}

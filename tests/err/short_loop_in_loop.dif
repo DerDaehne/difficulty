@@ -1,0 +1,5 @@
+// expect: error[R3] 4:23
+
+void main() {
+	for int i in [1, 2]: for int j in [1, 2]: print(i * j)
+}

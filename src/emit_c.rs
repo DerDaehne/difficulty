@@ -508,7 +508,7 @@ impl<'a> Emitter<'a> {
                         .is_some_and(|d| self.changes(&d.0.stmts, n))
             }
             Stmt::Return(e, _) => e.as_ref().is_some_and(|e| self.sets(e, n)),
-            Stmt::Call(e) | Stmt::Discard(e, _) => self.sets(e, n),
+            Stmt::Call(e) | Stmt::Gives(e) | Stmt::Discard(e, _) => self.sets(e, n),
             Stmt::Defer(call, _) => self.changes(std::slice::from_ref(&**call), n),
             Stmt::Break(_) | Stmt::Continue(_) => false,
         })
@@ -1673,7 +1673,7 @@ impl<'a> Emitter<'a> {
             Stmt::For { pos, .. } | Stmt::Break(pos) | Stmt::Continue(pos) => *pos,
             Stmt::Switch { pos, .. } => *pos,
             Stmt::Return(_, pos) | Stmt::Discard(_, pos) | Stmt::Defer(_, pos) => *pos,
-            Stmt::Call(e) => e.pos,
+            Stmt::Call(e) | Stmt::Gives(e) => e.pos,
         };
         if self.nested == 0 {
             let (file, line) = self.files.of_line(pos.line);
@@ -1751,7 +1751,10 @@ impl<'a> Emitter<'a> {
                 self.line(d, &format!("{{ {rel}{ok} }}"));
             }
             Stmt::Return(Some(e), _) => self.return_value(e, d),
-            Stmt::Call(e) | Stmt::Discard(e, _) => {
+            Stmt::Gives(e) if self.ret != Ty::Void && self.ty(e) != Ty::Void => {
+                self.return_value(e, d);
+            }
+            Stmt::Gives(e) | Stmt::Call(e) | Stmt::Discard(e, _) => {
                 let l = self.call_stmt(e);
                 self.line(d, &l);
             }

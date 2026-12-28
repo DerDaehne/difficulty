@@ -115,3 +115,229 @@ impl<'a> Parser<'a> {
         }
     }
 }
+
+/// Bodies behind a `:`.
+impl<'a> Parser<'a> {
+    /// `: statement` as the body of `if`, `for` or `while`, on the line of the header.
+    pub(super) fn short_body(&mut self, what: &str, header_start: u32) -> Option<Block> {
+        let at = self.pos();
+        let head = self.text(header_start, self.last_end);
+        if self.block_behind_colon(head) {
+            return Some(self.block());
+        }
+        if what.starts_with("else") {
+            let msg =
+                format!("this `{what}` has a one-line body, but only a single `if` takes one");
+            let hint = "with else, every body stands in braces: if … { … } else { … }";
+            self.err("R3.else_one_line", at, msg, Some(hint.into()));
+            return None;
+        }
+        self.not_printed(at);
+        self.bump(); // :
+        let stmt = if matches!(what, "for" | "while") && self.is_kw("if") {
+            self.if_behind_loop(what, head)?
+        } else {
+            let braces = format!("put the body in braces: {head} {{ … }}");
+            self.short_statement(at, &named_head(what), braces)?
+        };
+        Some(Block {
+            stmts: vec![stmt],
+            pos: at,
+        })
+    }
+
+    /// `if c: statement` behind the `:` of the loop `head`: the one statement with a body of its
+    /// own that may stand there. It takes no second one.
+    fn if_behind_loop(&mut self, what: &str, head: &str) -> Option<Stmt> {
+        let pos = self.pos();
+        self.bump(); // if
+        let cond = self.head_expr();
+        let inner = self.text(pos.offset, self.last_end);
+        let braces = format!("put the body of the loop in braces: {head} {{ {inner} {{ … }}");
+        let at = self.pos();
+        let block = self.is_op(":") && *self.peek_n(1) == Tok::Op("{") && !self.map_at(1);
+        if block || !self.is_op(":") {
+            let found = describe(self.peek_n(usize::from(block)));
+            let msg = format!(
+                "expected `:` and one statement for this `if` behind the `:` of `{what}`, found {found}"
+            );
+            self.err("R3.if_behind_loop", at, msg, Some(format!("{braces} }}")));
+            return None;
+        }
+        self.bump(); // :
+        let stmt = self.short_statement(at, "`if`", format!("{braces} }}"))?;
+        self.no_else_behind(format!("{braces} else {{ … }} }}"))?;
+        let body = Block {
+            stmts: vec![stmt],
+            pos: at,
+        };
+        Some(Stmt::If {
+            branches: vec![(cond, body)],
+            otherwise: None,
+            pos,
+        })
+    }
+
+    /// The one simple statement behind the `:` of `owner`; `hint` tells the way for more.
+    fn short_statement(&mut self, colon: Pos, owner: &str, hint: String) -> Option<Stmt> {
+        if matches!(self.peek(), Tok::Nl | Tok::Eof | Tok::Op("}")) {
+            let msg = format!("nothing stands behind the `:` of {owner}");
+            self.err("R3.colon_no_body", colon, msg, Some(hint));
+            return None;
+        }
+        let compound = matches!(
+            self.peek(),
+            Tok::Kw("if" | "for" | "while" | "switch" | "else" | "const" | "defer" | "test")
+        );
+        if compound || self.decl_start() {
+            let found = if compound {
+                describe(self.peek())
+            } else {
+                "a declaration".to_string()
+            };
+            let what = match owner {
+                "`for`" | "`while`" => "return, break, continue or a one-line if",
+                _ => "return, break or continue",
+            };
+            let msg = format!(
+                "{found} stands behind the `:` of {owner}, which takes only a call, an assignment, {what}"
+            );
+            self.err("R3.colon_statement", self.pos(), msg, Some(hint));
+            return None;
+        }
+        self.stmt()
+    }
+
+    /// At a `:` with a block behind it: reports the `:` and goes to the `{`. A `{` behind a `:`
+    /// is a map, so only one that cannot be a map counts.
+    pub(super) fn block_behind_colon(&mut self, head: &str) -> bool {
+        if *self.peek_n(1) != Tok::Op("{") || self.map_at(1) {
+            return false;
+        }
+        let at = self.pos();
+        let brace = self.tok(1).pos.offset;
+        let msg = "a `:` stands in front of this block, but a block follows its header directly";
+        let d = Diag::new("R3.colon_before_block", at, msg)
+            .hint(format!("{} {{ … }}", flat(head)))
+            .fix(self.last_end, brace, " ");
+        self.report(d);
+        self.bump();
+        true
+    }
+
+    /// Is the `{` at token `open` a map: `{}`, or a `:` behind its first key?
+    fn map_at(&self, open: usize) -> bool {
+        let mut k = open + 1;
+        while *self.peek_n(k) == Tok::Nl {
+            k += 1;
+        }
+        if *self.peek_n(k) == Tok::Op("}") {
+            return true;
+        }
+        let key_word = matches!(
+            self.peek_n(k),
+            Tok::Kw("if" | "for" | "while" | "switch" | "return")
+        );
+        !key_word && self.key_ahead(k)
+    }
+
+    /// Does a `:` follow the value at token `k` on its line?
+    fn key_ahead(&self, mut k: usize) -> bool {
+        let mut depth = 0usize;
+        loop {
+            match self.peek_n(k) {
+                Tok::Op(":") if depth == 0 => return true,
+                Tok::Op("(" | "[" | "{") => depth += 1,
+                Tok::Op(")" | "]" | "}") if depth == 0 => return false,
+                Tok::Op(")" | "]" | "}") => depth -= 1,
+                Tok::Nl | Tok::Eof => return false,
+                _ => {}
+            }
+            k += 1;
+        }
+    }
+
+    /// After `if c: statement`: an `else` behind it is an error; `hint` tells the way.
+    pub(super) fn no_else_behind(&mut self, hint: String) -> Option<()> {
+        let next = usize::from(*self.peek() == Tok::Nl);
+        if *self.peek_n(next) != Tok::Kw("else") {
+            return Some(());
+        }
+        let at = self.tok(next).pos;
+        let msg = "this `else` follows an `if` with a one-line body, which takes no else";
+        self.err("R3.else_one_line", at, msg, Some(hint));
+        self.skip_nl();
+        None
+    }
+
+    /// `T f(…): value`, or `void f(…): statement`.
+    pub(super) fn short_function(&mut self, ret: &TypeRef, header: u32) -> Option<Block> {
+        let at = self.pos();
+        let head = self.text(header, self.last_end);
+        if self.block_behind_colon(head) {
+            return Some(self.block());
+        }
+        self.not_printed(at);
+        self.bump(); // :
+        let owner = named_head("function");
+        let stmt = if ret.name == "void" {
+            self.short_statement(
+                at,
+                &owner,
+                format!("put the body in braces: {head} {{ … }}"),
+            )?
+        } else if matches!(self.peek(), Tok::Nl | Tok::Eof | Tok::Op("}")) {
+            let msg = format!("nothing stands behind the `:` of {owner}");
+            let hint = format!(
+                "write the value on the same line, or put the body in braces: {head} {{ … }}"
+            );
+            self.err("R3.colon_no_body", at, msg, Some(hint));
+            return None;
+        } else if self.is_kw("return") {
+            return self.return_behind_colon(at);
+        } else if ret.name.starts_with("void!") {
+            self.gives()?
+        } else {
+            let value = self.expr();
+            let pos = value.pos;
+            Stmt::Return(Some(value), pos)
+        };
+        Some(Block {
+            stmts: vec![stmt],
+            pos: at,
+        })
+    }
+
+    /// `: return x` where only the value belongs.
+    pub(super) fn return_behind_colon(&mut self, colon: Pos) -> Option<Block> {
+        let at = self.pos();
+        self.bump();
+        let from = self.pos().offset;
+        let value = self.expr();
+        let msg =
+            "`return` stands behind this `:`, but the `:` already means that the value is returned";
+        let d = Diag::new("R3.colon_return", at, msg)
+            .hint(format!("write the value alone: {}", self.expr_text(&value)))
+            .fix(at.offset, from, "");
+        self.report(d);
+        Some(Block {
+            stmts: vec![Stmt::Return(Some(value), at)],
+            pos: colon,
+        })
+    }
+
+    /// What stands behind a `:` whose place decides between a value and a statement: an
+    /// expression or an assignment.
+    pub(super) fn gives(&mut self) -> Option<Stmt> {
+        let e = self.expr();
+        match self.peek() {
+            Tok::Op(o) if ASSIGN_OPS.contains(o) => {
+                let (op, pos) = (*o, self.pos());
+                self.bump();
+                let value = self.expr();
+                self.assignment(e, op, value, pos)
+            }
+            _ => Some(Stmt::Gives(e)),
+        }
+    }
+}

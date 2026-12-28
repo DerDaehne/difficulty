@@ -1,0 +1,5 @@
+// expect: error[R3] 4:11
+
+void main() {
+	if true: if 1 > 0: print(1)
+}

@@ -97,7 +97,7 @@ Die Textausgabe ändert sich dadurch nicht. Beispiel (`var x = 5` in Zeile 2 von
 
 **`dif fmt [--check] <datei.dif | ordner | ->`** bringt eine Datei in eine Form: ihren Leerraum und die Formen aus §0 (Blöcke, Klammern, Kommas, Muster, `x` statt `some(x)`, Feldreihenfolge). Sonst bleibt jedes Token, und jeder Kommentar bleibt, in derselben Reihenfolge. Das Programm bedeutet danach dasselbe. Der Compiler nimmt jede Anordnung an.
 
-**Kurzformen.** Eine Datei, in der eine der Kurzformen steht (Vergleichskette §2, `some x` und `err x` ohne Klammern R12, `case ok n:` R10, ein Feld ohne Wert R5), ordnet `dif fmt` noch nicht: es meldet `S1` an der ersten und lässt die Datei, wie sie ist (Exit 1).
+**Kurzformen.** Eine Datei, in der eine der Kurzformen steht (einzeiliger Rumpf hinter `:` R3, Vergleichskette §2, `some x` und `err x` ohne Klammern R12, `case ok n:` R10, ein Feld ohne Wert R5), ordnet `dif fmt` noch nicht: es meldet `S1` an der ersten und lässt die Datei, wie sie ist (Exit 1).
 
 - **Blöcke.** Einzeilig steht nach der Regel in §0 ein Block aus einer Anweisung (bei `if` als Wert auch: einem Wert) hinter `if`, `else`, `while`, `for` und als Rumpf eines Funktionsliterals. Mehrzeilig bleibt er, wenn die Anweisung selbst einen Block enthält (`if` als Anweisung, `while`, `for`, `switch`, ein Funktionsliteral), über mehrere Zeilen geht oder einen Raw-String hat, oder wenn ein Kommentar im Block steht. Beginnt der Kopf von `if`, `else if`, `while` oder `for` über der Zeile seines `{` (ein Umbruch im Kopf, ein mehrzeiliges Funktionsliteral, ein Raw-String), steht der Block mehrzeilig, in einer Kette dann jeder Zweig. Die Zeile zählt vom ersten Tab bis zu ihrem nächsten Umbruch, mit allem, was hinter `}` folgt. Eine Kette aus `if`, `else if` und `else` steht nur dann in einer Zeile, wenn sie vom ersten `{` bis zum letzten `}` hineinpasst und jeder Zweig kurz sein darf; sonst stehen alle Zweige mehrzeilig. Ein `if` als Wert ist kein eigener Block der Anweisung: `if a { x = if b { 1 } else { 2 } }` bleibt eine Zeile. Ist sie zu lang, bricht zuerst der äußere Block um, danach wird der innere neu beurteilt. Stehen mehrere Blöcke nebeneinander in einer Zeile, etwa zwei Funktionsliterale in einem Aufruf, wird von links nach rechts beurteilt. Mehrzeilig stehen immer der Rumpf einer Funktion und eines `test`, `switch` und `struct`. Ein leerer Block bleibt, wie er ist.
 
@@ -254,9 +254,15 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R3.body_next_line` | ja | the `{` of … is on the next line, but belongs at the end of this one |
 | `R3.branch_expected_brace` |  | expected `{` to start a branch, found … |
 | `R3.case_next_line` |  | … is on the line of `case` (`default`), but its statements start on the next line (… is on the line of `switch`, but its cases start on the next line) |
+| `R3.colon_before_block` | ja | a `:` stands in front of this block, but a block follows its header directly |
+| `R3.colon_no_body` |  | nothing stands behind the `:` of … (`if`, the function) |
+| `R3.colon_return` | ja | `return` stands behind this `:`, but the `:` already means that the value is returned |
+| `R3.colon_statement` |  | … stands behind the `:` of …, which takes only a call, an assignment, return, break or continue (return, break, continue or a one-line if) |
 | `R3.elif` | ja | `elif` does not exist |
 | `R3.else_next_line` | ja | this `else` is on a new line, but belongs after the `}` of the line before |
+| `R3.else_one_line` |  | this `else` follows an `if` with a one-line body, which takes no else (this `…` has a one-line body, but only a single `if` takes one) |
 | `R3.fields_one_per_line` |  | … follows the field `…` (the `{` of `…`) on the same line, but each field needs its own line |
+| `R3.if_behind_loop` |  | expected `:` and one statement for this `if` behind the `:` of `…`, found … |
 | `R3.prototype` | ja | `…` is declared twice, and here it has no body |
 | `R3.switch_expected_brace` |  | expected `{` to start the body of `switch`, found … |
 | `R3.two_statements` |  | two statements on one line |
@@ -325,7 +331,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R8.not_callable` |  | `…` is not a function and cannot be called (`…` is …, not a function) |
 | `R8.range_arity` |  | `range` takes 1 or 2 arguments, found … |
 | `R8.return_needs_value` |  | `…` returns …; give `return` a value |
-| `R8.return_void_value` |  | `…` returns nothing; remove the value |
+| `R8.return_void_value` |  | `…` returns nothing; remove the value (`…` is a value, but nothing is returned here: a call or an assignment stands behind this `:`) |
 | `R8.switch_wrong_type` |  | `…` needs a switch over … found … |
 | `R8.test_return_value` |  | a test returns nothing; remove the value |
 | `R8.type_as_value` |  | `…` is a type, not a value |
@@ -746,7 +752,8 @@ list_type  = "[" "]" elem_type ;                        (* R5 *)
 map_type   = "map" "[" elem_type "]" elem_type ;        (* R30 *)
 elem_type  = [ "?" ] base_type | "(" type ")" ;         (* []?int: Liste von ?int; ?[]int: ?Liste; [](int!E): Liste von Ergebnissen *)
                                                         (* Klammern sind nur nötig, wenn der Elementtyp ein `!E` enthält; sonst sind sie überflüssig (§0) *)
-func_decl  = type IDENT "(" [ params ] ")" block ;
+func_decl  = type IDENT "(" [ params ] ")" func_body ;
+func_body  = block | ":" expr | ":" simple ;   (* expr: der Rückgabewert; simple bei void, R3 *)
 params     = param { "," param } [ "," ] ;
 param      = [ "mut" ] type IDENT | func_type IDENT ;   (* mut: R6; func_type: R26 *)
 var_decl   = [ "const" ] type IDENT "=" expr ;
@@ -822,14 +829,17 @@ main.dif:1:1: error[R2]: `type Op = …` does not exist: `typedef` gives a type 
 
 ### R3 — Zeilen, Blöcke, Kopfzeilen
 
-**Regel.** Anweisungen enden am Zeilenende. Blöcke stehen in `{}`, Bedingungen ohne Klammern. Die Kopfzeile von `if`, `while`, `for` und `switch` endet am ersten `{`.
+**Regel.** Anweisungen enden am Zeilenende. Mehrere stehen in `{}`, eine einzige darf hinter `:` in der Zeile ihres Kopfs stehen. Bedingungen stehen ohne Klammern. Die Kopfzeile von `if`, `while`, `for` und `switch` endet am ersten `{` oder `:`.
 
 ```ebnf
 block       = "{" { NL } [ stmt { NL { NL } stmt } { NL } ] "}" ;
 stmt        = var_decl | assign | if_stmt | while_stmt | for_stmt | switch_stmt
             | "break" | "continue" | return_stmt | call_stmt | discard
             | defer_stmt ;                 (* defer_stmt: R23 *)
-if_stmt     = "if" expr block { "else" "if" expr block } [ "else" block ] ;
+simple      = assign | "break" | "continue" | return_stmt | call_stmt | discard ;
+if_stmt     = "if" expr block { "else" "if" expr block } [ "else" block ] | short_if ;
+short_if    = "if" expr ":" simple ;       (* ohne else *)
+loop_body   = block | ":" ( simple | short_if ) ;   (* in while_stmt und for_stmt, R11 *)
 assign      = place assign_op expr ;
 assign_op   = "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" ;
 place       = ( IDENT | "self" ) { "." IDENT | "[" expr "]" } ;   (* self: R7 *)
@@ -838,11 +848,16 @@ call_stmt   = try_expr | postfix ;         (* postfix muss mit einem Aufruf ende
 discard     = "_" "=" expr ;
 ```
 
-- Jeder Block steht in `{ }`, auch bei einer einzigen Anweisung: `if x > 0 print(x)` ist `R3`, Hinweis `put the body in braces: if x > 0 { … }`.
+- **Einzeiliger Rumpf.** Hinter `if`, `for`, `while` und dem Kopf einer Funktion steht statt eines Blocks auch `:` und genau eine einfache Anweisung in derselben Zeile: ein Aufruf, eine Zuweisung, `return`, `break` oder `continue` (`if n < 0: return none`, `for int x in xs: print(x)`). Fehlt sie (`if c:` am Zeilenende), ist es `R3` am `:`, Meldung `` nothing stands behind the `:` of `if` ``; eine andere Anweisung (`switch`, eine Schleife, eine Deklaration) ist `R3`, Meldung `` a declaration stands behind the `:` of `if`, which takes only a call, an assignment, return, break or continue ``; Hinweis jeweils `put the body in braces: if c { … }`.
+- **Ein `if` hinter einer Schleife.** Hinter `for …:` und `while …:` darf ein einzeiliges `if` stehen, `for bool b in seats: if b: n += 1`, und nur eines. Hat es ein `{` statt des `:`, ist das `R3`, Meldung `` expected `:` and one statement for this `if` behind the `:` of `for`, found `{` ``, Hinweis `put the body of the loop in braces: for bool b in seats { if b { … } }`. Zwei Bedingungen verbindet `&&`.
+- **Kein `else` hinter einem einzeiligen `if`**, auch nicht in der nächsten Zeile und nicht mit `else …:` hinter `}`: `R3`, Meldung `` this `else` follows an `if` with a one-line body, which takes no else `` (bzw. `` this `else` has a one-line body, but only a single `if` takes one ``), Hinweis `put both bodies in braces: if c { … } else { … }`. Als Wert hat `if` ein `else` (R15).
+- **Funktion mit einem Wert.** `int square(int n): n * n` gibt den Wert hinter dem `:` zurück, `void greet(str name): print(name)` führt die eine Anweisung aus. Bei `void!E` darf beides stehen: ein Aufruf ohne Ergebnis (`try save()`) oder ein Wert vom Typ `void!E` (`save()`, `err E.V`). `: return x` ist `R3`, Meldung `` `return` stands behind this `:`, but the `:` already means that the value is returned ``, mit Fix.
+- **`:` und `{` stehen nie zusammen.** `if c: {` ist `R3`, Meldung `` a `:` stands in front of this block, but a block follows its header directly ``, mit Fix. Hinter einem `:` ist `{` immer eine Map (R30): `map[str]int none_yet(): {}`.
+- Ohne `:` steht ein Rumpf in `{ }`, auch bei einer einzigen Anweisung: `if x > 0 print(x)` ist `R3`, Hinweis `put the body in braces: if x > 0 { … }`.
 - Ein Block aus einer einzigen Anweisung darf in einer Zeile stehen, `if x < 0 { return -1 }`; `dif fmt` setzt diese Form nach der Regel in §0 (Länge höchstens 100 Zeichen). Beides wird angenommen.
 - Das `{` eines Blocks steht in derselben Zeile wie seine Kopfzeile; `}` und `else` stehen in einer Zeile (`} else {`).
 - Zwei Anweisungen in einer Zeile sind `R3`, Hinweis `put each statement on its own line`. Folgt einer Anweisung ein Token, das keine Anweisung beginnen kann (`)`, `=`), ist das `S1`.
-- Die Kopfzeile endet am ersten `{` auf Klammerebene 0. Darum ist `if hall.is_full() { … }` immer eine Bedingung mit Rumpf, nie ein Aufruf. Ein Struct-Literal oder ein `if`-Ausdruck in einer Kopfzeile steht deshalb in Klammern: `if p == (Point{x: 0, y: 0}) {`. Ein Struct-Literal ohne Klammern dort ist `S1` am Typnamen, Meldung `` `…{…}` needs parentheses here: its `{` would start the block ``, Hinweis mit der geklammerten Kopfzeile. Ein Map-Literal (R30) steht dort ebenso in Klammern; ungeklammert ist es `S1` an seinem `{`, Hinweis `a map here needs parentheses: ({…})`. Ein Listen-Literal braucht keine Klammern: `for int x in [1, 2, 3] {`. Ein Funktionsliteral steht in den Klammern seines Aufrufs und beendet die Kopfzeile nicht.
+- Die Kopfzeile endet am ersten `{` oder `:` auf Klammerebene 0. Darum ist `if hall.is_full() { … }` immer eine Bedingung mit Rumpf, nie ein Aufruf. Ein Struct-Literal oder ein `if`-Ausdruck in einer Kopfzeile steht deshalb in Klammern: `if p == (Point{x: 0, y: 0}) {`. Ein Struct-Literal ohne Klammern dort ist `S1` am Typnamen, Meldung `` `…{…}` needs parentheses here: its `{` would start the block ``, Hinweis mit der geklammerten Kopfzeile. Ein Map-Literal (R30) steht dort ebenso in Klammern; ungeklammert ist es `S1` an seinem `{`, Hinweis `a map here needs parentheses: ({…})`. Ein Listen-Literal braucht keine Klammern: `for int x in [1, 2, 3] {`. Ein Funktionsliteral steht in den Klammern seines Aufrufs und beendet die Kopfzeile nicht.
 - Klammern um die Bedingung sind erlaubt (`if (x > 0) {` ist ein Klammerausdruck); `dif fmt` entfernt nur Klammern, die nichts bewirken, nicht die, ohne die ein `{` in der Kopfzeile den Kopf beenden würde (um ein Struct- oder Map-Literal); die Ausnahmen stehen in §0.3b.
 - `elif` (Python) und `elsif` (Ruby, Perl) sind `R3`, Hinweis `use else if`, auch direkt nach `}`; der Zweig wird danach wie `else if` gelesen.
 - `=` in einer Bedingung (`if x = 1 {`) ist `S1`, Hinweis `if x == 1 {`.
@@ -853,6 +868,38 @@ discard     = "_" "=" expr ;
 int n = 3
 if n > 0 { n -= 1 } else if n == 0 { print("null") } else { print("negativ") }
 print(n)
+```
+
+```dif
+int square(int n): n * n
+
+?int first_even([]int xs) {
+	for int x in xs: if x % 2 == 0: return x
+	return none
+}
+
+void show(?int n): print("found {n}")
+
+void main() {
+	show(first_even([3, square(4), 5]))
+	int n = 1
+	while n < 100: n *= 3
+	if n > 100: print(n)
+}
+```
+
+Ausgabe: `found some(16)`, `243`.
+
+```dif error R3
+void main() {
+	int n = 3
+	if n > 0: print("positiv") else: print("null")
+}
+```
+
+```
+main.dif:3:29: error[R3]: this `else` follows an `if` with a one-line body, which takes no else
+  hint: put both bodies in braces: if n > 0 { … } else { … }
 ```
 
 ```dif error R3
@@ -1334,7 +1381,7 @@ main.dif:6:9: error[R6]: `p` is never changed; remove mut
 **Regel.** Eine Methode ist eine Funktion an einem Typ: `R T.name(params)`. In ihr ist `self` der Ort, an dem sie aufgerufen wird. Ändert sie `self`, steht `mut self` als erster Parameter: `void Point.move(mut self, int dx)`. Methoden ohne `mut self` gehen auch auf Ausdrücken. Ohne `mut self` arbeitet eine Methode auf einer Kopie von `self`, wie ein Parameter ohne `mut`: `int P.peek() { self.x += 1; return self.x }` darf `self` ändern und danach lesen, die Änderung wirkt nur in der Methode; der Aufruf hat keine Wirkung (R13).
 
 ```ebnf
-method_decl = type IDENT "." IDENT "(" [ "mut" "self" [ "," ] ] [ params ] ")" block ;   (* R Typ.name(…) *)
+method_decl = type IDENT "." IDENT "(" [ "mut" "self" [ "," ] ] [ params ] ")" func_body ;   (* R Typ.name(…) *)
 ```
 
 Ein Methodenaufruf `x.name(…)` ist ein `postfix` aus §2.
@@ -1694,8 +1741,8 @@ Ein unvollständiger `switch` meldet nur `R10`, nicht zusätzlich das fehlende `
 **Regel.** Schleifen gibt es in zwei `for`-Formen: `for T x in …` (über eine Liste, auch `range(n)` und `range(a, b)`, `io.lines()`, Kanäle) und `for A a, B b in …` (Index und Element einer Liste, Schlüssel und Wert einer Map), dazu `while cond`. `range(…)` ist ein gewöhnlicher Ausdruck, keine Sonderform der Schleife. `break` und `continue` gehören zur innersten Schleife; `break` steht nie direkt in einem `switch`, weil es dort in C und Go den `switch` verließe.
 
 ```ebnf
-while_stmt = "while" expr block ;
-for_stmt   = "for" type IDENT [ "," type IDENT ] "in" expr block ;
+while_stmt = "while" expr loop_body ;       (* R3 *)
+for_stmt   = "for" type IDENT [ "," type IDENT ] "in" expr loop_body ;
 ```
 
 Teil 1 legt fest:
@@ -3532,10 +3579,10 @@ main.dif:6:5: error[R11]: `break` outside a loop
 **Teil 3 ergänzt:**
 
 ```ebnf
-func_decl   = type IDENT [ tparams ] "(" [ params ] ")" block ;   (* ersetzt `func_decl` aus R2 *)
+func_decl   = type IDENT [ tparams ] "(" [ params ] ")" func_body ;   (* ersetzt `func_decl` aus R2 *)
 struct_decl = "struct" IDENT [ tparams ] "{" … "}" ;              (* Rest wie R5 *)
 enum_decl   = "enum" IDENT [ tparams ] "{" … "}" ;                (* Rest wie R10 *)
-method_decl = type recv "." IDENT "(" … ")" block ;               (* ersetzt `method_decl` aus R7 *)
+method_decl = type recv "." IDENT "(" … ")" func_body ;           (* ersetzt `method_decl` aus R7 *)
 recv        = IDENT [ "[" IDENT { "," IDENT } "]" ] ;             (* Pair[A, B]: bindet A und B für die Methode *)
 tparams     = "[" tparam { "," tparam } [ "," ] "]" ;
 tparam      = [ "ordered" ] IDENT ;                               (* die Einschränkung vor dem Namen *)

@@ -1855,3 +1855,83 @@ void main() {
 int one(int n) { return n }
 
 void main() { for int i in range(one(2)) { print(i) } }
+
+==
+void main() {
+	for int i in [1, 2]: if i > 1 { print(i) }
+}
+-- 2:32 R3.if_behind_loop: expected `:` and one statement for this `if` behind the `:` of `for`, found `{`
+   put the body of the loop in braces: for int i in [1, 2] { if i > 1 { … } }
+->
+void main() {
+	for int i in [1, 2] { if i > 1 { print(i) } }
+}
+
+==
+void main() {
+	for int i in [1, 2]: for int j in [1, 2]: print(i * j)
+}
+-- 2:23 R3.colon_statement: `for` stands behind the `:` of `for`, which takes only a call, an assignment, return, break, continue or a one-line if
+   put the body in braces: for int i in [1, 2] { … }
+->
+void main() {
+	for int i in [1, 2] { for int j in [1, 2]: print(i * j) }
+}
+
+==
+void f(bool c) {
+	if c: print(1) else: print(2)
+}
+-- 2:17 R3.else_one_line: this `else` follows an `if` with a one-line body, which takes no else
+   put both bodies in braces: if c { … } else { … }
+->
+void f(bool c) {
+	if c { print(1) } else { print(2) }
+}
+
+==
+void f(bool c) {
+	if c { print(1) } else: print(2)
+}
+-- 2:24 R3.else_one_line: this `else` has a one-line body, but only a single `if` takes one
+   with else, every body stands in braces: if … { … } else { … }
+->
+void f(bool c) {
+	if c { print(1) } else { print(2) }
+}
+
+==
+void f(bool c) {
+	if c:
+		print(1)
+}
+-- 2:6 R3.colon_no_body: nothing stands behind the `:` of `if`
+   put the body in braces: if c { … }
+->
+void f(bool c) {
+	if c {
+		print(1)
+	}
+}
+
+==
+void f(bool c) {
+	if c: {
+		print(1)
+	}
+}
+-- 2:6 R3.colon_before_block: a `:` stands in front of this block, but a block follows its header directly
+   if c { … }
+->
+void f(bool c) {
+	if c {
+		print(1)
+	}
+}
+
+==
+int f(int n): return n
+-- 1:15 R3.colon_return: `return` stands behind this `:`, but the `:` already means that the value is returned
+   write the value alone: n
+->
+int f(int n): n
