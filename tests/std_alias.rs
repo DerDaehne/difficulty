@@ -139,7 +139,7 @@ fn broken(n: &Naming, body: &str, needle: &str, id: &'static str, msg: &str, hin
     let src = source(n.uses, body, n.s);
     let needle = needle.replace("{s}", n.s);
     let hint = hint.map(|h| h.replace("{s}", n.s));
-    let want = diag(id, at(&src, &needle, 0), msg, hint);
+    let want = diag(id, at(&src, &needle, 0), &msg.replace("{s}", n.s), hint);
     assert_eq!(check(&src), vec![want], "{}:\n{src}", n.name);
 }
 
@@ -167,7 +167,7 @@ fn hints_name_the_standard_type_the_way_the_file_does() {
             "void main() {\n\tstr t = try {s}.read_file(\"a\")\n\tprint(t)\n}\n",
             "try",
             "R12.try_needs_result_fn",
-            "`try` needs a function that returns T!E or ?T",
+            "`try` hands a failure to the caller, but this function returns nothing",
             Some("change the return type to void!{s}.IoErr, or use ?? or switch"),
         );
         broken(
@@ -175,7 +175,7 @@ fn hints_name_the_standard_type_the_way_the_file_does() {
             "void main() {\n\tstr s = {s}.lines()\n\tprint(s)\n}\n",
             "{s}.lines",
             "R11.io_lines_outside_for",
-            "`io.lines()` can only be the source of a for loop",
+            "`{s}.lines()` is used outside the head of a for loop, the only place where it works",
             Some("for str line in try {s}.lines() { … }"),
         );
     }

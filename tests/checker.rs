@@ -192,10 +192,13 @@ fn loops_r11_and_results_r13() {
 
 #[test]
 fn certain_aborts_r14() {
-    assert_eq!(one(&in_main("print(1 / 0)")).1, "division by zero");
+    assert_eq!(
+        one(&in_main("print(1 / 0)")).1,
+        "`1 / 0` is a division by zero"
+    );
     assert_eq!(
         one(&in_main("const int Z = 0\nprint(5 % Z)")).1,
-        "division by zero"
+        "`5 % 0` is a division by zero"
     );
     assert_eq!(
         one(&in_main("print(1 << 64)")).1,

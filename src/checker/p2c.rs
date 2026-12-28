@@ -25,6 +25,9 @@ fn sig(params: &[Ty], ret: Ty, changes: bool) -> Sig {
     }
 }
 
+const VOID_VALUE: &str =
+    "`void` is not the type of a value: it says that a function returns nothing";
+
 const STR_METHODS: &[&str] = &[
     "len",
     "is_empty",
@@ -285,12 +288,7 @@ impl<'a> Checker<'a> {
             t => t == Ty::Void,
         };
         if void_inside && !ret0 {
-            self.err(
-                "R8.void_not_type",
-                pos,
-                "`void` is only a return type",
-                None,
-            );
+            self.err("R8.void_not_type", pos, VOID_VALUE, None);
             return Ty::Err;
         }
         ty
@@ -403,12 +401,7 @@ impl<'a> Checker<'a> {
             "rune" => Ty::Rune,
             "void" if ret => Ty::Void,
             "void" => {
-                self.err(
-                    "R8.void_not_type",
-                    pos,
-                    "`void` is only a return type",
-                    None,
-                );
+                self.err("R8.void_not_type", pos, VOID_VALUE, None);
                 Ty::Err
             }
             "f32" => {
@@ -691,8 +684,9 @@ impl<'a> Checker<'a> {
                 (place, known(&vs))
             }
             _ if items.is_empty() => {
-                let msg = "`[]` needs a place of type []T";
-                self.err("R8.empty_list_place", e.pos, msg, None);
+                let msg = "`[]` has no type here: nothing says what the list holds";
+                let hint = "give it a variable with a type first, for example []int xs = []";
+                self.err("R8.empty_list_place", e.pos, msg, Some(hint.into()));
                 (Ty::Err, Val::Runtime)
             }
             _ => {
@@ -756,8 +750,9 @@ impl<'a> Checker<'a> {
                 (Some(k), Some(v), Some(place))
             }
             _ if entries.is_empty() => {
-                let msg = "`{}` needs a place of type map[K]V";
-                self.err("R8.empty_map_place", e.pos, msg, None);
+                let msg = "`{}` has no type here: nothing says what the map holds";
+                let hint = "give it a variable with a type first, for example map[str]int m = {}";
+                self.err("R8.empty_map_place", e.pos, msg, Some(hint.into()));
                 return (Ty::Err, Val::Runtime);
             }
             _ => (None, None, None),
@@ -860,8 +855,9 @@ impl<'a> Checker<'a> {
 
     fn str_write_error(&mut self, pos: Pos, base: &Expr) {
         let (cs, s) = (self.free_name("cs"), self.text(base));
-        let hint = format!("a str is not changed in place: change []rune {cs} = {s}.runes() and build a new str from {cs}");
-        self.err("R8.index_str", pos, "cannot index str", Some(hint));
+        let hint = format!("change []rune {cs} = {s}.runes() and build a new str from {cs}");
+        let msg = format!("`{s}` is a str, and a str cannot be changed in place");
+        self.err("R8.index_str", pos, msg, Some(hint));
     }
 
     /// Reports `s[i]` of a `str` passed with `mut`: it can be read but is no place.
@@ -1376,7 +1372,9 @@ impl<'a> Checker<'a> {
             ("io", "lines") => {
                 let io = self.std_name("io");
                 let hint = format!("for str line in try {io}.lines() {{ … }}");
-                let msg = "`io.lines()` can only be the source of a for loop";
+                let msg = format!(
+                    "`{io}.lines()` is used outside the head of a for loop, the only place where it works"
+                );
                 self.err("R11.io_lines_outside_for", e.pos, msg, Some(hint));
                 return (Ty::Err, Val::Runtime);
             }
@@ -1543,7 +1541,10 @@ impl<'a> Checker<'a> {
                     self.tn(vt),
                     self.text(src)
                 );
-                let msg = "a loop over a map needs key and value";
+                let msg = format!(
+                    "`{}` is a map, but this loop has only one variable for key and value",
+                    flat(self.text(src))
+                );
                 self.err("R11.map_loop_vars", src.pos, msg, Some(hint));
             } else {
                 for (k, v) in vars.iter().enumerate() {

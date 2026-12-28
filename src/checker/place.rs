@@ -234,7 +234,7 @@ impl<'a> Checker<'a> {
             ExprKind::Paren(x) => self.no_result(x),
             ExprKind::NoneVal => {
                 self.uses_2b = true;
-                let msg = "`none` needs a place of type ?T";
+                let msg = "`none` is returned, but this function returns nothing";
                 let hint = "write return without a value".to_string();
                 self.err("R12.none_place", e.pos, msg, Some(hint));
                 true
@@ -242,7 +242,10 @@ impl<'a> Checker<'a> {
             ExprKind::ErrVal(x) => {
                 self.uses_2b = true;
                 let (et, _) = self.rvalue(x);
-                let msg = "`err(…)` needs a place of type T!E";
+                let msg = format!(
+                    "`{}` is returned, but this function returns nothing",
+                    flat(self.text(e))
+                );
                 self.err("R12.err_place", e.pos, msg, None);
                 self.wait_for_all(Site::Return, e, Ty::Void, Some(et));
                 true

@@ -290,6 +290,15 @@ const FOREIGN_FUNC: &[&str] = &["def", "fn", "function", "func"];
 
 const FOREIGN_VAR: &[&str] = &["var", "let", "auto"];
 
+/// Whether `e + 1` adds to all of `e`.
+fn binds_like_plus(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Binary(op, ..) => level(op) >= level("+"),
+        ExprKind::IfExpr(..) => false,
+        _ => true,
+    }
+}
+
 fn level(op: &str) -> Option<u8> {
     Some(match op {
         "??" => 1,
@@ -347,6 +356,8 @@ struct Parser<'a> {
     last_end: u32,
     /// Inside the header of `if`/`while`/`for`/`switch`: `T {` starts the body (R3).
     header: bool,
+    /// Behind the `in` of a loop: `..` ends the operand, see `dot_range`.
+    dots_end: bool,
     /// The next type is the one of a variable or constant, so a value may follow its name.
     declaring: bool,
     /// Offsets of lexical errors that break the token stream.
@@ -415,6 +426,7 @@ impl<'a> Parser<'a> {
             i: 0,
             last_end: 0,
             header: false,
+            dots_end: false,
             declaring: false,
             breaks,
             frames: Vec::new(),
@@ -2376,8 +2388,16 @@ impl<'a> Parser<'a> {
                     if recv.is_some() && params.is_empty() && mut_self.is_none() {
                         mut_self = Some(p);
                     } else {
-                        let msg = "`mut self` is only the first parameter of a method";
-                        let hint = "write it as `void T.name(mut self, …)`".to_string();
+                        let (msg, hint) = match &recv {
+                            Some(t) => (
+                                format!("`mut self` is a parameter of `{name}`, but not the first one"),
+                                format!("write it first: {}.{name}(mut self, …)", self.written(&t.name)),
+                            ),
+                            None => (
+                                format!("`{name}` has `mut self`, but is not a method"),
+                                format!("a method has its type in front of the name: T.{name}(mut self, …)"),
+                            ),
+                        };
                         self.err("R7.mut_self_position", p, msg, Some(hint));
                     }
                     self.bump();
@@ -3152,6 +3172,36 @@ impl<'a> Parser<'a> {
         })
     }
 
+    /// `a..b` and `a..=b` behind `in`, from the dots on: one message with the `range` that gives
+    /// the same numbers.
+    fn dot_range(&mut self, vars: &[Param], from: &Expr) -> Expr {
+        let dots = self.pos();
+        self.bump();
+        self.bump();
+        let inclusive = self.is_op("=");
+        if inclusive {
+            self.bump();
+        }
+        let to = self.head_expr();
+        let written = self.text(from.pos.offset, self.last_end);
+        let end = match (&to.kind, inclusive) {
+            (ExprKind::Int(n), true) => (n + 1).to_string(),
+            (_, true) if binds_like_plus(&to) => format!("{} + 1", self.expr_text(&to)),
+            (_, true) => format!("({}) + 1", self.expr_text(&to)),
+            _ => self.expr_text(&to).to_string(),
+        };
+        let range = match from.kind {
+            ExprKind::Int(0) => format!("range({end})"),
+            _ => format!("range({}, {end})", self.expr_text(from)),
+        };
+        let name = vars.first().map_or("i", |v| v.name.as_str());
+        let msg = format!("`{written}` does not exist: `range` gives the numbers of a loop");
+        let hint =
+            (!matches!(to.kind, ExprKind::Missing)).then(|| format!("for int {name} in {range}"));
+        self.err("R11.dot_range", dots, msg, hint);
+        self.missing(from.pos)
+    }
+
     fn for_stmt(&mut self) -> Option<Stmt> {
         let pos = self.pos();
         self.bump();
@@ -3198,7 +3248,12 @@ impl<'a> Parser<'a> {
             return None;
         }
         self.bump();
-        let iter = self.head_expr();
+        self.dots_end = true;
+        let mut iter = self.head_expr();
+        self.dots_end = false;
+        if self.is_op(".") && *self.peek_n(1) == Tok::Op(".") {
+            iter = self.dot_range(&vars, &iter);
+        }
         if let Some(p) = untyped {
             let range = matches!(&iter.kind, ExprKind::Call(f, _)
                 if matches!(&f.kind, ExprKind::Ident(n) if n == "range"));
@@ -3252,12 +3307,8 @@ impl<'a> Parser<'a> {
         }
         let end = if closed { self.i - 1 } else { self.i };
         let inner: Vec<&Tok> = self.t[open + 1..end].iter().map(|t| &t.tok).collect();
-        self.err(
-            "R11.c_for",
-            pos,
-            "C-style for loop",
-            Some(c_for_hint(&inner)),
-        );
+        let msg = "`for (…)` is the loop of C: `for` goes through a range or a list";
+        self.err("R11.c_for", pos, msg, Some(c_for_hint(&inner)));
         self.skip_block();
         None
     }
@@ -3624,6 +3675,9 @@ impl<'a> Parser<'a> {
                     self.header = header;
                     self.close(open, "]");
                     ExprKind::Index(Box::new(e), Box::new(idx), open)
+                }
+                Tok::Op(".") if self.dots_end && self.header && *self.peek_n(1) == Tok::Op(".") => {
+                    return e;
                 }
                 Tok::Op(".") => {
                     self.bump();
@@ -4116,12 +4170,8 @@ impl<'a> Parser<'a> {
             if !self.is_kw("else") {
                 let text = self.text(p.offset, self.last_end);
                 let hint = format!("{text} else {{ … }}");
-                self.err(
-                    "R15.if_needs_else",
-                    p,
-                    "if as a value needs else",
-                    Some(hint),
-                );
+                let msg = "this `if` is used as a value, but has none when its condition is false";
+                self.err("R15.if_needs_else", p, msg, Some(hint));
                 return self.missing(p);
             }
             self.bump();
@@ -4174,7 +4224,8 @@ impl<'a> Parser<'a> {
                     break Some(None);
                 }
                 let msg = "this branch of if gives no value";
-                self.err("R15.branch_no_value", pos, msg, None);
+                let hint = "end the branch with the value on a line of its own";
+                self.err("R15.branch_no_value", pos, msg, Some(hint.into()));
                 break None;
             }
             if self.last_line() && !self.statement_line() {
@@ -4316,10 +4367,11 @@ impl<'a> Parser<'a> {
                     self.bump();
                     if let Some((_, dpos)) = &default {
                         let msg = format!(
-                            "default at {}:{} must be the last branch",
+                            "this case comes after the default at {}:{}, which must be the last branch",
                             dpos.line, dpos.col
                         );
-                        self.err("R10.default_not_last", cpos, msg, None);
+                        let hint = "move default to the end of the switch";
+                        self.err("R10.default_not_last", cpos, msg, Some(hint.into()));
                         return self.bail();
                     }
                     let mut pats = Vec::new();
@@ -4349,7 +4401,9 @@ impl<'a> Parser<'a> {
                     let dpos = self.pos();
                     self.bump();
                     if default.is_some() {
-                        self.err("R10.two_defaults", dpos, "switch has two defaults", None);
+                        let hint = "remove one of them".to_string();
+                        let msg = "switch has two defaults";
+                        self.err("R10.two_defaults", dpos, msg, Some(hint));
                         return self.bail();
                     }
                     if !self.expect_op(":") {

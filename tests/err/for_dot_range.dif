@@ -1,0 +1,4 @@
+// expect: error[R11] 3:16
+void main() {
+	for int i in 0..3 { print(i) }
+}

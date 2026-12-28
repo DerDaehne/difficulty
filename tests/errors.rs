@@ -69,7 +69,7 @@ fn types() {
         "void main() {\n    void!int x = 1\n}\n",
         "R8",
         "2:5",
-        "`void` is only a return type",
+        "`void` is not the type of a value: it says that a function returns nothing",
         "",
     );
     bad(
@@ -108,22 +108,22 @@ fn places() {
         &in_main("print(none)"),
         "R12",
         "13:11",
-        "`none` needs a place of type ?T",
-        "",
+        "`none` has no type here: it needs a place of type ?T",
+        "give it a variable with a type first, for example ?int x = none",
     );
     bad(
         &in_main("print(err(E.Bad))"),
         "R12",
         "13:11",
-        "`err(…)` needs a place of type T!E",
-        "",
+        "`err(E.Bad)` has no type here: it needs a place of type T!E",
+        "return it from a function that returns T!E, with E the type of this error",
     );
     bad(
         &in_main("bool b = none == none"),
         "R12",
         "13:14",
-        "`none` needs a place of type ?T",
-        "",
+        "`none` has no type here: it needs a place of type ?T",
+        "give it a variable with a type first, for example ?int x = none",
     );
     bad(
         &in_main("?int x = some(opt())"),
@@ -143,8 +143,8 @@ fn places() {
         &in_main("int!E r = ok(1)"),
         "R12",
         "13:15",
-        "`ok` is only a pattern in switch",
-        "return the value directly: return 1",
+        "`ok(1)` is used as a value, but `ok` works only in a case of a switch",
+        "write the value itself: int!E r = 1",
     );
     bad(
         &in_main("?str s = 3"),
@@ -222,21 +222,21 @@ fn try_r12() {
         &format!("enum E {{ Bad }}\n{get}int f() {{\n    return try get()\n}}\n"),
         "R12",
         "6:12",
-        "`try` needs a function that returns T!E or ?T",
+        "`try` hands a failure to the caller, but this function returns int",
         "change the return type to int!E, or use ?? or switch",
     );
     bad(
         &format!("{PRE}void f() {{\n    try opt()\n}}\n"),
         "R12",
         "13:5",
-        "`try` needs a function that returns T!E or ?T",
+        "`try` hands a failure to the caller, but this function returns nothing",
         "use ?? or switch",
     );
     bad(
         &format!("{PRE}const int X = try get()\n"),
         "R12",
         "12:15",
-        "`try` needs a function that returns T!E or ?T",
+        "`try` hands a failure to the caller of a function, but this one is outside a function",
         "",
     );
     bad(
@@ -271,7 +271,7 @@ fn try_r12() {
         &format!("{PRE}?int f() {{\n    return try opt() or none\n}}\n"),
         "R12",
         "13:22",
-        "`or` needs a function that returns U!F",
+        "`or` changes the error for the caller, but this function returns ?int, without an error",
         "remove the or part, or return int!F",
     );
     bad(
@@ -480,14 +480,14 @@ fn switch_r10() {
         &in_main("switch get() {\ncase ok(str s):\n    print(s)\ncase err:\n    print(0)\n}"),
         "R10",
         "14:13",
-        "the pattern needs no types",
+        "this pattern gives `s` a type, but `ok` already tells it",
         "case ok(s):",
     );
     bad(
         &in_main("switch get() {\ncase ok:\n    print(1)\ncase err(int e):\n    print(0)\n}"),
         "R10",
         "16:14",
-        "the pattern needs no types",
+        "this pattern gives `e` a type, but `err` already tells it",
         "case err(e):",
     );
     bad(
@@ -508,8 +508,8 @@ fn switch_r10() {
         &in_main("switch opt() {\ncase some(a), none:\n    print(1)\n}"),
         "R10",
         "14:10",
-        "a case with several values cannot bind values",
-        "",
+        "this case has several values, so it cannot name what `some` holds",
+        "write a case of its own for some",
     );
     // a binding is used in its block; `_` skips; no parentheses matches anything
     let ok = in_main(

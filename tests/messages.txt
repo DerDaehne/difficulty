@@ -612,6 +612,365 @@ void main() {
 }
 
 ==
+void grow(mut self) { }
+-- 1:11 R7.mut_self_position: `grow` has `mut self`, but is not a method
+   a method has its type in front of the name: T.grow(mut self, …)
+->
+struct T {
+	int n
+}
+
+void T.grow(mut self) { self.n += 1 }
+
+==
+struct P {
+	int x
+}
+
+void P.set(int x, mut self) { self.x = x }
+-- 5:19 R7.mut_self_position: `mut self` is a parameter of `set`, but not the first one
+   write it first: P.set(mut self, …)
+->
+struct P {
+	int x
+}
+
+void P.set(mut self, int x) { self.x = x }
+
+==
+int f() { return self.x }
+-- 1:18 R7.self_outside_method: `self` is used in `f`, which is not a method
+   take the value as a parameter, or declare the function as a method: T.name(…)
+->
+struct T {
+	int x
+}
+
+int T.f() { return self.x }
+
+==
+void main() { print([]) }
+-- 1:21 R8.empty_list_place: `[]` has no type here: nothing says what the list holds
+   give it a variable with a type first, for example []int xs = []
+->
+void main() {
+	[]int xs = []
+	print(xs)
+}
+
+==
+void main() { print({}) }
+-- 1:21 R8.empty_map_place: `{}` has no type here: nothing says what the map holds
+   give it a variable with a type first, for example map[str]int m = {}
+->
+void main() {
+	map[str]int m = {}
+	print(m.len())
+}
+
+==
+enum Shape {
+	Dot
+	Rect(int w, int h)
+}
+
+void f(Shape s) { print(s.h) }
+-- 6:25 R8.enum_values_switch: `.h` cannot read a value of the enum Shape: only switch can
+   switch s { case Shape.Rect(_, h): … }
+->
+enum Shape {
+	Dot
+	Rect(int w, int h)
+}
+
+void f(Shape s) {
+	switch s {
+	case Shape.Rect(_, h):
+		print(h)
+	case Shape.Dot:
+		print(0)
+	}
+}
+
+==
+void f(str s) {
+	s[0] = 'a'
+	print(s)
+}
+-- 2:2 R8.index_str: `s` is a str, and a str cannot be changed in place
+   change []rune cs = s.runes() and build a new str from cs
+->
+void f(str s) {
+	[]rune cs = s.runes()
+	cs[0] = 'a'
+	print(cs)
+}
+
+==
+void main() { print(9223372036854775807 + 1) }
+-- 1:21 R8.int_range: this value does not fit in int, which goes from -2^63 to 2^63 - 1
+->
+void main() { print(9223372036854775807) }
+
+==
+void main() { (1 + 2)() }
+-- 1:15 R8.not_callable: `(1 + 2)` is int, not a function
+->
+void main() { print(1 + 2) }
+
+==
+void f([]void x) { print(1) }
+-- 1:8 R8.void_not_type: `void` is not the type of a value: it says that a function returns nothing
+->
+void f([]int x) { print(x) }
+
+==
+enum Shape {
+	Dot
+	Circle(int r)
+	Square(int a)
+}
+
+void f(Shape s) {
+	switch s {
+	case Shape.Circle(r), Shape.Dot:
+		print(1)
+	case Shape.Square(_):
+		print(2)
+	}
+}
+-- 9:7 R10.case_multi_bind: this case has several values, so it cannot name what `Shape.Circle` holds
+   write a case of its own for Shape.Circle
+-- 11:7 R10.nothing_bound: this pattern names none of the values of `Shape.Square`
+   case Shape.Square:
+->
+enum Shape {
+	Dot
+	Circle(int r)
+	Square(int a)
+}
+
+void f(Shape s) {
+	switch s {
+	case Shape.Circle(r):
+		print(r)
+	case Shape.Dot:
+		print(1)
+	case Shape.Square:
+		print(2)
+	}
+}
+
+==
+enum Shape {
+	Dot
+	Circle(int r)
+}
+
+void f(Shape s) {
+	switch s {
+	case Dot:
+		print(1)
+	default:
+		print(2)
+	}
+	switch s {
+	case Shape.Circle(int r):
+		print(r)
+	default:
+		print(2)
+	}
+	switch s {
+	default:
+		print(1)
+	case Shape.Dot:
+		print(2)
+	}
+}
+-- 22:2 R10.default_not_last: this case comes after the default at 20:2, which must be the last branch
+   move default to the end of the switch
+->
+enum Shape {
+	Dot
+	Circle(int r)
+}
+
+void f(Shape s) {
+	switch s {
+	case Shape.Dot:
+		print(1)
+	default:
+		print(2)
+	}
+	switch s {
+	case Shape.Circle(r):
+		print(r)
+	default:
+		print(2)
+	}
+	switch s {
+	case Shape.Dot:
+		print(2)
+	default:
+		print(1)
+	}
+}
+
+==
+void f(int n) {
+	switch n {
+	case 1:
+		break
+	default:
+		print(1)
+	}
+}
+-- 4:3 R11.break_in_switch: this `break` is directly inside a switch, where every case ends without one
+   remove it
+->
+void f(int n) {
+	switch n {
+	case 1:
+	default:
+		print(1)
+	}
+}
+
+==
+void main() { for (int i = 0; i < 3; i++) { print(i) } }
+-- 1:15 R11.c_for: `for (…)` is the loop of C: `for` goes through a range or a list
+   for int i in range(3)
+->
+void main() { for int i in range(3) { print(i) } }
+
+==
+void main() { for int i in 0..3 { print(i) } }
+-- 1:29 R11.dot_range: `0..3` does not exist: `range` gives the numbers of a loop
+   for int i in range(3)
+->
+void main() { for int i in range(3) { print(i) } }
+
+==
+void f(int a, int b) { for i in a + 1..=b { print(i) } }
+-- 1:38 R11.dot_range: `a + 1..=b` does not exist: `range` gives the numbers of a loop
+   for int i in range(a + 1, b + 1)
+->
+void f(int a, int b) { for int i in range(a + 1, b + 1) { print(i) } }
+
+==
+use std.io
+
+void main() { print(io.lines()) }
+-- 3:21 R11.io_lines_outside_for: `io.lines()` is used outside the head of a for loop, the only place where it works
+   for str line in try io.lines() { … }
+->
+use std.io
+
+void!io.IoErr main() { for str line in try io.lines() { print(line) } }
+
+==
+void f(map[str]int m) { for str k in m { print(k) } }
+-- 1:38 R11.map_loop_vars: `m` is a map, but this loop has only one variable for key and value
+   for str k, int v in m
+->
+void f(map[str]int m) { for str k, int v in m { print("{k} {v}") } }
+
+==
+void main() { print(err("a")) }
+-- 1:21 R12.err_place: `err("a")` has no type here: it needs a place of type T!E
+   return it from a function that returns T!E, with E the type of this error
+->
+int!str f() { return err("a") }
+
+==
+void main() { print(none) }
+-- 1:21 R12.none_place: `none` has no type here: it needs a place of type ?T
+   give it a variable with a type first, for example ?int x = none
+->
+void main() {
+	?int x = none
+	print(x)
+}
+
+==
+void f() { return none }
+-- 1:19 R12.none_place: `none` is returned, but this function returns nothing
+   write return without a value
+->
+void f() { return }
+
+==
+void f() { return err("a") }
+-- 1:19 R12.err_place: `err("a")` is returned, but this function returns nothing
+   change the return type of `f` to void!str
+->
+void!str f() { return err("a") }
+
+==
+void main() {
+	int!str r = ok(4)
+	print(r)
+}
+-- 2:14 R12.ok_pattern: `ok(4)` is used as a value, but `ok` works only in a case of a switch
+   write the value itself: int!str r = 4
+->
+void main() {
+	int!str r = 4
+	print(r)
+}
+
+==
+int!str f() { return ok(4) }
+-- 1:22 R12.ok_pattern: `ok(4)` is used as a value, but `ok` works only in a case of a switch
+   write the value itself: int!str f() { return 4 }
+->
+int!str f() { return 4 }
+
+==
+int!str g() { return 1 }
+
+int f() { return try g() }
+-- 3:18 R12.try_needs_result_fn: `try` hands a failure to the caller, but this function returns int
+   change the return type to int!str, or use ?? or switch
+->
+int!str g() { return 1 }
+
+int!str f() { return try g() }
+
+==
+void main() { print(1 / 0) }
+-- 1:23 R14.div_zero: `1 / 0` is a division by zero
+->
+void main() { print(1 / 1) }
+
+==
+int f(bool b) {
+	int x = if b { 1 }
+	return x
+}
+-- 2:10 R15.if_needs_else: this `if` is used as a value, but has none when its condition is false
+   if b { 1 } else { … }
+->
+int f(bool b) {
+	int x = if b { 1 } else { 0 }
+	return x
+}
+
+==
+void main() { for int i in 2..=5 { print(i) } }
+-- 1:29 R11.dot_range: `2..=5` does not exist: `range` gives the numbers of a loop
+   for int i in range(2, 6)
+->
+void main() { for int i in range(2, 6) { print(i) } }
+
+==
+void f(int n) { for i in 0..n { print(i) } }
+-- 1:27 R11.dot_range: `0..n` does not exist: `range` gives the numbers of a loop
+   for int i in range(n)
+->
+void f(int n) { for int i in range(n) { print(i) } }
+
+==
 void f(map[str]int m) { for str k, int v in {"a": 1} { print("{k} {v}") } }
 -- 1:45 S1.expected_expr: expected an expression, found `{`
    a map here needs parentheses: ({…})
@@ -619,6 +978,13 @@ void f(map[str]int m) { for str k, int v in {"a": 1} { print("{k} {v}") } }
    use the value: assign it, pass it to a function, or return it
 ->
 void f(map[str]int m) { for str k, int v in ({"a": 1}) { print("{k} {v}") } }
+
+==
+void f(?int a, int b) { for int i in b * 2..=a ?? b { print(i) } }
+-- 1:43 R11.dot_range: `b * 2..=a ?? b` does not exist: `range` gives the numbers of a loop
+   for int i in range(b * 2, (a ?? b) + 1)
+->
+void f(?int a, int b) { for int i in range(b * 2, (a ?? b) + 1) { print(i) } }
 
 ==
 void main() {

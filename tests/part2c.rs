@@ -335,7 +335,7 @@ fn numbers_per_width() {
     );
     ok(&in_main("u8 a = 200\nu8 b = a.wrap_add(100)\nu8 c = a + 5\nf64 x = 1.5\nf64 y = x % 2 + -x\ni8 d = -128\nprint(\"{b}{c}{y}{d}\")\nprint(a >> 1)\nprint(~a)\nprint('a' < 'b')"));
     // constants: a certain abort is R14, the exact result must fit
-    bad("print(1 / 0)", "2:13 R14 division by zero");
+    bad("print(1 / 0)", "2:13 R14 `1 / 0` is a division by zero");
     ok(&in_main("u8 a = 1\nprint(a / 0)")); // aborts at run time
     ok(&in_main("u8 a = 255\nprint(a + 1)")); // aborts at run time
     bad("print(1 << 64)", "2:13 R14 shift by 64 out of range 0..63");
@@ -439,15 +439,19 @@ fn a_character_method_on_a_str_names_the_index() {
 
 #[test]
 fn a_character_of_a_str_is_no_place() {
-    let hint =
-        "a str is not changed in place: change []rune cs = s.runes() and build a new str from cs";
+    let hint = "change []rune cs = s.runes() and build a new str from cs";
     for line in ["s[0] = 'x'", "s[0] += 'x'"] {
-        let want = format!("3:5 R8 cannot index str | {hint}");
+        let want = format!("3:5 R8 `s` is a str, and a str cannot be changed in place | {hint}");
         bad(&format!("str s = \"ab\"\n{line}"), &want);
     }
     for f in ["set", "any"] {
         let src = format!("void set(mut rune r) {{\n    r = 'x'\n}}\n\nvoid any[T](mut T v, T w) {{\n    v = w\n}}\n\nvoid main() {{\n    str s = \"ab\"\n    {f}(mut s[0]{})\n    print(s)\n}}\n", if f == "any" { ", 'x'" } else { "" });
-        assert_eq!(diags(&src), [format!("11:13 R8 cannot index str | {hint}")]);
+        assert_eq!(
+            diags(&src),
+            [format!(
+                "11:13 R8 `s` is a str, and a str cannot be changed in place | {hint}"
+            )]
+        );
     }
 }
 
@@ -456,7 +460,7 @@ fn the_name_in_the_write_hint_is_not_used_by_the_source() {
     for (taken, free) in [("int cs = 1", "cs2"), ("int cs = 1\nint cs2 = 2", "cs3")] {
         let body = format!("str s = \"x\"\n{taken}\ns[0] = 'y'");
         let line = body.lines().count() + 1;
-        let want = format!("{line}:5 R8 cannot index str | a str is not changed in place: change []rune {free} = s.runes() and build a new str from {free}");
+        let want = format!("{line}:5 R8 `s` is a str, and a str cannot be changed in place | change []rune {free} = s.runes() and build a new str from {free}");
         bad(&body, &want);
     }
 }
@@ -562,8 +566,8 @@ fn list_and_map_literals() {
         "3:12 R8 expected int, found f64 | int(2.5)",
     );
     bad("print([1, \"a\"])", "2:12 R8 expected str, found int");
-    bad("print([])", "2:11 R8 `[]` needs a place of type []T");
-    bad("print({})", "2:11 R8 `{}` needs a place of type map[K]V");
+    bad("print([])", "2:11 R8 `[]` has no type here: nothing says what the list holds | give it a variable with a type first, for example []int xs = []");
+    bad("print({})", "2:11 R8 `{}` has no type here: nothing says what the map holds | give it a variable with a type first, for example map[str]int m = {}");
     bad("[]int a = [1, \"x\"]", "2:19 R8 expected int, found str");
     bad(
         "map[str]int m = {\"a\": 1, \"b\": \"c\"}",
@@ -720,14 +724,14 @@ fn std_modules() {
     assert_eq!(default("os.cache_dir(\"a\")"), 2);
     assert_eq!(default("io.copy_file(\"a\", \"b\")"), 2);
     // reading is a stream: `io.lines()` only as the source of a loop, results need `try`
-    assert_eq!(diags("use std.io\n\nvoid main() {\n    print(io.lines())\n}\n"), ["4:11 R11 `io.lines()` can only be the source of a for loop | for str line in try io.lines() { … }"]);
+    assert_eq!(diags("use std.io\n\nvoid main() {\n    print(io.lines())\n}\n"), ["4:11 R11 `io.lines()` is used outside the head of a for loop, the only place where it works | for str line in try io.lines() { … }"]);
     assert_eq!(
         diags("use std.io\n\nvoid!io.IoErr main() {\n    for str line in io.lines() {\n        print(line)\n    }\n}\n"),
         ["4:13 R8 expected str, found str!io.IoErr | for str line in try io.lines()"]
     );
     assert_eq!(
         diags("use std.io\n\nvoid main() {\n    for str line in try io.lines() {\n        print(line)\n    }\n}\n"),
-        ["4:21 R12 `try` needs a function that returns T!E or ?T | change the return type to void!io.IoErr, or use ?? or switch"]
+        ["4:21 R12 `try` hands a failure to the caller, but this function returns nothing | change the return type to void!io.IoErr, or use ?? or switch"]
     );
     assert_eq!(
         diags("use std.io\n\nvoid main() {\n    io.write_file(\"a\", \"b\")\n}\n").len(),
@@ -760,7 +764,7 @@ fn loops_over_collections() {
     );
     bad(
         "map[str]int counts = {}\nfor str k in counts {\n    print(k)\n}",
-        "3:18 R11 a loop over a map needs key and value | for str k, int v in counts",
+        "3:18 R11 `counts` is a map, but this loop has only one variable for key and value | for str k, int v in counts",
     );
     bad(
         "map[str]int m = {}\nfor int i, int v in m {\n    print(i + v)\n}",
@@ -786,7 +790,7 @@ fn loops_over_results() {
     );
     assert_eq!(
         diags(&format!("{head}void main() {{\n    [](int!E) rs = []\n    for int n in try rs {{\n        print(n)\n    }}\n}}\n")),
-        ["5:18 R12 `try` needs a function that returns T!E or ?T | change the return type to void!E, or use ?? or switch"]
+        ["5:18 R12 `try` hands a failure to the caller, but this function returns nothing | change the return type to void!E, or use ?? or switch"]
     );
     assert_eq!(
         diags(&format!(

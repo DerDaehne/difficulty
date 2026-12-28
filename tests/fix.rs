@@ -802,17 +802,19 @@ fn test_a_pattern_with_types_is_one_error_at_its_first_type() {
         "case ok(int // the value\n\t):",
         "case ok(int n):\n\t\tprint(n)",
     );
-    let needs = "R10.pattern_type | the pattern needs no types |";
+    let typed = |at: &str, name: &str, variant: &str, case: &str| {
+        format!("{at} R10.pattern_type | this pattern gives `{name}` a type, but `{variant}` already tells it | {case}")
+    };
     assert_eq!(
         said(&src),
         [
-            format!("13:18 {needs} case Shape.Rect(w, h):"),
-            format!("22:21 {needs} case Shape.Rect(w, h):"),
-            format!("33:17 {needs} case Tree.Node(v, _, r):"),
-            format!("40:12 {needs} case some(v):"),
-            format!("52:12 {needs} case some(n):"),
-            format!("59:10 {needs} case ok(n):"),
-            format!("61:11 {needs} case err(e):"),
+            typed("13:18", "w", "Shape.Rect", "case Shape.Rect(w, h):"),
+            typed("22:21", "h", "Shape.Rect", "case Shape.Rect(w, h):"),
+            typed("33:17", "v", "Tree.Node", "case Tree.Node(v, _, r):"),
+            typed("40:12", "v", "some", "case some(v):"),
+            typed("52:12", "n", "some", "case some(n):"),
+            typed("59:10", "n", "ok", "case ok(n):"),
+            typed("61:11", "e", "err", "case err(e):"),
         ]
     );
 }
@@ -911,7 +913,7 @@ fn test_a_pattern_with_module_types_is_fixed_and_prints_the_same() {
     assert_eq!(code, Some(1), "{said}");
     assert_eq!(
         said,
-        "main.dif:6:20: error[R10]: the pattern needs no types\n  hint: case geo.Shape.At(p, r):\n"
+        "main.dif:6:20: error[R10]: this pattern gives `p` a type, but `geo.Shape.At` already tells it\n  hint: case geo.Shape.At(p, r):\n"
     );
     assert_eq!(dif(&["fix", "main.dif"]).0, Some(0));
     let fixed = std::fs::read_to_string(dir.join("main.dif")).unwrap();

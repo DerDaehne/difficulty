@@ -2152,12 +2152,12 @@ impl<'a> Checker<'a> {
             Stmt::Break(p) => match self.ctx.last() {
                 Some(Ctx::Switch) => {
                     let hint = "leave the loop after the switch, or return".to_string();
-                    self.err(
-                        "R11.break_in_switch",
-                        *p,
-                        "`break` directly inside switch",
-                        Some(hint),
-                    );
+                    let hint = match self.ctx.contains(&Ctx::Loop) {
+                        true => hint,
+                        false => "remove it".to_string(),
+                    };
+                    let msg = "this `break` is directly inside a switch, where every case ends without one";
+                    self.err("R11.break_in_switch", *p, msg, Some(hint));
                 }
                 Some(Ctx::Loop) => {}
                 None => self.err("R11.break_outside_loop", *p, "`break` outside a loop", None),
@@ -2607,12 +2607,11 @@ impl<'a> Checker<'a> {
                         Kind::Enum(vs) if vs.iter().any(|v| v.name == n));
                     if is_variant {
                         let hint = format!("case {}.{n}:", self.pasted(id));
-                        self.err(
-                            "R10.variant_qualified",
-                            *p,
-                            "variants are written with their type",
-                            Some(hint),
+                        let msg = format!(
+                            "`{n}` is a variant of `{}`, but its type is missing in front of it",
+                            self.said(id)
                         );
+                        self.err("R10.variant_qualified", *p, msg, Some(hint));
                         return None;
                     }
                 }
@@ -2691,12 +2690,11 @@ impl<'a> Checker<'a> {
                 }
                 if let Some(bs) = binds {
                     if values > 1 {
-                        let msg = "a case with several values cannot bind values";
-                        self.err("R10.case_multi_bind", *pos, msg, None);
+                        self.several_values(&key, *pos);
                         return Some((key, *pos));
                     }
                     if bs.iter().all(|b| b.is_none()) {
-                        let msg = "nothing is bound";
+                        let msg = format!("this pattern names none of the values of `{key}`");
                         self.err(
                             "R10.nothing_bound",
                             *pos,
@@ -2751,10 +2749,20 @@ impl<'a> Checker<'a> {
         let names: Vec<&str> = (binds.iter())
             .map(|b| b.as_ref().map_or("_", |b| b.name.as_str()))
             .collect();
-        let d = Diag::new("R10.pattern_type", first, "the pattern needs no types")
+        let name = (binds.iter().flatten())
+            .find(|b| b.ty.is_some())
+            .map_or("", |b| b.name.as_str());
+        let msg = format!("this pattern gives `{name}` a type, but `{key}` already tells it");
+        let d = Diag::new("R10.pattern_type", first, msg)
             .hint(format!("case {key}({}):", names.join(", ")))
             .fix(first.offset, to, text);
         self.diags.push(d);
+    }
+
+    fn several_values(&mut self, key: &str, pos: Pos) {
+        let msg = format!("this case has several values, so it cannot name what `{key}` holds");
+        let hint = format!("write a case of its own for {key}");
+        self.err("R10.case_multi_bind", pos, msg, Some(hint));
     }
 
     /// The cases a switch over `?T`, `T!E` or `void!E` has.
@@ -2843,8 +2851,7 @@ impl<'a> Checker<'a> {
             return Some(key);
         };
         if values > 1 {
-            let msg = "a case with several values cannot bind values";
-            self.err("R10.case_multi_bind", pos, msg, None);
+            self.several_values(&key.0, pos);
             skip(self);
             return Some(key);
         }
@@ -2949,14 +2956,26 @@ impl<'a> Checker<'a> {
         self.finish(t, v, e, None)
     }
 
+    /// The line of `e` with `inner` in its place; `inner` alone where `e` has several lines.
+    fn line_with(&self, e: &Expr, inner: &Expr) -> String {
+        let (from, to) = (self.off(e.pos.offset), self.off(e.end));
+        let src = &self.whole.files.src;
+        let inner = self.text(inner);
+        if src[from..to].contains('\n') {
+            return flat(inner);
+        }
+        let start = src[..from].rfind('\n').map_or(0, |i| i + 1);
+        let end = src[to..].find('\n').map_or(src.len(), |i| to + i);
+        format!(
+            "{}{inner}{}",
+            src[start..from].trim_start(),
+            src[to..end].trim_end()
+        )
+    }
+
     fn out_of_range(&mut self, pos: Pos) {
-        let hint = "the value does not fit in int".to_string();
-        self.err(
-            "R8.int_range",
-            pos,
-            "integer constant out of range",
-            Some(hint),
-        );
+        let msg = "this value does not fit in int, which goes from -2^63 to 2^63 - 1";
+        self.err("R8.int_range", pos, msg, None);
     }
 
     fn expr(&mut self, e: &'a Expr) -> (Ty, Val) {
@@ -3041,12 +3060,15 @@ impl<'a> Checker<'a> {
                     (Ty::Named(t), Val::Runtime)
                 }
                 None => {
-                    self.err(
-                        "R7.self_outside_method",
-                        e.pos,
-                        "`self` exists only in methods",
-                        None,
-                    );
+                    let msg = match self.cur.filter(|_| !self.in_test) {
+                        Some(id) => format!(
+                            "`self` is used in `{}`, which is not a method",
+                            self.fns[id].decl.name
+                        ),
+                        None => "`self` is used outside a method".to_string(),
+                    };
+                    let hint = "take the value as a parameter, or declare the function as a method: T.name(…)";
+                    self.err("R7.self_outside_method", e.pos, msg, Some(hint.into()));
                     (Ty::Err, Val::Runtime)
                 }
             },
@@ -3087,29 +3109,34 @@ impl<'a> Checker<'a> {
             }
             ExprKind::NoneVal => {
                 self.uses_2b = true;
-                let msg = "`none` needs a place of type ?T";
-                self.err("R12.none_place", e.pos, msg, None);
+                let msg = "`none` has no type here: it needs a place of type ?T";
+                let hint = "give it a variable with a type first, for example ?int x = none";
+                self.err("R12.none_place", e.pos, msg, Some(hint.into()));
                 (Ty::Err, Val::Runtime)
             }
             ExprKind::ErrVal(_) => {
                 self.uses_2b = true;
-                let msg = "`err(…)` needs a place of type T!E";
-                self.err("R12.err_place", e.pos, msg, None);
+                let msg = format!(
+                    "`{}` has no type here: it needs a place of type T!E",
+                    flat(self.text(e))
+                );
+                let hint =
+                    "return it from a function that returns T!E, with E the type of this error";
+                self.err("R12.err_place", e.pos, msg, Some(hint.into()));
                 (Ty::Err, Val::Runtime)
             }
             ExprKind::SomeVal(x) => self.some_val(e, x, None, None),
             ExprKind::OkVal(x) => {
                 self.uses_2b = true;
                 let hint = match x {
-                    Some(x) => format!("return the value directly: return {}", self.text(x)),
+                    Some(x) => format!("write the value itself: {}", self.line_with(e, x)),
                     None => "end the function, or write return".to_string(),
                 };
-                self.err(
-                    "R12.ok_pattern",
-                    e.pos,
-                    "`ok` is only a pattern in switch",
-                    Some(hint),
+                let msg = format!(
+                    "`{}` is used as a value, but `ok` works only in a case of a switch",
+                    flat(self.text(e))
                 );
+                self.err("R12.ok_pattern", e.pos, msg, Some(hint));
                 (Ty::Err, Val::Runtime)
             }
             ExprKind::Try(x, or) => self.try_expr(e, x, or.as_ref()),
@@ -3427,7 +3454,8 @@ impl<'a> Checker<'a> {
             "-" => a.checked_sub(b),
             "*" => a.checked_mul(b),
             "/" | "%" if b == 0 => {
-                self.err("R14.div_zero", opos, "division by zero", None);
+                let msg = format!("`{a} {op} {b}` is a division by zero");
+                self.err("R14.div_zero", opos, msg, None);
                 return None;
             }
             "/" => Some(a / b),
@@ -3507,8 +3535,12 @@ impl<'a> Checker<'a> {
                     }
                 },
                 Kind::Enum(_) => {
-                    let msg = "the values of an enum are read with switch";
-                    self.err("R8.enum_values_switch", e.pos, msg, None);
+                    let msg = format!(
+                        "`.{name}` cannot read a value of the enum {}: only switch can",
+                        self.tn(bt)
+                    );
+                    let hint = self.case_with(id, base, name);
+                    self.err("R8.enum_values_switch", e.pos, msg, Some(hint));
                     (Ty::Err, Val::Runtime)
                 }
             },
@@ -3518,6 +3550,30 @@ impl<'a> Checker<'a> {
                 (Ty::Err, Val::Runtime)
             }
         }
+    }
+
+    /// The switch over `base` that names the value `name` of the enum `id`.
+    fn case_with(&self, id: u32, base: &Expr, name: &str) -> String {
+        let variants = match &self.types[id as usize].kind {
+            Kind::Enum(vs) => vs.as_slice(),
+            Kind::Struct(_) => &[],
+        };
+        let holds = |v: &&VariantInfo| v.fields.iter().any(|f| f.1 == name);
+        let case = match variants.iter().find(holds) {
+            Some(v) => {
+                let named = |f: &(Ty, &str)| {
+                    if f.1 == name {
+                        f.1.to_string()
+                    } else {
+                        "_".into()
+                    }
+                };
+                let names: Vec<String> = v.fields.iter().map(named).collect();
+                format!("{}.{}({})", self.pasted(id), v.name, names.join(", "))
+            }
+            None => "…".to_string(),
+        };
+        format!("switch {} {{ case {case}: … }}", flat(self.text(base)))
     }
 
     /// `E.V` or `E.V(args)`.
@@ -3722,12 +3778,9 @@ impl<'a> Checker<'a> {
                 continue; // ends in return, break or continue: never arrives
             };
             if t == Ty::Void {
-                self.err(
-                    "R15.branch_no_value",
-                    value.pos,
-                    "this branch of if gives no value",
-                    None,
-                );
+                let hint = "end the branch with the value on a line of its own";
+                let msg = "this branch of if gives no value";
+                self.err("R15.branch_no_value", value.pos, msg, Some(hint.into()));
                 return (Ty::Err, Val::Runtime);
             }
             match ty {
@@ -3868,7 +3921,10 @@ impl<'a> Checker<'a> {
                 }
             }
             _ => {
-                let msg = format!("`{}` cannot be called", self.text(f));
+                let msg = format!(
+                    "`{}` is not a function and cannot be called",
+                    flat(self.text(f))
+                );
                 self.err("R8.not_callable", f.pos, msg, None);
                 (Ty::Err, Val::Runtime)
             }
@@ -4817,7 +4873,7 @@ impl<'a> Checker<'a> {
             missing::Around::Returns(Ty::Err) => return (Ty::Err, Val::Runtime),
             missing::Around::Returns(r) => Some(r),
             missing::Around::Nowhere => {
-                let msg = "`try` needs a function that returns T!E or ?T";
+                let msg = "`try` hands a failure to the caller of a function, but this one is outside a function";
                 self.err("R12.try_needs_result_fn", e.pos, msg, None);
                 return (Ty::Err, Val::Runtime);
             }
@@ -4828,7 +4884,7 @@ impl<'a> Checker<'a> {
         let Some(ret) = ret else {
             // in a test any failure ends the test; there is no error type to translate to
             if let Some(o) = or {
-                let msg = "`or` needs a function that returns U!F";
+                let msg = "`or` changes the error for the caller, but a test has none";
                 self.err(
                     "R12.or_needs_result_fn",
                     o.pos,
@@ -4871,7 +4927,10 @@ impl<'a> Checker<'a> {
             }
             Ty::Opt(i) => {
                 if let Some(o) = or {
-                    let msg = "`or` needs a function that returns U!F";
+                    let msg = format!(
+                        "`or` changes the error for the caller, but this function returns {}, without an error",
+                        self.tn(ret)
+                    );
                     let hint = match self.opts[i as usize] {
                         // no second `!` can be written
                         t @ Ty::Res(_) => {
@@ -4899,7 +4958,13 @@ impl<'a> Checker<'a> {
                     // ?void does not exist
                     _ => (ret != Ty::Void).then(|| self.optional(ret)),
                 };
-                let msg = "`try` needs a function that returns T!E or ?T";
+                let gives = match ret {
+                    Ty::Void => "nothing".to_string(),
+                    ret => self.tn(ret),
+                };
+                let msg = format!(
+                    "`try` hands a failure to the caller, but this function returns {gives}"
+                );
                 let hint = match want {
                     Some(want) => {
                         format!("change the return type to {want}, or use ?? or switch")

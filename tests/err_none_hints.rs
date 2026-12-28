@@ -7,6 +7,9 @@ mod dif_command;
 use dif::check_source;
 use dif::diag::{Diag, Pos};
 
+const NONE_HINT: &str = "give it a variable with a type first, for example ?int x = none";
+const ERR_HINT: &str = "return it from a function that returns T!E, with E the type of this error";
+
 /// The diagnostic `id` at the first `at` of `src`.
 fn diag(src: &str, at: &str, id: &'static str, msg: &str, hint: Option<&str>) -> Diag {
     let offset = src.find(at).unwrap_or_else(|| panic!("no {at:?} in {src}"));
@@ -133,7 +136,7 @@ fn test_err_in_a_void_function_is_one_message_that_offers_void_result() {
         &src,
         ERR,
         "R12.err_place",
-        "`err(…)` needs a place of type T!E",
+        "`err(\"odd\")` is returned, but this function returns nothing",
         Some("change the return type of `half` to void!str"),
     );
     assert_eq!(check_source(&src), [want]);
@@ -149,7 +152,7 @@ fn test_none_in_a_void_function_is_one_message_that_offers_a_bare_return() {
             &src,
             "none",
             "R12.none_place",
-            "`none` needs a place of type ?T",
+            "`none` is returned, but this function returns nothing",
             Some("write return without a value"),
         );
         assert_eq!(check_source(&src), [want]);
@@ -164,7 +167,7 @@ fn test_main_can_become_a_void_result_but_nothing_else() {
         src,
         ERR,
         "R12.err_place",
-        "`err(…)` needs a place of type T!E",
+        "`err(\"odd\")` is returned, but this function returns nothing",
         Some("change the return type of `main` to void!str"),
     );
     assert_eq!(check_source(src), [want]);
@@ -239,7 +242,7 @@ fn test_a_function_literal_is_called_the_literal() {
         &src,
         ERR,
         "R12.err_place",
-        "`err(…)` needs a place of type T!E",
+        "`err(\"odd\")` is returned, but this function returns nothing",
         Some("change the return type of the literal to void!str"),
     );
     assert_eq!(check_source(&src), [want]);
@@ -254,7 +257,7 @@ fn test_a_function_literal_is_called_the_literal() {
         &src,
         "none",
         "R12.none_place",
-        "`none` needs a place of type ?T",
+        "`none` is returned, but this function returns nothing",
         Some("write return without a value"),
     );
     assert_eq!(check_source(&src), [want]);
@@ -373,7 +376,7 @@ fn test_an_error_type_that_cannot_follow_the_bang_leaves_that_part_out() {
         src,
         "err",
         "R12.err_place",
-        "`err(…)` needs a place of type T!E",
+        "`err(e)` is returned, but this function returns nothing",
         None,
     );
     assert_eq!(check_source(src), [want]);
@@ -465,21 +468,24 @@ fn test_neighbours_keep_their_message_and_hint() {
 
 #[test]
 fn test_without_a_place_and_in_a_test_block_the_messages_stay() {
-    for (body, id, msg) in [
+    for (body, id, msg, hint) in [
         (
             "print(none)",
             "R12.none_place",
-            "`none` needs a place of type ?T",
+            "`none` has no type here: it needs a place of type ?T",
+            NONE_HINT,
         ),
         (
             "print(none == none)",
             "R12.none_place",
-            "`none` needs a place of type ?T",
+            "`none` has no type here: it needs a place of type ?T",
+            NONE_HINT,
         ),
         (
             "print(err(1))",
             "R12.err_place",
-            "`err(…)` needs a place of type T!E",
+            "`err(1)` has no type here: it needs a place of type T!E",
+            ERR_HINT,
         ),
     ] {
         let src = in_main(body);
@@ -490,7 +496,7 @@ fn test_without_a_place_and_in_a_test_block_the_messages_stay() {
         };
         assert_eq!(
             check_source(&src),
-            [diag(&src, at, id, msg, None)],
+            [diag(&src, at, id, msg, Some(hint))],
             "{body}"
         );
     }
@@ -501,8 +507,8 @@ fn test_without_a_place_and_in_a_test_block_the_messages_stay() {
             src,
             "err",
             "R12.err_place",
-            "`err(…)` needs a place of type T!E",
-            None,
+            "`err(\"odd\")` has no type here: it needs a place of type T!E",
+            Some(ERR_HINT),
         ),
         diag(
             src,
@@ -706,7 +712,7 @@ fn test_an_unknown_name_in_the_error_of_a_void_function_is_reported() {
             &src,
             "err",
             "R12.err_place",
-            "`err(…)` needs a place of type T!E",
+            "`err(zz)` is returned, but this function returns nothing",
             None,
         ),
         diag(&src, "zz", "R4.unknown_name", "unknown name `zz`", None),

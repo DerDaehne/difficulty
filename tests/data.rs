@@ -98,7 +98,7 @@ fn mistakes() {
         ("print(Seat.Fre)", "R4", "`Seat` has no variant `Fre`"),
         ("print(Shape.Rect)", "R8", "`Shape.Rect` needs its values"),
         ("print(Seat.Free(1))", "R8", "`Seat.Free` has no values"),
-        ("Shape s = Shape.Dot\nprint(s.side)", "R8", "read with switch"),
+        ("Shape s = Shape.Dot\nprint(s.side)", "R8", "`.side` cannot read a value of the enum Shape: only switch can"),
         ("print(Point)", "R8", "`Point` is a type"),
         // R6
         ("Point p = Point{x: 1}\nshift(mut p.x, 1)\nprint(p)", "R8", "expected Point, found int"),
@@ -110,21 +110,21 @@ fn mistakes() {
         // R7
         ("const Point P = Point{x: 1}\nP.move(1)", "R4", "cannot change const `P`"),
         ("Point p = Point{x: 1}\nprint(p.summ())", "R4", "`Point` has no method `summ`"),
-        ("print(self)", "R7", "`self` exists only in methods"),
+        ("print(self)", "R7", "`self` is used in `main`, which is not a method"),
         // R10
-        ("Seat s = Seat.Free\nswitch s {\ncase Free:\n    print(1)\ndefault:\n    print(2)\n}", "R10", "variants are written with their type"),
+        ("Seat s = Seat.Free\nswitch s {\ncase Free:\n    print(1)\ndefault:\n    print(2)\n}", "R10", "`Free` is a variant of `Seat`, but its type is missing in front of it"),
         ("Seat s = Seat.Free\nswitch s {\ncase Seat.Free:\n    print(1)\ncase Seat.Taken:\n    print(2)\ndefault:\n    print(3)\n}", "R10", "default is never reached"),
         ("int n = 1\nswitch n {\ncase 1:\n    print(1)\n}", "R10", "switch over int needs default"),
         ("int n = 1\nswitch n {\ncase 1:\n    print(1)\ncase 1:\n    print(2)\ndefault:\n    print(3)\n}", "R10", "case 1 is already handled"),
         ("bool b = true\nswitch b {\ndefault:\n    print(1)\n}", "R10", "cannot switch over bool"),
-        ("Shape s = Shape.Dot\nswitch s {\ncase Shape.Rect(_, _):\n    print(1)\ndefault:\n    print(2)\n}", "R10", "nothing is bound"),
+        ("Shape s = Shape.Dot\nswitch s {\ncase Shape.Rect(_, _):\n    print(1)\ndefault:\n    print(2)\n}", "R10", "this pattern names none of the values of `Shape.Rect`"),
         ("Shape s = Shape.Dot\nswitch s {\ncase Shape.Rect(w):\n    print(w)\ndefault:\n    print(2)\n}", "R8", "has the values int w, int h"),
         ("Shape s = Shape.Dot\nswitch s {\ncase Seat.Free:\n    print(1)\ndefault:\n    print(2)\n}", "R8", "the switch is over Shape"),
         ("int n = 1\nswitch n {\ncase 0: print(0)\ndefault:\n    print(1)\n}", "R3", "`print` is on the line of `case`, but its statements start on the next line"),
         // R11
-        ("for int i in range(3) {\n    switch i {\n    case 0:\n        break\n    default:\n        print(i)\n    }\n}", "R11", "`break` directly inside switch"),
+        ("for int i in range(3) {\n    switch i {\n    case 0:\n        break\n    default:\n        print(i)\n    }\n}", "R11", "this `break` is directly inside a switch, where every case ends without one"),
         // R15
-        ("int n = 1\nint m = if n > 0 { 1 }\nprint(m)", "R15", "if as a value needs else"),
+        ("int n = 1\nint m = if n > 0 { 1 }\nprint(m)", "R15", "this `if` is used as a value, but has none when its condition is false"),
         ("int n = 1\nprint(if n > 0 { 1 } else { \"a\" })", "R8", "the branches of if give int and str"),
         ("int n = 1\nint m = if n > 0 {\n    n = 2\n} else {\n    3\n}\nprint(m)", "R15", "this branch of if gives no value"),
         // R3
@@ -193,12 +193,12 @@ fn declarations() {
         (
             "struct P {\n    int x\n}\n\nvoid P.move(int a, mut self) {\n    self.x += a\n}\n",
             "R7",
-            "`mut self` is only the first parameter of a method",
+            "`mut self` is a parameter of `move`, but not the first one",
         ),
         (
             "void f(mut self) {\n}\n",
             "R7",
-            "`mut self` is only the first parameter of a method",
+            "`f` has `mut self`, but is not a method",
         ),
         // a change to a part of self that is overwritten before anyone reads it
         (

@@ -149,7 +149,7 @@ fn test_an_unknown_name_beside_equality_hides_no_other() {
 
 #[test]
 fn test_a_branch_without_a_value_stays_r15() {
-    let msg = "R15.branch_no_value | this branch of if gives no value | -";
+    let msg = "R15.branch_no_value | this branch of if gives no value | end the branch with the value on a line of its own";
     let want = [format!("nothing() | {msg}")];
     assert_eq!(declared("int", "if c { nothing() } else { 3 }"), want);
     assert_eq!(declared("?int", "if c { 3 } else { nothing() }"), want);
@@ -164,7 +164,7 @@ fn test_without_a_place_the_messages_stay() {
     let msg = "R8.branch_types | the branches of if give int and str | -";
     assert_eq!(got, [format!("if | {msg}")]);
     let got = messages("print(if c { 1 } else { none })");
-    let msg = "R12.none_place | `none` needs a place of type ?T | -";
+    let msg = "R12.none_place | `none` has no type here: it needs a place of type ?T | give it a variable with a type first, for example ?int x = none";
     assert_eq!(got, [format!("none | {msg}")]);
     // an operand of `+` has no place, so the sum is an int
     let got = declared("u8", "if c { 1 } else { 2 } + 3");
