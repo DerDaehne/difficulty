@@ -2,9 +2,63 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::excerpt;
+use crate::term::{Style, Text};
+
+/// Neighbouring changed lines.
+struct Block<'a> {
+    /// The number of the first line in the new content.
+    line: usize,
+    old: Vec<&'a [u8]>,
+    new: Vec<&'a [u8]>,
+}
+
 /// For each block of neighbouring changed lines: `name:line` (of the new content), the old
 /// lines behind `  - `, then the new ones behind `  + `. Line endings are not compared.
 pub fn shown(name: &str, old: &[u8], new: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for block in blocks(old, new) {
+        out.extend(format!("{name}:{}\n", block.line).into_bytes());
+        for l in block.old {
+            out.extend([b"  - ", l, b"\n"].concat());
+        }
+        for l in block.new {
+            out.extend([b"  + ", l, b"\n"].concat());
+        }
+    }
+    out
+}
+
+/// `shown` for a terminal: a long line is cut around its first change.
+pub fn put(text: &mut Text, name: &str, old: &[u8], new: &[u8]) {
+    for block in blocks(old, new) {
+        text.put(Style::Place, &format!("{name}:{}", block.line));
+        text.end_line();
+        for (k, l) in block.old.iter().enumerate() {
+            put_line(text, (Style::Bad, "  - "), l, block.new.get(k));
+        }
+        for (k, l) in block.new.iter().enumerate() {
+            put_line(text, (Style::Good, "  + "), l, block.old.get(k));
+        }
+    }
+}
+
+fn put_line(text: &mut Text, (style, sign): (Style, &str), line: &[u8], other: Option<&&[u8]>) {
+    let same = |other: &&[u8]| line.iter().zip(*other).take_while(|(a, b)| a == b).count();
+    let mut change = other.map_or(0, same);
+    // not into the middle of a character
+    while change > 0 && line.get(change).is_some_and(|b| b & 0xc0 == 0x80) {
+        change -= 1;
+    }
+    let room = text.look.columns.saturating_sub(sign.len() + 1);
+    let room = room.max(excerpt::LEAST_COLUMNS);
+    let row = excerpt::row(line, (change, change), room, text.look);
+    text.put(style, sign)
+        .put_shown(style, &row.shown)
+        .end_line();
+}
+
+fn blocks<'a>(old: &'a [u8], new: &'a [u8]) -> Vec<Block<'a>> {
     let (old, new) = (lines(old), lines(new));
     let (removed, added) = changed(&old, &new);
     let mut out = Vec::new();
@@ -21,13 +75,11 @@ pub fn shown(name: &str, old: &[u8], new: &[u8]) -> Vec<u8> {
             (i, j) = (i + 1, j + 1);
             continue;
         }
-        out.extend(format!("{name}:{}\n", from.1 + 1).into_bytes());
-        for l in &old[from.0..i] {
-            out.extend([b"  - ", *l, b"\n"].concat());
-        }
-        for l in &new[from.1..j] {
-            out.extend([b"  + ", *l, b"\n"].concat());
-        }
+        out.push(Block {
+            line: from.1 + 1,
+            old: old[from.0..i].to_vec(),
+            new: new[from.1..j].to_vec(),
+        });
     }
     out
 }

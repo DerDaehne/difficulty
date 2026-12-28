@@ -1214,7 +1214,7 @@ impl<'a> Emitter<'a> {
             let text = self.put(e, "&b", "r.e", false);
             let _ = write!(
                 c,
-                "int main(int argc, char **argv) {{\n    dif_init(argc, argv);\n    {} r = d_main();\n    if (!r.ok) {{\n        dif_buf b = dif_buf_new();\n        {text}\n        fflush(stdout);\n        fputs(\"error: \", stderr);\n        fwrite(b.p, 1, (size_t)b.n, stderr);\n        fputc('\\n', stderr);\n        dif_buf_free(&b);\n        {};\n        return 1;\n    }}\n    return 0;\n}}\n",
+                "int main(int argc, char **argv) {{\n    dif_init(argc, argv);\n    {} r = d_main();\n    if (!r.ok) {{\n        dif_buf b = dif_buf_new();\n        {text}\n        fflush(stdout);\n        fputs(dif_err_color() ? \"\\033[1;31merror\\033[0m: \" : \"error: \", stderr);\n        fwrite(b.p, 1, (size_t)b.n, stderr);\n        fputc('\\n', stderr);\n        dif_buf_free(&b);\n        {};\n        return 1;\n    }}\n    return 0;\n}}\n",
                 self.c_ty(main_ty),
                 self.drop_e(e, "r.e")
             );

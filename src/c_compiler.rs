@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::dif_test::par_map;
-use crate::work;
+use crate::{status_line, work};
 use dif::Code;
 
 /// `dif run` and `dif test` want the program soon: see DIF_QUICK_BUILD in the runtime.
@@ -39,6 +39,8 @@ pub struct Compiler<'a> {
     pub runtime: Option<&'a Path>,
     /// `Code::size` of all programs that are compiled at the same time: they share the cores.
     pub total: usize,
+    /// The program's name, if its steps are to show in the status line.
+    pub shown_as: Option<&'a str>,
 }
 
 impl Compiler<'_> {
@@ -51,6 +53,7 @@ impl Compiler<'_> {
                 return Ok(());
             }
         }
+        self.show_step("compiling");
         let c_file = with_suffix(base, ".c");
         write(&c_file, &code.whole())?;
         self.call(&[], &[&c_file], out)
@@ -66,6 +69,7 @@ impl Compiler<'_> {
     ) -> Result<(), Failure> {
         let count = part_count(code.size(), self.total);
         if count < 2 {
+            self.show_step("compiling");
             let c_file = with_suffix(base, ".c");
             write(&c_file, &code.whole())?;
             return self.call(&["-DDIF_RT_SHARED"], &[&c_file, runtime], out);
@@ -74,17 +78,31 @@ impl Compiler<'_> {
         let objects: Vec<PathBuf> = (0..parts.len())
             .map(|k| with_suffix(base, &format!("_{k}.o")))
             .collect();
+        if let Some(name) = self.shown_as {
+            status_line::counted_step("compiling", name, 0, parts.len());
+        }
         let compiled = par_map(parts.len(), |k| self.compile_part(&parts[k], &objects[k]));
         compiled.into_iter().collect::<Result<(), Failure>>()?;
         let mut inputs: Vec<&Path> = objects.iter().map(PathBuf::as_path).collect();
         inputs.push(runtime);
+        self.show_step("linking");
         self.call(&[], &inputs, out)
     }
 
     fn compile_part(&self, c: &str, object: &Path) -> Result<(), Failure> {
         let c_file = object.with_extension("c");
         write(&c_file, c)?;
-        self.call(&["-c", "-DDIF_RT_SHARED"], &[&c_file], object)
+        self.call(&["-c", "-DDIF_RT_SHARED"], &[&c_file], object)?;
+        if self.shown_as.is_some() {
+            status_line::one_done();
+        }
+        Ok(())
+    }
+
+    fn show_step(&self, verb: &'static str) {
+        if let Some(name) = self.shown_as {
+            status_line::step(verb, name);
+        }
     }
 
     fn call(&self, more: &[&str], inputs: &[&Path], out: &Path) -> Result<(), Failure> {
@@ -101,7 +119,7 @@ impl Compiler<'_> {
         }
         let cc = self.cc;
         let r = work::output(&mut command).map_err(|e| Failure {
-            message: format!("dif: cannot run the C compiler `{cc}`: {e}"),
+            message: format!("cannot run the C compiler `{cc}`: {e}"),
             code: 2,
         })?;
         if r.status.success() {
@@ -110,7 +128,7 @@ impl Compiler<'_> {
         let said = String::from_utf8_lossy(&r.stderr);
         Err(Failure {
             message: format!(
-                "dif: internal error: the C compiler `{cc}` rejected the generated code\n{said}"
+                "internal error: the C compiler `{cc}` rejected the generated code\n{said}"
             ),
             code: 3,
         })
@@ -125,7 +143,7 @@ fn with_suffix(base: &Path, suffix: &str) -> PathBuf {
 
 fn write(file: &Path, text: &str) -> Result<(), Failure> {
     work::write(file, text).map_err(|e| Failure {
-        message: format!("dif: cannot write {}: {e}", file.display()),
+        message: format!("cannot write {}: {e}", file.display()),
         code: 2,
     })
 }

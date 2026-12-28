@@ -95,9 +95,15 @@ DIF_STATE int dif_in_block; // set in the process of an `expect_panic` block; th
 
 // ---------------------------------------------------------------------------------------
 // 1. Aborts and allocation
+// Colour, as `dif` itself decides it (src/term.rs); asked only when a program ends with a message.
+DIF_COLD(bool, dif_err_color, (void)) {
+    const char *no = getenv("NO_COLOR"), *term = getenv("TERM");
+    return isatty(2) && !(no && *no) && term && *term && strcmp(term, "dumb") != 0;
+}
 DIF_OWN_FN(void, dif_panic_line, (const char *msg, int line, int col)) {
     fflush(stdout);
-    fprintf(stderr, "panic: %s (%s:%d:%d)\n", msg, dif_file, line, col);
+    fprintf(stderr, dif_err_color() ? "\033[1;31mpanic\033[0;1m: %s\033[0m \033[1;34m(%s:%d:%d)\033[0m\n" : "panic: %s (%s:%d:%d)\n",
+            msg, dif_file, line, col);
     fflush(stderr);
 }
 DIF_OWN_COLD(_Noreturn void, dif_panic, (const char *msg, int line, int col)) {

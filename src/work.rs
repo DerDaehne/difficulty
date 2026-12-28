@@ -8,8 +8,10 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
-use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
+use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
+
+use crate::status_line;
 
 /// The process groups of the running C compilers. Whoever starts one or writes into the folder
 /// holds the lock, and the end by a signal keeps it: nothing new comes after that.
@@ -37,13 +39,14 @@ mod c {
 
 /// The folder of this process, made at the first call.
 pub fn dir() -> std::io::Result<PathBuf> {
-    static WATCHED: OnceLock<()> = OnceLock::new();
-    let dir = std::env::temp_dir().join(format!("dif-{}", std::process::id()));
-    if WATCHED.set(()).is_ok() {
-        end_by_signal_cleans(dir.clone())?;
-    }
+    let dir = path();
+    catch_signals()?;
     std::fs::create_dir_all(&dir)?;
     Ok(dir)
+}
+
+fn path() -> PathBuf {
+    std::env::temp_dir().join(format!("dif-{}", std::process::id()))
 }
 
 pub fn remove(dir: &Path) {
@@ -112,14 +115,19 @@ extern "C" fn on_signal(signal: i32) {
 
 /// From now on SIGINT, SIGTERM, SIGHUP and SIGQUIT clean up before they end `dif`; one that was
 /// ignored at the start (`nohup`) stays ignored.
-fn end_by_signal_cleans(dir: PathBuf) -> std::io::Result<()> {
+pub fn catch_signals() -> std::io::Result<()> {
+    static IS_DONE: Mutex<bool> = Mutex::new(false);
+    let mut is_done = IS_DONE.lock().unwrap_or_else(|e| e.into_inner());
+    if *is_done {
+        return Ok(());
+    }
     let (mut read, write) = UnixStream::pair()?;
     SIGNAL_PIPE.store(write.as_raw_fd(), Ordering::SeqCst);
     std::thread::Builder::new().spawn(move || {
         let _open = write;
         let mut signal = [0; 4];
         if read.read_exact(&mut signal).is_ok() {
-            end(i32::from_ne_bytes(signal), &dir);
+            end(i32::from_ne_bytes(signal), &path());
         }
     })?;
     let handler = on_signal as extern "C" fn(i32) as usize;
@@ -130,11 +138,14 @@ fn end_by_signal_cleans(dir: PathBuf) -> std::io::Result<()> {
             }
         }
     }
+    *is_done = true;
     Ok(())
 }
 
-/// Ends the compilers, removes the folder, then ends `dif` by the same signal.
+/// Removes the status line, ends the compilers, removes the folder, then ends `dif` by the same
+/// signal.
 fn end(signal: i32, dir: &Path) {
+    status_line::end_by_signal();
     let running = COMPILERS.lock().unwrap_or_else(|e| e.into_inner());
     let send = |signal| {
         let alive = |group: &&i32| unsafe { c::kill(-**group, signal) } == 0;

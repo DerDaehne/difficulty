@@ -1,20 +1,47 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use std::time::Instant;
+
+use dif::diag::Diag;
+use term::{count, failure, plain, Stream, Style, Text};
 
 mod c_compiler;
+mod char_table;
 mod dif_test;
+mod excerpt;
 mod fix_diff;
 mod fmt_files;
+mod status_line;
+mod term;
 mod work;
 
-const USAGE: &str = "usage: dif check [--json] [--hints] <file.dif>
-       dif fix [--hints] <file.dif | dir>
-       dif fmt [--check] <file.dif | dir | ->
-       dif run <file.dif> [args]
-       dif build <file.dif> [-o <output>]
-       dif test [path] [filter] [--all] [--json]
-       dif version";
+/// Command, arguments and what it does; the last only in a terminal.
+const COMMANDS: &[(&str, &str, &str)] = &[
+    (
+        "check",
+        "[--json] [--hints] <file.dif>",
+        "report the errors",
+    ),
+    (
+        "fix",
+        "[--hints] <file.dif | dir>",
+        "correct what has one clear fix",
+    ),
+    (
+        "fmt",
+        "[--check] <file.dif | dir | ->",
+        "lay out the source",
+    ),
+    ("run", "<file.dif> [args]", "compile and start"),
+    (
+        "build",
+        "<file.dif> [-o <output>]",
+        "compile to a native program",
+    ),
+    ("test", "[path] [filter] [--all] [--json]", "run the tests"),
+    ("version", "", "print the version"),
+];
 
 fn main() -> ExitCode {
     let mut own: Vec<OsString> = std::env::args_os().skip(1).collect();
@@ -31,20 +58,60 @@ fn main() -> ExitCode {
         Some("build") => build(&args[1..]),
         Some("test") => dif_test::run(&args[1..], usage, find_cc, work_dir, report),
         Some("version" | "--version" | "-v") => {
-            println!("dif {}", env!("CARGO_PKG_VERSION"));
+            version();
             Ok(ExitCode::SUCCESS)
         }
         _ => Err(usage("")),
     };
+    status_line::end();
     result.unwrap_or_else(|code| code)
+}
+
+fn version() {
+    let version = env!("CARGO_PKG_VERSION");
+    let Some(look) = Stream::Out.look() else {
+        println!("dif {version}");
+        return;
+    };
+    let mut text = Text::new(look);
+    text.put(Style::Strong, "dif").put(Style::Plain, " ");
+    text.put(Style::Plain, version).end_line();
+    term::print(Stream::Out, text);
 }
 
 fn usage(msg: &str) -> ExitCode {
     if !msg.is_empty() {
-        eprintln!("dif: {msg}");
+        failure(msg);
     }
-    eprintln!("{USAGE}");
+    match Stream::Err.look() {
+        Some(look) => term::print(Stream::Err, usage_text(Text::new(look))),
+        None => eprintln!("{}", plain_usage()),
+    }
     ExitCode::from(2)
+}
+
+fn plain_usage() -> String {
+    let line = |(command, args, _): &(&str, &str, &str)| format!("dif {command} {args}");
+    let lines: Vec<String> = COMMANDS.iter().map(line).collect();
+    format!("usage: {}", lines.join("\n       ").trim_end())
+}
+
+fn usage_text(mut text: Text) -> Text {
+    const ARGS: usize = 34;
+    let has_room = text.look.columns >= 80;
+    text.put(Style::Strong, "usage:").end_line();
+    for (command, args, what) in COMMANDS {
+        text.put(Style::Plain, "  dif ")
+            .put(Style::Strong, &format!("{command:<8}"));
+        if has_room {
+            text.put(Style::Plain, &format!("{args:<ARGS$}"))
+                .put(Style::Minor, what);
+        } else {
+            text.put(Style::Plain, args);
+        }
+        text.end_line();
+    }
+    text
 }
 
 /// Options of one command: the file, `--json` and `-o <output>` where allowed.
@@ -83,17 +150,24 @@ fn opts(args: &[String], json_ok: bool, out_ok: bool) -> Result<Opts, ExitCode> 
         [f] => o.file = f.clone(),
         _ => return Err(usage("")),
     }
+    if o.json {
+        term::write_for_machines();
+    }
     Ok(o)
 }
 
 fn read(file: &str) -> Result<Vec<u8>, ExitCode> {
     std::fs::read(file).map_err(|e| {
-        eprintln!("dif: cannot read {file}: {e}");
+        failure(&format!("cannot read {file}: {e}"));
         ExitCode::from(2)
     })
 }
 
-fn report(diags: &[dif::diag::Diag], json: bool) {
+/// The diagnostics of the program that starts with `start`.
+fn report(diags: &[Diag], json: bool, start: &dif::Start) {
+    if let (false, Some(look)) = (json, Stream::Err.look()) {
+        return excerpt::print(diags, start, look);
+    }
     for d in diags {
         if json {
             println!("{}", d.json());
@@ -103,17 +177,58 @@ fn report(diags: &[dif::diag::Diag], json: bool) {
     }
 }
 
+fn is_error(d: &Diag) -> bool {
+    d.severity() != "note"
+}
+
+/// `2 errors`, `1 note`; what there is none of is left out.
+fn counts(diags: &[Diag]) -> Vec<(Style, String)> {
+    let errors = diags.iter().filter(|d| is_error(d)).count();
+    let notes = diags.len() - errors;
+    let mut facts = Vec::new();
+    if errors > 0 {
+        facts.push((Style::Bad, count(errors, "error")));
+    }
+    if notes > 0 {
+        facts.push(plain(count(notes, "note")));
+    }
+    facts
+}
+
+/// The last line for the diagnostics of one start file.
+fn close_check(diags: &[Diag], file: &str) {
+    let has_errors = diags.iter().any(is_error);
+    let mut facts = counts(diags);
+    if !has_errors {
+        facts.insert(0, plain("no errors"));
+        facts.insert(0, (Style::Strong, file.to_string()));
+    }
+    // `dif fix` leaves the other files of the program alone
+    let is_fixable = |d: &&Diag| d.fix.is_some() && *d.file == *file;
+    let fixable = diags.iter().filter(is_fixable).count();
+    if fixable > 0 {
+        let hints = if has_errors { "" } else { "--hints " };
+        let file = term::shell_word(file);
+        facts.push(plain(format!(
+            "{fixable} can be fixed with dif fix {hints}{file}"
+        )));
+    }
+    term::closing(!has_errors, &facts);
+}
+
 fn check(args: &[String]) -> Result<ExitCode, ExitCode> {
     let o = opts(args, true, false)?;
+    status_line::step("checking", &o.file);
     let bytes = read(&o.file)?;
     let start = dif::Start::single(&o.file, &bytes);
     let diags = dif::check_program(&start, &dif::Disk, o.hints).diags;
-    report(&diags, o.json);
+    report(&diags, o.json, &start);
+    close_check(&diags, &o.file);
     // hints are notes: they do not fail the check
-    Ok(if diags.iter().all(|d| d.severity() == "note") {
-        ExitCode::SUCCESS
-    } else {
+    Ok(if diags.iter().any(is_error) {
         ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
     })
 }
 
@@ -133,7 +248,7 @@ fn fix(args: &[String]) -> Result<ExitCode, ExitCode> {
     };
     let mut files = Vec::new();
     dif_test::collect(Path::new(path), &mut files).map_err(|e| {
-        eprintln!("dif: cannot read {path}: {e}");
+        failure(&format!("cannot read {path}: {e}"));
         ExitCode::from(2)
     })?;
     files.sort();
@@ -142,28 +257,53 @@ fn fix(args: &[String]) -> Result<ExitCode, ExitCode> {
     // 2 beats 1 beats 0; notes do not fail, as in `dif check`
     let mut code = fix_all(&mut files, base.as_deref(), hints);
     let mut reported = dif::Reported::default();
+    // the last line says it for a single file
+    let is_named = files.len() > 1 || !term::shows_both_streams();
     for f in files.iter().filter(|f| f.fixed > 0) {
-        show_fixed(f);
+        show_fixed(f, is_named);
     }
+    let mut left = Vec::new();
     for f in files.iter().filter(|f| !f.failed) {
-        let checked = match std::fs::read(&f.path) {
+        let diags = match std::fs::read(&f.path) {
             Ok(bytes) => {
                 let start = f.start(&bytes, base.as_deref());
-                dif::check_program(&start, &dif::Disk, hints)
+                status_line::step("checking", &f.name);
+                let checked = dif::check_program(&start, &dif::Disk, hints);
+                let diags = reported.news(checked);
+                report(&diags, false, &start);
+                diags
             }
             Err(e) => {
-                eprintln!("dif: cannot read {}: {e}", f.name);
+                failure(&format!("cannot read {}: {e}", f.name));
                 code = 2;
                 continue;
             }
         };
-        let diags = reported.news(checked);
-        report(&diags, false);
-        if diags.iter().any(|d| d.severity() != "note") {
+        if diags.iter().any(is_error) {
             code = code.max(1);
         }
+        left.extend(diags);
     }
+    close_fix(files.iter().map(|f| f.fixed).sum(), &left, code);
     Ok(ExitCode::from(code))
+}
+
+fn close_fix(fixed: usize, left: &[Diag], code: u8) {
+    let mut facts = vec![match fixed {
+        0 => plain("nothing to fix"),
+        n => plain(format!("{n} fixed")),
+    }];
+    if code == 0 {
+        facts.push(plain(if fixed > 0 {
+            "no errors left"
+        } else {
+            "no errors"
+        }));
+    }
+    for (style, count) in counts(left) {
+        facts.push((style, format!("{count} left")));
+    }
+    term::closing(code == 0 || (code == 1 && fixed > 0), &facts);
 }
 
 struct FixFile {
@@ -198,15 +338,29 @@ impl FixFile {
 }
 
 /// The changed lines of a written file and its `fixed` line, on stdout.
-fn show_fixed(f: &FixFile) {
+fn show_fixed(f: &FixFile, is_named: bool) {
     use std::io::Write;
+    if let Some(look) = Stream::Out.look() {
+        let mut text = Text::new(look);
+        if let Some((before, after)) = &f.written {
+            fix_diff::put(&mut text, &f.name, before, after.as_bytes());
+            text.end_line();
+        }
+        if is_named {
+            text.put(Style::Plain, &format!("fixed {} in {}", f.fixed, f.name));
+            text.end_line();
+        }
+        return term::print(Stream::Out, text);
+    }
     let mut out = Vec::new();
     if let Some((before, after)) = &f.written {
         out = fix_diff::shown(&f.name, before, after.as_bytes());
     }
     out.extend(format!("fixed {} in {}\n", f.fixed, f.name).into_bytes());
     // a reader that stops early must not end the run before the diagnostics
-    let _ = std::io::stdout().write_all(&out);
+    status_line::make_way(|| {
+        let _ = std::io::stdout().write_all(&out);
+    });
 }
 
 /// Passes over all files until none changes: a module that still has syntax errors holds back
@@ -216,13 +370,14 @@ fn fix_all(files: &mut [FixFile], base: Option<&str>, hints: bool) -> u8 {
     for _ in 0..files.len().min(10) + 1 {
         let mut changed = false;
         for f in files.iter_mut().filter(|f| !f.failed) {
+            status_line::step("fixing", &f.name);
             match fix_file(f, base, hints) {
                 Ok(n) => {
                     f.fixed += n;
                     changed |= n > 0;
                 }
                 Err(e) => {
-                    eprintln!("dif: {e}");
+                    failure(&e);
                     f.failed = true;
                     code = 2;
                 }
@@ -296,6 +451,7 @@ fn replace_file(path: &Path, text: &str) -> std::io::Result<()> {
 }
 
 fn build(args: &[String]) -> Result<ExitCode, ExitCode> {
+    let started = Instant::now();
     let o = opts(args, false, true)?;
     let out = o.out.clone().unwrap_or_else(|| {
         Path::new(&o.file)
@@ -305,7 +461,20 @@ fn build(args: &[String]) -> Result<ExitCode, ExitCode> {
     let built = compile(&o.file, Path::new(&out), false);
     work::remove(&work_dir()?);
     built?;
+    let mut facts = vec![(Style::Strong, out.clone())];
+    facts.extend(std::fs::metadata(&out).map(|file| plain(size(file.len()))));
+    facts.push(plain(status_line::seconds(started.elapsed(), 2)));
+    term::closing(true, &facts);
     Ok(ExitCode::SUCCESS)
+}
+
+/// `84 KB`, `1.2 MB`: powers of 1000.
+fn size(bytes: u64) -> String {
+    match bytes {
+        0..=999 => format!("{bytes} B"),
+        1000..=999_499 => format!("{:.0} KB", bytes as f64 / 1e3),
+        _ => format!("{:.1} MB", bytes as f64 / 1e6),
+    }
 }
 
 fn run(args: &[String], program: &[OsString]) -> Result<ExitCode, ExitCode> {
@@ -314,8 +483,10 @@ fn run(args: &[String], program: &[OsString]) -> Result<ExitCode, ExitCode> {
     let exe = dir.join("program");
     let built = compile(&o.file, &exe, true);
     let status = built.and_then(|()| {
+        // the terminal is the program's from here on
+        status_line::end();
         Command::new(&exe).args(program).status().map_err(|e| {
-            eprintln!("dif: cannot start the program: {e}");
+            failure(&format!("cannot start the program: {e}"));
             ExitCode::from(2)
         })
     });
@@ -323,24 +494,26 @@ fn run(args: &[String], program: &[OsString]) -> Result<ExitCode, ExitCode> {
     let status = status?;
     // a program ended by a signal has no exit code; 2 like a panic
     if let Some(sig) = std::os::unix::process::ExitStatusExt::signal(&status) {
-        eprintln!("dif: program ended by signal {sig}");
+        failure(&format!("program ended by signal {sig}"));
     }
     Ok(ExitCode::from(status.code().unwrap_or(2) as u8))
 }
 
 fn work_dir() -> Result<PathBuf, ExitCode> {
     work::dir().map_err(|e| {
-        eprintln!("dif: cannot create a temporary folder: {e}");
+        failure(&format!("cannot create a temporary folder: {e}"));
         ExitCode::from(2)
     })
 }
 
 /// `.dif` → C → native program at `out`: built `quick`, or fast to run and in one piece.
 fn compile(file: &str, out: &Path, quick: bool) -> Result<(), ExitCode> {
+    status_line::step("checking", file);
     let bytes = read(file)?;
     let start = dif::Start::single(file, &bytes);
     let code = dif::program_code(&start, &dif::Disk).map_err(|checked| {
-        report(&checked.diags, false);
+        report(&checked.diags, false, &start);
+        close_check(&checked.diags, file);
         ExitCode::FAILURE
     })?;
     let cc = find_cc()?;
@@ -356,6 +529,7 @@ fn compile(file: &str, out: &Path, quick: bool) -> Result<(), ExitCode> {
         link_flags: &["-s"],
         runtime: runtime.as_deref(),
         total: code.size(),
+        shown_as: Some(file),
     };
     // a folder of their own: the C files go before the program starts, it may run for days
     let c_files = dir.join("c");
@@ -363,7 +537,7 @@ fn compile(file: &str, out: &Path, quick: bool) -> Result<(), ExitCode> {
     let built = compiler.compile(&code, &c_files.join("main"), out);
     work::remove(&c_files);
     built.map_err(|failure| {
-        eprintln!("{}", failure.message);
+        term::failure(&failure.message);
         ExitCode::from(failure.code)
     })
 }
@@ -383,9 +557,9 @@ fn find_cc() -> Result<String, ExitCode> {
             return Ok(cc.clone());
         }
     }
-    eprintln!(
-        "dif: no C compiler found (tried {}); install gcc or clang, or set CC",
+    failure(&format!(
+        "no C compiler found (tried {}); install gcc or clang, or set CC",
         candidates.join(", ")
-    );
+    ));
     Err(ExitCode::from(2))
 }

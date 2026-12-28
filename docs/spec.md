@@ -133,6 +133,16 @@ if width > 2 {   // b
 
 **Aufruf.** Ein Ordner wird wie bei `dif fix` durchsucht. Geschrieben wird nur eine Datei, die sich ändert, auf demselben Weg wie bei `dif fix` (Zugriffsrechte und Links bleiben, `cannot write <datei>: file is read-only`); stdout nennt sie mit `formatted <datei>`. `--check` schreibt nichts und nennt jede abweichende Datei mit `not formatted <datei>`. `dif fmt -` liest den Quelltext von stdin und schreibt das Ergebnis nach stdout; Meldungen nennen ihn `<stdin>`. Eine Datei mit einem lexikalischen oder syntaktischen Fehler bleibt, wie sie ist (bei `-` bleibt stdout leer), ihre Diagnosen stehen auf stderr wie bei `dif check`; die anderen Dateien eines Ordners werden trotzdem bearbeitet. Fehler in Namen, Typen und Modulen hindern nicht; bei `-` werden Module vom Arbeitsordner aus gesucht. Exit-Codes: §0.4.
 
+### 0.3c Ausgabe im Terminal
+
+Die Texte dieser Spezifikation gelten für jeden Ausgabekanal, der **kein Terminal** ist (Pipe, Datei, CI), und mit `--json` immer. Ist ein Kanal ein Terminal, zeigt `dif` dort dieselben Angaben gestaltet; stdout und stderr zählen getrennt. Die gestaltete Form ist für Menschen und kann sich ändern: Werkzeuge lesen die Pipe oder `--json`. Exit-Codes hängen nie davon ab.
+
+- **Diagnose.** Unter Meldung und Stelle steht die Quellzeile, der betroffene Teil ist mit `^` markiert; eine zu lange Zeile wird um ihn herum gekürzt (`…`). Am Ende nennt eine Zeile das Ergebnis (`✗ 2 errors · 1 can be fixed with dif fix kino.dif`, `✓ kino · 84 KB · 0.52 s`); in einer Pipe fehlt sie.
+- **Farbe.** Nur die 16 Standardfarben. `NO_COLOR` (nicht leer) und `TERM=dumb` oder ein fehlendes `TERM` schalten sie ab. Auch die Abbruchmeldung eines Programms (§0.3) und `error: …` aus `main` (R12) sind im Terminal farbig, der Text ist derselbe.
+- **Statuszeile.** Arbeitet ein Befehl länger als 150 ms, zeigt stderr den laufenden Schritt und die Zeit, bei `dif test` die fertigen von allen Tests. Sie verschwindet vor jeder anderen Ausgabe, vor dem Start des Programms und bei einem Abbruch durch ein Signal. Ohne Terminal auf stderr, mit `--json`, bei `TERM=dumb` und im Hintergrund gibt es sie nicht.
+- **Fremder Text.** Steuerzeichen, unsichtbare Zeichen und Zeichen, die die Schreibrichtung ändern, stehen in Quellzeilen, Dateinamen, Testnamen und Testausgaben als `\u{…}`. Ohne UTF-8 in `LC_ALL`, `LC_CTYPE` oder `LANG` gilt das für alles außer ASCII. Die Ausgabe eines Programms unter `dif run` bleibt unberührt.
+- **Breite.** Die kleinere aus Fensterbreite und `COLUMNS`, sonst 80.
+
 ### 0.4 Exit-Codes von `dif`
 
 | Code | `dif check`, `dif fix`, `dif fmt` | `dif run`, `dif build`, `dif test` |

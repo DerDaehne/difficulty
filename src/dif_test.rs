@@ -9,11 +9,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use crate::{c_compiler, work};
+use crate::term::{self, complaint, failure, plain, Stream, Style, Text};
+use crate::{c_compiler, excerpt, status_line, work};
 use dif::diag::json_str;
 use dif::TestMeta;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Longer expressions do not push the values of the others to the right.
+const MOST_ALIGNED: usize = 40;
 
 /// A module with the tests it declares.
 struct Unit {
@@ -44,8 +48,9 @@ pub fn run(
     usage: impl Fn(&str) -> ExitCode,
     find_cc: impl Fn() -> Result<String, ExitCode>,
     work_dir: impl Fn() -> Result<PathBuf, ExitCode>,
-    report: impl Fn(&[dif::diag::Diag], bool),
+    report: impl Fn(&[dif::diag::Diag], bool, &dif::Start),
 ) -> Result<ExitCode, ExitCode> {
+    let started = Instant::now();
     let (mut all, mut json, mut words) = (false, false, Vec::new());
     for a in args {
         match a.as_str() {
@@ -58,12 +63,15 @@ pub fn run(
     if words.len() > 2 {
         return Err(usage(""));
     }
+    if json {
+        term::write_for_machines();
+    }
     let path = words.first().copied().unwrap_or(".");
     let filter = words.get(1).copied();
 
     let mut files = Vec::new();
     collect(Path::new(path), &mut files).map_err(|e| {
-        eprintln!("dif: cannot read {path}: {e}");
+        failure(&format!("cannot read {path}: {e}"));
         ExitCode::from(2)
     })?;
     files.sort();
@@ -71,11 +79,11 @@ pub fn run(
     // compile every file first: a file that does not compile stops the run (exit 2)
     let base = folder_base(path);
     let mut reported = dif::Reported::default();
-    let (mut units, mut broken) = (Vec::new(), false);
+    let (mut units, mut errors, mut broken) = (Vec::new(), 0, false);
     for f in &files {
         let file = f.strip_prefix("./").unwrap_or(f).display().to_string();
         let src = std::fs::read(f).map_err(|e| {
-            eprintln!("dif: cannot read {file}: {e}");
+            failure(&format!("cannot read {file}: {e}"));
             ExitCode::from(2)
         })?;
         let start = dif::Start {
@@ -83,6 +91,7 @@ pub fn run(
             bytes: &src,
             base: base.as_deref(),
         };
+        status_line::step("checking", &file);
         match dif::tests_code(&start, &dif::Disk) {
             Ok((code, tests)) => units.push(Unit {
                 file,
@@ -91,12 +100,16 @@ pub fn run(
                 tests,
             }),
             Err(checked) => {
-                report(&reported.news(checked), json);
+                let diags = reported.news(checked);
+                report(&diags, json, &start);
+                errors += diags.len();
                 broken = true;
             }
         }
     }
     if broken {
+        let errors = (Style::Bad, term::count(errors, "error"));
+        term::closing(false, &[errors, plain("no test was run")]);
         return Err(ExitCode::from(2));
     }
 
@@ -104,8 +117,8 @@ pub fn run(
     let total: usize = units.iter().map(|u| u.tests.len()).sum();
     if units.iter().all(|u| !u.tests.iter().any(chosen)) {
         match filter {
-            Some(x) if total > 0 => eprintln!("error: no test matches \"{x}\""),
-            _ => eprintln!("error: no tests found"),
+            Some(x) if total > 0 => complaint("error", &format!("no test matches \"{x}\"")),
+            _ => complaint("error", "no tests found"),
         }
         return Err(ExitCode::FAILURE);
     }
@@ -119,22 +132,31 @@ pub fn run(
         flags: c_compiler::QUICK,
         link_flags: &[],
         runtime: runtime.as_deref(),
-        total: built.map(|u| u.code.size()).sum(),
+        total: built.clone().map(|u| u.code.size()).sum(),
+        shown_as: None,
     };
+    let what = if units.len() == 1 {
+        &units[0].file
+    } else {
+        "tests"
+    };
+    status_line::counted_step("compiling", what, 0, built.count());
     let built = par_map(units.len(), |i| {
         let u = &units[i];
         if !u.tests.iter().any(chosen) {
             return Ok(PathBuf::new());
         }
         let exe = dir.join(format!("t{i}"));
-        compiler.compile(&u.code, &exe, &exe).map(|()| exe)
+        let built = compiler.compile(&u.code, &exe, &exe).map(|()| exe);
+        status_line::one_done();
+        built
     });
     let mut exes = Vec::new();
     for b in built {
         match b {
             Ok(p) => exes.push(p),
             Err(e) => {
-                eprintln!("{}", e.message);
+                failure(&e.message);
                 work::remove(&dir);
                 return Err(ExitCode::from(3));
             }
@@ -145,11 +167,16 @@ pub fn run(
         .flat_map(|(i, u)| (0..u.tests.len()).map(move |k| (i, k)))
         .filter(|&(i, k)| chosen(&units[i].tests[k]))
         .collect();
+    status_line::tests(jobs.len());
     let results = par_map(jobs.len(), |j| {
         let (i, k) = jobs[j];
-        run_test(&exes[i], k, &units[i])
+        status_line::test_started(j, title(&units[i], k, false));
+        let result = run_test(&exes[i], k, &units[i]);
+        status_line::test_ended(j, result.is_ok());
+        result
     });
     work::remove(&dir);
+    status_line::end();
 
     let failed = results.iter().filter(|r| r.is_err()).count();
     let passed = results.len() - failed;
@@ -174,10 +201,17 @@ pub fn run(
             out.push('}');
         }
         out.push_str(&format!("],\"passed\":{passed},\"failed\":{failed}}}\n"));
+    } else if let Some(look) = Stream::Out.look() {
+        let mut text = Text::new(look);
+        for (&(i, k), r) in jobs.iter().zip(&results) {
+            put_result(&mut text, &units[i], k, r, all);
+        }
+        put_totals(&mut text, passed, failed, started.elapsed());
+        term::print(Stream::Out, text);
     } else {
         for (&(i, k), r) in jobs.iter().zip(&results) {
-            let (u, t) = (&units[i], &units[i].tests[k]);
-            let head = format!("{}:{} test \"{}\"", u.file, t.line, escape(&t.name));
+            let u = &units[i];
+            let head = title(u, k, true);
             match r {
                 Ok(()) if all => out.push_str(&format!("ok   {head}\n")),
                 Ok(()) => {}
@@ -211,6 +245,72 @@ pub fn run(
     } else {
         ExitCode::FAILURE
     })
+}
+
+/// `math.dif:3 test "addition"`, or shorter without the line.
+fn title(u: &Unit, k: usize, has_line: bool) -> String {
+    let t = &u.tests[k];
+    let name = escape(&t.name);
+    if has_line {
+        format!("{}:{} test \"{name}\"", u.file, t.line)
+    } else {
+        format!("{} \"{name}\"", u.file)
+    }
+}
+
+/// One test in a terminal: a failed one with the source line, the values and what it wrote.
+fn put_result(text: &mut Text, u: &Unit, k: usize, result: &Outcome, all: bool) {
+    let t = &u.tests[k];
+    if result.is_ok() && !all {
+        return;
+    }
+    text.mark(result.is_ok())
+        .put(Style::Strong, &format!("\"{}\"", escape(&t.name)))
+        .put(Style::Plain, "  ")
+        .put(Style::Place, &format!("{}:{}", u.file, t.line))
+        .end_line();
+    if let Err(f) = result {
+        put_failure(text, u, f);
+        text.end_line();
+    }
+}
+
+fn put_totals(text: &mut Text, passed: usize, failed: usize, time: Duration) {
+    let mut facts = Vec::new();
+    if failed > 0 {
+        facts.push((Style::Bad, format!("{failed} failed")));
+    }
+    facts.push(plain(format!("{passed} passed")));
+    facts.push(plain(status_line::seconds(time, 2)));
+    text.mark(failed == 0).facts(&facts).end_line();
+}
+
+fn put_failure(text: &mut Text, u: &Unit, f: &Failure) {
+    text.put(Style::Plain, &format!("  {}", f.message))
+        .end_line();
+    if let Some((line, column, offset)) = f.place {
+        let file = f.elsewhere.as_deref().unwrap_or(&u.file);
+        let read = f.elsewhere.as_deref().map(std::fs::read);
+        let source = read.map_or(u.src.clone(), |bytes| bytes.unwrap_or_default());
+        text.put(Style::Place, &format!("  {file}:{line}:{column}"));
+        text.end_line();
+        if !source.is_empty() {
+            let part = excerpt::condition_at(&source, offset as usize, &f.message);
+            excerpt::put_excerpt(text, &source, line, part, Style::Bad);
+        }
+    }
+    let widest = f.values.iter().map(|(e, _)| e.chars().count()).max();
+    let widest = widest.unwrap_or(0).min(MOST_ALIGNED);
+    for (e, v) in &f.values {
+        text.put(Style::Plain, &format!("  {e:<widest$} = {v}"))
+            .end_line();
+    }
+    if !f.output.is_empty() {
+        text.put(Style::Minor, "  output:").end_line();
+    }
+    for line in f.output.split_terminator('\n') {
+        text.put(Style::Plain, &format!("    {line}")).end_line();
+    }
 }
 
 /// A test name as written in the source: `"`, `\` and control characters escaped.
