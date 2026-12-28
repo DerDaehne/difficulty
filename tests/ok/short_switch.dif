@@ -71,7 +71,18 @@ int looped([]int xs) {
 	return sum
 }
 
+str doubled(int n) {
+	str s = "a{n}"
+	str kept = s
+	str more = switch n {
+		case 1: s
+		default: "-"
+	}
+	return kept + more
+}
+
 void main() {
+	print([doubled(1), doubled(2)])
 	[]Shape all = [Rect(2, 2), Rect(2, 3), Circle(2), Dot]
 	for Shape s in all: print("{name(s)} {area(s)}")
 	print(all.map(Shape s: switch s {

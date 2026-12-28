@@ -781,6 +781,8 @@ fn a_file_with_a_short_form_is_refused_and_stays_as_it_is() {
         ("int n = if true:  1 else:  2", 2, 17),
         ("int n = switch 3 {\n\t\tdefault:  2\n\t}", 2, 10),
         ("int x = 1\n\tP p = P{ x}", 3, 11),
+        ("int a = 2\n\tprint(\"{1  < a < 4}\")", 3, 10),
+        ("int a = 2\n\tprint(\"{(if a > 1:  1 else: 2)}\")", 3, 19),
     ];
     for (body, line, col) in forms {
         let src = format!("void main() {{\n\t{body}\n}}\n");

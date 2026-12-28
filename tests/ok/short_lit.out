@@ -18,3 +18,4 @@ Shape.Square(2)
 App{n: 0, log: ["n is 2"]}
 some(4)
 81
+[6, 15]

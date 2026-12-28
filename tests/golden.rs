@@ -130,11 +130,22 @@ fn ok_programs(san: bool) {
 }
 
 #[test]
-fn the_tests_of_the_task_list_pass() {
-    let src = std::fs::read_to_string(Path::new(ROOT).join("tests/ok/task_list.dif")).unwrap();
-    let (out, code) = dif_test("task-list", &src, false);
-    assert!(out.contains("3 passed"), "{out}");
-    assert_eq!(code, 0, "{out}");
+fn the_test_blocks_of_the_ok_programs_pass() {
+    let mut blocks = 0;
+    for f in files("tests/ok") {
+        let src = std::fs::read_to_string(&f).unwrap();
+        let count = src.lines().filter(|l| l.starts_with("test \"")).count();
+        if count == 0 {
+            continue;
+        }
+        let name = f.file_stem().unwrap().to_string_lossy();
+        let (out, code) = dif_test(&format!("blocks-{name}"), &src, false);
+        let all = format!("test result: {count} passed, 0 failed\n");
+        assert!(out.ends_with(&all), "{name}: {out}");
+        assert_eq!(code, 0, "{name}: {out}");
+        blocks += count;
+    }
+    assert!(blocks >= 5, "{blocks}");
 }
 
 #[test]

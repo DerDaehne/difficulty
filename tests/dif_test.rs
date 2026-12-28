@@ -893,6 +893,48 @@ fn expect_panic_works_with_an_ignored_sigusr1() {
 }
 
 #[test]
+fn an_expect_with_a_chain_stops_at_the_first_false_comparison_and_shows_what_it_read() {
+    let d = Dir::new("chain");
+    d.file(
+        "c.dif",
+        "int seen(mut []int calls, int n) {
+	calls.push(n)
+	return n
+}
+
+test \"stops\" {
+	[]int xs = [1, 2]
+	int n = 3
+	expect(n < 2 < xs[7])
+}
+
+test \"reads on\" {
+	[]int xs = [1, 2]
+	int n = 3
+	expect(1 < 0 + n < xs[0] < xs[9])
+}
+
+test \"calls\" {
+	[]int calls = []
+	assert(!(3 < seen(mut calls, 2) < seen(mut calls, 1)))
+	expect(calls == [2])
+}
+",
+    );
+    let (out, err, code) = d.dif(&["test", "c.dif"]);
+    let want = "FAIL c.dif:6 test \"stops\"
+    c.dif:9:2: expect failed: n < 2 < xs[7]
+        n = 3
+FAIL c.dif:12 test \"reads on\"
+    c.dif:15:2: expect failed: 1 < 0 + n < xs[0] < xs[9]
+        0 + n = 3
+        xs[0] = 1
+test result: 1 passed, 2 failed
+";
+    assert_eq!((out.as_str(), err.as_str(), code), (want, "", 1));
+}
+
+#[test]
 fn a_failed_assert_shows_its_values_cut_and_expect_shows_them_whole() {
     let d = Dir::new("assert-values");
     d.file(

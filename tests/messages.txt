@@ -2555,6 +2555,40 @@ void main() {
 }
 
 ==
+void f(int n) {
+	switch n {
+	case 1: print(1) case 2: print(2)
+	default: print(3)
+	}
+}
+-- 3:19 R3.case_next_line: `case` follows a `case` that is complete on its line
+   every case starts on a line of its own
+->
+void f(int n) {
+	switch n {
+	case 1: print(1)
+	case 2: print(2)
+	default: print(3)
+	}
+}
+
+==
+void main() {
+	print([1].map(int x {
+		if x > 1: return "a"
+		return 5
+	}))
+}
+-- 4:10 R8.type_mismatch: expected str, found int
+->
+void main() {
+	print([1].map(int x {
+		if x > 1: return "a"
+		return "b"
+	}))
+}
+
+==
 enum E { A }
 
 void nothing(): print(2)
