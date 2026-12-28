@@ -31,9 +31,7 @@ Cons push_front(Cons c, int n) {
 }
 
 int!Fail check([]int xs, int n) {
-	if n % 2 == 1 {
-		return err(Fail.Odd(n))
-	}
+	if n % 2 == 1 { return err(Fail.Odd(n)) }
 	return xs.len() + n
 }
 
@@ -58,9 +56,7 @@ int branch(bool c) {
 // a move in a loop, assigned again in the same iteration
 []int in_loop(int rounds) {
 	[]int xs = [0, 0, 0]
-	for int i in range(rounds) {
-		xs = bump(xs, i % 3)
-	}
+	for int i in range(rounds) { xs = bump(xs, i % 3) }
 	return xs
 }
 
@@ -82,13 +78,9 @@ int early(int n) {
 	while true {
 		str t = s
 		s = t + "b"
-		if s.len() > n {
-			break
-		}
+		if s.len() > n { break }
 		hits += 1
-		if hits % 2 == 0 {
-			continue
-		}
+		if hits % 2 == 0 { continue }
 	}
 	return hits + s.len()
 }
@@ -126,9 +118,7 @@ void main() {
 	print(b)
 
 	Cons list = Cons.Nil
-	for int i in range(3) {
-		list = push_front(list, i)
-	}
+	for int i in range(3) { list = push_front(list, i) }
 	Cons other = list
 	list = push_front(list, 9)
 	print(list)
@@ -155,13 +145,9 @@ void main() {
 	}
 	print(sum)
 	print(src)
-	for int x in src.slice(2, 2) {
-		print(x)
-	}
+	for int x in src.slice(2, 2) { print(x) }
 	for int x in src.slice(0, 2) {
-		if x == 2 {
-			break
-		}
+		if x == 2 { break }
 		print(x)
 	}
 }

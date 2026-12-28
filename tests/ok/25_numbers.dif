@@ -128,9 +128,7 @@ void main() {
 	[]f64 fs = [2, 3]
 	print(fs)
 	f64 sum = 0
-	for int i in range(10) {
-		sum += 0.1
-	}
+	for int i in range(10) { sum += 0.1 }
 	print(sum)
 	sum *= 2
 	sum /= 4

@@ -46,12 +46,8 @@ str ParseErr.show() {
 }
 
 Value!ParseErr parse_value(int line, str text) {
-	if text == "true" {
-		return Value.Flag(true)
-	}
-	if text == "false" {
-		return Value.Flag(false)
-	}
+	if text == "true" { return Value.Flag(true) }
+	if text == "false" { return Value.Flag(false) }
 	if text.len() >= 2 && text.starts_with("\"") && text.ends_with("\"") {
 		return Value.Text(text.slice(1, text.len() - 1))
 	}
@@ -62,14 +58,10 @@ Value!ParseErr parse_value(int line, str text) {
 // `line` is not blank and not a comment.
 Entry!ParseErr parse_entry(int no, str line) {
 	?int eq = line.find("=")
-	if eq == none {
-		return err(ParseErr.NoEquals(no))
-	}
+	if eq == none { return err(ParseErr.NoEquals(no)) }
 	int at = eq ?? 0
 	str key = line.slice(0, at).trim()
-	if key == "" {
-		return err(ParseErr.EmptyKey(no))
-	}
+	if key == "" { return err(ParseErr.EmptyKey(no)) }
 	Value value = try parse_value(no, line.slice(at + 1, line.len()).trim())
 	return Entry{key: key, value: value}
 }
@@ -81,9 +73,7 @@ void!io.IoErr main() {
 	for str raw in try io.lines() {
 		no += 1
 		str line = raw.trim()
-		if line == "" || line.starts_with("#") {
-			continue
-		}
+		if line == "" || line.starts_with("#") { continue }
 		switch parse_entry(no, line) {
 		case ok(e):
 			entries.push(e)
@@ -92,12 +82,8 @@ void!io.IoErr main() {
 		}
 	}
 	entries.sort_by(bool(Entry a, Entry b) { return a.key < b.key })
-	for Entry e in entries {
-		print("{e.key} = {e.value.show()}")
-	}
-	for str e in errors {
-		print("error: {e}")
-	}
+	for Entry e in entries { print("{e.key} = {e.value.show()}") }
+	for str e in errors { print("error: {e}") }
 }
 
 // The value of a text that parses, else `false`.

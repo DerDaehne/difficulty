@@ -19,34 +19,24 @@ enum Err {
 }
 
 ?str name_of(int n) {
-	if n == 1 {
-		return "one"
-	}
+	if n == 1 { return "one" }
 	return none
 }
 
 int!Err pos(int n) {
-	if n < 0 {
-		return err(Err.Worse(n))
-	}
+	if n < 0 { return err(Err.Worse(n)) }
 	return n
 }
 
 void!Err check(int n) {
-	if n > 10 {
-		return err(Err.Bad)
-	}
+	if n > 10 { return err(Err.Bad) }
 	print("checked {n}")
 }
 
 ?int!Err both(int n) {
-	if n == 0 {
-		return err(Err.Bad)
-	}
+	if n == 0 { return err(Err.Bad) }
 	?int v = n
-	if n == 1 {
-		v = none
-	}
+	if n == 1 { v = none }
 	return v
 }
 
@@ -57,9 +47,7 @@ int!Err chain(int a, int b) {
 }
 
 int!str strs(int n) {
-	if n == 0 {
-		return err("zero \"quoted\"")
-	}
+	if n == 0 { return err("zero \"quoted\"") }
 	return n
 }
 
@@ -73,9 +61,7 @@ int!Err tr(int n) {
 }
 
 ?int half(int n) {
-	if n % 2 != 0 {
-		return none
-	}
+	if n % 2 != 0 { return none }
 	return n / 2
 }
 
@@ -132,7 +118,7 @@ void main() {
 	print(two(1, 2))
 	Cfg c = Cfg{name: "a"}
 	print(c)
-	print(Cfg{name: "b", limit: 7})
+	print(Cfg{limit: 7, name: "b"})
 	str s = "x: {name_of(1)} {pos(2)}"
 	print(s)
 	?Point p = Point{x: 1, y: 2}

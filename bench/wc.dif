@@ -36,8 +36,6 @@ void!io.IoErr main() {
 		int cb = count_of(counts, b)
 		return ca > cb || (ca == cb && a < b)
 	})
-	for str w in words.slice(0, (20).min(words.len())) {
-		print("{w} {count_of(counts, w)}")
-	}
+	for str w in words.slice(0, (20).min(words.len())) { print("{w} {count_of(counts, w)}") }
 	print("total {total} distinct {counts.len()}")
 }

@@ -25,10 +25,10 @@ void main() {
 	print(s[0] == 'h')
 	show(s[4])
 	switch s[2] {
-		case 'l':
-			print("l")
-		default:
-			print("?")
+	case 'l':
+		print("l")
+	default:
+		print("?")
 	}
 	str all = "a€𐍈"
 	print("{all[0]}{all[1]}{all[4]}")

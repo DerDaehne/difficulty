@@ -4,9 +4,7 @@ enum Err {
 
 int!Err pos(int n) {
 	print("pos {n}")
-	if n < 0 {
-		return err(Err.Neg(n))
-	}
+	if n < 0 { return err(Err.Neg(n)) }
 	return n
 }
 

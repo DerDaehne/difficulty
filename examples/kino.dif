@@ -35,9 +35,7 @@ struct Hall {
 }
 
 int!BookErr index(int row, int seat) {
-	if row < 1 || row > ROWS || seat < 1 || seat > SEATS {
-		return err(BookErr.NoSuchSeat(row, seat))
-	}
+	if row < 1 || row > ROWS || seat < 1 || seat > SEATS { return err(BookErr.NoSuchSeat(row, seat)) }
 	return (row - 1) * SEATS + (seat - 1)
 }
 
@@ -152,7 +150,7 @@ str!CmdErr exec(mut Hall hall, str line) {
 void!io.IoErr main() {
 	Hall hall = Hall{}
 	print(HELP)
-	for str line in try io.lines() {          // endet bei EOF, kein ""-Sonderfall
+	for str line in try io.lines() { // endet bei EOF, kein ""-Sonderfall
 		str cmd = line.trim()
 		if cmd == "q" { break }
 		switch exec(mut hall, cmd) {

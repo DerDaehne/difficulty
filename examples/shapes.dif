@@ -27,7 +27,9 @@ int Shape.area() {
 }
 
 str Shape.kind() {
-	return if self == Shape.Dot(Point{x: 0, y: 0}) { "origin" } else {
+	return if self == Shape.Dot(Point{x: 0, y: 0}) {
+		"origin"
+	} else {
 		str k = "shape"
 		k
 	}

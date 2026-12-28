@@ -1,7 +1,5 @@
 pub T max[ordered T](T a, T b) {
-	if bigger(a, b) {
-		return a
-	}
+	if bigger(a, b) { return a }
 	return b
 }
 

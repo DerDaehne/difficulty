@@ -55,7 +55,7 @@ void places(int n) {
 	str given = text(50)
 	[]str list = [text(51), given]
 	?str a = if n == 0 { given } else { none }
-	?str b = if n == 0 { none } else { some(given) }
+	?str b = if n == 0 { none } else { given }
 	a = if n == 0 { b } else { list[0] }
 	list = if n == 0 { [] } else { list }
 	list.push(if n == 0 { text(52) } else { given })
@@ -68,7 +68,11 @@ void places(int n) {
 	print("{os} {m}")
 	print(a == if n == 0 { none } else { some(text(51)) })
 	print(list == if n == 0 { [text(52)] } else { [] })
-	?str() say = if n == 0 { ?str() { return given } } else { ?str() { return if n == 1 { given } else { none } } }
+	?str() say = if n == 0 {
+		?str() { return given }
+	} else {
+		?str() { return if n == 1 { given } else { none } }
+	}
 	print(say())
 }
 

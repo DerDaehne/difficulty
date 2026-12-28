@@ -3,9 +3,7 @@ enum ParseErr {
 }
 
 int!ParseErr check(int n) {
-	if n < 0 {
-		return err(ParseErr.Negative(n))
-	}
+	if n < 0 { return err(ParseErr.Negative(n)) }
 	return n
 }
 
@@ -19,16 +17,12 @@ str label(str prefix, str(int) f, int n) {
 }
 
 void each([]int xs, void(int) f) {
-	for int x in xs {
-		f(x)
-	}
+	for int x in xs { f(x) }
 }
 
 bool all_ok([]int xs, bool(int) f) {
 	for int x in xs {
-		if !f(x) {
-			return false
-		}
+		if !f(x) { return false }
 	}
 	return true
 }
@@ -36,9 +30,7 @@ bool all_ok([]int xs, bool(int) f) {
 int!ParseErr total([]int xs) {
 	int sum = 0
 	for int x in xs {
-		sum += try retry(2, int!ParseErr() {
-			return check(x)
-		})
+		sum += try retry(2, int!ParseErr() { return check(x) })
 	}
 	return sum
 }
@@ -50,9 +42,7 @@ void main() {
 	[]str words = ["a", "b"]
 	print(label(">", str(int n) { return "{sep}{n}{words[0]}" }, 4))
 	each([1, 2], void(int x) { print("x") })
-	if all_ok([1, 2, 3], bool(int x) { return x < 4 && words.len() == 2 }) {
-		print("all")
-	}
+	if all_ok([1, 2, 3], bool(int x) { return x < 4 && words.len() == 2 }) { print("all") }
 }
 
 test "literal in a test" {

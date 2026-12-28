@@ -9,9 +9,7 @@ enum Tree[T] {
 }
 
 T max[ordered T](T a, T b) {
-	if a > b {
-		return a
-	}
+	if a > b { return a }
 	return b
 }
 
@@ -22,10 +20,10 @@ struct Box {
 
 int size(Tree[str] t) {
 	switch t {
-		case Tree.Empty:
-			return 0
-		case Tree.Leaf(x):
-			return x.len()
+	case Tree.Empty:
+		return 0
+	case Tree.Leaf(x):
+		return x.len()
 	}
 }
 

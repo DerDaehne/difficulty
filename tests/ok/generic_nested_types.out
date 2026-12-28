@@ -155,38 +155,38 @@ true
 true
 true
 -- fn
-some(fn@main.dif:184:13)
+some(fn@main.dif:182:13)
 none
-some(fn@main.dif:184:13)
-ok(fn@main.dif:184:13)
-err(fn@main.dif:184:13)
-some(err(fn@main.dif:184:13))
-[none, some(fn@main.dif:184:13), some(fn@main.dif:184:13)]
-{"a": none, "b": some(fn@main.dif:184:13)}
-some(fn@main.dif:184:13) none err(fn@main.dif:184:13)
-fn@main.dif:184:13
-fn@main.dif:184:13
-some fn@main.dif:184:13
+some(fn@main.dif:182:13)
+ok(fn@main.dif:182:13)
+err(fn@main.dif:182:13)
+some(err(fn@main.dif:182:13))
+[none, some(fn@main.dif:182:13), some(fn@main.dif:182:13)]
+{"a": none, "b": some(fn@main.dif:182:13)}
+some(fn@main.dif:182:13) none err(fn@main.dif:182:13)
+fn@main.dif:182:13
+fn@main.dif:182:13
+some fn@main.dif:182:13
 none
-ok fn@main.dif:184:13
-err fn@main.dif:184:13
-En.V(err(fn@main.dif:184:13))
+ok fn@main.dif:182:13
+err fn@main.dif:182:13
+En.V(err(fn@main.dif:182:13))
 En.V(ok(2))
-En.W(some(fn@main.dif:184:13))
+En.W(some(fn@main.dif:182:13))
 En.W(none)
-Box{v: some(fn@main.dif:184:13), e: err(fn@main.dif:184:13)}
+Box{v: some(fn@main.dif:182:13), e: err(fn@main.dif:182:13)}
 Box{v: none, e: ok(3)}
-some(fn@main.dif:184:13)
-some(fn@main.dif:184:13)
+some(fn@main.dif:182:13)
+some(fn@main.dif:182:13)
 none
-some(fn@main.dif:184:13)
+some(fn@main.dif:182:13)
 some(none)
-some(fn@main.dif:184:13)
-ok(fn@main.dif:184:13)
-err("bad fn@main.dif:184:13")
-err(fn@main.dif:184:13)
+some(fn@main.dif:182:13)
+ok(fn@main.dif:182:13)
+err("bad fn@main.dif:182:13")
+err(fn@main.dif:182:13)
 ok(1)
-ok(fn@main.dif:184:13)
+ok(fn@main.dif:182:13)
 -- kinds
 none
 {some(1): 1}
@@ -199,9 +199,9 @@ Pair{a: some(ok(4)), b: ok(ok(4))}
 Pair{a: [some(ok(4))], b: {"k": err(ok(4))}}
 7
 none
-{fn@main.dif:184:13: 1}
-Pair{a: some(fn@main.dif:184:13), b: ok(fn@main.dif:184:13)}
-Pair{a: [some(fn@main.dif:184:13)], b: {"k": err(fn@main.dif:184:13)}}
+{fn@main.dif:182:13: 1}
+Pair{a: some(fn@main.dif:182:13), b: ok(fn@main.dif:182:13)}
+Pair{a: [some(fn@main.dif:182:13)], b: {"k": err(fn@main.dif:182:13)}}
 7
 true
 3
@@ -220,7 +220,7 @@ err(none)
 some(err("e"))
 Box{v: none, e: ok(1)}
 Box{v: some(ok(4)), e: err(err("e"))}
-Box{v: some(fn@main.dif:184:13), e: err(fn@main.dif:184:13)}
+Box{v: some(fn@main.dif:182:13), e: err(fn@main.dif:182:13)}
 -- calls inside a generic body
 err("new")
 none

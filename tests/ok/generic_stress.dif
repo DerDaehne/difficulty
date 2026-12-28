@@ -15,9 +15,7 @@ struct Cache[K, V] {
 }
 
 void Cache[K, V].put(mut self, K key, V value) {
-	if !self.data.has(key) {
-		self.order.push(key)
-	}
+	if !self.data.has(key) { self.order.push(key) }
 	self.data[key] = value
 }
 
@@ -30,10 +28,10 @@ void Cache[K, V].put(mut self, K key, V value) {
 	for K k in self.order {
 		?V v = self.data[k]
 		switch v {
-			case some(x):
-				out.push(x)
-			case none:
-				print("missing")
+		case some(x):
+			out.push(x)
+		case none:
+			print("missing")
 		}
 	}
 	return out
@@ -52,36 +50,28 @@ Pair[[]A, []B] unzip[A, B]([]Pair[A, B] ps) {
 []T flatten[T]([][]T xss) {
 	[]T out = []
 	for []T xs in xss {
-		for T x in xs {
-			out.push(x)
-		}
+		for T x in xs { out.push(x) }
 	}
 	return out
 }
 
 Tree[T] build[T]([]T xs) {
-	if xs.is_empty() {
-		return Tree.Empty
-	}
-	if xs.len() == 1 {
-		return Tree.Leaf(xs[0])
-	}
+	if xs.is_empty() { return Tree.Empty }
+	if xs.len() == 1 { return Tree.Leaf(xs[0]) }
 	int mid = xs.len() / 2
 	return Tree.Node(build(xs.slice(0, mid)), build(xs.slice(mid, xs.len())))
 }
 
 []T leaves[T](Tree[T] t) {
 	switch t {
-		case Tree.Empty:
-			return []
-		case Tree.Leaf(v):
-			return [v]
-		case Tree.Node(l, r):
-			[]T out = leaves(l)
-			for T x in leaves(r) {
-				out.push(x)
-			}
-			return out
+	case Tree.Empty:
+		return []
+	case Tree.Leaf(v):
+		return [v]
+	case Tree.Node(l, r):
+		[]T out = leaves(l)
+		for T x in leaves(r) { out.push(x) }
+		return out
 	}
 }
 

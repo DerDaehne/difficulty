@@ -85,9 +85,7 @@ void main() {
 	map[str]int m = {"k": 5}
 	int() total = int() {
 		int s = m["k"] ?? 0
-		for int x in xs {
-			s += x
-		}
+		for int x in xs { s += x }
 		return s
 	}
 	xs.push(4)
@@ -109,9 +107,7 @@ void main() {
 	map[str](int(int)) ops = {"d": double, "t": triple}
 	print((ops["t"] ?? double)(5))
 	Handlers h = Handlers{each: [hi, hi], by_name: ops}
-	for void() f in h.each {
-		f()
-	}
+	for void() f in h.each { f() }
 	print((h.by_name["d"] ?? triple)(21))
 	?(void()) cb = none
 	print(cb == none)

@@ -40,9 +40,7 @@ str message(FileErr e) {
 	[]str lines = text.split("\n")
 	for int i in range(lines.len()) {
 		str line = lines[i].trim()
-		if line == "" {
-			continue
-		}
+		if line == "" { continue }
 		if line.starts_with("[x] ") {
 			tasks.push(Task{title: line.slice(4, line.len()), done: true})
 		} else if line.starts_with("[ ] ") {
@@ -80,9 +78,7 @@ void update(mut App app, Msg m) {
 		app.draft = text
 	case Msg.Add:
 		str title = app.draft.trim()
-		if title == "" {
-			return
-		}
+		if title == "" { return }
 		app.tasks.push(Task{title: title})
 		app.draft = ""
 		persist(mut app)

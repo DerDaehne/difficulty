@@ -1,9 +1,7 @@
 enum E { Bad(str w) }
 
 str!E name(int i) {
-	if i % 2 == 0 {
-		return "n{i}"
-	}
+	if i % 2 == 0 { return "n{i}" }
 	return err(E.Bad("odd {i}"))
 }
 

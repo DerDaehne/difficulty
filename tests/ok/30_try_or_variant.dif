@@ -11,19 +11,13 @@ enum OrderErr {
 }
 
 int!ParseErr parse(str raw) {
-	if raw == "" {
-		return err(ParseErr.Empty)
-	}
-	if raw == "x" {
-		return err(ParseErr.Bad("x{raw}"))
-	}
+	if raw == "" { return err(ParseErr.Empty) }
+	if raw == "x" { return err(ParseErr.Bad("x{raw}")) }
 	return raw.len()
 }
 
 str!str shout(str s) {
-	if s == "" {
-		return err("empty text")
-	}
+	if s == "" { return err("empty text") }
 	return s
 }
 
@@ -59,6 +53,6 @@ void main() {
 	print(short("x"))
 	print(loud("hi"))
 	print(loud(""))
-	print(maybe(some(4)))
+	print(maybe(4))
 	print(maybe(none))
 }

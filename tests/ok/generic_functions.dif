@@ -20,17 +20,13 @@ int size[K, V](map[K]V m) {
 
 B fold[A, B]([]A xs, B start, B(B, A) f) {
 	B acc = start
-	for A x in xs {
-		acc = f(acc, x)
-	}
+	for A x in xs { acc = f(acc, x) }
 	return acc
 }
 
 []B convert[A, B]([]A xs, B(A) f) {
 	[]B out = []
-	for A x in xs {
-		out.push(f(x))
-	}
+	for A x in xs { out.push(f(x)) }
 	return out
 }
 
@@ -40,16 +36,12 @@ void append[T](mut []T xs, T x) {
 
 T largest[ordered T]([]T xs) {
 	T best = xs[0]
-	for T x in xs {
-		best = max(best, x)
-	}
+	for T x in xs { best = max(best, x) }
 	return best
 }
 
 int depth[T](T x, int n) {
-	if n == 0 {
-		return 0
-	}
+	if n == 0 { return 0 }
 	return 1 + depth(x, n - 1)
 }
 

@@ -12,5 +12,5 @@ str connect(Conn c) {
 void main() {
 	print(connect(Conn{host: "a.de", tls: true}))
 	print(connect(Conn{host: "b.de"}))
-	print(connect(Conn{port: 8080, host: "c.de"}))
+	print(connect(Conn{host: "c.de", port: 8080}))
 }

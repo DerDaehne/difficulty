@@ -26,13 +26,11 @@ T same[T](T x) {
 }
 
 ?T some_of[T](T x) {
-	return some(x)
+	return x
 }
 
 ?T head[T]([]T xs) {
-	if xs.len() == 0 {
-		return none
-	}
+	if xs.len() == 0 { return none }
 	return xs[0]
 }
 
@@ -63,11 +61,11 @@ T!str passed[T](T x) {
 void show[T](T x) {
 	?T o = x
 	?T n = none
-	?T s = some(x)
+	?T s = x
 	T!str r = x
 	int!T f = err(x)
 	?(int!T) both = f
-	[]?T l = [n, x, some(x)]
+	[]?T l = [n, x, x]
 	map[str]?T m = {"a": n, "b": x}
 	print(o)
 	print(n)
@@ -81,28 +79,28 @@ void show[T](T x) {
 	print(n ?? x)
 	print(o ?? x)
 	switch o {
-		case some(v):
-			print("some {v}")
-		case none:
-			print("none")
+	case some(v):
+		print("some {v}")
+	case none:
+		print("none")
 	}
 	switch n {
-		case some(v):
-			print("some {v}")
-		case none:
-			print("none")
+	case some(v):
+		print("some {v}")
+	case none:
+		print("none")
 	}
 	switch r {
-		case ok(v):
-			print("ok {v}")
-		case err(e):
-			print("err {e}")
+	case ok(v):
+		print("ok {v}")
+	case err(e):
+		print("err {e}")
 	}
 	switch f {
-		case ok(v):
-			print("ok {v}")
-		case err(e):
-			print("err {e}")
+	case ok(v):
+		print("ok {v}")
+	case err(e):
+		print("err {e}")
 	}
 	En[T] a = En.V(err(x))
 	En[T] b = En.V(2)
@@ -133,7 +131,7 @@ void show[T](T x) {
 void compare[T](T x) {
 	?T o = x
 	?T n = none
-	?T s = some(x)
+	?T s = x
 	int!T f = err(x)
 	print(o == s)
 	print(o == n)
@@ -267,9 +265,7 @@ T!str through[T](T x) {
 int present[T]([]T xs) {
 	int n = 0
 	for T x in xs {
-		if optional(x) != none {
-			n += 1
-		}
+		if optional(x) != none { n += 1 }
 	}
 	return n
 }

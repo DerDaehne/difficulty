@@ -1,7 +1,5 @@
 U min_of[ordered U](U a, U b) {
-	if a < b {
-		return a
-	}
+	if a < b { return a }
 	return b
 }
 

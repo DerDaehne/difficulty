@@ -9,23 +9,17 @@ struct Box {
 }
 
 int!AgeErr check_age(int n) {
-	if n < 0 {
-		return err(AgeErr.Negative)
-	}
+	if n < 0 { return err(AgeErr.Negative) }
 	return n
 }
 
 ?int half(int n) {
-	if n % 2 != 0 {
-		return none
-	}
-	return some(n / 2)
+	if n % 2 != 0 { return none }
+	return n / 2
 }
 
 void!AgeErr book(int n) {
-	if n > 5 {
-		return err(AgeErr.TooOld(n))
-	}
+	if n > 5 { return err(AgeErr.TooOld(n)) }
 	print("booked {n}")
 }
 
@@ -87,7 +81,5 @@ test "first" {
 
 test "boom" {
 	int big = 9223372036854775807
-	expect_panic("integer overflow", void() {
-		print(big + 1)
-	})
+	expect_panic("integer overflow", void() { print(big + 1) })
 }

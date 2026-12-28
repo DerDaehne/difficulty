@@ -5,7 +5,5 @@ int twice(int n) {
 void main() {
 	int limit = 3
 	int x = twice(limit)
-	if x > limit {
-		print(x)
-	}
+	if x > limit { print(x) }
 }

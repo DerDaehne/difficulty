@@ -57,9 +57,7 @@ void main() {
 	print(r)
 	print(Rule.Many([r, Rule.Atom("c")]))
 	Cons list = Cons.Nil
-	for int i in range(0, 100000) {
-		list = Cons.Link(i, list)
-	}
+	for int i in range(0, 100000) { list = Cons.Link(i, list) }
 	print(len(list))
 	Cons other = list
 	print(len(other))

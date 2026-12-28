@@ -11,9 +11,7 @@ void bump(mut int x) {
 
 int total([]int row) {
 	int t = 0
-	for int v in row {
-		t += v
-	}
+	for int v in row { t += v }
 	return t
 }
 
@@ -56,9 +54,7 @@ void main() {
 	print(g.cells[0])
 	print(h.cells[0])
 	print(g == h)
-	for int i, []int row in g.cells {
-		print("{i}: {total(row)}")
-	}
+	for int i, []int row in g.cells { print("{i}: {total(row)}") }
 	[][]int m = [[1, 2], [3, 4]]
 	for []int row in m {
 		m[0][0] += 10

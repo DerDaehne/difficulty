@@ -18,12 +18,8 @@ struct Parser {
 
 // The next character after spaces, '\0' at the end of the line.
 rune Parser.peek(mut self) {
-	while self.pos < self.chars.len() && self.chars[self.pos] == ' ' {
-		self.pos += 1
-	}
-	if self.pos == self.chars.len() {
-		return '\0'
-	}
+	while self.pos < self.chars.len() && self.chars[self.pos] == ' ' { self.pos += 1 }
+	if self.pos == self.chars.len() { return '\0' }
 	return self.chars[self.pos]
 }
 
@@ -55,15 +51,11 @@ Expr!CalcErr Parser.unary(mut self) {
 	if c == '(' {
 		self.pos += 1
 		Expr inner = try self.expr()
-		if self.peek() != ')' {
-			return self.fail()
-		}
+		if self.peek() != ')' { return self.fail() }
 		self.pos += 1
 		return inner
 	}
-	if c.is_digit() {
-		return self.number()
-	}
+	if c.is_digit() { return self.number() }
 	return self.fail()
 }
 
@@ -71,9 +63,7 @@ Expr!CalcErr Parser.term(mut self) {
 	Expr left = try self.unary()
 	while true {
 		rune op = self.peek()
-		if op != '*' && op != '/' && op != '%' {
-			return left
-		}
+		if op != '*' && op != '/' && op != '%' { return left }
 		self.pos += 1
 		left = Expr.Op(op, left, try self.unary())
 	}
@@ -83,9 +73,7 @@ Expr!CalcErr Parser.expr(mut self) {
 	Expr left = try self.term()
 	while true {
 		rune op = self.peek()
-		if op != '+' && op != '-' {
-			return left
-		}
+		if op != '+' && op != '-' { return left }
 		self.pos += 1
 		left = Expr.Op(op, left, try self.term())
 	}
@@ -94,9 +82,7 @@ Expr!CalcErr Parser.expr(mut self) {
 Expr!CalcErr parse(str line) {
 	Parser p = Parser{chars: line.runes()}
 	Expr e = try p.expr()
-	if p.peek() != '\0' {
-		return err(CalcErr.Syntax(p.pos + 1))
-	}
+	if p.peek() != '\0' { return err(CalcErr.Syntax(p.pos + 1)) }
 	return e
 }
 
@@ -117,9 +103,7 @@ int!CalcErr eval(Expr e) {
 		case '*':
 			return a * b
 		default:
-			if b == 0 {
-				return err(CalcErr.DivByZero)
-			}
+			if b == 0 { return err(CalcErr.DivByZero) }
 			return if op == '/' { a / b } else { a % b }
 		}
 	}
@@ -140,9 +124,7 @@ str message(CalcErr e) {
 
 void!io.IoErr main() {
 	for str line in try io.lines() {
-		if line.trim().is_empty() {
-			continue
-		}
+		if line.trim().is_empty() { continue }
 		switch calc(line) {
 		case ok(value):
 			print(value)

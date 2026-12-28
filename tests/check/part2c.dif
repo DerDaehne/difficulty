@@ -18,9 +18,7 @@ void Board.add(mut self, str title) {
 int Board.open() {
 	int n = 0
 	for Task t in self.tasks {
-		if !t.done {
-			n += 1
-		}
+		if !t.done { n += 1 }
 	}
 	return n
 }
@@ -36,9 +34,7 @@ void swap(mut int a, mut int b) {
 }
 
 str!io.IoErr first_line() {
-	for str line in try io.lines() {
-		return line
-	}
+	for str line in try io.lines() { return line }
 	return ""
 }
 
@@ -58,12 +54,8 @@ void!io.IoErr main() {
 	print(counts["a"] ?? 0)
 	b.tags["x"] = [1, 2]
 	print(b.tags["x"])
-	for int i, str t in ["a", "b"] {
-		print("{i} {t}")
-	}
-	for str k, []int v in b.tags {
-		print("{k} {v}")
-	}
+	for int i, str t in ["a", "b"] { print("{i} {t}") }
+	for str k, []int v in b.tags { print("{k} {v}") }
 	print(b.open())
 	print(maybe)
 	print(opt)
@@ -74,9 +66,7 @@ void!io.IoErr main() {
 	print(line)
 	try io.write_file("out", "text")
 	int total = 0
-	for int n in try rs {
-		total += n
-	}
+	for int n in try rs { total += n }
 	io.eprint("done {total}")
 	assert(total > 0)
 	print(repeat(0, 3))

@@ -71,9 +71,7 @@ void main() {
 	b += "z"
 	print("{a} {b}")
 	str long = ""
-	for int i in range(200) {
-		long += "ab"
-	}
+	for int i in range(200) { long += "ab" }
 	str copy = long
 	long += "!"
 	print(long.len())

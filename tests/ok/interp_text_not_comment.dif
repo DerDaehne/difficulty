@@ -2,7 +2,7 @@
 // the string is still a comment.
 void main() {
 	int x = 1
-	print("a{x}b // text /* text */")  // comment outside the string
+	print("a{x}b // text /* text */") // comment outside the string
 	print(`
 		a // b /* c */ {x}
 		`)

@@ -4,9 +4,7 @@ struct Acc {
 }
 
 void each([]int xs, void(int) f) {
-	for int x in xs {
-		f(x)
-	}
+	for int x in xs { f(x) }
 }
 
 void Acc.add(mut self, Acc a, int x) {

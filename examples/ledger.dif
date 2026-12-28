@@ -14,30 +14,20 @@ struct Account {
 }
 
 ?Account find(str name) {
-	if name == "ada" {
-		return Account{owner: "ada", balance: 120}
-	}
-	if name == "bob" {
-		return Account{owner: "bob", balance: 5, frozen: true}
-	}
+	if name == "ada" { return Account{owner: "ada", balance: 120} }
+	if name == "bob" { return Account{owner: "bob", balance: 5, frozen: true} }
 	return none
 }
 
 int!TxErr withdraw(Account a, int amount) {
-	if a.frozen {
-		return err(TxErr.Frozen)
-	}
-	if amount > a.balance {
-		return err(TxErr.Insufficient(amount - a.balance))
-	}
+	if a.frozen { return err(TxErr.Frozen) }
+	if amount > a.balance { return err(TxErr.Insufficient(amount - a.balance)) }
 	return a.balance - amount
 }
 
 int!TxErr left_after(str name, int amount) {
 	Account a = find(name) ?? Account{owner: "", balance: 0}
-	if a.owner == "" {
-		return err(TxErr.Empty)
-	}
+	if a.owner == "" { return err(TxErr.Empty) }
 	return try withdraw(a, amount)
 }
 

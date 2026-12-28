@@ -20,9 +20,7 @@ void Stack[T].push_item(mut self, T x) {
 }
 
 ?T Stack[T].top() {
-	if self.items.len() == 0 {
-		return none
-	}
+	if self.items.len() == 0 { return none }
 	return self.items[self.items.len() - 1]
 }
 
@@ -60,12 +58,12 @@ enum Tree[T] {
 
 int Tree[T].count() {
 	switch self {
-		case Tree.Empty:
-			return 0
-		case Tree.Leaf(x):
-			return 1
-		case Tree.Node(l, r):
-			return l.count() + r.count()
+	case Tree.Empty:
+		return 0
+	case Tree.Leaf(x):
+		return 1
+	case Tree.Node(l, r):
+		return l.count() + r.count()
 	}
 }
 
@@ -76,10 +74,10 @@ enum Maybe[T] {
 
 T Maybe[T].or_else(T other) {
 	switch self {
-		case Maybe.Just(v):
-			return v
-		default:
-			return other
+	case Maybe.Just(v):
+		return v
+	default:
+		return other
 	}
 }
 

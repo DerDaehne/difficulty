@@ -26,9 +26,7 @@ Box[T] hide[T](T v) {
 
 pub []B conv[A, B]([]A xs, B(A) f) {
 	[]B out = []
-	for A x in xs {
-		out.push(f(x))
-	}
+	for A x in xs { out.push(f(x)) }
 	return out
 }
 

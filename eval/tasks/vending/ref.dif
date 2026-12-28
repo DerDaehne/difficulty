@@ -36,9 +36,7 @@ void bad_command() {
 
 // False, after the error message, while the machine is locked.
 bool Machine.open() {
-	if self.locked {
-		print("error: locked")
-	}
+	if self.locked { print("error: locked") }
 	return !self.locked
 }
 
@@ -96,35 +94,15 @@ void Machine.command(mut self, []str words) {
 	int args = words.len() - 1
 	switch words[0] {
 	case "coin":
-		if args != 1 {
-			bad_command()
-		} else if self.open() {
-			self.coin(words[1])
-		}
+		if args != 1 { bad_command() } else if self.open() { self.coin(words[1]) }
 	case "select":
-		if args != 1 {
-			bad_command()
-		} else if self.open() {
-			self.select(words[1])
-		}
+		if args != 1 { bad_command() } else if self.open() { self.select(words[1]) }
 	case "refund":
-		if args != 0 {
-			bad_command()
-		} else if self.open() {
-			self.refund()
-		}
+		if args != 0 { bad_command() } else if self.open() { self.refund() }
 	case "unlock":
-		if args != 0 {
-			bad_command()
-		} else {
-			self.unlock()
-		}
+		if args != 0 { bad_command() } else { self.unlock() }
 	case "status":
-		if args != 0 {
-			bad_command()
-		} else {
-			self.status()
-		}
+		if args != 0 { bad_command() } else { self.status() }
 	default:
 		bad_command()
 	}
@@ -134,8 +112,6 @@ void!io.IoErr main() {
 	Machine m = Machine{}
 	for str raw in try io.lines() {
 		str line = raw.trim()
-		if !line.is_empty() {
-			m.command(line.split(" "))
-		}
+		if !line.is_empty() { m.command(line.split(" ")) }
 	}
 }

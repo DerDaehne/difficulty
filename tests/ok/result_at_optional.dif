@@ -18,18 +18,18 @@ void main() {
 	print(y)
 	print(g())
 	switch f() {
-		case ok(n):
-			print(n)
-		case err(e):
-			print(e)
+	case ok(n):
+		print(n)
+	case err(e):
+		print(e)
 	}
 	Oi a = 1
 	h(a)
 	?Oi q = a
 	switch q {
-		case some(n):
-			print(n == a)
-		case none:
-			print(false)
+	case some(n):
+		print(n == a)
+	case none:
+		print(false)
 	}
 }

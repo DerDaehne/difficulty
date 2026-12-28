@@ -18,9 +18,7 @@ bool is_ascii_letter(rune r) {
 			word = ""
 		}
 	}
-	if word != "" {
-		words.push(word.lower())
-	}
+	if word != "" { words.push(word.lower()) }
 	return words
 }
 
@@ -37,9 +35,7 @@ int count_of(map[str]int counts, str word) {
 		return ca > cb || (ca == cb && a < b)
 	})
 	[]str lines = []
-	for str w in words.slice(0, limit.min(words.len())) {
-		lines.push("{w} {count_of(counts, w)}")
-	}
+	for str w in words.slice(0, limit.min(words.len())) { lines.push("{w} {count_of(counts, w)}") }
 	return lines
 }
 
@@ -52,8 +48,6 @@ void!io.IoErr main() {
 			total += 1
 		}
 	}
-	for str l in top(counts, 10) {
-		print(l)
-	}
+	for str l in top(counts, 10) { print(l) }
 	print("total {total} distinct {counts.len()}")
 }

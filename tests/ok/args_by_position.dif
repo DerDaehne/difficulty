@@ -19,12 +19,8 @@ str connect(str host, int port, bool tls) {
 
 int total([]int items, int extra, ?int cap, Mode mode, Point p, []int more) {
 	int sum = extra + p.x + more.len()
-	for int i in items {
-		sum += i
-	}
-	if mode == Mode.Fast {
-		sum += 100
-	}
+	for int i in items { sum += i }
+	if mode == Mode.Fast { sum += 100 }
 	return sum
 }
 

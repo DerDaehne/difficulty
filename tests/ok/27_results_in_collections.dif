@@ -1,9 +1,7 @@
 enum E { Bad(str why) }
 
 str!E name(int i) {
-	if i % 2 == 0 {
-		return "n{i}"
-	}
+	if i % 2 == 0 { return "n{i}" }
 	return err(E.Bad("odd {i}"))
 }
 
@@ -36,12 +34,8 @@ str handle(int i) {
 []str!E list() {
 	[]str out = []
 	for int i in range(6) {
-		if i == 1 {
-			continue
-		}
-		if i == 5 {
-			break
-		}
+		if i == 1 { continue }
+		if i == 5 { break }
 		out.push(try name(i + 1) or E.Bad("late {i}"))
 	}
 	return out
@@ -59,9 +53,7 @@ void main() {
 	print(handle(5))
 	print(list())
 	[](str!E) rs = []
-	for int i in range(4) {
-		rs.push(name(i))
-	}
+	for int i in range(4) { rs.push(name(i)) }
 	print(rs)
 	str acc = ""
 	for str!E r in rs {
@@ -82,9 +74,7 @@ void main() {
 	}
 	print(idx)
 	for str k, []str v in idx {
-		if k == "k1" {
-			continue
-		}
+		if k == "k1" { continue }
 		str j = v.join("|")
 		print("{k}: {j}")
 	}

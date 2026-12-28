@@ -2,9 +2,7 @@ const u8 LIMIT = 250
 
 int fnv(str s) {
 	int h = 7
-	for rune r in s.runes() {
-		h = h.wrap_mul(31).wrap_add(int(r))
-	}
+	for rune r in s.runes() { h = h.wrap_mul(31).wrap_add(int(r)) }
 	return h
 }
 

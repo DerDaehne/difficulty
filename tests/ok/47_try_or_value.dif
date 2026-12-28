@@ -19,14 +19,10 @@ int!Bad kept(int!str x) {
 	return n
 }
 
-int!Bad sum([](?int) xs, [](int!str) ys) {
+int!Bad sum([]?int xs, [](int!str) ys) {
 	int total = 0
-	for int n in try xs or Bad.Missing {
-		total += n
-	}
-	for int n in try ys or Bad.Odd {
-		total += n
-	}
+	for int n in try xs or Bad.Missing { total += n }
+	for int n in try ys or Bad.Odd { total += n }
 	return total
 }
 
@@ -39,9 +35,7 @@ void main() {
 	print(sum([1, 2], [3]))
 	print(sum([1, none], [3]))
 	print(sum([1], [err("no {3}")]))
-	int!Bad(?int) own = int!Bad(?int x) {
-		return try x or Bad.Odd
-	}
+	int!Bad(?int) own = int!Bad(?int x) { return try x or Bad.Odd }
 	print(own(4))
 	print(own(none))
 }

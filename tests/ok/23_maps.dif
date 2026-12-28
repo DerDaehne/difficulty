@@ -68,7 +68,7 @@ void main() {
 	print(arr[[1, 2]])
 	map[str]map[str]int nested = {"o": {"i": 1}}
 	print(nested)
-	print(nested["o"]?? {})
+	print(nested["o"] ?? {})
 	map[bool]int bm = {true: 1}
 	print(bm)
 	map[rune]int rm = {'a': 1}
@@ -76,21 +76,15 @@ void main() {
 
 	// iteration works on a snapshot, in insertion order
 	map[int]int sq = {}
-	for int i in range(5) {
-		sq[i] = i * i
-	}
+	for int i in range(5) { sq[i] = i * i }
 	sq.remove(2)
 	sq[2] = -4
 	for int k, int v in sq {
-		if k == 0 {
-			sq[99] = 0
-		}
+		if k == 0 { sq[99] = 0 }
 		print("{k} -> {v}")
 	}
 	print(sq.len())
 	for int k, int v in sq {
-		if v == 9 {
-			break
-		}
+		if v == 9 { break }
 	}
 }

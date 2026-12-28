@@ -11,9 +11,7 @@ struct Box[T] {
 }
 
 ?T head[T]([]T xs) {
-	if xs.len() == 0 {
-		return none
-	}
+	if xs.len() == 0 { return none }
 	return xs[0]
 }
 

@@ -49,7 +49,7 @@ T larger[ordered T](T a, T b) {
 
 void places(bool c) {
 	?int a = if c { 3 } else { none }
-	?int b = if c { some(3) } else { none }
+	?int b = if c { 3 } else { none }
 	int!E r = if c { 1 } else { err(E.Neg) }
 	?int!E q = if c { none } else { err(E.Neg) }
 	print("{a} {b} {r} {q}")
@@ -63,7 +63,11 @@ void places(bool c) {
 	y = if c { 255 } else { 0 }
 	m["k"] = if c { 1 } else { 2 }
 	print("{a} {xs} {y} {m}")
-	print(count(if c { [] } else { [1, 2] }, if c { {} } else { {"a": 1} }, if c { none } else { "s" }))
+	print(count(if c { [] } else { [1, 2] }, if c { {} } else { {"a": 1} }, if c {
+		none
+	} else {
+		"s"
+	}))
 	Box box = Box{a: if c { 1 } else { none }, names: if c { [] } else { ["n"] }}
 	box.small = if c { 1 } else { 2 }
 	print(box)
@@ -119,8 +123,16 @@ void nested(bool c, bool d) {
 }
 
 void values(bool c) {
-	int(int, int) f = if c { larger } else { int(int a, int b) { return a - b } }
-	?(int(int)) g = if c { none } else { int(int a) { return a } }
+	int(int, int) f = if c {
+		larger
+	} else {
+		int(int a, int b) { return a - b }
+	}
+	?(int(int)) g = if c {
+		none
+	} else {
+		int(int a) { return a }
+	}
 	[]str ss = if c { empty() } else { ["s"] }
 	Pair[u8, ?str] p = if c { Pair{first: 1, second: none} } else { Pair{first: 2, second: "t"} }
 	print("{f(2, 7)} {g == none} {ss} {p}")

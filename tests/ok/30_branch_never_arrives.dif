@@ -23,9 +23,7 @@ int skip_odd() {
 	while i < 6 {
 		i += 1
 		str t = "k{i}"
-		int y = if i % 2 == 0 { t.len() } else {
-			continue
-		}
+		int y = if i % 2 == 0 { t.len() } else { continue }
 		total += y
 	}
 	return total

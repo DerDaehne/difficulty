@@ -10,25 +10,19 @@ struct Tree {
 
 int Tree.total() {
 	int sum = self.value
-	for Tree k in self.kids {
-		sum += k.total()
-	}
+	for Tree k in self.kids { sum += k.total() }
 	return sum
 }
 
 void Tree.grow(mut self, int n) {
-	if n == 0 {
-		return
-	}
-	self.kids.push(Tree{value: n, label: some("n{n}")})
+	if n == 0 { return }
+	self.kids.push(Tree{value: n, label: "n{n}"})
 	self.kids[self.kids.len() - 1].grow(n - 1)
 }
 
 str Tree.names() {
 	str out = self.label ?? "root"
-	for Tree k in self.kids {
-		out += "(" + k.names() + ")"
-	}
+	for Tree k in self.kids { out += "(" + k.names() + ")" }
 	return out
 }
 
@@ -50,7 +44,7 @@ str describe(Shape s) {
 }
 
 []Shape shapes() {
-	return [Shape.Dot, Shape.Poly([1, 2, 3], "tri"), Shape.Named(none), Shape.Named(some("bob"))]
+	return [Shape.Dot, Shape.Poly([1, 2, 3], "tri"), Shape.Named(none), Shape.Named("bob")]
 }
 
 str pick(int i) {
@@ -77,9 +71,7 @@ str pick(int i) {
 str first_long([]str words) {
 	for str w in words {
 		str up = w.upper()
-		if w.len() > 3 {
-			return up
-		}
+		if w.len() > 3 { return up }
 	}
 	return "none"
 }
@@ -93,9 +85,7 @@ void main() {
 	u.grow(1)
 	print(t.kids.len())
 	print(u.kids.len())
-	for Shape s in shapes() {
-		print(describe(s))
-	}
+	for Shape s in shapes() { print(describe(s)) }
 	print(pick(2))
 	print(pick(0))
 	print(find_pair(PRIMES, 12))
@@ -104,12 +94,10 @@ void main() {
 	print(first_long([]))
 	print(LIMITS["b"])
 	for int p in PRIMES {
-		if p > 3 {
-			break
-		}
+		if p > 3 { break }
 		print(p)
 	}
-	[]?str opts = [some("x"), none]
+	[]?str opts = ["x", none]
 	print(opts)
 	[]?str opts2 = opts
 	print(opts2 == opts)

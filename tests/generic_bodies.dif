@@ -41,9 +41,7 @@ U!str failed[U](U!str y) {
 }
 
 int count[U](?U y) {
-	if y == none {
-		return 0
-	}
+	if y == none { return 0 }
 	return 1
 }
 
@@ -75,10 +73,10 @@ map[int]?U mapped[U](?U a) {
 
 int!U swapped[U](?U y) {
 	switch y {
-		case some(v):
-			return err(v)
-		case none:
-			return 0
+	case some(v):
+		return err(v)
+	case none:
+		return 0
 	}
 }
 
@@ -107,14 +105,12 @@ void without_place[T](T x, T y) {
 	print({1: opt(y)})
 	print(listed(y))
 	print(mapped(y))
-	if opt(y) == none {
-		print("empty")
-	}
+	if opt(y) == none { print("empty") }
 	switch opt(y) {
-		case some(v):
-			print(v)
-		case none:
-			print("empty")
+	case some(v):
+		print(v)
+	case none:
+		print("empty")
 	}
 }
 
@@ -223,32 +219,24 @@ void levels[T](T x, T y) {
 
 ?U down[U](?U a, int n) {
 	print(a)
-	if n == 0 {
-		return a
-	}
+	if n == 0 { return a }
 	return down(a, n - 1)
 }
 
 ?U down_plain[U](U a, int n) {
-	if n == 0 {
-		return none
-	}
+	if n == 0 { return none }
 	?U before = down_plain(a, n - 1)
 	print(before)
 	return a
 }
 
 int even[U](?U a, U b, int n) {
-	if n == 0 {
-		return count(a)
-	}
+	if n == 0 { return count(a) }
 	return odd(b, a, n - 1)
 }
 
 int odd[U](U a, ?U b, int n) {
-	if n == 0 {
-		return count(a) + count(b)
-	}
+	if n == 0 { return count(a) + count(b) }
 	return even(a, a, n - 1)
 }
 
