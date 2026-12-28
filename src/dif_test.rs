@@ -157,7 +157,7 @@ pub fn run(
             Ok(p) => exes.push(p),
             Err(e) => {
                 failure(&e.message);
-                work::remove(&dir);
+                work::remove_dir();
                 return Err(ExitCode::from(3));
             }
         }
@@ -175,7 +175,7 @@ pub fn run(
         status_line::test_ended(j, result.is_ok());
         result
     });
-    work::remove(&dir);
+    work::remove_dir();
     status_line::end();
 
     let failed = results.iter().filter(|r| r.is_err()).count();

@@ -137,7 +137,7 @@ impl Compiler<'_> {
         if r.status.success() {
             return Ok(());
         }
-        let said = String::from_utf8_lossy(&r.stderr);
+        let said = work::without_dir(&String::from_utf8_lossy(&r.stderr));
         Err(Failure {
             message: format!(
                 "internal error: the C compiler `{cc}` rejected the generated code\n{said}"
@@ -155,7 +155,7 @@ fn with_suffix(base: &Path, suffix: &str) -> PathBuf {
 
 fn write(file: &Path, text: &str) -> Result<(), Failure> {
     work::write(file, text).map_err(|e| Failure {
-        message: format!("cannot write {}: {e}", file.display()),
+        message: work::without_dir(&format!("cannot write {}: {e}", file.display())),
         code: 2,
     })
 }

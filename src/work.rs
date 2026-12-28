@@ -1,10 +1,11 @@
 //! The temporary folder and the running C compilers. Neither outlives `dif`, also when a signal
 //! ends it.
 
-use std::fs::OpenOptions;
-use std::io::{Read, Write};
+use std::fs::{DirBuilder, OpenOptions, Permissions};
+use std::hash::{BuildHasher, Hasher, RandomState};
+use std::io::{ErrorKind, Read, Write};
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -18,6 +19,8 @@ use crate::status_line;
 /// The process groups of the running C compilers. Whoever starts one or writes into the folder
 /// holds the lock, and the end by a signal keeps it: nothing new comes after that.
 static COMPILERS: Mutex<Vec<i32>> = Mutex::new(Vec::new());
+/// The temporary folder while it exists.
+static FOLDER: Mutex<Option<PathBuf>> = Mutex::new(None);
 static ONE_ENDED: Condvar = Condvar::new();
 static STOPPING: AtomicBool = AtomicBool::new(false);
 static SIGNAL_PIPE: AtomicI32 = AtomicI32::new(-1);
@@ -39,21 +42,67 @@ mod c {
     }
 }
 
-/// The folder of this process, made at the first call.
+/// The folder of this process, made at the first call: always a new one, only for the user.
 pub fn dir() -> std::io::Result<PathBuf> {
-    let dir = path();
     catch_signals()?;
-    std::fs::create_dir_all(&dir)?;
-    Ok(dir)
-}
-
-fn path() -> PathBuf {
-    std::env::temp_dir().join(format!("dif-{}", std::process::id()))
-}
-
-pub fn remove(dir: &Path) {
     let _lock = lock();
-    let _ = std::fs::remove_dir_all(dir);
+    let mut folder = folder();
+    if let Some(folder) = &*folder {
+        return Ok(folder.clone());
+    }
+    let new = create_folder()?;
+    *folder = Some(new.clone());
+    // the umask can have taken rights from the user too
+    std::fs::set_permissions(&new, Permissions::from_mode(0o700))?;
+    Ok(new)
+}
+
+/// Whatever has the name already belongs to somebody else and stays as it is.
+fn create_folder() -> std::io::Result<PathBuf> {
+    let mut name = format!("dif-{}", std::process::id());
+    loop {
+        let path = std::env::temp_dir().join(&name);
+        match DirBuilder::new().mode(0o700).create(&path) {
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => name = unknown_name(),
+            made => return made.map(|()| path),
+        }
+    }
+}
+
+/// Nobody can guess it and take it first.
+fn unknown_name() -> String {
+    let random = RandomState::new().build_hasher().finish();
+    format!("dif-{}-{random:016x}", std::process::id())
+}
+
+fn folder() -> MutexGuard<'static, Option<PathBuf>> {
+    FOLDER.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Removes the folder, if there is one. From then on others can have its name.
+pub fn remove_dir() {
+    let _lock = lock();
+    remove_folder();
+}
+
+fn remove_folder() {
+    if let Some(folder) = folder().take() {
+        let _ = std::fs::remove_dir_all(folder);
+    }
+}
+
+/// `text` with files in the folder named from there: the rest says nothing to the user.
+pub fn without_dir(text: &str) -> String {
+    match &*folder() {
+        Some(folder) => text.replace(&format!("{}/", folder.display()), ""),
+        None => text.into(),
+    }
+}
+
+/// Removes a folder within the one of this process.
+pub fn remove(inner: &Path) {
+    let _lock = lock();
+    let _ = std::fs::remove_dir_all(inner);
 }
 
 pub fn write(file: &Path, text: &str) -> std::io::Result<()> {
@@ -76,6 +125,7 @@ pub fn cores() -> usize {
 /// Runs a C compiler; never more than one per core at the same time. Its own temporary files go
 /// into the folder, and it leads a process group, because it starts processes itself.
 pub fn output(command: &mut Command) -> std::io::Result<Output> {
+    let temporary = dir()?;
     let mut running = lock();
     while running.len() >= cores() {
         running = ONE_ENDED.wait(running).unwrap_or_else(|e| e.into_inner());
@@ -85,7 +135,7 @@ pub fn output(command: &mut Command) -> std::io::Result<Output> {
         }
     }
     let child = command
-        .env("TMPDIR", dir()?)
+        .env("TMPDIR", temporary)
         .process_group(0)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -137,7 +187,7 @@ pub fn catch_signals() -> std::io::Result<()> {
         let _open = write;
         let mut signal = [0; 4];
         if read.read_exact(&mut signal).is_ok() {
-            end(i32::from_ne_bytes(signal), &path());
+            end(i32::from_ne_bytes(signal));
         }
     })?;
     let handler = on_signal as extern "C" fn(i32) as usize;
@@ -154,7 +204,7 @@ pub fn catch_signals() -> std::io::Result<()> {
 
 /// Removes the status line, ends the compilers, removes the folder, then ends `dif` by the same
 /// signal.
-fn end(signal: i32, dir: &Path) {
+fn end(signal: i32) {
     status_line::end_by_signal();
     let running = COMPILERS.lock().unwrap_or_else(|e| e.into_inner());
     let send = |signal| {
@@ -170,7 +220,7 @@ fn end(signal: i32, dir: &Path) {
         std::thread::sleep(Duration::from_millis(5));
         alive = send(if round < 100 { 0 } else { c::SIGKILL });
     }
-    let _ = std::fs::remove_dir_all(dir);
+    remove_folder();
     unsafe {
         c::signal(signal, c::SIG_DFL);
         c::raise(signal);

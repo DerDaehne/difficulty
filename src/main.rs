@@ -464,7 +464,7 @@ fn build(args: &[String]) -> Result<ExitCode, ExitCode> {
         let cc = find_cc()?;
         compile(&code, &cc, &o.file, Path::new(&out), false)
     });
-    work::remove(&work_dir()?);
+    work::remove_dir();
     built?;
     let mut facts = vec![(Style::Strong, out.clone())];
     facts.extend(std::fs::metadata(&out).map(|file| plain(size(file.len()))));
@@ -497,7 +497,7 @@ fn run(args: &[String], program: &[OsString]) -> Result<ExitCode, ExitCode> {
             ExitCode::from(2)
         })
     });
-    work::remove(&dir);
+    work::remove_dir();
     let status = status?;
     // a program ended by a signal has no exit code; 2 like a panic
     if let Some(sig) = std::os::unix::process::ExitStatusExt::signal(&status) {
