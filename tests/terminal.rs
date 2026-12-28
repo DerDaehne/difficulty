@@ -319,7 +319,7 @@ fn fix_shows_old_and_new_lines_and_what_is_left() {
     // the last line says it
     assert!(!text.contains("fixed 1 in"), "{text:?}");
     assert!(
-        plain(&text).ends_with("\n✓ 1 fixed · 1 error left\n"),
+        plain(&text).ends_with("\n✗ 1 fixed · 1 error left\n"),
         "{text}"
     );
     let (text, code) = run(d

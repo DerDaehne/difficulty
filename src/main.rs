@@ -307,7 +307,7 @@ fn close_fix(fixed: usize, left: &[Diag], code: u8) {
     for (style, count) in counts(left) {
         facts.push((style, format!("{count} left")));
     }
-    term::closing(code == 0 || (code == 1 && fixed > 0), &facts);
+    term::closing(code == 0, &facts);
 }
 
 struct FixFile {
