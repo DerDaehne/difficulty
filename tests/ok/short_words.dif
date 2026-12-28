@@ -1,0 +1,54 @@
+enum E {
+	Odd(int n)
+}
+
+int!E half(int n) {
+	if n % 2 == 1 { return err E.Odd(n) }
+	return n / 2
+}
+
+void!E need_even(int n) {
+	_ = try half(n)
+}
+
+?int first([]int xs) {
+	for int x in xs { return some x }
+	return none
+}
+
+?int same(?int n) {
+	return some try n
+}
+
+void main() {
+	[]int xs = [8, 2]
+	print(first(xs) == some 8)
+	print(first(xs) == some (xs[1] + 6))
+	switch first([]) {
+	case some x:
+		print(x)
+	case none:
+		print("none")
+	}
+	for int n in [4, 9] {
+		switch half(n) {
+		case ok h:
+			print("half {h}")
+		case err e:
+			print(e)
+		}
+	}
+	switch need_even(3) {
+	case ok:
+		print("even")
+	case err _:
+		print("odd")
+	}
+	?int minus = some -xs.len()
+	print(minus)
+	int!E bad = err (E.Odd(5))
+	print(bad)
+	print(half(9) == err E.Odd(9) && half(2) == err(E.Odd(2)))
+	?int n = some(3)
+	print(same(n))
+}

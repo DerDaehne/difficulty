@@ -170,8 +170,8 @@ pub fn format_program(start: &Start, source: &dyn Source) -> Result<String, Vec<
     on_big_stack(|| {
         let src = lexer::decode(start.bytes).map_err(|_| syntax_diags(start, source))?;
         let (toks, lexical) = lexer::lex(src);
-        let (syntax, marks) = parser::marks(src, &toks, &lexical);
-        let diags = if !lexical.is_empty() || !syntax.is_empty() {
+        let read = parser::marks(src, &toks, &lexical);
+        let diags = if !lexical.is_empty() || !read.diags.is_empty() {
             syntax_diags(start, source)
         } else {
             vec![]
@@ -179,6 +179,11 @@ pub fn format_program(start: &Start, source: &dyn Source) -> Result<String, Vec<
         if !diags.is_empty() {
             return Err(diags);
         }
+        if let Some(d) = read.unprinted {
+            let file = start.path.into();
+            return Err(vec![Diag { file, ..d }]);
+        }
+        let marks = read.marks;
         let forms = |text: &str| {
             let bytes = text.as_bytes();
             let program = front(&Start { bytes, ..*start }, source).ok()?;
@@ -190,7 +195,7 @@ pub fn format_program(start: &Start, source: &dyn Source) -> Result<String, Vec<
             return Ok(text);
         };
         let (toks, lexical) = lexer::lex(&shorter);
-        let (_, marks) = parser::marks(&shorter, &toks, &lexical);
+        let marks = parser::marks(&shorter, &toks, &lexical).marks;
         Ok(fmt::format(&shorter, &toks, &marks))
     })
 }

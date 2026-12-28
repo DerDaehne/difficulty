@@ -24,6 +24,7 @@ mod generic;
 mod lit;
 mod missing;
 mod modules;
+mod short;
 use modules::Names;
 mod p2c;
 mod place;
@@ -3120,6 +3121,7 @@ impl<'a> Checker<'a> {
                 }
             }
             ExprKind::StructLit(name, inits) => self.struct_lit(e, name, inits, place),
+            ExprKind::Chain(terms, ops) => self.chain(terms, ops),
             ExprKind::IfExpr(branches, last) => self.if_expr(e, branches, last, None),
             ExprKind::Named(_, x) => {
                 // a builtin call: the value alone, where the name stood
@@ -3748,6 +3750,10 @@ impl<'a> Checker<'a> {
                 continue;
             }
             given.push((&i.name, i.pos));
+            if self.field_without_variable(i) {
+                ok = false;
+                continue;
+            }
             let (_, v) = self.at_place(fty, &i.value, None);
             known &= v != Val::Runtime;
         }

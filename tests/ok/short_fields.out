@@ -1,0 +1,4 @@
+Entry{name: "ada", marks: [1, 2], at: Point{x: 3, y: 7}}
+Entry{name: "ada", marks: [1, 2, 9], at: Point{x: 5, y: 7}}
+[1, 2]
+same

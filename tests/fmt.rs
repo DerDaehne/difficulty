@@ -747,7 +747,7 @@ fn sources() -> Vec<(String, String)> {
         let code = code.split("\n```").next().unwrap();
         all.push((format!("spec example {k}"), format!("{code}\n")));
     }
-    all.retain(|(_, src)| parses(src));
+    all.retain(|(_, src)| parses(src) && !has_no_layout(src));
     all
 }
 
@@ -757,8 +757,34 @@ fn dif_files(folder: &Path, out: &mut Vec<PathBuf>) {
         if path.is_dir() {
             dif_files(&path, out);
         } else if path.extension().is_some_and(|e| e == "dif") {
-            out.push(path);
+            let text = std::fs::read_to_string(&path).unwrap_or_default();
+            out.extend((!has_no_layout(&text)).then_some(path));
         }
+    }
+}
+
+/// Does `src` hold a short form, which `dif fmt` refuses until it has a layout for it?
+fn has_no_layout(src: &str) -> bool {
+    formatted(src).is_err_and(|d| matches!(&d[..], [d] if d.id == "S1.fmt_short_form"))
+}
+
+#[test]
+fn a_file_with_a_short_form_is_refused_and_stays_as_it_is() {
+    let dir = fresh_dir("short");
+    let forms = [
+        ("bool b = 1  < 2 < 3", 2, 11),
+        ("?int n = some  3", 2, 11),
+        ("int x = 1\n\tP p = P{ x}", 3, 11),
+    ];
+    for (body, line, col) in forms {
+        let src = format!("void main() {{\n\t{body}\n}}\n");
+        std::fs::write(dir.join("a.dif"), &src).unwrap();
+        let (out, err, code) = dif(&dir, &["fmt", "a.dif"], "");
+        let want =
+            format!("a.dif:{line}:{col}: error[S1]: dif fmt has no layout for the short form");
+        assert!(format!("{out}{err}").contains(&want), "{body}: {out}{err}");
+        assert_eq!(code, 1, "{body}");
+        assert_eq!(std::fs::read_to_string(dir.join("a.dif")).unwrap(), src);
     }
 }
 
@@ -984,7 +1010,7 @@ fn comments_everywhere(sample: &str) {
     for end in std::iter::once(0).chain(ends) {
         for comment in [" // here\n", "\n// here\n", "\n\n   // here\n\n"] {
             let src = format!("{}{comment}{}", &sample[..end], &sample[end..]);
-            if parses(&src) {
+            if parses(&src) && !has_no_layout(&src) {
                 kept += 1;
                 let out = assert_only_forms_change(&format!("comment at {end}"), &src);
                 assert_eq!(out.matches("// here").count(), 1);
@@ -1016,7 +1042,7 @@ fn one_token_changed(sample: &str, laid_out: &mut usize, refused: &mut usize) {
         let (before, behind) = (&sample[..from], &sample[to..]);
         let twice = format!("{} {}", &sample[..to], &sample[from..]);
         for changed in [format!("{before}{behind}"), twice] {
-            if parses(&changed) {
+            if parses(&changed) && !has_no_layout(&changed) {
                 *laid_out += 1;
                 assert_only_forms_change("one token changed", &changed);
             } else {
@@ -2044,6 +2070,9 @@ fn every_valid_example_of_the_documents_is_in_the_form_of_dif_fmt() {
         let blocks = valid_blocks(doc);
         assert!(blocks.len() >= at_least, "{doc}: {}", blocks.len());
         for (line, path, src, modules) in blocks {
+            if has_no_layout(&src) {
+                continue;
+            }
             let start = Start::single(&path, src.as_bytes());
             let got = dif::format_program(&start, &modules)
                 .unwrap_or_else(|d| panic!("{doc}:{line}: {d:#?}\n{src}"));

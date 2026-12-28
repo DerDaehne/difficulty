@@ -332,6 +332,9 @@ pub enum ExprKind {
     Field(Box<Expr>, String),
     Paren(Box<Expr>),
     SelfRef,
+    /// `a <= b < c`: comparisons in one direction; each operand is evaluated once and only as
+    /// long as the comparisons before it hold. One operator with its position between two operands.
+    Chain(Vec<Expr>, Vec<(&'static str, Pos)>),
     /// `T{f: v, …}`; the position of each name is kept for diagnostics.
     StructLit(String, Vec<FieldInit>),
     /// `if c { … } else if … else { … }` as a value.

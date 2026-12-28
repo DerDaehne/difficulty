@@ -1,0 +1,45 @@
+struct Range {
+	int lo
+	int hi
+}
+
+int next(mut []int calls, int n) {
+	calls.push(n)
+	return n
+}
+
+str word(str s) {
+	return s + "x"
+}
+
+bool small(int n) {
+	return 1 <= n <= 4
+}
+
+void main() {
+	for int n in [0, 1, 4, 5] { print(small(n)) }
+	[]int calls = []
+	print(next(mut calls, 1) < next(mut calls, 2) <= next(mut calls, 2) < next(mut calls, 9))
+	print(calls)
+	print(next(mut calls, 5) < next(mut calls, 4) < next(mut calls, 3))
+	print(calls)
+	Range r = Range{lo: 3, hi: 9}
+	print(r.lo <= 9 <= r.hi)
+	print(r.hi > 5 > r.lo > 3)
+	print("a" < word("a") < word("b") < "c")
+	u8 b = 200
+	print(100 < 150 < b)
+	f64 x = 0.5
+	print(0 <= x <= 1)
+	print('a' <= 'k' <= 'z' || 'A' <= 'k' <= 'Z')
+	print(!(1 < 2 < 3) == false)
+	while 0 < calls.len() < 7 { calls.push(0) }
+	print(calls.len())
+	if 1 < calls.len() < 9 { print("end") }
+}
+
+test "every operand of a chain is compared" {
+	int n = 3
+	expect(1 <= n <= 4)
+	expect("a" < word("a") < "b")
+}

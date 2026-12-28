@@ -941,6 +941,14 @@ impl<'e> Walk<'e> {
                     self.expr(&mut i.value);
                 }
             }
+            ExprKind::Chain(terms, ops) => {
+                for x in terms {
+                    self.expr(x);
+                }
+                for (_, p) in ops {
+                    self.pos(p);
+                }
+            }
             ExprKind::IfExpr(branches, last) => {
                 for (c, b) in branches {
                     self.expr(c);

@@ -81,7 +81,7 @@ be names (keyword `typedef` included); `ok err none some test` are reserved. Nam
 **Precedence**, weakest first: `??` · `||` · `&&` · comparisons · `|` · `^` · `&` ·
 shifts · `+ -` · `* / %` · unary `- ! ~` · call/index/field. Bit operators bind tighter
 than comparisons: `x & 1 == 0` means `(x & 1) == 0`.
-Not allowed: chains `a < b < c` (S2, write `a < b && b < c`) and `&&` mixed with `||`
+Chains `1 <= row <= ROWS` go in one direction, not with `==`. Not allowed: `&&` mixed with `||`
 without parentheses (S3).
 
 **Loops (R11).** `for T x in xs` and `for int i, T x in xs` (index and element; `K k, V v`
@@ -181,7 +181,7 @@ Output: `Point{x: 1, y: 2} Point{x: 12, y: 4} Point{x: 13, y: 4} 9 Shape.Rect(3,
 - **`struct` (R5).** One field per line, optional default (`int y = 0`, constants and
   effect-free calls only, evaluated at every literal that omits the field). A literal
   names every field without default, in any order, evaluated left to right:
-  `Point{x: 1}`. Assignment, parameters and return copy the value. A struct cannot
+  `Point{x: 1}`; `Item{name, n: 3}` takes the variable `name` for the field `name`. Assignment, parameters and return copy the value. A struct cannot
   contain itself except through a list or map.
 - **`enum` (R5).** `enum Seat { Free, Taken }`; variants may carry values
   (`NoSuchSeat(int row, int seat)`). Always written with the type: `Seat.Free`,
@@ -237,7 +237,7 @@ enum AgeErr {
 }
 
 int!AgeErr check_age(int n) {
-	if n < 0 { return err(AgeErr.Negative) }
+	if n < 0 { return err AgeErr.Negative }
 	return n
 }
 
@@ -250,9 +250,9 @@ void main() {
 	print(half(7) ?? -1)
 	print(double_age(-1))
 	switch double_age(4) {
-	case ok(n):
+	case ok n:
 		print("ok {n}")
-	case err(e):
+	case err e:
 		print("error {e}")
 	}
 }
@@ -264,11 +264,11 @@ Output: `some(4)`, `-1`, `err(AgeErr.Negative)`, `ok 8`
   `void!E` is nothing or an error. Written, a type has one `?` and
   one `!E`; a `typedef` or type parameter may add more.
   Success is returned plainly: `return n`; failure is
-  `return none` or `return err(AgeErr.Negative)`. `none`, `err(e)` take their type from
+  `return none` or `return err AgeErr.Negative`; `err x`, `some x` bind like `try`. `none`, `err e` take their type from
   the place they stand in (declaration, argument, `return`, the other side of `==`); alone
-  it is R12. `some(x)` is for comparing: `x == some(3)`; `x == 3` is R8. `ok(x)`
+  it is R12. `some x` is for comparing: `x == some 3`; `x == 3` is R8. `ok x`
   exists only as a pattern.
-- `?T` has only `none`, `err(…)` needs `T!E`; before maths on a `?int`: `try`, `??` or `switch`.
+- `?T` has only `none`, `err …` needs `T!E`; before maths on a `?int`: `try`, `??` or `switch`.
 - **`try x`** (functions and tests only): the value of `x`, or the function returns at
   once with the same error or `none`. `try x or e` runs `e` only on failure and turns the
   error into the function's own type: `e` is such a value, or `F.V` alone when that variant
@@ -276,8 +276,8 @@ Output: `some(4)`, `-1`, `err(AgeErr.Negative)`, `ok 8`
   the error: `switch`. Another error type without `or` is R12.
   `try` binds like a sign: `try f(a) + try f(b)`; as a statement `try f()`.
 - **`a ?? b`**: `a` if it has a value, else `b` (evaluated only then); `a` is `?T` or `T!E`.
-- **`switch` (R10)** over `T!E`: `case ok(n):` and `case err(e):`; over `?T`:
-  `case some(n):` and `case none:`; `ok` without parentheses for `void!E`; `_` skips the
+- **`switch` (R10)** over `T!E`: `case ok n:` and `case err e:`; over `?T`:
+  `case some n:` and `case none:`; `case ok:` for `void!E`; `_` skips the
   value; both forms or a `default` are needed.
 - **Use (R13).** A `T!E` or `?T` is always used: `try`, `??`, `switch`, argument,
   `return`, or discarded with `_ = f()`; a bare `f()` statement is R13.
@@ -292,7 +292,7 @@ enum HallErr {
 }
 
 void!HallErr book(int n) {
-	if n > 5 { return err(HallErr.NoSeat(n)) }
+	if n > 5 { return err HallErr.NoSeat(n) }
 	print("booked {n}")
 }
 

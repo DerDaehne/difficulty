@@ -88,10 +88,11 @@ fn elif_where_it_is_written() {
 
 #[test]
 fn precedence_errors() {
-    let d = one(&in_main("bool b = 1 < 2 < 3"));
-    assert_eq!((d.code, hint(&d)), ("S2", "write 1 < 2 && 2 < 3"));
-    let d = one(&in_main("bool b = 1 < 2 < 3 < 4"));
-    assert_eq!(hint(&d), "write 1 < 2 && 2 < 3 && 3 < 4");
+    assert_eq!(codes(&in_main("bool b = 1 < 2 <= 3 < 4")), NONE);
+    let d = one(&in_main("bool b = 1 < 2 > 0"));
+    assert_eq!((d.code, hint(&d)), ("S2", "write 1 < 2 && 2 > 0"));
+    let d = one(&in_main("bool b = 1 < 2 == true"));
+    assert_eq!(hint(&d), "write 1 < 2 && 2 == true");
     let d = one(&in_main("bool b = true && false || true"));
     assert_eq!(
         (d.code, hint(&d)),

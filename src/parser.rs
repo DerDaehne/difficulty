@@ -17,6 +17,7 @@ use crate::lexer::{StrPart, Tok, Token};
 use crate::value_hint::Unfilled;
 
 pub(crate) mod extern_block;
+mod short;
 
 /// Deepest nesting of blocks and expressions; deeper input is S1, not a stack overflow.
 const MAX_DEPTH: u32 = 256;
@@ -43,9 +44,21 @@ pub(crate) fn parse_in(
 }
 
 /// The syntax errors, and the places of the forms the tree does not keep (`dif fmt`).
-pub(crate) fn marks(src: &str, toks: &[Token], lex: &[Diag]) -> (Vec<Diag>, HashMap<u32, Mark>) {
+pub(crate) fn marks(src: &str, toks: &[Token], lex: &[Diag]) -> Marks {
     let (_, p) = read(src, toks, lex, None);
-    (p.out, p.marks.into_iter().collect())
+    Marks {
+        diags: p.out,
+        marks: p.marks.into_iter().collect(),
+        unprinted: p.unprinted.map(short::no_layout),
+    }
+}
+
+/// What the parser tells `dif fmt`.
+pub(crate) struct Marks {
+    pub diags: Vec<Diag>,
+    pub marks: HashMap<u32, Mark>,
+    /// The message about the first form that has no layout yet.
+    pub unprinted: Option<Diag>,
 }
 
 /// What `dif fmt` may write in another way, by the offset of its first token.
@@ -361,6 +374,8 @@ struct Parser<'a> {
     header: bool,
     /// Behind the `in` of a loop: `..` ends the operand, see `dot_range`.
     dots_end: bool,
+    /// Where the first form stands that `dif fmt` cannot lay out yet.
+    unprinted: Option<Pos>,
     /// The next type is the one of a variable or constant, so a value may follow its name.
     declaring: bool,
     /// Offsets of lexical errors that break the token stream.
@@ -435,6 +450,7 @@ impl<'a> Parser<'a> {
             last_end: 0,
             header: false,
             dots_end: false,
+            unprinted: None,
             declaring: false,
             breaks,
             frames: Vec::new(),
@@ -3443,7 +3459,14 @@ impl<'a> Parser<'a> {
             self.skip_operand();
             return self.missing(p);
         }
-        let mut lhs = self.unary();
+        let first = self.unary();
+        let e = self.operators(first, min);
+        self.leave();
+        e
+    }
+
+    /// The operators of at least the level `min` behind `lhs`, with their right sides.
+    fn operators(&mut self, mut lhs: Expr, min: u8) -> Expr {
         while let Tok::Op(o) = self.peek() {
             let (op, lvl) = match level(o) {
                 Some(l) if l >= min => (*o, l),
@@ -3490,7 +3513,6 @@ impl<'a> Parser<'a> {
                 end,
             };
         }
-        self.leave();
         lhs
     }
 
@@ -3510,42 +3532,6 @@ impl<'a> Parser<'a> {
         let mut d = Diag::new("L7.wrap_operator", opos, format!("`{op}` does not exist"));
         d.hint = Some(text.clone());
         self.report(d.fix(lhs.pos.offset, rhs.end, text));
-    }
-
-    /// `a < b < c …`: one S2 for the whole chain, with every pair joined by `&&`.
-    fn chain(&mut self, lhs: Expr, op: &'static str, rhs: Expr, opos: Pos) -> Expr {
-        let ExprKind::Binary(op1, a, b, _) = &lhs.kind else {
-            return lhs;
-        };
-        let mut terms = vec![self.expr_text(a), self.expr_text(b), self.expr_text(&rhs)];
-        let mut ops = vec![*op1, op];
-        let mut end = rhs.end;
-        while let Tok::Op(o) = self.peek() {
-            if !COMPARISONS.contains(o) {
-                break;
-            }
-            ops.push(*o);
-            self.bump();
-            let e = self.binary(5);
-            terms.push(self.expr_text(&e));
-            end = e.end;
-        }
-        let pairs: Vec<String> = ops
-            .iter()
-            .enumerate()
-            .map(|(k, o)| format!("{} {o} {}", terms[k], terms[k + 1]))
-            .collect();
-        let hint = format!("write {}", pairs.join(" && "));
-        let msg = format!(
-            "`{}` chains comparisons, but each one compares only two values",
-            flat(self.text(lhs.pos.offset, end))
-        );
-        self.err("S2.chained_cmp", opos, msg, Some(hint));
-        Expr {
-            kind: ExprKind::Missing,
-            pos: lhs.pos,
-            end,
-        }
     }
 
     fn unary(&mut self) -> Expr {
@@ -3666,7 +3652,12 @@ impl<'a> Parser<'a> {
     }
 
     fn postfix(&mut self) -> Expr {
-        let mut e = self.primary();
+        let e = self.primary();
+        self.postfix_of(e)
+    }
+
+    /// The calls, indices and fields behind `e`.
+    fn postfix_of(&mut self, mut e: Expr) -> Expr {
         let start = e.pos;
         loop {
             let open = self.pos();
@@ -3883,6 +3874,7 @@ impl<'a> Parser<'a> {
                         );
                         sub.err("S1.interp_extra", p, msg, None);
                     }
+                    self.unprinted = self.unprinted.or(sub.unprinted);
                     for d in sub.out {
                         self.report(d);
                     }
@@ -4123,7 +4115,11 @@ impl<'a> Parser<'a> {
         !self.header
             || *self.peek_n(open + 1) == Tok::Op("}")
             || (matches!(self.peek_n(open + 1), Tok::Ident(_))
-                && *self.peek_n(open + 2) == Tok::Op(":"))
+                && match self.peek_n(open + 2) {
+                    Tok::Op(":" | ",") => true,
+                    Tok::Op("}") => *self.peek_n(open + 3) == Tok::Op("{"),
+                    _ => false,
+                })
     }
 
     fn struct_lit(&mut self) -> Expr {
@@ -4148,10 +4144,9 @@ impl<'a> Parser<'a> {
         let mut inits = Vec::new();
         while !self.is_op("}") && *self.peek() != Tok::Eof {
             let Some((f, fp)) = self.name() else { break };
-            if !self.expect_op(":") {
+            let Some(value) = self.field_value(&f, fp) else {
                 break;
-            }
-            let value = self.expr();
+            };
             inits.push(FieldInit {
                 name: f,
                 pos: fp,
@@ -4736,6 +4731,20 @@ impl<'a> Parser<'a> {
             self.bump();
             arg = Some(Box::new(self.arg()));
             self.close(open, ")");
+            if matches!(self.peek(), Tok::Op("." | "[" | "(")) {
+                // `err (a).b`: the parentheses belong to the value behind the word
+                arg = arg.map(|x| {
+                    let inner = Expr {
+                        kind: ExprKind::Paren(x),
+                        pos: open,
+                        end: self.last_end,
+                    };
+                    Box::new(self.postfix_of(inner))
+                });
+            }
+        } else if self.operand_follows() {
+            self.not_printed(p);
+            arg = Some(Box::new(self.word_operand(word, p)));
         } else if word != "ok" {
             let msg = format!("`{word}` needs a value: {word}(x)");
             self.err("S1.needs_value", self.pos(), msg, None);
@@ -4886,6 +4895,9 @@ impl<'a> Parser<'a> {
             if !self.close(open, ")") {
                 return None;
             }
+        } else if matches!(self.peek(), Tok::Ident(_)) {
+            self.not_printed(pos);
+            bind = Some(self.bind()?);
         }
         Some(Pattern::Result { kind, bind, pos })
     }
@@ -4979,7 +4991,7 @@ impl<'a> Parser<'a> {
             return Some(None);
         }
         let bare = matches!(self.peek(), Tok::Ident(_))
-            && matches!(self.peek_n(1), Tok::Op(",") | Tok::Op(")"));
+            && matches!(self.peek_n(1), Tok::Op("," | ")" | ":"));
         let (start, first) = (self.pos(), self.i);
         let ty = if bare { None } else { Some(self.type_ref()) };
         if ty.is_some() {

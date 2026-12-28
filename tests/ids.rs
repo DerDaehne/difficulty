@@ -42,6 +42,8 @@ fn ids_in_sources() -> BTreeSet<String> {
         "checker/typedef",
         "checker/extern_fn",
         "parser/extern_block",
+        "parser/short",
+        "checker/short",
         "emit_c/externs",
         "load",
         "diag",

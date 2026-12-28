@@ -1,0 +1,8 @@
+// expect: error[S1] 3:13
+void main() {
+	[]int xs = [
+		1
+		2
+	]
+	print(xs)
+}

@@ -1,0 +1,10 @@
+true
+true
+none
+half 2
+E.Odd(9)
+odd
+some(-2)
+err(E.Odd(5))
+false
+some(3)

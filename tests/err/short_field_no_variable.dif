@@ -1,0 +1,9 @@
+// expect: error[R4] 8:10
+
+struct P {
+	int x
+}
+
+void main() {
+	print(P{x})
+}

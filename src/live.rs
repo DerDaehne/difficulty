@@ -486,7 +486,7 @@ impl<'c> Live<'c> {
                 }
                 live
             }
-            ExprKind::ListLit(items) => {
+            ExprKind::ListLit(items) | ExprKind::Chain(items, _) => {
                 for x in items.iter().rev() {
                     live = self.expr(x, live);
                 }
@@ -649,7 +649,9 @@ fn walk(e: &Expr, f: &mut dyn FnMut(&Expr)) {
             }
         }
         ExprKind::StructLit(_, inits) => inits.iter().for_each(|i| walk(&i.value, f)),
-        ExprKind::ListLit(items) => items.iter().for_each(|x| walk(x, f)),
+        ExprKind::ListLit(items) | ExprKind::Chain(items, _) => {
+            items.iter().for_each(|x| walk(x, f));
+        }
         ExprKind::MapLit(entries) => {
             for (k, v) in entries {
                 walk(k, f);

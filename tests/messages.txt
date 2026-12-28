@@ -288,11 +288,38 @@ int f(int a, int b) {
 }
 
 ==
-bool f(int a, int b, int c) { return a < b < c }
--- 1:44 S2.chained_cmp: `a < b < c` chains comparisons, but each one compares only two values
-   write a < b && b < c
+bool f(int a, int b, int c) { return a < b > c }
+-- 1:44 S2.chained_cmp: `a < b > c` changes the direction: a chain only rises or only falls
+   write a < b && b > c
 ->
-bool f(int a, int b, int c) { return a < b && b < c }
+bool f(int a, int b, int c) { return a < b && b > c }
+
+==
+bool f(int a, int b, bool c) { return a < b == c }
+-- 1:45 S2.chained_cmp: `a < b == c` chains `==` or `!=`, but these compare only two values
+   write a < b && b == c
+->
+bool f(int a, int b, bool c) { return (a < b) == c }
+
+==
+?int f(int n) { return some n + 1 }
+-- 1:24 S2.word_operand: `some` takes only `n` here, not `n + 1`
+   write some (n + 1)
+->
+?int f(int n) { return some (n + 1) }
+
+==
+struct P {
+	int x
+}
+P f(int n) { return P{x} }
+-- 4:23 R4.unknown_name: the field `x` has no value, and there is no variable `x`
+   write x: …
+->
+struct P {
+	int x
+}
+P f(int n) { return P{x: n} }
 
 ==
 void main() {

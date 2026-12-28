@@ -1,0 +1,33 @@
+struct Point {
+	int x
+	int y = 7
+}
+
+struct Entry {
+	str name
+	[]int marks
+	Point at
+}
+
+Point Point.right(int n) {
+	int x = self.x + n
+	return Point{x, y: self.y}
+}
+
+void main() {
+	str name = "ada"
+	[]int marks = [1, 2]
+	int x = 3
+	Point p = Point{x}
+	Entry a = Entry{name, marks, at: p}
+	print(a)
+	marks.push(9)
+	print(Entry{
+		name,
+		at: p.right(2),
+		marks
+	})
+	print(a.marks)
+	if p == (Point{x}) { print("same") }
+	if p == (Point{x, y: 1}) { print("other") }
+}

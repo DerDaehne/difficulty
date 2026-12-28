@@ -86,6 +86,7 @@ fn is_literal(e: &Expr) -> bool {
         | ExprKind::Field(..)
         | ExprKind::SelfRef
         | ExprKind::StructLit(..)
+        | ExprKind::Chain(..)
         | ExprKind::IfExpr(..)
         | ExprKind::Mut(_)
         | ExprKind::Named(..)
@@ -541,6 +542,7 @@ impl<'a> Emitter<'a> {
                     || args.iter().any(|a| self.sets(a, n))
             }
             ExprKind::StructLit(_, inits) => inits.iter().any(|i| self.sets(&i.value, n)),
+            ExprKind::Chain(terms, _) => terms.iter().any(|x| self.sets(x, n)),
             ExprKind::Str(segs) => segs
                 .iter()
                 .any(|s| matches!(s, StrSeg::Expr(x) if self.sets(x, n))),
@@ -607,6 +609,7 @@ impl<'a> Emitter<'a> {
                 .iter()
                 .any(|(k, v)| self.has_call(k) || self.has_call(v)),
             ExprKind::StructLit(_, inits) => inits.iter().any(|i| self.has_call(&i.value)),
+            ExprKind::Chain(terms, _) => terms.iter().any(|x| self.has_call(x)),
             ExprKind::Str(segs) => segs
                 .iter()
                 .any(|s| matches!(s, StrSeg::Expr(x) if self.has_call(x))),
@@ -2166,6 +2169,7 @@ impl<'a> Emitter<'a> {
             | ExprKind::Binary(..)
             | ExprKind::Call(..)
             | ExprKind::StructLit(..)
+            | ExprKind::Chain(..)
             | ExprKind::IfExpr(..)
             | ExprKind::Mut(_)
             | ExprKind::Named(..)
@@ -2227,6 +2231,7 @@ impl<'a> Emitter<'a> {
             | ExprKind::Binary(..)
             | ExprKind::Call(..)
             | ExprKind::StructLit(..)
+            | ExprKind::Chain(..)
             | ExprKind::IfExpr(..)
             | ExprKind::Mut(_)
             | ExprKind::Named(..)
@@ -2352,6 +2357,7 @@ impl<'a> Emitter<'a> {
                 self.variant(eid, name, &[])
             }
             ExprKind::StructLit(_, inits) => self.struct_lit(e, inits),
+            ExprKind::Chain(terms, ops) => self.chain(terms, ops),
             ExprKind::IfExpr(branches, last) => self.if_expr(self.ty(e), branches, last),
             ExprKind::Mut(x) => format!("(&({}))", self.lvalue(x)),
             ExprKind::Named(_, x) => self.expr(x),
@@ -2645,6 +2651,23 @@ impl<'a> Emitter<'a> {
                 let v = self.op(op, self.ty(l), a, b, *opos);
                 format!("({set_l}{set_r}{v})")
             }
+            ExprKind::Chain(terms, ops) => {
+                let calls_from = |s: &Self, k: usize| terms[k..].iter().any(|x| s.has_call(x));
+                let later = call_later || calls_from(self, 1);
+                let (first, mut left) = self.operand(&terms[0], later, skippable);
+                let mut c = format!("({first}");
+                for (k, (op, opos)) in ops.iter().enumerate() {
+                    let later = call_later || calls_from(self, k + 2);
+                    let (set, right) = self.operand(&terms[k + 1], later, skippable || k > 0);
+                    let t = self.ty(&terms[k]);
+                    let v = self.op(op, t, left, right.clone(), *opos);
+                    let and = if k > 0 { " && (" } else { "" };
+                    let _ = write!(c, "{and}{set}{v}");
+                    left = right;
+                }
+                c.push_str(&")".repeat(ops.len()));
+                c
+            }
             _ => {
                 let (set, v) = self.operand(e, call_later, skippable);
                 format!("({set}{v})")
@@ -2748,6 +2771,33 @@ impl<'a> Emitter<'a> {
             self.enter(here);
         }
         c.push_str(&end);
+        c
+    }
+
+    /// `a <= b < c`: each operand goes into a variable, so that the next comparison reads it.
+    fn chain(&mut self, terms: &'a [Expr], ops: &[(&'static str, Pos)]) -> String {
+        let id = self.uid;
+        self.uid += 1;
+        let mut c = String::from("({ ");
+        for (k, term) in terms.iter().enumerate() {
+            let t = self.ty(term);
+            let mut v = self.expr(term);
+            if self.managed(t) {
+                v = self.stash(t, v);
+            }
+            let _ = write!(c, "{} t{id}_{k} = {v}; ", self.c_ty(t));
+            let Some(left) = k.checked_sub(1) else {
+                continue;
+            };
+            let (op, opos) = ops[left];
+            let (a, b) = (format!("t{id}_{left}"), format!("t{id}_{k}"));
+            let v = self.op(op, self.ty(&terms[left]), a, b, opos);
+            c.push_str(&v);
+            if k < ops.len() {
+                c.push_str(" && ({ ");
+            }
+        }
+        c.push_str(&"; })".repeat(ops.len()));
         c
     }
 
@@ -3162,6 +3212,7 @@ impl<'a> Emitter<'a> {
             | ExprKind::Binary(..)
             | ExprKind::Call(..)
             | ExprKind::StructLit(..)
+            | ExprKind::Chain(..)
             | ExprKind::IfExpr(..)
             | ExprKind::Mut(_)
             | ExprKind::Named(..)

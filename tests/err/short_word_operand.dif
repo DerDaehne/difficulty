@@ -1,0 +1,7 @@
+// expect: error[S2] 4:9
+
+?int f(int n) {
+	return some n + 1
+}
+
+void main() { print(f(1)) }
