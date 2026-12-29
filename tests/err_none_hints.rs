@@ -217,7 +217,7 @@ fn test_a_method_and_a_generic_function_are_named_in_the_hint() {
 /// The literal `f` of type `ret(int)`, whose body returns `value`; `main` prints `f(1)`.
 fn literal(ret: &str, value: &str) -> String {
     format!(
-        "void main() {{\n\t{ret}(int) f = {ret}(int n) {{\n\t\treturn {value}\n\t}}\n\tprint(f(1))\n}}\n"
+        "void main() {{\n\t{ret}(int) f = int n {{\n\t\treturn {value}\n\t}}\n\tprint(f(1))\n}}\n"
     )
 }
 
@@ -235,7 +235,7 @@ fn test_a_function_literal_is_called_the_literal() {
     prints(&literal("?int", "none"), "none\n");
 
     let void = |ret: &str, value: &str, call: &str| {
-        format!("void!str main() {{\n\t{ret}(int) f = {ret}(int n) {{\n\t\tprint(n)\n\t\treturn{value}\n\t}}\n\t{call}(1)\n}}\n")
+        format!("void!str main() {{\n\t{ret}(int) f = int n {{\n\t\tprint(n)\n\t\treturn{value}\n\t}}\n\t{call}(1)\n}}\n")
     };
     let src = void("void", " err(\"odd\")", "f");
     let want = diag(
@@ -595,16 +595,16 @@ fn test_a_body_with_none_and_err_is_offered_the_type_that_takes_both() {
 
 fn literal_two(ret: &str, first: &str, second: &str) -> String {
     format!(
-        "void main() {{\n\t{ret}(int) f = {ret}(int n) {{\n\t\tif n > 5 {{\n\t\t\treturn {first}\n\t\t}}\n\t\treturn {second}\n\t}}\n\tprint(f(9))\n}}\n"
+        "void main() {{\n\t{ret}(int) f = int n {{\n\t\tif n > 5 {{\n\t\t\treturn {first}\n\t\t}}\n\t\treturn {second}\n\t}}\n\tprint(f(9))\n}}\n"
     )
 }
 
 #[test]
 fn test_the_returns_of_an_inner_literal_are_its_own() {
-    let src = "?int f() {\n\t?int() g = ?int() {\n\t\treturn none\n\t}\n\tprint(g())\n\treturn err(\"o\")\n}\n\nvoid main() {\n}\n";
+    let src = "?int f() {\n\t?int() g = () {\n\t\treturn none\n\t}\n\tprint(g())\n\treturn err(\"o\")\n}\n\nvoid main() {\n}\n";
     let hint = "return none, or change the return type of `f` to int!str";
     mismatch(src, "err", "expected ?int, found err(…)", Some(hint));
-    let src = "?int f() {\n\tint() g = int() {\n\t\treturn err(\"o\")\n\t}\n\tprint(g())\n\treturn none\n}\n\nvoid main() {\n}\n";
+    let src = "?int f() {\n\tint() g = () {\n\t\treturn err(\"o\")\n\t}\n\tprint(g())\n\treturn none\n}\n\nvoid main() {\n}\n";
     let hint = "change the return type of the literal to int!str";
     mismatch(src, "err", "expected int, found err(…)", Some(hint));
 }

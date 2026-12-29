@@ -239,12 +239,12 @@ int Kind{id}.weight() {{
 	for int i in range(x) {{
 		items.push(Item{id}{{last: i * {number}, kind: Kind{id}.V0(i, \"unit {{i}}\")}})
 	}}
-	items.sort_by(bool(Item{id} a, Item{id} b) {{ return a.last > b.last }})
+	items.sort_by(Item{id} a, Item{id} b {{ return a.last > b.last }})
 	return items
 }}
 
 str {name}_{id}(int x) {{
-{empty}{captured}{shared}	int(int) add = int(int y) {{ return y + LIMIT{id}{sum} }}
+{empty}{captured}{shared}	int(int) add = int y {{ return y + LIMIT{id}{sum} }}
 	Box[{ty}] box = Box{{items: []}}
 	box.put({value})
 	{ty} first = first_or(box.items, {value})

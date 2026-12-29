@@ -81,6 +81,19 @@ impl Files {
         (line as u32 + 1, col as u32 + 1)
     }
 
+    /// The text of file `k` as it was added.
+    pub fn text(&self, k: usize) -> &str {
+        let end = match self.list.get(k + 1) {
+            Some(next) => next.offset as usize,
+            None => self.src.len(),
+        };
+        let text = &self.src[self.list[k].offset as usize..end];
+        match self.list.len() {
+            1 => text,
+            _ => text.strip_suffix('\n').unwrap_or(text),
+        }
+    }
+
     /// What stands in a key before the name of a type or function of file `k`; a program of one
     /// file needs nothing there.
     pub fn mark(&self, k: usize) -> String {

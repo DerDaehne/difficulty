@@ -103,7 +103,7 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 | R23 | `defer X` merkt den Aufruf X vor: Empfänger und Argumente werden sofort ausgewertet, der Aufruf läuft am Ende des umgebenden Blocks, auf jedem Weg hinaus (Ende, `return`, `try`, `break`, `continue`). Von einem Ort, den er ändert (`mut`, `mut self`), stehen sofort nur die Indizes fest; sein Wert ist der am Blockende. Mehrere `defer` laufen in umgekehrter Reihenfolge. Ein Ergebnis vom Typ `T!E` braucht `_ =`. Ein Abbruch (R14) beendet das Programm ohne `defer`. | `defer rk.ui_close()` · `defer _ = f.close()` |
 | R24 | Erwartet C ein Paar aus Funktion und `void *user`, übergibt man eine dif-Funktion und, wenn sie Zustand braucht, eine Variable; die Funktion bekommt die Variable als ersten Parameter, mit `mut`, wenn sie sie ändert (R6). Keine Funktion: `none`. Der Kontext gilt, solange der Aufruf läuft, in den die Variable mit `mut` hineinging; ein Callback außerhalb dieses Aufrufs oder aus einem anderen Thread bricht mit Meldung ab. | `rk.app_main(rk.app_desc{…, launch: launch, user: mut app})` |
 | R25 | Argumente stehen in der Reihenfolge der Parameter; keine benannten Argumente, keine Defaults. Optionen sind ein struct mit Feld-Defaults. | `ui.tile(Tile{value: "0.3", label: "notes"})` |
-| R26 | Ein Funktionswert hat den Typ `R(T1, T2)` und wird geschrieben wie eine Funktion ohne Namen und Rückgabetyp: `T1 a, T2 b: wert` oder `T1 a, T2 b { … }`; den Rückgabetyp gibt die Stelle. Ein Literal ist ein Wert wie jeder andere: es steht als Argument, in einer Variable, einem Feld, einer Liste, einer Map oder als Rückgabewert und lebt, solange ein Wert es hält. Es nimmt beim Auswerten eine Momentaufnahme jedes Namens ringsum, den es benutzt, und ändert nie etwas ringsum (eine Änderung daran ist R6). `return` und `try` darin beenden das Literal. Benannte Funktionen und Varianten-Konstruktoren haben keine Umgebung und sind gewöhnliche Werte, die man speichern darf. Ändert ein Funktionswert einen Parameter, steht `mut` in seinem Typ. | `people.filter(Person p: p.age >= 18)` · `db.transaction(void() { … })` · `on_change: Msg.Draft` · `void(mut A, M) update` |
+| R26 | Ein Funktionswert hat den Typ `R(T1, T2)` und wird geschrieben wie eine Funktion ohne Namen und Rückgabetyp: `T1 a, T2 b: wert` oder `T1 a, T2 b { … }`; den Rückgabetyp gibt die Stelle oder der Wert, und nur wo beide ihn nicht festlegen, steht er davor (`R26.literal_return_type`). Ein Literal ist ein Wert wie jeder andere: es steht als Argument, in einer Variable, einem Feld, einer Liste, einer Map oder als Rückgabewert und lebt, solange ein Wert es hält. Es nimmt beim Auswerten eine Momentaufnahme jedes Namens ringsum, den es benutzt, und ändert nie etwas ringsum (eine Änderung daran ist R6). `return` und `try` darin beenden das Literal. Benannte Funktionen und Varianten-Konstruktoren haben keine Umgebung und sind gewöhnliche Werte, die man speichern darf. Ändert ein Funktionswert einen Parameter, steht `mut` in seinem Typ. | `people.filter(Person p: p.age >= 18)` · `db.transaction(() { … })` · `on_change: Msg.Draft` · `void(mut A, M) update` |
 | R27 | Typparameter stehen in eckigen Klammern hinter dem Namen; die Argumente legen sie fest, was sie offenlassen, kommt aus der Stelle wie bei `none`, `[]`, `{}` (`[]int xs = empty()`). Typargumente stehen nur in Typen, nie am Aufruf; jede Instanz wird eigener Code. Die einzige Einschränkung ist `ordered`; sie steht vor dem Typparameter wie ein Typ vor dem Namen: `[ordered T]`; `==`, Text und Map-Schlüssel haben alle Typen (R28). | `[]B convert[A, B]([]A xs, B(A) f)` · `T max[ordered T](T a, T b)` · `struct Pair[A, B]` |
 | R28 | Jeder Typ ohne Funktionswert-Felder ist `equal` (`==`) und `text` (Ausgabe, `"{x}"`); `ordered` (`<`) sind Zahlen und `str`; `hashable` ist alles, was `equal` ist. Griffe vergleichen ihre Identität, Maps sind gleich, wenn ihre Einträge gleich sind. | `Point{x: 1, y: 2} == Point{x: 1, y: 2}` · `map[Point]str` |
 | R29 | Zahlen: Ganzzahl-`/` rundet Richtung 0, `%` hat das Vorzeichen des Dividenden; Floats folgen IEEE 754 (`inf`, `NaN`, `NaN == NaN` ist false); Ganzzahl-Division durch 0, `INT_MIN / -1` und Shifts ab der Bitbreite brechen ab. Ausdrücke und Argumente werden von links nach rechts ausgewertet. | `-7 / 2` ist `-3` · `-7 % 3` ist `-1` · `1.0 / 0.0` ist `inf` |
@@ -406,7 +406,7 @@ ok   math.dif:3  doc-test add
 |---|---|
 | `test "name" { }` | Testblock neben dem Code; `try` im Test lässt ihn bei Fehler mit Position scheitern |
 | `expect(cond)` | zeigt bei Fehlschlag die Werte der Teilausdrücke |
-| `expect_panic("text", void() { … })` | besteht nur, wenn die Panic-**Meldung** des Blocks den Text enthält (nie gegen den Quelltext); der Block läuft in einem Kindprozess, der Test danach weiter |
+| `expect_panic("text", () { … })` | besteht nur, wenn die Panic-**Meldung** des Blocks den Text enthält (nie gegen den Quelltext); der Block läuft in einem Kindprozess, der Test danach weiter |
 | `dif test [pfad] [filter] [--all] [--json]` | jeder Test in eigenem Kindprozess: Panics, Segfaults in C-Code und Timeouts treffen nur diesen Test; parallel per Default (keine veränderlichen Globalen → nichts geteilt) |
 | `dif test --coverage` | nicht getestete Zeilen und Zweige, auf `.dif`-Zeilen abgebildet (gcov über `#line`) |
 | `dif test --sanitize` | AddressSanitizer + UBSan, wichtig für C-Code, Fundstellen als `.dif`-Position |
@@ -701,8 +701,8 @@ ui.tile(Tile{value: "0.3", label: "release notes", on_press: Msg.OpenNotes})
 **Optionen als struct (R25):** Argumente stehen der Reihe nach; wer Einstellungen mit sinnvollen Werten will, übergibt ein struct mit Feld-Defaults und nennt nur, was abweicht. Benannte Argumente und Parameter-Defaults gibt es nicht (ADR 017 Punkt 2).
 
 ```dif
-[]Person adults = people.filter(bool(Person p) { return p.age >= 18 })
-people.sort_by(bool(Person a, Person b) { return a.age < b.age })
+[]Person adults = people.filter(Person p: p.age >= 18)
+people.sort_by(Person a, Person b: a.age < b.age)
 
 int total = 0
 for int x in xs {
@@ -710,7 +710,7 @@ for int x in xs {
 }
 
 void!DbErr transfer(db.Conn conn, int from, int to, int amount) {
-	try conn.transaction(void() {
+	try conn.transaction(() {
 		try conn.debit(from, amount)
 		try conn.credit(to, amount)
 	})
@@ -722,7 +722,7 @@ str body = try net.retry(3, str!net.Err() {
 
 html.Page page = html.Page{}
 page.h1("Bestellung {o.id}")
-page.list(void() {
+page.list(() {
 	for Item i in o.items {
 		page.li("{i.name}: {i.price.fixed(2)} €")
 	}
@@ -750,7 +750,7 @@ struct Pair[A, B] {
 	return out
 }
 
-[]str names = convert(people, str(Person p) { return p.name })
+[]str names = convert(people, Person p: p.name)
 ```
 
 **Generics (R27):** Typparameter in eckigen Klammern nach dem Namen; am Aufruf kommen sie aus den Argumenten und, was diese offenlassen, aus der Stelle (`Tree[int] t = Tree.Empty`, `int(int, int) f = max`). Typargumente stehen nur in Typen. Monomorphisierung: ein C-Exemplar pro Instanz. Die einzige Einschränkung ist `ordered`, sie steht vor dem Typparameter: `T max[ordered T](T a, T b)`; automatische Fähigkeiten regelt R28.
@@ -863,7 +863,7 @@ str message(FileErr e) {
 }
 
 str render([]Task tasks) {
-	[]str lines = tasks.map(str(Task t) { return if t.done: "[x] {t.title}" else: "[ ] {t.title}" })
+	[]str lines = tasks.map(Task t: if t.done: "[x] {t.title}" else: "[ ] {t.title}")
 	return lines.join("\n")
 }
 
@@ -889,13 +889,13 @@ void update(mut App app, Msg m) {
 		app.tasks[i].done = !app.tasks[i].done
 		persist(mut app)
 	case Msg.ClearDone:
-		app.tasks = app.tasks.filter(bool(Task t) { return !t.done })
+		app.tasks = app.tasks.filter(Task t: !t.done)
 		persist(mut app)
 	}
 }
 
 void view(App app, ui.Builder b) {
-	int open = app.tasks.filter(bool(Task t) { return !t.done }).len()
+	int open = app.tasks.filter(Task t: !t.done).len()
 	b.panorama(title: "Aufgaben") {
 		b.section("heute") {
 			b.tiles() {
@@ -934,7 +934,7 @@ test "laden und speichern" {
 }
 
 test "hinzufügen und abhaken" {
-	try fs.with_temp_dir(void() {
+	try fs.with_temp_dir(() {
 		App app = App{}
 		update(mut app, Msg.Draft("  Milch kaufen "))
 		update(mut app, Msg.Add)
@@ -1355,7 +1355,7 @@ Makros · Klassen, Vererbung, Objekte · Exceptions · Operator-Überladung (v0)
 | v0.2 | M6 „Werkzeugkasten“ | Coverage, Sanitizer, Doc-Tests (aus dem `//`-Block über der Deklaration), Prozess-Isolation, `doc`, `llms`, `explain` |
 | v0.3 | M7 „UI“ | rekta-Modul mit der Oberfläche als Baum aus Werten (`ui.column([ui.label("Today"), …])`, vergleichbar in Tests) statt Builder-Griff und Block-Argument, Editoren, `--lang de` |
 | v0.4 | – | Export als `.so`/`.dll` mit `dif build --lib`: exportiert wird, was `pub` ist (kein eigenes Wort `export`); festgelegte Grenze: `str` ↔ `const char *`, ein zurückgegebener String gilt bis zum nächsten Aufruf derselben Bibliothek, Griffe als Parameter; `--panic=trap`: ein Abbruch in einem Export kehrt mit Fehler zurück und hinterlegt die Meldung. JSON als abgeleitete Methoden `User.from_json(text)` und `u.to_json()` (keine Typargumente am Aufruf); fehlende Felder nehmen die Standardwerte des structs |
-| v1.x | – | Nebenläufigkeit ohne eigene Wörter: `task.start(int() { … })`, `t.wait()`, `xs.par_map(f)`, `chan[T]`, `task[T]`, `shared[T]` als generische Typen der std; Benchmarks in der Sprache |
+| v1.x | – | Nebenläufigkeit ohne eigene Wörter: `task.start(() { … })`, `t.wait()`, `xs.par_map(f)`, `chan[T]`, `task[T]`, `shared[T]` als generische Typen der std; Benchmarks in der Sprache |
 
 Die Ergänzungen in M3, M5 und v0.4 stammen aus einem Editor-Entwurf (raylib-Oberfläche, Plugins als live geladene `.so`).
 
@@ -1365,13 +1365,13 @@ M3b, gebaute Formen (alt → neu):
 
 | # | Alt | Neu |
 |---|---|---|
-| 1 | Block-Argument `times(3) { … }` | Literal als Argument `times(3, void() { … })`; ein Literal ist nur `R(T x) {` an Argument- oder Wertstelle, der Fall `Name() { }` verschwindet, der Parser braucht keine Namen |
+| 1 | Block-Argument `times(3) { … }` | Literal als Argument `times(3, () { … })`; ein Literal ist nur `T x {` an Argument- oder Wertstelle, der Fall `Name() { }` verschwindet, der Parser braucht keine Namen |
 | 2 | benannte Parameter mit Defaults `connect("a.de", tls: true)` | Optionen als struct mit Feld-Defaults: `connect(Conn{host: "a.de", tls: true})` |
 | 3 | Typargumente am Aufruf, wenn nur der Rückgabetyp sie nennt: `Tree[int].Empty`, `empty[int]()`, `max[int]` als Wert | eine Regel „Typ aus der Stelle“ wie bei `none`, `[]`, `{}`: `Tree[int] t = Tree.Empty`, `[]int xs = empty()`, `int(int, int) f = max`; Typargumente stehen nur in Typen (`Pair[int, str]`) |
 | 4 | `try x or err(E e): F.V(e)` | entfällt; `try x or F.V` (Konstruktor als Wert) bleibt, sonst `switch` |
 | 5 | Formatangaben `{x:.2f}`, `{x:g}`, `{n:02}`, `{s:<10}` | Methoden: `{x.fixed(2)}`, `{n.pad(2, '0')}`, `{s.pad_right(10)}`, `{s.pad_left(8)}`; keine Mini-Sprache im String |
 | 6 | einzeilige Raw-Strings und `L10.raw_needless` | entfallen; mehrzeilige Raw-Strings bleiben |
-| 7 | `test "x" panics "msg" { … }` | `expect_panic("msg", void() { … })` im Test |
+| 7 | `test "x" panics "msg" { … }` | `expect_panic("msg", () { … })` im Test |
 | 8 | vier `for`-Formen | zwei: `for T x in …` und `for A a, B b in …`; `range(…)` ist ein gewöhnlicher Ausdruck |
 | 9 | `[N]T` | `[]T`; feste Längen erkennt der Compiler |
 | 10 | `///` | Dokumentation ist der `//`-Block direkt über der Deklaration |
@@ -1449,7 +1449,7 @@ Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate)
 | Aufräumen | `defer X`: Argumente werden sofort ausgewertet, der Aufruf läuft auf jedem Weg aus dem Block; `T!E` braucht `_ =`; kein `defer` bei Abbruch (R23) |
 | Optionen an Funktionen | struct mit Feld-Defaults als Argument (R25, ADR 017 Punkt 2) |
 | Funktionswerte | Literal `Person p: p.age >= 18`, überall erlaubt, wo ein Wert steht, fängt Werte ein (Momentaufnahme) und ändert nie etwas ringsum (R26); keine impliziten Parameter wie `it` |
-| Blöcke | Kein Block hinter dem Aufruf, das Literal steht in den Klammern: `ui.tiles(void() { … })` (UI als Baum: M7); Kopfzeile von `if`/`while`/`for`/`switch` endet am ersten `{` (R3, R26) |
+| Blöcke | Kein Block hinter dem Aufruf, das Literal steht in den Klammern: `ui.tiles(() { … })` (UI als Baum: M7); Kopfzeile von `if`/`while`/`for`/`switch` endet am ersten `{` (R3, R26) |
 | Generics | vollständig in v0: Typparameter `[A, B]`, Funktionstypen `R(T)`, einzige Einschränkung `ordered` vor dem Parameter (`[ordered T]`), Typ aus Argumenten und Stelle, Typargumente nur in Typen (R27, ADR 017); Fähigkeiten automatisch nach fester Regel (R28) |
 | v0-Umfang | Kern zuerst: v0 = M0–M4, danach v0.1 C-Import, v0.2 Test-Werkzeuge, v0.3 UI/Editoren, v0.4 Export/JSON, v1.x Nebenläufigkeit (§10) |
 | Agenten-Messung | ab M2 bei jedem Meilenstein, festes Protokoll (§10) |

@@ -258,7 +258,9 @@ fn wrapped(context: &str, ty: &str, value: &str, body: &str, n: usize) -> (Strin
     };
     let literal = |outer: &str, ret: &str, tail: &str, used: &str, end: &str| {
         let body = indent(body, 2);
-        format!("{outer} c{n}({ty} x) {{\n\t{ret}() g = {ret}() {{\n{body}\n{tail}\t}}\n\t{used}\n{end}}}\n")
+        format!(
+            "{outer} c{n}({ty} x) {{\n\t{ret}() g = () {{\n{body}\n{tail}\t}}\n\t{used}\n{end}}}\n"
+        )
     };
     match context {
         "optional" => returns("?f64"),
@@ -677,7 +679,7 @@ fn test_subtracting_in_place_has_no_fix() {
 #[test]
 fn test_str_of_runes_names_a_form_that_gives_the_text() {
     let body = |line: &str| format!("[]rune rs = \"añb\".runes()\n{line}");
-    let hint = "rs.map(str(rune r) { return str(r) }).join(\"\")";
+    let hint = "rs.map(rune r: str(r)).join(\"\")";
     one(&body("print(str(rs))"), "R31.convert", 8, Some(hint));
     prints(
         &format!("void main() {{\n\t[]rune rs = \"añb\".runes()\n\tprint({hint})\n}}\n"),
@@ -687,7 +689,7 @@ fn test_str_of_runes_names_a_form_that_gives_the_text() {
 
 #[test]
 fn test_str_of_runes_between_braces_stores_the_text_first() {
-    let join = "rs.map(str(rune r) { return str(r) }).join(\"\")";
+    let join = "rs.map(rune r: str(r)).join(\"\")";
     let hint = format!("store it in a variable first: str text = {join}, then \"{{text}}\"");
     one(
         "[]rune rs = \"añb\".runes()\nprint(\"v: {str(rs)}\")",
@@ -703,7 +705,7 @@ fn test_str_of_runes_between_braces_stores_the_text_first() {
 
 #[test]
 fn test_the_parameter_of_the_suggested_literal_is_a_free_name() {
-    let hint = "rs.map(str(rune r2) { return str(r2) }).join(\"\")";
+    let hint = "rs.map(rune r2: str(r2)).join(\"\")";
     one(
         "[]rune rs = \"a\".runes()\nint r = 1\nprint(r)\nprint(str(rs))",
         "R31.convert",
@@ -849,7 +851,7 @@ fn test_a_result_at_an_optional_place_names_try_only_where_it_is_valid() {
     }
     let literal = with_result(
         "void main()",
-        "void!str() w = void!str() {\n\t\t?int x = f()\n\t\tprint(x)\n\t}\n\tprint(w())",
+        "void!str() w = () {\n\t\t?int x = f()\n\t\tprint(x)\n\t}\n\tprint(w())",
     );
     assert_eq!(single(&literal).3.as_deref(), Some(plain), "{literal}");
 }

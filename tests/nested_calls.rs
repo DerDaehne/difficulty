@@ -133,7 +133,7 @@ fn a_call_through_a_module_is_checked_in_time() {
 
 #[test]
 fn a_function_literal_in_twenty_others_is_checked_in_time() {
-    let calls = nested(20, "id(apply(int() { return ", "n", " }))");
+    let calls = nested(20, "id(apply(() { return ", "n", " }))");
     assert_eq!(messages(&format!("print({calls})")), []);
 }
 
@@ -215,6 +215,6 @@ fn a_literal_takes_the_type_of_its_place_after_the_look() {
 
 #[test]
 fn a_function_literal_in_nested_calls_keeps_what_it_captures() {
-    let main = "void main() {\n\tint n = 4\n\tint a = id(id(apply(int() { return id(id(n) + 1) })))\n\tn = 5\n\tint b = id(id(apply(int() { return id(id(n) + 1) })))\n\tf64 c = id(apply(f64() {\n\t\tf64 m = id(id(3))\n\t\treturn id(id(m)) / 2\n\t}))\n\tprint(\"{a} {b} {c}\")\n}\n";
+    let main = "void main() {\n\tint n = 4\n\tint a = id(id(apply(() { return id(id(n) + 1) })))\n\tn = 5\n\tint b = id(id(apply(() { return id(id(n) + 1) })))\n\tf64 c = id(apply(() {\n\t\tf64 m = id(id(3))\n\t\treturn id(id(m)) / 2\n\t}))\n\tprint(\"{a} {b} {c}\")\n}\n";
     assert_eq!(run(main), "5 6 1.5\n");
 }

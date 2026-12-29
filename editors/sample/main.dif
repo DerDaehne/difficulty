@@ -68,12 +68,12 @@ int sum(
 	str joined = "{xs}"
 		.trim()
 		.upper()
-	for int x in xs.filter(bool(int v) {
+	for int x in xs.filter(int v {
 		return v > 0
 	}) {
 		total += x
 	}
-	apply(2, void() {
+	apply(2, () {
 		print(joined) // )
 	})
 	return total

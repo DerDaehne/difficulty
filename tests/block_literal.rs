@@ -6,18 +6,20 @@ use dif::diag::Diag;
 const HEAD: &str =
     "void times(int n, void() body) {\n\tfor int i in range(n) {\n\t\tbody()\n\t}\n}\n\n";
 
+/// What only a function literal gets: one that names the type its place tells.
+const LONG_LITERAL: &str = "R26.literal_return_type";
+
 fn one(src: &str) -> Diag {
     let ds = dif::check_source(src);
     assert_eq!(ds.len(), 1, "{src}\n{ds:#?}");
     ds.into_iter().next().unwrap()
 }
 
-/// The block becomes a literal. One with a return type gets it written, and the next round
-/// removes it again.
+/// The block becomes a literal, in one round.
 fn fixed(src: &str) -> String {
     let (out, left, n) = dif::fix_source("main.dif", src, false);
     assert!(left.is_empty(), "{left:?}");
-    assert_eq!(n, 1 + usize::from(src.contains("int!E()")));
+    assert_eq!(n, 1);
     assert_eq!(dif::check_source(&out), vec![], "{out}");
     out
 }
@@ -49,7 +51,7 @@ fn expression_with_a_result_type() {
     );
     assert_eq!(
         d.hint.as_deref(),
-        Some("pass a function literal: retry(2, int!E() { … })")
+        Some("pass a function literal: retry(2, () { … })")
     );
     let out = fixed(src);
     assert!(
@@ -86,8 +88,8 @@ fn a_method_takes_the_literal_too() {
 
 #[test]
 fn name_of_a_type_is_a_literal_name_of_a_function_is_not() {
-    let ok = "struct P {\n\tint x\n}\n\nP make(P() f) {\n\treturn f()\n}\n\nvoid main() {\n\tP p = make(P() { return P{x: 1} })\n\tprint(p.x)\n}\n";
-    assert_eq!(dif::check_source(ok), vec![]);
+    let literal = "struct P {\n\tint x\n}\n\nP make(P() f) {\n\treturn f()\n}\n\nvoid main() {\n\tP p = make(P() { return P{x: 1} })\n\tprint(p.x)\n}\n";
+    assert_eq!(one(literal).id, LONG_LITERAL);
     let src =
         "void run(void() body) {\n\tbody()\n}\n\nvoid main() {\n\trun() {\n\t\tprint(1)\n\t}\n}\n";
     assert_eq!(one(src).id, "R26.block_argument");
@@ -95,7 +97,7 @@ fn name_of_a_type_is_a_literal_name_of_a_function_is_not() {
 
 #[test]
 fn a_literal_inside_the_parentheses_of_a_header_is_fine() {
-    let src = "int apply(int n, int(int) f) {\n\treturn f(n)\n}\n\nvoid main() {\n\tif apply(3, int(int v) { return v * 2 }) == 6 {\n\t\tprint(1)\n\t}\n}\n";
+    let src = "int apply(int n, int(int) f) {\n\treturn f(n)\n}\n\nvoid main() {\n\tif apply(3, int v { return v * 2 }) == 6 {\n\t\tprint(1)\n\t}\n}\n";
     assert_eq!(dif::check_source(src), vec![]);
 }
 
@@ -144,7 +146,7 @@ fn trailing_comma_gets_no_second_comma() {
 
 const BODY: &str = "{\n\t\tprint(777)\n\t}";
 
-const NO_FIX: &str = "pass a function literal: R(T x) { … }";
+const NO_FIX: &str = "pass a function literal: T x { … }";
 
 /// What a block after a call changes besides the one `R26.block_argument` (spec R26).
 #[derive(Clone, Copy)]
@@ -202,22 +204,22 @@ const ROWS: &[Row] = &[
     ("builtin method that changes", "", Some(XS), "xs.push({A})", Some("1"), Some("1, 2"), Some(("", Same))),
     ("function without effect", "void nop() {\n}\n\n", Some(""), "nop({A})", Some(""), Some("1"), None),
     ("builtin method of a str", "", Some(""), "int r = \"ab\".len({A})", Some(""), Some("1"), None),
-    ("builtin method with a function", "", Some(XS), "bool b = xs.any({A})", Some("bool(int x) { return x > 0 }"), Some("bool(int x) { return x > 0 }, 1"), Some(("", Fills(&[], None)))),
-    ("builtin map", "", Some(XS), "[]int ys = xs.map({A})", Some("int(int x) { return x }"), Some("int(int x) { return x }, 1"), Some(("", Fills(&[], None)))),
-    ("builtin filter", "", Some(XS), "[]int ys = xs.filter({A})", Some("bool(int x) { return x > 0 }"), Some("bool(int x) { return x > 0 }, 1"), Some(("", Fills(&[], None)))),
-    ("expect_panic", "test \"t\" {\n\tGO\n}\n\n", None, "expect_panic({A})", Some("\"boom\", void() {}"), Some("\"boom\", void() {}, 1"), Some(("\"boom\"", Fills(&[], Some("pass a function literal: expect_panic(\"boom\", () { … })"))))),
+    ("builtin method with a function", "", Some(XS), "bool b = xs.any({A})", Some("int x: x > 0"), Some("int x: x > 0, 1"), Some(("", Fills(&[], None)))),
+    ("builtin map", "", Some(XS), "[]int ys = xs.map({A})", Some("int x { return x }"), Some("int x { return x }, 1"), Some(("", Fills(&[], None)))),
+    ("builtin filter", "", Some(XS), "[]int ys = xs.filter({A})", Some("int x: x > 0"), Some("int x: x > 0, 1"), Some(("", Fills(&[], None)))),
+    ("expect_panic", "test \"t\" {\n\tGO\n}\n\n", None, "expect_panic({A})", Some("\"boom\", () {}"), Some("\"boom\", () {}, 1"), Some(("\"boom\"", Fills(&[], Some("pass a function literal: expect_panic(\"boom\", () { … })"))))),
     ("expect_panic without arguments", "test \"t\" {\n\tGO\n}\n\n", None, "expect_panic({A})", None, None, Some(("", Same))),
-    ("expect_panic with an empty text", "test \"t\" {\n\tGO\n}\n\n", None, "expect_panic({A})", Some("\"\", void() {}"), None, Some(("\"\"", Fills(&["R18.panics_needs_text"], Some("pass a function literal: expect_panic(\"\", () { … })"))))),
-    ("expect_panic outside a test", "", Some(""), "expect_panic({A})", Some("\"boom\", void() {}"), None, Some(("\"boom\"", Same))),
+    ("expect_panic with an empty text", "test \"t\" {\n\tGO\n}\n\n", None, "expect_panic({A})", Some("\"\", () {}"), None, Some(("\"\"", Fills(&["R18.panics_needs_text"], Some("pass a function literal: expect_panic(\"\", () { … })"))))),
+    ("expect_panic outside a test", "", Some(""), "expect_panic({A})", Some("\"boom\", () {}"), None, Some(("\"boom\"", Same))),
     ("module function os.exit", "use std.os\n\n", Some(""), "os.exit({A})", Some("1"), Some("1, 2"), Some(("", Same))),
     ("module function os.args", "use std.os\n\n", Some(""), "[]str a = os.args({A})", Some(""), Some("1"), None),
     ("module function io.eprint", "use std.io\n\n", Some(""), "io.eprint({A})", Some("\"a\""), Some("\"a\", \"b\""), Some(("", Same))),
     ("module function io.read_file", "use std.io\n\n", Some(""), "str s = try io.read_file({A})", Some("\"a\""), Some("\"a\", \"b\""), Some(("", Same))),
     ("module function io.write_lines", "use std.io\n\n", Some("\t[]str ls = []\n"), "try io.write_lines({A})", Some("\"a\", ls"), Some("\"a\", ls, ls"), Some(("\"a\"", Same))),
     ("function parameter", "void run(void(int) f) {\n\tGO\n}\n\n", None, "f({A})", Some("1"), Some("1, 2"), Some(("", Same))),
-    ("function field", "struct S {\n\tvoid(int) f\n}\n\n", Some("\tS s = S{f: void(int k) { print(k) }}\n"), "s.f({A})", Some("1"), Some("1, 2"), Some(("", Same))),
-    ("function value", "", Some("\tvoid(int) f = void(int k) { print(k) }\n"), "f({A})", Some("1"), Some("1, 2"), Some(("", Same))),
-    ("function value with a function type last", "void run(void(int, void()) f) {\n\tGO\n}\n\n", None, "f({A})", Some("1, void() {}"), Some("1, void() {}, 2"), Some(("1", Fills(&[], Some("pass a function literal: f(1, () { … })"))))),
+    ("function field", "struct S {\n\tvoid(int) f\n}\n\n", Some("\tS s = S{f: int k { print(k) }}\n"), "s.f({A})", Some("1"), Some("1, 2"), Some(("", Same))),
+    ("function value", "", Some("\tvoid(int) f = int k { print(k) }\n"), "f({A})", Some("1"), Some("1, 2"), Some(("", Same))),
+    ("function value with a function type last", "void run(void(int, void()) f) {\n\tGO\n}\n\n", None, "f({A})", Some("1, () {}"), Some("1, () {}, 2"), Some(("1", Fills(&[], Some("pass a function literal: f(1, () { … })"))))),
     ("generic function", PICK, Some(""), "int r = pick({A})", Some("1"), Some("1, 2"), Some(("", Same))),
     ("generic function told by the place", "[]T none_of[T](int n) {\n\treturn []\n}\n\n", Some(""), "[]int r = none_of({A})", Some("1"), Some("1, 2"), Some(("", Same))),
     ("generic function of two", PICK2, Some(""), "int r = pick({A})", Some("1, 2"), Some("1, 2, 3"), Some(("1", Same))),
@@ -231,18 +233,18 @@ const ROWS: &[Row] = &[
     ("unknown method", P, Some("\tP p = P{x: 1}\n"), "p.zap({A})", Some("1"), None, Some(("", Same))),
     ("parameter of an unknown type", "void show(Foo f) {\n}\n\n", Some(""), "show({A})", Some("1"), Some("1, 2"), Some(("", Same))),
     // a last parameter of a function type
-    ("function type last", TIMES, Some(""), "times({A})", Some("2, void() {}"), Some("2, void() {}, 3"), Some(("2", Fills(&[], Some("pass a function literal: times(2, () { … })"))))),
+    ("function type last", TIMES, Some(""), "times({A})", Some("2, () {}"), Some("2, () {}, 3"), Some(("2", Fills(&[], Some("pass a function literal: times(2, () { … })"))))),
     ("function type last, two missing", TIMES, Some(""), "times({A})", None, None, Some(("", Same))),
     ("function type with parameters last", "void each(int n, void(int) body) {\n\tbody(n)\n}\n\n", Some(""), "each({A})", Some("2, void(int k) {}"), Some("2, void(int k) {}, 3"), Some(("2", Fills(&[], None)))),
-    ("function type only", "void run(void() body) {\n\tbody()\n}\n\n", Some(""), "run({A})", Some("void() {}"), Some("void() {}, 1"), Some(("", Fills(&[], Some("pass a function literal: run(() { … })"))))),
-    ("method with a function type last", "struct S {\n\tint n\n}\n\nvoid S.each(void() f) {\n\tf()\n}\n\n", Some("\tS s = S{n: 1}\n"), "s.each({A})", Some("void() {}"), Some("void() {}, 1"), Some(("", Fills(&[], Some("pass a function literal: s.each(() { … })"))))),
-    ("variant with a function value", "enum V {\n\tA(void() f)\n}\n\n", Some(""), "V r = V.A({A})", Some("void() {}"), Some("void() {}, 1"), Some(("", Fills(&[], Some("pass a function literal: V.A(() { … })"))))),
+    ("function type only", "void run(void() body) {\n\tbody()\n}\n\n", Some(""), "run({A})", Some("() {}"), Some("() {}, 1"), Some(("", Fills(&[], Some("pass a function literal: run(() { … })"))))),
+    ("method with a function type last", "struct S {\n\tint n\n}\n\nvoid S.each(void() f) {\n\tf()\n}\n\n", Some("\tS s = S{n: 1}\n"), "s.each({A})", Some("() {}"), Some("() {}, 1"), Some(("", Fills(&[], Some("pass a function literal: s.each(() { … })"))))),
+    ("variant with a function value", "enum V {\n\tA(void() f)\n}\n\n", Some(""), "V r = V.A({A})", Some("() {}"), Some("() {}, 1"), Some(("", Fills(&[], Some("pass a function literal: V.A(() { … })"))))),
     // the place tells the type parameter the literal would tell
-    ("generic function of a function type", APPLY, Some(""), "int r = apply({A})", Some("int() { return 1 }"), Some("int() { return 1 }, 2"), Some(("", Fills(&[], Some("pass a function literal: apply(int() { … })"))))),
-    ("generic function of a function type without a place", APPLY, Some(""), "print(apply({A}))", Some("int() { return 1 }"), Some("int() { return 1 }, 2"), Some(("", Same))),
-    ("generic function told by a first argument", "T apply[T](T x, T() f) {\n\treturn f()\n}\n\n", Some(""), "int r = apply({A})", Some("1, int() { return 1 }"), None, Some(("1", Fills(&[], Some("pass a function literal: apply(1, int() { … })"))))),
-    ("generic variant with a function value", "enum G[T] {\n\tA(T() f)\n}\n\n", Some(""), "G[int] r = G.A({A})", Some("int() { return 1 }"), Some("int() { return 1 }, 2"), Some(("", Fills(&[], Some("pass a function literal: G.A(int() { … })"))))),
-    ("generic variant with a function value without a place", "enum G[T] {\n\tA(T() f)\n}\n\n", Some(""), "print(G.A({A}))", Some("int() { return 1 }"), Some("int() { return 1 }, 2"), Some(("", Same))),
+    ("generic function of a function type", APPLY, Some(""), "int r = apply({A})", Some("() { return 1 }"), Some("() { return 1 }, 2"), Some(("", Fills(&[], Some("pass a function literal: apply(int() { … })"))))),
+    ("generic function of a function type without a place", APPLY, Some(""), "print(apply({A}))", Some("() { return 1 }"), Some("() { return 1 }, 2"), Some(("", Same))),
+    ("generic function told by a first argument", "T apply[T](T x, T() f) {\n\treturn f()\n}\n\n", Some(""), "int r = apply({A})", Some("1, () { return 1 }"), None, Some(("1", Fills(&[], Some("pass a function literal: apply(1, int() { … })"))))),
+    ("generic variant with a function value", "enum G[T] {\n\tA(T() f)\n}\n\n", Some(""), "G[int] r = G.A({A})", Some("() { return 1 }"), Some("() { return 1 }, 2"), Some(("", Fills(&[], Some("pass a function literal: G.A(int() { … })"))))),
+    ("generic variant with a function value without a place", "enum G[T] {\n\tA(T() f)\n}\n\n", Some(""), "print(G.A({A}))", Some("() { return 1 }"), Some("() { return 1 }, 2"), Some(("", Same))),
     // the block belongs to the outer call: the inner one lacks its function all the same
     ("call in the arguments of the call", TIMES, Some(""), "print(times({A}))", None, None, Some(("2", Same))),
     // the literal goes before the named arguments: no fix writes it there
@@ -250,7 +252,7 @@ const ROWS: &[Row] = &[
     ("unknown name as argument", SHOW, Some(""), "show({A})", Some("nope"), Some("nope, 2"), None),
     ("unknown name as argument of print", "", Some(""), "print({A})", Some("nope"), None, None),
     ("unknown name as value of a variant", E, Some(""), "E r = E.A({A})", Some("nope"), None, None),
-    ("unknown name next to a function type", TIMES, Some(""), "times({A})", Some("nope, void() {}"), None, Some(("nope", Fills(&["R4.unknown_name"], Some("pass a function literal: times(nope, () { … })"))))),
+    ("unknown name next to a function type", TIMES, Some(""), "times({A})", Some("nope, () {}"), None, Some(("nope", Fills(&["R4.unknown_name"], Some("pass a function literal: times(nope, () { … })"))))),
     ("wrong type", SHOW, Some(""), "show({A})", Some("\"x\""), None, None),
     ("wrong type for a method", GET, Some("\tP p = P{x: 1}\n"), "int r = p.get({A})", Some("\"x\""), None, None),
     ("wrong type for a variant", E, Some(""), "E r = E.A({A})", Some("\"x\""), None, None),
@@ -350,11 +352,7 @@ fn name_of_a_generic_function_with_type_arguments() {
 #[test]
 fn module_type_with_a_body_is_still_a_literal() {
     let src = "use std.io\n\nvoid main() {\n\tio.IoErr() f = io.IoErr() {\n\t\treturn io.IoErr.NotFound(\"x\")\n\t}\n\tprint(\"a\")\n}\n";
-    let ds = dif::check_source(src);
-    assert!(
-        ds.iter().all(|d| !d.id.starts_with("R26")),
-        "{src}\n{ds:#?}"
-    );
+    assert_eq!(one(src).id, LONG_LITERAL);
 }
 
 // ---- details of the fix and of what is no block ----
@@ -362,7 +360,7 @@ fn module_type_with_a_body_is_still_a_literal() {
 #[test]
 fn name_of_a_type_is_a_literal_in_a_value_position_too() {
     let src = "struct P {\n\tint x\n}\n\nvoid main() {\n\tP() f = P() {\n\t\treturn P{x: 1}\n\t}\n\tprint(f().x)\n}\n";
-    assert_eq!(dif::check_source(src), vec![]);
+    assert_eq!(one(src).id, LONG_LITERAL);
 }
 
 #[test]
@@ -435,7 +433,7 @@ fn name_of_a_generic_function_with_type_arguments_as_an_argument() {
 #[test]
 fn name_of_a_generic_type_with_type_arguments_is_a_literal() {
     let src = "struct Box[T] {\n\tT v\n}\n\nvoid main() {\n\tBox[int]() f = Box[int]() {\n\t\treturn Box{v: 1}\n\t}\n\tprint(f().v)\n}\n";
-    assert_eq!(dif::check_source(src), vec![]);
+    assert_eq!(one(src).id, LONG_LITERAL);
 }
 
 #[test]

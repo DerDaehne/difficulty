@@ -114,7 +114,7 @@ void main() {
 	map[str](?int!str) m = {"k": none}
 	m["j"] = none
 	print(m)
-	?int!str(int) f = ?int!str(int n) {
+	?int!str(int) f = int n {
 		if n == 0 {
 			return none
 		}
@@ -215,7 +215,7 @@ void somes() {
 	m["j"] = some([3])
 	print(m)
 	print(En.V(some(10)))
-	?str!str(str) f = ?str!str(str t) {
+	?str!str(str) f = str t {
 		return some("lit {t}")
 	}
 	print(f("x"))

@@ -139,7 +139,7 @@ void main() {{
 \tprint(LIMIT + {m}.UNIT)
 \tf64(f64, f64, f64, f64) d = {m}.dist
 \tprint(d(0.0, 0.0, 6.0, 8.0))
-\t[]int xs = [1, 2].map(int(int x) {{ return x * {m}.UNIT }})
+\t[]int xs = [1, 2].map(int x {{ return x * {m}.UNIT }})
 \tprint(xs)
 }}
 "
@@ -508,7 +508,7 @@ pub void must(bool fine) {
 }
 
 pub void show() {
-\tint() f = int() { return 1 }
+\tint() f = () { return 1 }
 \tprint(f)
 }
 ";
@@ -527,7 +527,7 @@ fn a_panic_in_a_module_names_its_file() {
         assert!(line.ends_with(at), "{err}");
         assert_eq!(code, 2);
     }
-    let main = "use net.geo\n\nvoid main() {\n\tgeo.show()\n\tint() f = int() { return 1 }\n\tprint(f)\n\tint z = 0\n\tprint(1 / z)\n}\n";
+    let main = "use net.geo\n\nvoid main() {\n\tgeo.show()\n\tint() f = () { return 1 }\n\tprint(f)\n\tint z = 0\n\tprint(1 / z)\n}\n";
     let (out, err, _) = dif(
         &[("main.dif", main), ("net/geo.dif", FAILING)],
         &["run", "main.dif"],
@@ -1001,7 +1001,7 @@ void run{n}() {
 	{q}P({q}P, []{q}P, mut {q}P) fun = f{n}
 	print(fun(p, [], mut m))
 	print(m)
-	int(int) dbl = int(int x) { return {q}mk(x).x * 2 }
+	int(int) dbl = int x { return {q}mk(x).x * 2 }
 	print(dbl(3))
 	Mine{n} mine = {q}P{x: 4}
 	mine.bump()
@@ -1039,7 +1039,7 @@ void run{n}() {
 	h.ps[0].bump()
 	print(h)
 	[]{q}P sorted = [{q}P{x: 3}, {q}P{x: 1}]
-	sorted.sort_by(bool({q}P u, {q}P v) { return u.x < v.x })
+	sorted.sort_by({q}P u, {q}P v { return u.x < v.x })
 	print(sorted)
 	print(sorted.contains({q}P{x: 3}))
 }
@@ -2007,7 +2007,7 @@ fn a_module_that_is_missing_leaves_the_brackets_after_its_names_alone() {
 #[test]
 fn a_void_type_argument_in_a_module_adds_no_message_to_its_user() {
     let main = "use a\n\nvoid main() {\n\tprint(a.f[int](1))\n\ta.go()\n}\n";
-    let a = "use util\n\npub T f[T](T x) {\n\treturn x\n}\npub void go() {\n\tvoid(int) g = void(int a) { print(a) }\n\tutil.id[void(int)](g)(3)\n}\n";
+    let a = "use util\n\npub T f[T](T x) {\n\treturn x\n}\npub void go() {\n\tvoid(int) g = int a { print(a) }\n\tutil.id[void(int)](g)(3)\n}\n";
     let util = "pub T id[T](T a) {\n\treturn a\n}\n";
     let diags = check(&[("main.dif", main), ("a.dif", a), ("util.dif", util)]);
     let in_main: Vec<_> = (diags.iter())

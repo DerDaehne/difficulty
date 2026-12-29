@@ -182,7 +182,7 @@ test \"spins\" {
 
 test \"overflow\" {
     int big = 9223372036854775807
-    expect_panic(\"integer overflow\", void() {
+    expect_panic(\"integer overflow\", () {
         print(big + 1)
     })
 }
@@ -240,13 +240,13 @@ test \"expect inside a loop\" {
 
 test \"wrong panic\" {
     int z = 0
-    expect_panic(\"zzz\", void() {
+    expect_panic(\"zzz\", () {
         print(1 / z)
     })
 }
 
 test \"no panic\" {
-    expect_panic(\"zzz\", void() {
+    expect_panic(\"zzz\", () {
         expect(true)
     })
 }
@@ -390,24 +390,24 @@ int deep(int n) {
 
 test \"contains\" {
 \tint big = 9223372036854775807
-\texpect_panic(\"integer overflow\", void() {
+\texpect_panic(\"integer overflow\", () {
 \t\tprint(big + 1)
 \t})
 \texpect(big > 0)
-\texpect_panic(\"overflow in +\", void() {
+\texpect_panic(\"overflow in +\", () {
 \t\tprint(big + 1)
 \t})
 \texpect(big == 9223372036854775807)
 }
 
 test \"nested call\" {
-\texpect_panic(\"division by zero\", void() {
+\texpect_panic(\"division by zero\", () {
 \t\tprint(deep(3))
 \t})
 }
 
 test \"wrong panic\" {
-\texpect_panic(\"zzz\", void() {
+\texpect_panic(\"zzz\", () {
 \t\tprint(\"before\")
 \t\tprint(deep(1))
 \t})
@@ -415,20 +415,20 @@ test \"wrong panic\" {
 }
 
 test \"no panic\" {
-\texpect_panic(\"zzz\", void() {
+\texpect_panic(\"zzz\", () {
 \t\tprint(\"fine\")
 \t})
 \texpect(true)
 }
 
 test \"expect inside\" {
-\texpect_panic(\"zzz\", void() {
+\texpect_panic(\"zzz\", () {
 \t\texpect(1 == 2)
 \t})
 }
 
 test \"panic after\" {
-\texpect_panic(\"division by zero\", void() {
+\texpect_panic(\"division by zero\", () {
 \t\tprint(deep(0))
 \t})
 \tprint(deep(0))
@@ -472,10 +472,10 @@ fn expect_panic_failures_in_json() {
     let (json, _, _) = d.dif(&["test", "p.dif", "--json"]);
     let at = |needle: &str| at(EXPECT_PANIC, needle);
     // a wrong panic and a block without panic fail with kind `panics` at the call
-    let (l, o) = at("expect_panic(\"zzz\", void() {\n\t\tprint(\"before\")");
+    let (l, o) = at("expect_panic(\"zzz\", () {\n\t\tprint(\"before\")");
     let want = format!("\"failure\":{{\"kind\":\"panics\",\"line\":{l},\"column\":2,\"offset\":{o},\"message\":\"expected a panic containing \\\"zzz\\\", got \\\"division by zero\\\"\",\"values\":[],\"output\":\"before\\n\"}}");
     assert!(json.contains(&want), "{json}");
-    let (l, o) = at("expect_panic(\"zzz\", void() {\n\t\tprint(\"fine\")");
+    let (l, o) = at("expect_panic(\"zzz\", () {\n\t\tprint(\"fine\")");
     let want = format!("\"failure\":{{\"kind\":\"panics\",\"line\":{l},\"column\":2,\"offset\":{o},\"message\":\"expected a panic containing \\\"zzz\\\", but the block finished\",\"values\":[],\"output\":\"fine\\n\"}}");
     assert!(json.contains(&want), "{json}");
     // an `expect` that fails inside the block is a failure of the test, not a panic
@@ -542,7 +542,7 @@ fn expect_panic_leaks_nothing_and_reports_through_the_binary() {
 test \"heap values in the block\" {
 \t[]int xs = [1, 2, 3]
 \tstr s = \"abc\" + \"def\"
-\texpect_panic(\"division by zero\", void() {
+\texpect_panic(\"division by zero\", () {
 \t\tstr t = s + \"x\"
 \t\t[]int ys = [1, 2]
 \t\tys.push(xs[1])
@@ -550,42 +550,42 @@ test \"heap values in the block\" {
 \t\tprint(div(xs[0], xs[0] - 1))
 \t})
 \texpect(xs.len() == 3)
-\texpect_panic(\"division\", void() {
+\texpect_panic(\"division\", () {
 \t\tprint(div(1, 0))
 \t})
 \texpect(s == \"abcdef\")
 }
 
 test \"wrong text\" {
-\texpect_panic(\"zzz\", void() {
+\texpect_panic(\"zzz\", () {
 \t\tprint(div(1, 0))
 \t})
 }
 
 test \"no panic\" {
 \t[]int xs = [1]
-\texpect_panic(\"zzz\", void() {
+\texpect_panic(\"zzz\", () {
 \t\tprint(xs.len())
 \t})
 }
 
 test \"expect fails in the block\" {
-\texpect_panic(\"zzz\", void() {
+\texpect_panic(\"zzz\", () {
 \t\tint z = 1
 \t\texpect(z == 2)
 \t})
 }
 
 test \"panic after\" {
-\texpect_panic(\"division\", void() {
+\texpect_panic(\"division\", () {
 \t\tprint(div(1, 0))
 \t})
 \tprint(div(1, 0))
 }
 ";
     let r = run_test_binary("expect-panic-bin", src);
-    let (l1, o1) = at(src, "expect_panic(\"zzz\", void() {\n\t\tprint(div(1, 0))");
-    let (l2, o2) = at(src, "expect_panic(\"zzz\", void() {\n\t\tprint(xs.len())");
+    let (l1, o1) = at(src, "expect_panic(\"zzz\", () {\n\t\tprint(div(1, 0))");
+    let (l2, o2) = at(src, "expect_panic(\"zzz\", () {\n\t\tprint(xs.len())");
     let (l3, o3) = at(src, "expect(z == 2)");
     let want = [
         ("10\n".to_string(), String::new(), 0),
@@ -623,13 +623,13 @@ fn a_panic_line_on_stderr_is_no_panic_unless_the_block_panics() {
         "use std.io
 
 test \"fake panic line\" {
-\texpect_panic(\"overflow\", void() {
+\texpect_panic(\"overflow\", () {
 \t\tio.eprint(\"panic: overflow\")
 \t})
 }
 
 test \"fake line, real panic\" {
-\texpect_panic(\"overflow\", void() {
+\texpect_panic(\"overflow\", () {
 \t\tio.eprint(\"panic: overflow\")
 \t\tint zero = 0
 \t\tprint(1 / zero)
@@ -654,7 +654,7 @@ fn expect_panic_takes_no_other_signal_for_a_panic() {
     let d = Dir::new("expect-panic-other-signal");
     d.file(
         "x.dif",
-        "use std.io\n\ntest \"killed\" {\n\texpect_panic(\"overflow\", void() {\n\t\tio.eprint(\"panic: overflow (main.dif:1:1)\")\n\t\t_ = io.write_file(\"pipe\", \"0123456789abcdef\".repeat(500000))\n\t})\n}\n",
+        "use std.io\n\ntest \"killed\" {\n\texpect_panic(\"overflow\", () {\n\t\tio.eprint(\"panic: overflow (main.dif:1:1)\")\n\t\t_ = io.write_file(\"pipe\", \"0123456789abcdef\".repeat(500000))\n\t})\n}\n",
     );
     let r = Command::new("sh")
         .current_dir(&d.0)
@@ -677,7 +677,7 @@ fn a_panic_after_a_partial_stderr_line_is_not_reported_as_finished() {
     let d = Dir::new("expect-panic-partial");
     d.file(
         "p.dif",
-        "use std.io\n\ntest \"partial\" {\n\texpect_panic(\"division\", void() {\n\t\t_ = io.write_file(\"/dev/stderr\", \"partial \")\n\t\tint zero = 0\n\t\tprint(1 / zero)\n\t})\n}\n",
+        "use std.io\n\ntest \"partial\" {\n\texpect_panic(\"division\", () {\n\t\t_ = io.write_file(\"/dev/stderr\", \"partial \")\n\t\tint zero = 0\n\t\tprint(1 / zero)\n\t})\n}\n",
     );
     let (out, _, code) = d.dif(&["test", "p.dif"]);
     assert!(out.contains("without a panic message"), "{out}");
@@ -694,7 +694,7 @@ fn a_block_that_never_ends_times_out_and_leaves_no_process() {
     d.file(
         "s.dif",
         "test \"spins\" {
-\texpect_panic(\"never\", void() {
+\texpect_panic(\"never\", () {
 \t\twhile true {
 \t\t}
 \t})
@@ -741,7 +741,7 @@ fn a_block_that_never_ends_times_out_and_leaves_no_process() {
 #[test]
 fn expect_with_a_constant_condition_is_warning_free() {
     // the second test has its own function: after a first failing `expect` the rest is dead code
-    let src = "test \"t\" {\n\texpect(false)\n\texpect(1 > 2)\n\texpect(!true)\n\texpect_panic(\"x\", void() {\n\t\texpect(false)\n\t})\n}\ntest \"u\" {\n\tint n = 1\n\texpect(false && n == 2)\n}\n";
+    let src = "test \"t\" {\n\texpect(false)\n\texpect(1 > 2)\n\texpect(!true)\n\texpect_panic(\"x\", () {\n\t\texpect(false)\n\t})\n}\ntest \"u\" {\n\tint n = 1\n\texpect(false && n == 2)\n}\n";
     let (c, _) = dif::compile_tests("main.dif", src.as_bytes()).unwrap();
     let dir = Dir::new("expect-constant");
     dir.file("t.c", &c);
@@ -779,14 +779,14 @@ int deep(int n) {
 }
 
 test \"forged\" {
-\texpect_panic(\"overflow\", void() {
+\texpect_panic(\"overflow\", () {
 \t\tio.eprint(\"panic: overflow (main.dif:1:1)\")
 \t\tos.exit(2)
 \t})
 }
 
 test \"forged line, real panic\" {
-\texpect_panic(\"division\", void() {
+\texpect_panic(\"division\", () {
 \t\tio.eprint(\"panic: overflow (main.dif:1:1)\")
 \t\tint zero = 0
 \t\tprint(1 / zero)
@@ -794,27 +794,27 @@ test \"forged line, real panic\" {
 }
 
 test \"exit 3\" {
-\texpect_panic(\"x\", void() {
+\texpect_panic(\"x\", () {
 \t\tos.exit(3)
 \t})
 }
 
 test \"exit 0\" {
-\texpect_panic(\"x\", void() {
+\texpect_panic(\"x\", () {
 \t\tos.exit(0)
 \t})
 }
 
 test \"stack overflow\" {
-\texpect_panic(\"stack overflow\", void() {
+\texpect_panic(\"stack overflow\", () {
 \t\tprint(deep(0))
 \t})
 }
 
 test \"nested\" {
-\texpect_panic(\"division\", void() {
+\texpect_panic(\"division\", () {
 \t\tint zero = 0
-\t\texpect_panic(\"division\", void() {
+\t\texpect_panic(\"division\", () {
 \t\t\tprint(1 / zero)
 \t\t})
 \t\tprint(1 / zero)
@@ -822,7 +822,7 @@ test \"nested\" {
 }
 
 test \"out of memory\" {
-\texpect_panic(\"out of memory\", void() {
+\texpect_panic(\"out of memory\", () {
 \t\t[]int z = [0, 0]
 \t\t[][]int big = repeat(z, 4000000000000)
 \t\tprint(big.len())
@@ -857,7 +857,7 @@ fn expect_panic_works_with_a_blocked_sigusr1() {
     let d = Dir::new("expect-panic-blocked");
     d.file(
         "b.dif",
-        "test \"panics\" {\n\texpect_panic(\"division\", void() {\n\t\tint zero = 0\n\t\tprint(1 / zero)\n\t})\n}\n",
+        "test \"panics\" {\n\texpect_panic(\"division\", () {\n\t\tint zero = 0\n\t\tprint(1 / zero)\n\t})\n}\n",
     );
     let r = Command::new("env")
         .current_dir(&d.0)
@@ -877,7 +877,7 @@ fn expect_panic_works_with_an_ignored_sigusr1() {
     let d = Dir::new("expect-panic-ignored");
     d.file(
         "i.dif",
-        "test \"panics\" {\n\texpect_panic(\"division\", void() {\n\t\tint zero = 0\n\t\tprint(1 / zero)\n\t})\n}\n",
+        "test \"panics\" {\n\texpect_panic(\"division\", () {\n\t\tint zero = 0\n\t\tprint(1 / zero)\n\t})\n}\n",
     );
     let r = Command::new("sh")
         .current_dir(&d.0)
@@ -958,11 +958,11 @@ test \"cut\" {
 }
 
 test \"the message is only the first line\" {
-    expect_panic(\"assertion failed: xs == [7]\", void() {
+    expect_panic(\"assertion failed: xs == [7]\", () {
         []int xs = [4]
         assert(xs == [7])
     })
-    expect_panic(\"xs = \", void() {
+    expect_panic(\"xs = \", () {
         []int xs = [4]
         assert(xs == [7])
     })

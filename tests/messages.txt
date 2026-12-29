@@ -1591,25 +1591,25 @@ void main() { expect(1 == 1) }
 void main() { assert(1 == 1) }
 
 ==
-void main() { expect_panic("a", void() { assert(1 == 2) }) }
+void main() { expect_panic("a", () { assert(1 == 2) }) }
 -- 1:15 R18.expect_panic_outside_test: `expect_panic` is used in `main`, but works only inside a test
    in a program assert(cond) aborts
 ->
 void main() { assert(1 == 2) }
 
 ==
-test "a" { expect_panic("{1}", void() { assert(1 == 2) }) }
+test "a" { expect_panic("{1}", () { assert(1 == 2) }) }
 -- 1:25 R18.expect_panic_text: `"{1}"` is not a fixed string, but expect_panic needs its text written out
    write the text in quotes, without {…}
 ->
-test "a" { expect_panic("assert", void() { assert(1 == 2) }) }
+test "a" { expect_panic("assert", () { assert(1 == 2) }) }
 
 ==
-test "a" { expect_panic("", void() { assert(1 == 2) }) }
+test "a" { expect_panic("", () { assert(1 == 2) }) }
 -- 1:25 R18.panics_needs_text: the text for expect_panic is empty
    give the part of the panic message to look for
 ->
-test "a" { expect_panic("assert", void() { assert(1 == 2) }) }
+test "a" { expect_panic("assert", () { assert(1 == 2) }) }
 
 ==
 test "a{1}" { expect(1 == 1) }
@@ -1674,7 +1674,7 @@ void twice(void() f) {
 	f()
 }
 
-void main() { twice(void() { print(1) }) }
+void main() { twice(() { print(1) }) }
 
 ==
 int one[]() { return 1 }

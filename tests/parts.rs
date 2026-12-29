@@ -170,7 +170,7 @@ void main() {
 	print(first() == third())
 	print(first())
 	[]int xs = [3, 1, 2]
-	xs.sort_by(bool(int a, int b) { return a > b })
+	xs.sort_by(int a, int b { return a > b })
 	print(xs)
 }
 "#;

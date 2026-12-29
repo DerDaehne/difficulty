@@ -1,7 +1,7 @@
 // expect: error[R6] 5:3
 void main() {
 	int last = 0
-	bool(int) f = bool(int x) {
+	bool(int) f = int x {
 		last = x
 		return x > 1
 	}

@@ -595,7 +595,7 @@ fn tests_r18() {
         "",
     );
     // a test sees every declaration; `try` needs no error type there; `return` ends it
-    let ok = "enum E { Bad }\nint!E get() {\n    return 1\n}\n\ntest \"a\" {\n    int n = try get()\n    if n == 1 {\n        return\n    }\n    expect(n == 2)\n}\n\ntest \"b\" {\n    expect_panic(\"overflow\", void() {\n        print(1)\n    })\n}\n";
+    let ok = "enum E { Bad }\nint!E get() {\n    return 1\n}\n\ntest \"a\" {\n    int n = try get()\n    if n == 1 {\n        return\n    }\n    expect(n == 2)\n}\n\ntest \"b\" {\n    expect_panic(\"overflow\", () {\n        print(1)\n    })\n}\n";
     assert_eq!(check_source(ok), vec![]);
     // inside a test a lost change is reported like in a function (R6)
     bad(
@@ -736,7 +736,7 @@ fn mutual_recursion_without_effect_reports_once_r13() {
 
 #[test]
 fn call_of_function_parameter_is_an_effect_r13() {
-    let src = "void times(int n, void() body) {\n    for int i in range(n) {\n        body()\n    }\n}\n\nint apply(int(int) f, int x) {\n    return f(x)\n}\n\nvoid main() {\n    times(2, void() {\n        print(1)\n    })\n    int r = apply(int(int v) { return v * 2 }, 21)\n    print(r)\n}\n";
+    let src = "void times(int n, void() body) {\n    for int i in range(n) {\n        body()\n    }\n}\n\nint apply(int(int) f, int x) {\n    return f(x)\n}\n\nvoid main() {\n    times(2, () {\n        print(1)\n    })\n    int r = apply(int v { return v * 2 }, 21)\n    print(r)\n}\n";
     assert_eq!(check_source(src), vec![], "{src}");
 }
 
@@ -769,11 +769,11 @@ fn in_test(body: &str) -> String {
 #[test]
 fn expect_panic_r18() {
     // valid: several calls, a plain literal, a named function, and `panics` is a name again
-    let ok = in_test("expect_panic(\"a\", void() {\n    print(1)\n})\nexpect(true)\nexpect_panic(\"b\", noop)\nint panics = 1\nexpect(panics == 1)");
+    let ok = in_test("expect_panic(\"a\", () {\n    print(1)\n})\nexpect(true)\nexpect_panic(\"b\", noop)\nint panics = 1\nexpect(panics == 1)");
     let ok = format!("{ok}\nvoid noop() {{\n    print(2)\n}}\n");
     assert_eq!(check_source(&ok), vec![], "{ok}");
     // outside a test: in a function and in a literal inside one
-    let src = in_main("expect_panic(\"x\", void() {\n    print(1)\n})");
+    let src = in_main("expect_panic(\"x\", () {\n    print(1)\n})");
     bad(
         &src,
         "R18",
@@ -783,7 +783,7 @@ fn expect_panic_r18() {
     );
     assert_eq!(ids(&src), ["R18.expect_panic_outside_test"]);
     // empty text, not a plain literal (a name, an interpolation, a concatenation)
-    let src = in_test("expect_panic(\"\", void() {\n    print(1)\n})");
+    let src = in_test("expect_panic(\"\", () {\n    print(1)\n})");
     bad(
         &src,
         "R18",
@@ -794,7 +794,7 @@ fn expect_panic_r18() {
     assert_eq!(ids(&src), ["R18.panics_needs_text"]);
     for text in ["m", "\"a{1}\"", "\"a\" + \"b\""] {
         let src = in_test(&format!(
-            "str m = \"a\"\nexpect_panic({text}, void() {{\n    print(m)\n}})"
+            "str m = \"a\"\nexpect_panic({text}, () {{\n    print(m)\n}})"
         ));
         bad(
             &src,
@@ -806,17 +806,15 @@ fn expect_panic_r18() {
         assert_eq!(ids(&src), ["R18.expect_panic_text"], "{text}");
     }
     // the block: no parameters, no result; `try` needs a result type, a failing `expect` is no panic
-    for lit in ["void(int n) {\n    print(n)\n}", "int() {\n    return 1\n}"] {
+    for lit in ["int n {\n    print(n)\n}", "() {\n    return 1\n}"] {
         let src = in_test(&format!("expect_panic(\"m\", {lit})"));
         assert_eq!(check_source(&src).len(), 1, "{src}");
         assert_eq!(check_source(&src)[0].code, "R8", "{src}");
     }
-    let src = in_test("expect_panic(\"m\", void() {\n    int n = try get()\n    print(n)\n})");
+    let src = in_test("expect_panic(\"m\", () {\n    int n = try get()\n    print(n)\n})");
     assert_eq!(ids(&src), ["R12.try_needs_result_fn"], "{src}");
     assert_eq!(
-        check_source(&in_test(
-            "expect_panic(\"m\", void() {\n    expect(1 == 1)\n})"
-        )),
+        check_source(&in_test("expect_panic(\"m\", () {\n    expect(1 == 1)\n})")),
         vec![]
     );
     // count, predefined name, not a value

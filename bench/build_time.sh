@@ -68,7 +68,7 @@ int unit$1(int seed) {
 	for str name, int amount in sums {
 		items.push(Item$1{name: name, amount: amount})
 	}
-	items.sort_by(bool(Item$1 a, Item$1 b) { return a.amount > b.amount })
+	items.sort_by(Item$1 a, Item$1 b { return a.amount > b.amount })
 	Stack[Item$1] stack = Stack{items: items}
 	int total = 0
 	while stack.size() > 0 {
@@ -148,7 +148,7 @@ int unit$1(int seed) {
 			best = Pair{first: dist, second: "point {i} of $1"}
 		}
 	}
-	[]Point$1 far = path.filter(bool(Point$1 p) { return p.x > $(($1 % 6)) })
+	[]Point$1 far = path.filter(Point$1 p { return p.x > $(($1 % 6)) })
 	print_if(sum < 0, "{best} {far}")
 	return int(sum.floor()) % 1000 + best.first + far.len()
 }
@@ -255,7 +255,7 @@ int unit$1(int seed) {
 	int factor = seed % 5 + $(($1 % 3))
 	[]Job$1 queue = []
 	for int i in range(6) {
-		queue.push(Job$1{id: i, cost: int(int x) { return x * factor }})
+		queue.push(Job$1{id: i, cost: int x { return x * factor }})
 	}
 	int rounds = 0
 	int i = 0

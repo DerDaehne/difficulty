@@ -1,0 +1,12 @@
+// expect: error[R26] 9:21
+struct Item {
+	str name
+	int n
+}
+
+void main() {
+	[]Item items = [Item{name: "a", n: 1}, Item{name: "b", n: 3}]
+	print(items.filter(bool(Item a) { return a.n > 2 }))
+	print(items.map(f64(Item a) { return 1 }))
+	print(items.map(?str(Item a) { return none }))
+}

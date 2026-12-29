@@ -140,7 +140,7 @@ fn a_test_runs_its_defers_unless_it_fails() {
 
 test \"passes\" {
 	defer expect(1 + 1 == 2)
-	void() f = void() { defer print(\"in the literal\") }
+	void() f = () { defer print(\"in the literal\") }
 	f()
 	defer print(\"passes ends\")
 	print(\"body\")
@@ -166,7 +166,7 @@ test \"deferred expect fails\" {
 
 test \"abort in a block\" {
 	defer print(\"after the block\")
-	expect_panic(\"index\", void() {
+	expect_panic(\"index\", () {
 		defer print(\"never shown\")
 		[]int xs = []
 		print(xs[0])
@@ -259,7 +259,7 @@ pub int with_log(str name, int(Log) f) {
 
 void main() {
 	defer log.open(\"a\").end()
-	int n = log.with_log(\"b\", int(log.Log l) {
+	int n = log.with_log(\"b\", log.Log l {
 		defer l.end()
 		return 3
 	})
@@ -445,10 +445,10 @@ fn a_deferred_change_that_no_way_out_reads_is_lost_at_its_line() {
         // `break` runs the calls of the loop, not those around it
         ("\tdefer log.push(1)\n\tfor int i in range(3) {\n\t\tlog = [i]\n\t\tbreak\n\t}\n\tlog = []", 3),
         // `return` in a literal runs the calls of the literal
-        ("\tdefer log.push(1)\n\tlog = [1]\n\tint() f = int() { return 1 }\n\tlog = []\n\tprint(f())", 2),
+        ("\tdefer log.push(1)\n\tlog = [1]\n\tint() f = () { return 1 }\n\tlog = []\n\tprint(f())", 2),
         // the value of a branch is settled before
         ("\tint m = if b {\n\t\tint n = 1\n\t\tdefer bump(mut n)\n\t\tn\n\t} else {\n\t\t2\n\t}\n\tprint(m)", 3),
-        ("\tvoid() f = void() {\n\t\t[]int xs = []\n\t\tdefer xs.push(1)\n\t\tprint(xs)\n\t}\n\tf()\n\tlog.push(1)", 3),
+        ("\tvoid() f = () {\n\t\t[]int xs = []\n\t\tdefer xs.push(1)\n\t\tprint(xs)\n\t}\n\tf()\n\tlog.push(1)", 3),
     ];
     for (text, line) in lost {
         assert_eq!(lost_in(text), [line], "{text}");

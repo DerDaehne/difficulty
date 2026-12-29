@@ -10,7 +10,7 @@ mod dif_command;
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 
 /// Two files; the program aborts in the runtime, called from the second one.
-const MAIN: &str = "use lib.shelf\n\nvoid main() {\n\tprint(shelf.pick([4, 5], 1))\n\tprint(shelf.pick([4, 5], 2))\n}\n\ntest \"inside\" {\n\texpect(shelf.pick([4, 5], 0) == 4)\n\texpect_panic(\"out of bounds\", void() {\n\t\tprint(shelf.pick([4, 5], 7))\n\t})\n}\n\ntest \"outside\" {\n\tprint(shelf.pick([4, 5], 2))\n}\n\ntest \"values\" {\n\t[]str names = [\"a\", \"b\"]\n\tassert(names.len() == 3)\n}\n";
+const MAIN: &str = "use lib.shelf\n\nvoid main() {\n\tprint(shelf.pick([4, 5], 1))\n\tprint(shelf.pick([4, 5], 2))\n}\n\ntest \"inside\" {\n\texpect(shelf.pick([4, 5], 0) == 4)\n\texpect_panic(\"out of bounds\", () {\n\t\tprint(shelf.pick([4, 5], 7))\n\t})\n}\n\ntest \"outside\" {\n\tprint(shelf.pick([4, 5], 2))\n}\n\ntest \"values\" {\n\t[]str names = [\"a\", \"b\"]\n\tassert(names.len() == 3)\n}\n";
 const SHELF: &str = "pub int pick([]int xs, int i) {\n\treturn xs[i]\n}\n";
 
 const RUN: (&str, &str, i32) = (

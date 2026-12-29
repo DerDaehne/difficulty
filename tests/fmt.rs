@@ -1157,10 +1157,10 @@ fn forms_inside_each_other_keep_their_meaning() {
         }
     }
     let compiled = |src: &String| {
-        let before = dif::compile("main.dif", src.as_bytes()).ok()?;
+        let before = compile_shorter(src).ok()?;
         let new = assert_only_forms_change("forms", src);
-        let after = dif::compile("main.dif", new.as_bytes())
-            .unwrap_or_else(|d| panic!("{d:#?}\n{src}\n--- got\n{new}"));
+        let after =
+            compile_shorter(&new).unwrap_or_else(|d| panic!("{d:#?}\n{src}\n--- got\n{new}"));
         assert_eq!(other_line(&before, &after), None, "{src}\n--- got\n{new}");
         Some(())
     };
@@ -1181,7 +1181,7 @@ const NEW_FORMS: &str = include_str!("fmt/new_forms.dif");
 #[test]
 fn every_old_form_becomes_the_canonical_one_and_the_program_compiles() {
     assert_layout(OLD_FORMS, NEW_FORMS);
-    dif::compile("main.dif", NEW_FORMS.as_bytes()).unwrap();
+    compile_shorter(NEW_FORMS).unwrap();
 }
 
 /// The `.dif` files of the repository that parse, by path, and the examples of the spec.
@@ -1226,11 +1226,25 @@ fn comments(src: &str) -> Vec<&str> {
         .collect()
 }
 
+/// `dif fmt` leaves the return type of a function literal; `dif fix` removes it where it is an
+/// error, and nothing else here.
+fn without_long_literals(src: &str) -> String {
+    let found = dif::check_source(src);
+    match found.iter().all(|d| d.id == "R26.literal_return_type") {
+        true => dif::fix_source("main.dif", src, false).0,
+        false => src.to_string(),
+    }
+}
+
+fn compile_shorter(src: &str) -> Result<String, Vec<dif::diag::Diag>> {
+    dif::compile("main.dif", without_long_literals(src).as_bytes())
+}
+
 fn assert_only_forms_change(name: &str, src: &str) -> String {
     let once = formatted(src).unwrap_or_else(|d| panic!("{name}: {d:#?}\n{src}"));
     assert_eq!(comments(&once), comments(src), "{name}: comments");
     assert!(parses(&once), "{name}: no longer parses\n{once}");
-    let types = dif::check_bytes(name, once.as_bytes()).is_empty();
+    let types = dif::check_source(&without_long_literals(&once)).is_empty();
     let (before, after) = (meaning::tree(src, types), meaning::tree(&once, types));
     if before != after {
         let differs = before.lines().zip(after.lines()).find(|(a, b)| a != b);
@@ -2118,9 +2132,9 @@ fn with_types(statement: &str) -> String {
 
 fn assert_typed(old: &str, new: &str) {
     let (old, new) = (with_types(old), with_types(new));
-    dif::compile("main.dif", old.as_bytes()).unwrap_or_else(|d| panic!("{d:#?}\n{old}"));
+    compile_shorter(&old).unwrap_or_else(|d| panic!("{d:#?}\n{old}"));
     assert_layout(&old, &new);
-    dif::compile("main.dif", new.as_bytes()).unwrap_or_else(|d| panic!("{d:#?}\n{new}"));
+    compile_shorter(&new).unwrap_or_else(|d| panic!("{d:#?}\n{new}"));
 }
 
 /// The statement stays although another one in the same function changes.

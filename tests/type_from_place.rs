@@ -530,7 +530,7 @@ fn an_error_in_an_argument_is_reported_once() {
         "Tree[int] x = Tree.Leaf(foo)",
         "bool x = Tree.Leaf(1) == Tree.Leaf(foo)",
         "bool x = Tree.Leaf(foo) == Tree.Leaf(1)",
-        "run(1, int(int a) { return foo })",
+        "run(1, int a { return foo })",
         // no place: the unknown name is the reason, not the missing type
         "print(id(foo))",
         "print(Tree.Leaf(foo))",
@@ -811,7 +811,7 @@ fn a_fix_in_the_head_keeps_the_error_in_the_body() {
 fn an_error_in_a_literal_in_the_head_stops_the_fix() {
     let more = "bool both([]int xs, int() f) {\n\treturn xs.len() == f()\n}\n\n";
     let src = format!(
-        "{DECLS}{more}void main() {{\n\tif both(empty[int](), int() {{\n\t\tprint(nope)\n\t\treturn 0\n\t}}) {{\n\t\tprint(1)\n\t}}\n}}\n"
+        "{DECLS}{more}void main() {{\n\tif both(empty[int](), () {{\n\t\tprint(nope)\n\t\treturn 0\n\t}}) {{\n\t\tprint(1)\n\t}}\n}}\n"
     );
     let (out, _, n) = dif::fix_source("main.dif", &src, false);
     assert_eq!((out, n), (src, 0));

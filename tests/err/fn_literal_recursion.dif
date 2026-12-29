@@ -1,6 +1,6 @@
 // expect: error[R4] 7:14
 void main() {
-	int(int) fact = int(int n) {
+	int(int) fact = int n {
 		if n <= 1 {
 			return 1
 		}

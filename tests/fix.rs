@@ -972,6 +972,8 @@ void main() {
 }
 "#;
 
+const LONG_LITERAL: &str = "R26.literal_return_type";
+
 /// The heads that `dif fix` shortens, in the order of the program.
 const HEADS: [(&str, &str); 8] = [
     ("bool(Item a) {", "Item a {"),
@@ -998,24 +1000,29 @@ fn function_literals_lose_the_return_type_their_place_tells() {
     assert_eq!(dif::fix_source("main.dif", &out, false), (out, vec![], 0));
 }
 
+/// The output is that of the program from when its literals were valid as they are.
 #[test]
-fn a_function_literal_without_its_return_type_makes_the_same_c() {
+fn a_program_prints_the_same_without_the_needless_return_types() {
     let (out, _, _) = dif::fix_source("main.dif", OLD_LITERALS, false);
-    let c = |src: &str| {
-        let c = dif::compile("main.dif", src.as_bytes()).unwrap();
-        c.chars()
-            .filter(|c| !c.is_ascii_digit())
-            .collect::<String>()
-    };
-    assert_eq!(c(&out), c(OLD_LITERALS));
+    let dir = std::env::temp_dir().join(format!("dif-fix-old-literals-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("main.dif"), out).unwrap();
+    let mut dif = dif_command::dif();
+    let ran = dif.current_dir(&dir).args(["run", "main.dif"]).output();
+    std::fs::remove_dir_all(&dir).unwrap();
+    let printed = String::from_utf8(ran.unwrap().stdout).unwrap();
+    assert_eq!(
+        printed,
+        "[\"b\"]\n[2, 2]\n1\n2\n41\n1\n2\nok\n2\n[1, 1]\n[1, 2]\n"
+    );
 }
 
 #[test]
-fn a_return_type_that_a_comment_holds_back_is_only_a_note() {
-    let (_, left, _) = dif::fix_source("main.dif", OLD_LITERALS, true);
-    assert_eq!(ids(&left), ["H2.literal_ret"]);
-    assert_eq!(left[0].fix, None);
-    assert_eq!(ids(&dif::check_source(OLD_LITERALS)), [""; 0]);
+fn a_return_type_that_a_comment_holds_back_is_valid() {
+    let (out, left, _) = dif::fix_source("main.dif", OLD_LITERALS, true);
+    assert_eq!(left, vec![]);
+    assert!(out.contains("map(int( // why\n"));
+    assert_eq!(ids(&dif::check_source(OLD_LITERALS)), [LONG_LITERAL; 8]);
 }
 
 #[test]
@@ -1028,9 +1035,6 @@ fn a_return_type_that_the_place_does_not_tell_stays() {
         "print([1].map(?int(int x) { return if x > 1: x else: none }))",
         "print([1].map(map[str]?int(int x) { return {\"a\": some x, \"b\": none} }))",
         "print([1].map(int!str(int x) { return x }))",
-        // a whole number alone may become another number: its type is written
-        "print([1].map(int(int x) { return 1 }))",
-        "print(gen(int() { return 2 }))",
         // parameters over several lines keep their layout
         "int(int, int) f = int(int sum,\n\t\tint x) { return sum + x }\n\tprint(f(1, 2))",
         "int(int, int) f = int(\n\t\tint sum, int x\n\t) { return sum + x }\n\tprint(f(1, 2))",
@@ -1101,7 +1105,7 @@ fn fix_finds_the_old_literals_after_fmt_too() {
 }
 
 #[test]
-fn the_note_on_a_literal_names_its_type_and_the_short_head() {
+fn the_error_of_a_literal_names_its_type_and_shows_it_without() {
     let dir = std::env::temp_dir().join(format!("dif-fix-literal-note-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let src = "void main() {\n\tprint([1, 2].filter(bool(int x) { return x > 1 }))\n}\n";
@@ -1112,24 +1116,24 @@ fn the_note_on_a_literal_names_its_type_and_the_short_head() {
             .args(args)
             .output()
             .unwrap();
-        assert_eq!(out.status.code(), Some(0));
+        assert_eq!(out.status.code(), Some(1));
         [out.stdout, out.stderr].map(|b| String::from_utf8(b).unwrap())
     };
-    let msg =
-        "this function literal names its return type `bool`, but the place or the value tells it";
-    let [_, text] = run(&["check", "--hints", "main.dif"]);
-    let [json, _] = run(&["check", "--hints", "--json", "main.dif"]);
+    let msg = "this function literal names its return type `bool`, but its place already tells it";
+    let [_, text] = run(&["check", "main.dif"]);
+    let [json, _] = run(&["check", "--json", "main.dif"]);
     std::fs::remove_dir_all(&dir).unwrap();
     assert!(
-        text.contains(&format!("main.dif:2:22: note[H2]: {msg}\n")),
+        text.contains(&format!("main.dif:2:22: error[R26]: {msg}\n")),
         "{text}"
     );
-    assert!(text.contains("hint: write int x { … }\n"), "{text}");
+    assert!(text.contains("hint: write int x: x > 1\n"), "{text}");
     for part in [
-        "\"id\":\"H2.literal_ret\",\"severity\":\"note\"".to_string(),
+        format!("\"id\":\"{LONG_LITERAL}\",\"severity\":\"error\""),
         "\"line\":2,\"col\":22".to_string(),
         format!("\"message\":\"{msg}\""),
-        "\"hint\":\"write int x { … }\"".to_string(),
+        "\"hint\":\"write int x: x > 1\"".to_string(),
+        "\"fix\":{\"offset\":35,\"end\":47,\"text\":\"int x \"}".to_string(),
     ] {
         assert!(json.contains(&part), "{part}\n{json}");
     }

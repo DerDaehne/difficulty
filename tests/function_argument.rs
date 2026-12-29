@@ -48,7 +48,7 @@ fn test_map_reports_every_argument_that_is_no_function() {
     mismatch("print(xs.map(o))", &format!("{takes} ?(int(int))"), "-");
     mismatch("print(xs.map(xs))", &format!("{takes} []int"), "-");
     mismatch(
-        "print(xs.map(some(int(int n) { return n })))",
+        "print(xs.map(some(int n { return n })))",
         "expected int(int), found ?(int(int))",
         "remove `some(…)` around the function",
     );

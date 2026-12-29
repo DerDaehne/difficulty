@@ -293,10 +293,15 @@ fn a_variable_or_function_of_the_name_keeps_its_uses() {
 /// `Name() { … }` of a typedef stays a function literal (R26).
 #[test]
 fn a_literal_that_returns_a_typedef_is_unchanged() {
-    let src = source("\tint() f = Id() { return 4 }\n\tprint(f())\n");
-    assert_eq!(run(&src), "4\n");
-    let src = source("\tPoint() f = P() { return Point{x: 1} }\n\tprint(f())\n");
-    assert_eq!(run(&src), "Point{x: 1}\n");
+    for (ty, literal, want) in [
+        ("int", "Id() { return 4 }", "4\n"),
+        ("Point", "P() { return Point{x: 1} }", "Point{x: 1}\n"),
+    ] {
+        let src = source(&format!("\t{ty}() f = {literal}\n\tprint(f())\n"));
+        let ids: Vec<_> = dif::check_source(&src).iter().map(|d| d.id).collect();
+        assert_eq!(ids, ["R26.literal_return_type"], "{literal}");
+        assert_eq!(run(&dif::fix_source("main.dif", &src, false).0), want);
+    }
 }
 
 fn dif(args: &[&str], dir: &std::path::Path) -> String {

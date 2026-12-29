@@ -50,7 +50,7 @@ pub int fourth_of(int([]int) f, []int xs) {
 }
 
 pub int fourth_later([]int xs) {
-	int() f = int() { return xs[3] }
+	int() f = () { return xs[3] }
 	return f()
 }
 

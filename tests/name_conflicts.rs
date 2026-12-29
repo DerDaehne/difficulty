@@ -42,7 +42,7 @@ fn test_a_second_declaration_is_the_only_message() {
         ),
         (
             "percent",
-            "int(int) percent = int(int x) { return x }\n\tprint(percent(3))",
+            "int(int) percent = int x { return x }\n\tprint(percent(3))",
         ),
         (
             "Shape",
@@ -62,7 +62,7 @@ fn test_a_second_declaration_is_the_only_message() {
         ),
         (
             "percent",
-            "int(int) g = int(int percent) { return percent * 2 }\n\tprint(g(1))",
+            "int(int) g = int percent { return percent * 2 }\n\tprint(g(1))",
         ),
         (
             "n",

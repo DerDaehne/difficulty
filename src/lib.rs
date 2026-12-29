@@ -13,6 +13,7 @@ pub mod generics;
 pub mod lexer;
 pub mod live;
 pub mod load;
+mod long_literal;
 pub mod parser;
 mod std_text;
 mod value_hint;
@@ -78,7 +79,7 @@ impl Reported {
 /// Checks the start file and all modules it uses; errors, or with `hints` and without
 /// errors the hints.
 pub fn check_program(start: &Start, source: &dyn Source, hints: bool) -> Checked {
-    on_big_stack(|| match front(start, source) {
+    on_big_stack(|| match checked(start, source) {
         Ok(program) if hints => Checked {
             diags: program.hints,
             ..Checked::default()
@@ -94,8 +95,7 @@ const FIX_ROUNDS: usize = 10;
 /// `dif fix` on one source (spec §0.3a): applies the fixes of the diagnostics from back to front,
 /// checks again, and repeats until no diagnostic has a fix left, at most 10 rounds. Of two
 /// overlapping fixes in a round the one with the smaller offset is applied; the other waits for
-/// the next round. Notes are included only with `hints`, but the old form of a function literal
-/// (`H2.literal_ret`) is always rewritten. Returns the new source, the diagnostics
+/// the next round. Notes are included only with `hints`. Returns the new source, the diagnostics
 /// that remain and the number of fixes applied.
 pub fn fix_source(file: &str, src: &str, hints: bool) -> (String, Vec<Diag>, usize) {
     fix_program(
@@ -113,17 +113,12 @@ pub fn fix_program(start: &Start, source: &dyn Source, hints: bool) -> (String, 
             bytes: text.as_bytes(),
             ..*start
         };
-        let mut diags = check_program(&start, source, true).diags;
-        let old_form = |d: &Diag| d.id == "H2.literal_ret" && d.fix.is_some();
-        diags.retain(|d| hints || d.severity() == "error" || old_form(d));
-        diags
+        check_program(&start, source, hints).diags
     };
-    let (text, mut diags, applied) = match lexer::decode(start.bytes) {
+    match lexer::decode(start.bytes) {
         Ok(src) => fix_with(start.path, src, diags_of),
         Err(_) => (String::new(), check_program(start, source, hints).diags, 0),
-    };
-    diags.retain(|d| hints || d.severity() == "error");
-    (text, diags, applied)
+    }
 }
 
 fn fix_with(
@@ -250,7 +245,7 @@ pub fn compile_program(start: &Start, source: &dyn Source) -> Result<String, Che
 /// The C of a program, to be compiled as one file or in parts.
 pub fn program_code(start: &Start, source: &dyn Source) -> Result<Code, Checked> {
     on_big_stack(|| {
-        let program = front(start, source)?;
+        let program = checked(start, source)?;
         if let Some(d) = checker::main_diag(&program.modules[0]) {
             return Err(Checked::one(d, start.path));
         }
@@ -289,6 +284,19 @@ impl Front {
             info: &self.info,
         }
     }
+}
+
+/// The program with `R26.literal_return_type`, which only a program without other errors gets.
+fn checked(start: &Start, source: &dyn Source) -> Result<Front, Checked> {
+    let mut program = front(start, source)?;
+    let diags = long_literal::errors(&mut program, start, source);
+    if diags.is_empty() {
+        return Ok(program);
+    }
+    Err(Checked {
+        diags,
+        ..Checked::default()
+    })
 }
 
 /// Loads the program and checks all its files. Every diagnostic leaves the check here, so
@@ -522,7 +530,7 @@ pub fn compile_tests(file: &str, bytes: &[u8]) -> Result<(String, Vec<TestMeta>)
 /// form is not checked (R1).
 pub fn tests_code(start: &Start, source: &dyn Source) -> Result<(Code, Vec<TestMeta>), Checked> {
     on_big_stack(|| {
-        let program = front(start, source)?;
+        let program = checked(start, source)?;
         let tests = (program.modules[0].decls.iter())
             .filter_map(|d| match d {
                 ast::Decl::Test(t) => Some(TestMeta {

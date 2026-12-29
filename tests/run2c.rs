@@ -821,7 +821,7 @@ fn captures_inside_lines_loops() {
 
 void!io.IoErr main() {
     int n = 7
-    void!io.IoErr() f = void!io.IoErr() {
+    void!io.IoErr() f = () {
         for str l in try io.lines() {
             print("{l} {n}")
         }

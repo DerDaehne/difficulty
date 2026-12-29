@@ -746,7 +746,7 @@ fn only_the_names_declared_with_a_star_are_silent() {
 
 #[test]
 fn a_function_literal_belongs_to_its_function() {
-    let src = "void f(int *p) {\n\tvoid() g = void() {\n\t\t*p = 1\n\t}\n\tg()\n}\n";
+    let src = "void f(int *p) {\n\tvoid() g = () {\n\t\t*p = 1\n\t}\n\tg()\n}\n";
     let want = format!("1:12 int p, or mut int p{BY_REFERENCE}{BODY_P}");
     pointer_messages(src, &[&want]);
 }

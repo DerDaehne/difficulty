@@ -5,5 +5,5 @@ void run(void(mut int) f) {
 	print(n)
 }
 void main() {
-	run(void(mut int v) { v += 1 })
+	run(mut int v { v += 1 })
 }

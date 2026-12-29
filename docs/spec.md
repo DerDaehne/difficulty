@@ -31,9 +31,8 @@ Ein Verstoß gegen eine Regel trägt deren Nummer: `error[R13]`. Schreibfehler, 
 | `S3` | `&&` und `\|\|` gemischt ohne Klammern |
 | `S4` | Ausdruck als Anweisung, der weder Aufruf noch Zuweisung ist |
 | `H1` | Hinweis (kein Fehler, §0.1 „Hinweise“): `H1.param_copy`; nur mit `dif check --hints`, Severity `note`, Exit-Code bleibt 0 |
-| `H2` | Hinweis wie `H1`: `H2.literal_ret`, ein Funktionsliteral nennt einen Rückgabetyp, den es nicht braucht (R26); `dif fix` entfernt ihn auch ohne `--hints` |
 
-**Hinweise.** Ein Hinweis ist eine Meldung, die kein Fehler ist: `dif check --hints` liefert sie zusätzlich, wenn die Datei fehlerfrei ist (ohne `--hints` gibt es keine). Ihr Code beginnt mit `H` (`H1`, `H2`, je Art), sie hat dieselbe ID-Form wie ein Fehler, und die Zeile heißt `main.dif:1:18: note[H1]: …` statt `error[…]`; in `--json` ist `"severity"` `"note"`. Hinweise ändern den Exit-Code nicht (0, §0.4). Die Regeln des Programms ändern sie nie: ein Hinweis nennt nur, was das erzeugte Programm teurer macht als nötig (`H1`) oder was im Quelltext überflüssig ist (`H2`).
+**Hinweise.** Ein Hinweis ist eine Meldung, die kein Fehler ist: `dif check --hints` liefert sie zusätzlich, wenn die Datei fehlerfrei ist (ohne `--hints` gibt es keine). Ihr Code beginnt mit `H` (`H1`), sie hat dieselbe ID-Form wie ein Fehler, und die Zeile heißt `main.dif:1:18: note[H1]: …` statt `error[…]`; in `--json` ist `"severity"` `"note"`. Hinweise ändern den Exit-Code nicht (0, §0.4). Die Regeln des Programms ändern sie nie: ein Hinweis nennt nur, was das erzeugte Programm teurer macht als nötig (`H1`).
 
 Jede Meldung nennt Datei, Zeile und Spalte (beide ab 1; Spalten zählen Zeichen, also Unicode-Codepoints), eine Ursache und, wo möglich, einen Hinweis, der den Fehler behebt. `--json` liefert zusätzlich den Byte-Offset. Bei Operatoren zeigt die Position auf den Operator. Meldungen sind englisch (`--lang de` für Deutsch).
 
@@ -92,7 +91,7 @@ Die Textausgabe ändert sich dadurch nicht. Beispiel (`var x = 5` in Zeile 2 von
 {"v":1,"code":"R2","id":"R2.decl_needs_type","severity":"error","file":"main.dif","line":2,"col":5,"offset":18,"message":"`x` has no type: `var` does not say which one","hint":"the value is an int, so write int x = 5","fix":{"offset":18,"end":26,"text":"int x = "}}
 ```
 
-**`dif fix [--hints] <datei.dif | ordner>`** wendet diese `fix` an. Ein Ordner wird rekursiv und sortiert nach `.dif`-Dateien durchsucht (wie `dif test`). Je Datei prüft `dif fix` wie `dif check`, schreibt alle `fix` von hinten nach vorn in den Text, prüft neu und wiederholt das, bis keine Diagnose mehr einen `fix` hat, höchstens 10 Runden. Überlappen sich zwei `fix` einer Runde (`offset` des zweiten liegt vor dem `end` des ersten, oder beide beginnen an derselben Stelle), gilt der mit dem kleineren `offset`, bei gleichem `offset` der mit dem kleineren `end`, bei beiden gleich der zuerst gemeldete; der andere kommt höchstens in einer späteren Runde zum Zug, wenn seine Meldung dann noch besteht. Ohne `--hints` gehen nur Fehler und `H2.literal_ret` in die Prüfung, mit `--hints` alle Hinweise (§0.1, sobald die Datei fehlerfrei ist); ein `H2.literal_ret` ohne `fix` nennt nur `--hints`. Ein `fix`, dessen Bereich nicht im Text liegt oder ein Zeichen zerschneidet, wird nicht angewandt. Die Datei wird nur geschrieben, wenn sich ihr Text ändert: in eine neue Temp-Datei im selben Ordner (ihr Name besteht schon, wird die Datei nie angefasst, sondern ein anderer Name genommen), auf die Platte geschrieben und dann umbenannt; sie behält die Zugriffsrechte der alten Datei. Eine Datei, die sich für den Benutzer nicht zum Schreiben öffnen lässt (Modus ohne Schreibrecht des Besitzers, fremde Datei, ACL), bleibt unverändert (Exit 2, Meldung `cannot write <datei>: file is read-only`). Ein symbolischer Link bleibt ein Link: geschrieben wird die Datei, auf die er zeigt (bei einem Link ins Leere ist die Datei nicht lesbar, Exit 2). Je geänderter Datei stehen auf stdout zuerst die geänderten Zeilen und dann `fixed <n> in <datei>` (`n` = Zahl der angewandten `fix`). Verglichen wird der Inhalt vor dem ersten Schreiben mit dem nach dem letzten, Zwischenrunden erscheinen nicht. Jeder Block benachbarter geänderter Zeilen ist eine Zeile `<datei>:<zeile>`, dann alle alten Zeilen hinter `  - `, dann alle neuen hinter `  + `, ganz, mit ihrer Einrückung und ohne Zeilenende; `<zeile>` zählt in der neuen Datei, und wurden nur Zeilen entfernt, ist es die Nummer der Zeile, die nun dort steht. Nichts wird gekürzt. Unterscheidet sich eine Datei nur in Zeilenenden, steht nur die `fixed`-Zeile. Danach folgen auf stderr die verbleibenden Diagnosen im Textformat von `dif check`. Eine Datei mit `L1.utf16` oder `L1.invalid_utf8` bleibt unverändert. Exit-Codes: §0.4. Beispiel: `dif fix main.dif` macht aus `var x = 5;` die Zeile `int x = 5` (`R2.decl_needs_type`, `L3.semicolon`), zeigt beide Zeilen und meldet `fixed 2 in main.dif`.
+**`dif fix [--hints] <datei.dif | ordner>`** wendet diese `fix` an. Ein Ordner wird rekursiv und sortiert nach `.dif`-Dateien durchsucht (wie `dif test`). Je Datei prüft `dif fix` wie `dif check`, schreibt alle `fix` von hinten nach vorn in den Text, prüft neu und wiederholt das, bis keine Diagnose mehr einen `fix` hat, höchstens 10 Runden. Überlappen sich zwei `fix` einer Runde (`offset` des zweiten liegt vor dem `end` des ersten, oder beide beginnen an derselben Stelle), gilt der mit dem kleineren `offset`, bei gleichem `offset` der mit dem kleineren `end`, bei beiden gleich der zuerst gemeldete; der andere kommt höchstens in einer späteren Runde zum Zug, wenn seine Meldung dann noch besteht. Ohne `--hints` gehen nur Fehler in die Prüfung, mit `--hints` auch die Hinweise (§0.1, sobald die Datei fehlerfrei ist). Ein `fix`, dessen Bereich nicht im Text liegt oder ein Zeichen zerschneidet, wird nicht angewandt. Die Datei wird nur geschrieben, wenn sich ihr Text ändert: in eine neue Temp-Datei im selben Ordner (ihr Name besteht schon, wird die Datei nie angefasst, sondern ein anderer Name genommen), auf die Platte geschrieben und dann umbenannt; sie behält die Zugriffsrechte der alten Datei. Eine Datei, die sich für den Benutzer nicht zum Schreiben öffnen lässt (Modus ohne Schreibrecht des Besitzers, fremde Datei, ACL), bleibt unverändert (Exit 2, Meldung `cannot write <datei>: file is read-only`). Ein symbolischer Link bleibt ein Link: geschrieben wird die Datei, auf die er zeigt (bei einem Link ins Leere ist die Datei nicht lesbar, Exit 2). Je geänderter Datei stehen auf stdout zuerst die geänderten Zeilen und dann `fixed <n> in <datei>` (`n` = Zahl der angewandten `fix`). Verglichen wird der Inhalt vor dem ersten Schreiben mit dem nach dem letzten, Zwischenrunden erscheinen nicht. Jeder Block benachbarter geänderter Zeilen ist eine Zeile `<datei>:<zeile>`, dann alle alten Zeilen hinter `  - `, dann alle neuen hinter `  + `, ganz, mit ihrer Einrückung und ohne Zeilenende; `<zeile>` zählt in der neuen Datei, und wurden nur Zeilen entfernt, ist es die Nummer der Zeile, die nun dort steht. Nichts wird gekürzt. Unterscheidet sich eine Datei nur in Zeilenenden, steht nur die `fixed`-Zeile. Danach folgen auf stderr die verbleibenden Diagnosen im Textformat von `dif check`. Eine Datei mit `L1.utf16` oder `L1.invalid_utf8` bleibt unverändert. Exit-Codes: §0.4. Beispiel: `dif fix main.dif` macht aus `var x = 5;` die Zeile `int x = 5` (`R2.decl_needs_type`, `L3.semicolon`), zeigt beide Zeilen und meldet `fixed 2 in main.dif`.
 
 ### 0.3b Anordnung des Quelltexts: `dif fmt`
 
@@ -176,7 +175,6 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | ID | Fix | Meldung |
 |---|---|---|
 | `H1.param_copy` |  | `…` is changed here but taken without mut: every call copies it unless the caller passes its last use |
-| `H2.literal_ret` | ja | this function literal names its return type `…`, but the place or the value tells it |
 | `L1.invalid_utf8` |  | byte … is not valid UTF-8 |
 | `L1.invisible` | ja | invisible character U+… is only allowed in strings and comments |
 | `L1.non_ascii` |  | `…` is used in the code, but is only allowed in strings and comments (the name `…` contains `…`, which is not an ASCII letter) |
@@ -443,6 +441,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R25.named_argument` | ja | `…` cannot take an argument by name (`…:`) (this call of `…` leaves out an argument, but default values do not exist) |
 | `R26.block_argument` | ja | the block after the call of `…` is not an argument |
 | `R26.function_not_value` |  | `…` is a function and can only be called or passed as an argument |
+| `R26.literal_return_type` | ja | this function literal names its return type `…`, but its place already tells it (oder: `the value it returns already tells it`, `it returns no value`) |
 | `R27.constraint_every_type` | ja | `…` is not a constraint: every type has it |
 | `R27.constraint_unknown` |  | `…` is not a constraint |
 | `R27.empty_type_params` | ja | `…[]` names no type parameter; remove `[]` |
@@ -2335,7 +2334,7 @@ Teil 2c legt fest:
 
 Teil 2d legt fest (Funktionsliterale, R26):
 
-- **Wirkung eines Aufrufs mit Literal.** Ein Aufruf hat eine Wirkung, wenn die Funktion oder Methode eine hat (wie oben) oder eines seiner Literale . Ein Literal hat eine Wirkung, wenn sein Rumpf `print` oder `io.eprint` aufruft, C ruft oder einen Aufruf mit Wirkung enthält, darunter eine Methode, die hinter einen Griff schreibt; ändert er nur seine eigenen Parameter und Variablen, hat er keine (an einem Namen der Umgebung darf er nichts ändern, R6). Ein Aufruf einer eingebauten Methode wie `any` hat nur die Wirkung seines Literals. Darum ist `xs.any(bool(int x) { print(x) … })` als Anweisung gültig, `xs.filter(bool(int x) { return x > 1 })` dagegen `R13`, Meldung `` result of `xs.filter(bool(int x) { return x > 1 })` is never used ``, Hinweis `` use it, or discard it explicitly with `_ = xs.filter(bool(int x) { return x > 1 })` ``. Steht der Aufruf über mehrere Zeilen, zeigt die Meldung seinen Text mit einem Leerzeichen für jeden Zeilenumbruch samt Einrückung.
+- **Wirkung eines Aufrufs mit Literal.** Ein Aufruf hat eine Wirkung, wenn die Funktion oder Methode eine hat (wie oben) oder eines seiner Literale . Ein Literal hat eine Wirkung, wenn sein Rumpf `print` oder `io.eprint` aufruft, C ruft oder einen Aufruf mit Wirkung enthält, darunter eine Methode, die hinter einen Griff schreibt; ändert er nur seine eigenen Parameter und Variablen, hat er keine (an einem Namen der Umgebung darf er nichts ändern, R6). Ein Aufruf einer eingebauten Methode wie `any` hat nur die Wirkung seines Literals. Darum ist `xs.any(bool(int x) { print(x) … })` als Anweisung gültig, `xs.filter(int x: x > 1)` dagegen `R13`, Meldung `` result of `xs.filter(int x: x > 1)` is never used ``, Hinweis `` use it, or discard it explicitly with `_ = xs.filter(int x: x > 1)` ``. Steht der Aufruf über mehrere Zeilen, zeigt die Meldung seinen Text mit einem Leerzeichen für jeden Zeilenumbruch samt Einrückung.
 - Der Aufruf eines Funktionsparameters im Rumpf (`f(x)`) als Anweisung (`body()`) zählt als Wirkung, weil der Aufrufer bestimmt, was die Funktion tut. Die Funktion, die ihn aufruft, hat dadurch keine eigene Wirkung: sie kommt vom Literal oder der Funktion am Aufruf (`times(2, void() { print(1) })` ist gültig); gibt sie einen eigenen Funktionsparameter weiter, zählt auch das als Wirkung. Ein Ergebnis, das nicht `void` ist, wird trotzdem verwendet oder mit `_ =` verworfen.
 
 ```dif
@@ -2395,13 +2394,13 @@ Ausgabe: `1`, `2`.
 ```dif error R13
 void main() {
 	[]int xs = [1, 2, 3]
-	xs.filter(bool(int x) { return x > 1 })
+	xs.filter(int x: x > 1)
 }
 ```
 
 ```
-main.dif:3:2: error[R13]: result of `xs.filter(bool(int x) { return x > 1 })` is never used
-  hint: use it, or discard it explicitly with `_ = xs.filter(bool(int x) { return x > 1 })`
+main.dif:3:2: error[R13]: result of `xs.filter(int x: x > 1)` is never used
+  hint: use it, or discard it explicitly with `_ = xs.filter(int x: x > 1)`
 ```
 
 ### R14 — Abbruch bei Programmierfehlern
@@ -3232,7 +3231,7 @@ main.dif:3:32: error[R25]: the parameter `port` has a default value, which does 
 
 ### R26 — Funktionswerte
 
-**Regel.** Ein Funktionswert hat den Typ `R(T1, T2)` und wird geschrieben wie eine Funktion ohne Namen und Rückgabetyp: `T1 a, T2 b: wert` oder `T1 a, T2 b { … }`, ohne Parameter `(): wert`; auch mit Rückgabetyp, `R(T1 a, T2 b) { … }`. Ein Literal ist ein Wert wie jeder andere: es steht als Argument, in einer Variable, einem Feld, einem Element einer Liste oder einer Map und als Rückgabewert, und lebt, solange ein Wert es hält. Beim Auswerten nimmt es eine Momentaufnahme (eine Kopie) jedes Namens ringsum, den es benutzt, und ändert nie etwas ringsum. `return` und `try` darin beenden das Literal. Benannte Funktionen und Varianten-Konstruktoren haben keine Umgebung und sind ebenso gewöhnliche Werte (unten, „Funktionswerte speichern“). Ändert ein Funktionswert einen Parameter, steht `mut` in seinem Typ.
+**Regel.** Ein Funktionswert hat den Typ `R(T1, T2)` und wird geschrieben wie eine Funktion ohne Namen und Rückgabetyp: `T1 a, T2 b: wert` oder `T1 a, T2 b { … }`, ohne Parameter `(): wert`; den Rückgabetyp nennt es nur, wo ihn sonst nichts festlegt, `R(T1 a, T2 b) { … }`. Ein Literal ist ein Wert wie jeder andere: es steht als Argument, in einer Variable, einem Feld, einem Element einer Liste oder einer Map und als Rückgabewert, und lebt, solange ein Wert es hält. Beim Auswerten nimmt es eine Momentaufnahme (eine Kopie) jedes Namens ringsum, den es benutzt, und ändert nie etwas ringsum. `return` und `try` darin beenden das Literal. Benannte Funktionen und Varianten-Konstruktoren haben keine Umgebung und sind ebenso gewöhnliche Werte (unten, „Funktionswerte speichern“). Ändert ein Funktionswert einen Parameter, steht `mut` in seinem Typ.
 
 ```ebnf
 func_type   = type "(" [ ftype_param { "," ftype_param } [ "," ] ] ")" ;   (* überall, wo ein Typ steht, R2 *)
@@ -3260,6 +3259,12 @@ Teil 2d legt fest, was zu M2 gehört: Literale an Aufrufen, Funktionstypen als T
 - **Form.** Ein Typ und ein Name nebeneinander (`Item a`) sind nie ein Wert; folgt ihnen `:` oder `{`, ist es ein Literal: `items.map(Item a: a.name)`, `items.sort_by(Item a, Item b: a.amount > b.amount)`, `(): save()`. Jeder Parameter nennt seinen Typ, auch mit `mut` davor (`mut App a: a.n += 1`). In einer Kopfzeile steht es wie jedes Literal in den Klammern eines Aufrufs.
 - **Rumpf.** Hinter `:` steht in derselben Zeile der Wert, den das Literal zurückgibt; gibt es nichts zurück, ein Aufruf, eine Zuweisung oder `_ = f()`. Bei `void!E` darf beides stehen (R3). Der Wert reicht bis zum Komma, zur Klammer oder zum Ende der Zeile. Mehrere Anweisungen stehen in `{ }` ohne `:` davor und geben mit `return` zurück. `: return x`, `: {` und ein leerer Rumpf sind `R3` wie bei Funktionen; hinter `:` ist `{` eine Map.
 - **Rückgabetyp.** Er kommt von der Stelle: vom Funktionstyp der Variable, des Parameters, des Felds oder Elements. Der Wert im Rumpf hat damit selbst eine Stelle, `?int(str) f = str s: none` ist gültig. Legt die Stelle den Rückgabetyp nicht fest (`map`, ein offener Typparameter, R27), ist es der Typ des ersten zurückgegebenen Werts; hat der keinen eigenen, bleibt es dessen Fehler (`xs.map(int n: none)` ist `R12`).
+- **Rückgabetyp nennen.** Ein Literal nennt ihn vorn, `f64(int x) { return 1 }`, nur wo er nötig ist. Kann er weg, ohne dass sich etwas ändert, ist er `R26` am Literal, ID `R26.literal_return_type`; der Hinweis zeigt das Literal ohne ihn (`write Item a: a.n > 2`, bei längerem Rumpf `write Item a { … }`), und `dif fix` schreibt es um. Der Compiler meldet das nur, wenn er das Programm ohne diese Typen geprüft hat und jeder Ausdruck darin denselben Typ und jeder Aufruf dieselbe Instanz behält, und nur in einem Programm ohne andere Fehler. In generischem Text gilt die Prüfung für die Deklaration und alle ihre Instanzen zusammen. **Nötig** ist er, wo die Stelle ihn nicht festlegt (`map`, ein Typparameter) und
+  - der erste zurückgegebene Wert allein einen anderen Typ hat: `xs.map(f64(int x) { return 1 })`, `xs.map(?int(int x) { return x })`, `xs.map(int!str(int x) { return x })`;
+  - der erste zurückgegebene Wert allein keinen Typ hat: `none`, `[]`, `{}`, `err(…)` wie in `xs.map(?int(int x) { return none })`;
+  - das Literal in einem anderen steht, dessen Rückgabetyp erst durch dieses feststeht: `xs.map(int a { return f64(int b) { return 1 } })`.
+
+  **Erlaubt**, auch wo er nicht nötig wäre, ist er in drei Schreibweisen, die ohne ihn anders oder gar nicht gelesen würden oder ihr Layout verlören: wo das Literal allein der Wert eines Zweigs oder eines `case` ist (`case 1: int(int x) { return x }`; auf einer eigenen Zeile wäre `int x { … }` eine Deklaration), bei einem Zeilenumbruch zwischen den Parametern und mit einem Kommentar im Kopf.
 - **Fehlender Typ.** `xs.map(n: n + 1)`, auch bei einer eigenen Funktion mit einem Funktionswert als letztem Parameter (`two(1, a, b: a < b)`), und `int a, b: a < b` sind `R2` am Parameter, Meldung `` the parameter `n` of this function literal has no type ``, Hinweis `write int n: …` mit den Typen der Stelle. Steht hinter `:` ein Wert, wo nichts zurückgegeben wird, ist es `R8`, Meldung `` `x` is a value, but nothing is returned here: a call or an assignment stands behind this `:` ``.
 
 ```dif
@@ -3315,10 +3320,10 @@ main.dif:3:20: error[R2]: the parameter `b` of this function literal has no type
 **Kein Block-Argument.**
 
 - Ein Block `{ … }` hinter dem Aufruf, `times(3) { … }`, ist kein Argument. Die Form wurde in M3b gestrichen; ein Funktionsliteral steht in den Klammern: `times(3, () { … })`. Der Parser liest die alte Form weiter in den Syntaxbaum (ein `{` in der Zeile der `)` eines Aufrufs außerhalb einer Kopfzeile); der Checker meldet sie genau einmal, `R26` an dem `{`, ID `R26.block_argument`, Meldung `` the block after the call of `…` is not an argument ``, Hinweis `` pass a function literal: times(3, () { … }) `` (mit dem Aufruf des Programms und dem Funktionstyp des letzten Parameters). Sie gilt als Anweisung, als Ausdruck (`sum += try retry(2) { … }`) und für `run() { … }`, bei jedem Aufruf: Funktion, Methode, Funktionswert, eingebaute Funktion, Umwandlung, Struct-Konstruktor, Variante, generische Funktion. Der Block zählt nicht als Argument: der Checker prüft den Aufruf genau wie ohne den Block, mit denselben Meldungen, und `R26` kommt dazu (`show(1, 2) { … }` mit `show(int n)`: `R8`, `found 2`; `show() { … }`: `found 0`; `show("x") { … }`: `R8.type_mismatch`; `E.B() { … }`: `R8.variant_no_values`); kein Hinweis zeigt den Block als Argument. Die eine Ausnahme: fehlt dem Aufruf genau sein letzter Parameter und hat dieser einen Funktionstyp (`times(3) { … }` mit `times(int n, void() body)`), steht der Block für das Funktionsliteral, das ihn ersetzt. Dann stimmt die Zahl, ein Typargument, das das Literal nennen würde, fehlt nicht, und der Aufruf gilt als Aufruf mit Wirkung (R13); den Fix trägt `R26`, wenn der Funktionstyp keine Parameter hat und das Literal zuletzt stehen kann (nicht hinter einem benannten Argument). Ein unbekannter Parametertyp ist kein Funktionstyp. Der Block selbst wird nicht geprüft.
-- **Fix.** Der Fix ersetzt den Text von der `)` des Aufrufs bis zur schließenden `}` durch `, () {<Rumpf unverändert>})`, bei einem Aufruf ohne Argumente ohne das Komma: `run(() { … })`. Ist der Funktionstyp des letzten Parameters nicht `void()` (etwa `int!E()`), schreibt der Fix ihn vor die Klammer und `dif fix` entfernt ihn danach mit `H2.literal_ret` (§0.3a). Steht die `)` nach einem abschließenden Komma allein in ihrer Zeile, bleibt ihre Einrückung vor dem Literal stehen und kein zweites Komma kommt dazu; der Hinweis schreibt bei einem Aufruf über mehrere Zeilen `Name(…, () { … })`. Ist der Aufgerufene unbekannt oder der letzte Parameter kein Funktionstyp ohne Parameter (auch bei falscher Argumentzahl), gibt es dieselbe Meldung ohne Fix, mit dem Hinweis `pass a function literal: R(T x) { … }`; bei einem unbekannten Aufgerufenen kommt die Meldung `R4` dazu.
+- **Fix.** Der Fix ersetzt den Text von der `)` des Aufrufs bis zur schließenden `}` durch `, () {<Rumpf unverändert>})`, bei einem Aufruf ohne Argumente ohne das Komma: `run(() { … })`. Bei einem generischen Aufruf steht der Rückgabetyp davor, denn ein Typparameter kann ihn vom Literal bekommen (`pick(1.5, f64() { … })`); `dif fix` entfernt ihn danach, wo er nicht nötig ist. Steht die `)` nach einem abschließenden Komma allein in ihrer Zeile, bleibt ihre Einrückung vor dem Literal stehen und kein zweites Komma kommt dazu; der Hinweis schreibt bei einem Aufruf über mehrere Zeilen `Name(…, () { … })`. Ist der Aufgerufene unbekannt oder der letzte Parameter kein Funktionstyp ohne Parameter (auch bei falscher Argumentzahl), gibt es dieselbe Meldung ohne Fix, mit dem Hinweis `pass a function literal: T x { … }`; bei einem unbekannten Aufgerufenen kommt die Meldung `R4` dazu.
 - **`Name() { … }`.** Der Parser liest es immer als Literal ohne Parameter mit dem Rückgabetyp `Name`. Benennt `Name` einen Typ (`struct`, `enum`), bleibt es ein Literal; benennt es eine Funktion oder Methode, ist es die alte Form und `R26.block_argument` kommt mit dem Fix `Name(() { … })`, nicht `R4.unknown_type`. Das gilt auch für den Namen einer Modulfunktion (`os.exit() { … }`, `io.eprint() { … }`) und für den einer generischen Funktion (`apply() { … }`; stehen dort noch Typargumente, kommt ihre eigene Meldung `R27` hinzu); die Zahl der Argumente zählt dort wie bei jedem Aufruf ohne den Block.
-- **Kopfzeilen** (R3): im Kopf von `if`, `while`, `for` und `switch` beendet ein `{` außerhalb von Klammern den Kopf, wie beim Struct-Literal. Ein Literal steht in den Klammern seines Aufrufs und ist darum im Kopf überall erlaubt: `if xs.any(bool(int x) { return x > 1 }) {`. Ein Aufruf, dem ein Argument fehlt, ist im Kopf ein `R8` über die Argumentzahl.
-- **Kanonisch.** Klammern, die nichts mehr bewirken, entfernt `dif fmt` (R3); notwendige bleiben, es entfernt nie nur Klammern, die ein Struct- oder Map-Literal im Kopf schützen. Ein Rumpf aus genau einer Anweisung steht hinter `:`, wenn die Zeile dann höchstens 100 Zeichen lang ist, sonst mehrzeilig in Klammern (§0.3b). Den überflüssigen Rückgabetyp eines Funktionsliterals (`bool(Item a) { return a.n > 1 }`) entfernt `dif fix` (`H2.literal_ret`), auch in verschachtelten: wo die Stelle ihn nennt oder der Wert allein ihn hat. Nennt ihn nur der Wert, behält `dif fmt` dort `some` und den Namen des `enum` (`Seat(int x) { return Seat.Taken }`), damit `dif fix` ihn auch danach findet. Bei einer ganzen Zahl im Argument eines generischen Aufrufs bleibt er immer (`gen(int() { return 2 })`). Er bleibt in `f64(int x) { return 1 }` als Argument von `map` (der Wert allein wäre `int`), am Anfang einer Anweisung wie als letzter Wert eines Blocks (`int a { … }` wäre dort eine Deklaration), bei Parametern über mehrere Zeilen und mit einem Kommentar im Kopf. Steht ein Literal allein hinter `case …:` oder in einem Zweig, kann es darum auf die Reihenfolge ankommen: `case 1: int(int x) { return x + 1 }` kürzt `dif fix`, aber nicht mehr, nachdem `dif fmt` das Literal auf eine eigene Zeile gesetzt hat. Aus dem Ergebnis `Item a { return a.n > 1 }` macht `dif fmt` `Item a: a.n > 1`.
+- **Kopfzeilen** (R3): im Kopf von `if`, `while`, `for` und `switch` beendet ein `{` außerhalb von Klammern den Kopf, wie beim Struct-Literal. Ein Literal steht in den Klammern seines Aufrufs und ist darum im Kopf überall erlaubt: `if xs.any(int x: x > 1) {`. Ein Aufruf, dem ein Argument fehlt, ist im Kopf ein `R8` über die Argumentzahl.
+- **Kanonisch.** Klammern, die nichts mehr bewirken, entfernt `dif fmt` (R3); notwendige bleiben, es entfernt nie nur Klammern, die ein Struct- oder Map-Literal im Kopf schützen. Ein Rumpf aus genau einer Anweisung steht hinter `:`, wenn die Zeile dann höchstens 100 Zeichen lang ist, sonst mehrzeilig in Klammern (§0.3b). Den überflüssigen Rückgabetyp eines Funktionsliterals entfernt `dif fix` (`R26.literal_return_type`, oben), auch in verschachtelten. Nennt ihn nur der Wert, behält `dif fmt` dort `some` und den Namen des `enum` (`Seat(int x) { return Seat.Taken }`), damit `dif fix` ihn auch danach findet; beide Reihenfolgen enden im selben Text. Aus dem Ergebnis `Item a { return a.n > 1 }` macht `dif fmt` `Item a: a.n > 1`.
 
 **Umgebung: Werte einfangen (R6).**
 
@@ -3326,7 +3331,7 @@ main.dif:3:20: error[R2]: the parameter `b` of this function literal has no type
 - Kopieren ist billig und wie überall Copy-on-Write (R5); eine Kopie eines Griffs (R5) ist derselbe Griff. Ein benutztes Feld `p.x` fängt das ganze `p` ein; eingefangen wird mit einem Zählerschritt, nie mit einer tiefen Kopie (Copy-on-Write). Ein Literal in einer Schleife fängt bei jeder Auswertung neu ein. Darum geht, was eine Wirkung auf etwas außerhalb braucht, über einen Griff: `conn.transaction(void() { try conn.debit(from, amount) })` oder `page.list(void() { page.li(…) })` (PLAN §4.10); wer eine Zahl oder Liste ringsum ändern will, schreibt eine `for`-Schleife oder gibt sie als Parameter hinein.
 - Ein Literal **ändert nie** etwas ringsum, ohne Ausnahme: jede Änderung an einem eingefangenen Namen ist `R6` (Regel und Meldung: R6, Teil 2d). Es braucht darum kein `mut` am Literal, und für „Keine Aliase“ (R6) zählt es nicht.
 - Die Parameter des Literals sind Kopien wie bei Funktionen (R5, R6); `mut` steht nur, wo der Funktionstyp es verlangt. Ein `mut`-Parameter des Literals ändert den Ort, den der Funktionsrumpf mit `f(mut x)` übergibt, nicht einen Namen ringsum.
-- **Wirkung** (R13): ein Literal hat eine Wirkung, wenn sein Rumpf eine hat (`print`, Aufruf mit Wirkung, Methode auf einem Griff); ein Aufruf hat sie, wenn die Funktion oder eines seiner Literale sie hat. So darf `xs.any(bool(int x) { print(x) … })` als Anweisung stehen, `xs.filter(bool(int x) { return x > 1 })` nicht.
+- **Wirkung** (R13): ein Literal hat eine Wirkung, wenn sein Rumpf eine hat (`print`, Aufruf mit Wirkung, Methode auf einem Griff); ein Aufruf hat sie, wenn die Funktion oder eines seiner Literale sie hat. So darf `xs.any(bool(int x) { print(x) … })` als Anweisung stehen, `xs.filter(int x: x > 1)` nicht.
 - **Lebendigkeit** (R6): was das Literal liest, gilt am Aufruf als gelesen (die Kopie entsteht dort).
 - Aliasregel: entfällt für Literale (R6, Teil 2d).
 
@@ -3378,7 +3383,7 @@ Ausgabe: `3`, `4`, `15`, `true`.
 
 ```dif error R4
 void main() {
-	int(int) fact = int(int n) {
+	int(int) fact = int n {
 		if n <= 1 {
 			return 1
 		}
@@ -3595,7 +3600,26 @@ main.dif:8:11: error[R26]: the block after the call of `times` is not an argumen
   hint: pass a function literal: times(3, () { … })
 ```
 
-Fix: `dif fix` macht daraus `times(3, () { … })`: der Fix setzt den Typ ein, und `H2.literal_ret` entfernt ihn wieder.
+Fix: `dif fix` macht daraus `times(3, () { … })`.
+
+```dif error R26
+struct Item {
+	int n
+}
+
+void main() {
+	[]Item items = [Item{n: 1}, Item{n: 3}]
+	print(items.filter(bool(Item a) { return a.n > 2 }))
+	print(items.map(f64(Item a) { return 1 }))
+}
+```
+
+```
+main.dif:7:21: error[R26]: this function literal names its return type `bool`, but its place already tells it
+  hint: write Item a: a.n > 2
+```
+
+Fix: `dif fix` macht daraus `items.filter(Item a { return a.n > 2 })`, `dif fmt` danach `items.filter(Item a: a.n > 2)`. `f64` in der nächsten Zeile bleibt: ohne ihn wäre es eine Liste von `int`.
 
 ```dif error R26
 void main() {
@@ -3608,13 +3632,13 @@ void main() {
 
 ```
 main.dif:3:20: error[R26]: the block after the call of `xs.filter` is not an argument
-  hint: pass a function literal: R(T x) { … }
+  hint: pass a function literal: T x { … }
 ```
 
 ```dif error R6
 void main() {
 	[]int xs = [3, 1, 2]
-	xs.sort_by(bool(int a, int b) {
+	xs.sort_by(int a, int b {
 		xs.push(a)
 		return a < b
 	})
@@ -3631,7 +3655,7 @@ main.dif:4:3: error[R6]: the change to `xs` is lost: `xs` is a copy
 void main() {
 	[]int xs = [3, 1, 2]
 	int last = 0
-	[]int big = xs.filter(bool(int x) {
+	[]int big = xs.filter(int x {
 		last = x
 		return x > 1
 	})
@@ -3649,12 +3673,12 @@ main.dif:5:3: error[R6]: the change to `last` is lost: `last` is a copy
 void main() {
 	[]int xs = [1, 2, 3]
 	int x = 2
-	print(xs.filter(bool(int x) { return x > 1 }))
+	print(xs.filter(int x: x > 1))
 }
 ```
 
 ```
-main.dif:4:27: error[R4]: `x` is already declared at main.dif:3:6
+main.dif:4:22: error[R4]: `x` is already declared at main.dif:3:6
   hint: names are not redeclared inside their block; choose another name
 ```
 
@@ -3662,7 +3686,7 @@ main.dif:4:27: error[R4]: `x` is already declared at main.dif:3:6
 void main() {
 	[]int xs = [1, 2, 3]
 	for int n in range(2) {
-		if xs.any(bool(int x) {
+		if xs.any(int x {
 			if x > n {
 				break
 			}
@@ -4144,7 +4168,7 @@ Teil 2c legt fest:
   | `str` | `rune` | ein Text aus diesem einen Zeichen |
 
   Bei `T(x)` mit dem Typ von `x` selbst ist das Ergebnis `x`. Gerundet wird nie von selbst: wer von `f64` zu einem Ganzzahltyp will, sagt `x.round()`, `x.trunc()`, `x.floor()` oder `x.ceil()` zuerst (`int(x.round())`).
-- **Nicht erlaubt** ist jede andere Umwandlung, `R31` am Namen des Typs, Meldung `` cannot convert str to int ``, mit Hinweis: von `str` nach Zahl `use "12".parse_int()` bzw. `parse_f64()` (mit dem Argument aus dem Quelltext), von einem anderen Typ nach `str` `build text with interpolation: "{x}"` (kann `x` nicht zwischen `{}` stehen, etwa mit `"` im Text: `store it in a variable first, then "{name}"`; bei `[]rune`: `x.map(str(rune r) { return str(r) }).join("")` mit einem freien Namen für `r`; steht `str(x)` in `{…}`, wo `""` nicht stehen kann: `store it in a variable first: str text = x.map(str(rune r) { return str(r) }).join(""), then "{text}"`), von einem `?T` oder `T!E` der Hinweis zum fehlenden Wert (R8), von `bool` oder nach `bool` `compare explicitly: n != 0` bzw. `use if b { 1 } else { 0 }`, sonst keiner. Auch `Point(x)` mit einem Typ, der keine Umwandlung ist, ist `R31`.
+- **Nicht erlaubt** ist jede andere Umwandlung, `R31` am Namen des Typs, Meldung `` cannot convert str to int ``, mit Hinweis: von `str` nach Zahl `use "12".parse_int()` bzw. `parse_f64()` (mit dem Argument aus dem Quelltext), von einem anderen Typ nach `str` `build text with interpolation: "{x}"` (kann `x` nicht zwischen `{}` stehen, etwa mit `"` im Text: `store it in a variable first, then "{name}"`; bei `[]rune`: `x.map(rune r: str(r)).join("")` mit einem freien Namen für `r`; steht `str(x)` in `{…}`, wo `""` nicht stehen kann: `store it in a variable first: str text = x.map(rune r: str(r)).join(""), then "{text}"`), von einem `?T` oder `T!E` der Hinweis zum fehlenden Wert (R8), von `bool` oder nach `bool` `compare explicitly: n != 0` bzw. `use if b { 1 } else { 0 }`, sonst keiner. Auch `Point(x)` mit einem Typ, der keine Umwandlung ist, ist `R31`.
 - **Zur Übersetzungszeit.** Ein Argument, das nur aus Literalen und `const` besteht, wird beim Kompilieren umgewandelt; scheitert das, ist es `error[R14]` mit der Meldung des Abbruchs und dem Hinweis `round explicitly first with round(), trunc(), floor() or ceil()` (bei `f64` → Ganzzahltyp, sonst keiner). Das Literal hat dabei keine Stelle (`int(2.5)`: `f64`; `u8(300)`: `int`).
 - **Meldung des Abbruchs.** Sie nennt den Zieltyp von `T(x)` und den Wert in seiner Textform (R29): `<wert> does not fit in <T>`, wenn der Wert ganz ist, aber nicht in `T` passt (`300 does not fit in u8`, `-1 does not fit in u64`, `1e30 does not fit in int`), `<wert> is not an exact <T>`, wenn er nicht ganz ist (`2.5 is not an exact int`, `NaN is not an exact i8`) oder bei `f64(n)` nicht genau darstellbar (`9007199254740993 is not an exact f64`), `<n> is not a valid rune` bei `rune(n)`. Für `int` steht `int`, nicht `i64`.
 - **Prüfen statt abbrechen.** Jeder Ganzzahltyp hat `to_i8() … to_u64()` und `to_int()`, die ein `?T` liefern: `none`, wo `T(x)` abbräche (§4.3).

@@ -151,7 +151,7 @@ fn new_unused_declarations_at_the_top_change_no_other_function() {
 
 #[test]
 fn a_new_line_in_a_function_changes_only_that_function() {
-    let src = "struct P {\n\tint x = 4 / 2\n}\n\nint half(int x) {\n\treturn x / 2\n}\n\nint twice(int x) {\n\tP p = P{}\n\treturn x * p.x\n}\n\nT last[T]([]T xs) {\n\treturn xs[xs.len() - 1]\n}\n\nvoid main() {\n\tint(int) f = int(int x) { return x + 1 }\n\tprint(twice(half(f(3))) + last([1, 2]))\n}\n";
+    let src = "struct P {\n\tint x = 4 / 2\n}\n\nint half(int x) {\n\treturn x / 2\n}\n\nint twice(int x) {\n\tP p = P{}\n\treturn x * p.x\n}\n\nT last[T]([]T xs) {\n\treturn xs[xs.len() - 1]\n}\n\nvoid main() {\n\tint(int) f = int x { return x + 1 }\n\tprint(twice(half(f(3))) + last([1, 2]))\n}\n";
     let after = src.replace("\tP p", "\n\tP p");
     let got = changed(&[("main.dif", src)], &[("main.dif", &after)]);
     assert_eq!(got, ["int64_t d_twice(int64_t d_x"]);
@@ -161,8 +161,8 @@ fn a_new_line_in_a_function_changes_only_that_function() {
 #[test]
 fn a_new_statement_does_not_renumber_the_next_function() {
     let first = "int first() {\n\treturn 1\n}\n\n";
-    let more = "int first() {\n\tint(int) f = int(int x) { return x }\n\tfor int x in [1] {\n\t\tassert(x == f(x))\n\t}\n\treturn 1\n}\n\n";
-    let rest = "void main() {\n\tint k = 2\n\tint(int) f = int(int x) { return x + k }\n\tfor int x in [first()] {\n\t\tassert(x < f(x))\n\t}\n}\n";
+    let more = "int first() {\n\tint(int) f = int x { return x }\n\tfor int x in [1] {\n\t\tassert(x == f(x))\n\t}\n\treturn 1\n}\n\n";
+    let rest = "void main() {\n\tint k = 2\n\tint(int) f = int x { return x + k }\n\tfor int x in [first()] {\n\t\tassert(x < f(x))\n\t}\n}\n";
     let (before, after) = (format!("{first}{rest}"), format!("{more}{rest}"));
     let got = changed(&[("main.dif", &before)], &[("main.dif", &after)]);
     assert!(got.iter().all(|f| f.contains("d_first")), "{got:?}");
@@ -172,8 +172,8 @@ fn a_new_statement_does_not_renumber_the_next_function() {
 /// The runtime sorts through an adapter for the type of the comparison.
 #[test]
 fn another_sorted_type_changes_no_other_sorting() {
-    let rest = "[]int down([]int xs) {\n\t[]int ys = xs\n\tys.sort_by(bool(int a, int b) { return a > b })\n\treturn ys\n}\n\nvoid main() {\n\tprint(down([1, 2]))\n}\n";
-    let new = "[]str first([]str xs) {\n\t[]str ys = xs\n\tys.sort_by(bool(str a, str b) { return a > b })\n\treturn ys\n}\n\n";
+    let rest = "[]int down([]int xs) {\n\t[]int ys = xs\n\tys.sort_by(int a, int b { return a > b })\n\treturn ys\n}\n\nvoid main() {\n\tprint(down([1, 2]))\n}\n";
+    let new = "[]str first([]str xs) {\n\t[]str ys = xs\n\tys.sort_by(str a, str b { return a > b })\n\treturn ys\n}\n\n";
     let after = format!("{new}{rest}").replace("print(", "print(first([]).len())\n\tprint(");
     let got = changed(&[("main.dif", rest)], &[("main.dif", &after)]);
     assert!(got.iter().any(|f| f.contains("d_first")), "{got:?}");
@@ -310,7 +310,7 @@ int apply(int(int) f, int x) {
 }
 
 int literal(int zero) {
-	return apply(int(int x) {
+	return apply(int x {
 		return x /*4*/% zero
 	}, 1)
 }
@@ -349,7 +349,7 @@ void run(int which) {
 	case 13:
 		os./*13*/exit(300)
 	default:
-		print([/*20*/int(int x) { return x + which }])
+		print([/*20*/int x { return x + which }])
 		print([http.literal()])
 	}
 }
@@ -378,7 +378,7 @@ pub int status([]int all, int i) {
 }
 
 pub int(int) literal() {
-	return /*21*/int(int x) {
+	return /*21*/int x {
 		return x
 	}
 }
@@ -433,7 +433,7 @@ fn messages_and_function_values_name_their_place() {
 /// `offset` too: it is counted from the start of the test in C.
 #[test]
 fn a_failed_test_names_its_place() {
-    let test = "// ä\nint one() {\n\treturn 1\n}\n\ntest \"first\" {\n\texpect(one() == 1)\n\t/*1*/expect(one() == 2)\n}\n\ntest \"none\" {\n\tint x = /*2*/try [1].slice(1, 1).first()\n\texpect(x == 1)\n}\n\ntest \"no panic\" {\n\t/*3*/expect_panic(\"no\", void() {\n\t\tprint(one())\n\t})\n}\n";
+    let test = "// ä\nint one() {\n\treturn 1\n}\n\ntest \"first\" {\n\texpect(one() == 1)\n\t/*1*/expect(one() == 2)\n}\n\ntest \"none\" {\n\tint x = /*2*/try [1].slice(1, 1).first()\n\texpect(x == 1)\n}\n\ntest \"no panic\" {\n\t/*3*/expect_panic(\"no\", () {\n\t\tprint(one())\n\t})\n}\n";
     let mut places = BTreeMap::new();
     let src = without_markers("main.dif", test, &mut places);
     let dir = Dir::new("tests", &[("main.dif", &src)]);

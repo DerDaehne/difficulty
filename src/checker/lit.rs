@@ -4,6 +4,12 @@
 
 use super::*;
 
+/// A function literal with a return type that it does not need.
+pub(crate) const LONG_LITERAL: &str = "R26.literal_return_type";
+
+/// Most characters of a literal in a hint.
+const MOST_SHOWN: usize = 80;
+
 fn start_of(p: &Param) -> u32 {
     p.mut_pos.unwrap_or(p.ty.pos).offset
 }
@@ -110,8 +116,9 @@ impl<'a> Checker<'a> {
     }
 
     /// `bool(Item a) { … }` to `Item a { … }`, where the place or else the first returned value
-    /// tells the return type `ret`.
-    fn hint_short_literal(
+    /// tells the return type `ret`. The driver reports it once it has seen that the program
+    /// without the type means the same.
+    fn note_long_literal(
         &mut self,
         e: &Expr,
         l: &FuncLit,
@@ -121,57 +128,57 @@ impl<'a> Checker<'a> {
         let at = e.pos.offset;
         let told = matches!(place, Ty::Func(i) if self.ftys[i as usize].0 == ret);
         let (own, value) = own.unwrap_or((Ty::Void, None));
-        if own == ret || l.ret.is_none() {
-            self.own_values.extend(value.map(|v| (at, told, v)));
-        } else if told {
-            self.told_literals.insert(at);
-        } else {
+        if own != ret && l.ret.is_some() && !told {
             return;
         }
-        if l.ret.is_none() {
+        self.own_values.extend(value.map(|v| (at, told, v)));
+        let known = |h: &Diag| h.id == LONG_LITERAL && h.pos.offset == at;
+        let several_lines = self.span(at, l.body.pos.offset).contains('\n');
+        let is_branch = self.branch_values.contains(&at);
+        if l.ret.is_none() || several_lines || is_branch || self.hints.iter().any(known) {
             return;
         }
-        let known = |h: &Diag| h.id == "H2.literal_ret" && h.pos.offset == at;
-        let several_lines = self.breaks_parameters(at, l);
-        if several_lines || self.starts_a_statement(at) || self.hints.iter().any(known) {
-            return;
-        }
-        let params: Vec<&str> = (l.params.iter())
-            .map(|p| self.span(start_of(p), end_of(p)))
-            .collect();
-        let head = match params.is_empty() {
-            true => "()".to_string(),
-            false => params.join(", "),
+        let head = match (l.params.first(), l.params.last()) {
+            (Some(first), Some(last)) => self.span(start_of(first), end_of(last)),
+            _ => "()",
         };
-        let msg = format!(
-            "this function literal names its return type `{}`, but the place or the value tells it",
-            self.code_ty(ret)
-        );
-        let d = Diag::new("H2.literal_ret", e.pos, msg)
-            .hint(format!("write {head} {{ … }}"))
+        // where a type parameter takes its type from the literal, that is no other place
+        let by_place = told && !self.untold_literals.contains(&at);
+        let who = match (by_place, value) {
+            (true, _) => "its place already tells it",
+            (false, Some(_)) => "the value it returns already tells it",
+            (false, None) => "it returns no value",
+        };
+        let before = l.params.first().map_or(l.body.pos.offset, start_of);
+        let before = self.span(at, before);
+        let written = before.rfind('(').map_or(before, |end| &before[..end]);
+        let msg = format!("this function literal names its return type `{written}`, but {who}");
+        let d = Diag::new("R26.literal_return_type", e.pos, msg)
+            .hint(format!("write {}", self.short_literal(head, e, l)))
             .fix(at, l.body.pos.offset, format!("{head} "));
         self.hints.push(d);
     }
 
-    /// Do the parameters of the literal at `at` span lines, or their parentheses? A line break
-    /// that a comment in the parentheses makes is no layout of the parameters.
-    fn breaks_parameters(&self, at: u32, l: &FuncLit) -> bool {
-        let head = self.span(at, l.body.pos.offset);
-        let between = match (l.params.first(), l.params.last()) {
-            (Some(first), Some(last)) => self.span(start_of(first), end_of(last)),
-            _ => "",
+    /// The literal without its return type as `dif fmt` writes it; a long or nested body is `…`.
+    fn short_literal(&self, head: &str, e: &Expr, l: &FuncLit) -> String {
+        let gives = match l.body.stmts.as_slice() {
+            [Stmt::Return(Some(e), _) | Stmt::Gives(e) | Stmt::Call(e)] => Some(e),
+            _ => None,
         };
-        between.contains('\n') || head.contains('\n') && !head.contains("//")
-    }
-
-    /// Is `at` where a statement starts, as for the last value of a block? `int a { … }` would be
-    /// a declaration there.
-    fn starts_a_statement(&self, at: u32) -> bool {
-        let before = self.src[..self.off(at)].trim_end();
-        let last_line = before.lines().next_back().unwrap_or("");
-        let own_line = self.src[before.len()..self.off(at)].contains('\n');
-        let in_brackets = before.ends_with(['(', '[', ',']) && !last_line.contains("//");
-        before.ends_with('{') || own_line && !in_brackets
+        let is_long = |h: &Diag, e: &Expr| {
+            h.id == LONG_LITERAL && (e.pos.offset..e.end).contains(&h.pos.offset)
+        };
+        // the value behind a `:` goes on to the end of the line, a comma or a bracket
+        let behind = self.src[self.off(e.end)..].trim_start_matches([' ', '\t', '\r']);
+        let ends = ["//", ",", ")", "]", "}", "\n"];
+        let is_last = behind.is_empty() || ends.iter().any(|e| behind.starts_with(e));
+        let whole = gives
+            .filter(|_| is_last)
+            .filter(|e| !self.hints.iter().any(|h| is_long(h, e)))
+            .map(|e| format!("{head}: {}", self.text(e)));
+        whole
+            .filter(|s| !s.contains('\n') && s.chars().count() <= MOST_SHOWN)
+            .unwrap_or_else(|| format!("{head} {{ … }}"))
     }
 
     /// Without the return type of a literal only its value tells it: `some(x)` and `E.V` stay
@@ -184,14 +191,6 @@ impl<'a> Checker<'a> {
                 self.keep_full_names(value);
             }
         }
-    }
-
-    pub(super) fn hints_to_give(&mut self) -> Vec<Diag> {
-        let mut hints = std::mem::take(&mut self.hints);
-        let needed =
-            |at: &u32| self.told_literals.contains(at) && self.untold_literals.contains(at);
-        hints.retain(|h| h.id != "H2.literal_ret" || !needed(&h.pos.offset));
-        hints
     }
 
     /// Does the call just checked have an effect (R13)?
@@ -361,7 +360,7 @@ impl<'a> Checker<'a> {
             _ => "this block after a call is not an argument".to_string(),
         };
         let mut d = Diag::new("R26.block_argument", at, msg);
-        let mut hint = "pass a function literal: R(T x) { … }".to_string();
+        let mut hint = "pass a function literal: T x { … }".to_string();
         if let Some((call, args, pt)) = call {
             let parameterless = matches!(pt, Ty::Func(i) if self.ftys[i as usize].1.is_empty());
             let named = args
@@ -377,10 +376,11 @@ impl<'a> Checker<'a> {
                     (true, true) => " ",
                     (true, false) => ", ",
                 };
-                // a void literal gets its type from the parameter
+                // a type parameter may take its type from the literal
+                let is_generic = self.calls_generic(call, f);
                 let ty = match self.code_ty(pt) {
-                    ty if ty == "void()" => "()".to_string(),
-                    ty => ty,
+                    ty if is_generic && ty != "void()" => ty,
+                    _ => "()".to_string(),
                 };
                 let (head, shown) = if before.contains('\n') {
                     let comma = if args.is_empty() { "" } else { ", " };
@@ -394,6 +394,15 @@ impl<'a> Checker<'a> {
             }
         }
         self.block_diags.push(d.hint(hint));
+    }
+
+    /// Whether `call`, which calls `f`, chose type arguments: of a function or a variant.
+    fn calls_generic(&self, call: &Expr, f: &Expr) -> bool {
+        let of_variant = match &f.kind {
+            ExprKind::Field(of, _) => self.enum_bases.contains_key(&(of.pos.offset, of.end)),
+            _ => false,
+        };
+        of_variant || self.callees.contains_key(&(call.pos.offset, call.end))
     }
 
     /// An argument for a parameter of type `pt`: a literal, a block, the name of a function,
@@ -528,7 +537,7 @@ impl<'a> Checker<'a> {
             }
         }
         if self.derived.is_some() && self.diags.len() == errors_before && !self.in_copy(e) {
-            self.hint_short_literal(e, l, (place, ret), fr.own_ret);
+            self.note_long_literal(e, l, (place, ret), fr.own_ret);
         }
         self.last_lit_effect = fr.effect;
         if fr.effect {

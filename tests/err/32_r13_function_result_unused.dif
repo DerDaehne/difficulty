@@ -4,5 +4,5 @@ int apply(int(int) f) {
 	return 0
 }
 void main() {
-	print(apply(int(int x) { return x }))
+	print(apply(int x { return x }))
 }

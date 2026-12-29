@@ -320,7 +320,7 @@ fn a_cycle_of_three_functions_is_reported_from_outside_only() {
 fn a_replaced_change_of_a_mut_parameter_is_not_called_a_copy() {
     let body = "\tp.x = 1\n\tp = P{x: 2}\n";
     let function = format!("void f(mut P p) {{\n{body}}}\n");
-    let literal = format!("void(mut P) f() {{\n\treturn void(mut P p) {{\n{body}\t}}\n}}\n");
+    let literal = format!("void(mut P) f() {{\n\treturn mut P p {{\n{body}\t}}\n}}\n");
     for f in [function, literal] {
         let found = one(&format!("struct P {{\n\tint x\n}}\n\n{f}"));
         let want = "`p.x` is changed but never read afterwards";

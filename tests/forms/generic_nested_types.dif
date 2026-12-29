@@ -149,7 +149,7 @@ struct Pair[A, B] {
 }
 
 int(T) takes[T](T x) {
-	return int(T y) { return 7 }
+	return T y { return 7 }
 }
 
 void kinds[T](T x) {
@@ -173,7 +173,7 @@ bool given[T](?(T(int)) g) {
 typedef Fn(str) Maker
 
 Fn adder(str s) {
-	return int(int n) { return n + s.len() }
+	return int n { return n + s.len() }
 }
 
 void main() {
@@ -181,7 +181,7 @@ void main() {
 	?int no = none
 	Res good_int = 4
 	Res failed = err("e")
-	Fn twice = int(int n) { return 2 * n }
+	Fn twice = int n { return 2 * n }
 	print("-- ?int")
 	show(one)
 	compare(one)

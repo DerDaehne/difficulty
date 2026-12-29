@@ -21,7 +21,7 @@ use crate::parser::written_as;
 mod extern_fn;
 mod forms;
 mod generic;
-mod lit;
+pub(crate) mod lit;
 mod missing;
 mod modules;
 mod short;
@@ -338,7 +338,6 @@ pub fn check(whole: &Whole, stride: u32) -> (Vec<Diag>, Info, Asked) {
         })
         .collect();
     c.keep_own_values();
-    let hints = c.hints_to_give();
     let type_modules = c.types.iter();
     let type_modules = type_modules.map(|t| whole.files.of_offset(t.pos.offset % stride));
     let info = Info {
@@ -355,7 +354,7 @@ pub fn check(whole: &Whole, stride: u32) -> (Vec<Diag>, Info, Asked) {
         ftys: c.ftys,
         lits: c.lits,
         moves: c.moves,
-        hints,
+        hints: c.hints,
         forms: c.forms.without_kept(),
         callees: c.callees,
         enum_bases: c.enum_bases,
@@ -651,12 +650,13 @@ struct Checker<'a> {
     lost_hints: HashMap<u32, String>,
     moves: HashSet<(u32, u32)>,
     hints: Vec<Diag>,
-    /// Function literals, by offset, that need their return type unless their place tells it.
-    told_literals: HashSet<u32>,
+    /// The values of branches and cases, by offset: `dif fmt` may set them on a line of their own,
+    /// where `int a { … }` would be a declaration.
+    branch_values: HashSet<u32>,
     /// Function literals, by offset, whose place does not tell their return type.
     untold_literals: HashSet<u32>,
-    /// Function literals, by offset, whose first returned value alone has the type they name:
-    /// does their place tell it too, and that value.
+    /// Function literals, by offset, that may lose or lack their return type: does their place
+    /// tell it, and the first value they return.
     own_values: Vec<(u32, bool, &'a Expr)>,
     forms: Forms,
     /// Reading the place of an assignment (a map entry in it is R30).
@@ -844,7 +844,7 @@ impl<'a> Checker<'a> {
             lost_hints: HashMap::new(),
             moves: HashSet::new(),
             hints: Vec::new(),
-            told_literals: HashSet::new(),
+            branch_values: HashSet::new(),
             untold_literals: HashSet::new(),
             own_values: Vec::new(),
             forms: Forms::default(),
@@ -3896,6 +3896,8 @@ impl<'a> Checker<'a> {
         for s in &vb.stmts {
             self.stmt(s);
         }
+        self.branch_values
+            .extend(vb.value.as_ref().map(|v| v.pos.offset));
         let found = (vb.value.as_ref()).map(|v| (v, self.branch_value(v, place)));
         self.scopes.pop();
         let Some((value, t)) = found else {

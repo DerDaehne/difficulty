@@ -1003,7 +1003,7 @@ impl<'a> Checker<'a> {
                 (t, Ty::Str) if t.is_float() => Some(format!("use {text}.parse_f64()")),
                 (Ty::Str, Ty::List(i)) if self.lists[i as usize] == Ty::Rune => {
                     let (rs, r) = (self.operand_text(a), self.free_name("r"));
-                    let join = format!("{rs}.map(str(rune {r}) {{ return str({r}) }}).join(\"\")");
+                    let join = format!("{rs}.map(rune {r}: str({r})).join(\"\")");
                     Some(if self.in_text {
                         let name = self.free_name("text");
                         format!("store it in a variable first: str {name} = {join}, then \"{{{name}}}\"")

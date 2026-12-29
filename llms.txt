@@ -8,7 +8,7 @@
 
 ```
 dif check [--json] main.dif    # syntax, names, types; one JSON object per line with --json
-dif check --hints main.dif     # also notes: H1 parameter copied per call, H2 needless type
+dif check --hints main.dif     # also notes: H1 parameter copied per call
 dif fix [--hints] path         # apply each `fix` to a file or folder
 dif fmt [--check] path  # tidy, short forms
 dif run main.dif [args]        # compile via C11 and run
@@ -418,10 +418,11 @@ print(xs[i])
   (`typedef T Name` at the top level, any type, a second name, not a new type). Call it with
   `f(x)`, `h.on_press(x)`, `ops[0](x)`; `mut` where the type says.
 - **Literal** `T x: value`, each parameter with its type: `Item a, Item b: a.n > b.n`, without parameters
-  `(): f(1)`. The place gives the return type. Where nothing is returned one call or assignment:
+  `(): f(1)`. The place or value tells the return type; if needless, R26 (needed:
+  `xs.map(f64(int x) { return 1 })`). Where nothing is returned one call or assignment:
   `mut App a: a.n += 1`. Several statements: `items.map(Item a { … return x })`, `() { … }`.
-- **No block after a call.** `times(3) { … }` is R26 (`R26.block_argument`); `dif fix` writes the
-  literal. In a header it stays inside the call's parentheses.
+- **No block after a call.** `times(3) { … }` is R26; `dif fix` writes the literal. In a header it stays
+  inside the call's parentheses.
 - **Named function or variant constructor** is a value too: `mapped(xs, triple)`, `bool(int) f = is_even`,
   `Shape(int) mk = Shape.Box`; the type must match exactly (R8). A method is no value (R26).
 - **Values, not places.** A literal copies each outside name it uses when its call evaluates its

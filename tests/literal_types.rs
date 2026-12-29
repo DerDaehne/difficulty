@@ -150,11 +150,22 @@ fn dif(command: &str, main: &Path) -> (Option<i32>, String) {
     (out.status.code(), String::from_utf8(text).unwrap())
 }
 
-/// The exit status and the output of a program that may use the module `geo`.
+/// The exit status and the output of a program that may use the module `geo`, after `dif fix`:
+/// that each of its literals names a type it does not need is all that is wrong with it.
 fn run(src: &str) -> (Option<i32>, String) {
     let dir = Dir::new();
     let main = dir.0.join("main.dif");
     std::fs::write(&main, src).unwrap();
+    let (code, said) = dif("check", &main);
+    assert_eq!(code, Some(1), "{src}");
+    let is_literal =
+        |l: &str| l.contains("error[R26]: this function literal names its return type");
+    assert!(
+        said.lines()
+            .all(|l| is_literal(l) || l.starts_with("  hint: ")),
+        "{said}"
+    );
+    assert_eq!(dif("fix", &main).0, Some(0), "{src}");
     dif("run", &main)
 }
 
@@ -205,7 +216,6 @@ fn a_literal_of_a_type_parameter_is_an_argument_in_an_instance() {
     prints(&format!("{TWICE}{main}"), "some(1)\n1\n");
 }
 
-/// The literal is the only place that names the type.
 #[test]
 fn a_typedef_and_an_instance_of_a_generic_type_name_a_literal() {
     let main = "void main() {

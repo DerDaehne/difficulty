@@ -44,7 +44,7 @@ fn an_error_in_the_inner_body_is_reported_too() {
 
 #[test]
 fn the_hint_names_the_outermost_function_or_the_test() {
-    let literal = "void main() {\n\tint(int) f = int(int n) {\n\t\tint g(int k) {\n\t\t\treturn k\n\t\t}\n\t\treturn n\n\t}\n}\n";
+    let literal = "void main() {\n\tint(int) f = int n {\n\t\tint g(int k) {\n\t\t\treturn k\n\t\t}\n\t\treturn n\n\t}\n}\n";
     assert_eq!(told(literal), [nested(3, 7, "g", "`main`")]);
     let test = "test \"t\" {\n\tint g(int k) {\n\t\treturn k\n\t}\n}\n";
     assert_eq!(told(test), [nested(2, 6, "g", "the test")]);
@@ -84,7 +84,7 @@ fn neighbours_of_a_nested_function_keep_their_messages() {
             .map(|d| d.0)
             .collect()
     };
-    assert!(ids("\tint(int) f = int(int n) {\n\t\treturn n\n\t}\n\tprint(f(1))").is_empty());
+    assert!(ids("\tint(int) f = int n {\n\t\treturn n\n\t}\n\tprint(f(1))").is_empty());
     assert_eq!(ids("\ttest \"x\" {\n\t}"), ["R18.test_nested"]);
     assert_eq!(ids("\tdef f():\n\t\tpass"), ["R2.foreign_fn_keyword"]);
     assert_eq!(

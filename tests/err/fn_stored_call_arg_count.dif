@@ -1,5 +1,5 @@
 // expect: error[R8] 4:8
 void main() {
-	int(int) f = int(int x) { return x }
+	int(int) f = int x { return x }
 	print(f(1, 2))
 }

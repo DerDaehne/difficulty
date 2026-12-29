@@ -230,7 +230,7 @@ fn a_pub_declaration_behind_a_missing_brace_keeps_its_pub() {
         "void h() {\n\tint i = 1\n\tswitch i {\n\tcase 0:\n\t\tprint(1)\n\n",
         "struct P {\n\tint x\n}\n\nvoid P.m() {\n\tprint(self.x)\n\n",
         "test \"a\" {\n\texpect(true)\n\n",
-        "void h() {\n\tvoid() f = void() {\n\t\tprint(1)\n\n",
+        "void h() {\n\tvoid() f = () {\n\t\tprint(1)\n\n",
         "void a() {\n}\n}\n\nvoid h() {\n\n",
     ] {
         for between in ["", "void k() {\n\tprint(2)\n}\n\n"] {
