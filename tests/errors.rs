@@ -856,11 +856,11 @@ fn old_panics_head_r18() {
     assert_eq!(d.msg, "`panics` in the test head does not exist");
     assert_eq!(
         d.hint.as_deref(),
-        Some("expect_panic(\"integer overflow\", void() { … })")
+        Some("expect_panic(\"integer overflow\", () { … })")
     );
     let fix = d.fix.as_ref().expect("a fix");
     assert_eq!((fix.offset as usize, fix.end as usize), (16, src.len() - 1));
-    let want = "test \"overflow\" {\n\texpect_panic(\"integer overflow\", void() {\n\t\tint big = 9223372036854775807\n\t\tprint(big + 1)\n\t})\n}\n";
+    let want = "test \"overflow\" {\n\texpect_panic(\"integer overflow\", () {\n\t\tint big = 9223372036854775807\n\t\tprint(big + 1)\n\t})\n}\n";
     let (out, diags, n) = dif::fix_source("main.dif", src, false);
     assert_eq!((out.as_str(), n, diags.len()), (want, 1, 0));
     // a second run changes nothing
@@ -876,13 +876,13 @@ fn old_panics_head_r18() {
 fn old_panics_head_variants_r18() {
     // blank lines stay blank, a comment moves with its line; two old tests in one file
     let src = "test \"a\" panics \"x\" {\n\t// why\n\n\tprint(1)\n}\n\ntest \"b\" panics \"y\" {\n\tprint(2)\n}\n";
-    let want = "test \"a\" {\n\texpect_panic(\"x\", void() {\n\t\t// why\n\n\t\tprint(1)\n\t})\n}\n\ntest \"b\" {\n\texpect_panic(\"y\", void() {\n\t\tprint(2)\n\t})\n}\n";
+    let want = "test \"a\" {\n\texpect_panic(\"x\", () {\n\t\t// why\n\n\t\tprint(1)\n\t})\n}\n\ntest \"b\" {\n\texpect_panic(\"y\", () {\n\t\tprint(2)\n\t})\n}\n";
     let (out, diags, n) = dif::fix_source("main.dif", src, false);
     assert_eq!((out.as_str(), n, diags.len()), (want, 2, 0));
     // escapes in the text are copied as written
     let src = "test \"a\" panics \"q\\\"\\n\" {\n\tprint(1)\n}\n";
     let (out, _, _) = dif::fix_source("main.dif", src, false);
-    assert!(out.contains("expect_panic(\"q\\\"\\n\", void() {"), "{out}");
+    assert!(out.contains("expect_panic(\"q\\\"\\n\", () {"), "{out}");
     // `try` in the body, a text that is not plain, an empty text: a note, no fix
     let bodies = [
         ("panics \"x\"", "\tint n = try get()\n\tprint(n)\n"),
@@ -916,8 +916,7 @@ fn old_panics_head_variants_r18() {
 fn old_panics_head_keeps_a_raw_string_r18() {
     // every line moves one level, the closing backtick too: the value stays the same
     let src = "test \"a\" panics \"x\" {\n\tprint(`\n\t\ta\n\t`)\n}\n";
-    let want =
-        "test \"a\" {\n\texpect_panic(\"x\", void() {\n\t\tprint(`\n\t\t\ta\n\t\t`)\n\t})\n}\n";
+    let want = "test \"a\" {\n\texpect_panic(\"x\", () {\n\t\tprint(`\n\t\t\ta\n\t\t`)\n\t})\n}\n";
     let (out, diags, n) = dif::fix_source("main.dif", src, false);
     assert_eq!((out.as_str(), n, diags.len()), (want, 1, 0));
 }

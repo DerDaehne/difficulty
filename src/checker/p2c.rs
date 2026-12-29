@@ -1383,6 +1383,7 @@ impl<'a> Checker<'a> {
             ExprKind::FuncLit(l) if self.is_literal(a) => {
                 let r = self.ty(l.ret.as_ref()?, true);
                 self.preset_ret = Some(r);
+                self.untold_literals.insert(a.pos.offset);
                 Some(r)
             }
             ExprKind::Ident(n) => match self.local(n).map(|l| l.ty) {

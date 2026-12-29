@@ -8,7 +8,7 @@
 
 ```
 dif check [--json] main.dif    # syntax, names, types; one JSON object per line with --json
-dif check --hints main.dif     # also notes (note[H1]): parameters copied on every call
+dif check --hints main.dif     # also notes: H1 parameter copied per call, H2 needless type
 dif fix [--hints] path         # apply each `fix` to a file or folder
 dif fmt [--check] path  # tidy layout
 dif run main.dif [args]        # compile via C11 and run

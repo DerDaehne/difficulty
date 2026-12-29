@@ -94,7 +94,8 @@ const FIX_ROUNDS: usize = 10;
 /// `dif fix` on one source (spec §0.3a): applies the fixes of the diagnostics from back to front,
 /// checks again, and repeats until no diagnostic has a fix left, at most 10 rounds. Of two
 /// overlapping fixes in a round the one with the smaller offset is applied; the other waits for
-/// the next round. Notes are included only with `hints`. Returns the new source, the diagnostics
+/// the next round. Notes are included only with `hints`, but the old form of a function literal
+/// (`H2.literal_ret`) is always rewritten. Returns the new source, the diagnostics
 /// that remain and the number of fixes applied.
 pub fn fix_source(file: &str, src: &str, hints: bool) -> (String, Vec<Diag>, usize) {
     fix_program(
@@ -112,12 +113,17 @@ pub fn fix_program(start: &Start, source: &dyn Source, hints: bool) -> (String, 
             bytes: text.as_bytes(),
             ..*start
         };
-        check_program(&start, source, hints).diags
+        let mut diags = check_program(&start, source, true).diags;
+        let old_form = |d: &Diag| d.id == "H2.literal_ret" && d.fix.is_some();
+        diags.retain(|d| hints || d.severity() == "error" || old_form(d));
+        diags
     };
-    match lexer::decode(start.bytes) {
+    let (text, mut diags, applied) = match lexer::decode(start.bytes) {
         Ok(src) => fix_with(start.path, src, diags_of),
         Err(_) => (String::new(), check_program(start, source, hints).diags, 0),
-    }
+    };
+    diags.retain(|d| hints || d.severity() == "error");
+    (text, diags, applied)
 }
 
 fn fix_with(

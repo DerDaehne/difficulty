@@ -587,14 +587,14 @@ mod unix {
 fn command_rewrites_the_old_test_head_and_a_second_run_changes_nothing() {
     let d = Dir::new("panics-head");
     let old = "test \"overflow\" panics \"integer overflow\" {\n\tint big = 9223372036854775807\n\tprint(big + 1)\n}\n";
-    let new = "test \"overflow\" {\n\texpect_panic(\"integer overflow\", void() {\n\t\tint big = 9223372036854775807\n\t\tprint(big + 1)\n\t})\n}\n";
+    let new = "test \"overflow\" {\n\texpect_panic(\"integer overflow\", () {\n\t\tint big = 9223372036854775807\n\t\tprint(big + 1)\n\t})\n}\n";
     d.file("main.dif", old.as_bytes());
     let shown = "main.dif:1
   - test \"overflow\" panics \"integer overflow\" {
   - \tint big = 9223372036854775807
   - \tprint(big + 1)
   + test \"overflow\" {
-  + \texpect_panic(\"integer overflow\", void() {
+  + \texpect_panic(\"integer overflow\", () {
   + \t\tint big = 9223372036854775807
   + \t\tprint(big + 1)
   + \t})
@@ -618,17 +618,17 @@ fixed 1 in main.dif
 fn command_rewrites_expect_panic_with_a_block_and_a_second_run_changes_nothing() {
     let d = Dir::new("expect-panic-block");
     let old = "test \"overflow\" {\n\texpect_panic(\"integer overflow\") {\n\t\tint big = 9223372036854775807\n\t\tprint(big + 1)\n\t}\n}\n";
-    let new = "test \"overflow\" {\n\texpect_panic(\"integer overflow\", void() {\n\t\tint big = 9223372036854775807\n\t\tprint(big + 1)\n\t})\n}\n";
+    let new = "test \"overflow\" {\n\texpect_panic(\"integer overflow\", () {\n\t\tint big = 9223372036854775807\n\t\tprint(big + 1)\n\t})\n}\n";
     // the block is the only message: the call lacks just the function
     assert_eq!(ids(&dif::check_source(old)), ["R26.block_argument"]);
     d.file("main.dif", old.as_bytes());
     let shown = "main.dif:2
   - \texpect_panic(\"integer overflow\") {
-  + \texpect_panic(\"integer overflow\", void() {
+  + \texpect_panic(\"integer overflow\", () {
 main.dif:5
   - \t}
   + \t})
-fixed 1 in main.dif
+fixed 2 in main.dif
 ";
     assert_eq!(
         d.dif(&["fix", "main.dif"]),
@@ -921,4 +921,113 @@ fn test_a_pattern_with_module_types_is_fixed_and_prints_the_same() {
     assert_eq!(fixed, bare);
     assert_eq!(dif(&["run", "main.dif"]), (Some(0), "3\n".to_string()));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Function literals with the return type that every place here tells, one inside the other, and
+/// two that keep it: `1` alone is an `int`, and a comment stands in the head.
+const OLD_LITERALS: &str = r#"struct Item {
+	str name
+	int amount
+}
+
+typedef void!str(int) Job
+
+void!str twice(void!str(int) f, int n) {
+	try f(n)
+	try f(n + 1)
+}
+
+void each([]int xs, void(int) f) {
+	for int x in xs { f(x) }
+}
+
+int call(int() f): f()
+
+void main() {
+	[]Item items = [Item{name: "a", amount: 2}, Item{name: "b", amount: 5}]
+	print(items.filter(bool(Item a) { return a.amount > 2 }).map(str(Item a) { return a.name }))
+	print(items.map(int(Item a) { return [1, 2].map(int(int x) { return x * a.amount }).len() }))
+	each([1, 2], void(int x) { print(x) })
+	print(call(int() { return 41 }))
+	switch twice(void!str(int n) {
+		if n > 2 { return err("big") }
+		print(n)
+	}, 1) {
+	case ok:
+		print("ok")
+	case err(e):
+		print(e)
+	}
+	void(mut Item) up = void(mut Item a) { a.amount += 1 }
+	Item it = Item{name: "c", amount: 1}
+	up(mut it)
+	print(it.amount)
+	print([1, 2].map(f64(int x) { return 1 }))
+	print([1, 2].map(int( // why
+		int x) { return x }))
+}
+"#;
+
+/// The heads that `dif fix` shortens, in the order of the program.
+const HEADS: [(&str, &str); 8] = [
+    ("bool(Item a) {", "Item a {"),
+    ("str(Item a) {", "Item a {"),
+    ("int(Item a) {", "Item a {"),
+    ("map(int(int x) {", "map(int x {"),
+    ("void(int x) {", "int x {"),
+    ("int() {", "() {"),
+    ("twice(void!str(int n) {", "twice(int n {"),
+    ("= void(mut Item a) {", "= mut Item a {"),
+];
+
+#[test]
+fn function_literals_lose_the_return_type_their_place_tells() {
+    let (out, left, n) = dif::fix_source("main.dif", OLD_LITERALS, false);
+    let want = HEADS
+        .iter()
+        .fold(OLD_LITERALS.to_string(), |s, (old, new)| {
+            assert_eq!(s.matches(old).count(), 1, "{old}");
+            s.replace(old, new)
+        });
+    assert_eq!((out.as_str(), n), (want.as_str(), HEADS.len()));
+    assert_eq!(left, vec![], "without --hints the rest is not shown");
+    assert_eq!(dif::fix_source("main.dif", &out, false), (out, vec![], 0));
+}
+
+#[test]
+fn a_function_literal_without_its_return_type_makes_the_same_c() {
+    let (out, _, _) = dif::fix_source("main.dif", OLD_LITERALS, false);
+    let c = |src: &str| {
+        let c = dif::compile("main.dif", src.as_bytes()).unwrap();
+        c.chars()
+            .filter(|c| !c.is_ascii_digit())
+            .collect::<String>()
+    };
+    assert_eq!(c(&out), c(OLD_LITERALS));
+}
+
+#[test]
+fn a_return_type_that_a_comment_holds_back_is_only_a_note() {
+    let (_, left, _) = dif::fix_source("main.dif", OLD_LITERALS, true);
+    assert_eq!(ids(&left), ["H2.literal_ret"]);
+    assert_eq!(left[0].fix, None);
+    assert_eq!(ids(&dif::check_source(OLD_LITERALS)), [""; 0]);
+}
+
+#[test]
+fn a_return_type_that_the_place_does_not_tell_stays() {
+    for literal in [
+        // a type parameter comes from the literal alone, and `1` is an `int`
+        "print([1].map(f64(int x) { return 1 }))",
+        "print([1].map(?int(int x) { return x }))",
+        "print([1].map(?int(int x) { return none }))",
+        "print([1].map(int!str(int x) { return x }))",
+        // at the start of a statement `int x {` is a declaration
+        "int(int) f = if true {\n\t\tint(int x) { return x }\n\t} else { int(int x) { return x } }\n\tprint(f(1))",
+        "int(int) f = switch 1 {\n\tcase 1: // why,\n\t\tint(int x) { return x }\n\tdefault:\n\t\tint(int x) { return x }\n\t}\n\tprint(f(1))",
+    ] {
+        let src = format!("void main() {{\n\t{literal}\n}}\n");
+        assert_eq!(dif::check_hints("main.dif", src.as_bytes()), vec![], "{src}");
+        assert_eq!(dif::fix_source("main.dif", &src, true), (src, vec![], 0));
+    }
 }

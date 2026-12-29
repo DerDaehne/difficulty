@@ -337,6 +337,7 @@ pub fn check(whole: &Whole, stride: u32) -> (Vec<Diag>, Info, Asked) {
             },
         })
         .collect();
+    let hints = c.hints_to_give();
     let type_modules = c.types.iter();
     let type_modules = type_modules.map(|t| whole.files.of_offset(t.pos.offset % stride));
     let info = Info {
@@ -353,7 +354,7 @@ pub fn check(whole: &Whole, stride: u32) -> (Vec<Diag>, Info, Asked) {
         ftys: c.ftys,
         lits: c.lits,
         moves: c.moves,
-        hints: c.hints,
+        hints,
         forms: c.forms.without_kept(),
         callees: c.callees,
         enum_bases: c.enum_bases,
@@ -649,6 +650,10 @@ struct Checker<'a> {
     lost_hints: HashMap<u32, String>,
     moves: HashSet<(u32, u32)>,
     hints: Vec<Diag>,
+    /// Function literals, by offset, that need their return type unless their place tells it.
+    told_literals: HashSet<u32>,
+    /// Function literals, by offset, whose place does not tell their return type.
+    untold_literals: HashSet<u32>,
     forms: Forms,
     /// Reading the place of an assignment (a map entry in it is R30).
     assigning: bool,
@@ -772,6 +777,8 @@ struct LitFrame {
     ret: Ty,
     /// Nobody told `ret` yet: the next `return` with a value does.
     ret_open: bool,
+    /// For a literal with a written return type: the type its first returned value has alone.
+    own_ret: Option<Ty>,
     /// `scopes.len()` before its parameters.
     base: usize,
     captured: Vec<(String, Ty)>,
@@ -832,6 +839,8 @@ impl<'a> Checker<'a> {
             lost_hints: HashMap::new(),
             moves: HashSet::new(),
             hints: Vec::new(),
+            told_literals: HashSet::new(),
+            untold_literals: HashSet::new(),
             forms: Forms::default(),
             assigning: false,
             last_effect: None,

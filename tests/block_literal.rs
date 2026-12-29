@@ -12,10 +12,11 @@ fn one(src: &str) -> Diag {
     ds.into_iter().next().unwrap()
 }
 
+/// The block becomes a literal with its return type, which goes in the next round.
 fn fixed(src: &str) -> String {
     let (out, left, n) = dif::fix_source("main.dif", src, false);
     assert!(left.is_empty(), "{left:?}");
-    assert_eq!(n, 1);
+    assert_eq!(n, 2);
     assert_eq!(dif::check_source(&out), vec![], "{out}");
     out
 }
@@ -33,8 +34,7 @@ fn statement() {
         d.hint.as_deref(),
         Some("pass a function literal: times(2, void() { … })")
     );
-    let want =
-        format!("{HEAD}void main() {{\n\ttimes(2, void() {{\n\t\tprint(\"hi\")\n\t}})\n}}\n");
+    let want = format!("{HEAD}void main() {{\n\ttimes(2, () {{\n\t\tprint(\"hi\")\n\t}})\n}}\n");
     assert_eq!(fixed(&src), want);
 }
 
@@ -52,7 +52,7 @@ fn expression_with_a_result_type() {
     );
     let out = fixed(src);
     assert!(
-        out.contains("\tsum += try retry(2, int!E() {\n\t\treturn 1\n\t})\n"),
+        out.contains("\tsum += try retry(2, () {\n\t\treturn 1\n\t})\n"),
         "{out}"
     );
 }
@@ -68,7 +68,7 @@ fn call_without_arguments_has_no_comma() {
     );
     let out = fixed(src);
     assert!(
-        out.contains("\trun(void() {\n\t\tprint(\"hi\")\n\t})\n"),
+        out.contains("\trun(() {\n\t\tprint(\"hi\")\n\t})\n"),
         "{out}"
     );
 }
@@ -134,7 +134,7 @@ fn trailing_comma_gets_no_second_comma() {
     let src = "void times(int n, void() body) {\n\tbody()\n}\n\nvoid main() {\n\ttimes(2,) {\n\t\tprint(1)\n\t}\n}\n";
     let out = fixed(src);
     assert!(
-        out.contains("\ttimes(2, void() {\n\t\tprint(1)\n\t})\n"),
+        out.contains("\ttimes(2, () {\n\t\tprint(1)\n\t})\n"),
         "{out}"
     );
 }
@@ -367,7 +367,7 @@ fn name_of_a_type_is_a_literal_in_a_value_position_too() {
 #[test]
 fn a_tab_between_the_parenthesis_and_the_block_goes_away() {
     let src = format!("{HEAD}void main() {{\n\ttimes(2)\t{{\n\t\tprint(1)\n\t}}\n}}\n");
-    let want = format!("{HEAD}void main() {{\n\ttimes(2, void() {{\n\t\tprint(1)\n\t}})\n}}\n");
+    let want = format!("{HEAD}void main() {{\n\ttimes(2, () {{\n\t\tprint(1)\n\t}})\n}}\n");
     assert_eq!(fixed(&src), want);
 }
 
@@ -400,7 +400,7 @@ fn closing_parenthesis_on_its_own_line_after_a_trailing_comma() {
         Some("pass a function literal: times(…, void() { … })")
     );
     let want =
-        format!("{HEAD}void main() {{\n\ttimes(\n\t\t2,\n\tvoid() {{\n\t\tprint(1)\n\t}})\n}}\n");
+        format!("{HEAD}void main() {{\n\ttimes(\n\t\t2,\n\t() {{\n\t\tprint(1)\n\t}})\n}}\n");
     assert_eq!(fixed(&src), want);
 }
 
@@ -411,7 +411,7 @@ fn trailing_comma_and_a_space_before_the_parenthesis() {
         one(&src).hint.as_deref(),
         Some("pass a function literal: times(2, void() { … })")
     );
-    let want = format!("{HEAD}void main() {{\n\ttimes(2, void() {{\n\t\tprint(1)\n\t}})\n}}\n");
+    let want = format!("{HEAD}void main() {{\n\ttimes(2, () {{\n\t\tprint(1)\n\t}})\n}}\n");
     assert_eq!(fixed(&src), want);
 }
 

@@ -738,7 +738,7 @@ impl<'a> Checker<'a> {
     // ---- calls ----
 
     /// The type of an argument for inference, without anything it reports.
-    fn peek_ty(&mut self, a: &'a Expr) -> Option<Ty> {
+    pub(super) fn peek_ty(&mut self, a: &'a Expr) -> Option<Ty> {
         let inner = strip(a);
         if typeless(inner) || self.generic_struct_lit(inner) {
             return None;

@@ -64,6 +64,7 @@ impl<'a> Checker<'a> {
             }
             return;
         }
+        self.note_own_ret(value);
         match value {
             None if !self.no_value(want) && want != Ty::Err => {
                 let msg = format!(
@@ -87,6 +88,79 @@ impl<'a> Checker<'a> {
             }
             _ => {}
         }
+    }
+
+    fn note_own_ret(&mut self, value: Option<&'a Expr>) {
+        let first = (self.frames.last()).is_some_and(|fr| fr.own_ret.is_none());
+        if self.derived.is_none() || !first {
+            return;
+        }
+        let own = value.and_then(|e| self.peek_ty(e)).unwrap_or(Ty::Err);
+        if let Some(fr) = self.frames.last_mut() {
+            fr.own_ret = Some(own);
+        }
+    }
+
+    /// `bool(Item a) { … }` to `Item a { … }`, where the place or else the first returned value
+    /// tells the return type `ret`.
+    fn hint_short_literal(
+        &mut self,
+        e: &Expr,
+        l: &FuncLit,
+        (place, ret): (Ty, Ty),
+        own: Option<Ty>,
+    ) {
+        let at = e.pos.offset;
+        let known = |h: &Diag| h.id == "H2.literal_ret" && h.pos.offset == at;
+        if l.ret.is_none() || self.starts_a_statement(at) || self.hints.iter().any(known) {
+            return;
+        }
+        let told = matches!(place, Ty::Func(i) if self.ftys[i as usize].0 == ret);
+        if own.unwrap_or(Ty::Void) != ret {
+            if !told {
+                return;
+            }
+            self.told_literals.insert(at);
+        }
+        let params: Vec<&str> = (l.params.iter())
+            .map(|p| {
+                let from = p.mut_pos.unwrap_or(p.ty.pos).offset;
+                self.span(from, p.pos.offset + p.name.len() as u32)
+            })
+            .collect();
+        let head = match params.is_empty() {
+            true => "()".to_string(),
+            false => params.join(", "),
+        };
+        if head.contains('\n') {
+            return;
+        }
+        let msg = format!(
+            "this function literal names its return type `{}`, but the place or the value tells it",
+            self.code_ty(ret)
+        );
+        let d = Diag::new("H2.literal_ret", e.pos, msg)
+            .hint(format!("write {head} {{ … }}"))
+            .fix(at, l.body.pos.offset, format!("{head} "));
+        self.hints.push(d);
+    }
+
+    /// Is `at` where a statement starts, as for the last value of a block? `int a { … }` would be
+    /// a declaration there.
+    fn starts_a_statement(&self, at: u32) -> bool {
+        let before = self.src[..self.off(at)].trim_end();
+        let last_line = before.lines().next_back().unwrap_or("");
+        let own_line = self.src[before.len()..self.off(at)].contains('\n');
+        let in_brackets = before.ends_with(['(', '[', ',']) && !last_line.contains("//");
+        before.ends_with('{') || own_line && !in_brackets
+    }
+
+    pub(super) fn hints_to_give(&mut self) -> Vec<Diag> {
+        let mut hints = std::mem::take(&mut self.hints);
+        let needed =
+            |at: &u32| self.told_literals.contains(at) && self.untold_literals.contains(at);
+        hints.retain(|h| h.id != "H2.literal_ret" || !needed(&h.pos.offset));
+        hints
     }
 
     /// Does the call just checked have an effect (R13)?
@@ -367,6 +441,7 @@ impl<'a> Checker<'a> {
         self.frames.push(LitFrame {
             ret: told.unwrap_or(Ty::Void),
             ret_open: told.is_none(),
+            own_ret: None,
             base: self.scopes.len(),
             captured: Vec::new(),
             declared: Vec::new(),
@@ -416,6 +491,9 @@ impl<'a> Checker<'a> {
                     self.err("R6.dead_change", pos, msg, Some(hint));
                 }
             }
+        }
+        if self.derived.is_some() && self.diags.len() == errors_before && !self.in_copy(e) {
+            self.hint_short_literal(e, l, (place, ret), fr.own_ret);
         }
         self.last_lit_effect = fr.effect;
         if fr.effect {
