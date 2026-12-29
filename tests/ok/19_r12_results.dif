@@ -9,9 +9,7 @@ struct Cfg {
 	int!str parsed = ok_dummy()
 }
 
-int!str ok_dummy() {
-	return 1
-}
+int!str ok_dummy(): 1
 
 enum Err {
 	Bad
@@ -19,24 +17,24 @@ enum Err {
 }
 
 ?str name_of(int n) {
-	if n == 1 { return "one" }
+	if n == 1: return "one"
 	return none
 }
 
 int!Err pos(int n) {
-	if n < 0 { return err(Err.Worse(n)) }
+	if n < 0: return err Worse(n)
 	return n
 }
 
 void!Err check(int n) {
-	if n > 10 { return err(Err.Bad) }
+	if n > 10: return err Bad
 	print("checked {n}")
 }
 
 ?int!Err both(int n) {
-	if n == 0 { return err(Err.Bad) }
+	if n == 0: return err Bad
 	?int v = n
-	if n == 1 { v = none }
+	if n == 1: v = none
 	return v
 }
 
@@ -47,13 +45,11 @@ int!Err chain(int a, int b) {
 }
 
 int!str strs(int n) {
-	if n == 0 { return err("zero \"quoted\"") }
+	if n == 0: return err "zero \"quoted\""
 	return n
 }
 
-int!Err tr(int n) {
-	return try strs(n) or Err.Worse(n)
-}
+int!Err tr(int n): try strs(n) or Worse(n)
 
 ?int opt_chain(int n) {
 	int v = try half(n)
@@ -61,13 +57,11 @@ int!Err tr(int n) {
 }
 
 ?int half(int n) {
-	if n % 2 != 0 { return none }
+	if n % 2 != 0: return none
 	return n / 2
 }
 
-void bump(mut ?int x) {
-	x = 5
-}
+void bump(mut ?int x): x = 5
 
 int noisy(int v) {
 	print("noisy {v}")
@@ -79,9 +73,7 @@ int noisy(int v) {
 	return v
 }
 
-int!Err two(int a, int b) {
-	return try pos(a) + try pos(b)
-}
+int!Err two(int a, int b): try pos(a) + try pos(b)
 
 void main() {
 	print(name_of(1))
@@ -90,13 +82,13 @@ void main() {
 	print(o == none)
 	print(o != none)
 	o = 3
-	print(o == some(3))
-	print(o == some(4))
+	print(o == some 3)
+	print(o == some 4)
 	print(o == none)
 	bump(mut o)
 	print(o)
 	print(pos(3) == pos(3))
-	print(pos(-1) == err(Err.Worse(-1)))
+	print(pos(-1) == err Worse(-1))
 	print(pos(-1) == pos(1))
 	print(check(3))
 	print(check(30))
@@ -125,35 +117,26 @@ void main() {
 	print(p)
 	print(p ?? Point{x: 0, y: 0})
 	switch pos(-4) {
-	case ok(n):
-		print("ok {n}")
-	case err(e):
-		print("err {e}")
+	case ok n: print("ok {n}")
+	case err e: print("err {e}")
 	}
 	switch both(1) {
-	case ok(v):
+	case ok v:
 		switch v {
-		case some(w):
-			print("some {w}")
-		case none:
-			print("none inside")
+		case some w: print("some {w}")
+		case none: print("none inside")
 		}
-	case err(_):
-		print("err")
+	case err _: print("err")
 	}
 	switch check(1) {
-	case ok:
-		print("fine")
-	case err(e):
-		print("{e}")
+	case ok: print("fine")
+	case err e: print("{e}")
 	}
 	switch name_of(5) {
-	case some(t):
-		print(t)
-	default:
-		print("default")
+	case some t: print(t)
+	default: print("default")
 	}
-	print(if o == none { 1 } else { 2 })
+	print(if o == none: 1 else: 2)
 	int!Err r = pos(3)
 	int!Err r2 = 7
 	print("{r} {r2}")

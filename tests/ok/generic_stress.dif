@@ -15,23 +15,19 @@ struct Cache[K, V] {
 }
 
 void Cache[K, V].put(mut self, K key, V value) {
-	if !self.data.has(key) { self.order.push(key) }
+	if !self.data.has(key): self.order.push(key)
 	self.data[key] = value
 }
 
-?V Cache[K, V].get(K key) {
-	return self.data[key]
-}
+?V Cache[K, V].get(K key): self.data[key]
 
 []V Cache[K, V].values_in_order() {
 	[]V out = []
 	for K k in self.order {
 		?V v = self.data[k]
 		switch v {
-		case some(x):
-			out.push(x)
-		case none:
-			print("missing")
+		case some x: out.push(x)
+		case none: print("missing")
 		}
 	}
 	return out
@@ -50,34 +46,30 @@ Pair[[]A, []B] unzip[A, B]([]Pair[A, B] ps) {
 []T flatten[T]([][]T xss) {
 	[]T out = []
 	for []T xs in xss {
-		for T x in xs { out.push(x) }
+		for T x in xs: out.push(x)
 	}
 	return out
 }
 
 Tree[T] build[T]([]T xs) {
-	if xs.is_empty() { return Tree.Empty }
-	if xs.len() == 1 { return Tree.Leaf(xs[0]) }
+	if xs.is_empty(): return Empty
+	if xs.len() == 1: return Leaf(xs[0])
 	int mid = xs.len() / 2
-	return Tree.Node(build(xs.slice(0, mid)), build(xs.slice(mid, xs.len())))
+	return Node(build(xs.slice(0, mid)), build(xs.slice(mid, xs.len())))
 }
 
 []T leaves[T](Tree[T] t) {
 	switch t {
-	case Tree.Empty:
-		return []
-	case Tree.Leaf(v):
-		return [v]
-	case Tree.Node(l, r):
+	case Empty: return []
+	case Leaf(v): return [v]
+	case Node(l, r):
 		[]T out = leaves(l)
-		for T x in leaves(r) { out.push(x) }
+		for T x in leaves(r): out.push(x)
 		return out
 	}
 }
 
-T twice[T](T x, T(T) f) {
-	return f(f(x))
-}
+T twice[T](T x, T(T) f): f(f(x))
 
 void main() {
 	[]Pair[str, int] ps = [Pair{first: "a", second: 1}, Pair{first: "b", second: 2}]
@@ -89,8 +81,8 @@ void main() {
 	print(leaves(t))
 	Tree[str] ts = build(["a", "b", "c"])
 	print(leaves(ts))
-	print(twice("ab", str(str s) { return "{s}{s}" }))
-	print(twice([1], []int([]int xs) { return flatten([xs, xs]) }))
+	print(twice("ab", str s: "{s}{s}"))
+	print(twice([1], []int xs: flatten([xs, xs])))
 	Cache[str, []int] c = Cache{}
 	c.put("one", [1])
 	c.put("two", [2, 2])

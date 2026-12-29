@@ -17,28 +17,18 @@ enum Err {
 }
 
 void see(str what, int n) {
-	if n % 100 == 0 { print("{what} {n}") }
+	if n % 100 == 0: print("{what} {n}")
 }
 
-void done_str(str s) {
-	see(s, 0)
-}
+void done_str(str s): see(s, 0)
 
-void done_list([]str xs) {
-	print(xs)
-}
+void done_list([]str xs): print(xs)
 
-void done_map(map[str][]int m) {
-	print(m)
-}
+void done_map(map[str][]int m): print(m)
 
-void done_tree(Tree t) {
-	print(t)
-}
+void done_tree(Tree t): print(t)
 
-void done_doc(Doc d) {
-	print(d)
-}
+void done_doc(Doc d): print(d)
 
 str same_str(int n) {
 	str s = "text {n}"
@@ -67,9 +57,9 @@ map[str][]int same_map(int n) {
 }
 
 Tree same_tree(int n) {
-	Tree t = Tree.Node(Tree.Leaf, "n{n}", Tree.Leaf)
+	Tree t = Node(Leaf, "n{n}", Leaf)
 	defer done_tree(t)
-	t = Tree.Node(t, "root", t)
+	t = Node(t, "root", t)
 	return t
 }
 
@@ -81,13 +71,11 @@ Doc same_doc(int n) {
 }
 
 str!Err check(str s) {
-	if s.len() > 3 { return err(Err.Bad("long {s}")) }
+	if s.len() > 3: return err Bad("long {s}")
 	return "{s}!"
 }
 
-str join(str a, []str b, str c) {
-	return "{a}{b}{c}"
-}
+str join(str a, []str b, str c): "{a}{b}{c}"
 
 str!Err middle(str s) {
 	[]str xs = [s]
@@ -97,7 +85,7 @@ str!Err middle(str s) {
 }
 
 str!Err wrapped(str s) {
-	Tree t = Tree.Node(Tree.Leaf, s, Tree.Leaf)
+	Tree t = Node(Leaf, s, Leaf)
 	defer done_tree(t)
 	return join("{s}-", ["{s}+"], try check(s) or Err.Tree(t))
 }
@@ -122,10 +110,10 @@ void later_use() {
 	defer done_str(s)
 	print(xs)
 	print(s)
-	void() f = void() { print("captured {xs} {s}") }
+	void() f = (): print("captured {xs} {s}")
 	defer f()
 	xs.push("changed")
-	f = void() { print("other {xs}") }
+	f = (): print("other {xs}")
 	f()
 }
 
@@ -135,7 +123,7 @@ void rounds() {
 		str part = "part {i}"
 		defer see(part, i)
 		defer see("list {[part, text]}", i + 50)
-		if i % 3 == 0 { continue }
+		if i % 3 == 0: continue
 		text = part
 	}
 }

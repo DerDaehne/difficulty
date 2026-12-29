@@ -4,13 +4,9 @@ struct Step {
 	Fn run
 }
 
-int twice(int n) {
-	return n * 2
-}
+int twice(int n): n * 2
 
-Fn pick() {
-	return twice
-}
+Fn pick(): twice
 
 void main() {
 	[]int xs = [1, 2]
@@ -19,5 +15,5 @@ void main() {
 	print(xs.map(fs[0]))
 	print(xs.map(Step{run: twice}.run))
 	print(xs.map(pick()))
-	print(xs.map(o ?? int(int n) { return n + 1 }))
+	print(xs.map(o ?? int n: n + 1))
 }

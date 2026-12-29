@@ -1,6 +1,4 @@
-void tick(mut int counter) {
-	counter += 1
-}
+void tick(mut int counter): counter += 1
 
 void main() {
 	int counter = 0

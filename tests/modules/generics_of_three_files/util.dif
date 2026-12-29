@@ -7,29 +7,21 @@ pub struct Box[T] {
 
 const int N = 1 + 1
 
-T Box[T].get() {
-	return self.v
-}
+T Box[T].get(): self.v
 
 void Box[T].set(mut self, T v) {
 	self.v = v
 	self.n += 1
 }
 
-pub Box[T] mk[T](T v) {
-	return hide(v)
-}
+pub Box[T] mk[T](T v): hide(v)
 
-Box[T] hide[T](T v) {
-	return Box{v: v}
-}
+Box[T] hide[T](T v): Box{v}
 
 pub []B conv[A, B]([]A xs, B(A) f) {
 	[]B out = []
-	for A x in xs { out.push(f(x)) }
+	for A x in xs: out.push(f(x))
 	return out
 }
 
-pub base.Pair[T, T] twice[T](T v) {
-	return base.Pair{first: v, second: v}
-}
+pub base.Pair[T, T] twice[T](T v): base.Pair{first: v, second: v}

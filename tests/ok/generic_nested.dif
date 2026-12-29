@@ -12,13 +12,9 @@ struct Stack[T] {
 	[]T items = []
 }
 
-int sz[T](Stack[T] s) {
-	return s.items.len()
-}
+int sz[T](Stack[T] s): s.items.len()
 
-T head[T](Pair[T, T] p) {
-	return p.first
-}
+T head[T](Pair[T, T] p): p.first
 
 enum Maybe[T] {
 	Nothing

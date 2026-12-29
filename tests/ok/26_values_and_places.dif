@@ -22,14 +22,14 @@ void swap(mut Task a, mut Task b) {
 
 int total(Board b) {
 	int n = 0
-	for Task t in b.tasks { n += t.tags.len() }
+	for Task t in b.tasks: n += t.tags.len()
 	return n
 }
 
 str join_all([]Task ts) {
 	str out = ""
 	for int i, Task t in ts {
-		if i > 0 { out += ", " }
+		if i > 0: out += ", "
 		out += t.title
 	}
 	return out
@@ -53,7 +53,7 @@ void main() {
 	print(join_all(b.tasks))
 	print(join_all(c.tasks))
 	[]int xs = []
-	for int i in range(1000) { xs.push(i * i) }
+	for int i in range(1000): xs.push(i * i)
 	print(xs.len())
 	print(xs[999])
 	[][]int grid = [[1, 2], [3, 4]]
@@ -69,7 +69,7 @@ void main() {
 	print(got)
 	print(m)
 	str s = "x"
-	for int i in range(5) { s = s + "{i}" }
+	for int i in range(5): s = s + "{i}"
 	print(s)
 	print(s.slice(1, 3))
 }

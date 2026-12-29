@@ -3,9 +3,7 @@ struct Seat {
 	str who = ""
 }
 
-void fill(mut map[str]int m, str k) {
-	m[k] = (m[k] ?? 0) + 1
-}
+void fill(mut map[str]int m, str k): m[k] = (m[k] ?? 0) + 1
 
 void main() {
 	map[str]int m = {}
@@ -76,15 +74,13 @@ void main() {
 
 	// iteration works on a snapshot, in insertion order
 	map[int]int sq = {}
-	for int i in range(5) { sq[i] = i * i }
+	for int i in range(5): sq[i] = i * i
 	sq.remove(2)
 	sq[2] = -4
 	for int k, int v in sq {
-		if k == 0 { sq[99] = 0 }
+		if k == 0: sq[99] = 0
 		print("{k} -> {v}")
 	}
 	print(sq.len())
-	for int k, int v in sq {
-		if v == 9 { break }
-	}
+	for int k, int v in sq: if v == 9: break
 }

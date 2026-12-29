@@ -1,1 +1,1 @@
-R16.not_imported main.dif:4:2 | `io` is imported as `sio`
+R16.not_imported main.dif:3:14 | `io` is imported as `sio`

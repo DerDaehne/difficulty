@@ -27,14 +27,12 @@ Typ vor dem Namen, keine Semikolons, keine Klammern um Bedingungen, `{…}` im T
 ```dif
 const int LIMIT = 10
 
-int square(int n) {
-	return n * n
-}
+int square(int n): n * n
 
 void main() {
 	int total = 0
 	for int i in range(1, LIMIT) {
-		if i % 2 == 0 { continue }
+		if i % 2 == 0: continue
 		total += square(i)
 	}
 	print("Summe der ungeraden Quadrate unter {LIMIT}: {total}")
@@ -52,13 +50,9 @@ struct Point {
 	int y = 0
 }
 
-void shift(mut Point p, int dx) {
-	p.x += dx
-}
+void shift(mut Point p, int dx): p.x += dx
 
-int Point.sum() {
-	return self.x + self.y
-}
+int Point.sum(): self.x + self.y
 
 void main() {
 	Point a = Point{x: 1}
@@ -99,7 +93,7 @@ main.dif:11:8: error[R6]: `shift` changes its `p`; pass it as mut
 
 ```dif
 ?int half(int n) {
-	if n % 2 != 0 { return none }
+	if n % 2 != 0: return none
 	return n / 2
 }
 
@@ -124,23 +118,19 @@ enum ParseErr {
 }
 
 int!ParseErr parse_amount(int raw) {
-	if raw == 0 { return err(ParseErr.Empty) }
-	if raw > 100 { return err(ParseErr.TooBig(raw)) }
+	if raw == 0: return err Empty
+	if raw > 100: return err TooBig(raw)
 	return raw
 }
 
-int!ParseErr total(int a, int b) {
-	return try parse_amount(a) + try parse_amount(b)
-}
+int!ParseErr total(int a, int b): try parse_amount(a) + try parse_amount(b)
 
 void main() {
 	print(total(5, 7))
 	print(total(5, 0))
 	switch parse_amount(200) {
-	case ok(n):
-		print("ok {n}")
-	case err(e):
-		print("Fehler: {e}")
+	case ok n: print("ok {n}")
+	case err e: print("Fehler: {e}")
 	}
 }
 ```
@@ -161,18 +151,13 @@ enum Shape {
 
 int area(Shape s) {
 	switch s {
-	case Shape.Square(side):
-		return side * side
-	case Shape.Rect(w, h):
-		return w * h
-	case Shape.Dot:
-		return 0
+	case Square(side): return side * side
+	case Rect(w, h): return w * h
+	case Dot: return 0
 	}
 }
 
-void main() {
-	print(area(Shape.Rect(3, 4)))
-}
+void main(): print(area(Rect(3, 4)))
 ```
 
 ### Rechnen ohne Überraschung
@@ -220,9 +205,7 @@ und zeigt bei einem Fehlschlag die Werte der Teilausdrücke; bestandene Tests z�
 (`--all` listet auch sie).
 
 ```dif test
-int add(int a, int b) {
-	return a + b
-}
+int add(int a, int b): a + b
 
 test "addition" {
 	expect(add(2, 3) == 5)
@@ -235,8 +218,8 @@ test "wrong sum" {
 ```
 
 ```
-FAIL main.dif:9 test "wrong sum"
-    main.dif:11:2: expect failed: a + 2 == 5
+FAIL main.dif:7 test "wrong sum"
+    main.dif:9:2: expect failed: a + 2 == 5
         a + 2 = 4
 test result: 1 passed, 1 failed
 ```

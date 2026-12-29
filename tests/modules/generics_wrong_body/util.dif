@@ -7,14 +7,8 @@ pub struct Pair[A] {
 	Hidden h
 }
 
-pub A pick[A](A a, Hidden h) {
-	return if h.x > 0 { a } else { a }
-}
+pub A pick[A](A a, Hidden h): if h.x > 0: a else: a
 
-pub T biggest[T](T a, T b) {
-	return if a > b { a } else { b }
-}
+pub T biggest[T](T a, T b): if a > b: a else: b
 
-pub T unused[T](T a, T b) {
-	return if a > b { a } else { b }
-}
+pub T unused[T](T a, T b): if a > b: a else: b

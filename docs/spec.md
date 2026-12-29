@@ -744,9 +744,7 @@ decl     = use_decl | const_decl | func_decl | struct_decl | enum_decl | method_
 - Die Reihenfolge der Deklarationen spielt keine Rolle, eine Funktion darf eine weiter unten deklarierte aufrufen; ausgenommen sind die `use`-Zeilen: sie stehen am Anfang der Datei vor allen anderen Deklarationen (R16: ein späteres `use` ist `R16`).
 
 ```dif
-void main() {
-	print("Hallo, Welt")
-}
+void main(): print("Hallo, Welt")
 ```
 
 ```dif error R1
@@ -790,9 +788,7 @@ typedef_decl = "typedef" type IDENT ;                 (* zweiter Name für einen
 - `type Op = int(int, int)` (Go, Rust) ist `R2` am `type`, Meldung `` `type … = …` does not exist: `typedef` gives a type a second name ``, Hinweis und Fix `typedef int(int, int) Op`. Ein Kreis (`typedef []B A` und `typedef A B`) ist `R2` am Namen der späteren Deklaration im Kreis, Meldung `` `B` is defined by itself ``.
 
 ```dif
-int add(int a, int b) {
-	return a + b
-}
+int add(int a, int b): a + b
 
 void main() {
 	int x = add(2, 3)
@@ -816,13 +812,9 @@ main.dif:2:2: error[R2]: `x` has no type: `var` does not say which one
 typedef int(int, int) Op
 typedef map[str]Op Ops
 
-int add(int a, int b) {
-	return a + b
-}
+int add(int a, int b): a + b
 
-int mul(int a, int b) {
-	return a * b
-}
+int mul(int a, int b): a * b
 
 void main() {
 	Ops ops = {"add": add, "mul": mul}
@@ -958,7 +950,7 @@ const int LIMIT = 100
 
 void main() {
 	int total = 0
-	for int i in range(10) { total += i }
+	for int i in range(10): total += i
 	print(total)
 }
 ```
@@ -1021,7 +1013,7 @@ void main() {
 	Point a = Point{x: 1}
 	Point b = a
 	b.x = 10
-	Seat s = Seat.Taken
+	Seat s = Taken
 	print("{a} {b} {a == b} {s}")
 }
 ```
@@ -1034,13 +1026,9 @@ struct Item {
 	int amount
 }
 
-Item read(str name) {
-	return Item{name, amount: name.len()}
-}
+Item read(str name): Item{name, amount: name.len()}
 
-void main() {
-	print(read("fig"))
-}
+void main(): print(read("fig"))
 ```
 
 Ausgabe: `Item{name: "fig", amount: 3}`.
@@ -1055,15 +1043,13 @@ enum Expr {
 
 int eval(Expr e) {
 	switch e {
-	case Expr.Num(n):
-		return n
-	case Expr.Add(a, b):
-		return eval(a) + eval(b)
+	case Num(n): return n
+	case Add(a, b): return eval(a) + eval(b)
 	}
 }
 
 void main() {
-	Expr e = Expr.Add(Expr.Num(1), Expr.Add(Expr.Num(2), Expr.Num(3)))
+	Expr e = Add(Num(1), Add(Num(2), Num(3)))
 	print("{e} = {eval(e)}")
 }
 ```
@@ -1117,9 +1103,7 @@ xs[0] = 10
 xs.push(4)
 print(xs)
 print(ys)
-for int x in xs {
-	if x == 10 { xs.push(99) }
-}
+for int x in xs: if x == 10: xs.push(99)
 print(xs.len())
 ```
 
@@ -1177,7 +1161,7 @@ struct Tree {
 
 int Tree.total() {
 	int sum = self.value
-	for Tree k in self.kids { sum += k.total() }
+	for Tree k in self.kids: sum += k.total()
 	return sum
 }
 
@@ -1289,9 +1273,7 @@ struct Point {
 	int y
 }
 
-void shift(mut Point p, int dx) {
-	p.x += dx
-}
+void shift(mut Point p, int dx): p.x += dx
 
 int gcd(int a, int b) {
 	while b != 0 {
@@ -1435,9 +1417,7 @@ void Point.scale(mut self, int k) {
 	self.y *= k
 }
 
-void shift(mut Point p, int dx) {
-	p.x += dx
-}
+void shift(mut Point p, int dx): p.x += dx
 
 void main() {
 	Point a = Point{x: 1, y: 2}
@@ -1649,7 +1629,7 @@ Kann der Wert fehlen, nennt der Hinweis die Form, die geht. Bei `?bool` in `if`,
 
 ```dif snippet
 int n = 3
-while n > 0 && n != 7 { n -= 1 }
+while n > 0 && n != 7: n -= 1
 ```
 
 ```dif error R9
@@ -1718,23 +1698,17 @@ enum Shape {
 
 int area(Shape s) {
 	switch s {
-	case Square(side):
-		return side * side
-	case Rect(w, h):
-		return w * h
-	case Dot:
-		return 0
+	case Square(side): return side * side
+	case Rect(w, h): return w * h
+	case Dot: return 0
 	}
 }
 
 str classify(int n) {
 	switch n {
-	case 0:
-		return "null"
-	case 1, 2, 3, 4, 5, 6, 7, 8, 9:
-		return "einstellig"
-	default:
-		return if n < 0 { "negativ" } else { "groß" }
+	case 0: return "null"
+	case 1, 2, 3, 4, 5, 6, 7, 8, 9: return "einstellig"
+	default: return if n < 0: "negativ" else: "groß"
 	}
 }
 
@@ -1770,18 +1744,15 @@ enum LineErr {
 }
 
 int!LineErr parse(str line) {
-	if line.is_empty() { return err Empty }
+	if line.is_empty(): return err Empty
 	return try line.parse_int() or BadLine(line)
 }
 
 void show(str line) {
 	switch parse(line) {
-	case ok n:
-		print(n)
-	case err BadLine(text):
-		print("bad: {text}")
-	case err Empty:
-		print("empty")
+	case ok n: print(n)
+	case err BadLine(text): print("bad: {text}")
+	case err Empty: print("empty")
 	}
 }
 
@@ -1819,19 +1790,19 @@ enum Shape {
 }
 
 int area(Shape s): switch s {
-	case Square(side): side * side
-	case Rect(w, h):
-		int a = w * h
-		a
-	case Dot: 0
+case Square(side): side * side
+case Rect(w, h):
+	int a = w * h
+	a
+case Dot: 0
 }
 
 void main() {
 	print(area(Rect(3, 4)) + area(Dot))
 	for int n in [1, 7] {
 		str word = switch n {
-			case 1: "one"
-			default: "many"
+		case 1: "one"
+		default: "many"
 		}
 		print(word)
 	}
@@ -1889,7 +1860,7 @@ Teil 2c legt fest:
 
 ```dif snippet
 for int i in range(1, 4) {
-	if i == 2 { continue }
+	if i == 2: continue
 	print(i)
 }
 ```
@@ -1914,18 +1885,16 @@ enum ParseErr { Bad(str s) }
 
 int!ParseErr parse(str s) {
 	switch s.parse_int() {
-	case some(n):
-		return n
-	case none:
-		return err(ParseErr.Bad(s))
+	case some n: return n
+	case none: return err Bad(s)
 	}
 }
 
 int!ParseErr total([]str parts) {
 	[](int!ParseErr) rs = []
-	for str p in parts { rs.push(parse(p)) }
+	for str p in parts: rs.push(parse(p))
 	int sum = 0
-	for int n in try rs { sum += n }
+	for int n in try rs: sum += n
 	return sum
 }
 
@@ -2027,22 +1996,20 @@ enum FormErr {
 }
 
 int!AgeErr check_age(int n) {
-	if n < 0 { return err(AgeErr.Negative) }
-	if n > 150 { return err(AgeErr.TooOld(n)) }
+	if n < 0: return err Negative
+	if n > 150: return err TooOld(n)
 	return n
 }
 
 ?int half(int n) {
-	if n % 2 != 0 { return none }
+	if n % 2 != 0: return none
 	return n / 2
 }
 
-int!AgeErr double_age(int n) {
-	return try check_age(n) * 2
-}
+int!AgeErr double_age(int n): try check_age(n) * 2
 
 int!FormErr form_age(int n) {
-	int a = try check_age(n) or FormErr.BadAge(n)
+	int a = try check_age(n) or BadAge(n)
 	return a
 }
 
@@ -2054,16 +2021,12 @@ void main() {
 	print(half(7))
 	print(check_age(-1))
 	switch double_age(200) {
-	case ok(n):
-		print("ok {n}")
-	case err(e):
-		print("error {e}")
+	case ok n: print("ok {n}")
+	case err e: print("error {e}")
 	}
 	switch form_age(200) {
-	case ok(a):
-		print("age {a}")
-	case err(e):
-		print("form error {e}")
+	case ok a: print("age {a}")
+	case err e: print("form error {e}")
 	}
 }
 ```
@@ -2101,19 +2064,19 @@ enum AppErr {
 }
 
 int!ParseErr parse_amount(str raw) {
-	if raw.is_empty() { return err(ParseErr.Empty) }
+	if raw.is_empty(): return err Empty
 	int n = raw.parse_int() ?? -1
-	if n < 0 { return err(ParseErr.NotANumber(raw)) }
+	if n < 0: return err NotANumber(raw)
 	return n
 }
 
 int!AppErr order(str raw) {
-	int n = try parse_amount(raw) or AppErr.BadAmount
+	int n = try parse_amount(raw) or BadAmount
 	return n * 10
 }
 
 str!AppErr load(str path) {
-	str text = try io.read_file(path) or AppErr.Io
+	str text = try io.read_file(path) or Io
 	return text
 }
 
@@ -2135,7 +2098,7 @@ enum HallErr {
 }
 
 void!HallErr book(int n) {
-	if n > 5 { return err(HallErr.NoSeat(n)) }
+	if n > 5: return err NoSeat(n)
 	print("booked {n}")
 }
 
@@ -2376,9 +2339,7 @@ Teil 2d legt fest (Funktionsliterale, R26):
 - Der Aufruf eines Funktionsparameters im Rumpf (`f(x)`) als Anweisung (`body()`) zählt als Wirkung, weil der Aufrufer bestimmt, was die Funktion tut. Die Funktion, die ihn aufruft, hat dadurch keine eigene Wirkung: sie kommt vom Literal oder der Funktion am Aufruf (`times(2, void() { print(1) })` ist gültig); gibt sie einen eigenen Funktionsparameter weiter, zählt auch das als Wirkung. Ein Ergebnis, das nicht `void` ist, wird trotzdem verwendet oder mit `_ =` verworfen.
 
 ```dif
-int square(int n) {
-	return n * n
-}
+int square(int n): n * n
 
 void main() {
 	int a = square(3)
@@ -2423,7 +2384,7 @@ Die Regeln stehen bei R13 oben (Teil 2d). Ein Literal mit Wirkung (`print`, ein 
 
 ```dif snippet
 []int xs = [1, 2, 3]
-xs.any(bool(int x) {
+xs.any(int x {
 	print(x)
 	return x == 2
 })
@@ -2542,7 +2503,7 @@ Teil 2a legt fest:
 
 ```dif snippet
 int n = -3
-str sign = if n < 0 { "negativ" } else if n == 0 { "null" } else { "positiv" }
+str sign = if n < 0: "negativ" else if n == 0: "null" else: "positiv"
 int abs = if n < 0 {
 	int m = -n
 	m
@@ -2567,13 +2528,13 @@ Ausgabe: `zero`, `0`.
 enum E { Neg }
 
 int!E root(int n) {
-	int x = if n >= 0 { n } else { return err(E.Neg) }
+	int x = if n >= 0: n else: return err Neg
 	return x
 }
 
 void main() {
 	for int v in [3, -1, 5] {
-		int y = if v >= 0 { v } else { continue }
+		int y = if v >= 0: v else: continue
 		print(y)
 	}
 	print(root(-1))
@@ -2583,14 +2544,12 @@ void main() {
 Ausgabe: `3`, `5`, `err(E.Neg)`. Der Zweig mit return kommt nie bei x an und gibt vorher frei, was gehalten wird.
 
 ```dif
-?int even(int n) {
-	return if n % 2 == 0 { n } else { none }
-}
+?int even(int n): if n % 2 == 0: n else: none
 
 void main() {
 	bool c = even(3) == none
-	[]int xs = if c { [] } else { [1] }
-	u8 y = if c { 3 } else { 4 }
+	[]int xs = if c: [] else: [1]
+	u8 y = if c: 3 else: 4
 	print("{even(4)} {xs} {y}")
 }
 ```
@@ -2715,18 +2674,14 @@ use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;
 pub const int PORT = 8000 + OFFSET
 const int OFFSET = 80
 
-pub int get(int n) {
-	return n + PORT
-}
+pub int get(int n): n + PORT
 ```
 
 ```dif
 use std.io as sio
 use net.http
 
-void!sio.IoErr main() {
-	print(http.get(1))
-}
+void!sio.IoErr main(): print(http.get(1))
 ```
 
 ```dif file shapes.dif
@@ -2742,9 +2697,7 @@ pub enum Shape {
 
 const int ORIGIN = 0
 
-int Point.sum() {
-	return self.x + self.y
-}
+int Point.sum(): self.x + self.y
 ```
 
 ```dif
@@ -2752,12 +2705,10 @@ use shapes
 
 void main() {
 	shapes.Point p = shapes.Point{x: 3}
-	shapes.Shape s = shapes.Shape.Dot(p)
+	shapes.Shape s = Dot(p)
 	switch s {
-	case shapes.Shape.Dot(at):
-		print(at.sum())
-	case shapes.Shape.Empty:
-		print("empty")
+	case Dot(at): print(at.sum())
+	case Empty: print("empty")
 	}
 	print(s)
 }
@@ -2769,13 +2720,9 @@ Shape.Dot(Point{x: 3, y: 0})
 ```
 
 ```dif file util.dif
-pub T max[ordered T](T a, T b) {
-	return if bigger(a, b) { a } else { b }
-}
+pub T max[ordered T](T a, T b): if bigger(a, b): a else: b
 
-bool bigger[ordered T](T a, T b) {
-	return a > b
-}
+bool bigger[ordered T](T a, T b): a > b
 
 pub enum Tree[T] {
 	Empty
@@ -2793,12 +2740,10 @@ struct Point {
 void main() {
 	int(int, int) f = util.max
 	print(f(3, 5))
-	util.Tree[Point] t = util.Tree.Leaf(Point{x: 1})
+	util.Tree[Point] t = Leaf(Point{x: 1})
 	switch t {
-	case util.Tree.Leaf(p):
-		print(p.x)
-	case util.Tree.Empty:
-		print("empty")
+	case Leaf(p): print(p.x)
+	case Empty: print("empty")
 	}
 }
 ```
@@ -2813,9 +2758,7 @@ struct Hidden {
 	int x
 }
 
-pub Hidden make() {
-	return Hidden{x: 1}
-}
+pub Hidden make(): Hidden{x: 1}
 ```
 
 ```dif error R16
@@ -2967,16 +2910,14 @@ Teil 2b legt fest:
 Der Pfad und die Zeilen- und Spaltenangaben stehen in den Beispielen für die Datei `main.dif`; `dif test main.dif` gibt zu diesem Modul aus:
 
 ```dif test
-int add(int a, int b) {
-	return a + b
-}
+int add(int a, int b): a + b
 
 enum ParseErr {
 	Empty
 }
 
 int!ParseErr first(int n) {
-	if n == 0 { return err(ParseErr.Empty) }
+	if n == 0: return err Empty
 	return n
 }
 
@@ -2994,12 +2935,12 @@ test "first of zero" {
 
 test "overflow" {
 	int big = 9223372036854775807
-	expect_panic("integer overflow", void() { print(big + 1) })
+	expect_panic("integer overflow", (): print(big + 1))
 	expect(big > 0)
 }
 
 test "no panic" {
-	expect_panic("overflow", void() { print("fine") })
+	expect_panic("overflow", (): print("fine"))
 }
 
 test "wrong sum" {
@@ -3010,14 +2951,14 @@ test "wrong sum" {
 ```
 
 ```
-FAIL main.dif:19 test "first of zero"
-    main.dif:22:10: try failed: ParseErr.Empty
-FAIL main.dif:32 test "no panic"
-    main.dif:33:2: expected a panic containing "overflow", but the block finished
+FAIL main.dif:17 test "first of zero"
+    main.dif:20:10: try failed: ParseErr.Empty
+FAIL main.dif:30 test "no panic"
+    main.dif:31:2: expected a panic containing "overflow", but the block finished
     output:
         fine
-FAIL main.dif:36 test "wrong sum"
-    main.dif:39:2: expect failed: a + 2 == 5 || a == 0
+FAIL main.dif:34 test "wrong sum"
+    main.dif:37:2: expect failed: a + 2 == 5 || a == 0
         a + 2 = 4
         a = 2
     output:
@@ -3028,7 +2969,7 @@ test result: 2 passed, 3 failed
 Mit `--json` (eine Zeile, Exit-Code 1):
 
 ```
-{"tests":[{"file":"main.dif","line":14,"name":"addition","status":"ok"},{"file":"main.dif","line":19,"name":"first of zero","status":"fail","failure":{"kind":"try","line":22,"column":10,"offset":290,"message":"try failed: ParseErr.Empty","values":[],"output":""}},{"file":"main.dif","line":26,"name":"overflow","status":"ok"},{"file":"main.dif","line":32,"name":"no panic","status":"fail","failure":{"kind":"panics","line":33,"column":2,"offset":471,"message":"expected a panic containing \"overflow\", but the block finished","values":[],"output":"fine\n"}},{"file":"main.dif","line":36,"name":"wrong sum","status":"fail","failure":{"kind":"expect","line":39,"column":2,"offset":575,"message":"expect failed: a + 2 == 5 || a == 0","values":[{"expr":"a + 2","value":"4"},{"expr":"a","value":"2"}],"output":"checking\n"}}],"passed":2,"failed":3}
+{"tests":[{"file":"main.dif","line":12,"name":"addition","status":"ok"},{"file":"main.dif","line":17,"name":"first of zero","status":"fail","failure":{"kind":"try","line":20,"column":10,"offset":266,"message":"try failed: ParseErr.Empty","values":[],"output":""}},{"file":"main.dif","line":24,"name":"overflow","status":"ok"},{"file":"main.dif","line":30,"name":"no panic","status":"fail","failure":{"kind":"panics","line":31,"column":2,"offset":440,"message":"expected a panic containing \"overflow\", but the block finished","values":[],"output":"fine\n"}},{"file":"main.dif","line":34,"name":"wrong sum","status":"fail","failure":{"kind":"expect","line":37,"column":2,"offset":537,"message":"expect failed: a + 2 == 5 || a == 0","values":[{"expr":"a + 2","value":"4"},{"expr":"a","value":"2"}],"output":"checking\n"}}],"passed":2,"failed":3}
 ```
 
 ```dif error R18
@@ -3131,9 +3072,7 @@ defer_stmt  = "defer" ( call_stmt | discard ) ;   (* ein Aufruf ohne try *)
 - Keine dieser Meldungen hat einen Fix.
 
 ```dif
-void bye(str s) {
-	print("bye {s}")
-}
+void bye(str s): print("bye {s}")
 
 int f() {
 	int n = 1
@@ -3143,16 +3082,14 @@ int f() {
 	return n
 }
 
-void main() {
-	print(f())
-}
+void main(): print(f())
 ```
 
 Ausgabe: `bye second`, `bye 1`, `2`.
 
 ```dif
 int!str part(int n) {
-	if n > 2 { return err("too big") }
+	if n > 2: return err "too big"
 	return n
 }
 
@@ -3161,15 +3098,13 @@ int!str sum() {
 	int s = 0
 	for int i in range(5) {
 		defer print("round {i} ends")
-		if i == 1 { continue }
+		if i == 1: continue
 		s += try part(i + 1)
 	}
 	return s
 }
 
-void main() {
-	print(sum())
-}
+void main(): print(sum())
 ```
 
 Ausgabe: `round 0 ends`, `round 1 ends`, `round 2 ends`, `sum ends`, `err("too big")`.
@@ -3201,9 +3136,7 @@ main.dif:3:8: error[R23]: defer takes a call, not `x = 1`
 ```
 
 ```dif
-void add(mut []int xs, int n) {
-	xs.push(n)
-}
+void add(mut []int xs, int n): xs.push(n)
 
 void run(mut []int log) {
 	int n = 1
@@ -3258,13 +3191,9 @@ struct Conn {
 	bool tls = false
 }
 
-str connect(Conn c) {
-	return "{c.host}:{c.port} tls={c.tls}"
-}
+str connect(Conn c): "{c.host}:{c.port} tls={c.tls}"
 
-void main() {
-	print(connect(Conn{host: "a.de", tls: true}))
-}
+void main(): print(connect(Conn{host: "a.de", tls: true}))
 ```
 
 Ausgabe: `a.de:80 tls=true`.
@@ -3430,16 +3359,12 @@ struct Button {
 	void() on_press
 }
 
-int double(int n) {
-	return n * 2
-}
-int triple(int n) {
-	return n * 3
-}
+int double(int n): n * 2
+int triple(int n): n * 3
 
 void main() {
 	int n = 3
-	Button b = Button{label: "ok", on_press: void() { print(n) }}
+	Button b = Button{label: "ok", on_press: (): print(n)}
 	n = 4
 	b.on_press() // gibt 3 aus: die Kopie von n entstand bei der Auswertung
 	print(n)     // 4
@@ -3470,21 +3395,21 @@ main.dif:6:14: error[R4]: unknown name `fact`
 
 ```dif
 void times(int n, void() body) {
-	for int i in range(n) { body() }
+	for int i in range(n): body()
 }
 
 int sum_with([]int xs, int(int) f) {
 	int total = 0
-	for int x in xs { total += f(x) }
+	for int x in xs: total += f(x)
 	return total
 }
 
 void main() {
-	times(3, void() { print("hi") })
+	times(3, (): print("hi"))
 	int factor = 10
-	print(sum_with([1, 2, 3], int(int x) { return x * factor }))
+	print(sum_with([1, 2, 3], int x: x * factor))
 	factor = 100
-	print(sum_with([1, 2, 3], int(int x) { return x * factor }))
+	print(sum_with([1, 2, 3], int x: x * factor))
 }
 ```
 
@@ -3496,7 +3421,7 @@ enum ParseErr {
 }
 
 int!ParseErr check(int n) {
-	if n < 0 { return err(ParseErr.Negative(n)) }
+	if n < 0: return err Negative(n)
 	return n
 }
 
@@ -3507,8 +3432,8 @@ void main() {
 		return v * 2
 	})
 	print(rs)
-	if xs.any(bool(int x) {
-		if x < 0 { return true }
+	if xs.any(int x {
+		if x < 0: return true
 		return false
 	}) {
 		print("has negative")
@@ -3522,7 +3447,7 @@ Ein Literal liest die Kopie von vor dem Aufruf: während `sort_by` die Liste umo
 
 ```dif snippet
 []int xs = [3, 1, 2]
-xs.sort_by(bool(int a, int b) { return a < b && xs[0] == 3 })
+xs.sort_by(int a, int b: a < b && xs[0] == 3)
 print(xs)
 ```
 
@@ -3532,7 +3457,7 @@ Ein Literal steht auch ohne Aufruf, etwa in einer Variable:
 
 ```dif
 void main() {
-	bool(int) big = bool(int x) { return x > 1 }
+	bool(int) big = int x: x > 1
 	print(big(2))
 }
 ```
@@ -3545,9 +3470,7 @@ enum Shape {
 	Box(int size)
 }
 
-bool is_even(int n) {
-	return n % 2 == 0
-}
+bool is_even(int n): n % 2 == 0
 
 void main() {
 	[]int xs = [1, 2, 3, 4]
@@ -3561,9 +3484,7 @@ Ausgabe: `[2, 4]`, `[Shape.Box(1), Shape.Box(2), Shape.Box(3), Shape.Box(4)]`.
 Der Name einer Funktion ist ein Wert; eine Methode nicht:
 
 ```dif
-bool is_even(int n) {
-	return n % 2 == 0
-}
+bool is_even(int n): n % 2 == 0
 
 void main() {
 	bool(int) f = is_even
@@ -3604,13 +3525,11 @@ int one(void() body) {
 	return 1
 }
 
-int plus(int n) {
-	return n + 1
-}
+int plus(int n): n + 1
 
 void main() {
-	print([1, 2].map(Shape(int n) { return Shape.Box(n) }))
-	print(plus(one(void() { print("hi") })))
+	print([1, 2].map(int n: Shape.Box(n)))
+	print(plus(one((): print("hi"))))
 }
 ```
 
@@ -3619,13 +3538,11 @@ Ausgabe: `[Shape.Box(1), Shape.Box(2)]`, `hi`, `2`.
 Ein Funktionstyp mit `mut`: das Literal trägt es ebenfalls, der Aufruf `f(mut x)` ändert `x`:
 
 ```dif
-void apply_to(mut int x, void(mut int) f) {
-	f(mut x)
-}
+void apply_to(mut int x, void(mut int) f): f(mut x)
 
 void main() {
 	int n = 1
-	apply_to(mut n, void(mut int v) { v += 10 })
+	apply_to(mut n, mut int v: v += 10)
 	print(n)
 }
 ```
@@ -3794,7 +3711,7 @@ named_type  = IDENT [ "." IDENT ] [ targs ] ;                     (* ergänzt R2
 
 ```dif
 T max[ordered T](T a, T b) {
-	if a > b { return a }
+	if a > b: return a
 	return b
 }
 
@@ -3803,17 +3720,13 @@ struct Pair[A, B] {
 	B second
 }
 
-A Pair[A, B].left() {
-	return self.first
-}
+A Pair[A, B].left(): self.first
 
-Pair[B, A] Pair[A, B].swapped() {
-	return Pair{first: self.second, second: self.first}
-}
+Pair[B, A] Pair[A, B].swapped(): Pair{first: self.second, second: self.first}
 
 []B convert[A, B]([]A xs, B(A) f) {
 	[]B out = []
-	for A x in xs { out.push(f(x)) }
+	for A x in xs: out.push(f(x))
 	return out
 }
 
@@ -3821,7 +3734,7 @@ void main() {
 	int m = max(3, 5)
 	Pair[int, str] p = Pair{first: 1, second: "a"}
 	Pair[str, int] q = p.swapped()
-	[]str names = convert([1, 2, 3], str(int n) { return "n{n}" })
+	[]str names = convert([1, 2, 3], int n: "n{n}")
 	print("{m} {p.left()} {q} {names}")
 }
 ```
@@ -3839,19 +3752,16 @@ enum Tree[T] {
 
 int Tree[T].count() {
 	switch self {
-	case Tree.Empty:
-		return 0
-	case Tree.Leaf(x):
-		return 1
-	case Tree.Node(l, r):
-		return l.count() + r.count()
+	case Empty: return 0
+	case Leaf(x): return 1
+	case Node(l, r): return l.count() + r.count()
 	}
 }
 
 void main() {
-	Tree[int] a = Tree.Leaf(3)
-	Tree[int] e = Tree.Empty
-	Tree[int] n = Tree.Node(a, e)
+	Tree[int] a = Leaf(3)
+	Tree[int] e = Empty
+	Tree[int] n = Node(a, e)
 	print(n.count())
 	print(n)
 }
@@ -3867,20 +3777,18 @@ enum Tree[T] {
 	Leaf(T value)
 }
 
-[]T empty[T]() {
-	return []
-}
+[]T empty[T](): []
 
 T max[ordered T](T a, T b) {
-	if a > b { return a }
+	if a > b: return a
 	return b
 }
 
 void main() {
-	Tree[int] t = Tree.Empty
+	Tree[int] t = Empty
 	[]int xs = empty()
 	int(int, int) f = max
-	print(t == Tree.Empty)
+	print(t == Empty)
 	print(xs.len())
 	print(f(3, 5))
 }
@@ -4144,8 +4052,8 @@ Teil 2c legt fest:
 ```dif
 void main() {
 	map[str]int counts = {}
-	for str w in "to be or not to be".split(" ") { counts[w] = (counts[w] ?? 0) + 1 }
-	for str k, int v in counts { print("{k}: {v}") }
+	for str w in "to be or not to be".split(" "): counts[w] = (counts[w] ?? 0) + 1
+	for str k, int v in counts: print("{k}: {v}")
 	print(counts)
 	print(counts["be"])
 	print(counts["xx"])
@@ -4640,27 +4548,21 @@ use std.os
 
 str describe(io.IoErr e) {
 	switch e {
-	case io.IoErr.NotFound(path):
-		return "missing: {path}"
-	case io.IoErr.NoPermission(path):
-		return "no permission: {path}"
-	case io.IoErr.InvalidUtf8(path):
-		return "not UTF-8: {path}"
-	case io.IoErr.Other(path, reason):
-		return "{path}: {reason}"
+	case NotFound(path): return "missing: {path}"
+	case NoPermission(path): return "no permission: {path}"
+	case InvalidUtf8(path): return "not UTF-8: {path}"
+	case Other(path, reason): return "{path}: {reason}"
 	}
 }
 
 void main() {
 	switch io.read_file("does-not-exist.txt") {
-	case ok(text):
-		print(text.len())
-	case err(e):
-		print(describe(e))
+	case ok text: print(text.len())
+	case err e: print(describe(e))
 	}
 	print(os.args().len())
 	print(os.env("NO_SUCH_VARIABLE_XYZ") ?? "unset")
-	if os.args().len() > 5 { os.exit(3) }
+	if os.args().len() > 5: os.exit(3)
 	print("done")
 }
 ```
@@ -4676,10 +4578,8 @@ void!io.IoErr main() {
 	try io.write_lines("lines.txt", ["one", "", "three"])
 	print(try io.read_lines("lines.txt"))
 	switch io.read_lines("no-such-dir/lines.txt") {
-	case ok(ls):
-		print(ls.len())
-	case err(e):
-		print(e)
+	case ok ls: print(ls.len())
+	case err e: print(e)
 	}
 }
 ```
@@ -4724,7 +4624,7 @@ use std.io
 
 void!io.IoErr main() {
 	int total = 0
-	for str line in try io.lines() { total += line.trim().parse_int() ?? 0 }
+	for str line in try io.lines(): total += line.trim().parse_int() ?? 0
 	print(total)
 }
 ```
@@ -4775,12 +4675,12 @@ void main() {
 		Person{name: "Di", age: 36},
 	]
 	int limit = 18
-	[]Person adults = people.filter(bool(Person p) { return p.age >= limit })
-	print(adults.map(str(Person p) { return p.name }).join(", "))
-	people.sort_by(bool(Person a, Person b) { return a.age < b.age })
-	print(people.map(str(Person p) { return p.name }).join(" "))
-	print(people.any(bool(Person p) { return p.age < 18 }))
-	print(people.all(bool(Person p) { return p.age >= 18 }))
+	[]Person adults = people.filter(Person p: p.age >= limit)
+	print(adults.map(Person p: p.name).join(", "))
+	people.sort_by(Person a, Person b: a.age < b.age)
+	print(people.map(Person p: p.name).join(" "))
+	print(people.any(Person p: p.age < 18))
+	print(people.all(Person p: p.age >= 18))
 }
 ```
 

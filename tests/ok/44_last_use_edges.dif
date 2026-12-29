@@ -9,7 +9,7 @@ enum E {
 }
 
 int!E mk(int n) {
-	if n > 2 { return err(E.A(n)) }
+	if n > 2: return err A(n)
 	return n
 }
 
@@ -20,7 +20,7 @@ int!E mk(int n) {
 
 []int!E seq(int n) {
 	[]int xs = []
-	for int i in range(n) { xs = add(xs, try mk(i)) }
+	for int i in range(n): xs = add(xs, try mk(i))
 	return xs
 }
 
@@ -29,21 +29,17 @@ int!E mk(int n) {
 	return xs
 }
 
-str join(str a, str b) {
-	return a + b
-}
+str join(str a, str b): a + b
 
 int sw(E e) {
 	switch e {
-	case E.A(n):
-		return n
-	case E.B(s):
-		return s.len()
+	case A(n): return n
+	case B(s): return s.len()
 	}
 }
 
 int use_sw() {
-	E e = E.B("abc")
+	E e = B("abc")
 	return sw(e)
 }
 
@@ -51,7 +47,7 @@ void main() {
 	str s = ""
 	for int i in range(4) {
 		s = join(s, "x")
-		if i == 1 { continue }
+		if i == 1: continue
 		s = s + "-"
 	}
 	print(s)
@@ -71,7 +67,7 @@ void main() {
 	print(xs)
 	print(ys)
 	[]int zs = xs
-	while zs.len() < 4 { zs = add(zs, zs.len()) }
+	while zs.len() < 4: zs = add(zs, zs.len())
 	print(zs)
 	print(xs)
 	map[str][]int m = {}

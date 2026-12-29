@@ -19,27 +19,21 @@ void Point.scale(mut self, int k) {
 	self.y *= k
 }
 
-int Point.sum() {
-	return self.x + self.y
-}
+int Point.sum(): self.x + self.y
 
 void Body.hit(mut self) {
 	self.hits += 1
 	self.pos.scale(2)
 }
 
-Point fresh() {
-	return Point{x: 3, y: 4}
-}
+Point fresh(): Point{x: 3, y: 4}
 
 enum Light { Red, Green }
 
 str Light.name() {
 	switch self {
-	case Light.Red:
-		return "red"
-	case Light.Green:
-		return "green"
+	case Red: return "red"
+	case Green: return "green"
 	}
 }
 

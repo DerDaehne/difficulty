@@ -14,18 +14,13 @@ struct Entry {
 
 enum Event { Opened(c.int fd), Closed }
 
-T larger[ordered T](T a, T b) {
-	return if a > b { a } else { b }
-}
+T larger[ordered T](T a, T b): if a > b: a else: b
 
 str kind(c.int n) {
 	switch n {
-	case 0:
-		return "zero"
-	case 1, 2:
-		return "small"
-	default:
-		return "large"
+	case 0: return "zero"
+	case 1, 2: return "small"
+	default: return "large"
 	}
 }
 
@@ -73,6 +68,4 @@ void main() {
 	print([kind(0), kind(2), kind(a)])
 }
 
-int i64_of(c.long n) {
-	return int(n)
-}
+int i64_of(c.long n): int(n)

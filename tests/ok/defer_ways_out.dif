@@ -4,9 +4,7 @@ enum Err {
 	Deep(Err cause)
 }
 
-void say(str s) {
-	print("  {s}")
-}
+void say(str s): print("  {s}")
 
 int shown(str s, int n) {
 	print("  {s} {n}")
@@ -15,12 +13,12 @@ int shown(str s, int n) {
 
 int!Err positive(int n) {
 	defer say("positive {n} ends")
-	if n < 0 { return err(Err.Low(n)) }
+	if n < 0: return err Low(n)
 	return n
 }
 
 ?int half(int n) {
-	if n % 2 != 0 { return none }
+	if n % 2 != 0: return none
 	return n / 2
 }
 
@@ -36,7 +34,7 @@ void block_end() {
 
 void not_reached(bool early) {
 	defer say("reached")
-	if early { return }
+	if early: return
 	defer say("reached late")
 }
 
@@ -59,13 +57,13 @@ void loops() {
 			switch k {
 			case 2:
 				defer say("case 2")
-				if i == 2 { return }
+				if i == 2: return
 			default:
 				defer say("default")
 			}
-			if k == 3 { break }
+			if k == 3: break
 		}
-		if i == 0 { continue }
+		if i == 0: continue
 		say("round {i} goes on")
 	}
 }
@@ -76,7 +74,7 @@ void sources() {
 	for str k, int v in m { defer say("map {k} {v}") }
 	for rune r in "hi".runes() {
 		defer say("rune {r}")
-		if r == 'h' { continue }
+		if r == 'h': continue
 		break
 	}
 	for int x in [5, 6, 7].slice(1, 3) { defer say("slice {x}") }
@@ -97,13 +95,13 @@ int!Err tries(int n) {
 
 int!Err tries_or(int n) {
 	defer say("tries_or ends")
-	int a = try positive(n) or Err.Deep
+	int a = try positive(n) or Deep
 	return a
 }
 
 int!Err tries_or_value(int n) {
 	defer say("tries_or_value ends")
-	int a = try positive(n) or Err.Low(shown("error first", 7))
+	int a = try positive(n) or Low(shown("error first", 7))
 	return a
 }
 
@@ -169,7 +167,7 @@ void main() {
 	print(tries_optional(4))
 	print(tries_optional(5))
 	print(sum([1, 2]))
-	print(sum([1, err(Err.Low(9)), 2]))
+	print(sum([1, err Low(9), 2]))
 	print("choice")
 	print(choice(3))
 	print(choice(0))

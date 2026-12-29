@@ -25,9 +25,9 @@ void main() {
 	print(Entry{
 		name,
 		at: p.right(2),
-		marks
+		marks,
 	})
 	print(a.marks)
-	if p == (Point{x}) { print("same") }
-	if p == (Point{x, y: 1}) { print("other") }
+	if p == (Point{x}): print("same")
+	if p == (Point{x, y: 1}): print("other")
 }

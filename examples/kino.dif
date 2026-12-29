@@ -31,93 +31,83 @@ struct Block {
 }
 
 struct Hall {
-	[]Seat seats = repeat(Seat.Free, ROWS * SEATS)
+	[]Seat seats = repeat(Free, ROWS * SEATS)
 }
 
 int!BookErr index(int row, int seat) {
-	if row < 1 || row > ROWS || seat < 1 || seat > SEATS { return err(BookErr.NoSuchSeat(row, seat)) }
+	if row < 1 || row > ROWS || seat < 1 || seat > SEATS: return err NoSuchSeat(row, seat)
 	return (row - 1) * SEATS + (seat - 1)
 }
 
 void!BookErr Hall.book(mut self, int row, int seat) {
 	int i = try index(row, seat)
-	if self.seats[i] == Seat.Taken { return err(BookErr.AlreadyTaken(row, seat)) }
-	self.seats[i] = Seat.Taken
+	if self.seats[i] == Taken: return err AlreadyTaken(row, seat)
+	self.seats[i] = Taken
 }
 
 void!BookErr Hall.cancel(mut self, int row, int seat) {
 	int i = try index(row, seat)
-	if self.seats[i] == Seat.Free { return err(BookErr.NotBooked(row, seat)) }
-	self.seats[i] = Seat.Free
+	if self.seats[i] == Free: return err NotBooked(row, seat)
+	self.seats[i] = Free
 }
 
 // Books the first row with `n` free seats side by side.
 Block!BookErr Hall.book_group(mut self, int n) {
-	if n < 1 || n > SEATS { return err(BookErr.BadGroup(n)) }
+	if n < 1 || n > SEATS: return err BadGroup(n)
 	for int r in range(ROWS) {
 		int free = 0
 		for int p in range(SEATS) {
-			free = if self.seats[r * SEATS + p] == Seat.Free { free + 1 } else { 0 }
+			free = if self.seats[r * SEATS + p] == Free: free + 1 else: 0
 			if free == n {
 				int first = r * SEATS + p - n + 1
-				for int i in range(first, first + n) { self.seats[i] = Seat.Taken }
+				for int i in range(first, first + n): self.seats[i] = Taken
 				return Block{row: r + 1, first: p - n + 2, size: n}
 			}
 		}
 	}
-	return err(BookErr.NoBlock(n))
+	return err NoBlock(n)
 }
 
 str Hall.plan() {
 	str out = "         1 2 3 4 5 6 7 8   (. frei, X belegt)"
 	for int r in range(ROWS) {
 		[]Seat row = self.seats.slice(r * SEATS, (r + 1) * SEATS)
-		str cells = row.map(str(Seat s) { return if s == Seat.Taken { "X" } else { "." } }).join(" ")
+		str cells = row.map(Seat s: if s == Taken: "X" else: ".").join(" ")
 		out += "\nReihe {r + 1}: {cells}"
 	}
 	return out
 }
 
 str Hall.summary() {
-	int sold = self.seats.count(Seat.Taken)
+	int sold = self.seats.count(Taken)
 	f64 pct = f64(sold) / f64(self.seats.len()) * 100
 	return "Tickets verkauft: {sold} von {self.seats.len()}, Auslastung: {pct.fixed(1)} %"
 }
 
 str BookErr.message() {
 	switch self {
-	case BookErr.NoSuchSeat(r, p):
-		return "Fehler: Reihe {r}, Platz {p} gibt es nicht."
-	case BookErr.AlreadyTaken(r, p):
-		return "Fehler: Reihe {r}, Platz {p} ist schon besetzt."
-	case BookErr.NotBooked(r, p):
-		return "Fehler: Reihe {r}, Platz {p} ist gar nicht gebucht."
-	case BookErr.BadGroup(n):
-		return "Fehler: Gruppengröße muss 1 bis {SEATS} sein, nicht {n}."
-	case BookErr.NoBlock(n):
-		return "Kein Block mit {n} freien Plätzen nebeneinander mehr frei."
+	case NoSuchSeat(r, p): return "Fehler: Reihe {r}, Platz {p} gibt es nicht."
+	case AlreadyTaken(r, p): return "Fehler: Reihe {r}, Platz {p} ist schon besetzt."
+	case NotBooked(r, p): return "Fehler: Reihe {r}, Platz {p} ist gar nicht gebucht."
+	case BadGroup(n): return "Fehler: Gruppengröße muss 1 bis {SEATS} sein, nicht {n}."
+	case NoBlock(n): return "Kein Block mit {n} freien Plätzen nebeneinander mehr frei."
 	}
 }
 
 str CmdErr.message() {
 	switch self {
-	case CmdErr.Book(e):
-		return e.message()
-	case CmdErr.BadNumber(text):
-		return "Fehler: `{text}` ist keine Zahl."
-	case CmdErr.Missing(cmd):
-		return "Fehler: `{cmd}` braucht mehr Zahlen."
+	case Book(e): return e.message()
+	case BadNumber(text): return "Fehler: `{text}` ist keine Zahl."
+	case Missing(cmd): return "Fehler: `{cmd}` braucht mehr Zahlen."
 	}
 }
 
 // The number at word `k` of a command.
 int!CmdErr number([]str words, int k) {
-	if k >= words.len() { return err(CmdErr.Missing(words[0])) }
+	if k >= words.len(): return err Missing(words[0])
 	switch words[k].parse_int() {
-	case some(n):
-		return n
-	case none:
-		return err(CmdErr.BadNumber(words[k]))
+	case some n: return n
+	case none: return err BadNumber(words[k])
 	}
 }
 
@@ -127,23 +117,20 @@ str!CmdErr exec(mut Hall hall, str line) {
 	case "b":
 		int row = try number(w, 1)
 		int seat = try number(w, 2)
-		try hall.book(row, seat) or CmdErr.Book
+		try hall.book(row, seat) or Book
 		return "Reihe {row}, Platz {seat} gebucht."
 	case "g":
 		int n = try number(w, 1)
-		Block blk = try hall.book_group(n) or CmdErr.Book
+		Block blk = try hall.book_group(n) or Book
 		return "Gruppe ({n}) gebucht: Reihe {blk.row}, Plätze {blk.first} bis {blk.first + n - 1}."
 	case "s":
 		int row = try number(w, 1)
 		int seat = try number(w, 2)
-		try hall.cancel(row, seat) or CmdErr.Book
+		try hall.cancel(row, seat) or Book
 		return "Reihe {row}, Platz {seat} storniert."
-	case "p":
-		return hall.plan()
-	case "t":
-		return hall.summary()
-	default:
-		return HELP
+	case "p": return hall.plan()
+	case "t": return hall.summary()
+	default: return HELP
 	}
 }
 
@@ -152,12 +139,10 @@ void!io.IoErr main() {
 	print(HELP)
 	for str line in try io.lines() { // endet bei EOF, kein ""-Sonderfall
 		str cmd = line.trim()
-		if cmd == "q" { break }
+		if cmd == "q": break
 		switch exec(mut hall, cmd) {
-		case ok(msg):
-			print(msg)
-		case err(e):
-			print(e.message())
+		case ok msg: print(msg)
+		case err e: print(e.message())
 		}
 	}
 	print(hall.summary())
@@ -166,12 +151,12 @@ void!io.IoErr main() {
 test "einzelplatz" {
 	Hall h = Hall{}
 	try h.book(3, 5)
-	expect(h.seats[20] == Seat.Taken)
-	expect(h.book(3, 5) == err(BookErr.AlreadyTaken(3, 5)))
-	expect(h.book(6, 1) == err(BookErr.NoSuchSeat(6, 1)))
+	expect(h.seats[20] == Taken)
+	expect(h.book(3, 5) == err AlreadyTaken(3, 5))
+	expect(h.book(6, 1) == err NoSuchSeat(6, 1))
 	try h.cancel(3, 5)
-	expect(h.cancel(3, 5) == err(BookErr.NotBooked(3, 5)))
-	expect(h.seats.count(Seat.Taken) == 0)
+	expect(h.cancel(3, 5) == err NotBooked(3, 5))
+	expect(h.seats.count(Taken) == 0)
 }
 
 test "gruppe" {
@@ -180,14 +165,14 @@ test "gruppe" {
 	try h.book(2, 3)
 	Block b = try h.book_group(4)
 	expect(b.row == 2 && b.first == 4)
-	expect(h.book_group(9) == err(BookErr.BadGroup(9)))
-	expect(h.seats.count(Seat.Taken) == 13)
+	expect(h.book_group(9) == err BadGroup(9))
+	expect(h.seats.count(Taken) == 13)
 }
 
 test "voll" {
-	Hall h = Hall{seats: repeat(Seat.Taken, ROWS * SEATS)}
-	expect(h.book_group(1) == err(BookErr.NoBlock(1)))
-	expect(h.seats.count(Seat.Free) == 0)
+	Hall h = Hall{seats: repeat(Taken, ROWS * SEATS)}
+	expect(h.book_group(1) == err NoBlock(1))
+	expect(h.seats.count(Free) == 0)
 }
 
 test "abschluss und befehle" {
@@ -196,9 +181,9 @@ test "abschluss und befehle" {
 	try h.book(3, 5)
 	expect(h.summary() == "Tickets verkauft: 9 von 40, Auslastung: 22.5 %")
 	expect(try exec(mut h, "g 2") == "Gruppe (2) gebucht: Reihe 2, Plätze 1 bis 2.")
-	expect(exec(mut h, "b 3") == err(CmdErr.Missing("b")))
-	expect(exec(mut h, "b 3 x") == err(CmdErr.BadNumber("x")))
-	expect(exec(mut h, "b 3 5") == err(CmdErr.Book(BookErr.AlreadyTaken(3, 5))))
+	expect(exec(mut h, "b 3") == err Missing("b"))
+	expect(exec(mut h, "b 3 x") == err BadNumber("x"))
+	expect(exec(mut h, "b 3 5") == err Book(AlreadyTaken(3, 5)))
 	expect(try exec(mut h, "hilfe") == HELP)
-	expect(h.seats.count(Seat.Taken) == 11)
+	expect(h.seats.count(Taken) == 11)
 }

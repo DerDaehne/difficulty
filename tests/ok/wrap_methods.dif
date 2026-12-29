@@ -2,7 +2,7 @@ const u8 LIMIT = 250
 
 int fnv(str s) {
 	int h = 7
-	for rune r in s.runes() { h = h.wrap_mul(31).wrap_add(int(r)) }
+	for rune r in s.runes(): h = h.wrap_mul(31).wrap_add(int(r))
 	return h
 }
 
@@ -16,9 +16,7 @@ int step(mut int v) {
 	return 1
 }
 
-int bump(int v) {
-	return v.wrap_add(1)
-}
+int bump(int v): v.wrap_add(1)
 
 struct Acc {
 	int x

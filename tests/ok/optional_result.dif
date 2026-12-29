@@ -20,39 +20,35 @@ enum En {
 const ?int!str CONST = 5
 
 ?int!str ret(int n) {
-	if n == 0 { return none }
-	if n == 1 { return err("bad") }
+	if n == 0: return none
+	if n == 1: return err "bad"
 	return n
 }
 
 ?str!int rets(int n) {
-	if n == 0 { return (none) }
-	if n == 1 { return err(7) }
+	if n == 0: return (none)
+	if n == 1: return err 7
 	return "s{n}"
 }
 
 ?T!str gen[T](T x, bool b) {
-	if b { return none }
+	if b: return none
 	return x
 }
 
-?int!str S.get() {
-	return none
-}
+?int!str S.get(): none
 
 ?[]int!str rl(int n) {
-	if n == 0 { return none }
+	if n == 0: return none
 	return [n]
 }
 
 ?int inner(int n) {
-	if n == 0 { return none }
+	if n == 0: return none
 	return n
 }
 
-void show(?int!str v) {
-	print(v)
-}
+void show(?int!str v): print(v)
 
 ?int!str pass(int n) {
 	?int v = try ret(n)
@@ -80,7 +76,7 @@ void main() {
 	print(d)
 	d = none
 	print(d)
-	d = err("e")
+	d = err "e"
 	print(d)
 	show(none)
 	show(4)
@@ -88,11 +84,11 @@ void main() {
 	print(s.a)
 	print(s)
 	print(s.get())
-	s.a = err("f")
+	s.a = err "f"
 	print(s.a)
 	s.a = none
 	print(s.a)
-	[](?int!str) xs = [none, 1, err("z"), none]
+	[](?int!str) xs = [none, 1, err "z", none]
 	print(xs)
 	xs[1] = none
 	xs.push(none)
@@ -100,8 +96,8 @@ void main() {
 	map[str](?int!str) m = {"k": none}
 	m["j"] = none
 	print(m)
-	?int!str(int) f = ?int!str(int n) {
-		if n == 0 { return none }
+	?int!str(int) f = int n {
+		if n == 0: return none
 		return n
 	}
 	print(f(0))
@@ -119,18 +115,14 @@ void main() {
 	print(ret(0) ?? 9)
 	print(ret(1) ?? 9)
 	switch ret(0) {
-	case ok(v):
-		print("ok {v}")
-	case err(e):
-		print("err {e}")
+	case ok v: print("ok {v}")
+	case err e: print("err {e}")
 	}
 	switch rets(0) {
-	case ok(v):
-		print("ok {v}")
-	case err(e):
-		print("err {e}")
+	case ok v: print("ok {v}")
+	case err e: print("err {e}")
 	}
-	En en = En.V(none)
+	En en = V(none)
 	print(en)
 	D dd = D{}
 	print(dd)
@@ -138,40 +130,28 @@ void main() {
 	print(h)
 	h = none
 	print(h)
-	[](?str!str) hs = [none, h, err("w{ret(0)}")]
+	[](?str!str) hs = [none, h, err "w{ret(0)}"]
 	print(hs)
-	for ?str!str q in hs { print(q == none) }
+	for ?str!str q in hs: print(q == none)
 	somes()
 }
 
 ?int!str sret(int n) {
-	if n == 0 { return n }
+	if n == 0: return n
 	return (n + 1)
 }
 
-?T!str sgen[T](T x) {
-	return x
-}
+?T!str sgen[T](T x): x
 
-?int!str S.wrapped() {
-	return 8
-}
+?int!str S.wrapped(): 8
 
-?[]str!str sl(str s) {
-	return [s]
-}
+?[]str!str sl(str s): [s]
 
-void take[T](T x) {
-	print(x)
-}
+void take[T](T x): print(x)
 
-T same[T](T x) {
-	return x
-}
+T same[T](T x): x
 
-void opt[T](?T x) {
-	print(x)
-}
+void opt[T](?T x): print(x)
 
 void somes() {
 	print("some")
@@ -195,17 +175,17 @@ void somes() {
 	m["j"] = [3]
 	print(m)
 	print(En.V(10))
-	?str!str(str) f = ?str!str(str t) { return "lit {t}" }
+	?str!str(str) f = str t: "lit {t}"
 	print(f("x"))
 	print(sgen(1))
 	print(sgen("g{2}"))
 	print(sgen([3]))
 	print(sl("s{3}"))
 	print(CONST)
-	print(ret(1) ?? some(11))
+	print(ret(1) ?? some 11)
 	print(d == none)
-	take(some("t{4}"))
-	?int!str r = same(some(12))
+	take(some "t{4}")
+	?int!str r = same(some 12)
 	print(r)
-	opt(some(13))
+	opt(some 13)
 }

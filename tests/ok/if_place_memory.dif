@@ -4,21 +4,15 @@ struct Note {
 }
 
 // Every value is built at run time, so each one is counted.
-str text(int n) {
-	return "text {n}"
-}
+str text(int n): "text {n}"
 
-?str title(int n, str given) {
-	return if n == 0 { given } else if n == 1 { text(n) } else { none }
-}
+?str title(int n, str given): if n == 0: given else if n == 1: text(n) else: none
 
 []str!str lines(int n, []str given) {
-	return if n == 0 { given } else if n == 1 { [text(n), given[0]] } else { err(text(n)) }
+	return if n == 0: given else if n == 1: [text(n), given[0]] else: err text(n)
 }
 
-?[]str!str both(int n, []str given) {
-	return if n == 0 { given } else if n == 1 { none } else { err(text(n)) }
-}
+?[]str!str both(int n, []str given): if n == 0: given else if n == 1: none else: err text(n)
 
 ?str leaving([]int ns, str given) {
 	str held = text(100)
@@ -33,7 +27,7 @@ str text(int n) {
 			inner
 		} else if n == 2 {
 			[]str kept = [before, held]
-			return if kept.len() == 2 { kept[1] } else { none }
+			return if kept.len() == 2: kept[1] else: none
 		} else if n == 3 {
 			str inner = text(n)
 			print("stops {inner}")
@@ -43,35 +37,35 @@ str text(int n) {
 		}
 		print("{v} {before}")
 	}
-	return if ns.len() > 3 { given } else { none }
+	return if ns.len() > 3: given else: none
 }
 
 ?str tried(int n, str given) {
-	?str v = if n == 0 { "{given} {try title(n, given)}" } else { "{given} {try title(n, given)}?" }
+	?str v = if n == 0: "{given} {try title(n, given)}" else: "{given} {try title(n, given)}?"
 	return v
 }
 
 void places(int n) {
 	str given = text(50)
 	[]str list = [text(51), given]
-	?str a = if n == 0 { given } else { none }
-	?str b = if n == 0 { none } else { given }
-	a = if n == 0 { b } else { list[0] }
-	list = if n == 0 { [] } else { list }
-	list.push(if n == 0 { text(52) } else { given })
-	Note note = Note{title: if n == 0 { given } else { b }, lines: if n == 0 { list } else { [] }}
-	note.title = if n == 0 { if n == 0 { text(53) } else { none } } else { a }
-	[]?str os = [if n == 0 { none } else { given }, if n == 0 { text(54) } else { none }]
-	map[str]?str m = {"k": if n == 0 { given } else { none }}
-	m["l"] = if n == 0 { none } else { m["k"] ?? given }
+	?str a = if n == 0: given else: none
+	?str b = if n == 0: none else: given
+	a = if n == 0: b else: list[0]
+	list = if n == 0: [] else: list
+	list.push(if n == 0: text(52) else: given)
+	Note note = Note{title: if n == 0: given else: b, lines: if n == 0: list else: []}
+	note.title = if n == 0 { if n == 0: text(53) else: none } else { a }
+	[]?str os = [if n == 0: none else: given, if n == 0: text(54) else: none]
+	map[str]?str m = {"k": if n == 0: given else: none}
+	m["l"] = if n == 0: none else: m["k"] ?? given
 	print("{a} {b} {list} {note}")
 	print("{os} {m}")
-	print(a == if n == 0 { none } else { some(text(51)) })
-	print(list == if n == 0 { [text(52)] } else { [] })
+	print(a == if n == 0: none else: some text(51))
+	print(list == if n == 0: [text(52)] else: [])
 	?str() say = if n == 0 {
 		?str() { return given }
 	} else {
-		?str() { return if n == 1 { given } else { none } }
+		?str() { return if n == 1: given else: none }
 	}
 	print(say())
 }

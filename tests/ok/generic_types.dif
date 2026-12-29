@@ -3,30 +3,22 @@ struct Pair[A, B] {
 	B second
 }
 
-A Pair[A, B].left() {
-	return self.first
-}
+A Pair[A, B].left(): self.first
 
-Pair[B, A] Pair[A, B].swapped() {
-	return Pair{first: self.second, second: self.first}
-}
+Pair[B, A] Pair[A, B].swapped(): Pair{first: self.second, second: self.first}
 
 struct Stack[T] {
 	[]T items = []
 }
 
-void Stack[T].push_item(mut self, T x) {
-	self.items.push(x)
-}
+void Stack[T].push_item(mut self, T x): self.items.push(x)
 
 ?T Stack[T].top() {
-	if self.items.len() == 0 { return none }
+	if self.items.len() == 0: return none
 	return self.items[self.items.len() - 1]
 }
 
-int Stack[T].size() {
-	return self.items.len()
-}
+int Stack[T].size(): self.items.len()
 
 struct Counter[K] {
 	map[K]int counts = {}
@@ -37,18 +29,14 @@ void Counter[K].add(mut self, K key) {
 	self.counts[key] = n + 1
 }
 
-int Counter[K].get(K key) {
-	return self.counts[key] ?? 0
-}
+int Counter[K].get(K key): self.counts[key] ?? 0
 
 struct Handler[T] {
 	T(T) apply
 	str label
 }
 
-T Handler[T].run(T x) {
-	return self.apply(x)
-}
+T Handler[T].run(T x): self.apply(x)
 
 enum Tree[T] {
 	Empty
@@ -58,12 +46,9 @@ enum Tree[T] {
 
 int Tree[T].count() {
 	switch self {
-	case Tree.Empty:
-		return 0
-	case Tree.Leaf(x):
-		return 1
-	case Tree.Node(l, r):
-		return l.count() + r.count()
+	case Empty: return 0
+	case Leaf(x): return 1
+	case Node(l, r): return l.count() + r.count()
 	}
 }
 
@@ -74,16 +59,12 @@ enum Maybe[T] {
 
 T Maybe[T].or_else(T other) {
 	switch self {
-	case Maybe.Just(v):
-		return v
-	default:
-		return other
+	case Just(v): return v
+	default: return other
 	}
 }
 
-Maybe[T] wrap[T](T x) {
-	return Maybe.Just(x)
-}
+Maybe[T] wrap[T](T x): Just(x)
 
 void main() {
 	Pair[int, str] p = Pair{first: 1, second: "a"}
@@ -109,31 +90,31 @@ void main() {
 	int cz = c.get("z")
 	print("{ca} {cb} {cz}")
 
-	Handler[int] h = Handler{apply: int(int n) { return n * 3 }, label: "triple"}
+	Handler[int] h = Handler{apply: int n: n * 3, label: "triple"}
 	print(h.run(5))
 
-	Tree[int] a = Tree.Leaf(3)
-	Tree[int] e = Tree.Empty
-	Tree[int] n = Tree.Node(a, Tree.Node(e, Tree.Leaf(4)))
+	Tree[int] a = Leaf(3)
+	Tree[int] e = Empty
+	Tree[int] n = Node(a, Node(e, Leaf(4)))
 	print(n.count())
 	print(n)
-	Tree[str] ts = Tree.Leaf("x")
+	Tree[str] ts = Leaf("x")
 	print(ts)
 
 	Maybe[int] m = wrap(5)
 	print(m.or_else(9))
-	Maybe[int] none_m = Maybe.Nothing
+	Maybe[int] none_m = Nothing
 	print(none_m.or_else(9))
 
-	Pair[[]str, Tree[int]] deep = Pair{first: ["a"], second: Tree.Leaf(4)}
-	Pair[[]str, Tree[int]] deep2 = Pair{first: ["a"], second: Tree.Leaf(4)}
+	Pair[[]str, Tree[int]] deep = Pair{first: ["a"], second: Leaf(4)}
+	Pair[[]str, Tree[int]] deep2 = Pair{first: ["a"], second: Leaf(4)}
 	print(deep)
 	print(deep == deep2)
 	map[Pair[int, int]]str pm = {}
 	Pair[int, int] k = Pair{first: 1, second: 2}
 	pm[k] = "one-two"
 	print(pm[k])
-	Pair[int, int(int)] fp = Pair{first: 1, second: int(int v) { return v + 1 }}
+	Pair[int, int(int)] fp = Pair{first: 1, second: int v: v + 1}
 	print(fp.second(5))
 	[]Pair[int, int] list = [k, k]
 	print(list.len())

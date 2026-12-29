@@ -34,30 +34,27 @@ const Seat START = Taken
 
 int area(Shape s) {
 	switch s {
-	case Rect(w, h):
-		return w * h
-	case Named:
-		return -1
-	case Dot:
-		return 0
+	case Rect(w, h): return w * h
+	case Named: return -1
+	case Dot: return 0
 	}
 }
 
 int!ReadErr parse(int n) {
 	if n < 0: return err BadLine(-n)
-	if n == 0 { return err Empty }
+	if n == 0: return err Empty
 	return n
 }
 
 int!AppErr load(int n) {
-	if n == 7 { return err Closed }
+	if n == 7: return err Closed
 	return try parse(n) or Read
 }
 
 int!AppErr strict(int n): try parse(n) or Closed
 
 ?Shape pick(int n) {
-	if n == 1: return some Dot
+	if n == 1: return Dot
 	if n == 2: return Rect(n, 3)
 	if n == 3: return Named("c")
 	return none
@@ -65,45 +62,33 @@ int!AppErr strict(int n): try parse(n) or Closed
 
 str told(int n) {
 	switch parse(n) {
-	case ok v:
-		return "ok {v}"
-	case err BadLine(line):
-		return "line {line}"
-	case err Empty:
-		return "empty"
+	case ok v: return "ok {v}"
+	case err BadLine(line): return "line {line}"
+	case err Empty: return "empty"
 	}
 }
 
 str deep(int n) {
 	switch load(n) {
-	case ok(v):
-		return "{v}"
-	case err(AppErr.Closed):
-		return "closed"
-	case err(Read(cause)):
-		return "read {cause == Empty}"
+	case ok v: return "{v}"
+	case err Closed: return "closed"
+	case err Read(cause): return "read {cause == Empty}"
 	}
 }
 
 str picked(int n) {
 	switch pick(n) {
-	case some Rect(_, h):
-		return "h {h}"
-	case some Named(name):
-		return "name " + name
-	case some s:
-		return "other {area(s)}"
-	case none:
-		return "none"
+	case some Rect(_, h): return "h {h}"
+	case some Named(name): return "name " + name
+	case some s: return "other {area(s)}"
+	case none: return "none"
 	}
 }
 
 int sum(Tree[int] t) {
 	switch t {
-	case Leaf(v):
-		return v
-	case Node(left, right):
-		return sum(left) + sum(right)
+	case Leaf(v): return v
+	case Node(left, right): return sum(left) + sum(right)
 	}
 }
 
@@ -130,7 +115,7 @@ void main() {
 	r = Row{first: Taken, second: Held(Dot)}
 	print(r)
 	print(START == Taken)
-	Seat now = if seats.len() > 2 { Taken } else { Free }
+	Seat now = if seats.len() > 2: Taken else: Free
 	print(now)
 	map[str]Seat by = {"a": Free}
 	by["b"] = Taken
@@ -144,9 +129,7 @@ void main() {
 	Seat one = first(Taken, [Free])
 	print(one)
 	switch now {
-	case Free, Taken:
-		print("plain")
-	case Seat.Held:
-		print("held")
+	case Free, Taken: print("plain")
+	case Held: print("held")
 	}
 }

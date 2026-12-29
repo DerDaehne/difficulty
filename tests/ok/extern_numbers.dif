@@ -23,18 +23,12 @@ struct Shape {
 	f64 side
 }
 
-f64 Shape.diagonal() {
-	return sqrt(pow(self.side, 2) + pow(self.side, 2))
-}
+f64 Shape.diagonal(): sqrt(pow(self.side, 2) + pow(self.side, 2))
 
-T twice[T](T x, T(T) f) {
-	return f(f(x))
-}
+T twice[T](T x, T(T) f): f(f(x))
 
 // the last bit of a cube root differs between C libraries
-int rounded(f64 x) {
-	return int(floor(x + 0.5))
-}
+int rounded(f64 x): int(floor(x + 0.5))
 
 void quiet() {
 	defer srand(2)
@@ -62,5 +56,5 @@ void main() {
 	int n = -9
 	print(int(abs(c.int(n))))
 	c.int old = abs(-1)
-	print(if old > 0 { labs(-2) } else { c.long(0) })
+	print(if old > 0: labs(-2) else: c.long(0))
 }

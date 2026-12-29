@@ -23,12 +23,9 @@ enum Cons {
 
 int eval(Expr e) {
 	switch e {
-	case Expr.Num(n):
-		return n
-	case Expr.Add(a, b):
-		return eval(a) + eval(b)
-	case Expr.Neg(x):
-		return -eval(x)
+	case Num(n): return n
+	case Add(a, b): return eval(a) + eval(b)
+	case Neg(x): return -eval(x)
 	}
 }
 
@@ -37,9 +34,8 @@ int len(Cons c) {
 	Cons cur = c
 	while true {
 		switch cur {
-		case Cons.Nil:
-			return n
-		case Cons.Link(_, t):
+		case Nil: return n
+		case Link(_, t):
 			n += 1
 			cur = t
 		}
@@ -47,17 +43,17 @@ int len(Cons c) {
 }
 
 void main() {
-	Expr e = Expr.Add(Expr.Num(2), Expr.Neg(Expr.Add(Expr.Num(3), Expr.Num(4))))
+	Expr e = Add(Num(2), Neg(Add(Num(3), Num(4))))
 	Expr copy = e
 	print(e)
 	print(eval(copy))
 	print(e == copy)
-	print(e == Expr.Num(2))
-	Rule r = Rule.Both(Pair{left: Rule.Atom("a"), right: Rule.Not(Rule.Atom("b"))})
+	print(e == Num(2))
+	Rule r = Both(Pair{left: Atom("a"), right: Not(Atom("b"))})
 	print(r)
-	print(Rule.Many([r, Rule.Atom("c")]))
-	Cons list = Cons.Nil
-	for int i in range(0, 100000) { list = Cons.Link(i, list) }
+	print(Rule.Many([r, Atom("c")]))
+	Cons list = Nil
+	for int i in range(0, 100000): list = Link(i, list)
 	print(len(list))
 	Cons other = list
 	print(len(other))

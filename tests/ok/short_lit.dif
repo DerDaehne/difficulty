@@ -45,17 +45,17 @@ void main() {
 	print(items.map(Item a: a.amount).filter(int n: 1 < n < 4))
 	[]Op ops = [
 		Op{name: "add", run: int a: a + 3},
-		Op{name: "sub", run: int a { return a - 1 }}
+		Op{name: "sub", run: int a: a - 1},
 	]
 	for Op op in ops: print("{op.name} {twice(op.run, 4)}")
-	print(twice(int n: if n > 5 { n - 4 } else { n + 2 }, 5))
+	print(twice(int n: if n > 5: n - 4 else: n + 2, 5))
 	each([1, 2], int x: print(x * least))
 	each([7], int x {
 		int y = x + 1
 		print(y)
 	})
 	print(call((): 41 + 1))
-	print(call(() { return 7 }))
+	print(call((): 7))
 	print(apply(3, int x: x * 2))
 	print(apply("ab", str s: s.len()))
 	print(apply(2, int x: Shape.Square(x)))
@@ -81,8 +81,8 @@ void main() {
 	bool up = fs.len() > 1
 	int(int) step = if up: int a: a + 1 else: int a: a - 1
 	int(int) far = switch fs.len() {
-		case 2: int a: a + 10
-		default: step
+	case 2: int a: a + 10
+	default: step
 	}
 	print([step(5), far(5)])
 }

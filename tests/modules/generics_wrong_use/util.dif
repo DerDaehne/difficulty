@@ -1,10 +1,6 @@
-pub T max[ordered T](T a, T b) {
-	return if bigger(a, b) { a } else { b }
-}
+pub T max[ordered T](T a, T b): if bigger(a, b): a else: b
 
-bool bigger[ordered T](T a, T b) {
-	return a > b
-}
+bool bigger[ordered T](T a, T b): a > b
 
 pub enum Tree[T] {
 	Empty
@@ -15,6 +11,4 @@ pub struct Box[T] {
 	T v
 }
 
-pub []T empty[T]() {
-	return []
-}
+pub []T empty[T](): []

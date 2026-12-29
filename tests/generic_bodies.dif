@@ -14,21 +14,15 @@ struct Box[T] {
 
 struct Defaults[T] {
 	?T v = opt(none)
-	En[T] e = En.W(none)
+	En[T] e = W(none)
 	int n = 1
 }
 
-?U opt[U](?U y) {
-	return y
-}
+?U opt[U](?U y): y
 
-U!str res[U](U!str y) {
-	return y
-}
+U!str res[U](U!str y): y
 
-int!U failing[U](int!U y) {
-	return y
-}
+int!U failing[U](int!U y): y
 
 ?U never[U](?U y) {
 	print(y)
@@ -37,17 +31,15 @@ int!U failing[U](int!U y) {
 
 U!str failed[U](U!str y) {
 	print(y)
-	return err("new")
+	return err "new"
 }
 
 int count[U](?U y) {
-	if y == none { return 0 }
+	if y == none: return 0
 	return 1
 }
 
-U either[U](?U a, U b) {
-	return a ?? b
-}
+U either[U](?U a, U b): a ?? b
 
 void two[U](?U a, ?U b) {
 	print(a)
@@ -59,30 +51,20 @@ void list_and_optional[U]([]U a, ?U b) {
 	print(b)
 }
 
-?U first_of[U]([]?U xs) {
-	return xs[0]
-}
+?U first_of[U]([]?U xs): xs[0]
 
-[]?U listed[U](?U a) {
-	return [a, none]
-}
+[]?U listed[U](?U a): [a, none]
 
-map[int]?U mapped[U](?U a) {
-	return {1: a}
-}
+map[int]?U mapped[U](?U a): {1: a}
 
 int!U swapped[U](?U y) {
 	switch y {
-	case some(v):
-		return err(v)
-	case none:
-		return 0
+	case some v: return err v
+	case none: return 0
 	}
 }
 
-U id[U](U y) {
-	return y
-}
+U id[U](U y): y
 
 U noisy[U](U y) {
 	print(y)
@@ -94,7 +76,7 @@ void without_place[T](T x, T y) {
 	print(opt(x))
 	print("{opt(y)} {res(y)}")
 	print(res(x))
-	int!T bad = err(y)
+	int!T bad = err y
 	print(failing(bad))
 	print(count(x) + count(y))
 	print(swapped(y))
@@ -105,22 +87,16 @@ void without_place[T](T x, T y) {
 	print({1: opt(y)})
 	print(listed(y))
 	print(mapped(y))
-	if opt(y) == none { print("empty") }
+	if opt(y) == none: print("empty")
 	switch opt(y) {
-	case some(v):
-		print(v)
-	case none:
-		print("empty")
+	case some v: print(v)
+	case none: print("empty")
 	}
 }
 
-?T returned[T](T x) {
-	return never(x)
-}
+?T returned[T](T x): never(x)
 
-T!str returned_error[T](T x) {
-	return failed(x)
-}
+T!str returned_error[T](T x): failed(x)
 
 void with_place[T](T x, T y) {
 	print("with_place")
@@ -155,13 +131,13 @@ void operands[T](T x, T y) {
 	print(opt(y) ?? x)
 	print(either(y, x))
 	print(either(none, y))
-	print(opt(y) == some(y))
-	print(some(y) == opt(y))
+	print(opt(y) == some y)
+	print(some y == opt(y))
 	print(opt(x) == opt(y))
 	two(x, y)
 	two(y, opt(x))
 	list_and_optional([x], y)
-	print(if x == y { opt(x) } else { opt(y) })
+	print(if x == y: opt(x) else: opt(y))
 }
 
 void variants[T](T x, T y) {
@@ -169,12 +145,12 @@ void variants[T](T x, T y) {
 	print(En.W(y))
 	print(En.R(y))
 	print(opt(En.W(y)))
-	En[T] e = En.W(never(y))
+	En[T] e = W(never(y))
 	print(e)
-	e = En.W(y)
-	print(e == En.W(y))
+	e = W(y)
+	print(e == W(y))
 	print(En.W(y) == e)
-	print(e == En.W(none))
+	print(e == W(none))
 	En[T](?T) make = En.W
 	print(make(y))
 	En[T](T!str) make_result = En.R
@@ -195,18 +171,14 @@ void variants[T](T x, T y) {
 	return level_one(b)
 }
 
-?C level_three[C](C c) {
-	return level_two(c)
-}
+?C level_three[C](C c): level_two(c)
 
 B!str result_two[B](B b) {
 	print(res(b))
 	return failed(b)
 }
 
-C!str result_three[C](C c) {
-	return result_two(c)
-}
+C!str result_three[C](C c): result_two(c)
 
 void levels[T](T x, T y) {
 	print("levels")
@@ -219,24 +191,24 @@ void levels[T](T x, T y) {
 
 ?U down[U](?U a, int n) {
 	print(a)
-	if n == 0 { return a }
+	if n == 0: return a
 	return down(a, n - 1)
 }
 
 ?U down_plain[U](U a, int n) {
-	if n == 0 { return none }
+	if n == 0: return none
 	?U before = down_plain(a, n - 1)
 	print(before)
 	return a
 }
 
 int even[U](?U a, U b, int n) {
-	if n == 0 { return count(a) }
+	if n == 0: return count(a)
 	return odd(b, a, n - 1)
 }
 
 int odd[U](U a, ?U b, int n) {
-	if n == 0 { return count(a) + count(b) }
+	if n == 0: return count(a) + count(b)
 	return even(a, a, n - 1)
 }
 
@@ -254,9 +226,7 @@ struct Slot[A, B] {
 	B!str b
 }
 
-?A Slot[A, B].get() {
-	return opt(self.a)
-}
+?A Slot[A, B].get(): opt(self.a)
 
 ?B Slot[A, B].wrap(B b) {
 	print(opt(b))
@@ -269,9 +239,7 @@ struct Slot[A, B] {
 	return opt(x)
 }
 
-void Slot[A, B].set(mut self, A a) {
-	self.a = opt(a)
-}
+void Slot[A, B].set(mut self, A a): self.a = opt(a)
 
 void methods[T](T x, T y) {
 	print("methods")
@@ -286,9 +254,7 @@ void methods[T](T x, T y) {
 	print(nested.wrap(y))
 }
 
-?U called[U](?U(?U) f, U a) {
-	return f(a)
-}
+?U called[U](?U(?U) f, U a): f(a)
 
 void function_values[T](T x, T y) {
 	print("function_values")
@@ -307,19 +273,19 @@ void function_values[T](T x, T y) {
 
 void function_literals[T](T x, T y) {
 	print("function_literals")
-	void() outer = void() {
+	void() outer = () {
 		print(opt(y))
 		?T o = never(y)
 		print(o)
 		print(En.R(y))
-		void() inner = void() {
+		void() inner = () {
 			print(res(y))
-			print(opt(y) == some(y))
+			print(opt(y) == some y)
 		}
 		inner()
 	}
 	outer()
-	print([x, y].map(?T(T a) { return opt(a) }))
+	print([x, y].map(T a: opt(a)))
 }
 
 void unused_results[T](T x, T y) {

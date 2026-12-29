@@ -11,7 +11,7 @@ void greet(str name): print("hi {name}")
 void set(mut []int xs, int n): xs[0] = n
 
 int!E half(int n) {
-	if n % 2 == 1: return err E.Odd(n)
+	if n % 2 == 1: return err Odd(n)
 	return n / 2
 }
 
@@ -24,7 +24,7 @@ void!E _need(int n) {
 
 void!E both(int n): try _need(n)
 
-void!E never(): err E.Odd(0)
+void!E never(): err Odd(0)
 
 void!E tried(int n): _ = half(n)
 
@@ -42,7 +42,7 @@ void!str rise(mut Lift l) {
 void!str again(mut Lift l): rise(mut l)
 
 ?int first([]int xs) {
-	for int x in xs: return some x
+	for int x in xs: return x
 	return none
 }
 
@@ -71,20 +71,16 @@ void main() {
 	print(first(xs) == some 8)
 	?int gone = first([])
 	switch gone {
-	case some x:
-		print(x)
-	case none:
-		print("none")
+	case some x: print(x)
+	case none: print("none")
 	}
 	switch half(9) {
-	case ok h:
-		print(h)
-	case err e:
-		print(e)
+	case ok h: print(h)
+	case err e: print(e)
 	}
-	?int minus = some -square(2)
+	?int minus = -square(2)
 	print(minus)
-	int!E bad = err (E.Odd(5))
+	int!E bad = err Odd(5)
 	print(bad)
 	print(tried(3))
 	print(run((): _ = half(3)))

@@ -24,9 +24,7 @@ Stand: 2026-11-22 · Status: Entwurf, alle Grundsatzentscheidungen getroffen (§
 | **Dateien** | `.dif` |
 
 ```dif
-void main() {
-	print("Hallo, Welt")
-}
+void main(): print("Hallo, Welt")
 ```
 
 ```
@@ -165,26 +163,24 @@ Alles hier ist Entwurf, verbindlich ist die Spezifikation [docs/spec.md](docs/sp
 ### 4.1 Grundsyntax
 
 ```dif
-const int LIMIT = 100                  // einzige Form globaler Werte: Konstanten
+const int LIMIT = 100 // einzige Form globaler Werte: Konstanten
 
-int add(int a, int b) {
-	return a + b
-}
+int add(int a, int b): a + b
 
 void main() {
 	int x = add(2, 3)
 	int total = 0
-	for int i in range(x) {            // 0 .. x-1;  range(a, b) = a .. b-1
+	for int i in range(x) { // 0 .. x-1;  range(a, b) = a .. b-1
 		total += i
 	}
 	if total > 5 && x != LIMIT {
-		print("total = {total}")       // Interpolation mit {ausdruck}
+		print("total = {total}") // Interpolation mit {ausdruck}
 	} else if total == 0 {
 		print("nichts")
 	} else {
 		print("klein")
 	}
-	str kind = if x % 2 == 0 { "gerade" } else { "ungerade" }   // if als Ausdruck
+	str kind = if x % 2 == 0: "gerade" else: "ungerade" // if als Ausdruck
 	print(kind)
 }
 ```
@@ -238,22 +234,22 @@ struct Point {
 	int y
 }
 
-Point Point.moved(int dx) {            // Methode: self ist der Ort vor dem Punkt
-	Point q = self                     // Kopie von self
+Point Point.moved(int dx) { // Methode: self ist der Ort vor dem Punkt
+	Point q = self // Kopie von self
 	q.x += dx
 	return q
 }
 
-void Point.scale(mut self, int k) {              // mut self: ändert den Aufrufer
+void Point.scale(mut self, int k) { // mut self: ändert den Aufrufer
 	self.x *= k
 	self.y *= k
 }
 
-void shift(mut Point p, int dx) {      // mut in der Signatur: ändert das Argument des Aufrufers
+void shift(mut Point p, int dx) { // mut in der Signatur: ändert das Argument des Aufrufers
 	p.x += dx
 }
 
-int gcd(int a, int b) {                // ohne mut: a und b sind lokale Kopien, wie in C
+int gcd(int a, int b) { // ohne mut: a und b sind lokale Kopien, wie in C
 	while b != 0 {
 		int t = b
 		b = a % b
@@ -264,22 +260,22 @@ int gcd(int a, int b) {                // ohne mut: a und b sind lokale Kopien, 
 
 void main() {
 	Point a = Point{x: 1, y: 2}
-	Point b = a                  // Kopie, a bleibt {1, 2}
-	b.x = 10                     // Zuweisung
-	shift(mut b, 5)              // mut auch am Aufruf → b.x == 15
-	b.scale(2)                   // Methode: arbeitet immer auf b → {30, 4}
+	Point b = a     // Kopie, a bleibt {1, 2}
+	b.x = 10        // Zuweisung
+	shift(mut b, 5) // mut auch am Aufruf → b.x == 15
+	b.scale(2)      // Methode: arbeitet immer auf b → {30, 4}
 	Point c = b.moved(1)
-	print("{a} {b} {c}")         // Point{x: 1, y: 2} Point{x: 30, y: 4} Point{x: 31, y: 4}
-	print(gcd(48, 18))           // 6
+	print("{a} {b} {c}") // Point{x: 1, y: 2} Point{x: 30, y: 4} Point{x: 31, y: 4}
+	print(gcd(48, 18))   // 6
 
-	shift(b, 5)                  // error[R6]: shift takes p as mut. hint: shift(mut b, 5)
+	shift(b, 5)     // error[R6]: shift takes p as mut. hint: shift(mut b, 5)
 
 	[]int xs = []
 	for int i in range(1_000_000) {
-		xs.push(i)               // in place, amortisiert O(1): xs ist nicht geteilt
+		xs.push(i) // in place, amortisiert O(1): xs ist nicht geteilt
 	}
-	[]int ys = xs                // O(1): nur Referenzzähler +1
-	xs[0] = 42                   // jetzt geteilt → Copy-on-Write, ys bleibt unverändert
+	[]int ys = xs // O(1): nur Referenzzähler +1
+	xs[0] = 42    // jetzt geteilt → Copy-on-Write, ys bleibt unverändert
 }
 ```
 
@@ -303,23 +299,17 @@ enum Shape {
 
 f64 area(Shape s) {
 	switch s {
-	case Shape.Circle(r):
-		return 3.14159 * r * r
-	case Shape.Rect(w, h):
-		return w * h
-	case Shape.Dot:
-		return 0
+	case Circle(r): return 3.14159 * r * r
+	case Rect(w, h): return w * h
+	case Dot: return 0
 	}
-}   // fehlt ein case: Compilerfehler mit Liste der fehlenden Varianten
+} // fehlt ein case: Compilerfehler mit Liste der fehlenden Varianten
 
 str classify(int n) {
 	switch n {
-	case 0:
-		return "null"
-	case 1, 2, 3, 4, 5, 6, 7, 8, 9:
-		return "einstellig"
-	default:
-		return if n < 0 { "negativ" } else { "groß" }
+	case 0: return "null"
+	case 1, 2, 3, 4, 5, 6, 7, 8, 9: return "einstellig"
+	default: return if n < 0: "negativ" else: "groß"
 	}
 }
 ```
@@ -344,27 +334,21 @@ enum AgeErr {
 }
 
 int!AgeErr parse_age(str s) {
-	if s.len() == 0 {
-		return err(AgeErr.Empty)
-	}
-	int n = try s.parse_int() or AgeErr.NotANumber(s)   // ParseErr → AgeErr übersetzt
-	if n < 0 || n > 150 {
-		return err(AgeErr.OutOfRange(n))
-	}
-	return n                                      // Erfolg: Wert direkt
+	if s.len() == 0: return err Empty
+	int n = try s.parse_int() or NotANumber(s) // ParseErr → AgeErr übersetzt
+	if n < 0 || n > 150: return err OutOfRange(n)
+	return n // Erfolg: Wert direkt
 }
 
 int!AgeErr total_age(str a, str b) {
-	return try parse_age(a) + try parse_age(b)    // try reicht den Fehler sofort weiter
+	return try parse_age(a) + try parse_age(b) // try reicht den Fehler sofort weiter
 }
 
 void main() {
-	int age = parse_age("42") ?? 0                // Default ausdrücklich
+	int age = parse_age("42") ?? 0 // Default ausdrücklich
 	switch parse_age("x") {
-	case ok(n):
-		print("Alter {n}")
-	case err(e):
-		print("Fehler: {e}")                      // Fehler: NotANumber(text: "x")
+	case ok n: print("Alter {n}")
+	case err e: print("Fehler: {e}") // Fehler: NotANumber(text: "x")
 	}
 }
 ```
@@ -395,9 +379,7 @@ Tests gehören zur Sprache; `dif test` ist das Werkzeug drumherum.
 // ```dif
 // expect(add(2, 3) == 5)
 // ```
-int add(int a, int b) {
-	return a + b
-}
+int add(int a, int b): a + b
 
 test "addition" {
 	expect(add(2, 3) == 6)
@@ -406,9 +388,7 @@ test "addition" {
 
 test "index außerhalb" {
 	[]int xs = [1, 2, 3]
-	expect_panic("out of bounds", void() {
-		print(xs[5])
-	})
+	expect_panic("out of bounds", (): print(xs[5]))
 }
 ```
 
@@ -509,9 +489,7 @@ extern "stdlib.h" {
 	c.int abs(c.int n)
 }
 
-void main() {
-	print("{cbrt(27.0)} {abs(-3)}")
-}
+void main(): print("{cbrt(27.0)} {abs(-3)}")
 ```
 
 An C gehen zuerst Zahlen und `bool`, danach Texte (`c.str`) und Bibliotheken aus `dif.build`. Ein C-Header kennt die Wahrheit, also prüft er: hinter dem erzeugten Programm stehen die `#include` und je Funktion ein Vergleich ihres Typs mit der Deklaration. Lehnt der C-Compiler ab, fragt `dif` ihn ein zweites Mal, eine Prüfung je Zeile, und meldet die Abweichung an der `extern`-Zeile, nie als rohen C-Fehler.
@@ -566,11 +544,11 @@ pub f64 dist(Point a, Point b) {
 
 ```dif
 // main.dif
-use geo                                   // geo.dif im Ordner der Startdatei, nie zum CWD
+use geo // geo.dif im Ordner der Startdatei, nie zum CWD
 
 void main() {
 	f64 d = geo.dist(geo.Point{x: 0, y: 0}, geo.Point{x: 3, y: 4})
-	print("{d}")                          // 5
+	print("{d}") // 5
 }
 ```
 
@@ -797,10 +775,8 @@ enum Msg { BuildOne, OpenNotes }
 
 void update(mut App app, Msg m) {
 	switch m {
-	case Msg.BuildOne:
-		app.finished += 1
-	case Msg.OpenNotes:
-		ui.toast("Release notes are on their way.")
+	case Msg.BuildOne: app.finished += 1
+	case Msg.OpenNotes: ui.toast("Release notes are on their way.")
 	}
 }
 
@@ -864,10 +840,8 @@ enum FileErr {
 
 str message(FileErr e) {
 	switch e {
-	case FileErr.Io(path):
-		return "{path} lässt sich nicht schreiben"
-	case FileErr.BadLine(n):
-		return "Zeile {n} in {FILE} ist ungültig"
+	case FileErr.Io(path): return "{path} lässt sich nicht schreiben"
+	case FileErr.BadLine(n): return "Zeile {n} in {FILE} ist ungültig"
 	}
 }
 
@@ -876,50 +850,39 @@ str message(FileErr e) {
 	[]str lines = text.split("\n")
 	for int i in range(lines.len()) {
 		str line = lines[i].trim()
-		if line == "" {
-			continue
-		}
+		if line == "": continue
 		if line.starts_with("[x] ") {
 			tasks.push(Task{title: line.slice(4, line.len()), done: true})
 		} else if line.starts_with("[ ] ") {
 			tasks.push(Task{title: line.slice(4, line.len())})
 		} else {
-			return err(FileErr.BadLine(i + 1))
+			return err FileErr.BadLine(i + 1)
 		}
 	}
 	return tasks
 }
 
 str render([]Task tasks) {
-	[]str lines = tasks.map(str(Task t) {
-		return if t.done { "[x] {t.title}" } else { "[ ] {t.title}" }
-	})
+	[]str lines = tasks.map(str(Task t) { return if t.done: "[x] {t.title}" else: "[ ] {t.title}" })
 	return lines.join("\n")
 }
 
-void!FileErr save([]Task tasks) {
-	try fs.write(FILE, render(tasks)) or FileErr.Io(FILE)
-}
+void!FileErr save([]Task tasks): try fs.write(FILE, render(tasks)) or FileErr.Io(FILE)
 
 void persist(mut App app) {
 	switch save(app.tasks) {
-	case ok:
-		app.status = "{app.tasks.len()} Aufgaben gespeichert"
-	case err(e):
-		app.status = message(e)
+	case ok: app.status = "{app.tasks.len()} Aufgaben gespeichert"
+	case err e: app.status = message(e)
 	}
 }
 
 void update(mut App app, Msg m) {
 	switch m {
-	case Msg.Draft(text):
-		app.draft = text
+	case Msg.Draft(text): app.draft = text
 	case Msg.Add:
 		str title = app.draft.trim()
-		if title == "" {
-			return
-		}
-		app.tasks.push(Task{title: title})
+		if title == "": return
+		app.tasks.push(Task{title})
 		app.draft = ""
 		persist(mut app)
 	case Msg.Toggle(i):
@@ -936,7 +899,7 @@ void view(App app, ui.Builder b) {
 	b.panorama(title: "Aufgaben") {
 		b.section("heute") {
 			b.tiles() {
-				b.tile("{open}", label: "offen", status: if open == 0 { ui.Status.Success } else { ui.Status.Info })
+				b.tile("{open}", label: "offen", status: if open == 0: ui.Status.Success else: ui.Status.Info)
 				b.tile("{app.tasks.len() - open}", label: "erledigt")
 			}
 			b.hstack() {
@@ -957,10 +920,8 @@ void view(App app, ui.Builder b) {
 void main() {
 	App app = App{}
 	switch parse(fs.read(FILE) ?? "") {
-	case ok(tasks):
-		app.tasks = tasks
-	case err(e):
-		app.status = message(e)
+	case ok tasks: app.tasks = tasks
+	case err e: app.status = message(e)
 	}
 	ui.run("Aufgaben", mut app, view, update)
 }
@@ -969,7 +930,7 @@ test "laden und speichern" {
 	[]Task tasks = [Task{title: "Milch", done: true}, Task{title: "Steuer"}]
 	expect(render(tasks) == "[x] Milch\n[ ] Steuer")
 	expect(parse(render(tasks)) == tasks)
-	expect(parse("kaputt") == err(FileErr.BadLine(1)))
+	expect(parse("kaputt") == err FileErr.BadLine(1))
 }
 
 test "hinzufügen und abhaken" {
@@ -1035,95 +996,83 @@ struct Block {
 }
 
 struct Hall {
-	[]Seat seats = repeat(Seat.Free, ROWS * SEATS)
+	[]Seat seats = repeat(Free, ROWS * SEATS)
 }
 
 int!BookErr index(int row, int seat) {
-	if row < 1 || row > ROWS || seat < 1 || seat > SEATS {
-		return err(BookErr.NoSuchSeat(row, seat))
-	}
+	if row < 1 || row > ROWS || seat < 1 || seat > SEATS: return err NoSuchSeat(row, seat)
 	return (row - 1) * SEATS + (seat - 1)
 }
 
 void!BookErr Hall.book(mut self, int row, int seat) {
 	int i = try index(row, seat)
-	if self.seats[i] == Seat.Taken { return err(BookErr.AlreadyTaken(row, seat)) }
-	self.seats[i] = Seat.Taken
+	if self.seats[i] == Taken: return err AlreadyTaken(row, seat)
+	self.seats[i] = Taken
 }
 
 void!BookErr Hall.cancel(mut self, int row, int seat) {
 	int i = try index(row, seat)
-	if self.seats[i] == Seat.Free { return err(BookErr.NotBooked(row, seat)) }
-	self.seats[i] = Seat.Free
+	if self.seats[i] == Free: return err NotBooked(row, seat)
+	self.seats[i] = Free
 }
 
 // Books the first row with `n` free seats side by side.
 Block!BookErr Hall.book_group(mut self, int n) {
-	if n < 1 || n > SEATS { return err(BookErr.BadGroup(n)) }
+	if n < 1 || n > SEATS: return err BadGroup(n)
 	for int r in range(ROWS) {
 		int free = 0
 		for int p in range(SEATS) {
-			free = if self.seats[r * SEATS + p] == Seat.Free { free + 1 } else { 0 }
+			free = if self.seats[r * SEATS + p] == Free: free + 1 else: 0
 			if free == n {
 				int first = r * SEATS + p - n + 1
-				for int i in range(first, first + n) { self.seats[i] = Seat.Taken }
+				for int i in range(first, first + n): self.seats[i] = Taken
 				return Block{row: r + 1, first: p - n + 2, size: n}
 			}
 		}
 	}
-	return err(BookErr.NoBlock(n))
+	return err NoBlock(n)
 }
 
 str Hall.plan() {
 	str out = "         1 2 3 4 5 6 7 8   (. frei, X belegt)"
 	for int r in range(ROWS) {
 		[]Seat row = self.seats.slice(r * SEATS, (r + 1) * SEATS)
-		str cells = row.map(str(Seat s) { return if s == Seat.Taken { "X" } else { "." } }).join(" ")
+		str cells = row.map(Seat s: if s == Taken: "X" else: ".").join(" ")
 		out += "\nReihe {r + 1}: {cells}"
 	}
 	return out
 }
 
 str Hall.summary() {
-	int sold = self.seats.count(Seat.Taken)
+	int sold = self.seats.count(Taken)
 	f64 pct = f64(sold) / f64(self.seats.len()) * 100
 	return "Tickets verkauft: {sold} von {self.seats.len()}, Auslastung: {pct.fixed(1)} %"
 }
 
 str BookErr.message() {
 	switch self {
-	case BookErr.NoSuchSeat(r, p):
-		return "Fehler: Reihe {r}, Platz {p} gibt es nicht."
-	case BookErr.AlreadyTaken(r, p):
-		return "Fehler: Reihe {r}, Platz {p} ist schon besetzt."
-	case BookErr.NotBooked(r, p):
-		return "Fehler: Reihe {r}, Platz {p} ist gar nicht gebucht."
-	case BookErr.BadGroup(n):
-		return "Fehler: Gruppengröße muss 1 bis {SEATS} sein, nicht {n}."
-	case BookErr.NoBlock(n):
-		return "Kein Block mit {n} freien Plätzen nebeneinander mehr frei."
+	case NoSuchSeat(r, p): return "Fehler: Reihe {r}, Platz {p} gibt es nicht."
+	case AlreadyTaken(r, p): return "Fehler: Reihe {r}, Platz {p} ist schon besetzt."
+	case NotBooked(r, p): return "Fehler: Reihe {r}, Platz {p} ist gar nicht gebucht."
+	case BadGroup(n): return "Fehler: Gruppengröße muss 1 bis {SEATS} sein, nicht {n}."
+	case NoBlock(n): return "Kein Block mit {n} freien Plätzen nebeneinander mehr frei."
 	}
 }
 
 str CmdErr.message() {
 	switch self {
-	case CmdErr.Book(e):
-		return e.message()
-	case CmdErr.BadNumber(text):
-		return "Fehler: `{text}` ist keine Zahl."
-	case CmdErr.Missing(cmd):
-		return "Fehler: `{cmd}` braucht mehr Zahlen."
+	case Book(e): return e.message()
+	case BadNumber(text): return "Fehler: `{text}` ist keine Zahl."
+	case Missing(cmd): return "Fehler: `{cmd}` braucht mehr Zahlen."
 	}
 }
 
 // The number at word `k` of a command.
 int!CmdErr number([]str words, int k) {
-	if k >= words.len() { return err(CmdErr.Missing(words[0])) }
+	if k >= words.len(): return err Missing(words[0])
 	switch words[k].parse_int() {
-	case some(n):
-		return n
-	case none:
-		return err(CmdErr.BadNumber(words[k]))
+	case some n: return n
+	case none: return err BadNumber(words[k])
 	}
 }
 
@@ -1133,37 +1082,32 @@ str!CmdErr exec(mut Hall hall, str line) {
 	case "b":
 		int row = try number(w, 1)
 		int seat = try number(w, 2)
-		try hall.book(row, seat) or CmdErr.Book
+		try hall.book(row, seat) or Book
 		return "Reihe {row}, Platz {seat} gebucht."
 	case "g":
 		int n = try number(w, 1)
-		Block blk = try hall.book_group(n) or CmdErr.Book
+		Block blk = try hall.book_group(n) or Book
 		return "Gruppe ({n}) gebucht: Reihe {blk.row}, Plätze {blk.first} bis {blk.first + n - 1}."
 	case "s":
 		int row = try number(w, 1)
 		int seat = try number(w, 2)
-		try hall.cancel(row, seat) or CmdErr.Book
+		try hall.cancel(row, seat) or Book
 		return "Reihe {row}, Platz {seat} storniert."
-	case "p":
-		return hall.plan()
-	case "t":
-		return hall.summary()
-	default:
-		return HELP
+	case "p": return hall.plan()
+	case "t": return hall.summary()
+	default: return HELP
 	}
 }
 
 void!io.IoErr main() {
 	Hall hall = Hall{}
 	print(HELP)
-	for str line in try io.lines() {          // endet bei EOF, kein ""-Sonderfall
+	for str line in try io.lines() { // endet bei EOF, kein ""-Sonderfall
 		str cmd = line.trim()
-		if cmd == "q" { break }
+		if cmd == "q": break
 		switch exec(mut hall, cmd) {
-		case ok(msg):
-			print(msg)
-		case err(e):
-			print(e.message())
+		case ok msg: print(msg)
+		case err e: print(e.message())
 		}
 	}
 	print(hall.summary())
@@ -1172,12 +1116,12 @@ void!io.IoErr main() {
 test "einzelplatz" {
 	Hall h = Hall{}
 	try h.book(3, 5)
-	expect(h.seats[20] == Seat.Taken)
-	expect(h.book(3, 5) == err(BookErr.AlreadyTaken(3, 5)))
-	expect(h.book(6, 1) == err(BookErr.NoSuchSeat(6, 1)))
+	expect(h.seats[20] == Taken)
+	expect(h.book(3, 5) == err AlreadyTaken(3, 5))
+	expect(h.book(6, 1) == err NoSuchSeat(6, 1))
 	try h.cancel(3, 5)
-	expect(h.cancel(3, 5) == err(BookErr.NotBooked(3, 5)))
-	expect(h.seats.count(Seat.Taken) == 0)
+	expect(h.cancel(3, 5) == err NotBooked(3, 5))
+	expect(h.seats.count(Taken) == 0)
 }
 
 test "gruppe" {
@@ -1186,14 +1130,14 @@ test "gruppe" {
 	try h.book(2, 3)
 	Block b = try h.book_group(4)
 	expect(b.row == 2 && b.first == 4)
-	expect(h.book_group(9) == err(BookErr.BadGroup(9)))
-	expect(h.seats.count(Seat.Taken) == 13)
+	expect(h.book_group(9) == err BadGroup(9))
+	expect(h.seats.count(Taken) == 13)
 }
 
 test "voll" {
-	Hall h = Hall{seats: repeat(Seat.Taken, ROWS * SEATS)}
-	expect(h.book_group(1) == err(BookErr.NoBlock(1)))
-	expect(h.seats.count(Seat.Free) == 0)
+	Hall h = Hall{seats: repeat(Taken, ROWS * SEATS)}
+	expect(h.book_group(1) == err NoBlock(1))
+	expect(h.seats.count(Free) == 0)
 }
 
 test "abschluss und befehle" {
@@ -1202,11 +1146,11 @@ test "abschluss und befehle" {
 	try h.book(3, 5)
 	expect(h.summary() == "Tickets verkauft: 9 von 40, Auslastung: 22.5 %")
 	expect(try exec(mut h, "g 2") == "Gruppe (2) gebucht: Reihe 2, Plätze 1 bis 2.")
-	expect(exec(mut h, "b 3") == err(CmdErr.Missing("b")))
-	expect(exec(mut h, "b 3 x") == err(CmdErr.BadNumber("x")))
-	expect(exec(mut h, "b 3 5") == err(CmdErr.Book(BookErr.AlreadyTaken(3, 5))))
+	expect(exec(mut h, "b 3") == err Missing("b"))
+	expect(exec(mut h, "b 3 x") == err BadNumber("x"))
+	expect(exec(mut h, "b 3 5") == err Book(AlreadyTaken(3, 5)))
 	expect(try exec(mut h, "hilfe") == HELP)
-	expect(h.seats.count(Seat.Taken) == 11)
+	expect(h.seats.count(Taken) == 11)
 }
 ```
 

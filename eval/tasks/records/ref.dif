@@ -6,57 +6,51 @@ struct Record {
 }
 
 bool all_digits(str s) {
-	for rune r in s.runes() {
-		if !r.is_digit() { return false }
-	}
+	for rune r in s.runes(): if !r.is_digit(): return false
 	return !s.is_empty()
 }
 
 // "12", "-3.5", "0.07" as cents, none if the text is no amount.
 ?int cents_of(str s) {
 	bool negative = s.starts_with("-")
-	[]str parts = (if negative { s.slice(1, s.len()) } else { s }).split(".")
-	if parts.len() > 2 || !all_digits(parts[0]) { return none }
+	[]str parts = (if negative: s.slice(1, s.len()) else: s).split(".")
+	if parts.len() > 2 || !all_digits(parts[0]): return none
 	int cents = (try parts[0].parse_int()) * 100
 	if parts.len() == 2 {
 		str frac = parts[1]
-		if !all_digits(frac) || frac.len() > 2 { return none }
+		if !all_digits(frac) || frac.len() > 2: return none
 		cents += (try (frac + "0").slice(0, 2).parse_int())
 	}
-	return if negative { -cents } else { cents }
+	return if negative: -cents else: cents
 }
 
 // The id, none unless 1 to 9 digits and at least 1.
 ?int id_of(str s) {
-	if !all_digits(s) || s.len() > 9 { return none }
+	if !all_digits(s) || s.len() > 9: return none
 	int id = try s.parse_int()
-	if id < 1 { return none }
+	if id < 1: return none
 	return id
 }
 
 // The record in a line, or the first reason why it is broken.
 Record!str parse_record(str line) {
-	[]str f = line.split(",").map(str(str x) { return x.trim() })
-	if f.len() != 3 { return err("expected 3 fields") }
+	[]str f = line.split(",").map(str x: x.trim())
+	if f.len() != 3: return err "expected 3 fields"
 	int id = 0
 	switch id_of(f[0]) {
-	case some(v):
-		id = v
-	case none:
-		return err("bad id")
+	case some v: id = v
+	case none: return err "bad id"
 	}
-	if f[1].is_empty() { return err("empty name") }
+	if f[1].is_empty(): return err "empty name"
 	switch cents_of(f[2]) {
-	case some(cents):
-		return Record{id: id, cents: cents}
-	case none:
-		return err("bad amount")
+	case some cents: return Record{id, cents}
+	case none: return err "bad amount"
 	}
 }
 
 str money(int cents) {
 	int frac = cents.abs() % 100
-	str sign = if cents < 0 { "-" } else { "" }
+	str sign = if cents < 0: "-" else: ""
 	return "{sign}{cents.abs() / 100}.{frac.pad(2, '0')}"
 }
 
@@ -68,9 +62,9 @@ void!io.IoErr main() {
 	int n = 0
 	for str line in try io.lines() {
 		n += 1
-		if line.trim().is_empty() || line.starts_with("#") { continue }
+		if line.trim().is_empty() || line.starts_with("#"): continue
 		switch parse_record(line) {
-		case ok(r):
+		case ok r:
 			if seen.has(r.id) {
 				print("line {n}: duplicate id")
 				bad += 1
@@ -79,7 +73,7 @@ void!io.IoErr main() {
 				good += 1
 				total += r.cents
 			}
-		case err(why):
+		case err why:
 			print("line {n}: {why}")
 			bad += 1
 		}

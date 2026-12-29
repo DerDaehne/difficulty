@@ -1,5 +1,3 @@
 use numbers
 
-void main() {
-	print(numbers.sqrt(16.0))
-}
+void main(): print(numbers.sqrt(16.0))

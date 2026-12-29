@@ -7,14 +7,12 @@ void!sio.IoErr main() {
 	try sio.write_file("a.txt", "seen")
 	str as = try sio.read_file("a.txt")
 	print(as)
-	sio.IoErr e = sio.IoErr.NotFound("gone")
+	sio.IoErr e = NotFound("gone")
 	[]sio.IoErr all = [e]
 	for sio.IoErr each in all {
 		switch each {
-		case sio.IoErr.NotFound(path):
-			print(path)
-		default:
-			print("other")
+		case NotFound(path): print(path)
+		default: print("other")
 		}
 	}
 }

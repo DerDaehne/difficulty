@@ -1,10 +1,6 @@
-T max[ordered T](T a, T b) {
-	return if a < b { b } else { a }
-}
+T max[ordered T](T a, T b): if a < b: b else: a
 
-int apply(int(int, int) f, int a, int b) {
-	return f(a, b)
-}
+int apply(int(int, int) f, int a, int b): f(a, b)
 
 void main() {
 	int(int, int) f = max
@@ -16,9 +12,7 @@ void main() {
 	more()
 }
 
-str label[T](T x, str prefix) {
-	return "{prefix}={x}"
-}
+str label[T](T x, str prefix): "{prefix}={x}"
 
 struct Sorted[ordered T] {
 	[]T items = []
@@ -31,9 +25,7 @@ void Sorted[T].add(mut self, T x) {
 
 T Sorted[T].biggest() {
 	T best = self.items[0]
-	for T x in self.items {
-		if x > best { best = x }
-	}
+	for T x in self.items: if x > best: best = x
 	return best
 }
 

@@ -3,23 +3,17 @@ pub struct Point {
 }
 
 pub ?Point find(int x) {
-	if x == 0 { return none }
-	return Point{x: x}
+	if x == 0: return none
+	return Point{x}
 }
 
 pub Point!str load(int x) {
-	if x == 0 { return err("no point") }
-	return Point{x: x}
+	if x == 0: return err "no point"
+	return Point{x}
 }
 
-?U wrap[U](?U x) {
-	return x
-}
+?U wrap[U](?U x): x
 
-str text_of[T](T x) {
-	return "geo {wrap(x)}"
-}
+str text_of[T](T x): "geo {wrap(x)}"
 
-pub str described(int x) {
-	return text_of(find(x))
-}
+pub str described(int x): text_of(find(x))

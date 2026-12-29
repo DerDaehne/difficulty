@@ -1,8 +1,6 @@
 // Sums two numbers.
 // The // lines directly above a declaration are its documentation.
-int add(int a, int b) {
-	return a + b
-}
+int add(int a, int b): a + b
 
 void main() {
 	str one = "\{\"n\": {add(1, 2)}\}"

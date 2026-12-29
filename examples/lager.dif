@@ -13,9 +13,9 @@ struct Item {
 
 Item!ParseErr parse_item(str line) {
 	[]str parts = line.split(" ")
-	if parts.len() != 2 { return err(ParseErr.BadLine(line)) }
-	int amount = try parts[1].parse_int() or ParseErr.BadAmount(parts[1])
-	return Item{name: parts[0], amount: amount}
+	if parts.len() != 2: return err BadLine(line)
+	int amount = try parts[1].parse_int() or BadAmount(parts[1])
+	return Item{name: parts[0], amount}
 }
 
 // Sums the amounts per name, largest first.
@@ -26,21 +26,19 @@ Item!ParseErr parse_item(str line) {
 		sums.add(item.name, item.amount)
 	}
 	[]Item items = []
-	for str name, int amount in sums { items.push(Item{name: name, amount: amount}) }
-	items.sort_by(bool(Item a, Item b) { return a.amount > b.amount })
+	for str name, int amount in sums: items.push(Item{name, amount})
+	items.sort_by(Item a, Item b: a.amount > b.amount)
 	return items
 }
 
 void report([]str lines) {
 	switch totals(lines) {
-	case ok(items):
-		for Item item in items { print("{item.name.pad_right(6)} {item.amount}") }
-	case err(e):
+	case ok items:
+		for Item item in items: print("{item.name.pad_right(6)} {item.amount}")
+	case err e:
 		switch e {
-		case ParseErr.BadLine(line):
-			print("bad line: {line}")
-		case ParseErr.BadAmount(text):
-			print("bad amount: {text}")
+		case BadLine(line): print("bad line: {line}")
+		case BadAmount(text): print("bad amount: {text}")
 		}
 	}
 }

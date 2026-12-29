@@ -1,47 +1,35 @@
-T max[ordered T](T a, T b) {
-	return if a < b { b } else { a }
-}
+T max[ordered T](T a, T b): if a < b: b else: a
 
-bool same[T](T a, T b) {
-	return a == b
-}
+bool same[T](T a, T b): a == b
 
-[]T empty[T]() {
-	return []
-}
+[]T empty[T](): []
 
-T first_of[T]([]T xs) {
-	return xs[0]
-}
+T first_of[T]([]T xs): xs[0]
 
-int size[K, V](map[K]V m) {
-	return m.len()
-}
+int size[K, V](map[K]V m): m.len()
 
 B fold[A, B]([]A xs, B start, B(B, A) f) {
 	B acc = start
-	for A x in xs { acc = f(acc, x) }
+	for A x in xs: acc = f(acc, x)
 	return acc
 }
 
 []B convert[A, B]([]A xs, B(A) f) {
 	[]B out = []
-	for A x in xs { out.push(f(x)) }
+	for A x in xs: out.push(f(x))
 	return out
 }
 
-void append[T](mut []T xs, T x) {
-	xs.push(x)
-}
+void append[T](mut []T xs, T x): xs.push(x)
 
 T largest[ordered T]([]T xs) {
 	T best = xs[0]
-	for T x in xs { best = max(best, x) }
+	for T x in xs: best = max(best, x)
 	return best
 }
 
 int depth[T](T x, int n) {
-	if n == 0 { return 0 }
+	if n == 0: return 0
 	return 1 + depth(x, n - 1)
 }
 
@@ -66,8 +54,8 @@ void main() {
 	print(first_of(["x", "y"]))
 	map[str]int m = {"a": 1, "b": 2}
 	print(size(m))
-	print(fold([1, 2, 3], 0, int(int acc, int x) { return acc + x }))
-	print(fold(["a", "b"], "", str(str acc, str x) { return "{acc}{x}" }))
+	print(fold([1, 2, 3], 0, int acc, int x: acc + x))
+	print(fold(["a", "b"], "", str acc, str x: "{acc}{x}"))
 	print(convert([1, 2, 3], str(int n) { return "n{n}" }))
 	[]int xs = []
 	append(mut xs, 4)

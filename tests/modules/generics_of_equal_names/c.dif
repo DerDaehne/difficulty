@@ -1,5 +1,3 @@
 use a.util
 
-pub util.Box[int] f() {
-	return util.mk(7)
-}
+pub util.Box[int] f(): util.mk(7)

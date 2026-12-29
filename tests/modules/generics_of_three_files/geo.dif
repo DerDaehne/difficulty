@@ -5,10 +5,6 @@ pub struct Point {
 
 const int K = 4
 
-int Point.sum() {
-	return self.x + self.y
-}
+int Point.sum(): self.x + self.y
 
-pub Point mk(int x) {
-	return Point{x: x}
-}
+pub Point mk(int x): Point{x}

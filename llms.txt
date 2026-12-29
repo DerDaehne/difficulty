@@ -156,12 +156,9 @@ void shift(mut Point p, int dx): p.x += dx
 
 int area(Shape s) {
 	switch s {
-	case Square(side):
-		return side * side
-	case Rect(w, _):
-		return w
-	case Dot:
-		return 0
+	case Square(side): return side * side
+	case Rect(w, _): return w
+	case Dot: return 0
 	}
 }
 
@@ -170,7 +167,7 @@ void main() {
 	Point b = a
 	shift(mut b, 5)
 	b.scale(2)
-	int n = if b.x > 10 { area(Square(3)) } else { 0 }
+	int n = if b.x > 10: area(Square(3)) else: 0
 	print("{a} {b} {b.moved(1)} {n} {Shape.Rect(3, 4)}")
 }
 ```
@@ -249,10 +246,8 @@ void main() {
 	print(half(7) ?? -1)
 	print(double_age(-1))
 	switch double_age(4) {
-	case ok n:
-		print("ok {n}")
-	case err e:
-		print("error {e}")
+	case ok n: print("ok {n}")
+	case err e: print("error {e}")
 	}
 }
 ```
@@ -503,9 +498,7 @@ written; every instance is its own type and code (`Pair[int, str]`).
   type first. In `a == b` either side is the place of the other.
 
 ```dif
-T max[ordered T](T a, T b) {
-	return if a < b { b } else { a }
-}
+T max[ordered T](T a, T b): if a < b: b else: a
 
 struct Pair[A, B] {
 	A first

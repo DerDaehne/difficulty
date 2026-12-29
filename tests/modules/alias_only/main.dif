@@ -1,5 +1,3 @@
 use std.io as sio
 
-void main() {
-	io.eprint("x")
-}
+void main(): io.eprint("x")

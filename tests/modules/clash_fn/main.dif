@@ -1,8 +1,6 @@
 use geo
 
-int geo() {
-	return 1
-}
+int geo(): 1
 
 void main() {
 }

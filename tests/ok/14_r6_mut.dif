@@ -8,9 +8,7 @@ struct Scene {
 	int score
 }
 
-void shift(mut Point p, int dx) {
-	p.x += dx
-}
+void shift(mut Point p, int dx): p.x += dx
 
 void swap_x(mut Point a, mut Point b) {
 	int t = a.x

@@ -11,37 +11,35 @@ enum OrderErr {
 }
 
 int!ParseErr parse(str raw) {
-	if raw == "" { return err(ParseErr.Empty) }
-	if raw == "x" { return err(ParseErr.Bad("x{raw}")) }
+	if raw == "": return err Empty
+	if raw == "x": return err Bad("x{raw}")
 	return raw.len()
 }
 
 str!str shout(str s) {
-	if s == "" { return err("empty text") }
+	if s == "": return err "empty text"
 	return s
 }
 
 int!OrderErr amount(str raw) {
-	int n = try parse(raw) or OrderErr.BadAmount
+	int n = try parse(raw) or BadAmount
 	return n * 10
 }
 
 int!OrderErr short(str raw) {
-	int n = try parse(raw) or OrderErr.Wrapped
+	int n = try parse(raw) or Wrapped
 	return n * 10
 }
 
 str!OrderErr loud(str s) {
 	switch shout(s) {
-	case ok(t):
-		return "{t}!"
-	case err(m):
-		return err(OrderErr.Text("loud: {m}"))
+	case ok t: return "{t}!"
+	case err m: return err Text("loud: {m}")
 	}
 }
 
 int!OrderErr maybe(?int o) {
-	int n = try o or OrderErr.Text("none")
+	int n = try o or Text("none")
 	return n
 }
 

@@ -2603,28 +2603,36 @@ fn not_formatted(dir: &Path, paths: &[String]) -> Vec<String> {
 }
 
 #[test]
-#[ignore = "the files still have braces and enum names that `dif fmt` now shortens"]
 fn every_dif_file_of_the_repository_is_in_the_form_of_dif_fmt() {
     let wrong = not_formatted(Path::new(ROOT), &checked_paths());
     assert!(wrong.is_empty(), "run `dif fmt` on:\n{}", wrong.join("\n"));
 }
 
+/// The files of `OTHER_FORMS` are the ones a first run has something to do on.
 #[test]
 fn a_second_run_changes_no_file_of_the_repository() {
     let dir = fresh_dir("repository");
-    for file in repository_files() {
-        let copy = dir.join(&file);
-        std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
-        std::fs::write(&copy, std::fs::read(Path::new(ROOT).join(&file)).unwrap()).unwrap();
-    }
-    let paths = checked_paths();
+    let paths: Vec<String> = repository_files()
+        .into_iter()
+        .filter(|f| OTHER_FORMS.iter().any(|o| Path::new(f).starts_with(o)))
+        .collect();
     assert!(paths.len() >= 150, "{}", paths.len());
-    let mut written = 0;
     for path in &paths {
-        written += dif(&dir, &["fmt", path], "").0.lines().count();
+        let copy = dir.join(path);
+        std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+        std::fs::write(&copy, std::fs::read(Path::new(ROOT).join(path)).unwrap()).unwrap();
+    }
+    let (mut written, mut parsed) = (0, Vec::new());
+    for path in &paths {
+        let (out, _, code) = dif(&dir, &["fmt", path], "");
+        written += out.lines().count();
+        // 1: a syntax error on purpose
+        if code == 0 {
+            parsed.push(path.clone());
+        }
     }
     assert!(written >= 100, "{written}");
-    assert_eq!(not_formatted(&dir, &paths), Vec::<String>::new());
+    assert_eq!(not_formatted(&dir, &parsed), Vec::<String>::new());
 }
 
 /// The ```dif blocks of a document that are no `error` example, as the programs they stand for:
@@ -2666,7 +2674,6 @@ fn indented(line: &str) -> String {
 }
 
 #[test]
-#[ignore = "the examples still have braces and enum names that `dif fmt` now shortens"]
 fn every_valid_example_of_the_documents_is_in_the_form_of_dif_fmt() {
     for (doc, at_least) in [("docs/spec.md", 60), ("README.md", 4), ("llms.txt", 8)] {
         let blocks = valid_blocks(doc);

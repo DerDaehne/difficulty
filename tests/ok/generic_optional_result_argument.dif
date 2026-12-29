@@ -1,6 +1,4 @@
-T id[T](T x) {
-	return x
-}
+T id[T](T x): x
 
 void main() {
 	?(int!str) a = some(1)

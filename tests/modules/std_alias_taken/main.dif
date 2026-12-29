@@ -1,8 +1,6 @@
 use std.io
 
-int io() {
-	return 1
-}
+int io(): 1
 
 void main() {
 }

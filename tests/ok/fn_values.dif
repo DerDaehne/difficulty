@@ -13,28 +13,18 @@ struct Handlers {
 	map[str](int(int)) by_name
 }
 
-int double(int n) {
-	return n * 2
-}
+int double(int n): n * 2
 
-int triple(int n) {
-	return n * 3
-}
+int triple(int n): n * 3
 
-int apply(int(int) f, int x) {
-	return f(x)
-}
+int apply(int(int) f, int x): f(x)
 
-int(int) adder(int k) {
-	return int(int x) { return x + k }
-}
+int(int) adder(int k): int x: x + k
 
-str() greeter(str who, []str more) {
-	return str() { return "hi {who} {more.len()}" }
-}
+str() greeter(str who, []str more): (): "hi {who} {more.len()}"
 
 void() twice(void() f) {
-	return void() {
+	return () {
 		f()
 		f()
 	}
@@ -42,14 +32,14 @@ void() twice(void() f) {
 
 void main() {
 	int base = 10
-	Button b = Button{label: "ok", on_click: str(int n) { return "clicked {n + base}" }}
+	Button b = Button{label: "ok", on_click: int n: "clicked {n + base}"}
 	base = 11
 	print(base)
 	print(b.on_click(1))
 	print(b.label)
 
 	// lists of functions: named, literal, constructor
-	[](int(int)) fs = [int(int x) { return x * 2 }, double, triple]
+	[](int(int)) fs = [int x: x * 2, double, triple]
 	print(fs[0](4))
 	print(fs[1](4))
 	print(fs[2](4))
@@ -83,9 +73,9 @@ void main() {
 
 	[]int xs = [1, 2, 3]
 	map[str]int m = {"k": 5}
-	int() total = int() {
+	int() total = () {
 		int s = m["k"] ?? 0
-		for int x in xs { s += x }
+		for int x in xs: s += x
 		return s
 	}
 	xs.push(4)
@@ -95,10 +85,10 @@ void main() {
 	print(total())
 
 	// functions that capture functions
-	void() hi = void() { print("hi") }
+	void() hi = (): print("hi")
 	void() four = twice(twice(hi))
 	four()
-	int(int) comp = int(int x) { return double(triple(x)) + fs[3](x) }
+	int(int) comp = int x: double(triple(x)) + fs[3](x)
 	int(int) comp2 = comp
 	print(comp2(2))
 	print(comp == comp2)
@@ -107,7 +97,7 @@ void main() {
 	map[str](int(int)) ops = {"d": double, "t": triple}
 	print((ops["t"] ?? double)(5))
 	Handlers h = Handlers{each: [hi, hi], by_name: ops}
-	for void() f in h.each { f() }
+	for void() f in h.each: f()
 	print((h.by_name["d"] ?? triple)(21))
 	?(void()) cb = none
 	print(cb == none)

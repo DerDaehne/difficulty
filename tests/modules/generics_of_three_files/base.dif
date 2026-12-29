@@ -11,11 +11,8 @@ pub enum Tree[T] {
 
 int Tree[T].count() {
 	switch self {
-	case Tree.Empty:
-		return 0
-	case Tree.Leaf(x):
-		return 1
-	case Tree.Node(l, r):
-		return l.count() + r.count()
+	case Empty: return 0
+	case Leaf(x): return 1
+	case Node(l, r): return l.count() + r.count()
 	}
 }

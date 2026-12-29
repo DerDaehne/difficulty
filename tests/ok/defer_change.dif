@@ -1,8 +1,6 @@
 // `defer` with a call that changes a variable (R23): the place is that of the `defer` line, its
 // value the one at the end of the block.
-void add(mut []int xs, int n) {
-	xs.push(n)
-}
+void add(mut []int xs, int n): xs.push(n)
 
 void run(mut []int log) {
 	int n = 1
@@ -22,9 +20,7 @@ struct Sheet {
 	map[str]int seen
 }
 
-void Row.put(mut self, int n) {
-	self.cells.push(n)
-}
+void Row.put(mut self, int n): self.cells.push(n)
 
 void Sheet.save(mut self) {
 	defer self.count("save")
@@ -38,9 +34,7 @@ void Sheet.count(mut self, str what) {
 	self.saves += 10
 }
 
-void bump(mut int n) {
-	n = n * 2 + 1
-}
+void bump(mut int n): n = n * 2 + 1
 
 // the field of a field, and a map in it
 void fields(mut Sheet s) {
@@ -95,9 +89,9 @@ void moved_on(mut [][]int grid) {
 void rounds(mut []int log) {
 	for int i in range(5) {
 		defer log.push(i)
-		if i == 1 { continue }
+		if i == 1: continue
 		log.push(i * 10)
-		if i == 3 { break }
+		if i == 3: break
 	}
 	int k = 0
 	while k < 3 {
@@ -133,10 +127,8 @@ enum Light {
 
 void Light.step(mut self) {
 	switch self {
-	case Light.Red:
-		self = Light.Green(1)
-	case Light.Green(n):
-		self = Light.Green(n + 1)
+	case Red: self = Green(1)
+	case Green(n): self = Green(n + 1)
 	}
 }
 
@@ -175,7 +167,7 @@ void main() {
 	print(names)
 
 	[]int xs = []
-	change(mut xs, void(mut []int ys) {
+	change(mut xs, mut []int ys {
 		defer ys.push(3)
 		ys.push(2)
 	})
@@ -185,7 +177,7 @@ void main() {
 	push_all(mut into, ["x", "y"])
 	print(into)
 
-	Light light = Light.Red
+	Light light = Red
 	light.twice()
 	print(light)
 }

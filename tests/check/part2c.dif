@@ -11,21 +11,15 @@ struct Board {
 	map[str][]int tags = {}
 }
 
-void Board.add(mut self, str title) {
-	self.tasks.push(Task{title: title})
-}
+void Board.add(mut self, str title): self.tasks.push(Task{title})
 
 int Board.open() {
 	int n = 0
-	for Task t in self.tasks {
-		if !t.done { n += 1 }
-	}
+	for Task t in self.tasks: if !t.done: n += 1
 	return n
 }
 
-void normalize(mut Task t) {
-	t.title = t.title.trim().lower()
-}
+void normalize(mut Task t): t.title = t.title.trim().lower()
 
 void swap(mut int a, mut int b) {
 	int t = a
@@ -34,7 +28,7 @@ void swap(mut int a, mut int b) {
 }
 
 str!io.IoErr first_line() {
-	for str line in try io.lines() { return line }
+	for str line in try io.lines(): return line
 	return ""
 }
 
@@ -48,14 +42,14 @@ void!io.IoErr main() {
 	xs.sort()
 	?[]int maybe = xs
 	[]?int opt = [1, none, 3]
-	[](int!io.IoErr) rs = [1, err(io.IoErr.NotFound("x"))]
+	[](int!io.IoErr) rs = [1, err NotFound("x")]
 	map[str]int counts = {"a": 1}
 	counts["b"] = 2
 	print(counts["a"] ?? 0)
 	b.tags["x"] = [1, 2]
 	print(b.tags["x"])
-	for int i, str t in ["a", "b"] { print("{i} {t}") }
-	for str k, []int v in b.tags { print("{k} {v}") }
+	for int i, str t in ["a", "b"]: print("{i} {t}")
+	for str k, []int v in b.tags: print("{k} {v}")
 	print(b.open())
 	print(maybe)
 	print(opt)
@@ -66,7 +60,7 @@ void!io.IoErr main() {
 	print(line)
 	try io.write_file("out", "text")
 	int total = 0
-	for int n in try rs { total += n }
+	for int n in try rs: total += n
 	io.eprint("done {total}")
 	assert(total > 0)
 	print(repeat(0, 3))
@@ -80,14 +74,10 @@ void!io.IoErr main() {
 
 str describe(io.IoErr e) {
 	switch e {
-	case io.IoErr.NotFound(path):
-		return "missing: {path}"
-	case io.IoErr.NoPermission(path):
-		return "no permission: {path}"
-	case io.IoErr.InvalidUtf8(path):
-		return "not UTF-8: {path}"
-	case io.IoErr.Other(path, reason):
-		return "{path}: {reason}"
+	case NotFound(path): return "missing: {path}"
+	case NoPermission(path): return "no permission: {path}"
+	case InvalidUtf8(path): return "not UTF-8: {path}"
+	case Other(path, reason): return "{path}: {reason}"
 	}
 }
 

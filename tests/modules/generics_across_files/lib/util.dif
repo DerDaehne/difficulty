@@ -1,11 +1,9 @@
 pub T max[ordered T](T a, T b) {
-	if bigger(a, b) { return a }
+	if bigger(a, b): return a
 	return b
 }
 
-bool bigger[ordered T](T a, T b) {
-	return a > b
-}
+bool bigger[ordered T](T a, T b): a > b
 
 pub struct Pair[A, B] {
 	A first

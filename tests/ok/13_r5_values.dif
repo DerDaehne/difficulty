@@ -11,9 +11,7 @@ struct Line {
 
 enum Seat { Free, Taken }
 
-int seven() {
-	return 7
-}
+int seven(): 7
 
 int say(int n) {
 	print(n)
@@ -29,7 +27,7 @@ void main() {
 	Point a = Point{x: 1}
 	Point b = a
 	b.x = 10
-	Seat s = Seat.Taken
+	Seat s = Taken
 	print("{a} {b} {a == b} {s}")
 	Point c = grow(a)
 	print("{a} {c}")

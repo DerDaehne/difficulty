@@ -2,13 +2,9 @@ pub struct Box[T] {
 	T v
 }
 
-T Box[T].get() {
-	return self.v
-}
+T Box[T].get(): self.v
 
-void Box[T].set(mut self, T v) {
-	self.v = v
-}
+void Box[T].set(mut self, T v): self.v = v
 
 struct Q {
 	int y

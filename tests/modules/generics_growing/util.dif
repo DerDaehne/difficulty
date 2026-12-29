@@ -2,6 +2,4 @@ pub struct Box[T] {
 	T v
 }
 
-pub Box[T] mk[T](T v) {
-	return Box{v: v}
-}
+pub Box[T] mk[T](T v): Box{v}

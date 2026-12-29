@@ -2,10 +2,6 @@ pub struct Box[T] {
 	T v
 }
 
-pub Box[T] mk[T](T v) {
-	return Box{v: v}
-}
+pub Box[T] mk[T](T v): Box{v}
 
-str Box[T].who() {
-	return "a"
-}
+str Box[T].who(): "a"

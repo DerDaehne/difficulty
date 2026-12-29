@@ -6,13 +6,11 @@ struct File {
 	str name
 }
 
-void File.close(str why) {
-	print("close {self.name}: {why}")
-}
+void File.close(str why): print("close {self.name}: {why}")
 
 bool!str File.flush() {
 	defer print("flush {self.name} ends")
-	return err("full")
+	return err "full"
 }
 
 enum Shape {
@@ -20,9 +18,7 @@ enum Shape {
 	Line(int n)
 }
 
-void Shape.show() {
-	print(self)
-}
+void Shape.show(): print(self)
 
 const str WHY = "done"
 
@@ -34,7 +30,7 @@ void each([]int xs, void(int) f) {
 void Shape.become(mut self, int n) {
 	defer self.show()
 	defer print("become {n}")
-	self = Shape.Line(n)
+	self = Line(n)
 }
 
 T last_of[T]([]T xs, T other) {
@@ -44,22 +40,16 @@ T last_of[T]([]T xs, T other) {
 	return r
 }
 
-void show[T](T x) {
-	print("show {x}")
-}
+void show[T](T x): print("show {x}")
 
 void twice[T](T x) {
 	defer show(x)
 	defer show([x, x])
 }
 
-void apply(void(str) f, str s) {
-	f(s)
-}
+void apply(void(str) f, str s): f(s)
 
-void hello(str s) {
-	print("hello {s}")
-}
+void hello(str s): print("hello {s}")
 
 void main() {
 	File f = File{name: "a"}
@@ -68,21 +58,21 @@ void main() {
 	defer File{name: "literal"}.close("{f.name}!")
 	f.name = "b"
 
-	Shape s = Shape.Line(2)
+	Shape s = Line(2)
 	defer s.show()
-	s = Shape.Dot
+	s = Dot
 	defer print(s)
-	s = Shape.Line(3)
+	s = Line(3)
 	print(s)
 
 	int n = 1
-	void(str) g = void(str t) {
+	void(str) g = str t {
 		defer print("literal ends with {n}")
 		print("literal {t} {n}")
 	}
 	defer g("one")
 	n = 2
-	defer apply(void(str t) { print("argument {t} {n}") }, "two")
+	defer apply(str t: print("argument {t} {n}"), "two")
 	defer apply(hello, "you")
 	g = hello
 	defer g("me")
@@ -91,12 +81,12 @@ void main() {
 	[]int xs = [1, 2, 3]
 	defer print(xs)
 	defer print(xs.len())
-	defer _ = xs.any(bool(int x) {
+	defer _ = xs.any(int x {
 		print("any {x} {n}")
 		return x == 2
 	})
 	defer _ = xs[0].min(n)
-	defer _ = xs.map(int(int x) { return x + n })
+	defer _ = xs.map(int x: x + n)
 	defer _ = (f.flush())
 	defer _ = io.read_file("/does/not/exist")
 	defer _ = os.env("HOME")
@@ -107,10 +97,10 @@ void main() {
 	n = 4
 	print("{xs} {n}")
 
-	Shape t = Shape.Dot
+	Shape t = Dot
 	t.become(9)
 	print(t)
-	each([7, 8], void(int x) { print("each {x}") })
+	each([7, 8], int x: print("each {x}"))
 	print(last_of(["x", "y"], "z"))
 	print(last_of([], 4))
 	twice(5)

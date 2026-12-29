@@ -1,7 +1,5 @@
 // `defer`: the arguments are evaluated at once, the call runs at the end of the block (R23).
-void bye(str s) {
-	print("bye {s}")
-}
+void bye(str s): print("bye {s}")
 
 int f() {
 	int n = 1
@@ -11,6 +9,4 @@ int f() {
 	return n
 }
 
-void main() {
-	print(f())
-}
+void main(): print(f())

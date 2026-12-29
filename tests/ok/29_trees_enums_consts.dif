@@ -10,19 +10,19 @@ struct Tree {
 
 int Tree.total() {
 	int sum = self.value
-	for Tree k in self.kids { sum += k.total() }
+	for Tree k in self.kids: sum += k.total()
 	return sum
 }
 
 void Tree.grow(mut self, int n) {
-	if n == 0 { return }
+	if n == 0: return
 	self.kids.push(Tree{value: n, label: "n{n}"})
 	self.kids[self.kids.len() - 1].grow(n - 1)
 }
 
 str Tree.names() {
 	str out = self.label ?? "root"
-	for Tree k in self.kids { out += "(" + k.names() + ")" }
+	for Tree k in self.kids: out += "(" + k.names() + ")"
 	return out
 }
 
@@ -34,25 +34,18 @@ enum Shape {
 
 str describe(Shape s) {
 	switch s {
-	case Shape.Dot:
-		return "dot"
-	case Shape.Poly(xs, name):
-		return "{name}:{xs.len()}"
-	case Shape.Named(n):
-		return n ?? "anon"
+	case Dot: return "dot"
+	case Poly(xs, name): return "{name}:{xs.len()}"
+	case Named(n): return n ?? "anon"
 	}
 }
 
-[]Shape shapes() {
-	return [Shape.Dot, Shape.Poly([1, 2, 3], "tri"), Shape.Named(none), Shape.Named("bob")]
-}
+[]Shape shapes(): [Dot, Poly([1, 2, 3], "tri"), Named(none), Named("bob")]
 
 str pick(int i) {
 	switch GREETING {
-	case "hi there":
-		return if i > 0 { "yes {i}" } else { "no" }
-	default:
-		return "?"
+	case "hi there": return if i > 0: "yes {i}" else: "no"
+	default: return "?"
 	}
 }
 
@@ -71,7 +64,7 @@ str pick(int i) {
 str first_long([]str words) {
 	for str w in words {
 		str up = w.upper()
-		if w.len() > 3 { return up }
+		if w.len() > 3: return up
 	}
 	return "none"
 }
@@ -85,7 +78,7 @@ void main() {
 	u.grow(1)
 	print(t.kids.len())
 	print(u.kids.len())
-	for Shape s in shapes() { print(describe(s)) }
+	for Shape s in shapes(): print(describe(s))
 	print(pick(2))
 	print(pick(0))
 	print(find_pair(PRIMES, 12))
@@ -94,7 +87,7 @@ void main() {
 	print(first_long([]))
 	print(LIMITS["b"])
 	for int p in PRIMES {
-		if p > 3 { break }
+		if p > 3: break
 		print(p)
 	}
 	[]?str opts = ["x", none]

@@ -4,17 +4,17 @@ struct Acc {
 }
 
 void each([]int xs, void(int) f) {
-	for int x in xs { f(x) }
+	for int x in xs: f(x)
 }
 
 void Acc.add(mut self, Acc a, int x) {
 	self.total += x
-	each([1, 2], void(int y) { print(self.total + y + a.total) })
-	each(self.seen, void(int y) { print(self.seen.len() + y) })
+	each([1, 2], int y: print(self.total + y + a.total))
+	each(self.seen, int y: print(self.seen.len() + y))
 }
 
 void show(mut int n, []int xs) {
-	each(xs, void(int x) { print(n + x) })
+	each(xs, int x: print(n + x))
 	n += 1
 }
 

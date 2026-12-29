@@ -5,9 +5,7 @@ struct Conn {
 	bool tls = false
 }
 
-str connect(Conn c) {
-	return "{c.host}:{c.port} tls={c.tls}"
-}
+str connect(Conn c): "{c.host}:{c.port} tls={c.tls}"
 
 void main() {
 	print(connect(Conn{host: "a.de", tls: true}))

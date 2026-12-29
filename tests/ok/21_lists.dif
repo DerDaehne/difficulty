@@ -5,7 +5,7 @@ struct P {
 
 int sum([]int xs) {
 	int t = 0
-	for int x in xs { t += x }
+	for int x in xs: t += x
 	return t
 }
 
@@ -86,11 +86,11 @@ void main() {
 
 	// the snapshot of a loop
 	[]int grow = [1, 2, 3]
-	for int g in grow { grow.push(g * 10) }
+	for int g in grow: grow.push(g * 10)
 	print(grow)
 	for int i, int g in grow {
-		if i == 1 { continue }
-		if i == 4 { break }
+		if i == 1: continue
+		if i == 4: break
 		print("{i}:{g}")
 	}
 }

@@ -14,20 +14,20 @@ struct Account {
 }
 
 ?Account find(str name) {
-	if name == "ada" { return Account{owner: "ada", balance: 120} }
-	if name == "bob" { return Account{owner: "bob", balance: 5, frozen: true} }
+	if name == "ada": return Account{owner: "ada", balance: 120}
+	if name == "bob": return Account{owner: "bob", balance: 5, frozen: true}
 	return none
 }
 
 int!TxErr withdraw(Account a, int amount) {
-	if a.frozen { return err(TxErr.Frozen) }
-	if amount > a.balance { return err(TxErr.Insufficient(amount - a.balance)) }
+	if a.frozen: return err Frozen
+	if amount > a.balance: return err Insufficient(amount - a.balance)
 	return a.balance - amount
 }
 
 int!TxErr left_after(str name, int amount) {
 	Account a = find(name) ?? Account{owner: "", balance: 0}
-	if a.owner == "" { return err(TxErr.Empty) }
+	if a.owner == "": return err Empty
 	return try withdraw(a, amount)
 }
 
@@ -45,21 +45,19 @@ test "withdraw leaves the rest" {
 }
 
 test "unknown owner" {
-	expect(left_after("eve", 1) == err(TxErr.Empty))
+	expect(left_after("eve", 1) == err Empty)
 	expect(find("eve") == none)
 }
 
 test "overdraw reports the missing amount" {
 	switch left_after("ada", 150) {
-	case ok(n):
-		expect(n < 0)
-	case err(e):
-		expect(e == TxErr.Insufficient(30))
+	case ok n: expect(n < 0)
+	case err e: expect(e == Insufficient(30))
 	}
 }
 
 test "frozen accounts" {
-	expect(left_after("bob", 1) == err(TxErr.Frozen))
+	expect(left_after("bob", 1) == err Frozen)
 }
 
 test "try gives the value" {
@@ -68,7 +66,7 @@ test "try gives the value" {
 }
 
 test "division by zero" {
-	expect_panic("division by zero", void() {
+	expect_panic("division by zero", () {
 		int zero = 0
 		print(1 / zero)
 	})

@@ -9,8 +9,8 @@ enum Wrap {
 }
 
 Wrap wrap(int n) {
-	Wrap w = Wrap.End
-	for int i in range(0, n) { w = Wrap.More(Pair{left: w, n: i % 10}) }
+	Wrap w = End
+	for int i in range(0, n): w = More(Pair{left: w, n: i % 10})
 	return w
 }
 
@@ -20,8 +20,8 @@ enum Cons {
 }
 
 Cons build(int n) {
-	Cons c = Cons.Nil
-	for int i in range(0, n) { c = Cons.Link(i % 10, c) }
+	Cons c = Nil
+	for int i in range(0, n): c = Link(i % 10, c)
 	return c
 }
 
@@ -34,7 +34,7 @@ void main() {
 	m[v] = 1
 	print(m[w] ?? -1)
 	print("{v}".len())
-	Cons x = Cons.Link(1, Cons.Link(2, Cons.Nil))
+	Cons x = Link(1, Link(2, Nil))
 	print(x)
 	Wrap a = wrap(300000)
 	Wrap b = wrap(300000)

@@ -9,14 +9,8 @@ extern "stdlib.h" {
 	sc.long labs(sc.long n)
 }
 
-pub f64 root(f64 x) {
-	return sqrt(x)
-}
+pub f64 root(f64 x): sqrt(x)
 
-pub f64 abs(f64 x) {
-	return fabs(x)
-}
+pub f64 abs(f64 x): fabs(x)
 
-pub int double(int n) {
-	return int(labs(sc.long(n))) * 2
-}
+pub int double(int n): int(labs(sc.long(n))) * 2

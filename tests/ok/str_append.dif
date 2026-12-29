@@ -1,7 +1,7 @@
 // s += t grows in place when unshared; a shared text or a literal is copied first.
 void main() {
 	str s = ""
-	for int i in range(1000000) { s += "a" }
+	for int i in range(1000000): s += "a"
 	print(s.len())
 
 	str lit = "abc"
@@ -17,7 +17,7 @@ void main() {
 	print("{base} {copy}")
 
 	str w = ""
-	for rune r in "Hello Wörld".runes() { w += str(r) }
+	for rune r in "Hello Wörld".runes(): w += str(r)
 	print("{w} {w.lower()} {w.upper()}")
 	print("ABC".lower() + "abc".upper() + "abc".lower() + "".upper())
 	str u = "Mixed"

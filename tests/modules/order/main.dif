@@ -1,6 +1,4 @@
-int one() {
-	return 1
-}
+int one(): 1
 use geo
 
 void main() {

@@ -4,22 +4,19 @@ enum E {
 }
 
 int!E f(int n) {
-	if n > 1 { return err(E.Syntax(n)) }
-	if n == 1 { return err(E.Zero) }
+	if n > 1: return err Syntax(n)
+	if n == 1: return err Zero
 	return n
 }
 
 void main() {
 	for int i in range(3) {
 		switch f(i) {
-		case ok(n):
-			print(n)
-		case err(e):
+		case ok n: print(n)
+		case err e:
 			switch e {
-			case E.Syntax(col):
-				print(col)
-			case E.Zero:
-				print("zero")
+			case Syntax(col): print(col)
+			case Zero: print("zero")
 			}
 		}
 	}

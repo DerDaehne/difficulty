@@ -16,16 +16,12 @@ int next(mut []int calls, int n) {
 	return n
 }
 
-str word(str s) {
-	return s + "x"
-}
+str word(str s): s + "x"
 
-bool small(int n) {
-	return 1 <= n <= 4
-}
+bool small(int n): 1 <= n <= 4
 
 void main() {
-	for int n in [0, 1, 4, 5] { print(small(n)) }
+	for int n in [0, 1, 4, 5]: print(small(n))
 	[]int calls = []
 	print(next(mut calls, 1) < next(mut calls, 2) <= next(mut calls, 2) < next(mut calls, 9))
 	print(calls)
@@ -41,9 +37,9 @@ void main() {
 	print(0 <= x <= 1)
 	print('a' <= 'k' <= 'z' || 'A' <= 'k' <= 'Z')
 	print(!(1 < 2 < 3) == false)
-	while 0 < calls.len() < 7 { calls.push(0) }
+	while 0 < calls.len() < 7: calls.push(0)
 	print(calls.len())
-	if 1 < calls.len() < 9 { print("end") }
+	if 1 < calls.len() < 9: print("end")
 	u8 tiny = 9
 	print(300 > 200 > tiny)
 	print(1 < 2.5 < 3)

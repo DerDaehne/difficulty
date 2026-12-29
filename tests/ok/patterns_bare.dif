@@ -12,47 +12,35 @@ enum Tree[T] {
 
 int area(Shape s) {
 	switch s {
-	case Shape.Rect(w, h):
-		return w * h
-	case Shape.Circle:
-		return -1
-	case Shape.Dot:
-		return 0
+	case Rect(w, h): return w * h
+	case Circle: return -1
+	case Dot: return 0
 	}
 }
 
 str names(Tree[str] t) {
 	switch t {
-	case Tree.Leaf:
-		return ""
-	case Tree.Node(v, l, r):
-		return names(l) + v + names(r)
+	case Leaf: return ""
+	case Node(v, l, r): return names(l) + v + names(r)
 	}
 }
 
 void main() {
-	print(area(Shape.Rect(2, 3)))
-	print(area(Shape.Circle(1.5)))
-	print(names(Tree.Node("b", Tree.Node("a", Tree.Leaf, Tree.Leaf), Tree.Leaf)))
+	print(area(Rect(2, 3)))
+	print(area(Circle(1.5)))
+	print(names(Node("b", Node("a", Leaf, Leaf), Leaf)))
 	switch "42".parse_int() {
-	case some(n):
-		print(n + 1)
-	case none:
-		print("no number")
+	case some n: print(n + 1)
+	case none: print("no number")
 	}
-	int!str r = err("bad")
+	int!str r = err "bad"
 	switch r {
-	case ok(n):
-		print(n * 2)
-	case err(e):
-		print(e.upper())
+	case ok n: print(n * 2)
+	case err e: print(e.upper())
 	}
 	switch Shape.Circle(2.0) {
-	case Shape.Circle(c):
-		print(c * 2.0)
-	case Shape.Rect(_, h):
-		print(h)
-	case Shape.Dot:
-		print("other")
+	case Circle(c): print(c * 2.0)
+	case Rect(_, h): print(h)
+	case Dot: print("other")
 	}
 }

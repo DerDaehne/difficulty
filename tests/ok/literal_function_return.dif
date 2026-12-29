@@ -2,19 +2,17 @@ struct Box[T] {
 	T value
 }
 
-int inc(int i) {
-	return i + 1
-}
+int inc(int i): i + 1
 
 void main() {
 	[]?(int(int)) a = [1].map(?(int(int))(int i) { return inc })
-	[][](int(int)) b = [1].map([](int(int))(int i) { return [inc] })
+	[][](int(int)) b = [1].map(int i: [inc])
 	print((a[0] ?? inc)(1) + b[0][0](2))
-	print(([1].map(map[str](int(int))(int i) { return {"a": inc} })[0]["a"] ?? inc)(3))
+	print(([1].map(int i: {"a": inc})[0]["a"] ?? inc)(3))
 	print([1].map(Box[int(int)](int i) { return Box{value: inc} })[0].value(4))
-	?(int(int))() c = ?(int(int))() { return inc }
-	[](int(int))() d = [](int(int))() { return [inc] }
-	map[str](int(int))() e = map[str](int(int))() { return {"b": inc} }
-	Box[int(int)]() g = Box[int(int)]() { return Box{value: inc} }
+	?(int(int))() c = (): inc
+	[](int(int))() d = (): [inc]
+	map[str](int(int))() e = (): {"b": inc}
+	Box[int(int)]() g = (): Box{value: inc}
 	print((c() ?? inc)(5) + d()[0](6) + (e()["b"] ?? inc)(7) + g().value(8))
 }

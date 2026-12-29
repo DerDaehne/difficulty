@@ -9,17 +9,17 @@ struct Box {
 }
 
 int!AgeErr check_age(int n) {
-	if n < 0 { return err(AgeErr.Negative) }
+	if n < 0: return err Negative
 	return n
 }
 
 ?int half(int n) {
-	if n % 2 != 0 { return none }
+	if n % 2 != 0: return none
 	return n / 2
 }
 
 void!AgeErr book(int n) {
-	if n > 5 { return err(AgeErr.TooOld(n)) }
+	if n > 5: return err TooOld(n)
 	print("booked {n}")
 }
 
@@ -28,9 +28,7 @@ void!AgeErr book(int n) {
 	return h + 1
 }
 
-int!AgeErr twice(int n) {
-	return try check_age(n) * 2
-}
+int!AgeErr twice(int n): try check_age(n) * 2
 
 void!AgeErr run() {
 	try book(3)
@@ -42,32 +40,26 @@ void!AgeErr main() {
 	?int x = 4
 	int!AgeErr r = 3
 	?int y = none
-	int!AgeErr e = err(AgeErr.Negative)
-	print(x == some(4))
+	int!AgeErr e = err Negative
+	print(x == some 4)
 	print(x == none)
-	print(r == err(AgeErr.Negative))
+	print(r == err Negative)
 	print(x ?? 0)
 	print(half(7) ?? half(8) ?? -1)
 	print(y)
 	Box b = Box{v: 3, r: "x"}
 	print(b)
 	switch twice(4) {
-	case ok(n):
-		print(n)
-	case err(e2):
-		print(e2)
+	case ok n: print(n)
+	case err e2: print(e2)
 	}
 	switch book(1) {
-	case ok:
-		print("ok")
-	case err(_):
-		print("err")
+	case ok: print("ok")
+	case err _: print("err")
 	}
 	switch half(2) {
-	case some(h):
-		print(h)
-	default:
-		print("none")
+	case some h: print(h)
+	default: print("none")
 	}
 	_ = e
 	try run()
@@ -76,10 +68,10 @@ void!AgeErr main() {
 test "first" {
 	int n = try check_age(3)
 	expect(n == 3)
-	expect(half(4) == some(2) && n > 0)
+	expect(half(4) == some 2 && n > 0)
 }
 
 test "boom" {
 	int big = 9223372036854775807
-	expect_panic("integer overflow", void() { print(big + 1) })
+	expect_panic("integer overflow", (): print(big + 1))
 }

@@ -81,16 +81,16 @@ fn or_err_bind_becomes_the_short_form() {
     let short =
         std::fs::read_to_string(Path::new(ROOT).join("tests/ok/30_try_or_variant.dif")).unwrap();
     let long = short.replace(
-        "or OrderErr.BadAmount\n",
-        "or err(ParseErr e): OrderErr.BadAmount(e)\n",
+        "or BadAmount\n",
+        "or err(ParseErr e): BadAmount(e)\n",
     );
     assert_ne!(long, short);
     let (out, diags, n) = dif::fix_source("main.dif", &long, false);
     assert_eq!((out.as_str(), n), (short.as_str(), 1));
     assert!(diags.is_empty(), "{diags:?}");
     let other = short.replace(
-        "or OrderErr.BadAmount\n",
-        "or err(ParseErr e): OrderErr.Wrapped(ParseErr.Empty)\n",
+        "or BadAmount\n",
+        "or err(ParseErr e): Wrapped(Empty)\n",
     );
     let (out, diags, n) = dif::fix_source("main.dif", &other, false);
     assert_eq!((out, n), (other, 0));
@@ -99,7 +99,7 @@ fn or_err_bind_becomes_the_short_form() {
     let calls = "\nstruct W {\n\tint n\n}\n\nOrderErr W.make(ParseErr p) {\n\treturn OrderErr.BadAmount(p)\n}\n\nOrderErr wrap(ParseErr p) {\n\treturn OrderErr.BadAmount(p)\n}\n";
     for alt in ["W{n: 0}.make(e)", "wrap(e)"] {
         let src = short.replace(
-            "or OrderErr.BadAmount\n",
+            "or BadAmount\n",
             &format!("or err(ParseErr e): {alt}\n"),
         ) + calls;
         let (out, diags, n) = dif::fix_source("main.dif", &src, false);
@@ -144,12 +144,17 @@ fn every_id_with_a_fix_is_fixed() {
         }
     }
     // notes with a fix (`H…`) come from the programs of tests/ok, checked with hints
+    // no program there still writes the return type of a function literal
+    let literal = "void main() {\n\tbool(int) f = bool(int x) { return x > 1 }\n\tprint(f(2))\n}\n";
+    let mut hinted = vec![(PathBuf::from("literal"), literal.to_string())];
     for f in std::fs::read_dir(Path::new(ROOT).join("tests/ok")).unwrap() {
         let f = f.unwrap().path();
-        if f.extension().is_none_or(|e| e != "dif") {
-            continue;
+        if f.extension().is_some_and(|e| e == "dif") {
+            let src = std::fs::read_to_string(&f).unwrap();
+            hinted.push((f, src));
         }
-        let src = std::fs::read_to_string(&f).unwrap();
+    }
+    for (f, src) in hinted {
         let ds = dif::check_hints("main.dif", src.as_bytes());
         let (out, left, _) = dif::fix_source("main.dif", &src, true);
         for d in ds.iter().filter(|d| d.fix.is_some()) {

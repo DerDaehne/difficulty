@@ -1,13 +1,9 @@
 // Word count benchmark: a word is a run of ASCII letters. Reads stdin.
 use std.io
 
-bool is_ascii_letter(rune r) {
-	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')
-}
+bool is_ascii_letter(rune r): (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')
 
-int count_of(map[str]int counts, str word) {
-	return counts[word] ?? 0
-}
+int count_of(map[str]int counts, str word): counts[word] ?? 0
 
 void!io.IoErr main() {
 	map[str]int counts = {}
@@ -31,11 +27,11 @@ void!io.IoErr main() {
 		}
 	}
 	[]str words = counts.keys()
-	words.sort_by(bool(str a, str b) {
+	words.sort_by(str a, str b {
 		int ca = count_of(counts, a)
 		int cb = count_of(counts, b)
 		return ca > cb || (ca == cb && a < b)
 	})
-	for str w in words.slice(0, (20).min(words.len())) { print("{w} {count_of(counts, w)}") }
+	for str w in words.slice(0, (20).min(words.len())): print("{w} {count_of(counts, w)}")
 	print("total {total} distinct {counts.len()}")
 }

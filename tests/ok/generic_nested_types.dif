@@ -13,42 +13,26 @@ enum En[T] {
 	W(?T w)
 }
 
-T same[T](T x) {
-	return x
-}
+T same[T](T x): x
 
-?T wrapped[T](T x) {
-	return x
-}
+?T wrapped[T](T x): x
 
-?T nothing[T](T x) {
-	return none
-}
+?T nothing[T](T x): none
 
-?T some_of[T](T x) {
-	return x
-}
+?T some_of[T](T x): x
 
 ?T head[T]([]T xs) {
-	if xs.len() == 0 { return none }
+	if xs.len() == 0: return none
 	return xs[0]
 }
 
-T!str good[T](T x) {
-	return x
-}
+T!str good[T](T x): x
 
-T!str bad[T](T x) {
-	return err("bad {x}")
-}
+T!str bad[T](T x): err "bad {x}"
 
-int!T fail[T](T x) {
-	return err(x)
-}
+int!T fail[T](T x): err x
 
-int!T pass[T](T x) {
-	return 1
-}
+int!T pass[T](T x): 1
 
 T!str passed[T](T x) {
 	?T o = x
@@ -79,38 +63,30 @@ void show[T](T x) {
 	print(n ?? x)
 	print(o ?? x)
 	switch o {
-	case some(v):
-		print("some {v}")
-	case none:
-		print("none")
+	case some v: print("some {v}")
+	case none: print("none")
 	}
 	switch n {
-	case some(v):
-		print("some {v}")
-	case none:
-		print("none")
+	case some v: print("some {v}")
+	case none: print("none")
 	}
 	switch r {
-	case ok(v):
-		print("ok {v}")
-	case err(e):
-		print("err {e}")
+	case ok v: print("ok {v}")
+	case err e: print("err {e}")
 	}
 	switch f {
-	case ok(v):
-		print("ok {v}")
-	case err(e):
-		print("err {e}")
+	case ok v: print("ok {v}")
+	case err e: print("err {e}")
 	}
-	En[T] a = En.V(err(x))
-	En[T] b = En.V(2)
-	En[T] c = En.W(x)
-	En[T] d = En.W(none)
+	En[T] a = V(err x)
+	En[T] b = V(2)
+	En[T] c = W(x)
+	En[T] d = W(none)
 	print(a)
 	print(b)
 	print(c)
 	print(d)
-	Box[T] box = Box{v: x, e: err(x)}
+	Box[T] box = Box{v: x, e: err x}
 	print(box)
 	box.v = none
 	box.e = 3
@@ -132,12 +108,12 @@ void compare[T](T x) {
 	?T o = x
 	?T n = none
 	?T s = x
-	int!T f = err(x)
+	int!T f = err x
 	print(o == s)
 	print(o == n)
 	print(n == none)
 	print(o != none)
-	print(f == err(x))
+	print(f == err x)
 	print(f != pass(x))
 }
 
@@ -146,9 +122,7 @@ struct Pair[A, B] {
 	B b
 }
 
-int(T) takes[T](T x) {
-	return int(T y) { return 7 }
-}
+int(T) takes[T](T x): T y: 7
 
 void kinds[T](T x) {
 	?(T(int)) g = none
@@ -157,29 +131,25 @@ void kinds[T](T x) {
 	print(k)
 	Pair[?T, T!str] p = Pair{a: x, b: x}
 	print(p)
-	Pair[[]?T, map[str](int!T)] q = Pair{a: [x], b: {"k": err(x)}}
+	Pair[[]?T, map[str](int!T)] q = Pair{a: [x], b: {"k": err x}}
 	print(q)
 	int(T) h = takes(x)
 	print(h(x))
 }
 
 // parentheses in a generic header, and a function that returns a function
-bool given[T](?(T(int)) g) {
-	return g != none
-}
+bool given[T](?(T(int)) g): g != none
 
 typedef Fn(str) Maker
 
-Fn adder(str s) {
-	return int(int n) { return n + s.len() }
-}
+Fn adder(str s): int n: n + s.len()
 
 void main() {
 	?int one = 1
 	?int no = none
 	Res good_int = 4
-	Res failed = err("e")
-	Fn twice = int(int n) { return 2 * n }
+	Res failed = err "e"
+	Fn twice = int n: 2 * n
 	print("-- ?int")
 	show(one)
 	compare(one)
@@ -217,15 +187,15 @@ void main() {
 	print(q)
 	q = one
 	print(q)
-	int!Oi w = err(no)
+	int!Oi w = err no
 	print(w)
 	?Res u = failed
 	print(u)
 	Box[?int] box = Box{v: none, e: 1}
 	print(box)
-	Box[int!str] res = Box{v: good_int, e: err(failed)}
+	Box[int!str] res = Box{v: good_int, e: err failed}
 	print(res)
-	Box[int(int)] fns = Box{v: twice, e: err(twice)}
+	Box[int(int)] fns = Box{v: twice, e: err twice}
 	print(fns)
 	print("-- calls inside a generic body")
 	print(through(good_int))
@@ -241,32 +211,22 @@ void main() {
 	print(as_result(two))
 }
 
-U!str failed_new[U](U!str y) {
-	return err("new")
-}
+U!str failed_new[U](U!str y): err "new"
 
-T!str through[T](T x) {
-	return failed_new(x)
-}
+T!str through[T](T x): failed_new(x)
 
-?U never[U](?U y) {
-	return none
-}
+?U never[U](?U y): none
 
 ?T none_of[T](T x) {
 	?T o = never(x)
 	return o
 }
 
-?U optional[U](?U y) {
-	return y
-}
+?U optional[U](?U y): y
 
 int present[T]([]T xs) {
 	int n = 0
-	for T x in xs {
-		if optional(x) != none { n += 1 }
-	}
+	for T x in xs: if optional(x) != none: n += 1
 	return n
 }
 
@@ -275,18 +235,10 @@ void shown[T](T x) {
 	print(En.W(x))
 }
 
-U either[U](?U a, U b) {
-	return a ?? b
-}
+U either[U](?U a, U b): a ?? b
 
-T pick[T](T x, T y) {
-	return either(x, y)
-}
+T pick[T](T x, T y): either(x, y)
 
-U!str result[U](U!str y) {
-	return y
-}
+U!str result[U](U!str y): y
 
-T!str as_result[T](T x) {
-	return result(x)
-}
+T!str as_result[T](T x): result(x)

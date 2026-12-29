@@ -1,6 +1,4 @@
-str shout(str s) {
-	return s.upper() + "!"
-}
+str shout(str s): s.upper() + "!"
 
 void main() {
 	str s = "  Hallo, Welt  "
@@ -71,7 +69,7 @@ void main() {
 	b += "z"
 	print("{a} {b}")
 	str long = ""
-	for int i in range(200) { long += "ab" }
+	for int i in range(200): long += "ab"
 	str copy = long
 	long += "!"
 	print(long.len())

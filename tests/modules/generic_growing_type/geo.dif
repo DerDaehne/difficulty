@@ -6,9 +6,7 @@ struct W[T] {
 	T v
 }
 
-W[[]T] W[T].deep() {
-	return W{v: [self.v]}
-}
+W[[]T] W[T].deep(): W{v: [self.v]}
 
 pub int size(int n) {
 	W[Point] w = W{v: Point{x: n}}

@@ -3,10 +3,6 @@ pub struct Box[T] {
 	T w
 }
 
-pub Box[T] mk[T](T v) {
-	return Box{v: v, w: v}
-}
+pub Box[T] mk[T](T v): Box{v, w: v}
 
-str Box[T].who() {
-	return "b"
-}
+str Box[T].who(): "b"

@@ -1,6 +1,4 @@
-int io() {
-	return 2
-}
+int io(): 2
 
 void main() {
 	int os = io()

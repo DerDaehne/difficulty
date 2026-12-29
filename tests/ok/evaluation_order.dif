@@ -10,9 +10,7 @@ int Box.refresh(mut self) {
 	return 0
 }
 
-str Box.first(mut self) {
-	return self.names[self.refresh()]
-}
+str Box.first(mut self): self.names[self.refresh()]
 
 int say(int x) {
 	print("say {x}")
@@ -56,7 +54,7 @@ str rename(mut map[str]int m) {
 
 int swap_in(mut int(int) f) {
 	int k = f(1)
-	f = int(int x) { return x * k }
+	f = int x: x * k
 	return 3
 }
 
@@ -70,9 +68,7 @@ int swap_in(mut int(int) f) {
 	return [[1, 2], [3, 4]]
 }
 
-int count(str first, int rest) {
-	return first.len() * 100 + rest
-}
+int count(str first, int rest): first.len() * 100 + rest
 
 void grow(mut []int one, [][]int before) {
 	one.push(9)
@@ -94,12 +90,10 @@ void elements() {
 	print(xs.len() + renew(mut xs))
 	print(xs.slice(renew(mut xs), 2))
 	print(xs[0] == xs[renew(mut xs) - 1])
-	for str part in xs[renew(mut xs)].split(" ") { print(part) }
+	for str part in xs[renew(mut xs)].split(" "): print(part)
 	switch xs[renew(mut xs)] {
-	case "newer 2":
-		print("newer")
-	default:
-		print("other")
+	case "newer 2": print("newer")
+	default: print("other")
 	}
 	print(xs.join(xs[renew(mut xs)]))
 	str sep = "-{xs.len()}-"
@@ -173,7 +167,7 @@ void changed_places() {
 
 void function_values() {
 	int base = say(10)
-	int(int) f = int(int x) { return x + base }
+	int(int) f = int x: x + base
 	print(f(swap_in(mut f)))
 	print(f(1))
 }

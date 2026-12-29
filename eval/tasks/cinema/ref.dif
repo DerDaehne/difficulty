@@ -7,26 +7,18 @@ struct Hall {
 	[]bool taken = repeat(false, ROWS * SEATS)
 }
 
-bool Hall.is_taken(int row, int seat) {
-	return self.taken[row * SEATS + seat]
-}
+bool Hall.is_taken(int row, int seat): self.taken[row * SEATS + seat]
 
-void Hall.set(mut self, int row, int seat, bool value) {
-	self.taken[row * SEATS + seat] = value
-}
+void Hall.set(mut self, int row, int seat, bool value): self.taken[row * SEATS + seat] = value
 
-int Hall.sold() {
-	return self.taken.count(true)
-}
+int Hall.sold(): self.taken.count(true)
 
 // The first position in `row` where `n` seats in a row are free.
 ?int Hall.free_block(int row, int n) {
 	for int start in range(SEATS - n + 1) {
 		bool free = true
-		for int k in range(n) {
-			if self.is_taken(row, start + k) { free = false }
-		}
-		if free { return start }
+		for int k in range(n): if self.is_taken(row, start + k): free = false
+		if free: return start
 	}
 	return none
 }
@@ -35,7 +27,7 @@ str Hall.plan() {
 	str text = "  12345678"
 	for int row in range(ROWS) {
 		text += "\n{row + 1} "
-		for int seat in range(SEATS) { text += if self.is_taken(row, seat) { "X" } else { "." } }
+		for int seat in range(SEATS): text += if self.is_taken(row, seat): "X" else: "."
 	}
 	return text
 }
@@ -43,13 +35,11 @@ str Hall.plan() {
 // All words as numbers, or none if one of them is not a decimal integer.
 ?[]int numbers([]str words) {
 	[]int values = []
-	for str w in words { values.push(try w.parse_int()) }
+	for str w in words: values.push(try w.parse_int())
 	return values
 }
 
-bool is_seat(int row, int seat) {
-	return row >= 1 && row <= ROWS && seat >= 1 && seat <= SEATS
-}
+bool is_seat(int row, int seat): row >= 1 && row <= ROWS && seat >= 1 && seat <= SEATS
 
 void Hall.book(mut self, int row, int seat) {
 	if !is_seat(row, seat) {
@@ -80,8 +70,8 @@ void Hall.book_group(mut self, int n) {
 	}
 	for int row in range(ROWS) {
 		switch self.free_block(row, n) {
-		case some(start):
-			for int k in range(n) { self.set(row, start + k, true) }
+		case some start:
+			for int k in range(n): self.set(row, start + k, true)
 			print("group {n} booked: row {row + 1}, seats {start + 1} to {start + n}")
 			return
 		case none:
@@ -117,14 +107,12 @@ void!io.IoErr main() {
 	Hall hall = Hall{}
 	for str raw in try io.lines() {
 		str line = raw.trim()
-		if line.is_empty() { continue }
+		if line.is_empty(): continue
 		[]str words = line.split(" ")
-		if words == ["q"] { break }
+		if words == ["q"]: break
 		switch numbers(words.slice(1, words.len())) {
-		case some(args):
-			hall.command(words[0], args)
-		case none:
-			print("error: bad command")
+		case some args: hall.command(words[0], args)
+		case none: print("error: bad command")
 		}
 	}
 }

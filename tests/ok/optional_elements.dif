@@ -5,9 +5,7 @@ struct P {
 
 typedef ?int Oi
 
-str word() {
-	return "a{1}"
-}
+str word(): "a{1}"
 
 void numbers() {
 	[]?int l = [none, 1, 2, 1]
@@ -33,7 +31,7 @@ void texts() {
 }
 
 void results() {
-	[](int!str) l = [err("e"), 1]
+	[](int!str) l = [err "e", 1]
 	print(l.contains(1))
 	print(l.index_of(1))
 	print(l.count(1))
@@ -54,7 +52,7 @@ void keys() {
 	print(s.has(word()))
 	print(s.remove(word()))
 	print(s)
-	map[(int!str)]int r = {err("e"): 1, 2: 3}
+	map[(int!str)]int r = {err "e": 1, 2: 3}
 	print(r[2])
 	print(r.has(2))
 	print(r.remove(2))

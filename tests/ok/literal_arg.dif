@@ -3,21 +3,17 @@ struct Point {
 }
 
 void times(int n, void() body) {
-	for int i in range(n) { body() }
+	for int i in range(n): body()
 }
 
-int apply(int n, int(int) f) {
-	return f(n)
-}
+int apply(int n, int(int) f): f(n)
 
-Point make(Point() f) {
-	return f()
-}
+Point make(Point() f): f()
 
 void main() {
-	times(2, void() { print("hi") })
-	if apply(3, int(int v) { return v * 2 }) == 6 { print("six") }
+	times(2, (): print("hi"))
+	if apply(3, int v: v * 2) == 6: print("six")
 	// `Name() { … }` of a type is a literal returning that type
-	Point p = make(Point() { return Point{x: 7} })
+	Point p = make((): Point{x: 7})
 	print(p.x)
 }

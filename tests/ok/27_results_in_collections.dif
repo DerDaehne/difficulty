@@ -1,8 +1,8 @@
 enum E { Bad(str why) }
 
 str!E name(int i) {
-	if i % 2 == 0 { return "n{i}" }
-	return err(E.Bad("odd {i}"))
+	if i % 2 == 0: return "n{i}"
+	return err Bad("odd {i}")
 }
 
 str!E pair(int a, int b) {
@@ -11,22 +11,16 @@ str!E pair(int a, int b) {
 	return x + y
 }
 
-str!E mix(str p, int b) {
-	return p + (try name(b)) + p
-}
+str!E mix(str p, int b): p + (try name(b)) + p
 
-str fallback(int i) {
-	return name(i) ?? "none"
-}
+str fallback(int i): name(i) ?? "none"
 
 str handle(int i) {
 	switch name(i) {
-	case ok(s):
-		return "ok {s}"
-	case err(e):
+	case ok s: return "ok {s}"
+	case err e:
 		switch e {
-		case E.Bad(w):
-			return "err {w}"
+		case Bad(w): return "err {w}"
 		}
 	}
 }
@@ -34,9 +28,9 @@ str handle(int i) {
 []str!E list() {
 	[]str out = []
 	for int i in range(6) {
-		if i == 1 { continue }
-		if i == 5 { break }
-		out.push(try name(i + 1) or E.Bad("late {i}"))
+		if i == 1: continue
+		if i == 5: break
+		out.push(try name(i + 1) or Bad("late {i}"))
 	}
 	return out
 }
@@ -53,15 +47,13 @@ void main() {
 	print(handle(5))
 	print(list())
 	[](str!E) rs = []
-	for int i in range(4) { rs.push(name(i)) }
+	for int i in range(4): rs.push(name(i))
 	print(rs)
 	str acc = ""
 	for str!E r in rs {
 		switch r {
-		case ok(s):
-			acc += s
-		case err(e):
-			acc += "!"
+		case ok s: acc += s
+		case err e: acc += "!"
 		}
 	}
 	print(acc)
@@ -74,7 +66,7 @@ void main() {
 	}
 	print(idx)
 	for str k, []str v in idx {
-		if k == "k1" { continue }
+		if k == "k1": continue
 		str j = v.join("|")
 		print("{k}: {j}")
 	}

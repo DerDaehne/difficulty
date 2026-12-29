@@ -9,9 +9,7 @@ enum Tree[T] {
 	Leaf(T value)
 }
 
-T util.Box[T].get() {
-	return self.v
-}
+T util.Box[T].get(): self.v
 
 void main() {
 	print(util.bigger(1, 2))
@@ -20,10 +18,8 @@ void main() {
 	print(util.max[int](1, 3))
 	util.Tree[int] t = util.Tree[int].Empty
 	switch t {
-	case Tree.Leaf(v):
-		print(v)
-	default:
-		print(0)
+	case Tree.Leaf(v): print(v)
+	default: print(0)
 	}
 	print(util.empty())
 	print(util.Box{v: p})

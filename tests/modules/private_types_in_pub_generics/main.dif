@@ -4,9 +4,7 @@ pub struct Box[T] {
 	T v
 }
 
-T Box[T].get() {
-	return self.v
-}
+T Box[T].get(): self.v
 
 pub enum Tree[T] {
 	Empty
@@ -15,10 +13,8 @@ pub enum Tree[T] {
 
 bool Tree[T].has(T v) {
 	switch self {
-	case Tree.Leaf(value):
-		return value == v
-	default:
-		return false
+	case Leaf(value): return value == v
+	default: return false
 	}
 }
 
@@ -29,7 +25,7 @@ struct P {
 void main() {
 	Box[P] b = Box{v: P{x: 1}}
 	print(b.get())
-	Tree[P] t = Tree.Leaf(P{x: 2})
+	Tree[P] t = Leaf(P{x: 2})
 	print(t.has(P{x: 2}))
 	print(util.twice())
 }

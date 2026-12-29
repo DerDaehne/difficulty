@@ -13,8 +13,8 @@ typedef int Id
 
 void main() {
 	Q a = Point{x: 1}
-	C c = Color.Red
-	Id() f = Id() { return int(1.0) }
+	C c = Red
+	Id() f = (): int(1.0)
 	print(a)
 	print(c)
 	print(f())
