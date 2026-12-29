@@ -2102,6 +2102,8 @@ T first[T](?T a, T b, ?int c) {
 
 ?int!E both(?int n): n
 
+B call[B](B() f): f()
+
 ";
 
 /// The statement in a function where these names are declared: `a`, `n`, `xs`, `m` and `p`.
@@ -2139,6 +2141,7 @@ fn some_at_a_target_of_an_optional_type_becomes_its_value() {
         ("p.x = some(3)", "p.x = 3"),
         ("a = give(some(3))", "a = give(3)"),
         ("xs.push(some(3))", "xs.push(3)"),
+        ("?int(int) f = int q: some q", "?int(int) f = int q: q"),
         (
             "?int(int) f = ?int(int q) { return some(q) }",
             "?int(int) f = ?int(int q) { return q }",
@@ -2246,6 +2249,13 @@ fn some_stays_where_its_value_alone_would_mean_something_else() {
         "print(same(if n > 0: some 3 else: none))",
         "print(same(switch n {\ncase 1: some 3\ndefault: none\n}))",
         "print(first(some 3, 1, none))",
+        // the value of a function literal tells a type parameter
+        "print(call((): some 3))",
+        "print(call((): [some 3]))",
+        "print(call((): call((): some 3)))",
+        "print(call((): if n > 0: some 3 else: none))",
+        "print(call(() {\n\tif n > 0: return some 3\n\treturn a\n}))",
+        "print([1].map(int q: some q))",
         // `??T` and `?(T!E)`
         "?Perhaps d = some 3\nprint(d)",
         "?(int!E) d = some 3\nprint(d)",

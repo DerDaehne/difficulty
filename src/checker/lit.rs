@@ -64,6 +64,7 @@ impl<'a> Checker<'a> {
 
     /// `return` inside a literal: the value is the literal's, not the function's.
     pub(super) fn lit_ret(&mut self, want: Ty, value: Option<&'a Expr>, p: Pos) {
+        self.note_own_ret(value);
         let open = (self.frames.last_mut()).is_some_and(|fr| std::mem::take(&mut fr.ret_open));
         if let (true, Some(e)) = (open, value) {
             let (t, _) = self.rvalue(e);
@@ -72,7 +73,6 @@ impl<'a> Checker<'a> {
             }
             return;
         }
-        self.note_own_ret(value);
         match value {
             None if !self.no_value(want) && want != Ty::Err => {
                 let msg = format!(
@@ -119,18 +119,17 @@ impl<'a> Checker<'a> {
         own: Option<(Ty, Option<&'a Expr>)>,
     ) {
         let at = e.pos.offset;
-        if l.ret.is_none() {
-            return;
-        }
         let told = matches!(place, Ty::Func(i) if self.ftys[i as usize].0 == ret);
         let (own, value) = own.unwrap_or((Ty::Void, None));
-        if own != ret {
-            if !told {
-                return;
-            }
+        if own == ret || l.ret.is_none() {
+            self.own_values.extend(value.map(|v| (at, told, v)));
+        } else if told {
             self.told_literals.insert(at);
-        } else if let Some(value) = value {
-            self.own_values.push((at, told, value));
+        } else {
+            return;
+        }
+        if l.ret.is_none() {
+            return;
         }
         let known = |h: &Diag| h.id == "H2.literal_ret" && h.pos.offset == at;
         let several_lines = self.breaks_parameters(at, l);

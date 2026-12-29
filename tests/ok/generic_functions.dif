@@ -56,7 +56,7 @@ void main() {
 	print(size(m))
 	print(fold([1, 2, 3], 0, int acc, int x: acc + x))
 	print(fold(["a", "b"], "", str acc, str x: "{acc}{x}"))
-	print(convert([1, 2, 3], str(int n) { return "n{n}" }))
+	print(convert([1, 2, 3], int n: "n{n}"))
 	[]int xs = []
 	append(mut xs, 4)
 	append(mut xs, 9)
