@@ -70,7 +70,7 @@ impl<'a> Checker<'a> {
 
     /// `return` inside a literal: the value is the literal's, not the function's.
     pub(super) fn lit_ret(&mut self, want: Ty, value: Option<&'a Expr>, p: Pos) {
-        self.note_own_ret(value);
+        self.note_first_return(value);
         let open = (self.frames.last_mut()).is_some_and(|fr| std::mem::take(&mut fr.ret_open));
         if let (true, Some(e)) = (open, value) {
             let (t, _) = self.rvalue(e);
@@ -104,33 +104,23 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn note_own_ret(&mut self, value: Option<&'a Expr>) {
-        let first = (self.frames.last()).is_some_and(|fr| fr.own_ret.is_none());
-        if self.derived.is_none() || !first {
-            return;
-        }
-        let own = value.and_then(|e| self.type_alone(e)).unwrap_or(Ty::Err);
+    fn note_first_return(&mut self, value: Option<&'a Expr>) {
         if let Some(fr) = self.frames.last_mut() {
-            fr.own_ret = Some((own, value));
+            fr.first_return.get_or_insert(value);
         }
     }
 
-    /// `bool(Item a) { … }` to `Item a { … }`, where the place or else the first returned value
-    /// tells the return type `ret`. The driver reports it once it has seen that the program
+    /// `bool(Item a) { … }` to `Item a { … }`; `value` is the first one it returns. The driver reports it once it has seen that the program
     /// without the type means the same.
     fn note_long_literal(
         &mut self,
         e: &Expr,
         l: &FuncLit,
         (place, ret): (Ty, Ty),
-        own: Option<(Ty, Option<&'a Expr>)>,
+        value: Option<&'a Expr>,
     ) {
         let at = e.pos.offset;
         let told = matches!(place, Ty::Func(i) if self.ftys[i as usize].0 == ret);
-        let (own, value) = own.unwrap_or((Ty::Void, None));
-        if own != ret && l.ret.is_some() && !told {
-            return;
-        }
         self.own_values.extend(value.map(|v| (at, told, v)));
         let known = |h: &Diag| h.id == LONG_LITERAL && h.pos.offset == at;
         let several_lines = self.span(at, l.body.pos.offset).contains('\n');
@@ -485,7 +475,7 @@ impl<'a> Checker<'a> {
         self.frames.push(LitFrame {
             ret: told.unwrap_or(Ty::Void),
             ret_open: told.is_none(),
-            own_ret: None,
+            first_return: None,
             base: self.scopes.len(),
             captured: Vec::new(),
             declared: Vec::new(),
@@ -537,7 +527,7 @@ impl<'a> Checker<'a> {
             }
         }
         if self.derived.is_some() && self.diags.len() == errors_before && !self.in_copy(e) {
-            self.note_long_literal(e, l, (place, ret), fr.own_ret);
+            self.note_long_literal(e, l, (place, ret), fr.first_return.flatten());
         }
         self.last_lit_effect = fr.effect;
         if fr.effect {

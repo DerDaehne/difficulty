@@ -1,7 +1,7 @@
 //! `R26.literal_return_type`: a function literal names a return type that it does not need. It is
 //! an error only where the program without the type is checked and means the same.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::checker::lit::LONG_LITERAL;
@@ -10,9 +10,9 @@ use crate::diag::Diag;
 use crate::load::{Source, Start};
 use crate::{front, Front};
 
-/// Most programs that are checked to find the literals whose type can go.
-// ponytail: a literal behind that many needed ones stays valid; check single files if it matters
-const MOST_CHECKS: usize = 64;
+/// How often the types that are left over in one statement are tried again.
+// ponytail: from the fifth on they share a try, so one that depends on another may stay valid
+const MORE_TRIES: usize = 4;
 
 /// Takes the literals that may be too long out of the hints of `program` and returns those
 /// that are.
@@ -20,7 +20,9 @@ pub(crate) fn errors(program: &mut Front, start: &Start, source: &dyn Source) ->
     let hints = std::mem::take(&mut program.hints);
     let (found, hints) = hints.into_iter().partition(|d| d.id == LONG_LITERAL);
     program.hints = hints;
-    let found: Vec<Diag> = found;
+    let mut found: Vec<Diag> = found;
+    // a comment in the head keeps the literal as it is
+    found.retain(|d| d.fix.is_some());
     if found.is_empty() {
         return found;
     }
@@ -28,47 +30,109 @@ pub(crate) fn errors(program: &mut Front, start: &Start, source: &dyn Source) ->
         start,
         source,
         texts: texts(program),
-        meaning: meaning(program, &HashMap::new()),
-        checks: 0,
+        bases: bases(program),
+        literals: literals(program, &found),
+        found: &found,
+        meaning: HashSet::new(),
+        names: HashMap::new(),
     };
-    let mut proven = Vec::new();
-    trial.prove(&found, &mut proven);
-    proven
+    trial.meaning = trial.meaning_of(program, &HashMap::new());
+    let needless = trial.needless();
+    needless.into_iter().map(|k| found[k].clone()).collect()
+}
+
+/// A place (from, to) in the source of the whole program.
+type Span = (u32, u32);
+
+/// What the checker knows about a place, by its number in `names`; `true` for a copy of
+/// generic text.
+type Fact = (bool, Span, usize);
+
+/// Literals by their index in `found`.
+type Set = BTreeSet<usize>;
+
+struct Literal {
+    span: Span,
+    /// The statement in which its type has an effect: what is around that has a written type.
+    statement: Span,
 }
 
 struct Trial<'a> {
     start: &'a Start<'a>,
     source: &'a dyn Source,
     texts: HashMap<String, String>,
+    bases: HashMap<String, u32>,
+    found: &'a [Diag],
+    literals: Vec<Literal>,
     meaning: HashSet<Fact>,
-    checks: usize,
+    names: HashMap<String, usize>,
 }
 
-/// A source place (from, to) and what the checker knows about it.
-type Fact = (u32, u32, String);
-
 impl Trial<'_> {
-    /// Adds to `proven` those of `found` that can go together with the ones already there.
-    fn prove(&mut self, found: &[Diag], proven: &mut Vec<Diag>) {
-        if self.checks == MOST_CHECKS {
-            return;
+    /// The literals whose types can go together. All are tried at once, so the number of checks
+    /// does not grow with them; then those left over in one statement, as one may have failed
+    /// only because of another.
+    fn needless(&mut self) -> Set {
+        let all: Set = (0..self.found.len()).collect();
+        let mut needless = self.settle(&Set::new(), all.clone());
+        let mut left: HashMap<Span, Vec<usize>> = HashMap::new();
+        for k in &all - &needless {
+            left.entry(self.literals[k].statement).or_default().push(k);
         }
-        self.checks += 1;
-        let all = [proven.as_slice(), found].concat();
-        if self.means_the_same_without(&all) {
-            *proven = all;
-        } else if found.len() > 1 {
-            let (first, second) = found.split_at(found.len() / 2);
-            self.prove(first, proven);
-            self.prove(second, proven);
+        left.retain(|_, of_one| of_one.len() > 1);
+        for first in 0..MORE_TRIES {
+            let again = left
+                .values()
+                .flat_map(|l| l.iter().skip(first).step_by(MORE_TRIES));
+            needless = self.settle(&needless, again.copied().collect());
         }
+        needless
     }
 
-    fn means_the_same_without(&self, types: &[Diag]) -> bool {
+    /// `proven` with those of `tried` that can go too. The last check is always one of the
+    /// program without exactly the types returned.
+    fn settle(&mut self, proven: &Set, mut tried: Set) -> Set {
+        while !tried.is_empty() {
+            let without = proven | &tried;
+            let changes = self.changes_without(&without);
+            if changes.is_empty() {
+                return without;
+            }
+            let guilty = self.guilty(&tried, &changes);
+            if guilty.is_empty() {
+                break;
+            }
+            tried = &tried - &guilty;
+        }
+        proven.clone()
+    }
+
+    /// Those of `tried` that may be the reason for `changes`: for each place the innermost literal
+    /// or statement of theirs around it, where a statement stands for all its literals.
+    fn guilty(&self, tried: &Set, changes: &[Span]) -> Set {
+        let spans = |k: &usize| [self.literals[*k].span, self.literals[*k].statement];
+        let around = |place: &Span| {
+            let around = tried.iter().flat_map(spans);
+            let around = around.filter(|s| contains(*s, *place));
+            around.min_by_key(|s| length(*s))
+        };
+        let found: HashSet<Span> = changes.iter().filter_map(around).collect();
+        // the type of an outer literal may have changed only with that of an inner one
+        let has_inner = |s: &Span| found.iter().any(|i| i != s && contains(*s, *i));
+        let guilty = |k: &&usize| {
+            let mut own = spans(k).into_iter();
+            own.any(|s| found.contains(&s) && !has_inner(&s))
+        };
+        tried.iter().filter(guilty).copied().collect()
+    }
+
+    /// The places where the program without the types of these literals is wrong or means
+    /// something else.
+    fn changes_without(&mut self, literals: &Set) -> Vec<Span> {
         let mut texts = self.texts.clone();
-        for d in types {
-            if !texts.get_mut(&*d.file).is_some_and(|text| shorten(text, d)) {
-                return false;
+        for d in literals.iter().map(|&k| &self.found[k]) {
+            if let Some(text) = texts.get_mut(&*d.file) {
+                shorten(text, d);
             }
         }
         let shorter = Shorter {
@@ -79,32 +143,116 @@ impl Trial<'_> {
             bytes: shorter.texts[self.start.path].as_bytes(),
             ..*self.start
         };
-        let Ok(program) = front(&start, &shorter) else {
-            return false;
-        };
-        meaning(&program, &moved(&program, types)) == self.meaning
+        match front(&start, &shorter) {
+            Ok(program) => self.differences(&program, literals),
+            Err(checked) => (checked.diags.iter())
+                .map(|d| d.pos.offset + self.bases[&*d.file])
+                .map(|at| (at, at))
+                .collect(),
+        }
     }
+
+    /// Another caller makes other copies of generic text. So the copies count only where nothing
+    /// else has changed, and there only around the literals: any other is a copy nobody calls.
+    fn differences(&mut self, program: &Front, literals: &Set) -> Vec<Span> {
+        let new = self.meaning_of(program, &self.moved(literals));
+        let changed: Vec<&Fact> = new.symmetric_difference(&self.meaning).collect();
+        let any_own = changed.iter().any(|(is_copy, ..)| !is_copy);
+        let near = |at: Span| (literals.iter()).any(|&k| contains(self.literals[k].statement, at));
+        let counts = |(is_copy, at, _): &&&Fact| if any_own { !is_copy } else { near(*at) };
+        changed
+            .iter()
+            .filter(counts)
+            .map(|(_, at, _)| *at)
+            .collect()
+    }
+
+    /// The new starts of the literals by their old ones.
+    fn moved(&self, literals: &Set) -> HashMap<u32, u32> {
+        let start = |k: &usize| {
+            let fix = self.found[*k].fix.as_ref()?;
+            let old = self.literals[*k].span.0;
+            Some((old + (fix.end - fix.offset) - fix.text.len() as u32, old))
+        };
+        literals.iter().filter_map(start).collect()
+    }
+
+    /// The type of every expression and the instance of every call: the backend makes the program
+    /// from these. `starts` are the new starts of literals by their old ones.
+    fn meaning_of(&mut self, program: &Front, starts: &HashMap<u32, u32>) -> HashSet<Fact> {
+        let info = &program.info;
+        let mut types: HashMap<Ty, usize> = HashMap::new();
+        let mut facts = HashSet::with_capacity(info.exprs.len() + info.callees.len());
+        for (at, t) in &info.exprs {
+            let what =
+                *(types.entry(*t)).or_insert_with(|| number(&mut self.names, spelled(info, *t)));
+            facts.insert(fact(info, starts, *at, what));
+        }
+        for (at, callee) in &info.callees {
+            let what = number(&mut self.names, callee.clone());
+            facts.insert(fact(info, starts, *at, what));
+        }
+        facts
+    }
+}
+
+fn number(names: &mut HashMap<String, usize>, name: String) -> usize {
+    let next = names.len();
+    *names.entry(name).or_insert(next)
+}
+
+fn fact(info: &Info, starts: &HashMap<u32, u32>, (from, to): Span, what: usize) -> Fact {
+    let start = from % info.stride;
+    let start = *starts.get(&start).unwrap_or(&start);
+    (from >= info.stride, (start, to % info.stride), what)
+}
+
+fn contains(outer: Span, inner: Span) -> bool {
+    outer.0 <= inner.0 && inner.1 <= outer.1
+}
+
+fn length((from, to): Span) -> u32 {
+    to - from
+}
+
+fn literals(program: &Front, found: &[Diag]) -> Vec<Literal> {
+    let info = &program.info;
+    let bases = bases(program);
+    let ends: HashMap<u32, u32> = info.lits.keys().copied().collect();
+    let literal = |d: &Diag| {
+        let from = bases[&*d.file] + d.pos.offset;
+        let span = (from, ends[&from]);
+        Literal {
+            span,
+            statement: statement(info, span),
+        }
+    };
+    found.iter().map(literal).collect()
+}
+
+/// The innermost statement around `span`, but the value of a function literal belongs to the
+/// statement around that one.
+fn statement(info: &Info, span: Span) -> Span {
+    let around = info.statements.iter().filter(|(s, _)| contains(*s, span));
+    let mut around: Vec<_> = around.collect();
+    around.sort_by_key(|(s, _)| length(*s));
+    let own = around.iter().find(|(_, gives)| !gives).or(around.last());
+    own.map_or(span, |(s, _)| *s)
+}
+
+/// Where the text of each file begins in that of the whole program.
+fn bases(program: &Front) -> HashMap<String, u32> {
+    let files = program.files.list.iter();
+    files.map(|f| (f.path.clone(), f.offset)).collect()
 }
 
 /// Applies the fix of `d`, filled with blanks so that everything behind it stays where it is.
-fn shorten(text: &mut String, d: &Diag) -> bool {
-    let Some(fix) = &d.fix else { return false };
-    let place = fix.offset as usize..fix.end as usize;
-    let filled = format!("{:>1$}", fix.text, place.len());
-    text.replace_range(place, &filled);
-    true
-}
-
-/// The new starts of the literals by their old ones, in the offsets of the whole program.
-fn moved(program: &Front, types: &[Diag]) -> HashMap<u32, u32> {
-    let mut starts = HashMap::new();
-    for (d, fix) in types.iter().filter_map(|d| Some((d, d.fix.as_ref()?))) {
-        let file = program.files.list.iter().find(|f| *f.path == *d.file);
-        let base = file.map_or(0, |f| f.offset);
-        let short = base + fix.end - fix.text.len() as u32;
-        starts.insert(short, base + fix.offset);
+fn shorten(text: &mut String, d: &Diag) {
+    if let Some(fix) = &d.fix {
+        let place = fix.offset as usize..fix.end as usize;
+        let filled = format!("{:>1$}", fix.text, place.len());
+        text.replace_range(place, &filled);
     }
-    starts
 }
 
 fn texts(program: &Front) -> HashMap<String, String> {
@@ -112,23 +260,6 @@ fn texts(program: &Front) -> HashMap<String, String> {
     let own = (0..files.list.len()).filter(|&k| files.list[k].std.is_none());
     own.map(|k| (files.list[k].path.clone(), files.text(k).to_string()))
         .collect()
-}
-
-/// The type of every expression and the instance of every call, those of the copies of generic
-/// text at the place of that text: the backend makes the program from these.
-fn meaning(program: &Front, starts: &HashMap<u32, u32>) -> HashSet<Fact> {
-    let info = &program.info;
-    let place = |(from, to): (u32, u32)| {
-        let from = from % info.stride;
-        (*starts.get(&from).unwrap_or(&from), to % info.stride)
-    };
-    let types = info.exprs.iter().map(|(at, t)| (*at, spelled(info, *t)));
-    let calls = info.callees.iter().map(|(at, c)| (*at, c.clone()));
-    let facts = types.chain(calls).map(|(at, what)| {
-        let (from, to) = place(at);
-        (from, to, what)
-    });
-    facts.collect()
 }
 
 /// A text for `t` that is the same in every check of the program.

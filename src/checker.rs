@@ -279,6 +279,8 @@ pub struct Info {
     /// The distance of the byte offsets of two copies of generic text: `offset % stride` is the
     /// place in the source.
     pub stride: u32,
+    /// The span of the expressions of every statement, and whether it gives the value of a body.
+    pub statements: Vec<((u32, u32), bool)>,
 }
 
 /// A function literal (R26): its function type and the values it captures (name, type).
@@ -362,6 +364,7 @@ pub fn check(whole: &Whole, stride: u32) -> (Vec<Diag>, Info, Asked) {
         typedefs,
         hidden,
         stride,
+        statements: c.statements,
     };
     // a declaration keeps its defaults while a call still needs them: the call is fixed first
     for (key, i) in c.default_fixes {
@@ -718,6 +721,7 @@ struct Checker<'a> {
     untyped: HashSet<(u32, u32)>,
     /// The span of the expressions checked so far in the current statement.
     extent: Option<(u32, u32)>,
+    statements: Vec<((u32, u32), bool)>,
     /// Errors of global consts, apart from `diags`: a const is checked once, on first use, also
     /// when that use is only looked at (`quiet`).
     const_diags: Vec<Diag>,
@@ -783,7 +787,7 @@ struct LitFrame<'a> {
     ret_open: bool,
     /// For a literal with a written return type: the type its first returned value has alone, and
     /// that value.
-    own_ret: Option<(Ty, Option<&'a Expr>)>,
+    first_return: Option<Option<&'a Expr>>,
     /// `scopes.len()` before its parameters.
     base: usize,
     captured: Vec<(String, Ty)>,
@@ -879,6 +883,7 @@ impl<'a> Checker<'a> {
             bare: false,
             untyped: HashSet::new(),
             extent: None,
+            statements: Vec::new(),
             const_diags: Vec::new(),
             peek_at: None,
             looks: HashMap::new(),
@@ -1433,7 +1438,7 @@ impl<'a> Checker<'a> {
             .collect();
         for (ty, d) in list {
             self.in_default = true;
-            self.statement(|c| {
+            self.statement(false, |c| {
                 c.at_place(ty, d, None);
             });
             self.in_default = false;
@@ -1532,7 +1537,7 @@ impl<'a> Checker<'a> {
                 let ty = self.ty(&d.ty, false);
                 self.const_depth += 1;
                 let (mut t, mut v) = (Ty::Err, Val::Known);
-                self.statement(|c| (t, v) = c.at_place(ty, &d.value, None));
+                self.statement(false, |c| (t, v) = c.at_place(ty, &d.value, None));
                 self.const_depth -= 1;
                 self.scopes = scopes;
                 self.cur = cur;
@@ -2122,16 +2127,18 @@ impl<'a> Checker<'a> {
     }
 
     fn stmt(&mut self, s: &'a Stmt) {
-        self.statement(|c| c.stmt_kind(s));
+        let gives = matches!(s, Stmt::Return(..) | Stmt::Gives(_));
+        self.statement(gives, |c| c.stmt_kind(s));
     }
 
     /// Checks one statement, or an expression that stands alone (a const, a field default), and
     /// notes the span of its expressions at its old forms; the body of a block is not part of it.
-    fn statement(&mut self, check: impl FnOnce(&mut Self)) {
+    fn statement(&mut self, gives: bool, check: impl FnOnce(&mut Self)) {
         let outer = self.extent.take();
         check(self);
         let inner = std::mem::replace(&mut self.extent, outer);
         if let Some((from, to)) = inner {
+            self.statements.push(((from, to), gives));
             // a form in a body statement has its span already
             for f in self.old_forms.range_mut(from..to).map(|(_, f)| f) {
                 f.statement = f.statement.or(inner);
@@ -2178,7 +2185,7 @@ impl<'a> Checker<'a> {
                 for (k, (c, b)) in branches.iter().enumerate() {
                     let what = if k == 0 { "if" } else { "else if" };
                     // each head of the chain stands alone: a body before it is not part of it
-                    self.statement(|checker| {
+                    self.statement(false, |checker| {
                         checker.cond(c, what);
                     });
                     self.block(b);

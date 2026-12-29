@@ -1,6 +1,9 @@
 //! `R26.literal_return_type`: a function literal names its return type only where the type is
 //! needed. Every needless one is an error whose fix changes nothing, every needed one is valid.
 
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use dif::diag::Diag;
 
 mod dif_command;
@@ -114,7 +117,7 @@ fn as_hinted(src: &str, d: &Diag) -> Option<String> {
 }
 
 /// A statement with one needless type, the message behind `…, but`, the hint and what it prints.
-const NEEDLESS: [(&str, &str, &str, &str); 19] = [
+const NEEDLESS: [(&str, &str, &str, &str); 20] = [
 	("bool(int) f = bool(int x) { return x > 1 }\nprint(f(2))", PLACE, "int x: x > 1", "true\n"),
 	("print(apply(int(int x) { return x + 1 }))", PLACE, "int x: x + 1", "4\n"),
 	("print([1, 2].filter(bool(int x) { return x > 1 }))", PLACE, "int x: x > 1", "[2]\n"),
@@ -134,6 +137,7 @@ const NEEDLESS: [(&str, &str, &str, &str); 19] = [
 	("print([1].map(int(int x) { return 7 }))", VALUE, "int x: 7", "[7]\n"),
 	("print(either(1, int() { return 2 }))", VALUE, "(): 2", "1\n2\n"),
 	("print(conv([1], []?int(int x) { return [some(x)] }))", VALUE, "int x: [some(x)]", "[[some(1)]]\n"),
+	("print([1].map(int a { return f64(int b) { return 1.5 } })[0](5))", VALUE, "int b: 1.5", "1.5\n"),
     // alone `none` has no type, so `dif fmt` must keep the `some` that tells it
     (
         "print(conv([1], ?int(int x) { return if x > 0 { some(x) } else { none } }))",
@@ -282,6 +286,162 @@ fn only_the_types_that_can_go_together_are_errors() {
         fixed(&program(&pair("Rate(int a)").repeat(40))),
         program(&pair("int a").repeat(40))
     );
+}
+
+const NEEDS_IT: [&str; 2] = [
+    "print(gen(f64() { return 1 }))",
+    "print([1].map(?int(int x) { return none }))",
+];
+const NEEDS_IT_NOT: &str = "print(gen(int() { return 1 }))";
+
+/// The lines of `main` with an error.
+fn lines_of(body: &str) -> Vec<u32> {
+    let found = dif::check_source(&program(body));
+    assert!(ids(&found).iter().all(|id| *id == LONG_LITERAL));
+    let before = HEAD.lines().count() as u32 + 1;
+    found.iter().map(|d| d.pos.line - before).collect()
+}
+
+#[test]
+fn an_error_does_not_depend_on_the_literals_of_other_statements() {
+    for needed in NEEDS_IT {
+        let many = [needed; 100].join("\n");
+        assert_eq!(lines_of(&format!("{many}\n{NEEDS_IT_NOT}")), [101]);
+        assert_eq!(lines_of(&format!("{NEEDS_IT_NOT}\n{many}")), [1]);
+    }
+    let mixed = [NEEDS_IT[0], NEEDS_IT_NOT, NEEDS_IT[1]].join("\n");
+    assert_eq!(lines_of(&mixed), [2]);
+}
+
+#[test]
+fn one_run_of_fix_ends_with_all_needed_and_no_needless_types() {
+    let with = |needless: &str| {
+        let three = [NEEDS_IT[0], needless, NEEDS_IT[1], needless].join("\n");
+        program(&[three.as_str(); 50].join("\n"))
+    };
+    let want = with("print(gen(() { return 1 }))");
+    assert_eq!(fixed(&with(NEEDS_IT_NOT)), want);
+}
+
+/// In one statement a type may be needed only because another one goes.
+#[test]
+fn a_needless_type_beside_a_needed_one_in_a_statement_is_an_error() {
+    let chain = "print([1]\n\t.map(f64(int x) { return 1 })\n\t.map(f64(f64 y) { return y }))";
+    assert_eq!(lines_of(chain), [3]);
+    let inner = "print([1].map(?int(int a) {\n\tprint(gen(int() { return a }))\n\treturn a\n}))";
+    assert_eq!(lines_of(inner), [2]);
+    let needed = NEEDS_IT.join("\n");
+    let block = format!("void() f = void() {{\n{needed}\n{NEEDS_IT_NOT}\n{needed}\n}}\nf()");
+    assert_eq!(lines_of(&block), [1, 4]);
+}
+
+/// The value of an inner literal belongs to the statement around the outer one.
+#[test]
+fn a_needless_type_inside_a_needed_one_is_an_error() {
+    let both = "print([1].map(?(int(int))(int a) {\n\treturn int(int b) { return b }\n}).len())";
+    assert_eq!(lines_of(both), [2]);
+}
+
+/// A call with a needed type makes another instance without it, and that is no reason to keep the
+/// types in the generic text.
+#[test]
+fn an_error_in_generic_text_does_not_depend_on_its_callers() {
+    let src = |callers: &str| {
+        let twice = "[]T twice[T](T x): [1, 2].map(T(int n) { return x })\n\n";
+        format!("{twice}{}", program(callers))
+    };
+    for callers in ["print(twice(1))", "print(twice(gen(f64() { return 1 })))"] {
+        let found = dif::check_source(&src(callers));
+        assert_eq!((ids(&found), found[0].pos.line), (vec![LONG_LITERAL], 1));
+    }
+}
+
+/// While the checker looks for the type of a nested call it can make an instance nobody calls.
+#[test]
+fn an_unused_instance_is_no_reason_to_keep_a_type() {
+    let nested = "print(gen(?int() {\n\treturn gen(?int() {\n\t\treturn gen(?int() { return none })\n\t})\n}))";
+    assert_eq!(lines_of(&format!("{nested}\n{NEEDS_IT_NOT}")), [1, 2, 6]);
+    assert_eq!(
+        printed("nested", &fixed(&program(nested))).as_deref(),
+        Some("none\n")
+    );
+}
+
+#[test]
+fn a_needless_type_in_the_default_of_a_field_is_an_error() {
+    let src = "struct Step {\n\tint(int) next = int(int x) { return x }\n}\n\n";
+    let src = format!(
+        "{src}{}",
+        program(&format!("print(Step{{}}.next(1))\n{}", NEEDS_IT[0]))
+    );
+    let found = dif::check_source(&src);
+    assert_eq!((ids(&found), found[0].pos.line), (vec![LONG_LITERAL], 2));
+}
+
+/// The files of a program, and how often one of them is looked for.
+struct Counted {
+    files: dif::Memory,
+    looks: AtomicUsize,
+}
+
+impl dif::Source for Counted {
+    fn identity(&self, path: &Path) -> std::io::Result<PathBuf> {
+        self.looks.fetch_add(1, Ordering::Relaxed);
+        self.files.identity(path)
+    }
+
+    fn read(&self, path: &Path) -> std::io::Result<Vec<u8>> {
+        self.files.read(path)
+    }
+}
+
+/// How often the whole program is checked: every check looks for the module `lib` again.
+fn checks(body: &str) -> usize {
+    let looks = |body: &str| {
+        let lib = "pub int one(): 1\n";
+        let source = Counted {
+            files: dif::Memory([("lib.dif".to_string(), lib.into())].into()),
+            looks: AtomicUsize::new(0),
+        };
+        let main = format!(
+            "use lib\n\n{}",
+            program(&format!("print(lib.one())\n{body}"))
+        );
+        let start = dif::Start::single("main.dif", main.as_bytes());
+        dif::check_program(&start, &source, false);
+        source.looks.into_inner()
+    };
+    let one = looks("");
+    assert!(one > 0);
+    looks(body) / one
+}
+
+#[test]
+fn the_number_of_checks_does_not_grow_with_the_number_of_literals() {
+    let [f64_from_int, none] = NEEDS_IT;
+    let mixed = [f64_from_int, NEEDS_IT_NOT, none].join("\n");
+    for (body, most) in [
+        ("", 1),
+        (f64_from_int, 2),
+        (none, 2),
+        (NEEDS_IT_NOT, 2),
+        (&mixed, 4),
+    ] {
+        assert_eq!(checks(body), most, "{body}");
+        assert_eq!(checks(&[body; 100].join("\n")), most, "100 times {body}");
+    }
+}
+
+#[test]
+fn many_needed_types_in_one_statement_take_few_checks() {
+    let all = |n: usize| {
+        format!(
+            "print({})",
+            vec!["gen(f64() { return 1 }) > 0"; n].join(" && ")
+        )
+    };
+    assert_eq!(checks(&all(4)), 6);
+    assert_eq!(checks(&all(100)), 6);
 }
 
 #[test]
