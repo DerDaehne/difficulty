@@ -82,15 +82,17 @@ fn or_err_bind_becomes_the_short_form() {
         std::fs::read_to_string(Path::new(ROOT).join("tests/ok/30_try_or_variant.dif")).unwrap();
     let long = short.replace(
         "or BadAmount\n",
-        "or err(ParseErr e): BadAmount(e)\n",
+        "or err(ParseErr e): OrderErr.BadAmount(e)\n",
     );
     assert_ne!(long, short);
     let (out, diags, n) = dif::fix_source("main.dif", &long, false);
-    assert_eq!((out.as_str(), n), (short.as_str(), 1));
+    // the fix keeps the constructor as it is written
+    let want = short.replace("or BadAmount\n", "or OrderErr.BadAmount\n");
+    assert_eq!((out, n), (want, 1));
     assert!(diags.is_empty(), "{diags:?}");
     let other = short.replace(
         "or BadAmount\n",
-        "or err(ParseErr e): Wrapped(Empty)\n",
+        "or err(ParseErr e): OrderErr.Wrapped(ParseErr.Empty)\n",
     );
     let (out, diags, n) = dif::fix_source("main.dif", &other, false);
     assert_eq!((out, n), (other, 0));
@@ -98,10 +100,7 @@ fn or_err_bind_becomes_the_short_form() {
     // a method or a function that takes the cause looks like `F.V(e)` but is no constructor
     let calls = "\nstruct W {\n\tint n\n}\n\nOrderErr W.make(ParseErr p) {\n\treturn OrderErr.BadAmount(p)\n}\n\nOrderErr wrap(ParseErr p) {\n\treturn OrderErr.BadAmount(p)\n}\n";
     for alt in ["W{n: 0}.make(e)", "wrap(e)"] {
-        let src = short.replace(
-            "or BadAmount\n",
-            &format!("or err(ParseErr e): {alt}\n"),
-        ) + calls;
+        let src = short.replace("or BadAmount\n", &format!("or err(ParseErr e): {alt}\n")) + calls;
         let (out, diags, n) = dif::fix_source("main.dif", &src, false);
         assert_eq!((out, n), (src, 0), "{alt}");
         assert_eq!(ids(&diags), ["R12.or_err_bind"], "{alt}");
