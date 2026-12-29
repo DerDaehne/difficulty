@@ -90,7 +90,24 @@ impl<'a> Checker<'a> {
     }
 
     fn needs_no_enum(&self, variant: &str) -> bool {
-        crate::ast::could_be_variant(variant) && self.other_meaning(variant).is_none()
+        crate::ast::could_be_variant(variant)
+            && self.other_meaning(variant).is_none()
+            && !self.names_type_param(variant)
+    }
+
+    /// Is `name` a type parameter of the function being checked? The copy that stands for a
+    /// generic declaration has lost their names, its source has them.
+    fn names_type_param(&self, name: &str) -> bool {
+        let Some(f) = self.cur.map(|id| self.fns[id].decl) else {
+            return false;
+        };
+        let from = f.recv.as_ref().map_or(f.pos, |r| r.pos).offset;
+        let head = self.span(from, f.body.pos.offset);
+        let list = head.split_once('[').and_then(|(_, l)| l.split_once(']'));
+        list.is_some_and(|(l, _)| {
+            l.split(|c: char| !c.is_alphanumeric() && c != '_')
+                .any(|w| w == name)
+        })
     }
 
     pub(super) fn note_gives(&mut self, e: &Expr, value: bool) {

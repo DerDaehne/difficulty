@@ -1033,6 +1033,10 @@ fn a_variant_stands_without_its_enum_where_the_place_tells_it() {
         ("print(Seat.Free == s)", "print(Seat.Free == s)"),
         ("print(same(Seat.Free))", "print(same(Seat.Free))"),
         ("print(same([Seat.Free]))", "print(same([Seat.Free]))"),
+        (
+            "print(same(switch s {\ncase Seat.Free: Seat.Taken\ndefault: Seat.Free\n}))",
+            "print(same(switch s {\ncase Free: Seat.Taken\ndefault: Seat.Free\n}))",
+        ),
         ("print({\"a\": s} == {\"a\": Seat.Free})", "print({\"a\": s} == {\"a\": Seat.Free})"),
         // a type, a const and a lower case name mean something else or nothing alone
         ("s = Seat.Row", "s = Seat.Row"),
@@ -1056,6 +1060,18 @@ fn a_variant_stands_without_its_enum_where_the_place_tells_it() {
         let untyped = formatted(&broken(&old)).unwrap();
         assert_eq!(untyped.matches("Seat.").count(), old.matches("Seat.").count());
     }
+}
+
+#[test]
+fn a_variant_with_the_name_of_a_type_parameter_keeps_its_enum() {
+    let program = |other: &str| {
+        format!(
+            "enum E {{ T, U }}\n\nstruct Box[A] {{\n\tA value\n}}\n\nE g[T](T a) {{\n\tprint(a)\n\tE e = {other}\n\tprint(e)\n\treturn E.T\n}}\n\nE Box[U].other() {{\n\tprint(self.value)\n\treturn E.U\n}}\n\nvoid main() {{\n\tprint(g(1))\n\tBox[int] box = Box{{value: 1}}\n\tprint(box.other())\n}}\n"
+        )
+    };
+    let new = program("U");
+    dif::compile("main.dif", new.as_bytes()).unwrap_or_else(|d| panic!("{d:#?}"));
+    assert_layout(&program("E.U"), &new);
 }
 
 #[test]
@@ -2228,6 +2244,7 @@ fn some_stays_where_its_value_alone_would_mean_something_else() {
         "print(same({\"k\": some 3}))",
         "print(same(repeat(some 3, 2)))",
         "print(same(if n > 0: some 3 else: none))",
+        "print(same(switch n {\ncase 1: some 3\ndefault: none\n}))",
         "print(first(some 3, 1, none))",
         // `??T` and `?(T!E)`
         "?Perhaps d = some 3\nprint(d)",

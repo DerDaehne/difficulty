@@ -337,6 +337,7 @@ pub fn check(whole: &Whole, stride: u32) -> (Vec<Diag>, Info, Asked) {
             },
         })
         .collect();
+    c.keep_own_values();
     let hints = c.hints_to_give();
     let type_modules = c.types.iter();
     let type_modules = type_modules.map(|t| whole.files.of_offset(t.pos.offset % stride));
@@ -654,6 +655,9 @@ struct Checker<'a> {
     told_literals: HashSet<u32>,
     /// Function literals, by offset, whose place does not tell their return type.
     untold_literals: HashSet<u32>,
+    /// Function literals, by offset, whose first returned value alone has the type they name:
+    /// does their place tell it too, and that value.
+    own_values: Vec<(u32, bool, &'a Expr)>,
     forms: Forms,
     /// Reading the place of an assignment (a map entry in it is R30).
     assigning: bool,
@@ -672,7 +676,7 @@ struct Checker<'a> {
     /// The variable whose value is being checked: a literal in it cannot call it (R26).
     declaring: Option<String>,
     /// The function literals being checked, innermost last.
-    frames: Vec<LitFrame>,
+    frames: Vec<LitFrame<'a>>,
     lits: HashMap<(u32, u32), LitInfo>,
     /// Calls (by span) that pass a literal or a function with an effect (R13).
     call_lit: HashSet<(u32, u32)>,
@@ -773,12 +777,13 @@ impl GenType<'_> {
 }
 
 /// A function literal being checked: names declared outside it are captured (R26).
-struct LitFrame {
+struct LitFrame<'a> {
     ret: Ty,
     /// Nobody told `ret` yet: the next `return` with a value does.
     ret_open: bool,
-    /// For a literal with a written return type: the type its first returned value has alone.
-    own_ret: Option<Ty>,
+    /// For a literal with a written return type: the type its first returned value has alone, and
+    /// that value.
+    own_ret: Option<(Ty, Option<&'a Expr>)>,
     /// `scopes.len()` before its parameters.
     base: usize,
     captured: Vec<(String, Ty)>,
@@ -841,6 +846,7 @@ impl<'a> Checker<'a> {
             hints: Vec::new(),
             told_literals: HashSet::new(),
             untold_literals: HashSet::new(),
+            own_values: Vec::new(),
             forms: Forms::default(),
             assigning: false,
             last_effect: None,

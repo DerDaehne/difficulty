@@ -4,6 +4,14 @@
 
 use super::*;
 
+fn start_of(p: &Param) -> u32 {
+    p.mut_pos.unwrap_or(p.ty.pos).offset
+}
+
+fn end_of(p: &Param) -> u32 {
+    p.pos.offset + p.name.len() as u32
+}
+
 impl<'a> Checker<'a> {
     fn local_idx(&self, name: &str) -> Option<usize> {
         self.scopes
@@ -95,9 +103,9 @@ impl<'a> Checker<'a> {
         if self.derived.is_none() || !first {
             return;
         }
-        let own = value.and_then(|e| self.peek_ty(e)).unwrap_or(Ty::Err);
+        let own = value.and_then(|e| self.type_alone(e)).unwrap_or(Ty::Err);
         if let Some(fr) = self.frames.last_mut() {
-            fr.own_ret = Some(own);
+            fr.own_ret = Some((own, value));
         }
     }
 
@@ -108,33 +116,34 @@ impl<'a> Checker<'a> {
         e: &Expr,
         l: &FuncLit,
         (place, ret): (Ty, Ty),
-        own: Option<Ty>,
+        own: Option<(Ty, Option<&'a Expr>)>,
     ) {
         let at = e.pos.offset;
-        let known = |h: &Diag| h.id == "H2.literal_ret" && h.pos.offset == at;
-        if l.ret.is_none() || self.starts_a_statement(at) || self.hints.iter().any(known) {
+        if l.ret.is_none() {
             return;
         }
         let told = matches!(place, Ty::Func(i) if self.ftys[i as usize].0 == ret);
-        if own.unwrap_or(Ty::Void) != ret {
+        let (own, value) = own.unwrap_or((Ty::Void, None));
+        if own != ret {
             if !told {
                 return;
             }
             self.told_literals.insert(at);
+        } else if let Some(value) = value {
+            self.own_values.push((at, told, value));
+        }
+        let known = |h: &Diag| h.id == "H2.literal_ret" && h.pos.offset == at;
+        let several_lines = self.breaks_parameters(at, l);
+        if several_lines || self.starts_a_statement(at) || self.hints.iter().any(known) {
+            return;
         }
         let params: Vec<&str> = (l.params.iter())
-            .map(|p| {
-                let from = p.mut_pos.unwrap_or(p.ty.pos).offset;
-                self.span(from, p.pos.offset + p.name.len() as u32)
-            })
+            .map(|p| self.span(start_of(p), end_of(p)))
             .collect();
         let head = match params.is_empty() {
             true => "()".to_string(),
             false => params.join(", "),
         };
-        if head.contains('\n') {
-            return;
-        }
         let msg = format!(
             "this function literal names its return type `{}`, but the place or the value tells it",
             self.code_ty(ret)
@@ -145,6 +154,17 @@ impl<'a> Checker<'a> {
         self.hints.push(d);
     }
 
+    /// Do the parameters of the literal at `at` span lines, or their parentheses? A line break
+    /// that a comment in the parentheses makes is no layout of the parameters.
+    fn breaks_parameters(&self, at: u32, l: &FuncLit) -> bool {
+        let head = self.span(at, l.body.pos.offset);
+        let between = match (l.params.first(), l.params.last()) {
+            (Some(first), Some(last)) => self.span(start_of(first), end_of(last)),
+            _ => "",
+        };
+        between.contains('\n') || head.contains('\n') && !head.contains("//")
+    }
+
     /// Is `at` where a statement starts, as for the last value of a block? `int a { … }` would be
     /// a declaration there.
     fn starts_a_statement(&self, at: u32) -> bool {
@@ -153,6 +173,18 @@ impl<'a> Checker<'a> {
         let own_line = self.src[before.len()..self.off(at)].contains('\n');
         let in_brackets = before.ends_with(['(', '[', ',']) && !last_line.contains("//");
         before.ends_with('{') || own_line && !in_brackets
+    }
+
+    /// Without the return type of a literal only its value tells it: `some(x)` and `E.V` stay
+    /// there, so that `dif fix` finds the type after `dif fmt` too.
+    pub(super) fn keep_own_values(&mut self) {
+        // an outer literal stands behind those inside it and may keep them
+        for (at, told, value) in std::mem::take(&mut self.own_values).into_iter().rev() {
+            if !told || self.untold_literals.contains(&at) {
+                self.keep_some(value, true);
+                self.keep_full_names(value);
+            }
+        }
     }
 
     pub(super) fn hints_to_give(&mut self) -> Vec<Diag> {

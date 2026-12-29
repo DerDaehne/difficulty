@@ -754,6 +754,14 @@ impl<'a> Checker<'a> {
         Some(t)
     }
 
+    /// The type of `a` where no place tells one; `None` if `a` is an error there.
+    pub(super) fn type_alone(&mut self, a: &'a Expr) -> Option<Ty> {
+        let t = self.peek_ty(a)?;
+        let inner = strip(a);
+        let look = self.looked((inner.pos.offset, inner.end));
+        look.is_none_or(|l| l.errors.is_empty()).then_some(t)
+    }
+
     /// An earlier look at the span `at` that would find the same now.
     pub(super) fn looked(&self, at: (u32, u32)) -> Option<&Look> {
         let look = self.looks.get(&at);

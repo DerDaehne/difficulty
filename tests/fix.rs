@@ -1021,13 +1021,126 @@ fn a_return_type_that_the_place_does_not_tell_stays() {
         "print([1].map(f64(int x) { return 1 }))",
         "print([1].map(?int(int x) { return x }))",
         "print([1].map(?int(int x) { return none }))",
+        "print([1].map(?int(int x) { return if x > 1: x else: none }))",
+        "print([1].map(map[str]?int(int x) { return {\"a\": some x, \"b\": none} }))",
         "print([1].map(int!str(int x) { return x }))",
+        // a whole number alone may become another number: its type is written
+        "print([1].map(int(int x) { return 1 }))",
+        "print(gen(int() { return 2 }))",
+        // parameters over several lines keep their layout
+        "int(int, int) f = int(int sum,\n\t\tint x) { return sum + x }\n\tprint(f(1, 2))",
+        "int(int, int) f = int(\n\t\tint sum, int x\n\t) { return sum + x }\n\tprint(f(1, 2))",
+        "int(int, int) f = int(\n\t\tint sum,\n\t\tint x,\n\t) { return sum + x }\n\tprint(f(1, 2))",
         // at the start of a statement `int x {` is a declaration
         "int(int) f = if true {\n\t\tint(int x) { return x }\n\t} else { int(int x) { return x } }\n\tprint(f(1))",
         "int(int) f = switch 1 {\n\tcase 1: // why,\n\t\tint(int x) { return x }\n\tdefault:\n\t\tint(int x) { return x }\n\t}\n\tprint(f(1))",
     ] {
-        let src = format!("void main() {{\n\t{literal}\n}}\n");
+        let src = format!("T gen[T](T() f): f()\n\nvoid main() {{\n\t{literal}\n}}\n");
         assert_eq!(dif::check_hints("main.dif", src.as_bytes()), vec![], "{src}");
         assert_eq!(dif::fix_source("main.dif", &src, true), (src, vec![], 0));
     }
+}
+
+fn formatted(src: &str) -> String {
+    let start = dif::Start::single("main.dif", src.as_bytes());
+    dif::format_program(&start, &dif::Memory::default()).unwrap_or_else(|d| panic!("{d:#?}\n{src}"))
+}
+
+/// A file that `dif fmt` saw first ends in the same form as one that `dif fix` saw first.
+#[test]
+fn fix_finds_the_old_literals_after_fmt_too() {
+    let head = "enum Seat { Free, Taken, Held(int n) }\n\nT same[T](T x): x\n\nvoid main() {\n";
+    for (old, new) in [
+        ("Seat(int x) { return Seat.Taken }", "int x: Seat.Taken"),
+        ("Seat(int x) { return Seat.Held(x) }", "int x: Seat.Held(x)"),
+        ("?int(int x) { return some(x) }", "int x: some x"),
+        ("[]?int(int x) { return [some(x)] }", "int x: [some x]"),
+        (
+            "[]Seat(int x) { return [Seat.Free, Seat.Taken] }",
+            "int x: [Seat.Free, Seat.Taken]",
+        ),
+        (
+            "?Seat(int x) { return some(Seat.Free) }",
+            "int x: some Seat.Free",
+        ),
+        (
+            "Seat(int x) { return if x > 1 { Seat.Free } else { Seat.Taken } }",
+            "int x: if x > 1: Seat.Free else: Seat.Taken",
+        ),
+        (
+            "Seat(int x) {\n\t\tif x > 1 { return Seat.Free }\n\t\treturn Seat.Taken\n\t}",
+            "int x {\n\t\tif x > 1: return Seat.Free\n\t\treturn Taken\n\t}",
+        ),
+        (
+            "[]Seat(int x) { return [x].map(Seat(int y) { return Seat.Held(y) }) }",
+            "int x: [x].map(int y: Seat.Held(y))",
+        ),
+    ] {
+        let program =
+            |l: &str| format!("{head}\tprint([1].map({l}))\n\tprint(same([2].map({l})))\n}}\n");
+        let (old, new) = (program(old), program(new));
+        let fixed = |src: &str| {
+            let (out, left, _) = dif::fix_source("main.dif", src, true);
+            assert_eq!(left, vec![], "{out}");
+            formatted(&out)
+        };
+        let first = formatted(&old);
+        assert_eq!(formatted(&first), first);
+        assert_eq!(fixed(&old), new);
+        assert_eq!(fixed(&first), new);
+        assert_eq!(
+            dif::check_hints("main.dif", new.as_bytes()),
+            vec![],
+            "{new}"
+        );
+    }
+}
+
+#[test]
+fn the_note_on_a_literal_names_its_type_and_the_short_head() {
+    let dir = std::env::temp_dir().join(format!("dif-fix-literal-note-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let src = "void main() {\n\tprint([1, 2].filter(bool(int x) { return x > 1 }))\n}\n";
+    std::fs::write(dir.join("main.dif"), src).unwrap();
+    let run = |args: &[&str]| {
+        let out = dif_command::dif()
+            .current_dir(&dir)
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(0));
+        [out.stdout, out.stderr].map(|b| String::from_utf8(b).unwrap())
+    };
+    let msg =
+        "this function literal names its return type `bool`, but the place or the value tells it";
+    let [_, text] = run(&["check", "--hints", "main.dif"]);
+    let [json, _] = run(&["check", "--hints", "--json", "main.dif"]);
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(
+        text.contains(&format!("main.dif:2:22: note[H2]: {msg}\n")),
+        "{text}"
+    );
+    assert!(text.contains("hint: write int x { … }\n"), "{text}");
+    for part in [
+        "\"id\":\"H2.literal_ret\",\"severity\":\"note\"".to_string(),
+        "\"line\":2,\"col\":22".to_string(),
+        format!("\"message\":\"{msg}\""),
+        "\"hint\":\"write int x { … }\"".to_string(),
+    ] {
+        assert!(json.contains(&part), "{part}\n{json}");
+    }
+}
+
+/// Without the outer type the place of the inner literal tells its type no more.
+#[test]
+fn an_inner_literal_keeps_the_type_that_only_the_outer_one_told() {
+    let program = |outer: &str| {
+        format!("typedef f64(int) Rate\n\nvoid main() {{\n\t[]Rate rates = [1].map({outer}int a {{ return f64(int b) {{ return 1 }} }})\n\tRate rate = rates[0]\n\tprint(rate(2))\n}}\n")
+    };
+    let (old, new) = (
+        program("Rate(").replace("Rate(int a {", "Rate(int a) {"),
+        program(""),
+    );
+    dif::compile("main.dif", new.as_bytes()).unwrap_or_else(|d| panic!("{d:#?}"));
+    assert_eq!(dif::fix_source("main.dif", &old, true), (new, vec![], 1));
 }
