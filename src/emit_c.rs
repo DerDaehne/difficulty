@@ -1470,11 +1470,18 @@ impl<'a> Emitter<'a> {
         self.in_test = in_test;
     }
 
+    /// Is `e` behind the `:` of a body the value that is returned?
+    fn is_returned(&self, e: &Expr) -> bool {
+        self.ret != Ty::Void && self.ty(e) != Ty::Void
+    }
+
     /// What ends a function whose body falls through: release, `return ok` for `void!E`.
     fn fn_tail(&mut self, body: &Block, value: bool) -> String {
         let mut c = String::new();
-        if matches!(body.stmts.last(), Some(Stmt::Return(..))) {
-            return c;
+        match body.stmts.last() {
+            Some(Stmt::Return(..)) => return c,
+            Some(Stmt::Gives(e)) if self.is_returned(e) => return c,
+            _ => {}
         }
         let rel = self.release_from(0, true, None);
         if !rel.is_empty() {
@@ -1687,7 +1694,8 @@ impl<'a> Emitter<'a> {
     fn stmt(&mut self, s: &'a Stmt, d: usize) {
         let mark = self.used.len();
         self.stmt_inner(s, d);
-        if matches!(s, Stmt::Return(..) | Stmt::Break(_) | Stmt::Continue(_)) {
+        let returned = matches!(s, Stmt::Gives(e) if self.is_returned(e));
+        if returned || matches!(s, Stmt::Return(..) | Stmt::Break(_) | Stmt::Continue(_)) {
             self.used.truncate(mark);
         } else {
             self.flush(mark, d);
@@ -1785,9 +1793,7 @@ impl<'a> Emitter<'a> {
                 self.line(d, &format!("{{ {rel}{ok} }}"));
             }
             Stmt::Return(Some(e), _) => self.return_value(e, d),
-            Stmt::Gives(e) if self.ret != Ty::Void && self.ty(e) != Ty::Void => {
-                self.return_value(e, d);
-            }
+            Stmt::Gives(e) if self.is_returned(e) => self.return_value(e, d),
             Stmt::Gives(e) | Stmt::Call(e) | Stmt::Discard(e, _) => {
                 let l = self.call_stmt(e);
                 self.line(d, &l);

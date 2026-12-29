@@ -493,3 +493,20 @@ fn types_that_look_alike_stay_apart_in_c() {
     let want = "some(Box{v: 10}) some(Box{v: 20}) some(Box{v: \"main\"}) [[Box{v: 10}]] [[Box{v: 20}]]\nio_IoErr{v: 1}\n__OBox{v: 2}\n[__Lint{v: 3}]\n[5] some(O3Box{v: 4})\nerr(IoErr.NotFound(\"/none\"))\n";
     assert_prints("alike", &files, want);
 }
+
+/// Behind a `:` a body gives its value without `return`; nothing else is written for it.
+#[test]
+fn a_value_behind_a_colon_makes_the_c_of_its_return() {
+    let program = |list: &str, fails: &str| {
+        format!("int call(int(int) f): f(3)\n\nvoid!str run(){fails}\n\nvoid main() {{\n\tint n = 1\n\tprint(call(int q{list}))\n\tprint(run() == err \"no\")\n}}\n")
+    };
+    let c_of = |src: String| {
+        let c = dif::compile("main.dif", src.as_bytes()).unwrap_or_else(|d| panic!("{d:#?}"));
+        c.chars()
+            .filter(|c| !c.is_ascii_digit())
+            .collect::<String>()
+    };
+    let short = program(": [n, q][0]", ": err \"no\"");
+    let long = program(" { return [n, q][0] }", " { return err \"no\" }");
+    assert_eq!(c_of(short), c_of(long));
+}
