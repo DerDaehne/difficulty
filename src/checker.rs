@@ -787,7 +787,7 @@ struct LitFrame<'a> {
     ret_open: bool,
     /// For a literal with a written return type: the type its first returned value has alone, and
     /// that value.
-    first_return: Option<Option<&'a Expr>>,
+    first_return: Option<&'a Expr>,
     /// `scopes.len()` before its parameters.
     base: usize,
     captured: Vec<(String, Ty)>,
@@ -2202,7 +2202,13 @@ impl<'a> Checker<'a> {
             }
             Stmt::For {
                 vars, iter, body, ..
-            } => self.for_stmt(vars, iter, body),
+            } => {
+                // a wrong type of the elements is an error at the variable
+                for v in vars {
+                    self.extend(v.pos.offset, v.pos.offset);
+                }
+                self.for_stmt(vars, iter, body)
+            }
             Stmt::Switch {
                 subject,
                 cases,

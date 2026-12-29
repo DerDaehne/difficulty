@@ -328,6 +328,12 @@ fn one_run_of_fix_ends_with_all_needed_and_no_needless_types() {
 fn a_needless_type_beside_a_needed_one_in_a_statement_is_an_error() {
     let chain = "print([1]\n\t.map(f64(int x) { return 1 })\n\t.map(f64(f64 y) { return y }))";
     assert_eq!(lines_of(chain), [3]);
+    let ten = format!(
+        "{}{}",
+        "gen(f64() { return 1 }) > 0",
+        " &&\n\tgen(int() { return 1 }) > 0".repeat(9)
+    );
+    assert_eq!(lines_of(&format!("print({ten})")), Vec::from_iter(2..=10));
     let inner = "print([1].map(?int(int a) {\n\tprint(gen(int() { return a }))\n\treturn a\n}))";
     assert_eq!(lines_of(inner), [2]);
     let needed = NEEDS_IT.join("\n");
@@ -359,12 +365,20 @@ fn an_error_in_generic_text_does_not_depend_on_its_callers() {
 /// While the checker looks for the type of a nested call it can make an instance nobody calls.
 #[test]
 fn an_unused_instance_is_no_reason_to_keep_a_type() {
-    let nested = "print(gen(?int() {\n\treturn gen(?int() {\n\t\treturn gen(?int() { return none })\n\t})\n}))";
-    assert_eq!(lines_of(&format!("{nested}\n{NEEDS_IT_NOT}")), [1, 2, 6]);
+    let nested = "print([1].map(?int(int a) {\n\treturn gen(?int() {\n\t\treturn gen(?int() { return none })\n\t})\n})[0])";
+    let other = "print(gen(str() { return \"a\" }))";
+    assert_eq!(lines_of(&format!("{nested}\n{other}")), [1, 2, 6]);
     assert_eq!(
         printed("nested", &fixed(&program(nested))).as_deref(),
         Some("none\n")
     );
+}
+
+/// The type of the elements is wrong at the variable of the loop.
+#[test]
+fn a_needed_type_in_the_head_of_a_loop_stays_alone() {
+    let head = "for f64 x in [gen(f64() { return 1 })] { print(x) }";
+    assert_eq!(lines_of(&format!("{head}\n{NEEDS_IT_NOT}")), [2]);
 }
 
 #[test]
@@ -513,4 +527,25 @@ fn the_types_of_a_module_go_only_as_far_as_they_can() {
         .map(|d| (&*d.file, d.id, d.pos.line, d.pos.col))
         .collect();
     assert_eq!(got, [("lib.dif", LONG_LITERAL, 4, 16)]);
+}
+
+#[test]
+fn a_needed_type_in_a_module_does_not_hide_a_needless_one() {
+    let map = |literal: &str| format!("[1].map({literal}).len()");
+    let (needed, needless) = (
+        map("?int(int a) { return none }"),
+        map("int(int a) { return a }"),
+    );
+    let lib = format!("pub int one(): {needed}\n\npub int two(): {needless}\n");
+    let main = format!(
+        "use lib\n\nvoid main() {{\n\tprint(lib.one() + lib.two())\n\tprint({needless})\n}}\n"
+    );
+    let modules = dif::Memory([("lib.dif".to_string(), lib.into())].into());
+    let start = dif::Start::single("main.dif", main.as_bytes());
+    let found = dif::check_program(&start, &modules, false).diags;
+    let got: Vec<_> = found.iter().map(|d| (&*d.file, d.id, d.pos.line)).collect();
+    assert_eq!(
+        got,
+        [("main.dif", LONG_LITERAL, 5), ("lib.dif", LONG_LITERAL, 3)]
+    );
 }

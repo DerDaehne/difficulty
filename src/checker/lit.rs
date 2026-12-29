@@ -106,12 +106,12 @@ impl<'a> Checker<'a> {
 
     fn note_first_return(&mut self, value: Option<&'a Expr>) {
         if let Some(fr) = self.frames.last_mut() {
-            fr.first_return.get_or_insert(value);
+            fr.first_return = fr.first_return.or(value);
         }
     }
 
-    /// `bool(Item a) { … }` to `Item a { … }`; `value` is the first one it returns. The driver reports it once it has seen that the program
-    /// without the type means the same.
+    /// `bool(Item a) { … }` to `Item a { … }`; `value` is the first one it returns. The driver
+    /// reports it once it has seen that the program without the type means the same.
     fn note_long_literal(
         &mut self,
         e: &Expr,
@@ -527,7 +527,7 @@ impl<'a> Checker<'a> {
             }
         }
         if self.derived.is_some() && self.diags.len() == errors_before && !self.in_copy(e) {
-            self.note_long_literal(e, l, (place, ret), fr.first_return.flatten());
+            self.note_long_literal(e, l, (place, ret), fr.first_return);
         }
         self.last_lit_effect = fr.effect;
         if fr.effect {

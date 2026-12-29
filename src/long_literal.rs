@@ -20,18 +20,17 @@ pub(crate) fn errors(program: &mut Front, start: &Start, source: &dyn Source) ->
     let hints = std::mem::take(&mut program.hints);
     let (found, hints) = hints.into_iter().partition(|d| d.id == LONG_LITERAL);
     program.hints = hints;
-    let mut found: Vec<Diag> = found;
-    // a comment in the head keeps the literal as it is
-    found.retain(|d| d.fix.is_some());
+    let found: Vec<Diag> = found;
     if found.is_empty() {
         return found;
     }
+    let bases = bases(program);
     let mut trial = Trial {
         start,
         source,
         texts: texts(program),
-        bases: bases(program),
-        literals: literals(program, &found),
+        literals: literals(&program.info, &bases, &found),
+        bases,
         found: &found,
         meaning: HashSet::new(),
         names: HashMap::new(),
@@ -117,13 +116,11 @@ impl Trial<'_> {
             around.min_by_key(|s| length(*s))
         };
         let found: HashSet<Span> = changes.iter().filter_map(around).collect();
-        // the type of an outer literal may have changed only with that of an inner one
-        let has_inner = |s: &Span| found.iter().any(|i| i != s && contains(*s, *i));
-        let guilty = |k: &&usize| {
-            let mut own = spans(k).into_iter();
-            own.any(|s| found.contains(&s) && !has_inner(&s))
-        };
-        tried.iter().filter(guilty).copied().collect()
+        // what is around another one may have changed only with it
+        let innermost = |s: &Span| !found.iter().any(|i| i != s && contains(*s, *i));
+        let guilty: HashSet<Span> = found.iter().copied().filter(innermost).collect();
+        let is_guilty = |k: &&usize| spans(k).iter().any(|s| guilty.contains(s));
+        tried.iter().filter(is_guilty).copied().collect()
     }
 
     /// The places where the program without the types of these literals is wrong or means
@@ -215,9 +212,7 @@ fn length((from, to): Span) -> u32 {
     to - from
 }
 
-fn literals(program: &Front, found: &[Diag]) -> Vec<Literal> {
-    let info = &program.info;
-    let bases = bases(program);
+fn literals(info: &Info, bases: &HashMap<String, u32>, found: &[Diag]) -> Vec<Literal> {
     let ends: HashMap<u32, u32> = info.lits.keys().copied().collect();
     let literal = |d: &Diag| {
         let from = bases[&*d.file] + d.pos.offset;
