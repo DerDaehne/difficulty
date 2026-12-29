@@ -22,7 +22,7 @@ impl<'a> Checker<'a> {
     }
 
     /// The enum at the place `want`, below `?` and `!`.
-    fn enum_at(&self, want: Ty) -> Option<u32> {
+    pub(super) fn enum_at(&self, want: Ty) -> Option<u32> {
         match self.peeled(want) {
             Ty::Named(id) if matches!(self.types[id as usize].kind, Kind::Enum(_)) => Some(id),
             _ => None,
@@ -102,12 +102,19 @@ impl<'a> Checker<'a> {
 
     /// The type of what a `for` goes over: its variable tells the enum in `for Seat s in [Free]`.
     pub(super) fn loop_source(&mut self, vars: &'a [Param], src: &'a Expr) -> Ty {
-        let last = vars.last().filter(|_| self.names_a_variant(src));
-        let Some(var) = last else {
+        let Some(var) = vars
+            .last()
+            .filter(|_| matches!(src.kind, ExprKind::ListLit(_) | ExprKind::Paren(_)))
+        else {
             return self.rvalue(src).0;
         };
         let element = self.quiet(|c| c.ty(&var.ty, false)).0;
         let want = self.list(element);
+        if !self.names_a_variant(src) {
+            let found = self.rvalue(src).0;
+            self.note_compared(want, src);
+            return found;
+        }
         self.at_place(want, src, None).0
     }
 

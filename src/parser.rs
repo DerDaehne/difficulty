@@ -17,6 +17,7 @@ use crate::lexer::{StrPart, Tok, Token};
 use crate::value_hint::Unfilled;
 
 pub(crate) mod extern_block;
+mod marks;
 mod short;
 
 /// Deepest nesting of blocks and expressions; deeper input is S1, not a stack overflow.
@@ -49,7 +50,6 @@ pub(crate) fn marks(src: &str, toks: &[Token], lex: &[Diag]) -> Marks {
     Marks {
         diags: p.out,
         marks: p.marks.into_iter().collect(),
-        unprinted: p.unprinted.map(short::no_layout),
     }
 }
 
@@ -57,9 +57,9 @@ pub(crate) fn marks(src: &str, toks: &[Token], lex: &[Diag]) -> Marks {
 pub(crate) struct Marks {
     pub diags: Vec<Diag>,
     pub marks: HashMap<u32, Mark>,
-    /// The message about the first form that has no layout yet.
-    pub unprinted: Option<Diag>,
 }
+
+pub(crate) use marks::{Body, BodyKind, Fits, Gives};
 
 /// What `dif fmt` may write in another way, by the offset of its first token.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -74,11 +74,38 @@ pub(crate) enum Mark {
     Variants,
     /// The `{` of a block that always spans lines.
     Block,
-    /// The `{` of a block that stands on one line if it is short, with the offset of the first
-    /// `{` of its `else` chain: its own if there is none.
-    ShortBlock(u32),
-    /// The same for a branch of `if` as a value.
-    ValueBranch(u32),
+    /// The `{` or `:` in front of a body that stands on one line if it is short.
+    Body(Body),
+    /// The `:` of a case with the offset where it ends; `single` if one line may hold it, `inline`
+    /// if its value may not stand on a line of its own.
+    Case {
+        end: u32,
+        single: bool,
+        inline: bool,
+    },
+    /// The `(` of `some(x)`, `err(x)` or `ok(x)`, which the word does not need.
+    Word { header: bool },
+    /// The name of a field whose value is the variable of the same name.
+    Field,
+}
+
+impl Mark {
+    /// Is it a call behind a `:` whose type tells whether it is a value?
+    pub fn needs_types(&self) -> bool {
+        matches!(self, Mark::Body(b) if b.gives == Gives::Unknown)
+    }
+
+    pub fn tell(&mut self, value: bool) {
+        if let Mark::Body(b) = self {
+            if b.gives == Gives::Unknown {
+                b.gives = if value {
+                    Gives::Value
+                } else {
+                    Gives::Statement
+                };
+            }
+        }
+    }
 }
 
 fn read<'a>(
@@ -384,7 +411,6 @@ struct Parser<'a> {
     /// Behind the `in` of a loop: `..` ends the operand, see `dot_range`.
     dots_end: bool,
     /// Where the first form stands that `dif fmt` cannot lay out yet.
-    unprinted: Option<Pos>,
     /// The next type is the one of a variable or constant, so a value may follow its name.
     declaring: bool,
     /// Offsets of lexical errors that break the token stream.
@@ -459,7 +485,6 @@ impl<'a> Parser<'a> {
             last_end: 0,
             header: false,
             dots_end: false,
-            unprinted: None,
             declaring: false,
             breaks,
             frames: Vec::new(),
@@ -2527,6 +2552,7 @@ impl<'a> Parser<'a> {
         } else {
             self.body("function", header)?
         };
+        self.mark_function(&body, &ret, header);
         Some(Func {
             ret,
             recv,
@@ -2947,11 +2973,7 @@ impl<'a> Parser<'a> {
             return self.short_body(what, header_start);
         }
         if self.is_op("{") {
-            let open = self.pos();
             let block = self.block();
-            if !matches!(what, "function" | "test") {
-                self.mark(open, Mark::ShortBlock(open.offset));
-            }
             return Some(block);
         }
         let p = self.pos();
@@ -3051,6 +3073,7 @@ impl<'a> Parser<'a> {
                 self.bump();
                 let cond = self.head_expr();
                 let body = self.body("while", p.offset)?;
+                self.mark_statement(&body, p.offset, true);
                 Some(Stmt::While { cond, body, pos: p })
             }
             Tok::Kw("for") => self.for_stmt(),
@@ -3200,6 +3223,7 @@ impl<'a> Parser<'a> {
         let short = self.is_op(":");
         let head = flat(self.text(pos.offset, self.last_end));
         let body = self.body("if", pos.offset)?;
+        self.mark_statement(&body, pos.offset, false);
         let braces = || format!("put both bodies in braces: {head} {{ … }} else {{ … }}");
         if short && self.no_else_behind(braces()).is_none() {
             return None;
@@ -3250,9 +3274,11 @@ impl<'a> Parser<'a> {
                 break;
             }
         }
-        let first = branches[0].1.pos.offset;
-        for block in branches.iter().map(|b| &b.1).chain(&otherwise) {
-            self.mark(block.pos, Mark::ShortBlock(first));
+        if let ([(_, body)], None) = (&branches[..], &otherwise) {
+            self.mark_statement(body, pos.offset, false);
+        } else {
+            let bodies = branches.iter().map(|b| &b.1).chain(&otherwise);
+            self.mark_else_chain(bodies, pos.offset);
         }
         Some(Stmt::If {
             branches,
@@ -3364,6 +3390,7 @@ impl<'a> Parser<'a> {
             self.err("R2.loop_var_type", p, msg, Some(hint));
         }
         let body = self.body("for", pos.offset)?;
+        self.mark_statement(&body, pos.offset, true);
         Some(Stmt::For {
             vars,
             iter,
@@ -3898,7 +3925,6 @@ impl<'a> Parser<'a> {
                         );
                         sub.err("S1.interp_extra", p, msg, None);
                     }
-                    self.unprinted = self.unprinted.or(sub.unprinted);
                     for d in sub.out {
                         self.report(d);
                     }
@@ -4273,10 +4299,7 @@ impl<'a> Parser<'a> {
             let Some(last) = self.value_block() else {
                 return self.missing(p);
             };
-            let first = branches[0].1.pos.offset;
-            for block in branches.iter().map(|b| &b.1).chain([&last]) {
-                self.mark(block.pos, Mark::ValueBranch(first));
-            }
+            self.mark_branches(&branches, &last, p.offset);
             return Expr {
                 kind: ExprKind::IfExpr(branches, Box::new(last)),
                 pos: p,
@@ -4551,7 +4574,9 @@ impl<'a> Parser<'a> {
         self.bump(); // :
         let pos = self.pos();
         if !matches!(self.peek(), Tok::Nl) {
-            return self.case_line(word, colon);
+            let body = self.case_line(word, colon)?;
+            self.mark_case_body(colon, &body);
+            return Some(body);
         }
         self.skip_nl();
         let mut stmts = Vec::new();
@@ -4570,7 +4595,9 @@ impl<'a> Parser<'a> {
                 self.bump();
             }
         }
-        Some(Block { stmts, pos })
+        let body = Block { stmts, pos };
+        self.mark_case_body(colon, &body);
+        Some(body)
     }
 
     fn pattern(&mut self) -> Option<Pattern> {
@@ -4644,7 +4671,6 @@ impl<'a> Parser<'a> {
                 if !could_be_variant(&name) || !self.is_op("(") {
                     return Some(Pattern::Name(name, p));
                 }
-                self.not_printed(p);
                 let binds = Some(self.variant_binds()?);
                 Some(Pattern::Variant {
                     ty: String::new(),
@@ -4792,9 +4818,10 @@ impl<'a> Parser<'a> {
                     };
                     Box::new(self.postfix_of(inner))
                 });
+            } else if let (Some(x), true) = (&arg, word != "ok") {
+                self.mark_word(open, x);
             }
         } else if self.operand_follows() {
-            self.not_printed(p);
             arg = Some(Box::new(self.word_operand(word, p)));
         } else if word != "ok" {
             let msg = format!("`{word}` needs a value: {word}(x)");
@@ -4952,21 +4979,20 @@ impl<'a> Parser<'a> {
             let open = self.pos();
             self.bump();
             if self.variant_ahead() {
-                self.not_printed(pos);
                 let inner = Box::new(self.pattern()?);
+                self.mark(open, Mark::Word { header: false });
                 let closed = self.close(open, ")");
                 return closed.then_some(Pattern::Inside { kind, inner, pos });
             }
             bind = Some(self.bind()?);
+            self.mark(open, Mark::Word { header: false });
             if !self.close(open, ")") {
                 return None;
             }
         } else if self.variant_ahead() {
-            self.not_printed(pos);
             let inner = Box::new(self.pattern()?);
             return Some(Pattern::Inside { kind, inner, pos });
         } else if matches!(self.peek(), Tok::Ident(_)) {
-            self.not_printed(pos);
             bind = Some(self.bind()?);
         }
         Some(Pattern::Result { kind, bind, pos })
@@ -5404,7 +5430,7 @@ impl<'a> Parser<'a> {
         }
         let p = self.pos();
         self.block();
-        self.mark(p, Mark::ShortBlock(p.offset));
+        self.mark_old_literal(p);
         args.push(Expr {
             kind: ExprKind::BlockAfterCall,
             pos: p,
@@ -5565,7 +5591,7 @@ impl<'a> Parser<'a> {
         let bp = self.pos();
         let body = self.block();
         let block_end = self.last_end;
-        self.mark(bp, Mark::ShortBlock(bp.offset));
+        self.mark_old_literal(bp);
         let alt = name_only.then(|| {
             let blk = Expr {
                 kind: ExprKind::BlockAfterCall,

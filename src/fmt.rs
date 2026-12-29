@@ -88,8 +88,8 @@ struct Layout<'a> {
     opened: bool,
     /// Level of the line with the `(` that was closed last.
     closed: usize,
-    /// The last `{` behind a word like `if` stands below that word: its header spans lines.
-    header_broke: bool,
+    /// The items that a `:` instead of braces leaves out.
+    left_out: Vec<usize>,
 }
 
 /// What a bracket opens and the level of its closing line, see `Layout::opening`.
@@ -97,6 +97,9 @@ type Opening = Option<(Kind, Option<usize>)>;
 
 const OPENERS: [&str; 3] = ["(", "[", "{"];
 const CLOSERS: [&str; 3] = [")", "]", "}"];
+
+/// Words with a value behind them.
+const WORDS: [&str; 3] = ["ok", "err", "some"];
 
 /// Words that end a value or a type; behind the others stands a space.
 const VALUE_WORDS: [&str; 8] = ["true", "false", "none", "self", "void", "ok", "err", "some"];
@@ -118,7 +121,7 @@ impl<'a> Layout<'a> {
             before: Before::Start,
             opened: false,
             closed: 0,
-            header_broke: false,
+            left_out: Vec::new(),
         }
     }
 
@@ -143,15 +146,33 @@ impl<'a> Layout<'a> {
             while items[k].is_comment() && items.get(next).is_some_and(Item::is_comment) {
                 next += 1;
             }
-            self.item(&items[k], items[k].breaks, items.get(next));
-            while let Some(close) = items[k].short_until {
-                let Some(last) = self.short_chain(items, k, close) else {
-                    break; // every branch spans lines, the chains inside are judged there
-                };
-                k = last;
+            let short = items[k].short_until;
+            match short.and_then(|until| self.short_chain(items, k, until)) {
+                Some(last) => k = last,
+                None if items[k].colon.is_some_and(|c| c.always) => self.colon(items, k),
+                None if self.left_out.contains(&k) => {}
+                // every branch spans lines, the chains inside are judged there
+                None => self.item(&items[k], items[k].breaks, items.get(next)),
             }
             k += 1;
         }
+    }
+
+    /// Writes the `{` at `k` as `:`.
+    fn colon(&mut self, items: &[Item<'a>], k: usize) {
+        let Some(colon) = items[k].colon else {
+            return;
+        };
+        self.left_out.push(colon.close);
+        if colon.returns {
+            self.left_out.push(k + 1);
+        }
+        if let Some(head) = self.frame().head.take() {
+            self.closed = head.level;
+        }
+        self.code().push(':');
+        self.before = Before::Other;
+        self.last = Some(":");
     }
 
     fn item(&mut self, item: &Item<'a>, breaks: usize, next: Option<&Item>) {
@@ -159,39 +180,48 @@ impl<'a> Layout<'a> {
             self.before = Before::Start;
         }
         match item.tok {
-            Some(tok) => self.token(tok, item.text, breaks),
+            Some(tok) => self.token(tok, item.text, breaks, item.opens_body()),
             None => self.comment(item, next),
         }
     }
 
-    /// Lays out the chain between `open`, which is laid out already, and `close` on one line if
-    /// its header stands on one line and the whole is short enough then, and returns the last item it laid out. The line is counted
-    /// up to where it breaks next; a second chain on it is judged after this one.
-    fn short_chain(&mut self, items: &[Item<'a>], open: usize, close: usize) -> Option<usize> {
-        if self.header_broke {
+    /// Lays out the chain or case from its `{` or `:` at `open` to `until` on one line if its
+    /// header stands on one line and the whole is short enough then, and returns the last item
+    /// it laid out. The line is counted up to where it breaks next; a second chain on it is
+    /// judged after this one.
+    fn short_chain(&mut self, items: &[Item<'a>], open: usize, until: usize) -> Option<usize> {
+        if self
+            .frame()
+            .head
+            .is_some_and(|h| self.spans_lines_since(h.word_end))
+        {
             return None;
         }
         let start = self.code().len();
-        let saved = Layout {
-            lines: Vec::new(),
-            frames: self.frames.clone(),
-            ..*self
-        };
-        let goes_on = |k: usize| {
-            let next = items.get(k + 1);
-            items[k].short_until.is_none() && next.is_some_and(|n| n.breaks == 0 && !n.is_comment())
-        };
-        let mut last = open;
+        let saved = (self.frames.clone(), self.last, self.before);
+        let levels = (self.opened, self.closed, self.left_out.len());
+        let joins = |k: usize| (items.get(k)).is_some_and(|i| i.breaks == 0 && !i.is_comment());
+        let mut next = open;
         // a line with more bytes is too long in any case: a character has at most four
-        while self.code().len() - start <= 4 * SHORT_LINE && (last < close || goes_on(last)) {
-            last += 1;
-            self.item(&items[last], 0, None);
+        while self.code().len() - start <= 4 * SHORT_LINE
+            && (next <= until || joins(next) && !items[next].is_judged())
+        {
+            match items[next].colon {
+                _ if self.left_out.contains(&next) => {}
+                Some(_) => self.colon(items, next),
+                None => self.item(&items[next], 0, None),
+            }
+            next += 1;
         }
-        if self.width_around(start) <= SHORT_LINE {
-            return Some(last);
+        // the next chain begins with ` {` if it does not fit
+        let more = if joins(next) { 2 } else { 0 };
+        let always = items[open].colon.is_some_and(|c| c.always);
+        if always || self.width_around(start) + more <= SHORT_LINE {
+            return Some(next - 1);
         }
-        let lines = std::mem::take(&mut self.lines);
-        *self = Layout { lines, ..saved };
+        (self.frames, self.last, self.before) = saved;
+        (self.opened, self.closed) = (levels.0, levels.1);
+        self.left_out.truncate(levels.2);
         self.code().truncate(start);
         None
     }
@@ -211,8 +241,8 @@ impl<'a> Layout<'a> {
         level + before.chars().count() + behind.chars().count()
     }
 
-    fn token(&mut self, tok: &Tok, text: &'a str, breaks: usize) {
-        let opening = self.opening(tok);
+    fn token(&mut self, tok: &Tok, text: &'a str, breaks: usize, opens_body: bool) {
+        let opening = self.opening(tok, opens_body);
         let starts_element = self.starts_element();
         if breaks > 0 || self.lines.is_empty() {
             let level = self.level_of(tok);
@@ -293,18 +323,19 @@ impl<'a> Layout<'a> {
 
     /// What the bracket `tok` opens. A block closes on the level of the line where its
     /// statement or function starts, the rest on the level of the line with the bracket (`None`).
-    fn opening(&mut self, tok: &Tok) -> Opening {
+    fn opening(&mut self, tok: &Tok, opens_body: bool) -> Opening {
         if !is_op(tok, &OPENERS) {
             return None;
         }
         let mut head = None;
         if is_op(tok, &["{"]) {
             head = self.frame().head.take();
-            self.header_broke = head.is_some_and(|h| self.spans_lines_since(h.word_end));
         }
         Some(match head {
             Some(head) => (head.kind, Some(head.level)),
             None if is_op(tok, &["{"]) && self.last_is(&[")"]) => (Kind::Block, Some(self.closed)),
+            // behind `T x`, the parameters of a function literal
+            None if opens_body => (Kind::Block, None),
             None => (Kind::Values, None),
         })
     }
@@ -357,6 +388,7 @@ impl<'a> Layout<'a> {
             // `5.abs()` would be another token, `--` as well
             (_, Tok::Op(".")) => !last.starts_with(|c: char| c.is_ascii_digit()),
             ("-", Tok::Op("-")) => false,
+            ("ok" | "err" | "some", Tok::Op("[" | "{" | "!")) => false,
             (_, Tok::Op("," | ":" | ")" | "]")) | ("(" | "[" | ".", _) => true,
             ("{", Tok::Op("}")) => true,
             ("{", _) | (_, Tok::Op("}")) => frame.kind == Kind::Values,
@@ -379,7 +411,7 @@ impl<'a> Layout<'a> {
             Tok::Op("]") if of_type || self.last_is(&["["]) => Before::ListOf,
             Tok::Op(")" | "]" | "}") => Before::Value,
             Tok::Op("!" | "?" | "~") => Before::Sign,
-            Tok::Op("-") if !after_value => Before::Sign,
+            Tok::Op("-") if !after_value || self.last_is(&WORDS) => Before::Sign,
             Tok::Op(_) => Before::Other,
             Tok::Kw(word) if !VALUE_WORDS.contains(word) => Before::Other,
             _ => Before::Value,

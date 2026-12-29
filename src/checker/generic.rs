@@ -916,6 +916,7 @@ impl<'a> Checker<'a> {
         for (j, a) in pairs {
             if (0..n).any(|i| mentions(&pats[*j], i)) {
                 self.keep_some(a, true);
+                self.keep_full_names(a);
             }
         }
     }

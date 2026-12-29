@@ -1,11 +1,12 @@
 //! The canonical forms of `dif fmt` (spec §0) that need no types. Each is a pass of its own over
-//! the tokens and comments: it leaves some out, adds a comma or sets where a line must break.
+//! the tokens and comments: it leaves some out, adds some or sets where a line must break. A body
+//! behind a `:` is read as if it stood in braces, so that both ways to write it end the same.
 //! What the forms are about was marked by the parser.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::lexer::{self, Tok, Token};
-use crate::parser::Mark;
+use crate::parser::{Body, BodyKind, Fits, Gives, Mark};
 
 /// A token or a comment of the source.
 pub(crate) struct Item<'a> {
@@ -18,26 +19,58 @@ pub(crate) struct Item<'a> {
     pub column: usize,
     /// A statement or a similar line ends before it (§1.3).
     pub after_nl: bool,
-    /// Set for the first `{` of an `else` chain, or of a single block, that may stand on one
-    /// line: the index of its last `}`.
+    /// Set for the first `{` of an `else` chain, or of a single block, and for the `:` of a
+    /// case, if what follows may stand on one line: the index of its last token there.
     pub short_until: Option<usize>,
+    /// Set for a `{` that is written as `:` on one line.
+    pub colon: Option<Colon>,
+    /// The bytes it covers in the source.
+    from: u32,
+    end: u32,
     mark: Option<Mark>,
     gone: bool,
-    comma_behind: bool,
+    behind: Option<&'static str>,
+    parenthesis_before: bool,
 }
 
-impl Item<'_> {
-    const COMMA: Item<'static> = Item {
-        tok: Some(&Tok::Op(",")),
-        text: ",",
-        breaks: 0,
-        column: 0,
-        after_nl: false,
-        short_until: None,
-        mark: None,
-        gone: false,
-        comma_behind: false,
-    };
+/// How a `{` becomes a `:`.
+#[derive(Clone, Copy)]
+pub(crate) struct Colon {
+    /// The index of its `}`, which is left out then.
+    pub close: usize,
+    /// The word `return` behind it as well.
+    pub returns: bool,
+    /// The braces would need types that are not known: it is a `:` whatever its length.
+    pub always: bool,
+}
+
+impl<'a> Item<'a> {
+    /// A token that is not in the source.
+    fn new(text: &'static str) -> Item<'a> {
+        let tok = match text {
+            "," => &Tok::Op(","),
+            "(" => &Tok::Op("("),
+            ")" => &Tok::Op(")"),
+            "{" => &Tok::Op("{"),
+            "}" => &Tok::Op("}"),
+            _ => &Tok::Kw("return"),
+        };
+        Item {
+            tok: Some(tok),
+            text,
+            breaks: 0,
+            column: 0,
+            after_nl: false,
+            short_until: None,
+            colon: None,
+            from: 0,
+            end: 0,
+            mark: None,
+            gone: false,
+            behind: None,
+            parenthesis_before: false,
+        }
+    }
 
     pub fn is_comment(&self) -> bool {
         self.tok.is_none()
@@ -51,9 +84,31 @@ impl Item<'_> {
         self.text.starts_with('`')
     }
 
-    /// The `{` of a block, but not of a branch of `if` as a value.
-    fn is_statement_block(&self) -> bool {
-        matches!(self.mark, Some(Mark::Block | Mark::ShortBlock(_)))
+    /// The `{` of a body in braces.
+    pub fn opens_body(&self) -> bool {
+        matches!(self.mark, Some(Mark::Block | Mark::Body(_)))
+    }
+
+    /// Does the layout decide here between one line and several?
+    pub fn is_judged(&self) -> bool {
+        self.short_until.is_some() || self.colon.is_some()
+    }
+
+    fn body(&self) -> Option<Body> {
+        match self.mark {
+            Some(Mark::Body(body)) => Some(body),
+            _ => None,
+        }
+    }
+
+    /// The `{` of a body that makes the statement around it stand on several lines.
+    fn keeps_lines(&self) -> bool {
+        let own = |b: Body| matches!(b.kind, BodyKind::Statement | BodyKind::OldLiteral);
+        self.mark == Some(Mark::Block) || self.body().is_some_and(own)
+    }
+
+    fn is_old_literal(&self) -> bool {
+        (self.body()).is_some_and(|b| b.kind == BodyKind::OldLiteral)
     }
 
     /// Starts a line with it, except with a comment behind code: that one ends its line anyway.
@@ -71,7 +126,15 @@ pub(crate) fn canonical<'a>(
     marks: &HashMap<u32, Mark>,
 ) -> Vec<Item<'a>> {
     let mut items = read(src, toks, marks);
-    for form in [parentheses, pattern_types, trailing_commas, variants] {
+    for form in [
+        parentheses,
+        pattern_types,
+        words,
+        fields,
+        trailing_commas,
+        variants,
+        far_branches,
+    ] {
         form(&mut items);
         items = settled(items);
     }
@@ -86,6 +149,7 @@ fn read<'a>(src: &'a str, toks: &'a [Token], marks: &HashMap<u32, Mark>) -> Vec<
         line_start: 0,
         after_nl: false,
         items: Vec::with_capacity(toks.len()),
+        closers: Vec::new(),
     };
     let mut comments = lexer::comments(src).into_iter().peekable();
     for token in toks {
@@ -98,7 +162,11 @@ fn read<'a>(src: &'a str, toks: &'a [Token], marks: &HashMap<u32, Mark>) -> Vec<
             Tok::Eof => {}
             _ => {
                 let mark = marks.get(&from).copied();
-                reader.item(Some(&token.tok), from as usize, to, mark);
+                match mark {
+                    Some(Mark::Body(Body { end: Some(end), .. })) => reader.colon(token, mark, end),
+                    _ => reader.item(Some(&token.tok), from as usize, to, mark),
+                }
+                reader.close_bodies(token.end);
             }
         }
     }
@@ -112,6 +180,8 @@ struct Reader<'a> {
     line_start: usize,
     after_nl: bool,
     items: Vec<Item<'a>>,
+    /// Where the bodies behind a `:` end that are open, the inner ones last.
+    closers: Vec<u32>,
 }
 
 impl<'a> Reader<'a> {
@@ -125,9 +195,33 @@ impl<'a> Reader<'a> {
             column: from - self.line_start,
             after_nl: std::mem::take(&mut self.after_nl),
             mark,
-            ..Item::COMMA
+            from: from as u32,
+            end: to as u32,
+            ..Item::new("")
         });
         self.pass_lines(to); // a raw string holds line breaks
+    }
+
+    /// The `:` in front of a body, read as `{`.
+    fn colon(&mut self, token: &'a Token, mark: Option<Mark>, end: u32) {
+        let from = token.pos.offset;
+        self.item(Some(&token.tok), from as usize, token.end as usize, mark);
+        let open = self.items.last_mut().expect("it was just read");
+        (open.tok, open.text) = (Some(&Tok::Op("{")), "{");
+        if matches!(mark, Some(Mark::Body(b)) if b.gives == Gives::Value) {
+            self.items.push(Item::new("return"));
+        }
+        self.closers.push(end);
+    }
+
+    fn close_bodies(&mut self, at: u32) {
+        while self.closers.pop_if(|end| *end <= at).is_some() {
+            self.items.push(Item {
+                from: at,
+                end: at,
+                ..Item::new("}")
+            });
+        }
     }
 
     fn pass_lines(&mut self, to: usize) {
@@ -138,16 +232,30 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// The items after a pass: without those it left out, with the commas it asked for.
+/// The items after a pass: without those it left out, with the tokens it asked for.
 fn settled(items: Vec<Item>) -> Vec<Item> {
     let mut out = Vec::with_capacity(items.len());
     for mut item in items {
-        let comma = std::mem::take(&mut item.comma_behind);
+        let behind = item.behind.take();
+        let end = item.end;
+        if std::mem::take(&mut item.parenthesis_before) {
+            out.push(Item {
+                breaks: std::mem::take(&mut item.breaks),
+                after_nl: std::mem::take(&mut item.after_nl),
+                from: item.from,
+                end: item.from,
+                ..Item::new("(")
+            });
+        }
         if !item.gone {
             out.push(item);
         }
-        if comma {
-            out.push(Item::COMMA);
+        if let Some(text) = behind {
+            out.push(Item {
+                from: end,
+                end,
+                ..Item::new(text)
+            });
         }
     }
     out
@@ -214,10 +322,15 @@ fn needs_parentheses(items: &[Item], open: usize, close: usize) -> bool {
     items[close].breaks > 0
         || direct
             .iter()
-            .any(|&k| items[k].breaks > 0 || items[k].is("{"))
+            .any(|&k| items[k].breaks > 0 || items[k].is("{") && ends_header(&items[open]))
         || matches!(items[open + 1].tok, Some(Tok::Kw("try"))) && follows_in
         || last.is_raw_string()
         || empty_block && matches!(last.tok, Some(Tok::Ident(_)))
+}
+
+/// Would a `{` without the parentheses start the body?
+fn ends_header(open: &Item) -> bool {
+    open.mark != Some(Mark::Word { header: false })
 }
 
 /// `case Shape.Rect(int w, h):` to `case Shape.Rect(w, h):`.
@@ -232,6 +345,85 @@ fn pattern_types(items: &mut [Item]) {
         items[k + len].breaks = items[k].breaks;
         items[k..k + len].iter_mut().for_each(|i| i.gone = true);
     }
+}
+
+/// `err(x)` to `err x`, `case ok(n):` to `case ok n:`.
+fn words(items: &mut [Item]) {
+    for (open, close) in marked(items, |m| matches!(m, Mark::Word { .. })) {
+        if needs_parentheses(items, open, close) || !word_takes_all(items, open, close) {
+            continue;
+        }
+        items[open].gone = true;
+        items[close].gone = true;
+        items[open + 1].breaks = 0;
+    }
+}
+
+/// Would the word take exactly what the parentheses hold? `(` behind it opens these
+/// parentheses, `{` in a header the body, and an operator behind them must not follow the value.
+fn word_takes_all(items: &[Item], open: usize, close: usize) -> bool {
+    let first = &items[open + 1];
+    if first.is("(") || first.is_comment() || first.is(")") {
+        return false;
+    }
+    match items[close + 1..]
+        .iter()
+        .find(|i| !i.gone)
+        .and_then(|i| i.tok)
+    {
+        Some(Tok::Op(o)) => matches!(
+            *o,
+            ")" | "]" | "}" | "," | ":" | "{" | "==" | "!=" | "&&" | "||" | "??"
+        ),
+        Some(Tok::Kw("or")) => false,
+        _ => true,
+    }
+}
+
+/// `Item{name: name}` to `Item{name}`.
+fn fields(items: &mut [Item]) {
+    for k in 0..items.len().saturating_sub(2) {
+        if items[k].mark == Some(Mark::Field) {
+            items[k + 1].gone = true;
+            items[k + 2].gone = true;
+        }
+    }
+}
+
+/// `if a { 1 } else { 2 } * 3` to `(if a { 1 } else { 2 }) * 3`: behind a `:` the last value
+/// would take the operator as well.
+fn far_branches(items: &mut [Item]) {
+    let mut last: BTreeMap<u32, (Body, usize)> = BTreeMap::new();
+    let mut refused = HashSet::new();
+    for (open, close) in marked(
+        items,
+        |m| matches!(m, Mark::Body(b) if b.kind == BodyKind::Branch),
+    ) {
+        let body = items[open].body().expect("it is marked");
+        last.insert(body.chain, (body, close));
+        if body.fits == Fits::No {
+            refused.insert(body.chain);
+        }
+    }
+    for (body, close) in last.into_values() {
+        if refused.contains(&body.chain) || value_ends(items, close) {
+            continue;
+        }
+        let starts = |i: &Item| i.from == body.head && i.end > i.from;
+        if let Some(start) = items.iter().position(starts) {
+            items[start].parenthesis_before = true;
+            items[close].behind = Some(")");
+        }
+    }
+}
+
+/// Does nothing behind the body that `close` ends belong to its value?
+fn value_ends(items: &[Item], close: usize) -> bool {
+    let next = items[close + 1..].iter().find(|i| !i.is_comment());
+    next.is_none_or(|i| {
+        let ends = [")", "]", "}", ","].iter().any(|t| i.is(t));
+        i.after_nl || ends || i.tok == Some(&Tok::Kw("else"))
+    })
 }
 
 /// A comma behind the last value if the closing bracket starts a line, else none.
@@ -254,7 +446,7 @@ fn trailing_commas(items: &mut [Item]) {
             items[last].gone = true;
             items[last + 1].breaks = items[last + 1].breaks.max(items[last].breaks);
         }
-        items[value].comma_behind = on_own_line;
+        items[value].behind = on_own_line.then_some(",");
     }
 }
 
@@ -283,27 +475,118 @@ fn variants(items: &mut [Item]) {
     }
 }
 
-/// Every block spans lines; the chains that may stand on one line are noted for the layout, which
-/// knows the lengths. An empty block stays as it is.
+/// Every block spans lines; the chains and cases that may stand on one line are noted for the
+/// layout, which knows the lengths. An empty block stays as it is.
 fn blocks(items: &mut [Item]) {
-    let mut chains: BTreeMap<u32, Vec<(usize, usize)>> = BTreeMap::new();
-    let is_block = |m: &Mark| matches!(m, Mark::Block | Mark::ShortBlock(_) | Mark::ValueBranch(_));
-    for (open, close) in marked(items, is_block) {
-        if let Some(Mark::ShortBlock(first) | Mark::ValueBranch(first)) = items[open].mark {
-            chains.entry(first).or_default().push((open, close));
+    let mut bodies: BTreeMap<u32, Vec<(usize, usize)>> = BTreeMap::new();
+    for (open, close) in marked(items, |m| matches!(m, Mark::Block | Mark::Body(_))) {
+        if let Some(body) = items[open].body() {
+            bodies.entry(body.chain).or_default().push((open, close));
         }
         if open + 1 < close {
             items[open + 1].break_before();
             items[close].break_before();
         }
     }
-    // inner chains first
-    for chain in chains.values().rev() {
-        let (open, close) = (chain[0].0, chain[chain.len() - 1].1);
-        let empty = chain.iter().all(|&(open, close)| open + 1 == close);
-        if !empty && may_be_short(items, chain) {
-            items[open].short_until = Some(close);
+    for open in 0..items.len() {
+        let Some(Mark::Case {
+            end, inline: false, ..
+        }) = items[open].mark
+        else {
+            continue;
+        };
+        let behind = items[open + 1..]
+            .iter()
+            .take_while(|i| i.end <= end)
+            .count();
+        if behind > 0 {
+            bodies.insert(items[open].from, vec![(open, open + behind)]);
+            items[open + 1].break_before();
+            items[open + 1].after_nl = true;
         }
+    }
+    // inner bodies first
+    for chain in bodies.values().rev() {
+        match items[chain[0].0].body() {
+            Some(body) => note_chain(items, chain, body),
+            None => note_case(items, chain[0]),
+        }
+    }
+}
+
+fn note_chain(items: &mut [Item], chain: &[(usize, usize)], body: Body) {
+    let (first, last) = (chain[0].0, chain[chain.len() - 1].1);
+    if chain.iter().all(|&(open, close)| open + 1 == close) {
+        return;
+    }
+    let fits = |c: &(usize, usize)| items[c.0].body().is_some_and(|b| b.fits != Fits::No);
+    let colon =
+        chain.iter().all(fits) && (body.kind != BodyKind::Literal || value_ends(items, last));
+    let until = if may_be_short(items, chain) {
+        Some(last)
+    } else {
+        head_of_switch(items, chain[0], body)
+    };
+    let own_line = body.kind == BodyKind::Function && !colon;
+    let broken = matches!(body.kind, BodyKind::Function | BodyKind::Literal)
+        && header_breaks(items, body.head, first);
+    if !own_line && !broken {
+        items[first].short_until = until;
+    }
+    for &(open, close) in chain {
+        let own = items[open].body().unwrap_or(body);
+        let returns = own.gives == Gives::Value;
+        let always = own.gives == Gives::Unknown || own.inline;
+        if !colon && !always {
+            continue;
+        }
+        if always {
+            items[open + 1].breaks = 0;
+        }
+        if !returns || !items[open + 1].is_comment() {
+            items[open].colon = Some(Colon {
+                close,
+                returns,
+                always,
+            });
+        }
+    }
+}
+
+/// `return switch x {` and its cases fill a body: only the line up to this `{` has to be short.
+fn head_of_switch(items: &[Item], (open, close): (usize, usize), body: Body) -> Option<usize> {
+    let word = items.get(open + 2)?;
+    if body.gives != Gives::Value || word.tok != Some(&Tok::Kw("switch")) {
+        return None;
+    }
+    let behind = direct(items, open, close);
+    let head = *behind.iter().rfind(|&&k| items[k].is("{"))?;
+    let fills = behind.last() == Some(&head) && items[close - 1].is("}");
+    (fills && on_one_line(items, open + 1, head, |i| i.keeps_lines())).then_some(head)
+}
+
+fn header_breaks(items: &[Item], head: u32, open: usize) -> bool {
+    let header = items[..open].iter().rev().take_while(|i| i.from > head);
+    items[open].breaks > 0 || header.into_iter().any(|i| i.breaks > 0 || i.is_comment())
+}
+
+/// A comment above the next case that does not stand in its column belongs to this case.
+fn note_case(items: &mut [Item], (open, last): (usize, usize)) {
+    let Some(Mark::Case { single: true, .. }) = items[open].mark else {
+        return;
+    };
+    let word = items[..open]
+        .iter()
+        .rposition(|i| matches!(i.tok, Some(Tok::Kw("case" | "default"))));
+    let header_breaks = word.is_none_or(|w| items[w + 1..=open].iter().any(|i| i.breaks > 0));
+    let below = &items[last + 1..];
+    let comments = below.iter().take_while(|i| i.is_comment()).count();
+    let next = below.get(comments);
+    let column = next.filter(|i| !i.is("}")).map(|i| i.column);
+    let own_comment = (below[..comments].iter()).any(|c| c.breaks > 0 && Some(c.column) != column);
+    if !header_breaks && !own_comment && on_one_line(items, open + 1, last + 1, |i| i.keeps_lines())
+    {
+        items[open].short_until = Some(last);
     }
 }
 
@@ -313,7 +596,14 @@ fn may_be_short(items: &[Item], chain: &[(usize, usize)]) -> bool {
         if open + 1 == close {
             return items[close].breaks == 0;
         }
-        on_one_line(items, open + 1, close, |i| i.is_statement_block())
+        let around_if = items[open]
+            .body()
+            .is_some_and(|b| b.fits == Fits::ColonAroundIf);
+        let refused: fn(&Item) -> bool = match around_if {
+            true => |i| i.is_old_literal(),
+            false => |i| i.keeps_lines(),
+        };
+        on_one_line(items, open + 1, close, refused)
     };
     let header = |w: &[(usize, usize)]| on_one_line(items, w[0].1 + 1, w[1].0, |_| false);
     chain.iter().all(simple) && chain.windows(2).all(header)

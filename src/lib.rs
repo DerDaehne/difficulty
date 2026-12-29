@@ -185,10 +185,6 @@ pub fn format_program(start: &Start, source: &dyn Source) -> Result<String, Vec<
         if !diags.is_empty() {
             return Err(diags);
         }
-        if let Some(d) = read.unprinted {
-            let file = start.path.into();
-            return Err(vec![Diag { file, ..d }]);
-        }
         let marks = read.marks;
         let forms = |text: &str| {
             let bytes = text.as_bytes();
@@ -198,12 +194,38 @@ pub fn format_program(start: &Start, source: &dyn Source) -> Result<String, Vec<
         // the types are those of the laid out text: a wrong type in a pattern is gone there
         let text = fmt::format(src, &toks, &marks);
         let Some(shorter) = fmt_typed::rewritten(&text, forms) else {
-            return Ok(text);
+            return Ok(with_known_calls(text, forms));
         };
-        let (toks, lexical) = lexer::lex(&shorter);
-        let marks = parser::marks(&shorter, &toks, &lexical).marks;
-        Ok(fmt::format(&shorter, &toks, &marks))
+        let (toks, marks) = marked(&shorter);
+        let text = fmt::format(&shorter, &toks, &marks);
+        Ok(with_known_calls(text, forms))
     })
+}
+
+fn marked(src: &str) -> (Vec<lexer::Token>, HashMap<u32, parser::Mark>) {
+    let (toks, lexical) = lexer::lex(src);
+    let marks = parser::marks(src, &toks, &lexical).marks;
+    (toks, marks)
+}
+
+/// `text` with braces around a call behind a `:` that is too long there: whether it is the value
+/// (`{ return f() }`) or not (`{ f() }`) needs the types.
+fn with_known_calls(text: String, forms: impl Fn(&str) -> Option<checker::Forms>) -> String {
+    let (toks, mut marks) = marked(&text);
+    if !marks.values().any(parser::Mark::needs_types) {
+        return text;
+    }
+    let Some(found) = forms(&text) else {
+        return text;
+    };
+    for (at, mark) in &mut marks {
+        let next = toks.partition_point(|t| t.pos.offset <= *at);
+        let call = toks.get(next).map_or(0, |t| t.pos.offset);
+        if let Some(value) = found.gives.get(&call) {
+            mark.tell(*value);
+        }
+    }
+    fmt::format(&text, &toks, &marks)
 }
 
 /// The lexical and syntax errors of the start file; its modules are loaded, because some hints

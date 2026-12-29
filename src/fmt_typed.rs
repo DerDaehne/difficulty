@@ -1,9 +1,10 @@
 //! The canonical forms of `dif fmt` (spec §0.3b) that need types: `x` for `some(x)` and the
-//! fields of a struct literal in the order of the declaration. The checker finds the places;
+//! fields of a struct literal in the order of the declaration, `V` for the variant `E.V`. The checker finds the places;
 //! here the text changes. It is laid out again afterwards, as lines get shorter.
 
 use std::collections::BTreeMap;
 
+use crate::ast::could_be_variant;
 use crate::checker::{Forms, Span};
 use crate::lexer::{self, Tok, Token};
 
@@ -25,19 +26,33 @@ pub(crate) fn rewritten(src: &str, check: impl Fn(&str) -> Option<Forms>) -> Opt
     good
 }
 
-/// `some(` that is no pattern, or something like a struct literal: only then are types needed.
+/// `some` that is no pattern, something like a struct literal, or a name that may be a variant
+/// behind its enum: only then are types needed.
 fn has_candidates(toks: &[Token]) -> bool {
     let mut words = toks.iter().map(|t| &t.tok).filter(|t| **t != Tok::Nl);
     let mut last = [&Tok::Nl; 3];
     words.any(|tok| {
         let found = match (last, tok) {
             ([_, _, before], Tok::Kw("some")) => *before != Tok::Kw("case"),
-            ([Tok::Ident(_), Tok::Op("{"), Tok::Ident(_)], Tok::Op(":")) => true,
+            ([Tok::Ident(_), Tok::Op("{"), Tok::Ident(_)], Tok::Op(":" | ",")) => true,
+            ([_, Tok::Ident(_), Tok::Op(".")], Tok::Ident(v)) => could_be_variant(v),
             _ => false,
         };
         last = [last[1], last[2], tok];
         found
     })
+}
+
+/// The start of `V` in `io.E.V`, which starts at `from`; `None` if a comment or a line break
+/// stands between.
+fn last_name(src: &str, toks: &[Token], from: u32) -> Option<u32> {
+    let mut k = toks.binary_search_by_key(&from, |t| t.pos.offset).ok()?;
+    while let [Tok::Op("."), Tok::Ident(_)] = [&toks.get(k + 1)?.tok, &toks.get(k + 2)?.tok] {
+        k += 2;
+    }
+    let to = toks[k].pos.offset;
+    let names = &src[from as usize..to as usize];
+    (to > from && !names.contains('\n')).then_some(to)
 }
 
 fn changed(src: &str, toks: &[Token], forms: &Forms) -> Option<String> {
@@ -54,7 +69,15 @@ fn changed(src: &str, toks: &[Token], forms: &Forms) -> Option<String> {
         let bare = no_comment(from, a) && no_comment(b, to);
         if starts_token(from) && bare && stands_alone(src, (a, b), to) {
             edits.insert(from, Edit::Drop(a));
-            edits.insert(b, Edit::Drop(to));
+            // `some x` has no end of its own
+            if b < to {
+                edits.insert(b, Edit::Drop(to));
+            }
+        }
+    }
+    for &from in &forms.full_names {
+        if let Some(to) = last_name(src, toks, from) {
+            edits.insert(from, Edit::Drop(to));
         }
     }
     for (&(from, to), unordered) in &forms.unordered {

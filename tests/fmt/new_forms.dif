@@ -18,19 +18,15 @@ enum Size {
 
 enum Side { Left, Right }
 
-void Point.step(mut self) {
-	self.x += 1
-}
+void Point.step(mut self): self.x += 1
 
 int apply(
 	int(int) f,
 	[]?int xs,
 ) {
 	if xs.is_empty() { return f(0) } else if f(1) > 0 { return -1 }
-	while true {
-		if f(2) == 0 { break }
-	}
-	for int i, ?int x in xs { print(i) }
+	while true: if f(2) == 0: break
+	for int i, ?int x in xs: print(i)
 	int(int) g = int(int q) { return q }
 	[](int!str) kept = [parse("1"), parse("a")]
 	?(int(int)) h = g
@@ -50,15 +46,15 @@ int apply(
 	}
 	[]?Seat all = [first, s,
 		last]
-	if all[0] == some(first) { return all.len() }
-	return if other == some(1) { 2 } else { row_of(first, 3) }
+	if all[0] == some first: return all.len()
+	return if other == some 1: 2 else: row_of(first, 3)
 }
 
 bool same(Point p, Size s, int!str r) {
-	if p == (Point{x: 0}) { return true }
-	if (Point{x: 0}) == p { return true }
+	if p == (Point{x: 0}): return true
+	if (Point{x: 0}) == p: return true
 	switch s {
-	case Size.Big(w, h):
+	case Big(w, h):
 		return near([
 			w,
 			h,
@@ -69,36 +65,27 @@ bool same(Point p, Size s, int!str r) {
 		while false {}
 	}
 	switch r {
-	case ok(n):
-		return n > 0
-	case err(_):
-		return false
+	case ok n: return n > 0
+	case err _: return false
 	}
 }
 
-bool near([]int xs, Point p) {
-	return xs.len() > p.x
-}
+bool near([]int xs, Point p): xs.len() > p.x
 
-int!str parse(str s) {
-	return s.len()
-}
+int!str parse(str s): s.len()
 
-bool holds(bool(Point) f) {
-	return f(Point{x: 2})
-}
+bool holds(bool(Point) f): f(Point{x: 2})
 
 void main() {
 	if holds(bool(Point p) {
-		if (Point{x: 1}) == p { return false }
+		if (Point{x: 1}) == p: return false
 		return true
 	}) {
 		print("held")
 	}
-	for str k, int v in ({"a": 1}) { print(k + "{v}") }
+	for str k, int v in ({"a": 1}): print(k + "{v}")
 	switch (Point{x: 3}).x {
-	default:
-		print("three")
+	default: print("three")
 	}
 }
 

@@ -43,11 +43,15 @@ impl<'a> Checker<'a> {
     /// returned. In a `void!E` function both can stand there, so the type of `e` decides.
     pub(super) fn gives(&mut self, e: &'a Expr) {
         let want = match (self.frames.last(), self.cur) {
-            (Some(fr), _) if fr.ret_open => return self.ret(Some(e), e.pos),
+            (Some(fr), _) if fr.ret_open => {
+                self.note_gives(e, true);
+                return self.ret(Some(e), e.pos);
+            }
             (Some(fr), _) => fr.ret,
             (None, Some(id)) => self.fns[id].ret,
             (None, None) => Ty::Err,
         };
+        self.note_gives(e, want != Ty::Void);
         if want != Ty::Void {
             if !self.no_value(want) || !self.call_or_result(want, e) {
                 self.ret(Some(e), e.pos);
@@ -90,6 +94,7 @@ impl<'a> Checker<'a> {
         (self.last_callee, self.last_effect) = (None, None);
         self.place_ty = self.peeled(want);
         let (t, v) = self.expr(e);
+        self.note_gives(e, t != Ty::Void);
         match &e.kind {
             _ if t != Ty::Void => {
                 let (t, _) = self.settle(want, t, v, e);

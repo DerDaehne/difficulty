@@ -7,26 +7,18 @@ use super::*;
 const RISING: [&str; 2] = ["<", "<="];
 const FALLING: [&str; 2] = [">", ">="];
 
-/// The message of `dif fmt` for a file with a short form at `at`.
-pub(super) fn no_layout(at: Pos) -> Diag {
-    let msg = "dif fmt has no layout for the short form here yet, so it leaves the file as it is";
-    Diag::new("S1.fmt_short_form", at, msg)
-}
-
 /// Values.
 impl<'a> Parser<'a> {
-    /// Notes a form that `dif fmt` cannot lay out yet.
-    pub(super) fn not_printed(&mut self, at: Pos) {
-        self.unprinted.get_or_insert(at);
-    }
-
     /// The value behind the name of a field: `name: value`, or the variable of the same name.
     pub(super) fn field_value(&mut self, name: &str, at: Pos) -> Option<Expr> {
         let alone = matches!(self.peek(), Tok::Op("," | "}") | Tok::Nl);
         if !alone {
-            return self.expect_op(":").then(|| self.expr());
+            let value = self.expect_op(":").then(|| self.expr())?;
+            if matches!(&value.kind, ExprKind::Ident(n) if n == name) {
+                self.mark(at, Mark::Field);
+            }
+            return Some(value);
         }
-        self.not_printed(at);
         Some(Expr {
             kind: ExprKind::Ident(name.to_string()),
             pos: at,
@@ -53,7 +45,6 @@ impl<'a> Parser<'a> {
         let end = terms.last().map_or(lhs.end, |t| t.end);
         let one_way = |way: [&str; 2]| ops.iter().all(|(o, _)| way.contains(o));
         if one_way(RISING) || one_way(FALLING) {
-            self.not_printed(lhs.pos);
             return Expr {
                 kind: ExprKind::Chain(terms, ops),
                 pos: lhs.pos,
@@ -142,7 +133,6 @@ impl<'a> Parser<'a> {
             self.err("R3.else_one_line", at, msg, Some(hint.into()));
             return None;
         }
-        self.not_printed(at);
         self.bump(); // :
         let stmt = if matches!(what, "for" | "while") && self.is_kw("if") {
             self.if_behind_loop(what, head)?
@@ -181,6 +171,7 @@ impl<'a> Parser<'a> {
             stmts: vec![stmt],
             pos: at,
         };
+        self.mark_statement(&body, pos.offset, false);
         Some(Stmt::If {
             branches: vec![(cond, body)],
             otherwise: None,
@@ -303,7 +294,6 @@ impl<'a> Parser<'a> {
         if self.block_behind_colon(head) {
             return Some(self.block());
         }
-        self.not_printed(at);
         self.bump(); // :
         let owner = named_head("function");
         let stmt = if ret.name == "void" {
@@ -416,7 +406,6 @@ impl<'a> Parser<'a> {
 
     pub(super) fn short_lit(&mut self) -> Expr {
         let p = self.pos();
-        self.not_printed(p);
         let params = self.short_params();
         let head = self.text(p.offset, self.last_end);
         let colon = self.is_op(":") && !self.block_behind_colon(head);
@@ -437,6 +426,7 @@ impl<'a> Parser<'a> {
         } else {
             self.block()
         };
+        self.mark_literal(&body, p.offset);
         Expr {
             kind: ExprKind::FuncLit(Box::new(FuncLit {
                 ret: None,
@@ -547,7 +537,6 @@ impl<'a> Parser<'a> {
 impl<'a> Parser<'a> {
     pub(super) fn switch_value(&mut self) -> Expr {
         let p = self.pos();
-        self.not_printed(p);
         let Some((subject, (cases, default))) = self.switch_parts(Self::case_value) else {
             return self.missing(p);
         };
@@ -566,7 +555,6 @@ impl<'a> Parser<'a> {
     /// The statement on the line of `case …:`.
     pub(super) fn case_line(&mut self, word: &str, colon: Pos) -> Option<Block> {
         self.no_case_block(word)?;
-        self.not_printed(colon);
         let hint = "break the line after the `:`".to_string();
         let stmt = self.short_statement(colon, &named_head(word), hint)?;
         self.case_line_ends(word)?;
@@ -590,6 +578,9 @@ impl<'a> Parser<'a> {
                 .filter(|_| self.case_line_ends(word).is_some())
         };
         self.header = header;
+        if let Some(body) = &block {
+            self.mark_case_value(pos, body);
+        }
         block
     }
 
@@ -629,7 +620,6 @@ impl<'a> Parser<'a> {
 
     /// `: value` as a branch of `if`.
     pub(super) fn short_branch(&mut self) -> Option<ValueBlock> {
-        self.not_printed(self.pos());
         self.second_colon("`if`");
         if self.block_behind_colon("if …") {
             return self.value_block();

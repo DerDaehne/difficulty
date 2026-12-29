@@ -10,7 +10,7 @@
 dif check [--json] main.dif    # syntax, names, types; one JSON object per line with --json
 dif check --hints main.dif     # also notes: H1 parameter copied per call, H2 needless type
 dif fix [--hints] path         # apply each `fix` to a file or folder
-dif fmt [--check] path  # tidy layout
+dif fmt [--check] path  # tidy, short forms
 dif run main.dif [args]        # compile via C11 and run
 dif build main.dif -o prog     # native program (needs cc, gcc, clang or $CC)
 dif test [path] [filter] [--all] [--json]   # run the `test` blocks, see part 2b

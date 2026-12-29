@@ -6,7 +6,7 @@
 //! functions change their `mut` parameters and `self` and which have an effect
 //! (R6, R7, R13). The second pass reports, using those derived facts.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::Hash;
 
 use crate::ast::*;
@@ -2757,6 +2757,9 @@ impl<'a> Checker<'a> {
                 if over != Ty::Err && over != Ty::Named(eid) {
                     return wrong(self, key, Ty::Named(eid), *pos);
                 }
+                if !short {
+                    self.note_full_pattern(eid, over, name, *pos);
+                }
                 if let Some(bs) = binds {
                     if values > 1 {
                         self.several_values(&key, *pos);
@@ -3146,7 +3149,15 @@ impl<'a> Checker<'a> {
             },
             ExprKind::Paren(x) => self.expr(x),
             ExprKind::Unary(op, x) => self.unary(op, x, e.pos),
-            ExprKind::Binary(op, l, r, opos) => self.binary(op, l, r, *opos),
+            ExprKind::Binary(op, l, r, opos) => {
+                let found = self.binary(op, l, r, *opos);
+                // a generic variant on the left takes its types from the right and tells none
+                if matches!(*op, "==" | "!=") && !self.types_from_other_operand(l) {
+                    let left = self.exprs.get(&(l.pos.offset, l.end)).copied();
+                    self.note_compared(left.unwrap_or(Ty::Err), r);
+                }
+                found
+            }
             ExprKind::Call(f, args) => self.call(e, f, args, place),
             ExprKind::Field(base, name) => {
                 if let Some(r) = self.generic_variant(e, base, name, None, place) {
@@ -4765,6 +4776,9 @@ impl<'a> Checker<'a> {
                 self.settle(want, t, v, e)
             }
         };
+        if !matches!(site, Site::Compare) {
+            self.note_full_name(want, e);
+        }
         self.exprs.insert((e.pos.offset, e.end), r.0);
         r
     }
@@ -4801,6 +4815,9 @@ impl<'a> Checker<'a> {
                 Some(found) => found,
                 None => {
                     let (t, v) = self.expr(x);
+                    if let Some(w) = inner_want {
+                        self.note_full_name(w, x);
+                    }
                     self.finish(t, v, x, inner_want)
                 }
             },
@@ -4898,6 +4915,7 @@ impl<'a> Checker<'a> {
             return;
         }
         if let (Some(c), Some((eid, name))) = (cause, self.cause_variant(f, &o.alt)) {
+            self.note_full_name(f, &o.alt);
             if Ty::Named(eid) == f {
                 let Kind::Enum(vs) = &self.types[eid as usize].kind else {
                     return;

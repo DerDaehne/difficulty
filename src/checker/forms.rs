@@ -1,5 +1,5 @@
 //! The canonical forms that need types (spec §0.3b): where `x` may stand for `some(x)`, and
-//! struct literals whose fields may change places. Only `dif fmt` reads them.
+//! struct literals whose fields may change places, and variants that need no enum. Only `dif fmt` reads them.
 
 use super::*;
 
@@ -20,7 +20,11 @@ pub struct Forms {
     pub(crate) wrapped: BTreeMap<Span, Span>,
     /// By the span of the literal.
     pub(crate) unordered: BTreeMap<Span, Unordered>,
-    /// `some(x)` that has to stay, whatever its place.
+    /// Where `E.V` starts that may be `V`.
+    pub(crate) full_names: BTreeSet<u32>,
+    /// By the offset of a call behind the `:` of a body: does it give the value?
+    pub(crate) gives: HashMap<u32, bool>,
+    /// `some(x)` and `E.V` that have to stay, whatever their place.
     kept: HashSet<Span>,
     /// Struct literals that leave a field to its default, which may abort.
     defaulted: HashSet<Span>,
@@ -30,6 +34,8 @@ impl Forms {
     pub(super) fn without_kept(mut self) -> Self {
         let kept = std::mem::take(&mut self.kept);
         self.wrapped.retain(|at, _| !kept.contains(at));
+        let names: HashSet<u32> = kept.iter().map(|at| at.0).collect();
+        self.full_names.retain(|at| !names.contains(at));
         self
     }
 }
@@ -38,7 +44,59 @@ fn span(e: &Expr) -> Span {
     (e.pos.offset, e.end)
 }
 
+/// `E` and `V` of `E.V` or `E.V(…)`.
+fn full_name(e: &Expr) -> Option<(&Expr, &str)> {
+    let name = match &e.kind {
+        ExprKind::Call(f, _) => f,
+        _ => e,
+    };
+    match &name.kind {
+        ExprKind::Field(base, v) => Some((base, v)),
+        _ => None,
+    }
+}
+
 impl<'a> Checker<'a> {
+    /// Notes the variant `E.V` at the place `want`, if `V` alone means the same there.
+    pub(super) fn note_full_name(&mut self, want: Ty, e: &Expr) {
+        let Some((base, name)) = full_name(e) else {
+            return;
+        };
+        let known = self.enum_bases.get(&span(base)).copied();
+        let written = known.or_else(|| self.enum_of(base));
+        if written.is_some() && written == self.enum_at(want) && self.needs_no_enum(name) {
+            self.forms.full_names.insert(base.pos.offset);
+        }
+    }
+
+    /// The right side of `==`, whose place is the left one: see `names_a_variant`.
+    pub(super) fn note_compared(&mut self, want: Ty, e: &Expr) {
+        match &e.kind {
+            ExprKind::Paren(x) | ExprKind::SomeVal(x) => self.note_compared(want, x),
+            ExprKind::ListLit(items) => {
+                if let Ty::List(i) = self.peeled(want) {
+                    let element = self.lists[i as usize];
+                    items.iter().for_each(|x| self.note_compared(element, x));
+                }
+            }
+            _ => self.note_full_name(want, e),
+        }
+    }
+
+    pub(super) fn note_full_pattern(&mut self, id: u32, over: Ty, name: &str, pos: Pos) {
+        if self.enum_at(over) == Some(id) && self.needs_no_enum(name) {
+            self.forms.full_names.insert(pos.offset);
+        }
+    }
+
+    fn needs_no_enum(&self, variant: &str) -> bool {
+        crate::ast::could_be_variant(variant) && self.other_meaning(variant).is_none()
+    }
+
+    pub(super) fn note_gives(&mut self, e: &Expr, value: bool) {
+        self.forms.gives.insert(e.pos.offset, value);
+    }
+
     /// Notes `some(x)`, which fits its place `want`, if `x` alone is the same value there.
     pub(super) fn note_some(&mut self, want: Ty, e: &Expr, x: &Expr) {
         let optional = match want {
@@ -89,6 +147,44 @@ impl<'a> Checker<'a> {
                 args.iter().take(1).for_each(|x| self.keep_some(x, true));
             }
             _ => {}
+        }
+    }
+
+    /// `a` tells a type parameter: the variants in it need their enum for that, and a function
+    /// literal its return type.
+    pub(super) fn keep_full_names(&mut self, a: &Expr) {
+        match &a.kind {
+            ExprKind::Paren(x) | ExprKind::Named(_, x) => self.keep_full_names(x),
+            ExprKind::SomeVal(x) | ExprKind::ErrVal(x) => self.keep_full_names(x),
+            ExprKind::ListLit(items) => items.iter().for_each(|x| self.keep_full_names(x)),
+            ExprKind::MapLit(entries) => {
+                for (k, v) in entries {
+                    self.keep_full_names(k);
+                    self.keep_full_names(v);
+                }
+            }
+            ExprKind::IfExpr(branches, last) => {
+                let blocks = branches.iter().map(|b| &b.1).chain([&**last]);
+                for value in blocks.filter_map(|b| b.value.as_ref()) {
+                    self.keep_full_names(value);
+                }
+            }
+            ExprKind::SwitchExpr(s) => {
+                for value in s.blocks().filter_map(|b| b.value.as_ref()) {
+                    self.keep_full_names(value);
+                }
+            }
+            ExprKind::Call(f, args) if is_name(f, "repeat") => {
+                args.iter().take(1).for_each(|x| self.keep_full_names(x));
+            }
+            ExprKind::FuncLit(_) => {
+                self.untold_literals.insert(a.pos.offset);
+            }
+            _ => {
+                if let Some((base, _)) = full_name(a) {
+                    self.forms.kept.insert(span(base));
+                }
+            }
         }
     }
 
