@@ -628,7 +628,7 @@ fn command_rewrites_expect_panic_with_a_block_and_a_second_run_changes_nothing()
 main.dif:5
   - \t}
   + \t})
-fixed 2 in main.dif
+fixed 1 in main.dif
 ";
     assert_eq!(
         d.dif(&["fix", "main.dif"]),

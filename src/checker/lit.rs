@@ -378,7 +378,11 @@ impl<'a> Checker<'a> {
                     (true, true) => " ",
                     (true, false) => ", ",
                 };
-                let ty = self.code_ty(pt);
+                // a void literal gets its type from the parameter
+                let ty = match self.code_ty(pt) {
+                    ty if ty == "void()" => "()".to_string(),
+                    ty => ty,
+                };
                 let (head, shown) = if before.contains('\n') {
                     let comma = if args.is_empty() { "" } else { ", " };
                     (format!("{}(…", self.text(f)), comma)

@@ -1667,7 +1667,7 @@ void twice(void() f) {
 
 void main() { twice() { print(1) } }
 -- 6:23 R26.block_argument: the block after the call of `twice` is not an argument
-   pass a function literal: twice(void() { … })
+   pass a function literal: twice(() { … })
 ->
 void twice(void() f) {
 	f()
