@@ -2588,7 +2588,15 @@ fn struct_literals(src: &str) -> Vec<Vec<(usize, usize)>> {
 /// the text is the test case, tests/fmt holds inputs of the layout, the programs of tests/forms
 /// test the forms `dif fmt` removes, and editors/sample is the sample for highlighting and
 /// indentation, with `some(x)` and blocks over several lines.
-const OTHER_FORMS: [&str; 4] = ["editors/sample", "tests/err", "tests/fmt", "tests/forms"];
+/// The last two show on the web page what `dif fix` and `dif fmt` do.
+const OTHER_FORMS: [&str; 6] = [
+    "editors/sample",
+    "tests/err",
+    "tests/fmt",
+    "tests/forms",
+    "site/examples/fix.dif",
+    "site/examples/messy.dif",
+];
 
 /// Programs of several files, one per folder; some do not parse on purpose.
 const MODULE_CASES: &str = "tests/modules";
