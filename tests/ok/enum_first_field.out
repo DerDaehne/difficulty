@@ -1,0 +1,10 @@
+ok(Entry{size: Size.Large, n: 7})
+err("negative")
+ok(Counted{kind: Kind.Named("n8"), ns: [8]})
+err("negative")
+ok(Entry{size: Size.Small, n: 1})
+[]
+some(Entry{size: Size.Large, n: 2})
+ok(Counted{kind: Kind.Named("a"), ns: []})
+[]
+some(Counted{kind: Kind.File, ns: [3]})

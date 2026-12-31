@@ -1,0 +1,55 @@
+// A struct whose first field is an enum, as the value of a result: gcc must not warn.
+enum Kind {
+	File
+	Named(str name)
+}
+
+enum Size {
+	Small
+	Large
+}
+
+struct Entry {
+	Size size
+	int n
+}
+
+struct Counted {
+	Kind kind
+	[]int ns
+}
+
+Size size_of(int n): if n > 5: Large else: Small
+
+Kind kind_of(int n): if n > 5: Named("n{n}") else: File
+
+Entry!str entry(int n) {
+	if n < 0: return err "negative"
+	return Entry{size: size_of(n), n}
+}
+
+Counted!str counted(int n) {
+	if n < 0: return err "negative"
+	return Counted{kind: kind_of(n), ns: [n]}
+}
+
+Entry!str removed(mut []Entry entries): entries.remove(0)
+
+Counted!str counted_removed(mut []Counted entries): entries.remove(0)
+
+void main() {
+	print(entry(7))
+	print(entry(-1))
+	print(counted(8))
+	print(counted(-1))
+	[]Entry entries = [Entry{size: Small, n: 1}, Entry{size: Large, n: 2}]
+	print(removed(mut entries))
+	?Entry last = entries.pop()
+	print(entries)
+	print(last)
+	[]Counted more = [Counted{kind: Named("a"), ns: []}, Counted{kind: File, ns: [3]}]
+	print(counted_removed(mut more))
+	?Counted end = more.pop()
+	print(more)
+	print(end)
+}

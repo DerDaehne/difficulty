@@ -1563,11 +1563,13 @@ impl<'a> Emitter<'a> {
         c
     }
 
-    /// The C initializer of an empty temporary.
+    /// The C initializer of an empty place. A struct gets `{}`: inside another initializer gcc warns
+    /// about `{0}` if the first field is a struct too. A number cannot: older compilers refuse it.
     fn zero_init(&self, t: Ty) -> String {
         match t {
             Ty::Str => "DIF_EMPTY".into(),
             Ty::List(_) | Ty::Map(_) => "NULL".into(),
+            Ty::Named(_) => "{}".into(),
             _ => "{0}".into(),
         }
     }
@@ -2922,7 +2924,7 @@ impl<'a> Emitter<'a> {
         } else {
             let s = format!("l{}", self.uid);
             self.uid += 1;
-            let start = format!("({{ {} {s} = {{0}}; ", self.c_ty(t));
+            let start = format!("({{ {} {s} = {}; ", self.c_ty(t), self.zero_init(t));
             (s.clone(), start, format!("{s}; }})"))
         }
     }

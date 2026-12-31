@@ -521,8 +521,10 @@ impl<'a> Emitter<'a> {
                 )
             }
             "remove" => format!(
-                "({{ {ect} x_ = {{0}}; dif_list_remove(&{d}, {}, {}, &x_, {at}); x_; }})",
-                v[0], v[1]
+                "({{ {ect} x_ = {empty}; dif_list_remove(&{d}, {}, {}, &x_, {at}); x_; }})",
+                v[0],
+                v[1],
+                empty = self.zero_init(el)
             ),
             "first" | "last" => {
                 let opt = self.c_ty(self.ty(e));
