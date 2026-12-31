@@ -2496,6 +2496,7 @@ Teil 2c ergänzt (alle Meldungen auf englisch, wie in Teil 1; `<…>` sind die t
 | `repeat` und `str.repeat` mit negativer Anzahl | `repeat count <n> is negative` |
 | `fixed(n)` mit `n > 20` oder `n < 0` | `fixed: <n> digits, at most 20` bzw. `fixed: <n> digits, at least 0` |
 | `split` mit leerem Trenner | `split needs a non-empty separator` |
+| `split_once` mit leerem Trenner | `split_once needs a non-empty separator` |
 | `replace` mit leerem Suchtext | `replace needs a non-empty text to find` |
 | `NaN` als Schlüssel einer Map | `NaN cannot be a map key` |
 | gleiche Elemente zweimal mit `mut` in einem Aufruf (R6) | `overlapping mut arguments: index <i>` |
@@ -4334,6 +4335,7 @@ Ein `str` ist unveränderlich (R5, Teil 2c). Längen, Positionen und `slice` zä
 | `rune s[int i]` | das Zeichen, das am Byte `i` beginnt; außerhalb oder mitten in einem Zeichen bricht ab | |
 | `[]rune str.runes()` | die Codepoints in Reihenfolge | |
 | `[]str str.split(str sep)` | teilt an jedem `sep`, von links, ohne Überlappung; aufeinanderfolgende `sep` geben leere Texte; `"".split(",")` ist `[""]`; leeres `sep` bricht ab | |
+| `?[]str str.split_once(str sep)` | die beiden Texte vor und hinter dem ersten `sep`, also eine Liste mit genau zwei Elementen; `none`, wenn `sep` nicht vorkommt; leeres `sep` bricht ab | |
 | `[]str str.lines()` | teilt an `\n`; ein `\r` direkt vor dem Zeilenende entfällt in jeder Zeile, auch in der letzten ohne `\n`; ein letzter Zeilenumbruch erzeugt keine leere Zeile; `""` gibt `[]` | |
 | `str str.trim()`, `trim_start()`, `trim_end()` | entfernt Leerraum an beiden Enden, am Anfang, am Ende | |
 | `str str.lower()`, `upper()` | jedes Zeichen einzeln in Klein- bzw. Großbuchstaben (einfache Fallzuordnung); der Rest bleibt | |
@@ -4380,6 +4382,14 @@ print('x'.to_digit())
 ```
 
 Ausgabe: `HALLO, WELT`, `15`, `4`, `2`, `["a", "b", "", "c"]`, `["a", "b"]`, `al`, `lo`, `some(2)`, `none`, `42`, `none`, `some(7)`, `some(-150)`, `ababab`, `a+b+c`, `äpfel`, `STRAßE`, `true`, `true`, `true`, `some(7)`, `none`.
+
+Das erste Wort und der Rest einer Zeile; ohne Trenner ist die ganze Zeile das erste Wort:
+
+```dif snippet
+str line = "say good morning"
+[]str words = line.split_once(" ") ?? [line, ""]
+print("{words[0]}: {words[1]}")
+```
 
 ```dif panic "slice 1..2 is not on character boundaries"
 str s = "äö"

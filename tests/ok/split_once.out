@@ -1,0 +1,18 @@
+some(["say", "good  morning"])
+none
+none
+some(["", "b"])
+some(["a", ""])
+some(["", ""])
+some(["a", "b"])
+some(["", ""])
+none
+some(["", "a"])
+some(["Größe", "groß→er"])
+some(["", "ber"])
+some(["ä", ""])
+some(["k", "v: w"])
+some(Setting{name: "size", value: "3 = x"})
+none
+gone ["move", "30"]
+go|e

@@ -7,7 +7,7 @@
 ## Tools
 
 ```
-dif check [--json] main.dif    # syntax, names, types; one JSON object per line with --json
+dif check [--json] main.dif    # syntax, names, types; JSON lines with --json
 dif check --hints main.dif     # also notes: H1 copy per call, H2 shorter form
 dif fix [--hints] path         # apply each `fix` to a file or folder
 dif fmt [--check] path  # tidy, short forms
@@ -358,17 +358,17 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
 
 - **Numbers (R8, R29).** `int i8 i16 i32 u8 u16 u32 u64 f64 rune`; they never mix, also not
   `int` and `i32`. A literal takes the type of its place (`u8 b = 200`, `f64 x = 3`); a float
-  literal only `f64`. Each width aborts on overflow; `wrap_add` `wrap_sub` `wrap_mul` wrap at
-  its own width. `f64` is IEEE (`1.0 / 0.0` is `inf`, `NaN != NaN`, `%` is fmod); text is the
+  literal only `f64`. Each width aborts on overflow; `wrap_add` `wrap_sub` `wrap_mul` wrap. `f64` is IEEE (`1.0 / 0.0` is `inf`, `NaN != NaN`, `%` is fmod); text is the
   shortest digits that read back (`22.5`, `1e21`). No `{x:…}` formats, only methods giving
   `str`: `x.fixed(2)` (f64), `n.pad(3, '0')` `007`, `(-5).pad(4, '0')` `-005` (any int, any
   rune fill), `s.pad_left(8)`, `s.pad_right(8)`; widths count codepoints, never cut.
 - **Conversions (R31).** `T(x)` is exact or aborts (`u8(300)`: `300 does not fit in u8`;
   `int(2.5)`: `2.5 is not an exact int`): between ints, `f64(n)`, `int(x.round())`, `rune(n)`,
-  `str(r)`. `n.to_u8()` gives `?u8`. Nothing converts by itself.
+  `str(r)`. `n.to_u8()` is `?u8`. Nothing converts by itself.
 - **`str` and `rune`.** `'a'` is a `rune`; `s[i]` is the rune at byte `i` (mid-rune: abort).
   `len()`, `find`, `slice(a, b)`, `slice(a)` (the rest) count bytes; `s.runes()` lists all (`s.runes()[i]`: the i-th). A digit `c`: `int(c) - int('0')`. Methods: `split lines trim trim_start trim_end lower upper contains starts_with
   ends_with find replace repeat pad_left pad_right parse_int parse_f64 is_empty`; `rune`: `is_digit is_letter is_space to_digit` (`?int`, only `0`–`9`).
+  `s.split_once("=")` `?[]str`: both parts.
 - **Lists `[]T` (R5); no fixed-size `[N]T`.** Values: `ys = xs` copies
   (copy-on-write inside, `push` is O(1)). `xs[i]` is checked (abort, R14);
   `xs[i] = v`, `xs[i].f = v`, `normalize(mut xs[i])` write. Methods: `len is_empty push pop insert
@@ -401,7 +401,7 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
   `random.pick(mut r, xs)` `?T`, `random.shuffle(mut r, mut xs)`. Not for passwords or keys. `math.PI`.
 - **Text (R28).** `[1, 2]`, `["a"]`, `{"k": 1}`, `['a']`: `str` and `rune` inside are quoted;
   `==` works on all, `<` only on numbers, `rune`, `str`.
-- **Aborts (R14).** Index or slice out of range, `T(x)` inexact, negative `repeat`, empty `split`
+- **Aborts (R14).** Index or slice out of range, `T(x)` inexact, negative `repeat`, empty
   separator, `NaN` as a map key, two `mut` elements with the same index, `assert(false)` (shows
   operand values like `expect`, 200 characters each). `out of memory` has no line.
 

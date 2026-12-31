@@ -1221,6 +1221,14 @@ DIF_FN(dif_list *, dif_str_split, (dif_str s, dif_str sep, int l, int c)) {
         i = end + sep.n;
     }
 }
+// The texts before and after the first `sep`, NULL without one.
+DIF_FN(dif_list *, dif_str_split_once, (dif_str s, dif_str sep, int l, int c)) {
+    if (sep.n == 0) dif_panic("split_once needs a non-empty separator", l, c);
+    int64_t at = dif_find(s, sep);
+    if (at < 0) return NULL;
+    dif_str parts[] = {dif_str_sub(s, 0, at), dif_str_sub(s, at + sep.n, s.n)};
+    return dif_list_from(&dif_ty_str, parts, 2);
+}
 DIF_FN(dif_list *, dif_str_lines, (dif_str s)) {
     dif_list *r = NULL;
     int64_t i = 0;

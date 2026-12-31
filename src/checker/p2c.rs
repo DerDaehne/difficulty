@@ -33,6 +33,7 @@ const STR_METHODS: &[&str] = &[
     "is_empty",
     "runes",
     "split",
+    "split_once",
     "lines",
     "trim",
     "trim_start",
@@ -1135,6 +1136,10 @@ impl<'a> Checker<'a> {
                 "is_empty" => sig(&[], boolean, false),
                 "runes" => sig(&[], self.list(Ty::Rune), false),
                 "split" => sig(&[st], self.list(st), false),
+                "split_once" => {
+                    let parts = self.list(st);
+                    sig(&[st], self.opt(parts), false)
+                }
                 "lines" => sig(&[], self.list(st), false),
                 "trim" | "trim_start" | "trim_end" | "lower" | "upper" => sig(&[], st, false),
                 "contains" | "starts_with" | "ends_with" => sig(&[st], boolean, false),

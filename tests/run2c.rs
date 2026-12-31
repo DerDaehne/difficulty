@@ -180,6 +180,10 @@ fn aborts_of_part_2c() {
             "slice 1..4 is not on character boundaries (main.dif:2:16)",
         ),
         (
+            "str sep = \"\"\nprint(\"ab\".split_once(sep))",
+            "split_once needs a non-empty separator (main.dif:3:16)",
+        ),
+        (
             "print(\"ab\".slice(0, 3))",
             "slice 0..3 out of bounds for length 2 (main.dif:2:16)",
         ),

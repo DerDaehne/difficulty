@@ -404,6 +404,13 @@ impl<'a> Emitter<'a> {
             "is_empty" => format!("({}.n == 0)", v[0]),
             "runes" => format!("dif_str_runes({})", v[0]),
             "split" => format!("dif_str_split({}, {}, {at})", v[0], v[1]),
+            "split_once" => {
+                let setup = format!(
+                    "dif_list *r_ = dif_str_split_once({}, {}, {at});",
+                    v[0], v[1]
+                );
+                self.some_if(self.ty(e), &setup, "r_", "r_")
+            }
             "lines" => format!("dif_str_lines({})", v[0]),
             "trim" => format!("dif_str_trim({}, true, true)", v[0]),
             "trim_start" => format!("dif_str_trim({}, true, false)", v[0]),

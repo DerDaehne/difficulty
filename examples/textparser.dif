@@ -51,12 +51,10 @@ Value!ParseErr parse_value(int line, str text) {
 
 // `line` is not blank and not a comment.
 Entry!ParseErr parse_entry(int no, str line) {
-	?int eq = line.find("=")
-	if eq == none: return err NoEquals(no)
-	int at = eq ?? 0
-	str key = line.slice(0, at).trim()
+	[]str parts = try line.split_once("=") or NoEquals(no)
+	str key = parts[0].trim()
 	if key == "": return err EmptyKey(no)
-	Value value = try parse_value(no, line.slice(at + 1).trim())
+	Value value = try parse_value(no, parts[1].trim())
 	return Entry{key, value}
 }
 

@@ -1,0 +1,5 @@
+// expect: error[R8] 3:16
+void main() {
+	[]str parts = "a=b".split_once("=")
+	print(parts)
+}
