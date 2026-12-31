@@ -67,15 +67,15 @@ def numbered(label, lines, language, message=None, first=1, fresh=None):
 
 
 def listing(label, content, kind, attributes=""):
-    return f'<pre class="{kind}" role="group" aria-label="{html.escape(label)}"{attributes}><code>{content}</code></pre>'
+    return f'<pre class="{kind}" role="group" aria-label="{html.escape(label)}"{attributes}><code lang="en">{content}</code></pre>'
 
 
-def terminal(steps):
-    """Commands with what they printed; an output that is already HTML comes as Html."""
+def terminal(steps, words):
+    """Commands with what they printed, `words` are the labels in the language of the page; an output that is already HTML comes as Html."""
     rows = []
     for command, output in steps:
         rows.append(f'<span class="command">{html.escape(command, quote=False)}\n</span>')
         if output:
             rows.append(output if isinstance(output, Html) else html.escape(output + "\n", quote=False))
-    shown = listing(f"Terminal: {steps[0][0]}", "".join(rows), "terminal")
-    return f'<div class="output"><p class="rk-kicker">output</p>{shown}</div>'
+    shown = listing(f"{words['terminal']}: {steps[0][0]}", "".join(rows), "terminal")
+    return f'<div class="output"><p class="rk-kicker">{words["output"]}</p>{shown}</div>'

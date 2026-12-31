@@ -1,0 +1,230 @@
+# The texts of the pages in German. A key that only one language has stops the build.
+[front.head]
+title = 'difficulty, eine kompilierte Sprache, die sich liest wie C'
+description = 'difficulty ist eine kleine kompilierte Sprache. Sie liest sich wie C, hält bei Fehlern an, statt zu raten, und sagt, wie es richtig geht.'
+
+[front.nav]
+link1 = 'zum Inhalt springen'
+label1 = 'Auf dieser Seite'
+link2 = 'Fehler, die auffallen'
+link3 = 'neben C und Rust'
+link4 = 'Werkzeuge'
+link5 = 'Zahlen'
+link6 = 'installieren'
+link7 = 'Tutorial'
+link8 = 'was noch fehlt'
+
+[front.opening]
+p1 = 'Schwierig ist nur der Name.'
+p2 = 'Eine kleine kompilierte Sprache, die sich liest wie C und dir sagt, was schiefgegangen ist. Es gibt keine Zeiger und kein null, und keine Rechnung läuft still über.'
+p3 = 'Dieser Roboter ist ein Wert. Eine Methode, die ihn ändert, sagt das mit <code>mut self</code>. Beim Bauen entsteht ein einzelnes kleines Programm, das direkt auf deinem Rechner läuft.'
+
+[front.different]
+title = 'Fehler, die auffallen'
+heading1 = 'Keine Änderung geht verloren'
+p1 = 'Wer einen <code>struct</code> zuweist, kopiert ihn. Dieses Programm lädt also eine Kopie auf, und der Roboter selbst bleibt schwach. Viele Sprachen nehmen das hin.'
+p2 = 'difficulty zeigt auf die Zeile, in der die Änderung ins Leere geht.'
+heading2 = 'Kein null, und Fehler stehen im Typ'
+p3 = '<code>int!PlanErr</code> ist eine Zahl oder ein Fehler. <code>?int</code> ist eine Zahl oder <code>none</code>. An die Zahl kommst du erst, wenn auch der andere Fall geklärt ist. <code>try</code> gibt den Fehler an den Aufrufer weiter, <code>??</code> setzt einen Ersatzwert ein.'
+heading3 = 'Jeder Fall ist bedacht'
+p4 = 'Ein <code>switch</code> über ein <code>enum</code> behandelt jede Variante. Bekommt dein Roboter einen neuen Zustand, nennt dir der Compiler jede Stelle, die ihn noch nicht kennt.'
+heading4 = 'Anhalten statt raten'
+p5 = 'Wird ein int zu groß, fängt er nicht von unten wieder an. Ein Index hinter dem Ende liest keinen fremden Speicher. Das Programm hält an und zeigt die Werte, die dazu geführt haben.'
+
+[front.with]
+title = 'Was du dazubekommst'
+heading1 = 'Tests gehören zur Sprache'
+p1 = 'Ein <code>test</code> steht neben dem Code, den er prüft. Schlägt er fehl, siehst du die Werte beider Seiten. Eine Bibliothek musst du dir dafür nicht aussuchen.'
+heading2 = 'Meldungen, die weiterhelfen'
+p2 = 'Jede Meldung sagt, was du stattdessen schreiben kannst. Wo die Antwort sicher ist, schreibt <code>dif fix</code> sie für dich hin. Hier ersetzt es vier Gewohnheiten aus anderen Sprachen.'
+heading3 = 'Ein Doppelpunkt heißt „ergibt“'
+p3 = 'Eine kurze Form für alles, was in eine Zeile passt: eine Funktion, eine Auswahl, eine Schleife oder eine Funktion, die du übergibst. Für mehrere Zeilen gibt es geschweifte Klammern.'
+
+[front.compare]
+title = 'Neben C und Rust'
+p1 = 'Dreimal derselbe Roboter. Er läuft, bis die Batterie nicht mehr reicht. Alle drei Programme kompilieren ohne Warnung und geben dieselben drei Zeilen aus.'
+p2 = 'Der Fehler gehört zum Rückgabetyp. Wer ihn übergeht, bekommt kein Programm. Bei einem Überlauf hält das Programm an.'
+p3 = 'Du bestimmst über jedes Byte. Dass der <code>bool</code> wichtig ist, bleibt eine Absprache, außer du ergänzt ein Attribut für den Compiler. Ein Überlauf ist nicht definiert.'
+p4 = 'Auch hier steht der Fehler im Typ. Wer ihn übergeht, bekommt eine Warnung. Rust gibt dir mehr Kontrolle über den Speicher, dafür lernst du Ownership. Ein Überlauf fängt in Release-Builds normalerweise von vorn an.'
+
+[front.tools]
+title = 'Ein Programm, alle Werkzeuge'
+p1 = '<code>dif</code> prüft, repariert, formatiert, testet, startet und baut. Einstellen musst du nichts.'
+p2 = 'Schreibt ein einzelnes natives Programm. difficulty macht aus deinem Code C und gibt es an den C-Compiler auf deinem Rechner weiter.'
+p3 = 'Ein Layout für alle. Eine Funktion, die nur einen Wert zurückgibt, bekommt die kurze Form.'
+p4 = 'Dieselbe Meldung für Editoren, Skripte und KI-Agenten: ein Objekt je Zeile, mit Regel, Stelle und Hinweis.'
+p5 = 'Für Menschen und KI-Agenten gelten hier dieselben Regeln. Für jede Sache gibt es eine Schreibweise. Die ganze Sprache steht in <a href="{{source}}/blob/main/llms.txt">llms.txt</a> (auf Englisch), und die Datei ist kurz genug für einen Prompt.'
+
+[front.numbers]
+title = 'Zahlen, auch die verfehlten'
+p1 = 'Jede Zahl hatte ein Ziel, bevor gemessen wurde. Zwei der sieben Ziele sind heute verfehlt, beide im Vergleich mit C.'
+th1 = 'was'
+th2 = 'Ziel'
+th3 = 'gemessen'
+th4 = 'Ergebnis'
+p2 = 'AMD Ryzen 7 7800X3D, x86_64 Linux, gcc 16.2.0 mit <code>-O2</code>, gemessen als vergangene Zeit. Die Messungen stammen aus verschiedenen Ständen der Entwicklung, nicht alle von der aktuellen Version. Befehle, Läufe und Streuung: <a href="{{source}}/blob/main/docs/measurements.md">docs/measurements.md</a>.'
+met = 'erreicht'
+missed = 'verfehlt'
+rows = [
+	['Größe des Programms „Hallo Welt“', 'höchstens 16 KB', '14.512 Bytes'],
+	['10.922 Zeilen in einer Datei prüfen', 'unter 100 ms', '28 ms'],
+	['„Hallo Welt“ kompilieren und starten', 'unter 300 ms', '74 ms'],
+	['1.000.000 Zahlen an eine Liste anhängen', 'unter 50 ms', '7,2 ms'],
+	['Wörter in 10 MB zählen, gegen Python', 'höchstens die halbe Zeit', 'das 0,26-Fache'],
+	['Wörter in 10 MB zählen, gegen C', 'höchstens das 2-Fache von C', 'das 2,3- bis 2,7-Fache'],
+	['fib(38), gegen C ohne Prüfung auf Überlauf', 'höchstens das 1,5-Fache von C', 'das 1,7-Fache (77 ms, C 46 ms)'],
+]
+
+[front.get]
+p1 = 'Und dann bau etwas: <a href="tutorial/">Ein kleiner Roboter</a> ist ein Tutorial für etwa eine halbe Stunde. Der Text ist deutsch, der Code englisch.'
+
+[front.missing]
+title = 'Was heute noch fehlt'
+heading1 = 'Es ändert sich noch etwas'
+p1 = 'Bis zur Version 1.0 kann es sein, dass du deinen Code für eine neue Version anpassen musst.'
+heading2 = 'Nur Linux'
+p2 = 'Dort wird getestet. Vielleicht läuft difficulty auch auf anderen Systemen, geprüft hat das noch niemand.'
+heading3 = 'Eine kleine Bibliothek'
+p3 = 'Text, Listen, Maps, Dateien, Ordner, Zeit, Zufallszahlen und Mathematik sind da. JSON und Netzwerk fehlen.'
+heading4 = 'Keine anderen Programme'
+p4 = 'Die Bibliothek kann noch keine anderen Programme starten.'
+
+[tutorial.head]
+title = 'Ein kleiner Roboter, ein Tutorial für difficulty'
+description = 'Lerne difficulty mit einem kleinen Roboter im Terminal: sechs Kapitel, sechs vollständige Programme, etwa eine halbe Stunde.'
+
+[tutorial.nav]
+link1 = 'zum Inhalt springen'
+label1 = 'Seiten und Kapitel'
+link3 = 'installieren'
+link4 = '1 Wert'
+link5 = '2 Methoden'
+link6 = '3 Befehle'
+link7 = '4 Fehler'
+link8 = '5 Tests'
+link9 = '6 Dateien'
+
+[tutorial.opening]
+title = 'Ein kleiner Roboter'
+p1 = 'Bau ein Programm, das auf dich hört.'
+p2 = 'Du kannst programmieren, und difficulty ist neu für dich. In etwa einer halben Stunde hast du einen Roboter im Terminal. Er heißt Rob, läuft, bis seine Batterie nicht mehr reicht, und merkt sich, was du ihm sagst.'
+p3 = 'Es gibt sechs Kapitel. Jedes ist ein vollständiges Programm und endet mit einer kleinen Aufgabe. Der Code und Robs Antworten sind englisch.'
+
+[tutorial.get]
+heading1 = 'Dann ein Ordner für Rob'
+p1 = 'Alle Programme dieser Seite kommen in einen neuen Ordner. Nutzt du Nix, dann starte zuerst <code>nix shell github:DerDaehne/difficulty</code>. Danach kennt dieses Terminal <code>dif</code>.'
+label1 = 'Einen Ordner für den Roboter anlegen'
+
+[tutorial.value]
+title = '1. Rob ist ein Wert'
+p1 = 'Speichere dieses Programm als <code>robot.dif</code> in deinem neuen Ordner und starte es mit <code>dif run robot.dif</code>.'
+p2 = 'Ein <code>struct</code> fasst Felder zusammen. Der Typ steht vor dem Namen, wie in&nbsp;C. Ein Feld kann einen Vorgabewert haben. Darum reicht <code>Robot{name: "Rob"}</code> für einen ganzen Roboter.'
+p3 = '<code>print</code> zeigt jeden Wert, auch einen ganzen Roboter. In einem Text setzt <code>{…}</code> einen Wert ein. Ein Programm beginnt in <code>main</code>.'
+p4 = 'Blöcke sind mit Tabs eingerückt. Darum musst du dich nicht kümmern: <code>dif fmt robot.dif</code> bringt jedes Programm in diese Form.'
+heading1 = 'Wenn der Typ fehlt'
+p5 = 'In manchen Sprachen entsteht eine Variable bei der ersten Zuweisung. Vertippst du dich dann im Namen, hast du zwei. Hier entsteht eine Variable nur, wenn du sie mit ihrem Typ anlegst.'
+p6 = 'Der Hinweis ist genau die Zeile, die du brauchst. Die zweite Meldung folgt nur aus der ersten. Behebe also die erste und starte noch einmal.'
+heading2 = 'Probier es aus'
+p7 = 'Mach einen zweiten Roboter: <code>Robot{name: "Ada", battery: 3}</code>. Gib aus, ob die beiden gleich sind. <code>==</code> vergleicht jedes Feld.'
+
+[tutorial.methods]
+title = '2. Rob bewegt sich'
+p1 = 'Ersetze die ganze Datei durch dieses Programm. Zeilen mit einem <code>+</code> sind neu oder geändert.'
+p2 = 'Eine Methode ist eine Funktion, vor deren Namen ein Typ steht: <code>Robot.move</code>. In ihr ist <code>self</code> der Roboter, der beim Aufruf vor dem Punkt steht.'
+p3 = '<code>mut self</code> sagt, dass die Methode den Roboter ändert. <code>status</code> liest nur, darum fehlt es dort. Ob sich dein Wert ändern kann, siehst du also schon in der ersten Zeile einer Methode.'
+p4 = 'Ein Doppelpunkt heißt „ergibt“. Besteht der Rumpf aus einer einzigen Anweisung, steht sie hinter dem Doppelpunkt und braucht keine Klammern. Auch das <code>return</code> entfällt dort.'
+heading1 = 'Wenn du <code>mut self</code> vergisst'
+p5 = 'Wer einen Wert weitergibt, gibt eine Kopie weiter. Das gilt auch für <code>self</code>. Ohne <code>mut</code> würde <code>charge</code> die Batterie einer Kopie füllen, und Rob bliebe müde. Der Compiler lässt die Änderung nicht verschwinden.'
+p6 = 'Die zweite Meldung betrifft <code>main</code>: Ein <code>charge</code>, das nichts ändert, muss auch niemand aufrufen.'
+heading2 = 'Probier es aus'
+p7 = 'Lass Rob 20 Schritte gehen. Seine Batterie fällt unter null, und er läuft trotzdem weiter. In Kapitel 4 bleibt er stehen.'
+
+[tutorial.commands]
+title = '3. Rob nimmt Befehle an'
+p1 = 'Ein <code>enum</code> ist eine Auswahl aus mehreren Fällen. Ein Befehl ist hier ein Weg, das Aufladen, etwas zum Nachsprechen oder die Frage nach dem Gedächtnis. Ein Fall kann Werte tragen: <code>Move(3)</code>.'
+p2 = '<code>switch</code> schaut nach, welcher Fall vorliegt, und holt die Werte heraus. Nur dieser Fall läuft, keiner fällt in den nächsten durch.'
+p3 = 'Rob bekommt ein Gedächtnis, eine Liste von Texten: <code>[]str</code>. Am Anfang ist sie leer. In <code>main</code> reicht weiter <code>Robot{name: "Rob"}</code>, weil auch das neue Feld einen Vorgabewert hat.'
+p4 = 'Der Plan in <code>main</code> ist eine Liste von Befehlen. Ihr Typ steht vorn. Darum reicht <code>Move(3)</code>, und du musst nicht <code>Command.Move(3)</code> schreiben.'
+heading1 = 'Wenn du einen Fall vergisst'
+p5 = 'Lösche die Zeile mit <code>case Memory</code>. Jetzt hat das <code>switch</code> nicht mehr auf jeden Befehl eine Antwort, und das Programm kompiliert nicht.'
+p6 = 'Das hilft vor allem, wenn ein Programm wächst. Ergänze im <code>enum</code> einen Fall, und der Compiler findet die Stellen, die ihn noch nicht kennen.'
+heading2 = 'Probier es aus'
+p7 = 'Ergänze den Befehl <code>Where</code> und starte <code>dif check robot.dif</code>, bevor du etwas anderes schreibst. Lass Rob dann mit seinem Status antworten und nimm <code>Where</code> in den Plan auf.'
+
+[tutorial.errors]
+title = '4. Du gibst die Befehle'
+p1 = 'Jetzt hört Rob auf dich. Starte das Programm und tippe. Rob schreibt <code>&gt;</code> und wartet. Was dahinter steht, tippst du.'
+p2 = '<code>use std.io</code> holt das Lesen und Schreiben dazu. <code>while true</code> wiederholt, bis ein <code>break</code> kommt. <code>io.write</code> gibt etwas aus, ohne die Zeile zu beenden. So tippst du direkt hinter dem <code>&gt;</code>.'
+p3 = '<code>io.read_line</code> gibt <code>?str</code>, also eine Zeile oder <code>none</code>. <code>none</code> kommt am Ende der Eingabe, zum Beispiel nach Strg+D. <code>?? "quit"</code> setzt dann einen Text ein. So beendet beides die Schleife.'
+p4 = 'Beim Tippen passieren Fehler, und die Batterie kann zu schwach sein. <code>Trouble</code> zählt auf, was schiefgehen kann, jeweils mit den Werten, die es erklären. <code>void!Trouble</code> ist der Typ einer Funktion, die nichts zurückgibt oder mit einem <code>Trouble</code> scheitert. Exceptions gibt es nicht: Kann eine Funktion scheitern, steht das in ihrer ersten Zeile.'
+p5 = '<code>try</code> holt den Wert aus einem Ergebnis. Steckt dort ein Fehler, endet die Funktion und gibt ihn an ihren Aufrufer weiter. Darum passt <code>hear</code> in eine Zeile: Es liest die Wörter, gehorcht und hört beim ersten Fehler auf.'
+p6 = '<code>parse</code> teilt die Zeile an den Leerzeichen. Das erste Wort ist der Befehl. <code>words.slice(1)</code> ist die Liste ab dem zweiten Wort, und <code>join</code> macht daraus wieder einen Text. <code>parse_int</code> gibt <code>?int</code>, eine Zahl oder <code>none</code>. Das <code>or</code> hinter <code>try</code> macht aus dem <code>none</code> ein <code>Trouble</code>, das das Wort kennt.'
+p7 = 'In <code>main</code> kommen die Fehler an. Dort gibt ein <code>switch</code> über <code>ok</code> und <code>err</code> die Antwort oder die Ausrede aus, und Rob wartet auf die nächste Zeile. In <code>excuse</code> steht das <code>switch</code> hinter einem Doppelpunkt, darum ergibt jeder Fall einen Wert.'
+p8 = '<code>quit</code> beendet die Schleife und ist deshalb kein <code>Command</code>. Das <code>if</code> steht vor dem <code>switch</code>, weil der Compiler ein <code>break</code> in einem <code>switch</code> ablehnt: In C würde es nur das <code>switch</code> beenden und nicht die Schleife.'
+heading1 = 'Wenn du einen Fehler übergehst'
+p9 = 'Nimm das <code>try</code> vor <code>self.move(steps)</code> weg. Rob würde seinen Ort melden, als wäre er gelaufen, auch wenn er stehen geblieben ist.'
+p10 = 'Ein Ergebnis muss benutzt werden. Ist es dir wirklich egal, dann schreib <code>_ =</code> davor. Das sieht auch, wer den Code nach dir liest.'
+heading2 = 'Probier es aus'
+p11 = 'Tippe <code>move -3</code> und sieh dir die Batterie an. Rückwärts lädt sie sich auf, sogar über zehn. Das nächste Kapitel behebt das.'
+
+[tutorial.tests]
+title = '5. Rob bekommt Tests'
+p1 = 'Ein <code>test</code> steht in derselben Datei wie der Code. <code>dif test</code> startet ihn, <code>dif run</code> und <code>dif build</code> lassen ihn weg. Mit <code>--all</code> siehst du auch die Tests, die bestehen.'
+p2 = 'Jeder Test macht sich einen eigenen Roboter. <code>expect</code> nimmt eine Bedingung. Der erste Test vergleicht zwei ganze Roboter. So fällt ihm auch eine Änderung auf, die niemand wollte.'
+p3 = 'Ein Fehler ist ein Wert, darum kann ein Test ihn vergleichen: <code>rob.move(3) == err LowBattery(3, 2)</code>. Wo etwas gelingen soll, steht <code>try</code>. Kommt dort ein Fehler, schlägt der Test fehl.'
+p4 = 'Die Zeile mit <code>cost</code> behebt das Rückwärtslaufen. <code>steps.abs()</code> ist die Zahl der Schritte ohne Vorzeichen.'
+heading1 = 'Was dir ein Test sagt, der fehlschlägt'
+p5 = 'Mach die Korrektur rückgängig: Schreib <code>int cost = steps</code> ohne <code>.abs()</code>, wie in Kapitel 4, und starte die Tests.'
+p6 = 'Die Meldung zeigt die Bedingung und den Wert, an dem sie gescheitert ist. Dafür brauchst du kein zusätzliches <code>print</code>.'
+heading2 = 'Probier es aus'
+p7 = 'Was soll Rob tun, wenn du nur <code>say</code> tippst? Entscheide dich, schreib den Test und sieh zu, wie er fehlschlägt. Ändere erst dann <code>parse</code>. Ergänzt du einen Fall in <code>Trouble</code>, fragt der Compiler zuerst nach der Ausrede dafür.'
+
+[tutorial.files]
+title = '6. Rob erinnert sich'
+p1 = 'Bisher vergisst Rob alles, wenn er aufhört. Dieses Programm liest sein Gedächtnis am Anfang aus <code>memory.txt</code> und schreibt es nach jeder Antwort zurück. Darum darfst du ihn auch mit Strg+C beenden.'
+p2 = 'Beim ersten Start gibt es noch keine Datei. Das ist kein Problem, <code>load_memory</code> gibt dann eine leere Liste. Jeder andere Fehler geht weiter an <code>main</code>, zum Beispiel, wenn Rob die Datei nicht lesen darf. <code>void!io.IoErr main</code> heißt: Das Programm endet dann und gibt den Fehler aus.'
+p3 = '<code>dif build</code> schreibt ein Programm, das ohne <code>dif</code> läuft. Rob ist fertig: {{length 6}} Zeilen, die Tests eingeschlossen.'
+heading1 = 'Wenn du vergisst, dass die Datei fehlen kann'
+p4 = 'Gib Rob die Zeilen direkt aus <code>io.read_lines</code>. Der Compiler erwartet eine Liste und bekommt eine Liste oder einen Fehler.'
+p5 = 'Der Hinweis nennt drei Auswege. <code>?? []</code> ist kurz, setzt aber bei jedem Fehler eine leere Liste ein. Kann Rob die Datei nicht lesen, sähe das aus, als hätte er keine Erinnerungen, und seine nächste Antwort könnte die Datei überschreiben. Darum fragt <code>load_memory</code>, welcher Fehler es ist.'
+heading2 = 'Probier es aus'
+p6 = 'Bring Rob den Befehl <code>forget</code> bei. Beginne mit dem <code>enum</code>, dann findet der Compiler das <code>switch</code> in <code>obey</code>. <code>parse</code> kann er nicht für dich finden: Dort geht es um Text, und jeder Text ist erlaubt. Fehlt in <code>parse</code> die Zeile, sagt Rob nur, dass er das Wort nicht kennt.'
+
+[tutorial.next]
+title = 'Wie es weitergeht'
+p1 = 'In Teil 2 bekommt Rob den Befehl <code>ask</code> und gibt deine Frage an einen KI-Dienst weiter.'
+p2 = 'Bis dahin: <a href="{{source}}/blob/main/llms.txt">llms.txt</a> beschreibt die ganze Sprache in einer Datei (auf Englisch), und die <a href="{{source}}/tree/main/examples">Beispiele</a> sind kleine Programme zum Lesen und Ändern. Auch die sechs Programme dieser Seite <a href="{{source}}/tree/main/site/tutorial">liegen im Repository</a>.'
+
+[get]
+title = 'Installieren'
+p1 = 'Version 0.1.0 ist die erste Veröffentlichung. Sie läuft unter Linux, auf x86_64 und auf ARM64.'
+p2 = 'difficulty gibt dein Programm an den C-Compiler auf deinem Rechner weiter. Du brauchst also gcc oder clang.'
+p3 = 'Findet das Terminal <code>dif</code> danach nicht, nimm <code>~/.local/bin</code> in deinen <code>PATH</code> auf.'
+p4 = '<a href="{{source}}">Quellcode auf GitHub</a>, unter der MIT-Lizenz.'
+heading1 = 'Herunterladen'
+label1 = 'Herunterladen und entpacken'
+p5 = 'Auf ARM64 schreibst du <code>aarch64</code> statt <code>x86_64</code>, oder du nimmst <a href="{{source}}/releases/download/v0.1.0/dif-0.1.0-aarch64-linux.tar.gz">das Archiv für ARM64</a>.'
+heading2 = 'Ein C-Compiler, falls du keinen hast'
+label2 = 'Einen C-Compiler installieren'
+heading3 = 'Dein erstes Programm'
+label3 = 'Das erste Programm schreiben und starten'
+heading4 = 'Oder mit Nix'
+label4 = 'Mit Nix starten'
+heading5 = 'Oder aus dem Quellcode, mit Rust'
+label5 = 'Aus dem Quellcode bauen'
+
+[foot]
+p1 = 'Jedes Beispiel auf dieser Seite wurde kompiliert, als die Seite gebaut wurde, und jede Ausgabe stammt von den Werkzeugen selbst.'
+p2 = 'Gestaltet mit Rekta Design, gesetzt in Figtree. Diese Seite setzt keine Cookies und fragt bei keinem anderen Server etwas an.'
+link1 = 'Rekta-Lizenz (MIT)'
+link2 = 'Hinweise zu Rekta'
+link3 = 'Figtree-Lizenz (OFL)'
+
+[listing]
+output = 'Ausgabe'
+terminal = 'Terminal'
+chapter = 'Kapitel'
+mistake = 'mit dem Fehler'
+
+[switch]
+label = 'Sprache'

@@ -1,0 +1,230 @@
+# The texts of the pages in English. A key that only one language has stops the build.
+[front.head]
+title = 'difficulty, a compiled language that reads like C'
+description = 'difficulty is a small compiled language. It reads like C, stops at mistakes instead of guessing, and says how to fix them.'
+
+[front.nav]
+link1 = 'skip to content'
+label1 = 'On this page'
+link2 = 'mistakes it catches'
+link3 = 'next to C and Rust'
+link4 = 'tools'
+link5 = 'numbers'
+link6 = 'get it'
+link7 = 'tutorial'
+link8 = 'what is missing'
+
+[front.opening]
+p1 = 'Only the name is difficult.'
+p2 = 'A small compiled language that reads like C and tells you what went wrong. No pointers, no null, and no arithmetic that silently wraps around.'
+p3 = 'This robot is a value. A method that changes it says <code>mut self</code>. What you build is one small native program.'
+
+[front.different]
+title = 'Mistakes it catches'
+heading1 = 'Changes do not get lost'
+p1 = 'Assigning a struct copies it. So this program charges a copy, and the robot itself stays low. Many languages accept that.'
+p2 = 'difficulty points at the line where the change goes nowhere.'
+heading2 = 'No null, and errors in the type'
+p3 = '<code>int!PlanErr</code> is a number or an error. <code>?int</code> is a number or <code>none</code>. You cannot use the number before you deal with the other case. <code>try</code> hands the error to the caller, <code>??</code> puts a value in its place.'
+heading3 = 'Every case is covered'
+p4 = 'A <code>switch</code> over an <code>enum</code> handles every variant. Add a state to your robot, and the compiler lists each place that does not know it yet.'
+heading4 = 'It stops instead of guessing'
+p5 = 'An int that grows too big does not wrap around. An index past the end does not read other memory. The program ends and prints the values that led there.'
+
+[front.with]
+title = 'What you get with it'
+heading1 = 'Tests are part of the language'
+p1 = 'A <code>test</code> stands next to the code it checks. When it fails, you see what each side was. There is no library to pick.'
+heading2 = 'Messages that end in a fix'
+p2 = 'Each message says what to write instead. Where the answer is certain, <code>dif fix</code> writes it for you. Here it repairs four habits from other languages.'
+heading3 = 'A colon means “gives”'
+p3 = 'One short form for everything that fits on a line: a function, a choice, a loop, a function passed to another. Several lines take braces.'
+
+[front.compare]
+title = 'Next to C and Rust'
+p1 = 'The same robot three times. It walks until the battery is too low. All three programs compile without warnings and print the same three lines.'
+p2 = 'The error is part of the return type, and ignoring it does not compile. An overflow stops the program.'
+p3 = 'You control every byte. That the <code>bool</code> matters is a convention, unless you add a compiler attribute. An overflow is undefined.'
+p4 = 'The error is in the type here too, and ignoring it gives a warning. Rust offers more control over memory and asks you to learn ownership. An overflow wraps in release builds by default.'
+
+[front.tools]
+title = 'One program, all the tools'
+p1 = '<code>dif</code> checks, repairs, formats, tests, runs and builds. There is nothing to configure.'
+p2 = 'Writes one native program. difficulty turns your code into C and hands it to the C compiler on your machine.'
+p3 = 'One layout for everyone. A function that only returns a value gets the short form.'
+p4 = 'The same message for editors, scripts and AI agents: one object per line, with rule, place and hint.'
+p5 = 'People and AI agents work with the same rules here. There is one way to write each thing, and <a href="{{source}}/blob/main/llms.txt">llms.txt</a> describes the whole language in a file short enough to put into a prompt.'
+
+[front.numbers]
+title = 'Numbers, with the misses'
+p1 = 'Each number had a goal before it was measured. Two of these seven are missed today, both against C.'
+th1 = 'what'
+th2 = 'goal'
+th3 = 'measured'
+th4 = 'result'
+p2 = 'AMD Ryzen 7 7800X3D, x86_64 Linux, gcc 16.2.0 with <code>-O2</code>, wall clock time. Measured at different points of development, not all on the current version. Commands, runs and spread: <a href="{{source}}/blob/main/docs/measurements.md">docs/measurements.md</a> (in German).'
+met = 'met'
+missed = 'missed'
+rows = [
+	['Hello world, size of the program', '16 KB or less', '14,512 bytes'],
+	['Check 10,922 lines in one file', 'under 100 ms', '28 ms'],
+	['Compile and run hello world', 'under 300 ms', '74 ms'],
+	['Add 1,000,000 numbers to a list', 'under 50 ms', '7.2 ms'],
+	['Count words in 10 MB, against Python', 'half the time or less', '0.26 times'],
+	['Count words in 10 MB, against C', '2 times C or less', '2.3 to 2.7 times'],
+	['fib(38), against C without overflow checks', '1.5 times C or less', '1.7 times (77 ms, C 46 ms)'],
+]
+
+[front.get]
+p1 = 'Then build something: <a href="tutorial/">A small robot</a> is a tutorial of about half an hour.'
+
+[front.missing]
+title = 'What is missing today'
+heading1 = 'It still changes'
+p1 = 'Before 1.0, a new version may ask you to change your code.'
+heading2 = 'Linux only'
+p2 = 'That is where it is tested. Other systems may work; nobody has checked.'
+heading3 = 'A small library'
+p3 = 'Text, lists, maps, files, folders, time, random numbers and maths are there. JSON and network access are not.'
+heading4 = 'No other programs'
+p4 = 'The library has no way to start another program yet.'
+
+[tutorial.head]
+title = 'A small robot, a tutorial for difficulty'
+description = 'Learn difficulty by building a small robot in the terminal: six chapters, six complete programs, about half an hour.'
+
+[tutorial.nav]
+link1 = 'skip to content'
+label1 = 'Pages and chapters'
+link3 = 'get it'
+link4 = '1 value'
+link5 = '2 methods'
+link6 = '3 commands'
+link7 = '4 errors'
+link8 = '5 tests'
+link9 = '6 files'
+
+[tutorial.opening]
+title = 'A small robot'
+p1 = 'Build a program that listens to you.'
+p2 = 'You can program, and difficulty is new to you. In about half an hour you have a robot in your terminal. Rob walks until his battery is too low, and he remembers what you tell him.'
+p3 = 'There are six chapters. Each one is a complete program and ends with one small thing to try.'
+
+[tutorial.get]
+heading1 = 'Then make a folder for Rob'
+p1 = 'The programs of this page all go into one new folder. With Nix, run <code>nix shell github:DerDaehne/difficulty</code> first, then this terminal knows <code>dif</code>.'
+label1 = 'Make a folder for the robot'
+
+[tutorial.value]
+title = '1. Rob is a value'
+p1 = 'Save this program as <code>robot.dif</code> in your new folder and run it with <code>dif run robot.dif</code>.'
+p2 = 'A <code>struct</code> puts fields together. The type stands before the name, as in&nbsp;C. A field can have a default, so <code>Robot{name: "Rob"}</code> is enough to make a robot.'
+p3 = '<code>print</code> shows any value, also a whole robot. Inside a string, <code>{…}</code> inserts a value. A program starts in <code>main</code>.'
+p4 = 'Blocks are indented with tabs. You do not have to think about it: <code>dif fmt robot.dif</code> brings any program into this layout.'
+heading1 = 'If you leave out the type'
+p5 = 'In some languages the first assignment makes the variable. A typing mistake in a name then makes a second one. Here only a declaration makes a variable, and it names the type.'
+p6 = 'The hint is the line you need. The second message only follows from the first, so repair the first and run again.'
+heading2 = 'Try it'
+p7 = 'Make a second robot, <code>Robot{name: "Ada", battery: 3}</code>. Print whether the two are equal with <code>==</code>. It compares every field.'
+
+[tutorial.methods]
+title = '2. Rob moves'
+p1 = 'Replace the whole file with this program. Lines with a <code>+</code> are new or changed.'
+p2 = 'A method is a function with a type in front of its name: <code>Robot.move</code>. Inside it, <code>self</code> is the robot before the dot.'
+p3 = '<code>mut self</code> says that the method changes the robot. <code>status</code> only reads, so it does not say it. You see in the first line of a method whether your value can change.'
+p4 = 'A colon means “gives”. When the body is one statement, it follows the colon and needs no braces. A function that gives a value needs no <code>return</code> there either.'
+heading1 = 'If you forget <code>mut self</code>'
+p5 = 'A value is copied when you hand it on, and <code>self</code> is no exception. Without <code>mut</code>, <code>charge</code> would fill the battery of a copy, and Rob would stay tired. The compiler does not let the change disappear.'
+p6 = 'The second message is about <code>main</code>: a <code>charge</code> that changes nothing is a call without a purpose.'
+heading2 = 'Try it'
+p7 = 'Let Rob move 20 steps. His battery falls below zero and he walks on. Chapter 4 stops him.'
+
+[tutorial.commands]
+title = '3. Rob takes commands'
+p1 = 'An <code>enum</code> is a choice between cases. A command is a move, a charge, something to say, or a question for the memory. A case can carry values: <code>Move(3)</code>.'
+p2 = '<code>switch</code> looks at which case it has and takes the values out. Only that case runs; it does not fall through into the next.'
+p3 = 'Rob gets a memory, a list of strings: <code>[]str</code>. It starts empty. <code>main</code> can still write <code>Robot{name: "Rob"}</code>, because the new field has a default.'
+p4 = 'The plan in <code>main</code> is a list of commands. Its type stands at the front, so <code>Move(3)</code> is enough and you do not write <code>Command.Move(3)</code>.'
+heading1 = 'If you forget a case'
+p5 = 'Delete the line with <code>case Memory</code>. The <code>switch</code> no longer has an answer for every command, and the program does not compile.'
+p6 = 'This helps most when a program grows. Add a case to the <code>enum</code>, and the compiler finds the places that do not know it yet.'
+heading2 = 'Try it'
+p7 = 'Add <code>Where</code> to the commands and run <code>dif check robot.dif</code> before you write anything else. Then let Rob answer with his status, and put <code>Where</code> into the plan.'
+
+[tutorial.errors]
+title = '4. You give the orders'
+p1 = 'Now Rob listens to you. Start the program and type. Rob prints <code>&gt;</code> and waits. What stands behind it is what you type.'
+p2 = '<code>use std.io</code> brings in reading and writing. <code>while true</code> repeats until a <code>break</code>. <code>io.write</code> prints without ending the line, so you type right behind the <code>&gt;</code>.'
+p3 = '<code>io.read_line</code> gives <code>?str</code>, a line or <code>none</code>. It is <code>none</code> when the input ends, for example with Ctrl+D. <code>?? "quit"</code> puts a text in the place of <code>none</code>, so both ways end the loop.'
+p4 = 'Typed words can be wrong, and a battery can be too low. <code>Trouble</code> lists what can happen, with the values that explain it. <code>void!Trouble</code> is the type of a function that gives nothing back or fails with a <code>Trouble</code>. There are no exceptions: a function that can fail says so in its first line.'
+p5 = '<code>try</code> takes the value out of a result. If there is an error instead, the function ends and hands it to its caller. That is why <code>hear</code> fits on one line: it reads the words, obeys, and stops at the first trouble.'
+p6 = '<code>parse</code> splits the line at its spaces. The first word is the command. <code>words.slice(1)</code> is the list from the second word on, and <code>join</code> makes one text of it again. <code>parse_int</code> gives <code>?int</code>, a number or <code>none</code>. The <code>or</code> behind <code>try</code> turns that <code>none</code> into a <code>Trouble</code> that knows the word.'
+p7 = 'The errors arrive in <code>main</code>. There a <code>switch</code> over <code>ok</code> and <code>err</code> prints the answer or the excuse, and Rob waits for the next line. In <code>excuse</code> the <code>switch</code> stands behind a colon, so each case gives a value.'
+p8 = '<code>quit</code> ends the loop, so it is no <code>Command</code>. The <code>if</code> stands before the <code>switch</code>, because the compiler refuses a <code>break</code> inside a <code>switch</code>: in C it would end only the <code>switch</code> and not the loop.'
+heading1 = 'If you ignore a failure'
+p9 = 'Take away the <code>try</code> in front of <code>self.move(steps)</code>. Rob would report his place as if he had walked, also when he had not.'
+p10 = 'A result has to be used. If you really do not care, <code>_ =</code> says so, and the next reader sees it.'
+heading2 = 'Try it'
+p11 = 'Type <code>move -3</code> and look at the battery. Walking back fills it, even above ten. The next chapter repairs that.'
+
+[tutorial.tests]
+title = '5. Rob gets tests'
+p1 = 'A <code>test</code> stands in the same file as the code. <code>dif test</code> runs it; <code>dif run</code> and <code>dif build</code> leave it out. Here <code>--all</code> also lists the tests that pass.'
+p2 = 'Each test makes its own robot. <code>expect</code> takes a condition. The first test compares two whole robots, so it also notices a change that nobody asked for.'
+p3 = 'An error is a value, so a test can compare it: <code>rob.move(3) == err LowBattery(3, 2)</code>. Where a test should succeed, it says <code>try</code>. An error then fails the test.'
+p4 = 'The line with <code>cost</code> is the repair for walking back. <code>steps.abs()</code> is the number of steps without its sign.'
+heading1 = 'What a failing test tells you'
+p5 = 'Take the repair out again: write <code>int cost = steps</code> without <code>.abs()</code>, as in chapter 4, and run the tests.'
+p6 = 'The message shows the condition and the value that broke it. You do not need to add a <code>print</code> to find out.'
+heading2 = 'Try it'
+p7 = 'What should Rob do when you type <code>say</code> and nothing else? Decide, write the test, watch it fail, and then change <code>parse</code>. If you add a case to <code>Trouble</code>, the compiler first asks for its excuse.'
+
+[tutorial.files]
+title = '6. Rob remembers'
+p1 = 'Until now Rob forgets everything when he stops. This program reads his memory from <code>memory.txt</code> at the start and writes it after every answer. So you can also stop him with Ctrl+C.'
+p2 = 'On the first run there is no file. That is no trouble, so <code>load_memory</code> answers with an empty list. Any other error goes on to <code>main</code>, for example a file that Rob may not read. <code>void!io.IoErr main</code> means that the program then ends and prints the error.'
+p3 = '<code>dif build</code> writes a program that runs without <code>dif</code>. Rob is finished: {{length 6}} lines, tests included.'
+heading1 = 'If you forget that the file can be missing'
+p4 = 'Give Rob the lines straight from <code>io.read_lines</code>. The compiler wants a list and gets a list or an error.'
+p5 = 'The hint names three ways out. <code>?? []</code> is short, but it takes an empty list for every error. A file that Rob cannot read would look like a robot without memories, and his next answer could write over it. That is why <code>load_memory</code> asks which error it is.'
+heading2 = 'Try it'
+p6 = 'Teach Rob the command <code>forget</code>. Begin with the <code>enum</code>, and the compiler finds the <code>switch</code> in <code>obey</code>. It cannot find <code>parse</code> for you: that one works on text, and any text is allowed there. Without a line in <code>parse</code>, Rob only says that he does not know the word.'
+
+[tutorial.next]
+title = 'Where to go from here'
+p1 = 'In part 2, Rob gets a command <code>ask</code> and hands your question to an AI service.'
+p2 = 'Until then: <a href="{{source}}/blob/main/llms.txt">llms.txt</a> describes the whole language in one file, and the <a href="{{source}}/tree/main/examples">examples</a> are small programs to read and change. The six programs of this page are <a href="{{source}}/tree/main/site/tutorial">in the repository</a> too.'
+
+[get]
+title = 'Get it'
+p1 = 'Version 0.1.0 is the first release. It runs on Linux, on x86_64 and on ARM64.'
+p2 = 'difficulty hands your program to the C compiler of your machine, so it needs gcc or clang.'
+p3 = 'If the terminal does not find <code>dif</code> afterwards, add <code>~/.local/bin</code> to your <code>PATH</code>.'
+p4 = '<a href="{{source}}">Source code on GitHub</a>, under the MIT licence.'
+heading1 = 'Download it'
+label1 = 'Download and unpack'
+p5 = 'On ARM64, write <code>aarch64</code> instead of <code>x86_64</code>, or take <a href="{{source}}/releases/download/v0.1.0/dif-0.1.0-aarch64-linux.tar.gz">the ARM64 archive</a>.'
+heading2 = 'A C compiler, if you have none'
+label2 = 'Install a C compiler'
+heading3 = 'Your first program'
+label3 = 'Write and run the first program'
+heading4 = 'Or with Nix'
+label4 = 'Run it with Nix'
+heading5 = 'Or from source, with Rust'
+label5 = 'Build it from source'
+
+[foot]
+p1 = 'Every example on this page was compiled when the page was built, and every output is what the tools printed.'
+p2 = 'Designed with Rekta Design, set in Figtree. This page sets no cookies and asks no other server for anything.'
+link1 = 'Rekta licence (MIT)'
+link2 = 'Rekta notice'
+link3 = 'Figtree licence (OFL)'
+
+[listing]
+output = 'output'
+terminal = 'Terminal'
+chapter = 'chapter'
+mistake = 'with the mistake'
+
+[switch]
+label = 'Language'
