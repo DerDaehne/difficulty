@@ -112,8 +112,10 @@ p3 = 'Es gibt sechs Kapitel. Jedes ist ein vollständiges Programm und endet mit
 
 [tutorial.get]
 heading1 = 'Dann ein Ordner für Rob'
-p1 = 'Alle Programme dieser Seite kommen in einen neuen Ordner. Nutzt du Nix, dann starte zuerst <code>nix shell github:DerDaehne/difficulty</code>. Danach kennt dieses Terminal <code>dif</code>.'
+p1 = 'Alle Programme dieser Seite kommen in einen neuen Ordner.'
 label1 = 'Einen Ordner für den Roboter anlegen'
+p2 = 'Nutzt du Nix, dann kennt das Terminal <code>dif</code> nach diesem Befehl:'
+label2 = 'dif mit Nix holen'
 
 [tutorial.value]
 title = '1. Rob ist ein Wert'
