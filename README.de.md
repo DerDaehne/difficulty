@@ -40,24 +40,24 @@ curl -LO https://github.com/DerDaehne/difficulty/releases/download/v0.1.0/dif-0.
 curl -LO https://github.com/DerDaehne/difficulty/releases/download/v0.1.0/SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
 tar xzf dif-0.1.0-x86_64-linux.tar.gz
-sudo install dif-0.1.0-x86_64-linux/dif /usr/local/bin/
-dif version
+install -D dif-0.1.0-x86_64-linux/dif ~/.local/bin/dif
 ```
 
-`dif` ist eine einzige Datei. Ohne `sudo` kommt sie in einen beliebigen Ordner aus deinem `PATH`.
+`dif` ist eine einzige Datei. Findet das Terminal sie danach nicht, nimm `~/.local/bin` in deinen `PATH` auf:
+`export PATH="$HOME/.local/bin:$PATH"`, auch in der Startdatei deiner Shell.
 
 ### Mit Nix
 
-Ohne Installation starten:
+Ein Programm starten (`hello.dif` kommt weiter unten), ohne `dif` zu installieren:
 
 ```sh
-nix run github:DerDaehne/difficulty/v0.1.0 -- version
+nix run github:DerDaehne/difficulty -- run hello.dif
 ```
 
 Installieren:
 
 ```sh
-nix profile install github:DerDaehne/difficulty/v0.1.0
+nix profile install github:DerDaehne/difficulty
 ```
 
 Dafür müssen Flakes eingeschaltet sein (`experimental-features = nix-command flakes`). Fehlt ein
@@ -71,21 +71,15 @@ Mit einem aktuellen Rust:
 git clone https://github.com/DerDaehne/difficulty
 cd difficulty
 cargo build --release
-sudo install target/release/dif /usr/local/bin/
+install -D target/release/dif ~/.local/bin/dif
 ```
 
 ## Das erste Programm
 
-Speichere das als `hello.dif`:
-
-```dif
-void main() {
-	str name = "Welt"
-	print("Hallo, {name}")
-}
-```
+Schreibe eine Datei `hello.dif` und starte sie:
 
 ```sh
+echo 'void main(): print("hello")' > hello.dif
 dif run hello.dif               # übersetzen und starten
 dif build hello.dif -o hello    # ein natives Programm schreiben
 ./hello

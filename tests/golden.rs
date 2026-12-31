@@ -195,7 +195,7 @@ fn llms_txt() {
 #[test]
 fn readme_examples() {
     for (doc, tag) in [("README.md", "readme"), ("README.de.md", "readme-de")] {
-        assert!(doc_examples(doc, tag, false) >= 10, "{doc}");
+        assert!(doc_examples(doc, tag, false) >= 9, "{doc}");
     }
 }
 
