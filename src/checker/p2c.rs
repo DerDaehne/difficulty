@@ -7,7 +7,7 @@ use crate::files::{foreign_key, C_KEY, IO_ERR, IO_ERR_KEY};
 use missing::interpolatable;
 
 /// The standard modules (R16).
-pub const STD_MODULES: &[&str] = &["c", "fs", "io", "os"];
+pub const STD_MODULES: &[&str] = &["c", "fs", "io", "math", "os"];
 
 /// Signature of a builtin method or function (§4).
 struct Sig {
@@ -57,7 +57,8 @@ const INT_METHODS: &[&str] = &[
     "to_i32", "to_u8", "to_u16", "to_u32", "to_u64",
 ];
 const F64_METHODS: &[&str] = &[
-    "round", "trunc", "floor", "ceil", "sqrt", "abs", "min", "max", "fixed",
+    "round", "trunc", "floor", "ceil", "sqrt", "abs", "min", "max", "fixed", "sin", "cos", "tan",
+    "asin", "acos", "atan", "atan2", "exp", "ln", "log2", "log10", "pow",
 ];
 const LIST_METHODS: &[&str] = &[
     "len", "is_empty", "push", "pop", "insert", "remove", "first", "last", "contains", "index_of",
@@ -1150,9 +1151,9 @@ impl<'a> Checker<'a> {
                 _ => return None,
             }),
             Ty::Num(Num::F64) => Some(match m {
-                "round" | "trunc" | "floor" | "ceil" | "sqrt" | "abs" => sig(&[], bt, false),
-                "min" | "max" => sig(&[bt], bt, false),
+                "min" | "max" | "atan2" | "pow" => sig(&[bt], bt, false),
                 "fixed" => sig(&[int], st, false),
+                m if F64_METHODS.contains(&m) => sig(&[], bt, false),
                 _ => return None,
             }),
             t if t.is_int() => {
@@ -1238,9 +1239,11 @@ impl<'a> Checker<'a> {
             }
             let names = Self::method_names(bt);
             let msg = format!("`{}` has no method `{m}`", self.tn(bt));
-            let hint = self.access_hint(bt, base, m, args).or_else(|| {
-                closest(m, names.iter().copied()).map(|c| format!("did you mean {c}?"))
-            });
+            let near = || match (bt, m) {
+                (Ty::Num(Num::F64), "log") => Some("did you mean ln, log2 or log10?".into()),
+                _ => closest(m, names.iter().copied()).map(|c| format!("did you mean {c}?")),
+            };
+            let hint = self.access_hint(bt, base, m, args).or_else(near);
             self.err("R4.no_method", e.pos, msg, hint);
             return (Ty::Err, Val::Runtime);
         };

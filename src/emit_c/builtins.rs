@@ -297,6 +297,7 @@ impl<'a> Emitter<'a> {
                     "abs" => "fabs",
                     "min" => "fmin",
                     "max" => "fmax",
+                    "ln" => "log",
                     f => f,
                 };
                 Self::with_pre(pre, format!("{f}({})", v.join(", ")))

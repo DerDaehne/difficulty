@@ -2677,10 +2677,10 @@ use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;
 
 **Standardbibliothek.**
 
-- `use std.io`, `std.os` und `std.fs` machen den Namen `io`, `os` bzw. `fs` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.IoErr`, `io.IoErr.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.IoErr` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.IoErr`; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `IoErr`, heißt der Standardtyp in Meldungen `std.io.IoErr`; in einer Datei mit `use std.io` ist `io.IoErr` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
-- Ein Modul, das nicht existiert (`use std.json`), ist `R16` am Namen, Meldung `` unknown standard module `json` ``, Hinweis `available: c, fs, io, os`. Die Platte wird für `std.…` nie gelesen.
-- Ein Teil der Funktionen ist selbst in difficulty geschrieben (`std/*.dif` im Compiler). Das ist nirgends zu sehen: Meldungen stehen am Aufruf, und ein Abbruch in einer solchen Funktion nennt die Stelle, an der das Programm sie aufruft (R14). Ganz so geschrieben ist `std.fs`: seine Namen gelten wie die eines eigenen Moduls (`fs.join` ist auch ein Funktionswert, Meldungen nennen den Typ `std.fs.Info`); was es nicht zeigt, gibt es für ein Programm nicht (`R4`).
-- Die Benutzung von `io.…`, `os.…` oder `fs.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file` (nach einem Alias `` `io` is imported as `sio` ``). `use std.c` bringt nur Typen und keine Funktionen (R17). Ein solcher Name oder `c` als Variable, Parameter oder Funktion ist `R4`, sobald das passende `use std.…` ohne `as` in der Datei steht.
+- `use std.io`, `std.os`, `std.fs` und `std.math` machen den Namen `io`, `os`, `fs` bzw. `math` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.IoErr`, `io.IoErr.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.IoErr` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.IoErr`; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `IoErr`, heißt der Standardtyp in Meldungen `std.io.IoErr`; in einer Datei mit `use std.io` ist `io.IoErr` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
+- Ein Modul, das nicht existiert (`use std.json`), ist `R16` am Namen, Meldung `` unknown standard module `json` ``, Hinweis `available: c, fs, io, math, os`. Die Platte wird für `std.…` nie gelesen.
+- Ein Teil der Funktionen ist selbst in difficulty geschrieben (`std/*.dif` im Compiler). Das ist nirgends zu sehen: Meldungen stehen am Aufruf, und ein Abbruch in einer solchen Funktion nennt die Stelle, an der das Programm sie aufruft (R14). Ganz so geschrieben sind `std.fs` und `std.math`: ihre Namen gelten wie die eines eigenen Moduls (`fs.join` ist auch ein Funktionswert, Meldungen nennen den Typ `std.fs.Info`); was sie nicht zeigen, gibt es für ein Programm nicht (`R4`).
+- Die Benutzung von `io.…`, `os.…`, `fs.…` oder `math.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file` (nach einem Alias `` `io` is imported as `sio` ``). `use std.c` bringt nur Typen und keine Funktionen (R17). Ein solcher Name oder `c` als Variable, Parameter oder Funktion ist `R4`, sobald das passende `use std.…` ohne `as` in der Datei steht.
 - Die Textform eines Typs aus einem Modul nennt ihn ohne Modul (`IoErr.NotFound("a.txt")`, R28).
 
 **Laden.**
@@ -4405,11 +4405,21 @@ Für `f64`:
 | `f64 f64.round()` | auf die nächste ganze Zahl, bei genauer Mitte von 0 weg (`2.5` → `3`, `-2.5` → `-3`) | |
 | `f64 f64.trunc()`, `floor()`, `ceil()` | zu 0 hin, nach unten, nach oben gerundet | |
 | `f64 f64.sqrt()` | Quadratwurzel; negativ gibt `NaN` | |
+| `f64 f64.sin()`, `cos()`, `tan()` | Winkelfunktionen, der Winkel im Bogenmaß; `inf` gibt `NaN` | |
+| `f64 f64.asin()`, `acos()`, `atan()` | ihre Umkehrungen, das Ergebnis im Bogenmaß; bei `asin` und `acos` gibt ein Wert außerhalb `-1 … 1` `NaN` | |
+| `f64 f64.atan2(f64 x)` | `y.atan2(x)` ist der Winkel des Punkts `(x, y)` in `-π … π` | |
+| `f64 f64.exp()` | e hoch `self`; zu groß gibt `inf`, zu klein 0 | |
+| `f64 f64.ln()`, `log2()`, `log10()` | Logarithmus zur Basis e, 2, 10; `0` gibt `-inf`, negativ gibt `NaN`. Ein `log` gibt es nicht, weil es je nach Sprache einen anderen meint | |
+| `f64 f64.pow(f64 b)` | `self` hoch `b`; eine negative Basis mit gebrochenem `b` gibt `NaN`, `x.pow(0)` ist immer 1, `(1.0).pow(b)` auch | |
 | `f64 f64.abs()` | Betrag (löscht das Vorzeichenbit, bricht nie ab) | |
 | `f64 f64.min(f64 b)`, `f64 f64.max(f64 b)` | der kleinere bzw. größere von `self` und `b`; ist ein Operand `NaN`, ist das Ergebnis der andere (wie C `fmin`, `fmax`) | |
 | `str f64.fixed(int n)` | genau `n` Nachkommastellen wie C `%.nf`: der exakte Wert wird gerundet, bei genauer Mitte zur geraden Ziffer (`(2.5).fixed(0)` ist `2`, `(1.005).fixed(2)` ist `1.00`); `inf`, `-inf` und `NaN` wie die Textform. `n` liegt in `0 … 20`, sonst Abbruch; ein konstantes `n` außerhalb ist `R14` am Argument, Meldung `fixed: 21 digits, at most 20` (bzw. `fixed: -1 digits, at least 0`) | |
 
-Die Ergebnisse von `round` & Co. sind wieder `f64`; wer eine Ganzzahl will, schreibt `int(x.round())` (R31). `NaN` und `inf` bleiben bei `round` & Co. unverändert. Umwandlungen und Textform: R31, R29, R28. Eine Methode auf einem Zahl-Literal steht in Klammern: `(5).abs()`.
+Die Ergebnisse von `round` & Co. sind wieder `f64`; wer eine Ganzzahl will, schreibt `int(x.round())` (R31). `NaN` und `inf` bleiben bei `round` & Co. unverändert. `NaN` als `self` oder `b` gibt bei den Methoden `sin` bis `pow` `NaN` (Ausnahmen bei `pow` oben).
+
+`sqrt`, `round`, `trunc`, `floor`, `ceil` und `abs` sind auf jedem System gleich. Die Methoden `sin` bis `pow` rechnet die C-Bibliothek: ihre letzte Ziffer ist nicht festgelegt und kann sich zwischen Systemen, C-Compilern und zwischen `dif run` und `dif build` unterscheiden (der C-Compiler rechnet feste Werte selbst aus). Wer solche Ergebnisse vergleicht, vergleicht mit Abstand oder mit `fixed`. π steht in `std.math` (§4.6d).
+
+Umwandlungen und Textform: R31, R29, R28. Eine Methode auf einem Zahl-Literal steht in Klammern: `(5).abs()`.
 
 ### 4.4 Listen
 
@@ -4798,6 +4808,23 @@ void main() {
 ```
 main.dif:4:8: error[R4]: `os` has no function `mtime`: `fs.info` says when a file was changed
   hint: with `use std.fs`, fs.info("a.txt") gives an fs.Info with the field mtime; it follows no link
+```
+
+### 4.6d `math`
+
+`use std.math` lädt das Modul (R16); es hat die Konstante `f64 math.PI`, `3.141592653589793`. Die Rechnungen sind Methoden an `f64` (§4.3).
+
+```dif
+use std.math
+
+void main() {
+	f64 angle = 30 * math.PI / 180
+	print("{angle.sin().fixed(3)} {(2.0).pow(10)} {(-1.0).ln()}")
+}
+```
+
+```
+0.500 1024 NaN
 ```
 
 ### 4.7 Listen mit Funktionsargument (Teil 2d)

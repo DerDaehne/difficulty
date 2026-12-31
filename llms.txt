@@ -394,6 +394,7 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
   Errors are `io.IoErr` (beside an own `pub io.IoErr`, `use io as m`):
   `NotFound(path) NoPermission(path) InvalidUtf8(path) Other(path, reason)`. A line
   loses a trailing `\r`. `str` is always UTF-8.
+  `math.PI`.
 - **Text (R28).** `[1, 2]`, `["a"]`, `{"k": 1}`, `['a']`: `str` and `rune` inside are quoted;
   `==` works on all, `<` only on numbers, `rune`, `str`.
 - **Aborts (R14).** Index or slice out of range, `T(x)` inexact, negative `repeat`, empty `split`
@@ -522,7 +523,8 @@ Built in. `f` is a function type.
 
 - **Functions:** `print(x)`, `range(a, b)` (`[]int`), `repeat(x, n)`, `expect(c)`, `expect_panic(text, f)` (tests),
   `assert(c)`, conversions `int(x) f64(x) str(r) u8(x) rune(n) …`.
-- **Numbers** (methods: `a.min(b)`, not `min(a, b)`): `abs min max pad wrap_add wrap_sub wrap_mul to_u8 to_i8 … to_u64` (`?T`); `f64`: `round trunc floor ceil sqrt abs min max fixed`.
+- **Numbers** (methods: `a.min(b)`, not `min(a, b)`): `abs min max pad wrap_add wrap_sub wrap_mul to_u8 to_i8 … to_u64` (`?T`); `f64`: `round trunc floor ceil sqrt abs min max fixed
+  sin cos tan asin acos atan exp ln log2 log10`, `y.atan2(x)`, `x.pow(y)` (last digit may differ).
 - **The rest:** part 2c. With a function: `filter(bool(T))
   map(R(T)) sort_by(bool(T, T)) any(bool(T)) all(bool(T))`.
 

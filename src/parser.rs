@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::*;
-use crate::checker::{closest, extra_type_args, flat, is_c_number};
+use crate::checker::{closest, extra_type_args, flat, is_c_number, STD_MODULES};
 use crate::diag::{Diag, Pos};
 use crate::files::C_KEY;
 use crate::lexer::{StrPart, Tok, Token};
@@ -5243,7 +5243,8 @@ fn own_module_names(toks: &[Token]) -> HashSet<String> {
 /// The names a file may write before `.` for a standard type (`io`, `os` and aliases), and
 /// among them those a `use` line binds to `std.io` and to `std.c`.
 fn std_names(toks: &[Token]) -> (HashSet<String>, HashSet<String>, HashSet<String>) {
-    let mut qualifiers: HashSet<String> = ["fs", "io", "os"].map(String::from).into();
+    let known = STD_MODULES.iter().filter(|m| **m != "c");
+    let mut qualifiers: HashSet<String> = known.map(|m| m.to_string()).collect();
     if toks.windows(4).any(is_c_number_before_a_name) {
         qualifiers.insert("c".into());
     }

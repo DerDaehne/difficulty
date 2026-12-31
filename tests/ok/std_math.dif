@@ -1,0 +1,28 @@
+// The methods of `f64` that the C library computes, once by the C compiler and once by the
+// program, and what they give outside of their range.
+use std.math
+
+[]f64 results(f64 half, f64 one, f64 ten) {
+	return [
+		(math.PI * half).sin(), one.sin(), one.cos(), one.tan(), half.asin(), half.acos(), one.atan(),
+		(-one).atan2(-one), one.exp(), ten.ln(), ten.log2(), one.exp().log10(), ten.pow(half),
+	]
+}
+
+f64 number(str text): text.parse_f64() ?? 0
+
+void main() {
+	[]str folded = results(0.5, 1, 10).map(f64 x: x.fixed(10))
+	[]str computed = results(number("0.5"), number("1"), number("10")).map(f64 x: x.fixed(10))
+	for str text in folded: print(text)
+	print(folded == computed)
+	print(math.PI)
+	print([(2.0).pow(10), (8.0).log2(), (1000.0).log10(), (0.0).sin(), (0.0).exp()])
+	f64 inf = 1.0 / 0.0
+	f64 nan = 0.0 / 0.0
+	print([(-1.0).ln(), (-1.0).log2(), (-1.0).log10(), (2.0).asin(), (-1.1).acos(), (-8.0).pow(0.5)])
+	print([(0.0).ln(), (0.0).log2(), (0.0).log10(), inf.ln(), (1000.0).exp(), (-1000.0).exp()])
+	print([inf.sin(), inf.cos(), inf.tan(), (0.0).pow(-1), (10.0).pow(400), (0.0).atan2(-1)])
+	print([nan.sin(), nan.exp(), nan.ln(), nan.atan2(1), nan.pow(2), nan.pow(0), (1.0).pow(nan)])
+	print("{inf.atan().fixed(10)} {(-inf).atan().fixed(10)}")
+}
