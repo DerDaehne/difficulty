@@ -1,0 +1,7 @@
+move 4
+move 8
+charge
+move far
+say hello
+memory
+quit

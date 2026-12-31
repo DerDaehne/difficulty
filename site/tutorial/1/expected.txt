@@ -1,0 +1,2 @@
+Robot{name: "Rob", battery: 10, x: 0}
+Rob is at 0, battery 10

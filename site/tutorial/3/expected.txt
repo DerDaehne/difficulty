@@ -1,0 +1,6 @@
+Rob is at 3, battery 7
+hello
+Rob is at 3, battery 10
+nice day
+hello
+nice day

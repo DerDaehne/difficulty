@@ -1,0 +1,51 @@
+const int FULL = 10
+
+enum Command {
+	Move(int steps)
+	Charge
+	Say(str text)
+	Memory
+}
+
+struct Robot {
+	str name
+	int battery = FULL
+	int x = 0
+	[]str memory = []
+}
+
+void Robot.move(mut self, int steps) {
+	self.x += steps
+	self.battery -= steps
+}
+
+void Robot.charge(mut self): self.battery = FULL
+
+str Robot.status(): "{self.name} is at {self.x}, battery {self.battery}"
+
+str Robot.recall() {
+	if self.memory.is_empty(): return "I remember nothing yet."
+	return self.memory.join("\n")
+}
+
+// Does what the command says and gives the answer.
+str Robot.obey(mut self, Command command) {
+	switch command {
+	case Move(steps):
+		self.move(steps)
+		return self.status()
+	case Charge:
+		self.charge()
+		return self.status()
+	case Say(text):
+		self.memory.push(text)
+		return text
+	case Memory: return self.recall()
+	}
+}
+
+void main() {
+	Robot rob = Robot{name: "Rob"}
+	[]Command plan = [Move(3), Say("hello"), Charge, Say("nice day"), Memory]
+	for Command command in plan: print(rob.obey(command))
+}

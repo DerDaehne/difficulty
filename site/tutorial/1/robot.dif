@@ -1,0 +1,11 @@
+struct Robot {
+	str name
+	int battery = 10
+	int x = 0
+}
+
+void main() {
+	Robot rob = Robot{name: "Rob"}
+	print(rob)
+	print("{rob.name} is at {rob.x}, battery {rob.battery}")
+}

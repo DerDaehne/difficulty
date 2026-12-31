@@ -1,0 +1,2 @@
+Rob listens: move 3, charge, say hello, memory, quit
+the door is locked

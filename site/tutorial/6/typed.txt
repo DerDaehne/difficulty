@@ -1,0 +1,3 @@
+say the door is locked
+move 4
+quit

@@ -1,0 +1,7 @@
+Rob listens: move 3, charge, say hello, memory, quit
+Rob is at 4, battery 6
+That takes 8, I have 6. Please charge me.
+Rob is at 4, battery 10
+How far is "far"? Give me a number.
+hello
+hello
