@@ -1,0 +1,20 @@
+// Beats at a steady pace, however long the work between them takes: dif run metronome.dif [beats] [per minute]
+use std.os
+use std.time
+
+int number([]str args, int i, int otherwise) {
+	if i >= args.len(): return otherwise
+	return args[i].parse_int() ?? otherwise
+}
+
+void main() {
+	[]str args = os.args()
+	int beats = number(args, 0, 8)
+	int gap = time.MINUTE / number(args, 1, 120).max(1)
+	int start = time.ticks()
+	for int i in range(beats) {
+		int wait = start + i * gap - time.ticks()
+		time.sleep(wait.max(0))
+		print(if i % 4 == 0: "TICK" else: "tick")
+	}
+}

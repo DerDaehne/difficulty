@@ -1,0 +1,27 @@
+// Two dice, 3600 throws, one bar per sum: dif run dice.dif [seed]
+use std.os
+use std.random
+
+const int THROWS = 3600
+
+random.Source start([]str args) {
+	if args.is_empty(): return random.source()
+	return random.seeded(args[0].parse_int() ?? 0)
+}
+
+void main() {
+	random.Source luck = start(os.args())
+	[]int counts = repeat(0, 13)
+	for int i in range(THROWS) {
+		int sum = luck.between(1, 6) + luck.between(1, 6)
+		counts[sum] += 1
+	}
+	for int sum in range(2, 13) {
+		str bar = "#".repeat(counts[sum] / 20)
+		print("{sum.pad(2, ' ')} {counts[sum].pad(4, ' ')} {bar}")
+	}
+	[]str players = ["Ada", "Bo", "Cleo", "Dan"]
+	random.shuffle(mut luck, mut players)
+	str order = players.join(", ")
+	print("next round: {order}")
+}

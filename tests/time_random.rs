@@ -1,5 +1,5 @@
 //! `std.time`, `std.random` and `std.math` (spec §4.6b to §4.6d) where a golden test cannot look:
-//! aborts and messages. The waits have lower bounds only.
+//! aborts, messages, the examples. The waits have lower bounds only.
 
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
@@ -17,6 +17,14 @@ fn run(name: &str, src: &str, args: &[&str]) -> (String, String, Option<i32>) {
     let out = out.output().unwrap();
     let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
     (text(&out.stdout), text(&out.stderr), out.status.code())
+}
+
+fn example(name: &str, args: &[&str]) -> String {
+    let path = format!("{}/examples/{name}.dif", env!("CARGO_MANIFEST_DIR"));
+    let src = std::fs::read_to_string(path).unwrap();
+    let (out, err, code) = run("main.dif", &src, args);
+    assert_eq!((err.as_str(), code), ("", Some(0)), "{name}");
+    out
 }
 
 fn diags(uses: &str, body: &str) -> Vec<String> {
@@ -103,4 +111,47 @@ fn the_names_of_the_modules_are_free_without_a_use_line() {
     let src = format!("void main() {{\n\t{body}\n}}\n");
     let want = ("abc 1 3\n".to_string(), String::new(), Some(0));
     assert_eq!(run("main.dif", &src, &[]), want);
+}
+
+// The counts come from another program, with the published C code of SplitMix64.
+const DICE: &str = "\
+\x202   91 ####\n\
+\x203  199 #########\n\
+\x204  292 ##############\n\
+\x205  389 ###################\n\
+\x206  513 #########################\n\
+\x207  612 ##############################\n\
+\x208  525 ##########################\n\
+\x209  396 ###################\n\
+10  307 ###############\n\
+11  182 #########\n\
+12   94 ####\n\
+next round: Cleo, Bo, Dan, Ada\n";
+
+#[test]
+fn the_dice_fall_as_the_seed_says() {
+    assert_eq!(example("dice", &["42"]), DICE);
+    assert_eq!(example("dice", &[]).lines().count(), 12);
+}
+
+#[test]
+fn the_metronome_keeps_its_pace() {
+    let start = Instant::now();
+    let beats = example("metronome", &["5", "3000"]);
+    assert_eq!(beats, "TICK\ntick\ntick\ntick\nTICK\n");
+    assert!(start.elapsed() >= Duration::from_millis(80));
+}
+
+#[test]
+fn when_translates_dates_and_seconds() {
+    let args = ["1798740309", "2026-12-31", "1969-12-31", "2023-02-29", "x"];
+    let want = "\
+1798740309: 2026-12-31T18:05:09Z
+2026-12-31: 1798675200
+1969-12-31: -86400
+2023-02-29: no date and no number of seconds
+x: no date and no number of seconds
+";
+    assert_eq!(example("when", &args), want);
+    assert_eq!(example("when", &[]).lines().count(), 1);
 }

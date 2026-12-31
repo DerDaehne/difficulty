@@ -1,0 +1,32 @@
+// Seconds since 1970 as a date and back: dif run when.dif 1798740309 2026-12-31
+use std.os
+use std.time
+
+?time.Date date_in(str text) {
+	[]str parts = text.split("-")
+	if parts.len() != 3: return none
+	int year = try parts[0].parse_int()
+	int month = try parts[1].parse_int()
+	return time.Date{year, month, day: try parts[2].parse_int()}
+}
+
+?str seconds_of(str text) {
+	time.Date date = try date_in(text)
+	int start = try date.nanoseconds()
+	return "{start / time.SECOND}"
+}
+
+?str date_of(str text) {
+	int seconds = try text.parse_int()
+	int most = 9_000_000_000
+	return if -most <= seconds <= most: time.utc(seconds * time.SECOND).text() else: none
+}
+
+void main() {
+	[]str args = os.args()
+	if args.is_empty(): args.push("{time.now() / time.SECOND}")
+	for str arg in args {
+		str answer = date_of(arg) ?? seconds_of(arg) ?? "no date and no number of seconds"
+		print("{arg}: {answer}")
+	}
+}
