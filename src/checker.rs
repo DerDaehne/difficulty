@@ -4843,6 +4843,10 @@ impl<'a> Checker<'a> {
                 }
             },
         };
+        if xt == Ty::Void && inner_want.is_none() {
+            self.void_value(x, "to put into `some`");
+            return (Ty::Err, Val::Runtime);
+        }
         // in an instance (R27) `x` may be optional because its type parameter is
         if matches!(xt, Ty::Opt(_)) && !self.in_copy(e) {
             let msg = format!("`some` needs a plain value, found {}", self.tn(xt));

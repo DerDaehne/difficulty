@@ -165,6 +165,12 @@ fn split_top(s: &str) -> Vec<&str> {
 /// came from.
 type Binds = Vec<Option<(Ty, usize)>>;
 
+/// The type parameters that still need a type; `void` is none.
+fn untold(binds: &Binds) -> Vec<usize> {
+    let told = |i: &usize| binds[*i].is_some_and(|b| b.0 != Ty::Void);
+    (0..binds.len()).filter(|i| !told(i)).collect()
+}
+
 /// An argument that has no type of its own: it takes the one of its place (R8).
 fn typeless(e: &Expr) -> bool {
     match &e.kind {
@@ -571,11 +577,46 @@ impl<'a> Checker<'a> {
             p.name
         );
         let hint = match nothing {
-            true => "the call returns nothing: put it on a line of its own".to_string(),
+            true => format!(
+                "`{}` stands for a type with values, and void has none",
+                p.name
+            ),
             false => format!("handle the {result} first, with try or switch"),
         };
         self.err("R27.void_type_arg", pos, msg, Some(hint));
         true
+    }
+
+    /// `void_type_arg` for type parameters of which some may have no type yet.
+    fn void_told(&mut self, generic: &str, tparams: &[TParam], binds: &Binds, pos: Pos) -> bool {
+        let tys: Vec<Ty> = binds.iter().map(|b| b.map_or(Ty::Err, |b| b.0)).collect();
+        self.void_type_arg(generic, tparams, &tys, pos)
+    }
+
+    /// Reports an argument that returns nothing where it had to tell one of the type parameters
+    /// `open`.
+    fn void_argument(
+        &mut self,
+        pats: &[Pat],
+        pairs: &[(usize, &'a Expr)],
+        names: &[&str],
+        open: &[usize],
+    ) -> bool {
+        for (j, a) in pairs {
+            let tells = open.iter().any(|i| mentions(&pats[*j], *i));
+            if tells && self.peek_ty(a) == Some(Ty::Void) {
+                self.void_value(strip(a), &format!("for `{}`", names[*j]));
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Reports the call `e`, which returns nothing, where a value goes `place`.
+    pub(super) fn void_value(&mut self, e: &Expr, place: &str) {
+        let msg = format!("`{}` has no value {place}", flat(self.text(e)));
+        let hint = "it returns nothing: put the call on a line of its own".to_string();
+        self.err("R8.void_value", e.pos, msg, Some(hint));
     }
 
     /// Takes about the length of the key of `t` from `room`, without writing it.
@@ -861,14 +902,15 @@ impl<'a> Checker<'a> {
     }
 
     fn bind(&self, i: usize, t: Ty, from: usize, binds: &mut Binds) -> Result<(), (Ty, usize)> {
-        if matches!(t, Ty::Err | Ty::Void) {
+        if t == Ty::Err {
             return Ok(());
         }
-        let Some((b, f)) = binds[i] else {
+        let Some((b, f)) = binds[i].filter(|b| b.0 != Ty::Void) else {
             binds[i] = Some((t, from));
             return Ok(());
         };
-        if b == t {
+        // `void` tells nothing where another argument or the place tells a type
+        if b == t || t == Ty::Void {
             return Ok(());
         }
         if t.is_lit() && (lit_fits_type(t, b) || b.is_lit()) {
@@ -1026,7 +1068,7 @@ impl<'a> Checker<'a> {
         for (i, t) in told.iter().enumerate() {
             let Some((pt, _)) = *t else { continue };
             match binds[i] {
-                None => binds[i] = Some((pt, usize::MAX)),
+                None | Some((Ty::Void, _)) => binds[i] = Some((pt, usize::MAX)),
                 Some((b, from)) if b.is_lit() => {
                     if !lit_fits_type(b, pt) {
                         return Err((i, pt, b, from));
@@ -1077,8 +1119,8 @@ impl<'a> Checker<'a> {
             }
             match names.iter().position(|n| *n == word) {
                 Some(i) => match binds[i] {
+                    None | Some((Ty::Void, _)) => out.push('…'),
                     Some((t, _)) => out.push_str(&self.code_ty(self.lit_default(t))),
-                    None => out.push('…'),
                 },
                 None => out.push_str(&word),
             }
@@ -1211,7 +1253,7 @@ impl<'a> Checker<'a> {
         pairs: &[(usize, &Expr)],
         binds: &Binds,
     ) {
-        let open: Vec<usize> = (0..binds.len()).filter(|i| binds[*i].is_none()).collect();
+        let open = untold(binds);
         let hint = if open.is_empty() {
             s.plain.clone()
         } else {
@@ -1229,6 +1271,7 @@ impl<'a> Checker<'a> {
                 || d.id.starts_with("R27.type_arg_inferred")
                 || d.id == "R12.some_plain"
                 || d.id == "R27.void_type_arg"
+                || d.id == "R8.void_value"
         };
         for (j, a) in pairs {
             if !mentions(&pats[*j], open) || typeless(strip(a)) {
@@ -1330,13 +1373,15 @@ impl<'a> Checker<'a> {
             }
             self.old_form(id, span, &shape, &pairs, &told, &binds);
         }
-        let open: Vec<usize> = (0..n).filter(|i| binds[*i].is_none()).collect();
+        let open = untold(&binds);
         if let Some(&i) = open.first() {
             // the function literal for the block would tell it
             let func = matches!(pats.last(), Some(Pat::Func(..)));
             if self.block_stands_for(args.len(), pats.len(), func)
                 || self.struct_lit_without_place(pats, &pairs, &open)
                 || self.argument_errors(pats, &pairs, i)
+                || self.void_argument(pats, &pairs, &pnames, &open)
+                || self.void_told(&g.name, &g.tparams, &binds, base.pos)
             {
                 return (Ty::Err, Val::Runtime);
             }
@@ -1556,7 +1601,7 @@ impl<'a> Checker<'a> {
                 return Some((Ty::Err, Val::Runtime));
             }
         }
-        let open: Vec<usize> = (0..n).filter(|k| binds[*k].is_none()).collect();
+        let open = untold(&binds);
         if let Some(&i) = open.first() {
             // the function literal for a block after the call would tell it
             let func = matches!(pats.last(), Some(Pat::Func(..)));
@@ -1564,6 +1609,8 @@ impl<'a> Checker<'a> {
             if self.block_stands_for(given, pats.len(), func)
                 || self.struct_lit_without_place(pats, &pairs, &open)
                 || self.argument_errors(pats, &pairs, i)
+                || self.void_argument(pats, &pairs, &pnames, &open)
+                || self.void_told(&en.name, tps, &binds, base.pos)
             {
                 return Some((Ty::Err, Val::Runtime));
             }
@@ -1643,19 +1690,27 @@ impl<'a> Checker<'a> {
         let (decl, tps) = (g.decl, g.tparams);
         let names: Vec<&str> = tps.iter().map(|p| p.name.as_str()).collect();
         let mut binds: Binds = vec![None; names.len()];
-        if let Decl::Struct(s) = decl {
-            for i in inits {
-                let Some(k) = s.fields.iter().position(|f| f.name == i.name) else {
-                    continue;
-                };
-                let p = self.pat(generic.0, &s.fields[k].ty.name, &names);
-                if let Some(t) = self.peek_ty(&i.value) {
-                    let _ = self.unify(&p, t, k, &mut binds);
-                }
+        let decls = match decl {
+            Decl::Struct(s) => &s.fields[..],
+            _ => &[],
+        };
+        let pats: Vec<Pat> = (decls.iter())
+            .map(|f| self.pat(generic.0, &f.ty.name, &names))
+            .collect();
+        let fields: Vec<&str> = decls.iter().map(|f| f.name.as_str()).collect();
+        let pairs: Vec<(usize, &'a Expr)> = (inits.iter())
+            .filter_map(|i| Some((fields.iter().position(|f| *f == i.name)?, &i.value)))
+            .collect();
+        for (k, a) in &pairs {
+            if let Some(t) = self.peek_ty(a) {
+                let _ = self.unify(&pats[*k], t, *k, &mut binds);
             }
         }
-        let tys: Vec<Ty> = binds.iter().map(|b| b.map_or(Ty::Err, |b| b.0)).collect();
-        if self.void_type_arg(&generic.1, tps, &tys, e.pos) {
+        let open = untold(&binds);
+        if open.iter().any(|i| self.argument_errors(&pats, &pairs, *i))
+            || self.void_argument(&pats, &pairs, &fields, &open)
+            || self.void_told(&generic.1, tps, &binds, e.pos)
+        {
             return None;
         }
         let ts: Vec<String> = binds
@@ -1795,7 +1850,7 @@ impl<'a> Checker<'a> {
             }
             self.old_form(id, span, &shape, &[], &told, &binds);
         }
-        if let Some(i) = binds.iter().position(|b| b.is_none()) {
+        if let Some(&i) = untold(&binds).first() {
             if matches!(place, Ty::Func(_)) {
                 // a function type of another shape
                 let msg = format!(

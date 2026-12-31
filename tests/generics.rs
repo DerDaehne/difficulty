@@ -748,7 +748,10 @@ fn void_result_is_no_type_argument() {
         ("print(same({1: v()}))", 8),
         ("print(same({v(): 1}))", 8),
         ("print(same(w()))", 8),
-        ("print(same([n()]))", 8),
+        ("print(made(n))", 8),
+        ("print(made((): n()))", 8),
+        ("print(made([n][0]))", 8),
+        ("_ = made(n)", 6),
         ("print(same([v()].first()))", 8),
         ("print(same((): [v()]))", 8),
         ("print(same(same(v())))", 13),
@@ -756,6 +759,7 @@ fn void_result_is_no_type_argument() {
         ("print(made(v))", 8),
         ("print(made(void!str() { return err(\"a\") }))", 8),
         ("print(Slot.Full(v()))", 8),
+        ("print(Lazy.Later(n))", 8),
         ("print(Box{x: v()})", 8),
         (
             "switch same(v()) {\n\t\tcase ok: print(1)\n\t\tcase err: print(2)\n\t}",
@@ -781,6 +785,8 @@ const VOID_RESULTS: &str = "T same[T](T x): x
 
 T first[T]([]T xs): xs[0]
 
+T pick[T](T a, T b): if a == b: a else: b
+
 T made[T](T() make): make()
 
 struct Box[T] {
@@ -792,6 +798,11 @@ enum Slot[T] {
 	Free
 }
 
+enum Lazy[T] {
+	Later(T() make)
+	Never
+}
+
 void!str v(): err \"a\"
 
 int!void w(): 1
@@ -799,6 +810,71 @@ int!void w(): 1
 void n(): print(1)
 
 ";
+
+/// A call that returns nothing is reported itself wherever no type says what the place holds.
+#[test]
+fn call_without_a_value_is_reported_where_a_value_stands() {
+    let uses = [
+        ("print([n()])", 9),
+        ("print([1, n()])", 12),
+        ("print([n(), 1])", 9),
+        ("print([[n()]])", 10),
+        ("print({1: n()})", 12),
+        ("print({n(): 1})", 9),
+        ("print([n()].len())", 9),
+        ("_ = [n()]", 7),
+        ("print(some(n()))", 13),
+        ("print(same(n()))", 13),
+        ("print(same(same(n())))", 18),
+        ("print(same([n()]))", 14),
+        ("print(first(n()))", 14),
+        ("print(first([n()]))", 15),
+        ("print(made((): [n()]))", 18),
+        ("print(Slot.Full(n()))", 18),
+        ("print(Box{x: n()})", 15),
+        ("print(Box{x: [n()]})", 16),
+    ];
+    for (line, col) in uses {
+        let src = format!("{VOID_RESULTS}void main() {{\n\t{line}\n}}\n");
+        let row = VOID_RESULTS.lines().count() + 2;
+        assert_eq!(ids(&src), [format!("R8.void_value {row}:{col}")], "{line}");
+    }
+}
+
+/// A place or another argument that tells the type gives the message with that type.
+#[test]
+fn call_without_a_value_misses_a_known_type() {
+    let uses = [
+        ("[]int xs = [n()]\n\tprint(xs)", 14),
+        ("int x = same(n())\n\tprint(x)", 15),
+        ("Box[int] b = Box{x: n()}\n\tprint(b)", 22),
+        ("int x = made(n)\n\tprint(x)", 15),
+        ("print(pick(n(), 1))", 13),
+        ("print(pick(1, n()))", 16),
+        ("void() f = same\n\tf()", 13),
+    ];
+    for (line, col) in uses {
+        let src = format!("{VOID_RESULTS}void main() {{\n\t{line}\n}}\n");
+        let row = VOID_RESULTS.lines().count() + 2;
+        assert_eq!(
+            ids(&src),
+            [format!("R8.type_mismatch {row}:{col}")],
+            "{line}"
+        );
+    }
+}
+
+/// Two calls that ask for the same instance each have their message.
+#[test]
+fn void_result_as_type_argument_is_reported_at_every_use() {
+    let uses = "\tprint(same(v()))\n\tprint(same(v()))\n\tprint(Slot.Full(v()))\n\tprint(Slot.Full(v()))\n";
+    let src = format!("{VOID_RESULTS}void main() {{\n{uses}}}\n");
+    let row = VOID_RESULTS.lines().count() + 2;
+    let want: Vec<String> = (row..row + 4)
+        .map(|row| format!("R27.void_type_arg {row}:8"))
+        .collect();
+    assert_eq!(ids(&src), want);
+}
 
 /// The declaration of a generic function reports it, not each of its instances.
 #[test]
@@ -815,16 +891,4 @@ void main() {
 }
 ";
     assert_eq!(ids(src), ["R27.void_type_arg 5:21"]);
-}
-
-/// Two calls that ask for the same instance each have their message.
-#[test]
-fn void_result_as_type_argument_is_reported_at_every_use() {
-    let uses = "\tprint(same(v()))\n\tprint(same(v()))\n\tprint(Slot.Full(v()))\n\tprint(Slot.Full(v()))\n";
-    let src = format!("{VOID_RESULTS}void main() {{\n{uses}}}\n");
-    let row = VOID_RESULTS.lines().count() + 2;
-    let want: Vec<String> = (row..row + 4)
-        .map(|row| format!("R27.void_type_arg {row}:8"))
-        .collect();
-    assert_eq!(ids(&src), want);
 }

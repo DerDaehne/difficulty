@@ -2682,13 +2682,70 @@ void main() {
 }
 
 ==
+T made[T](T() make): make()
+
+void save(): print("saved")
+
+void main(): print(made(save))
+-- 5:20 R27.void_type_arg: `T` of `made` cannot be void: `void` is only a return type
+   `T` stands for a type with values, and void has none
+->
+T made[T](T() make): make()
+
+str save(): "saved"
+
+void main(): print(made(save))
+
+==
+void save(): print("saved")
+
+void main(): print([save()])
+-- 3:21 R8.void_value: `save()` has no value to put into a list
+   it returns nothing: put the call on a line of its own
+->
+void save(): print("saved")
+
+void main() {
+	save()
+	print([1])
+}
+
+==
+void save(): print("saved")
+
+void main(): print({1: save()})
+-- 3:24 R8.void_value: `save()` has no value to put into a map
+   it returns nothing: put the call on a line of its own
+->
+void save(): print("saved")
+
+void main() {
+	save()
+	print({1: 1})
+}
+
+==
+void save(): print("saved")
+
+void main(): print(some(save()))
+-- 3:25 R8.void_value: `save()` has no value to put into `some`
+   it returns nothing: put the call on a line of its own
+->
+void save(): print("saved")
+
+void main() {
+	save()
+	print(some(1))
+}
+
+==
 T same[T](T x): x
 
 void save(): print("saved")
 
-void main(): print(same([save()]))
--- 5:20 R27.void_type_arg: `T` of `same` cannot be []void: `void` is only a return type
-   the call returns nothing: put it on a line of its own
+void main(): print(same(save()))
+-- 5:25 R8.void_value: `save()` has no value for `x`
+   it returns nothing: put the call on a line of its own
 ->
 T same[T](T x): x
 
@@ -2696,5 +2753,38 @@ void save(): print("saved")
 
 void main() {
 	save()
-	print(same([1]))
+	print(same(1))
 }
+
+==
+struct Box[T] {
+	T x
+}
+
+void main(): print(Box{x: foo})
+-- 5:27 R4.unknown_name: unknown name `foo`
+->
+struct Box[T] {
+	T x
+}
+
+void main() {
+	int foo = 1
+	Box[int] b = Box{x: foo}
+	print(b)
+}
+
+==
+T made[T](T() make): make()
+
+void save(): print("saved")
+
+void main(): print(made[int, int](save))
+-- 5:24 R27.type_arg_inferred: `[int, int]` does not belong here: the compiler finds the type itself
+   declare a variable with the type first: …() make = save
+->
+T made[T](T() make): make()
+
+str save(): "saved"
+
+void main(): print(made(save))

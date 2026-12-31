@@ -713,10 +713,20 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// A value in a list or map without a place, which `kind` names.
+    fn part(&mut self, x: &'a Expr, kind: &str) -> (Ty, Val) {
+        let (t, v) = self.expr(x);
+        if t != Ty::Void {
+            return (t, v);
+        }
+        self.void_value(x, &format!("to put into a {kind}"));
+        (Ty::Err, Val::Runtime)
+    }
+
     /// Items without a place get one type, whatever their order (R5, Teil 2c): the type
     /// of the first that is not a literal, else `f64` if one is a float literal, else `int`.
     fn common(&mut self, items: &'a [Expr]) -> (Ty, Vec<(Ty, Val)>) {
-        let raw: Vec<(Ty, Val)> = items.iter().map(|x| self.expr(x)).collect();
+        let raw: Vec<(Ty, Val)> = items.iter().map(|x| self.part(x, "list")).collect();
         let concrete = raw
             .iter()
             .map(|r| r.0)
@@ -798,8 +808,10 @@ impl<'a> Checker<'a> {
                 ty
             }
             _ => {
-                let keys: Vec<(Ty, Val)> = entries.iter().map(|(k, _)| self.expr(k)).collect();
-                let vals: Vec<(Ty, Val)> = entries.iter().map(|(_, v)| self.expr(v)).collect();
+                let keys: Vec<(Ty, Val)> =
+                    entries.iter().map(|(k, _)| self.part(k, "map")).collect();
+                let vals: Vec<(Ty, Val)> =
+                    entries.iter().map(|(_, v)| self.part(v, "map")).collect();
                 let pick = |raw: &[(Ty, Val)]| {
                     let concrete = raw
                         .iter()
