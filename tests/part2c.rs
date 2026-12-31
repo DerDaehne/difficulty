@@ -625,8 +625,8 @@ fn builtin_methods() {
         "3:5 R8 `push` takes 1 argument, found 2",
     );
     bad(
-        "[]int xs = [1]\nprint(xs.slice(0))",
-        "3:11 R8 `slice` takes 2 arguments, found 1",
+        "[]int xs = [1]\nprint(xs.slice(0, 1, 1))",
+        "3:11 R8 `slice` takes 1 or 2 arguments, found 3",
     );
     // sort needs an ordered element type, at the name of the method
     let s = "struct P {\n    int x\n}\n\nvoid main() {\n    []P ps = [P{x: 2}, P{x: 1}]\n    ps.sort()\n    print(ps)\n}\n";

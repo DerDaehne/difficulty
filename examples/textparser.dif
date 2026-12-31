@@ -56,7 +56,7 @@ Entry!ParseErr parse_entry(int no, str line) {
 	int at = eq ?? 0
 	str key = line.slice(0, at).trim()
 	if key == "": return err EmptyKey(no)
-	Value value = try parse_value(no, line.slice(at + 1, line.len()).trim())
+	Value value = try parse_value(no, line.slice(at + 1).trim())
 	return Entry{key, value}
 }
 

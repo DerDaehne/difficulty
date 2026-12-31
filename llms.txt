@@ -8,7 +8,7 @@
 
 ```
 dif check [--json] main.dif    # syntax, names, types; one JSON object per line with --json
-dif check --hints main.dif     # also notes: H1 parameter copied per call
+dif check --hints main.dif     # also notes: H1 copy per call, H2 shorter form
 dif fix [--hints] path         # apply each `fix` to a file or folder
 dif fmt [--check] path  # tidy, short forms
 dif run main.dif [args]        # compile and run
@@ -367,7 +367,7 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
   `int(2.5)`: `2.5 is not an exact int`): between ints, `f64(n)`, `int(x.round())`, `rune(n)`,
   `str(r)`. `n.to_u8()` gives `?u8`. Nothing converts by itself.
 - **`str` and `rune`.** `'a'` is a `rune`; `s[i]` is the rune at byte `i` (mid-rune: abort).
-  `len()`, `find`, `slice(a, b)` count bytes; `s.runes()` lists all (`s.runes()[i]`: the i-th). A digit `c`: `int(c) - int('0')`. Methods: `split lines trim trim_start trim_end lower upper contains starts_with
+  `len()`, `find`, `slice(a, b)`, `slice(a)` (the rest) count bytes; `s.runes()` lists all (`s.runes()[i]`: the i-th). A digit `c`: `int(c) - int('0')`. Methods: `split lines trim trim_start trim_end lower upper contains starts_with
   ends_with find replace repeat pad_left pad_right parse_int parse_f64 is_empty`; `rune`: `is_digit is_letter is_space to_digit` (`?int`, only `0`–`9`).
 - **Lists `[]T` (R5); no fixed-size `[N]T`.** Values: `ys = xs` copies
   (copy-on-write inside, `push` is O(1)). `xs[i]` is checked (abort, R14);

@@ -160,6 +160,26 @@ fn aborts_of_part_2c() {
             "index 3 out of bounds for length 3 (main.dif:3:12)",
         ),
         (
+            "[]int xs = [1, 2]\nprint(xs.slice(3))",
+            "slice 3..2 out of bounds for length 2 (main.dif:3:14)",
+        ),
+        (
+            "[]int xs = [1, 2]\nprint(xs.slice(-1))",
+            "slice -1..2 out of bounds for length 2 (main.dif:3:14)",
+        ),
+        (
+            "for int x in [1, 2].slice(3): print(x)",
+            "slice 3..2 out of bounds for length 2 (main.dif:2:25)",
+        ),
+        (
+            "print(\"ab\".slice(3))",
+            "slice 3..2 out of bounds for length 2 (main.dif:2:16)",
+        ),
+        (
+            "print(\"äö\".slice(1))",
+            "slice 1..4 is not on character boundaries (main.dif:2:16)",
+        ),
+        (
             "print(\"ab\".slice(0, 3))",
             "slice 0..3 out of bounds for length 2 (main.dif:2:16)",
         ),

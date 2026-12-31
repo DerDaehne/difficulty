@@ -31,8 +31,9 @@ Ein Verstoß gegen eine Regel trägt deren Nummer: `error[R13]`. Schreibfehler, 
 | `S3` | `&&` und `\|\|` gemischt ohne Klammern |
 | `S4` | Ausdruck als Anweisung, der weder Aufruf noch Zuweisung ist |
 | `H1` | Hinweis (kein Fehler, §0.1 „Hinweise“): `H1.param_copy`; nur mit `dif check --hints`, Severity `note`, Exit-Code bleibt 0 |
+| `H2` | Hinweis wie `H1`: `H2.slice_to_end`, eine kürzere Form mit derselben Bedeutung |
 
-**Hinweise.** Ein Hinweis ist eine Meldung, die kein Fehler ist: `dif check --hints` liefert sie zusätzlich, wenn die Datei fehlerfrei ist (ohne `--hints` gibt es keine). Ihr Code beginnt mit `H` (`H1`), sie hat dieselbe ID-Form wie ein Fehler, und die Zeile heißt `main.dif:1:18: note[H1]: …` statt `error[…]`; in `--json` ist `"severity"` `"note"`. Hinweise ändern den Exit-Code nicht (0, §0.4). Die Regeln des Programms ändern sie nie: ein Hinweis nennt nur, was das erzeugte Programm teurer macht als nötig (`H1`).
+**Hinweise.** Ein Hinweis ist eine Meldung, die kein Fehler ist: `dif check --hints` liefert sie zusätzlich, wenn die Datei fehlerfrei ist (ohne `--hints` gibt es keine). Ihr Code beginnt mit `H` (`H1`), sie hat dieselbe ID-Form wie ein Fehler, und die Zeile heißt `main.dif:1:18: note[H1]: …` statt `error[…]`; in `--json` ist `"severity"` `"note"`. Hinweise ändern den Exit-Code nicht (0, §0.4). Die Regeln des Programms ändern sie nie: ein Hinweis nennt nur, was das erzeugte Programm teurer macht als nötig (`H1`), oder eine kürzere Form derselben Methode (`H2`). Nur `H2` hat einen `fix`; ihn wendet `dif fix --hints` an.
 
 Jede Meldung nennt Datei, Zeile und Spalte (beide ab 1; Spalten zählen Zeichen, also Unicode-Codepoints), eine Ursache und, wo möglich, einen Hinweis, der den Fehler behebt. `--json` liefert zusätzlich den Byte-Offset. Bei Operatoren zeigt die Position auf den Operator. Meldungen sind englisch.
 
@@ -175,6 +176,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | ID | Fix | Meldung |
 |---|---|---|
 | `H1.param_copy` |  | `…` is changed here but taken without mut: every call copies it unless the caller passes its last use |
+| `H2.slice_to_end` | ja | `…` is the end, where `slice` goes by itself |
 | `L1.invalid_utf8` |  | byte … is not valid UTF-8 |
 | `L1.invisible` | ja | invisible character U+… is only allowed in strings and comments |
 | `L1.non_ascii` |  | `…` is used in the code, but is only allowed in strings and comments (the name `…` contains `…`, which is not an ASCII letter) |
@@ -1094,7 +1096,7 @@ list_lit = "[" [ expr { "," expr } [ "," ] ] "]" ;
 - **Index.** `x[i]` liest ein Element einer Liste; `i` ist ein `int`, sonst `R8`, Meldung `` expected int, found u8 ``, Hinweis `int(i)`. Das Ergebnis ist eine Kopie. `x[i] = v`, `x[i] += v` und `x[i].f = v` schreiben in das Element (Ort, R6); das Element muss existieren, `xs[xs.len()] = v` hängt nicht an (`push`). Der Index ist immer geprüft: außerhalb von `0 … len-1` bricht das Programm ab (R14) an der `[`. Auch ein konstanter Index wird erst zur Laufzeit geprüft (`index 3 out of bounds for length 3`). `s[i]` eines `str` liest das Zeichen (`rune`), das am Byte `i` beginnt, in konstanter Zeit; `i` zählt wie `len()`, `find` und `slice`: `"häß"[1]` ist `'ä'`, `"häß"[3]` ist `'ß'`. Außerhalb von `0 … len()-1` bricht das Programm ab wie bei einer Liste, mitten in einem Zeichen mit `index 2 is not on a character boundary` (R14), beides an der `[`. `for int i in range(0, s.len())` mit `s[i]` läuft deshalb nur bei reinem ASCII und bricht beim ersten anderen Zeichen ab; über alle Zeichen geht `for rune c in s.runes()`, das i-te Zeichen ist `s.runes()[i]`. Das Zeichen ist kein `str`: wo ein `str` stehen muss, ist es `R8` mit Hinweis `str(s[0])`, beim Vergleich `s[0] == "a"` mit Hinweis `str(s[0]) == "a"`. Ein `str` ist unveränderlich: `s[i]` ist kein Ort. Als Ziel einer Zuweisung (`s[0] = 'x'`, `s[0] += 'x'`) und als `mut`-Argument ist es `R8`, Meldung `` `…` is a str, and a str cannot be changed in place ``, Hinweis `change []rune cs = s.runes() and build a new str from cs`; `cs` ist ein Name, den die Quelle noch nicht verwendet (`cs`, sonst `cs2`, …). Die Methoden `rune`, `char_at`, `at`, `charAt`, `char` und `get` hat `str` nicht (`R4`): mit einem Argument ist der Hinweis `s[i], the character that starts at byte i`, `rune()` ohne Argument hat den Hinweis `s[0]`. Bei einer Liste ist der Hinweis für `xs.at(i)` und `xs.get(i)` `xs[i]`.
 - **Schleife über einen Schnappschuss.** `for T x in xs` läuft über den Wert, den `xs` beim Eintritt hatte (R11); Änderungen an `xs` im Rumpf sind sicher, wirken aber nicht auf diese Schleife. Das kostet nichts, bis der Rumpf `xs` schreibt: dann kopiert dieses erste Schreiben einmal.
 - **Letzte Benutzung.** Liest eine Variable zum letzten Mal (kein Weg liest ihre Wurzel danach, bevor sie neu zugewiesen wird oder die Funktion endet: dieselbe Lebendigkeit wie bei den verlorenen Änderungen, R6), gibt der Compiler den Wert weiter, statt ihn zu kopieren: `xs = bump(xs, k)`, `ys = xs` als letzte Benutzung von `xs`, `return` und Übergaben ohne `mut` kosten dann keinen Zählerschritt und keine Kopie beim ersten Schreiben. Für das Programm ändert sich nichts. Ausgenommen sind `mut`-Parameter, `mut self` und Ausdrücke, in denen derselbe Name zweimal vorkommt oder die ein Funktionsliteral oder ein `if` als Wert enthalten. Ein Parameter ohne `mut`, den der Rumpf ändert, kopiert weiter, wenn der Aufrufer die Variable danach braucht; `dif check --hints` nennt ihn (`H1.param_copy`, §0.1).
-- **Teilliste in der Schleife.** `for T x in xs.slice(a, b)` läuft als Indexschleife über `xs` (Schnappschuss wie oben), ohne die Teilliste zu kopieren; Grenzprüfung, Abbruch und Index `i` ab 0 sind die von `xs.slice(a, b)`.
+- **Teilliste in der Schleife.** `for T x in xs.slice(a, b)` läuft als Indexschleife über `xs` (Schnappschuss wie oben), ohne die Teilliste zu kopieren; Grenzprüfung, Abbruch und Index `i` ab 0 sind die von `xs.slice(a, b)`; ebenso `xs.slice(a)`.
 - **Selbstbezug.** Über `[]T` und `map` darf ein Typ sich selbst enthalten (ein `struct Tree` mit dem Feld `[]Tree kids`, Beispiel unten): die Liste ist ein eigener Speicher.
 
 ```dif snippet
@@ -2486,7 +2488,7 @@ Teil 2c ergänzt (alle Meldungen auf englisch, wie in Teil 1; `<…>` sind die t
 | `abs()` von `-128`, `-32768`, … und dem kleinsten `int` | `integer overflow in abs: -128` |
 | Index außerhalb einer Liste, auch `remove` | `index <i> out of bounds for length <n>` |
 | `insert` mit Index außerhalb `0 … n` | `insert index <i> out of bounds for length <n>` |
-| `slice(a, b)` mit `a < 0`, `a > b` oder `b > n` (Liste, `str`) | `slice <a>..<b> out of bounds for length <n>` |
+| `slice(a, b)` mit `a < 0`, `a > b` oder `b > n` (Liste, `str`); bei `slice(a)` ist `b` gleich `n` | `slice <a>..<b> out of bounds for length <n>` |
 | `str.slice` mitten in einem Zeichen | `slice <a>..<b> is not on character boundaries` |
 | `s[i]` eines `str` außerhalb `0 … len()-1` | `index <i> out of bounds for length <n>` (`<n>` in Bytes) |
 | `s[i]` mitten in einem Zeichen | `index <i> is not on a character boundary` |
@@ -4341,6 +4343,7 @@ Ein `str` ist unveränderlich (R5, Teil 2c). Längen, Positionen und `slice` zä
 | `str str.repeat(int n)` | `n` Kopien hintereinander; `n < 0` bricht ab | |
 | `str str.pad_left(int w)`, `pad_right(int w)` | links bzw. rechts mit Leerzeichen auf `w` Codepoints aufgefüllt (rechts- bzw. linksbündig); ist der Text schon so lang oder länger (auch bei `w ≤ 0`), bleibt er unverändert: `"ab".pad_left(4)` ist `  ab` | |
 | `str str.slice(int a, int b)` | die Bytes `a … b-1`; `0 ≤ a ≤ b ≤ len()`, und `a` und `b` liegen auf Zeichengrenzen, sonst Abbruch | |
+| `str str.slice(int a)` | der Rest ab dem Byte `a`, wie `slice(a, len())`; bei `a == len()` der leere Text | |
 | `?int str.parse_int()` | genau `[+-]?[0-9]+`: optionales Vorzeichen, mindestens eine ASCII-Ziffer, führende Nullen erlaubt (`"007"` ist `some(7)`, Daten haben sie oft), kein Leerraum, kein `_`; passt der Wert nicht in `int`, `none`; alles andere `none` | |
 | `?f64 str.parse_f64()` | genau `[+-]?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?` (wie das Literal, aber mit Vorzeichen, mit führenden Nullen, ohne `_`; `".5"` und `"5."` sind `none`) oder `[+-]?inf` oder `NaN` (die Wörter der Textform, R29); der Wert wird auf den nächsten `f64` gerundet; wäre er `inf` oder würde eine Ziffernfolge ungleich 0 zu 0, `none` (wie beim Literal, R8); alles andere `none` | |
 | `bool rune.is_digit()` | Unicode-Kategorie `Nd` (`'٣'` ja, `'½'` nein) | |
@@ -4358,6 +4361,7 @@ print("äö".runes().len())
 print("a,b,,c".split(","))
 print("a\nb\n".lines())
 print("Hallo".slice(1, 3))
+print("Hallo".slice(3))
 print("Hallo".find("ll"))
 print("x".find("y"))
 print("42".parse_int() ?? 0)
@@ -4375,7 +4379,7 @@ print('7'.to_digit())
 print('x'.to_digit())
 ```
 
-Ausgabe: `HALLO, WELT`, `15`, `4`, `2`, `["a", "b", "", "c"]`, `["a", "b"]`, `al`, `some(2)`, `none`, `42`, `none`, `some(7)`, `some(-150)`, `ababab`, `a+b+c`, `äpfel`, `STRAßE`, `true`, `true`, `true`, `some(7)`, `none`.
+Ausgabe: `HALLO, WELT`, `15`, `4`, `2`, `["a", "b", "", "c"]`, `["a", "b"]`, `al`, `lo`, `some(2)`, `none`, `42`, `none`, `some(7)`, `some(-150)`, `ababab`, `a+b+c`, `äpfel`, `STRAßE`, `true`, `true`, `true`, `some(7)`, `none`.
 
 ```dif panic "slice 1..2 is not on character boundaries"
 str s = "äö"
@@ -4441,9 +4445,10 @@ Für eine Liste `[]T`, in der `T` den Elementtyp meint. `filter`, `map`, `sort_b
 | `void [].reverse()` | kehrt die Reihenfolge um | ändert |
 | `void [].swap(int i, int j)` | vertauscht die Elemente an `i` und `j`; beide Indizes werden geprüft, einer außerhalb `0 … len()-1` bricht ab (R14, Meldung `index <i> out of bounds for length <n>`, Position am Namen `swap`; ist `i` falsch, nennt sie `i`); bei `i == j` bleibt die Liste unverändert | ändert |
 | `[]T [].slice(int a, int b)` | eine neue Liste aus den Elementen `a … b-1`; `0 ≤ a ≤ b ≤ len()` | |
+| `[]T [].slice(int a)` | der Rest ab dem Element `a`, wie `slice(a, len())`; bei `a == len()` die leere Liste | |
 | `str []str.join(str sep)` | die Elemente mit `sep` dazwischen; nur für `[]str` | |
 
-`repeat(x, n)` (§4.1) baut Listen. `==` vergleicht Länge und Elemente (R28). Die leere Liste hat kein erstes Element: `pop`, `first` und `last` geben `none`. Ein `slice` ist eine Kopie, keine Sicht (R5). `swap` ändert die Liste wie jede andere ändernde Methode (R6, R7), auch bei `i == j`; sie ersetzt `swap(mut xs[i], mut xs[j])` (R6). `pop` und `remove` ändern die Liste wie jede andere Methode (R6): wird die Liste danach nie gelesen, ist das eine verlorene Änderung mit dem Hinweis `use xs.last() if the list is not needed afterwards` bzw. `use xs[i] if the list is not needed afterwards`.
+`repeat(x, n)` (§4.1) baut Listen. `==` vergleicht Länge und Elemente (R28). Die leere Liste hat kein erstes Element: `pop`, `first` und `last` geben `none`. Ein `slice` ist eine Kopie, keine Sicht (R5). Für `xs.slice(a, xs.len())` schlägt `dif check --hints` die Form `xs.slice(a)` vor (`H2.slice_to_end`, mit `fix`), auch bei `str`, wenn `xs` beide Male dieselbe Variable oder dasselbe Feld ohne Index ist und `a` nichts ändert. `swap` ändert die Liste wie jede andere ändernde Methode (R6, R7), auch bei `i == j`; sie ersetzt `swap(mut xs[i], mut xs[j])` (R6). `pop` und `remove` ändern die Liste wie jede andere Methode (R6): wird die Liste danach nie gelesen, ist das eine verlorene Änderung mit dem Hinweis `use xs.last() if the list is not needed afterwards` bzw. `use xs[i] if the list is not needed afterwards`.
 
 ```dif snippet
 []int xs = [5, 3, 8]

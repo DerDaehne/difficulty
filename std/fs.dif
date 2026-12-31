@@ -47,6 +47,6 @@ pub str join(str dir, str name) {
 	str start = dir
 	while start.ends_with("/"): start = start.slice(0, start.len() - 1)
 	str end = name
-	while end.starts_with("/"): end = end.slice(1, end.len())
+	while end.starts_with("/"): end = end.slice(1)
 	return "{start}/{end}"
 }

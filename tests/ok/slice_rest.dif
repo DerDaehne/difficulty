@@ -1,0 +1,46 @@
+struct Deck {
+	[]str cards
+}
+
+str Deck.after(int n): self.cards.slice(n).join("-")
+
+[]T tail[T]([]T xs): xs.slice(1)
+
+int shorten(mut []int xs) {
+	_ = xs.pop()
+	return 1
+}
+
+[]int fresh(): [7, 8, 9]
+
+void main() {
+	[]int xs = [1, 2, 3]
+	print(xs.slice(0))
+	print(xs.slice(1))
+	print(xs.slice(3))
+	[]int none_there = []
+	print(none_there.slice(0))
+	[]int rest = xs.slice(1)
+	rest[0] = 20
+	print("{xs} {rest}")
+	print(fresh().slice(2))
+	print(tail(["a", "ä", "b"]))
+	print(Deck{cards: ["7", "8", "9"]}.after(1))
+	// the list is read before the argument changes it
+	print(xs.slice(shorten(mut xs)))
+	print(xs)
+
+	str s = "äöü!"
+	print("[{s.slice(0)}] [{s.slice(2)}] [{s.slice(6)}] [{s.slice(7)}]")
+	print("".slice(0).len())
+	print((s + "ß").slice(7))
+	str kept = s.slice(4)
+	s = ""
+	print("{kept}{s}")
+
+	for int i, int x in fresh().slice(1): print("{i} {x}")
+	[]int grows = [1, 2]
+	for int x in grows.slice(1): grows.push(x * 10)
+	print(grows)
+	for str x in ["a"].slice(1): print(x)
+}

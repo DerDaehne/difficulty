@@ -425,6 +425,7 @@ impl<'a> Emitter<'a> {
                     (m == "pad_left") as i32
                 )
             }
+            "slice" if v.len() == 2 => format!("dif_str_slice_from({}, {}, {at})", v[0], v[1]),
             "slice" => format!("dif_str_slice({}, {}, {}, {at})", v[0], v[1], v[2]),
             "parse_int" => {
                 let setup = "int64_t r_ = 0;";
@@ -549,6 +550,9 @@ impl<'a> Emitter<'a> {
             ),
             "swap" => format!("dif_list_swap(&{d}, {}, {}, {}, {at})", v[0], v[1], v[2]),
             "sort" | "reverse" => format!("dif_list_{m}(&{d}, {})", v[0]),
+            "slice" if v.len() == 2 => {
+                format!("dif_list_slice_from(&{d}, {}, {}, {at})", v[0], v[1])
+            }
             "slice" => format!("dif_list_slice(&{d}, {}, {}, {}, {at})", v[0], v[1], v[2]),
             "filter" | "map" | "any" | "all" => {
                 // one loop over the elements; the function gets a copy of each (spec 4.7)
@@ -809,10 +813,10 @@ impl<'a> Emitter<'a> {
         // `xs.slice(a, b)`: an index loop over `xs` itself, no copy of the part
         let part = match &src.kind {
             ExprKind::Call(f, args) if tried.is_none() => match (&f.kind, args.as_slice()) {
-                (ExprKind::Field(b, m), [lo, hi])
+                (ExprKind::Field(b, m), [lo, hi @ ..])
                     if m == "slice" && matches!(self.ty(b), Ty::List(_)) =>
                 {
-                    Some((&**b, lo, hi))
+                    Some((&**b, lo, hi.first()))
                 }
                 _ => None,
             },
@@ -844,7 +848,8 @@ impl<'a> Emitter<'a> {
         }
         self.own_local(st, s.clone());
         if let Some((base, a, b)) = part {
-            let (ca, cb) = (self.at(Ty::Int, a), self.at(Ty::Int, b));
+            let ca = self.at(Ty::Int, a);
+            let cb = b.map_or(format!("dif_list_len({s})"), |b| self.at(Ty::Int, b));
             let at = self.place(self.name_pos(base));
             self.line(d + 1, &format!("int64_t {lo} = {ca}, {hi} = {cb};"));
             self.line(

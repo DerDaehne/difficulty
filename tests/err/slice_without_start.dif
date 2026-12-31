@@ -1,0 +1,5 @@
+// expect: error[R8] 4:8
+void main() {
+	[]int xs = [1]
+	print(xs.slice())
+}

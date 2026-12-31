@@ -502,6 +502,7 @@ DIF_FN(dif_str, dif_str_slice, (dif_str s, int64_t a, int64_t b, int l, int c)) 
         dif_panicf(l, c, "slice %" PRId64 "..%" PRId64 " is not on character boundaries", a, b);
     return dif_str_sub(s, a, b);
 }
+DIF_FN(dif_str, dif_str_slice_from, (dif_str s, int64_t a, int l, int c)) { return dif_str_slice(s, a, s.n, l, c); }
 DIF_FN(dif_str, dif_str_repeat, (dif_str s, int64_t n, int l, int c)) {
     if (n < 0) dif_panicf(l, c, "repeat count %" PRId64 " is negative", n);
     if (n == 0 || s.n == 0) return DIF_EMPTY;
@@ -1175,6 +1176,9 @@ DIF_FN(int64_t, dif_list_index_of, (const dif_ty *et, const dif_list *l, const v
 DIF_FN(int64_t, dif_list_count, (const dif_ty *et, const dif_list *l, const void *x)) { return dif_arr_count(et, dif_list_data(l), dif_list_len(l), x); }
 DIF_FN(dif_list *, dif_list_slice, (const dif_ty *et, const dif_list *l, int64_t a, int64_t b, int ln, int c)) {
     return dif_arr_slice(et, dif_list_data(l), dif_list_len(l), a, b, ln, c);
+}
+DIF_FN(dif_list *, dif_list_slice_from, (const dif_ty *et, const dif_list *l, int64_t a, int ln, int c)) {
+    return dif_list_slice(et, l, a, dif_list_len(l), ln, c);
 }
 DIF_FN(dif_str, dif_list_join, (const dif_list *l, dif_str sep)) { return dif_arr_join((const dif_str *)dif_list_data(l), dif_list_len(l), sep); }
 

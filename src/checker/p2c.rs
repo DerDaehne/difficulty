@@ -1336,15 +1336,21 @@ impl<'a> Checker<'a> {
                 }
             }
         }
+        if m == "slice" && args.len() == 1 {
+            s.params.truncate(1);
+        }
         if args.len() != s.params.len()
             && !self.block_fills(args.len(), s.params.len(), s.params.last().copied())
         {
             for a in args {
                 self.rvalue(a);
             }
-            let n = s.params.len();
-            let plural = if n == 1 { "" } else { "s" };
-            let msg = format!("`{m}` takes {n} argument{plural}, found {}", args.len());
+            let takes = match s.params.len() {
+                _ if m == "slice" => "1 or 2 arguments".to_string(),
+                1 => "1 argument".to_string(),
+                n => format!("{n} arguments"),
+            };
+            let msg = format!("`{m}` takes {takes}, found {}", args.len());
             self.err("R8.arg_count", e.pos, msg, None);
             return (Ty::Err, Val::Runtime);
         }
@@ -1360,6 +1366,9 @@ impl<'a> Checker<'a> {
             }
         }
         self.preset_ret = None;
+        if let ("slice", [from, to]) = (m, args) {
+            self.slice_to_end(base, from, to);
+        }
         if let (Ty::Map(i), "add") = (bt, m) {
             let v = self.maps[i as usize].1;
             if !v.is_number() && v != Ty::Err {
@@ -1841,9 +1850,39 @@ impl Num {
 }
 
 impl<'a> Checker<'a> {
+    /// Notes `xs.slice(a, xs.len())`, unless `a` changes something: the length is read after it.
+    fn slice_to_end(&mut self, base: &Expr, from: &Expr, to: &Expr) {
+        let ExprKind::Call(f, none) = &to.kind else {
+            return;
+        };
+        let ExprKind::Field(measured, len) = &f.kind else {
+            return;
+        };
+        let same = len == "len" && none.is_empty() && is_name(base) && path(base) == path(measured);
+        let in_from = |at: u32| (from.pos.offset..from.end).contains(&at);
+        let changes = self.call_changes.keys().any(|(at, _)| in_from(*at));
+        if !same || changes {
+            return;
+        }
+        let end = self.text(to);
+        let msg = format!("`{end}` is the end, where `slice` goes by itself");
+        let hint = format!("write {}.slice({})", self.text(base), flat(self.text(from)));
+        let note = Diag::new("H2.slice_to_end", to.pos, msg).hint(hint);
+        self.hints.push(note.fix(from.end, to.end, ""));
+    }
+
     /// Does the builtin method `m` of `bt` change `self`?
     pub(super) fn builtin_changes(&mut self, bt: Ty, m: &str) -> bool {
         self.builtin_sig(bt, m).is_some_and(|s| s.changes)
+    }
+}
+
+/// A variable or a field of one, without an index.
+fn is_name(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Ident(_) | ExprKind::SelfRef => true,
+        ExprKind::Field(b, _) => is_name(b),
+        _ => false,
     }
 }
 
