@@ -194,7 +194,9 @@ fn llms_txt() {
 
 #[test]
 fn readme_examples() {
-    assert!(doc_examples("README.md", "readme", false) >= 9);
+    for (doc, tag) in [("README.md", "readme"), ("README.de.md", "readme-de")] {
+        assert!(doc_examples(doc, tag, false) >= 10, "{doc}");
+    }
 }
 
 /// Sections of the spec whose examples are checked but not built and run;

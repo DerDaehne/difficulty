@@ -1,30 +1,101 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
-    <img src="assets/logo-light.svg" width="112" height="112" alt="difficulty: ein C, dessen offene Seite ein Strich schließt">
+    <img src="assets/logo-light.svg" width="112" height="112" alt="difficulty: a C whose open side is closed by a stroke">
   </picture>
 </p>
 
 <h1 align="center">difficulty</h1>
 
-<p align="center"><b>Schwierig ist nur der Name.</b><br>
-Eine kompilierte Sprache, die sich schreibt wie ein angenehmeres C.</p>
+<p align="center"><b>Only the name is difficult.</b><br>
+A small compiled language that reads like C and tells you what went wrong.</p>
 
-<p align="center"><a href="https://github.com/DerDaehne/difficulty/actions/workflows/test.yml?query=branch%3Amain"><img src="https://github.com/DerDaehne/difficulty/actions/workflows/test.yml/badge.svg?branch=main" alt="Tests auf main"></a></p>
+<p align="center"><a href="https://github.com/DerDaehne/difficulty/actions/workflows/test.yml?query=branch%3Amain"><img src="https://github.com/DerDaehne/difficulty/actions/workflows/test.yml/badge.svg?branch=main" alt="Tests on main"></a></p>
 
-difficulty sieht aus wie C: Typen stehen vorn, Blöcke in `{ }`, Programme werden über C11
-zu kleinen nativen Binaries. Die Fallen von C fehlen. Es gibt keine Zeiger, sondern Werte, kein `null`, sondern `?T`. Fehler
-stehen im Typ, Überlauf hält an, statt still weiterzurechnen. Ändert eine Funktion ein Argument,
-steht `mut` am Aufruf; ändert eine Methode ihren Wert, steht `mut self` in ihrer Signatur. Der Compiler meldet jeden Fehler genau einmal, mit Regel, Stelle und einem
-Vorschlag, wie es richtig geht.
+<p align="center"><a href="https://derdaehne.github.io/difficulty/">Web page</a> ·
+<a href="https://derdaehne.github.io/difficulty/tutorial/">Tutorial: a small robot</a> ·
+<a href="README.de.md">Deutsch</a></p>
 
-Das Logo ist ein C, dessen offene Seite ein Strich schließt. Zusammen ergeben sie ein d.
+difficulty looks like C: the type comes first, blocks stand in `{ }`, and what you build is one small
+native program. There are no pointers but values, and no `null` but `?T`. Errors are part of the type.
+A number that grows too big stops the program instead of wrapping around. A call that changes an
+argument says `mut`, and so does a method that changes its value. Each message of the compiler names
+the rule and the place, and most say what to write instead.
 
-## Rundgang
+## Install
 
-### Vertraut auf den ersten Blick
+difficulty runs on Linux. It turns your program into C, so it needs gcc or clang:
+`sudo apt install gcc libc6-dev` on Debian and Ubuntu, `sudo dnf install gcc` on Fedora,
+`sudo pacman -S gcc` on Arch. With Nix you need nothing else.
 
-Typ vor dem Namen, keine Semikolons, keine Klammern um Bedingungen, `{…}` im Text.
+### From the archive
+
+For x86_64; on a 64-bit ARM machine write `aarch64` in place of `x86_64`.
+
+```sh
+curl -LO https://github.com/DerDaehne/difficulty/releases/download/v0.1.0/dif-0.1.0-x86_64-linux.tar.gz
+curl -LO https://github.com/DerDaehne/difficulty/releases/download/v0.1.0/SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+tar xzf dif-0.1.0-x86_64-linux.tar.gz
+sudo install dif-0.1.0-x86_64-linux/dif /usr/local/bin/
+dif version
+```
+
+`dif` is a single file. Without `sudo`, copy it into any folder of your `PATH`.
+
+### With Nix
+
+Run it without installing:
+
+```sh
+nix run github:DerDaehne/difficulty/v0.1.0 -- version
+```
+
+Install it:
+
+```sh
+nix profile install github:DerDaehne/difficulty/v0.1.0
+```
+
+This needs flakes (`experimental-features = nix-command flakes`). If you have no C compiler, the package
+uses its own gcc.
+
+### From source
+
+With a current Rust:
+
+```sh
+git clone https://github.com/DerDaehne/difficulty
+cd difficulty
+cargo build --release
+sudo install target/release/dif /usr/local/bin/
+```
+
+## Your first program
+
+Save this as `hello.dif`:
+
+```dif
+void main() {
+	str name = "world"
+	print("Hello, {name}")
+}
+```
+
+```sh
+dif run hello.dif               # compile and start
+dif build hello.dif -o hello    # write a native program
+./hello
+```
+
+The [tutorial](https://derdaehne.github.io/difficulty/tutorial/) goes on from here: a small robot in
+six chapters, about half an hour.
+
+## A tour
+
+### Familiar at first sight
+
+The type stands before the name. No semicolons, no parentheses around conditions, `{…}` inside text.
 
 ```dif
 const int LIMIT = 10
@@ -37,14 +108,14 @@ void main() {
 		if i % 2 == 0: continue
 		total += square(i)
 	}
-	print("Summe der ungeraden Quadrate unter {LIMIT}: {total}")
+	print("sum of odd squares below {LIMIT}: {total}")
 }
 ```
 
-### Werte statt Zeiger, Änderungen mit `mut`
+### Values, not pointers; changes say `mut`
 
-Zuweisen kopiert. Eine Funktion ändert ein Argument nur, wenn sie es als `mut` nimmt und der
-Aufruf `mut` schreibt. Methoden sind Funktionen an einem `struct`, Klassen gibt es nicht.
+Assignment copies. A function changes an argument only if it takes it as `mut` and the call says
+`mut`. Methods are functions that belong to a `struct`; there are no classes.
 
 ```dif
 struct Point {
@@ -64,9 +135,9 @@ void main() {
 }
 ```
 
-Ausgabe: `Point{x: 1, y: 0} Point{x: 6, y: 0} 6`.
+Output: `Point{x: 1, y: 0} Point{x: 6, y: 0} 6`.
 
-Fehlt das `mut` am Aufruf, sagt der Compiler, was zu schreiben ist:
+If the call lacks the `mut`, the compiler shows what to write:
 
 ```dif error R6
 struct Point {
@@ -89,9 +160,9 @@ main.dif:11:8: error[R6]: `shift` changes its `p`; pass it as mut
   hint: shift(mut b, 5)
 ```
 
-### Kein `null`: was fehlen kann, steht im Typ
+### No `null`: what may be missing says so in its type
 
-`?int` ist eine Zahl oder `none`. An den Wert kommt man nur, indem man den Fall behandelt.
+`?int` is a number or `none`. You reach the number only by dealing with the other case.
 
 ```dif
 ?int half(int n) {
@@ -105,13 +176,12 @@ void main() {
 }
 ```
 
-Ausgabe: `some(4)`, `-1`.
+Output: `some(4)`, `-1`.
 
-### Fehler stehen im Typ
+### Errors are part of the type
 
-`int!ParseErr` ist eine Zahl oder ein Fehler. `try` gibt den Fehler an den Aufrufer weiter,
-`??` setzt einen Ersatzwert ein, `switch` unterscheidet beide Fälle. Ein Ergebnis, das niemand
-ansieht, ist ein Compilerfehler.
+`int!ParseErr` is a number or an error. `try` hands the error to the caller, `??` puts a value in its
+place, `switch` handles both cases. Ignoring such a result does not compile.
 
 ```dif
 enum ParseErr {
@@ -132,17 +202,17 @@ void main() {
 	print(total(5, 0))
 	switch parse_amount(200) {
 	case ok n: print("ok {n}")
-	case err e: print("Fehler: {e}")
+	case err e: print("error: {e}")
 	}
 }
 ```
 
-Ausgabe: `ok(12)`, `err(ParseErr.Empty)`, `Fehler: ParseErr.TooBig(200)`.
+Output: `ok(12)`, `err(ParseErr.Empty)`, `error: ParseErr.TooBig(200)`.
 
-### Jeder Fall bedacht
+### Every case is covered
 
-Ein `enum` darf Werte tragen. `switch` muss jede Variante abdecken, sonst übersetzt das
-Programm nicht. Durchfallen gibt es nicht.
+An `enum` may carry values. A `switch` has to cover every variant, or the program does not compile.
+A case never falls through into the next one.
 
 ```dif
 enum Shape {
@@ -162,10 +232,10 @@ int area(Shape s) {
 void main(): print(area(Rect(3, 4)))
 ```
 
-### Rechnen ohne Überraschung
+### It stops instead of guessing
 
-Ein Überlauf hält das Programm an und nennt die Stelle. Wer modulo 2⁶⁴ rechnen will, schreibt
-es hin: `a.wrap_add(b)`, `a.wrap_sub(b)`, `a.wrap_mul(b)`. Ausgewertet wird immer von links nach rechts.
+An overflow ends the program and names the place. If you want to count modulo 2⁶⁴, you write so:
+`a.wrap_add(b)`, `a.wrap_sub(b)`, `a.wrap_mul(b)`. Expressions always run from left to right.
 
 ```dif panic "integer overflow in +"
 int big = 9223372036854775807
@@ -178,12 +248,11 @@ print(big + 1)
 panic: integer overflow in +: 9223372036854775807 + 1 (main.dif:4:15)
 ```
 
-### Der Compiler erklärt
+### Messages that end in a fix
 
-Eine Meldung nennt die Regel (hier R13), die Stelle und eine Reparatur. Gewohnheiten aus
-anderen Sprachen (`var x = 5`, `i++`, `elif`) bekommen einen Hinweis auf die Schreibweise von
-difficulty. Mit `dif check --json` kommen die Meldungen maschinenlesbar, `dif fix` wendet
-die Reparaturen an, die sie mitbringen.
+A message names the rule (here R13), the place and a way out. Habits from other languages (`var x = 5`,
+`i++`, `elif`) get a hint with the spelling of difficulty. `dif fix` applies the fixes that a message
+brings along, and `dif check --json` writes the messages for programs.
 
 ```dif error R13
 int square(int n) {
@@ -200,11 +269,10 @@ main.dif:6:2: error[R13]: result of `square(3)` is never used
   hint: use it, or discard it explicitly with `_ = square(3)`
 ```
 
-### Tests gehören zur Sprache
+### Tests are part of the language
 
-`test`-Blöcke stehen neben dem Code. `dif test` startet jeden Test in einem eigenen Prozess
-und zeigt bei einem Fehlschlag die Werte der Teilausdrücke; bestandene Tests zählt es nur
-(`--all` listet auch sie).
+A `test` stands next to the code it checks. `dif test` runs each one in a process of its own and shows
+the value of each part when it fails. Tests that pass are only counted (`--all` lists them too).
 
 ```dif test
 int add(int a, int b): a + b
@@ -226,159 +294,65 @@ FAIL main.dif:7 test "wrong sum"
 test result: 1 passed, 1 failed
 ```
 
-### Klein und nativ
+### Small and native
 
-Ein Programm wird über C11 mit gcc oder clang übersetzt. Es braucht keine VM und keinen Garbage
-Collector, „Hallo, Welt“ ist gestrippt 14 KB groß (dynamisch gegen die libc gelinkt). Speicher verwaltet difficulty über Werte,
-Referenzzählung und Copy-on-Write ([Messungen](docs/measurements.md)).
+gcc or clang turns the generated C11 into a native program, without a virtual machine and without a
+garbage collector. "Hello, world" has 14 KB (stripped, linked against the libc of the system). Memory is
+handled by values, reference counts and copy-on-write ([measurements](docs/measurements.md), in German).
+
+## Commands
 
 ```sh
-dif check main.dif          # Syntax, Namen, Typen
-dif fix main.dif            # Fixes der Meldungen anwenden (alten Code umschreiben)
-dif fmt main.dif            # in die eine Form bringen (--check prüft nur)
-dif run main.dif [args]     # übersetzen und starten
-dif build main.dif -o prog  # natives Programm
-dif test                    # alle test-Blöcke unter .
+dif check main.dif          # syntax, names, types
+dif fix main.dif            # apply the fixes of the messages (also rewrites older code)
+dif fmt main.dif            # bring it into the one layout (--check only looks)
+dif run main.dif [args]     # compile and start
+dif build main.dif -o prog  # write a native program
+dif test                    # run all test blocks below the current folder
 ```
 
-`dif run` hebt fertige Programme in `~/.cache/dif` auf (mit gesetztem `XDG_CACHE_HOME` in
-`$XDG_CACHE_HOME/dif`) und startet ein unverändertes Programm von dort, ohne den C-Compiler. Von
-größeren Programmen hebt es auch die übersetzten Teile auf und übersetzt nach einer Änderung nur die
-betroffenen neu. Der Ordner wird höchstens 200 MB groß, `dif` räumt ihn selbst auf, und er lässt sich jederzeit löschen.
-Die anderen Befehle benutzen ihn nicht.
+`dif run` keeps finished programs in `~/.cache/dif` (or `$XDG_CACHE_HOME/dif`) and starts an unchanged
+program from there, without the C compiler. Of larger programs it also keeps the compiled parts, and
+after a change it compiles only the parts that changed. The folder grows to 200 MB at most, `dif` cleans
+it up itself, and you can delete it at any time. The other commands do not use it.
 
-## Stand
+## State
 
-Früh, aber benutzbar. Gebaut sind die Teile 1 bis 2d der [Spezifikation](docs/spec.md):
-`int`, `bool`, `str`, `struct`, `enum` (auch rekursiv), Methoden, `mut`, `switch`, `if` als
-Ausdruck, `?T`, `T!E`, `try`, `??`, Tests, dazu Listen und Maps als Werte
-(Copy-on-Write), Zahlen von `i8` bis `u64` und `f64`, Text mit Unicode, Dateien und
-Standardeingabe, mehrzeilige Raw-Strings in Backticks, Formatieren mit `n.pad(2, '0')` und `s.pad_right(10)`,
-Funktionswerte (als Argument und gespeichert in Variablen, Feldern, Listen), Optionen als
-struct mit Feld-Defaults, `typedef` für zweite Typnamen und eigene Generics für Funktionen, `struct`, `enum` und Methoden
-(`T max[ordered T](T a, T b)`). Als Nächstes folgen die Standardbibliothek in difficulty selbst
-und danach das direkte Einbinden von C-Bibliotheken. Der Fahrplan steht in [PLAN.md](PLAN.md).
+Early, but usable. Before 1.0, a new version may ask you to change your code; `dif fix` makes many of
+these changes. The [changelog](CHANGELOG.md) lists what is there.
 
-## Entwickeln
+- **The language:** everything in the tour, and lists, maps, integers from `i8` to `u64`, `f64`, Unicode
+  text, generics, functions as values, modules, and simple C functions through `extern`.
+- **The standard library:** files and standard input (`io`, `os`), folders (`fs`), clock and dates
+  (`time`), random numbers (`random`), maths (`math` and the methods of `f64`).
+- **Missing:** JSON, network, starting other programs, threads, and C libraries that work with pointers.
+- **Systems:** Linux on x86_64 and aarch64. Nobody has checked others.
 
-Der Compiler `dif` ist in Rust geschrieben und hat keine Abhängigkeiten.
+Next come starting other programs and the keys of the terminal, then C libraries through their header
+files. The specification ([docs/spec.md](docs/spec.md)) and the roadmap ([PLAN.md](PLAN.md)) are in German.
+
+## Editors
+
+Highlighting, indentation and comments for Vim, Neovim, Emacs and VS Code, and a Tree-sitter grammar for
+Neovim, Helix and Emacs: [editors/README.md](editors/README.md) has the commands.
+
+## For tools and AI agents
+
+There is one way to write each thing, and most messages bring a fix. [llms.txt](llms.txt) describes the
+language on a few pages, short enough for a prompt. `eval/` measures how well language models solve
+tasks with it ([eval/README.md](eval/README.md)).
+
+## Working on the compiler
+
+`dif` is written in Rust and has no dependencies.
 
 ```sh
-nix develop          # rustc, cargo, clippy, rustfmt, gcc
+nix develop          # rustc, cargo, clippy, rustfmt, gcc, clang
 cargo test
 cargo run -- run examples/fib.dif
 cargo run -- test examples/ledger.dif
 ```
 
-## Editoren
+The logo is a C whose open side is closed by a stroke. Together they make a d.
 
-Syntax-Hervorhebung, Einrückung (ein Tab je Ebene) und `//`-Kommentare für `.dif`-Dateien in
-Vim/Neovim, Emacs und VS Code. Die Befehle laufen im Wurzelordner des Repositorys.
-
-Vim/Neovim und Emacs rufen zum Formatieren `dif fmt` auf; `dif` muss dafür im `PATH` liegen. In Vim/Neovim
-formatiert `gq` die ganze Datei (auch bei `gqq`), in Emacs `M-x dif-format`, mit
-`(setq dif-format-on-save t)` bei jedem Speichern. Bei einem Syntaxfehler bleibt der Text, wie er ist. In
-VS Code gibt es dafür keinen Befehl; `dif fmt datei.dif` im Terminal formatiert die Datei.
-
-Vim/Neovim, als Paket verlinkt (Vim: `~/.vim/pack` statt `~/.local/share/nvim/site/pack`):
-
-```sh
-mkdir -p ~/.local/share/nvim/site/pack/dif/start && ln -s "$PWD/editors/vim" ~/.local/share/nvim/site/pack/dif/start/dif
-```
-
-Mit lazy.nvim:
-
-```lua
-{ dir = "/pfad/zu/difficulty/editors/vim", ft = "dif", init = function() vim.filetype.add({ extension = { dif = "dif" } }) end }
-```
-
-Emacs, in der Konfiguration; entweder aus dem Klon
-
-```elisp
-(use-package dif-mode :load-path "/pfad/zu/difficulty/editors/emacs")
-```
-
-oder ab Emacs 29 als Paket:
-
-```elisp
-(package-vc-install '(dif-mode :url "https://github.com/DerDaehne/difficulty" :lisp-dir "editors/emacs"))
-```
-
-VS Code ([editors/vscode](editors/vscode/README.md), die Grammatik passt auch für Sublime Text und
-JetBrains):
-
-```sh
-ln -s "$PWD/editors/vscode" ~/.vscode/extensions/difficulty.dif-0.1.0
-```
-
-### Tree-sitter: Neovim, Helix, Emacs
-
-[editors/tree-sitter-dif](editors/tree-sitter-dif) zerlegt `.dif`-Dateien wirklich, statt nur Wörter zu
-suchen, und färbt darum an einigen Stellen genauer. Der erzeugte Parser liegt bei; nötig ist nur ein
-C-Compiler. Er hat die ABI 14, die auch Emacs 29 und 30 laden.
-
-Neovim (statt `editors/vim` oder daneben):
-
-```sh
-site=~/.local/share/nvim/site
-mkdir -p $site/parser $site/queries
-cc -shared -fPIC -O2 -I editors/tree-sitter-dif/src editors/tree-sitter-dif/src/*.c -o $site/parser/dif.so
-ln -s "$PWD/editors/tree-sitter-dif/queries" $site/queries/dif
-```
-
-```lua
-vim.filetype.add({ extension = { dif = "dif" } })
-vim.api.nvim_create_autocmd("FileType", { pattern = "dif", callback = function() vim.treesitter.start() end })
-```
-
-Helix, das einige Klassen anders nennt:
-
-```sh
-helix=~/.config/helix/runtime
-mkdir -p $helix/grammars $helix/queries/dif
-cc -shared -fPIC -O2 -I editors/tree-sitter-dif/src editors/tree-sitter-dif/src/*.c -o $helix/grammars/dif.so
-sed 's/@module/@namespace/g; s/@number/@constant.numeric/g; s/@boolean/@constant.builtin.boolean/g
-	s/@property/@variable.other.member/g; s/@string.escape/@constant.character.escape/g' \
-	editors/tree-sitter-dif/queries/highlights.scm > $helix/queries/dif/highlights.scm
-```
-
-```toml
-# ~/.config/helix/languages.toml
-[[language]]
-name = "dif"
-scope = "source.dif"
-file-types = ["dif"]
-comment-token = "//"
-indent = { tab-width = 4, unit = "\t" }
-```
-
-Emacs ab 29 lädt die Bibliothek für `treesit`. Einen eigenen Modus dafür gibt es noch nicht; zum
-Färben bleibt `dif-mode`.
-
-```sh
-mkdir -p ~/.emacs.d/tree-sitter
-cc -shared -fPIC -O2 -I editors/tree-sitter-dif/src editors/tree-sitter-dif/src/*.c -o ~/.emacs.d/tree-sitter/libtree-sitter-dif.so
-```
-
-### Prüfen
-
-Alle werden gegen [dieselbe Beispieldatei](editors/sample/main.dif) geprüft, von Hand:
-
-- Neovim: `nvim -u NONE --headless -l editors/check/nvim.lua`
-- `gq` in Vim und Neovim (nach `cargo build`): `vim -Nu NONE -i NONE -es -S editors/check/format.vim`,
-  `nvim -u NONE -i NONE --headless -S editors/check/format.vim`
-- Emacs (nach `cargo build`): `emacs -Q --batch -l editors/check/emacs.el`
-- TextMate: `node editors/check/textmate.js` (braucht `vscode-textmate` und `vscode-oniguruma`)
-- Tree-sitter in Neovim: `nvim -u NONE --headless -l editors/check/tree-sitter.lua dif.so`
-- Tree-sitter: `node editors/check/tree-sitter.js` (braucht die `tree-sitter`-CLI und `cargo build`)
-  prüft, dass der Parser zu `grammar.js` passt und jedes gültige Programm des Repositorys zerlegt.
-  Nach einer Änderung an `grammar.js`: `tree-sitter generate --abi 14` in `editors/tree-sitter-dif`.
-
-## Für Werkzeuge und KI-Agenten
-
-Weil es für jede Sache eine Schreibweise gibt und jede Meldung einen Reparaturvorschlag hat,
-eignet sich difficulty auch für Werkzeuge. [llms.txt](llms.txt) beschreibt die Sprache auf
-wenigen Seiten. `eval/` misst, wie gut Sprachmodelle damit Aufgaben lösen
-([eval/README.md](eval/README.md)).
-
-Lizenz: [MIT](LICENSE).
+License: [MIT](LICENSE).

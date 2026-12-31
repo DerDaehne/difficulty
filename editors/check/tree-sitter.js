@@ -12,7 +12,7 @@ const grammar = path.join(repository, "editors/tree-sitter-dif");
 const compiler = path.resolve(process.argv[2] ?? path.join(repository, "target/debug/dif"));
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "tree-sitter-dif-"));
 
-const DOCUMENTS = ["docs/spec.md", "llms.txt", "README.md"];
+const DOCUMENTS = ["docs/spec.md", "llms.txt", "README.md", "README.de.md"];
 
 function run(command, args, cwd = grammar) {
 	const result = spawnSync(command, args, { cwd, encoding: "utf8", maxBuffer: 1 << 28 });

@@ -1667,7 +1667,7 @@ fn all_programs() -> Vec<(String, HashMap<String, String>)> {
             all.push((name, HashMap::from([("main.dif".to_string(), src)])));
         }
     }
-    for doc in ["docs/spec.md", "README.md", "llms.txt"] {
+    for doc in ["docs/spec.md", "README.md", "README.de.md", "llms.txt"] {
         for (line, _, src, modules) in valid_blocks(doc) {
             let modules = modules.0.into_iter();
             let mut files: HashMap<String, String> = modules.map(|(k, v)| (k, text(&v))).collect();
@@ -2718,7 +2718,13 @@ fn indented(line: &str) -> String {
 
 #[test]
 fn every_valid_example_of_the_documents_is_in_the_form_of_dif_fmt() {
-    for (doc, at_least) in [("docs/spec.md", 60), ("README.md", 4), ("llms.txt", 8)] {
+    let documents = [
+        ("docs/spec.md", 60),
+        ("README.md", 7),
+        ("README.de.md", 7),
+        ("llms.txt", 8),
+    ];
+    for (doc, at_least) in documents {
         let blocks = valid_blocks(doc);
         assert!(blocks.len() >= at_least, "{doc}: {}", blocks.len());
         for (line, path, src, modules) in blocks {
