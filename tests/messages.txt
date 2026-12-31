@@ -844,6 +844,28 @@ void f(Shape s) {
 }
 
 ==
+void f([]str lines) {
+	for str line in lines {
+		switch line {
+		case "quit":
+			break
+		default: print(line)
+		}
+	}
+}
+-- 5:4 R11.break_in_switch: this `break` is directly inside a switch, where every case ends without one
+   to leave the loop, write `if …: break` before the switch, or return
+->
+void f([]str lines) {
+	for str line in lines {
+		if line == "quit": break
+		switch line {
+		default: print(line)
+		}
+	}
+}
+
+==
 void f(int n) {
 	switch n {
 	case 1:

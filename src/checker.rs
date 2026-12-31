@@ -2243,7 +2243,9 @@ impl<'a> Checker<'a> {
             }),
             Stmt::Break(p) => match self.ctx.last() {
                 Some(Ctx::Switch) => {
-                    let hint = "leave the loop after the switch, or return".to_string();
+                    let hint =
+                        "to leave the loop, write `if …: break` before the switch, or return"
+                            .to_string();
                     let hint = match self.ctx.contains(&Ctx::Loop) {
                         true => hint,
                         false => "remove it".to_string(),
