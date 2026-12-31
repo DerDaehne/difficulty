@@ -1340,24 +1340,26 @@ Makros · Klassen, Vererbung, Objekte · Exceptions · Operator-Überladung (v0)
 | Alltags-Benchmark (Listen, Strings, Maps: Wortzählung über 10 MB Text) | ≤ 2× C, ≤ ½ Python |
 | Agenten-pass@1 im Aufgabenkatalog | Ziel ≥ Python |
 
-**Versionen und Meilensteine** (Kern zuerst)
+**Versionen und Meilensteine** (in dieser Reihenfolge; umgestellt am 2026-12-31: erst fertig machen, dann Bausteine für echte Programme, dann C-Import und Oberfläche)
 
 | Version | Meilenstein | Inhalt |
 |---|---|---|
-| v0 | M0 Spec | Spezifikation entlang R1–R31, ADRs akzeptiert |
+| v0 | M0 Spec ✓ | Spezifikation entlang R1–R31, ADRs akzeptiert |
 | v0 | M1 „Hallo, nativ“ ✓ | `int`, `bool`, `str`-Literale, Funktionen, `const`, `if`/`while`/`for`, `print` → hello und fib als native Binaries, Größe und Laufzeit gemessen (`docs/measurements.md`) |
 | v0 | M2 „Kino“ ✓ | in fünf Scheiben, jede lauffähig: **a** `struct`, Methoden, `mut`, `enum`, `switch`, `if` als Ausdruck · **b** `?T`, `T!E`, `try`, `??`, `test`/`expect`/`dif test` · **c** Runtime mit RC und Copy-on-Write, `str`, `rune`, feste Ganzzahlbreiten, `f64`, `[]T`, `[N]T`, `map`, `io`, `os`, Formatangaben · **d** Funktionsliterale an Aufrufen (R26; das Block-Argument ist mit M3b entfallen) und die allgemeine std v0 (Text, Zahlen, Listen mit `filter`/`map`/`sort_by`/`any`/`all`, Maps, Dateien, Argumente), eingebaut vom Compiler, bevor es eigene Generics gibt · **e** `kino.dif` aus §5 läuft, Tests grün; **erste Agenten-Messung** (Haiku und Sonnet, danach Opus) |
 | v0 | M3 „Ausdruck“ | benannte Parameter, Funktionswerte als eigene Werte, eigene Generics, eigene Module (R16, `use name`, `pub`), std in difficulty selbst geschrieben → Aufgabenliste aus §4.11 ohne UI läuft. Dazu in der std: `s[i]` liest das Zeichen, das am Byte `i` beginnt (häufigste Falle der Agenten-Messung vom 2026-11-28; mitten im Zeichen bricht es ab, statt still ein anderes zu liefern), `os.mtime`, `io.copy_file`, `os.cache_dir` |
-| v0 | M3b „Schlank“ | Syntax-Verschlankung nach ADR 017 (unten): gebaute Formen fallen weg oder werden einfacher, `dif fix` schreibt alten Code um. Ziel: die Roadmap ohne Zuwachs an Syntax liefern |
+| v0 | M3b „Schlank“ ✓ | Syntax-Verschlankung nach ADR 017 (unten): gebaute Formen fallen weg oder werden einfacher, `dif fix` schreibt alten Code um. Ziel: die Roadmap ohne Zuwachs an Syntax liefern |
 | v0 | M3c „Meldungen“ | Lehren aus der Agenten-Messung vom 2026-11-28 (unten): Hinweise für die häufigsten Meldungen, die heute ohne Hinweis kommen, Gewohnheiten aus C erkennen, Folgemeldungen dämpfen, `llms.txt` an den Stellen schärfen, an denen Modelle scheitern |
 | v0 | M4 „Werkzeug-Kern“ | `extern` und Linken über `dif.build`, `defer` (Argumente werden sofort ausgewertet, wie in Go), `dif check --json`, `fmt`, `fix` |
-| v0.1 | M5 „C-Nachbar“ | `use "x.h"` (eine Zeile wie `#include`; Linken, Quellen, Laden, Präfixe, Freigeber und `rename snake` stehen in `dif.build`), `bindgen`, Laufzeit-Laden, C-Quellen; kein Zeigertyp im Quelltext: der Import bildet `T *` auf Griff bzw. `?Griff`, `mut T` (Ausgabeparameter), `[]T` (Zeiger und Länge) oder `?c.str` ab, was so nicht geht, wird nicht importiert und läuft über ein C-Stück; Callbacks mit Kontext nur als Parameterpaar `(Funktion, mut Kontext)`; `f32` (Regeln wie R29); Freigeber auch für C-structs, die Ressourcen sind (`Font`, `Texture2D`); Wiederausfuhr `pub use rl.Color` |
-| v0.2 | M6 „Werkzeugkasten“ | Coverage, Sanitizer, Doc-Tests (aus dem `//`-Block über der Deklaration), Prozess-Isolation, `doc`, `llms`, `explain` |
+| v0.1 | M4b „Echte Programme“ | die std kann, was gewöhnliche Werkzeuge brauchen: Ordner und Dateien verwalten, Uhrzeit und Warten, Zufall, andere Programme starten und ihre Ausgabe lesen, Tasten und Fenstergröße im Terminal, auf mehrere Quellen zugleich warten (ohne Threads); Probe: ein Terminal-Dashboard. Dazu die erste Veröffentlichung mit fertigen Programmen und Fehler beim Tippen im Editor |
+| v0.2 | M5 „C-Nachbar“ | `use "x.h"` (eine Zeile wie `#include`; Linken, Quellen, Laden, Präfixe, Freigeber und `rename snake` stehen in `dif.build`), `bindgen`, Laufzeit-Laden, C-Quellen; kein Zeigertyp im Quelltext: der Import bildet `T *` auf Griff bzw. `?Griff`, `mut T` (Ausgabeparameter), `[]T` (Zeiger und Länge) oder `?c.str` ab, was so nicht geht, wird nicht importiert und läuft über ein C-Stück; Callbacks mit Kontext nur als Parameterpaar `(Funktion, mut Kontext)`; `f32` (Regeln wie R29); Freigeber auch für C-structs, die Ressourcen sind (`Font`, `Texture2D`); Wiederausfuhr `pub use rl.Color` |
 | v0.3 | M7 „UI“ | rekta-Modul mit der Oberfläche als Baum aus Werten (`ui.column([ui.label("Today"), …])`, vergleichbar in Tests) statt Builder-Griff und Block-Argument, Editoren, `--lang de` |
-| v0.4 | – | Export als `.so`/`.dll` mit `dif build --lib`: exportiert wird, was `pub` ist (kein eigenes Wort `export`); festgelegte Grenze: `str` ↔ `const char *`, ein zurückgegebener String gilt bis zum nächsten Aufruf derselben Bibliothek, Griffe als Parameter; `--panic=trap`: ein Abbruch in einem Export kehrt mit Fehler zurück und hinterlegt die Meldung. JSON als abgeleitete Methoden `User.from_json(text)` und `u.to_json()` (keine Typargumente am Aufruf); fehlende Felder nehmen die Standardwerte des structs |
-| v1.x | – | Nebenläufigkeit ohne eigene Wörter: `task.start(() { … })`, `t.wait()`, `xs.par_map(f)`, `chan[T]`, `task[T]`, `shared[T]` als generische Typen der std; Benchmarks in der Sprache |
+| v0.4 | M8 „Selbst geschrieben“ | die std und danach der Compiler in difficulty; erste Probe ist der Lexer |
+| später | M6 „Werkzeugkasten“ | Coverage, Sanitizer, Doc-Tests (aus dem `//`-Block über der Deklaration), Prozess-Isolation, `doc`, `llms`, `explain` |
+| später | – | Export als `.so`/`.dll` mit `dif build --lib`: exportiert wird, was `pub` ist (kein eigenes Wort `export`); festgelegte Grenze: `str` ↔ `const char *`, ein zurückgegebener String gilt bis zum nächsten Aufruf derselben Bibliothek, Griffe als Parameter; `--panic=trap`: ein Abbruch in einem Export kehrt mit Fehler zurück und hinterlegt die Meldung. JSON als abgeleitete Methoden `User.from_json(text)` und `u.to_json()` (keine Typargumente am Aufruf); fehlende Felder nehmen die Standardwerte des structs |
+| später | – | Nebenläufigkeit ohne eigene Wörter: `task.start(() { … })`, `t.wait()`, `xs.par_map(f)`, `chan[T]`, `task[T]`, `shared[T]` als generische Typen der std; Benchmarks in der Sprache |
 
-Die Ergänzungen in M3, M5 und v0.4 stammen aus einem Editor-Entwurf (raylib-Oberfläche, Plugins als live geladene `.so`).
+Die Ergänzungen in M3, M5 und zum Export stammen aus einem Editor-Entwurf (raylib-Oberfläche, Plugins als live geladene `.so`).
 
 **ADR 017: Syntax-Verschlankung** (Entscheidung des Menschen 2026-11-28, nach einem unabhängigen Gutachten zur Syntax). Leitlinie: „C in angenehm, kein Syntax-Zoo“. Gezählt nach der Regel des Gutachtens (jede Form, die ein Leser über C hinaus kennen muss): heute 179 Formen, die alte Roadmap 217, nach ADR 017 172 (−21 %), davon nicht aus C bekannt 131 → 88 (−33 %). Die Roadmap kommt damit ohne Zuwachs gegenüber heute aus. M3b ist gebaut: docs/spec.md, llms.txt und die Beispiele zeigen nur die neuen Formen.
 
@@ -1380,7 +1382,7 @@ M3b, gebaute Formen (alt → neu):
 | 13 | lange Funktionstypen `map[str](void(mut Ed, []str))` | neues Wort `typedef` wie in C, für jeden Typ: `typedef void(mut Ed, []str) Command`, dann `map[str]Command` |
 | 14 | `pub` vor Typen, Funktionen, Feldern und Methoden (R16) | `pub` nur vor Deklarationen auf oberster Ebene; Felder und Methoden eines `pub`-Typs sind sichtbar |
 
-Geplante Formen, die so nicht kommen: `use c … link … pkg … source … impl … load … strip … release … with … send` (→ `use "x.h"` und `dif.build`, M5), `unsafe`, `*T`, `p.is_null()`, `xs.ptr()` (→ Abbildung im Import, M5), `user: mut app` im struct-Literal (→ Parameterpaar, M5), `export` (→ `pub` und `--lib`, v0.4), `json.decode[T]` (→ `T.from_json`, v0.4), `spawn`, `parallel for … yield` (→ `task.start`, `par_map`, v1.x), Builder-Griff mit Block-Argument für UI (→ Baum aus Werten, M7). `defer` wertet seine Argumente sofort aus (M4).
+Geplante Formen, die so nicht kommen: `use c … link … pkg … source … impl … load … strip … release … with … send` (→ `use "x.h"` und `dif.build`, M5), `unsafe`, `*T`, `p.is_null()`, `xs.ptr()` (→ Abbildung im Import, M5), `user: mut app` im struct-Literal (→ Parameterpaar, M5), `export` (→ `pub` und `--lib`, später), `json.decode[T]` (→ `T.from_json`, später), `spawn`, `parallel for … yield` (→ `task.start`, `par_map`, später), Builder-Griff mit Block-Argument für UI (→ Baum aus Werten, M7). `defer` wertet seine Argumente sofort aus (M4).
 
 Entschieden (2026-12-23): Am Methodenaufruf steht kein `mut`; `b.scale(2)` bleibt. Dass eine Methode ändert, zeigt `mut self` in ihrer Signatur, so sagt es auch das README. Offen: ein Export, der eine Rückruf-Funktion aus C als Funktionswert bekommt.
 
@@ -1401,7 +1403,7 @@ Nicht übernommen (das Gutachten rät selbst ab): Bit-Zuweisungen streichen, `as
 
 Kolibri-1 (Aleph Alpha, IQ4_XS) läuft auf der Messmaschine mit rund 38 Tokens/s und braucht mit seinem Denkmodus 5 bis 8 Minuten je Aufruf; für einen vollen Lauf ist er dort zu langsam.
 
-**Agenten-Messung** (ab M2, bei jedem Meilenstein): Katalog aus Kino, Wortzählung, Zustandsautomat, Textparser, Datei mit Fehlern, ab v0.1 eine C-Bibliothek. Gemessen werden pass@1 (erster Versuch kompiliert und Tests grün, ohne Hilfe), pass@5 (mit `dif check`/`dif test`-Schleife, höchstens 5 Runden), Runden bis grün, Tokens und Regelverstöße je Regel. Verglichen wird mit denselben Aufgaben in Python. Modelle: Claude Opus, Sonnet, Haiku und lokale Modelle über einen OpenAI-kompatiblen Server (llama-swap, llama-server; `eval/run.py --model local:<id>`); Kontext nur `llms.txt` und die Aufgabe. Häufige Regelverstöße führen zu besseren Diagnosen oder zu einer Regeländerung.
+**Agenten-Messung** (ab M2, bei jedem Meilenstein): Katalog aus Kino, Wortzählung, Zustandsautomat, Textparser, Datei mit Fehlern, ab v0.2 eine C-Bibliothek. Gemessen werden pass@1 (erster Versuch kompiliert und Tests grün, ohne Hilfe), pass@5 (mit `dif check`/`dif test`-Schleife, höchstens 5 Runden), Runden bis grün, Tokens und Regelverstöße je Regel. Verglichen wird mit denselben Aufgaben in Python. Modelle: Claude Opus, Sonnet, Haiku und lokale Modelle über einen OpenAI-kompatiblen Server (llama-swap, llama-server; `eval/run.py --model local:<id>`); Kontext nur `llms.txt` und die Aufgabe. Häufige Regelverstöße führen zu besseren Diagnosen oder zu einer Regeländerung.
 
 Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate), `rt/dif_rt.h`, `std/*.dif`, `tests/ok`, `tests/err`, `docs/spec.md`, `docs/llms.txt`.
 
@@ -1451,7 +1453,7 @@ Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate)
 | Funktionswerte | Literal `Person p: p.age >= 18`, überall erlaubt, wo ein Wert steht, fängt Werte ein (Momentaufnahme) und ändert nie etwas ringsum (R26); keine impliziten Parameter wie `it` |
 | Blöcke | Kein Block hinter dem Aufruf, das Literal steht in den Klammern: `ui.tiles(() { … })` (UI als Baum: M7); Kopfzeile von `if`/`while`/`for`/`switch` endet am ersten `{` (R3, R26) |
 | Generics | vollständig in v0: Typparameter `[A, B]`, Funktionstypen `R(T)`, einzige Einschränkung `ordered` vor dem Parameter (`[ordered T]`), Typ aus Argumenten und Stelle, Typargumente nur in Typen (R27, ADR 017); Fähigkeiten automatisch nach fester Regel (R28) |
-| v0-Umfang | Kern zuerst: v0 = M0–M4, danach v0.1 C-Import, v0.2 Test-Werkzeuge, v0.3 UI/Editoren, v0.4 Export/JSON, v1.x Nebenläufigkeit (§10) |
+| v0-Umfang | Kern zuerst: v0 = M0–M4, danach v0.1 echte Programme, v0.2 C-Import, v0.3 UI, v0.4 Selbsthosting; Test-Werkzeuge, Export, JSON und Nebenläufigkeit später (§10) |
 | Agenten-Messung | ab M2 bei jedem Meilenstein, festes Protokoll (§10) |
 | Literale | Ausdrücke nur aus Literalen rechnen im Typ ihrer Stelle, ohne Stelle `int`/`f64` (R8) |
 | Zahlen | C-Semantik streng: `/` Richtung 0, `%` mit Vorzeichen des Dividenden, IEEE-Floats, Abbruch bei int/0 und zu weiten Shifts, links nach rechts (R29) |

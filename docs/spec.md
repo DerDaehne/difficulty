@@ -2881,7 +2881,7 @@ main.dif:4:16: error[R17]: `text` is `str`, which cannot go to C
 
 ### R18 — Tests
 
-**Regel.** Tests stehen neben dem Code: `test "name" { }`, geprüft mit `expect(cond)`. `dif test` führt sie aus, ab v0.2 auch die Codebeispiele im `//`-Block über einer Deklaration.
+**Regel.** Tests stehen neben dem Code: `test "name" { }`, geprüft mit `expect(cond)`. `dif test` führt sie aus, später auch die Codebeispiele im `//`-Block über einer Deklaration.
 
 ```ebnf
 test_decl = "test" STRING block ;
@@ -2895,7 +2895,7 @@ Teil 2b legt fest:
 - **Teilausdrücke.** Die Bedingung wird als Baum gelesen: `&&`, `||`, `!` und Klammern bilden das Gerüst, jeder Vergleich (`==`, `!=`, `<`, `<=`, `>`, `>=`) hat zwei Operanden, jeder andere Ausdruck am Blatt zählt für sich. Zu jedem Operanden und Blatt, das kein Literal und weder `true` noch `false` ist, zeigt der Fehlschlag die Zeile `<Quelltext> = <Wert>`; Werte stehen in der Textform von R28, ein `str` in Anführungszeichen. Jeder Quelltext erscheint einmal, in der Reihenfolge des Quelltexts; was wegen `&&`/`||` nicht ausgewertet wurde, fehlt. Jeder Teilausdruck wird nur einmal ausgewertet.
 - **`try` und `defer` im Test.** `try` gilt für jedes `T!E` und `?T`, ohne dass der Test einen Fehlertyp hat (R12). Scheitert es, scheitert der Test an der Stelle des `try` mit `try failed: ` und der Textform des Fehlers bzw. `none`. Wie bei einem falschen `expect` endet der Testprozess dort, ohne die `defer` der offenen Blöcke (R23); endet der Rumpf ohne Fehler, laufen sie.
 - **`expect_panic("text", () { … })`** ist eine eingebaute Funktion (§4) und steht wie `expect` nur in einem `test`-Block (auch in einem Funktionsliteral darin); sonst `R18`, Meldung `` `expect_panic` is used in `…`, but works only inside a test ``, Hinweis `in a program assert(cond) aborts`. `text` ist ein String-Literal ohne `{ }` und nicht leer: ein leerer Text ist `R18`, Meldung `` the text for expect_panic is empty ``, Hinweis `give the part of the panic message to look for`; ist er kein reines Literal (ein Name, eine Interpolation, eine Verkettung), ist es `R18`, Meldung `` `…` is not a fixed string, but expect_panic needs its text written out ``. Das zweite Argument ist ein Wert vom Typ `void()`, meist ein Literal; für `try` darin gilt R12 (ein `void()` hat keinen Ergebnistyp). Der Aufruf führt es in einem eigenen Prozess aus (Unix; Windows gehört nicht zu v0) und besteht, wenn es mit einem Panic (R14) abbricht, dessen Meldung (ohne `panic: ` und ohne Position) `text` enthält; nie wird gegen den Quelltext verglichen. Danach läuft der Test weiter, und es darf mehrere Aufrufe je Test geben. Die Ausgabe des Literals vor dem Panic erscheint wie jede Ausgabe des Tests. Bricht es nicht ab, oder mit einem anderen Panic, scheitert der Test an dem Aufruf. Ein `expect` darin, das scheitert, ist kein Panic, sondern ein Fehlschlag des Tests an dieser Stelle. `expect_panic` zählt für R13 als Wirkung. Der Kopf `test "x" panics "text" { }` der früheren Fassung ist `R18`, Meldung `` `panics` in the test head does not exist ``, Hinweis `expect_panic("text", () { … })`, an `panics`; das `fix` setzt den Rumpf in ein Literal und fehlt, wenn der Rumpf ein `try` enthält oder der Text kein nicht leeres Literal ist.
-- **`dif test [pfad] [filter] [--all] [--json]`** übersetzt alle `.dif`-Dateien unter `pfad` (eine Datei oder ein Ordner, rekursiv; Standard `.`) und führt Tests aus; die Form von `main` wird nicht geprüft, und ein Abbruch in einem anderen Modul nennt dessen Datei und Stelle (in `--json` steht dann `failure.file`, `offset` zählt in dieser Datei). Es laufen die Tests, deren Name `filter` enthält (Groß- und Kleinschreibung zählt; ohne `filter` alle). Der Filter braucht also einen Pfad: `dif test . addition`. **Jeder Test läuft in einem eigenen Prozess**; ein Panic, ein Absturz in C-Code oder eine Zeitüberschreitung (10 Sekunden) trifft nur diesen Test. Die Tests laufen parallel, die Ausgabe steht in der Reihenfolge der Dateien (nach Pfad) und darin der Deklaration. Was ein Test mit `print` ausgibt, wird aufgefangen und nur bei einem Fehlschlag gezeigt. Doc-Tests, `--coverage` und `--sanitize` folgen mit v0.2.
+- **`dif test [pfad] [filter] [--all] [--json]`** übersetzt alle `.dif`-Dateien unter `pfad` (eine Datei oder ein Ordner, rekursiv; Standard `.`) und führt Tests aus; die Form von `main` wird nicht geprüft, und ein Abbruch in einem anderen Modul nennt dessen Datei und Stelle (in `--json` steht dann `failure.file`, `offset` zählt in dieser Datei). Es laufen die Tests, deren Name `filter` enthält (Groß- und Kleinschreibung zählt; ohne `filter` alle). Der Filter braucht also einen Pfad: `dif test . addition`. **Jeder Test läuft in einem eigenen Prozess**; ein Panic, ein Absturz in C-Code oder eine Zeitüberschreitung (10 Sekunden) trifft nur diesen Test. Die Tests laufen parallel, die Ausgabe steht in der Reihenfolge der Dateien (nach Pfad) und darin der Deklaration. Was ein Test mit `print` ausgibt, wird aufgefangen und nur bei einem Fehlschlag gezeigt. Doc-Tests, `--coverage` und `--sanitize` folgen mit später.
 - **Text.** Je gescheitertem Test eine Zeile `FAIL <datei>:<zeile> test "<name>"` (der Name wie im Quelltext, maskiert wie ein `str` in einer Textform, R28; `<zeile>` ist die des Worts `test`, der Pfad so, wie ihn `dif test` gefunden hat). Ein bestandener Test hat keine Zeile; er zählt nur in der Schlusszeile. Mit `--all` steht in der Reihenfolge der Tests auch für ihn eine Zeile, `ok   <datei>:<zeile> test "<name>"`. Nach einer `FAIL`-Zeile stehen, um 4 Leerzeichen eingerückt: der Grund `<datei>:<zeile>:<spalte>: <Meldung>` (ohne Position nur die Meldung), darunter um 8 eingerückt die Zeilen der Teilausdrücke (bei `expect` und bei einem gescheiterten `assert`, R14), und, wenn der Test etwas ausgegeben hat, die Zeile `    output:` mit den Zeilen der Ausgabe, um 8 eingerückt. Zuletzt `test result: <n> passed, <m> failed`. Alles geht auf stdout.
 - **Gründe** (Meldung, Position):
   - `expect failed: <Bedingung>`, an `expect`; die Bedingung wie im Quelltext, jeder Zeilenumbruch samt Einrückung durch ein Leerzeichen ersetzt.
@@ -3011,7 +3011,7 @@ main.dif:5:6: error[R18]: test "sum" is declared twice
 
 ### R19 — Tasks *(nach v0)*
 
-*Wortlaut folgt ADR 017 mit v1.x: Nebenläufigkeit ohne eigene Schlüsselwörter.*
+*Wortlaut folgt ADR 017 später: Nebenläufigkeit ohne eigene Schlüsselwörter.*
 
 **Regel.** `spawn f(args)` startet `f` parallel und liefert `task[T]`; `t.wait()` holt das Ergebnis. Argumente gehen ohne `mut` hinein. Ein Task lebt nur in der Funktion, die ihn gestartet hat: verlässt sie ihren Rumpf, werden ihre noch laufenden Tasks erst abgebrochen, dann abgewartet. Ein Abbruch im Task kommt beim Warten an. Nach `t.cancel()` kehrt jeder blockierende std-Aufruf im Task mit Fehler zurück. `main` läuft immer im Hauptthread des Betriebssystems, Tasks nie.
 
@@ -3019,7 +3019,7 @@ main.dif:5:6: error[R18]: test "sum" is declared twice
 
 ### R20 — Kanäle *(nach v0)*
 
-*Wortlaut folgt ADR 017 mit v1.x: Nebenläufigkeit ohne eigene Schlüsselwörter.*
+*Wortlaut folgt ADR 017 später: Nebenläufigkeit ohne eigene Schlüsselwörter.*
 
 **Regel.** Tasks tauschen Werte nur über Kanäle aus: `chan[T]`, `ch.send(v)`, `for T x in ch` (endet nach `ch.close()`). Ein Kanal ist ein Griff: Kopien zeigen auf denselben Kanal. Gesendete Werte gehören danach dem Empfänger. Griffe zählen atomar; ein C-Griff darf nur in einen Task, wenn sein Import `send T` sagt.
 
@@ -3027,7 +3027,7 @@ main.dif:5:6: error[R18]: test "sum" is declared twice
 
 ### R21 — Parallele Schleife *(nach v0)*
 
-*Wortlaut folgt ADR 017 mit v1.x: Nebenläufigkeit ohne eigene Schlüsselwörter.*
+*Wortlaut folgt ADR 017 später: Nebenläufigkeit ohne eigene Schlüsselwörter.*
 
 **Regel.** `parallel for T x in xs { … yield v }` verteilt die Durchläufe auf alle Kerne und liefert die `yield`-Werte als Liste in Eingabereihenfolge. Der Rumpf liest Variablen von außen nur.
 
@@ -3170,7 +3170,7 @@ main.dif:3:8: error[R6]: `xs` is changed but never read afterwards
 
 **Regel.** Erwartet C ein Paar aus Funktion und `void *user`, übergibt man eine dif-Funktion und, wenn sie Zustand braucht, eine Variable; die Funktion bekommt die Variable als ersten Parameter, mit `mut`, wenn sie sie ändert (R6). Keine Funktion: `none`. Der Kontext gilt, solange der Aufruf läuft, in den die Variable mit `mut` hineinging; ein Callback außerhalb dieses Aufrufs oder aus einem anderen Thread bricht mit Meldung ab.
 
-*Ausarbeitung mit v0.1.*
+*Ausarbeitung mit v0.2.*
 
 ### R25 — Argumente der Reihe nach
 
