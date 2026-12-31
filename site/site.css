@@ -74,11 +74,7 @@ pre code { display: block; font: inherit; }
 .marked .message { margin-left: 6ch; border-left: 0; padding: 10px 0 0; }
 .marked .message::before { content: ''; position: absolute; top: 0; left: min(var(--column) * 1ch, 100% - 3px); width: 3px; height: 10px; background: var(--rk-status-error-full); }
 
-/* In a session a word at the edge tells what the reader types from what the program answers. */
-.session code { padding-left: 5ch; }
-.session .command { margin-left: -5ch; }
-.typed { position: relative; font: inherit; font-weight: var(--rk-font-weight-semibold); }
-.typed::before { position: absolute; left: -5ch; content: 'you'; font-weight: var(--rk-font-weight-regular); color: var(--rk-text-contrast-medium); }
+.typed { font: inherit; font-weight: var(--rk-font-weight-semibold); }
 
 .rk-kicker + pre { margin-top: var(--rk-space-xs); }
 .output { margin-top: var(--rk-space-m); }

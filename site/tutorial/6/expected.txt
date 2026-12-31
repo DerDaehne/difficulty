@@ -1,3 +1,4 @@
 Rob listens: move 3, charge, say hello, memory, quit
-the door is locked
-Rob is at 4, battery 6
+> the door is locked
+> Rob is at 4, battery 6
+> 

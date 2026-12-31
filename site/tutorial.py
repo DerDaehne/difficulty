@@ -122,7 +122,7 @@ def mistake(work, name):
 def values(work):
     def shown(*names):
         steps = [(RUNS[name][1], session(work, name) if name in SESSIONS else printed(work, name).rstrip("\n")) for name in names]
-        return terminal(steps, "terminal session" if SESSIONS.keys() & set(names) else "terminal")
+        return terminal(steps)
 
     return {
         "program": program,
