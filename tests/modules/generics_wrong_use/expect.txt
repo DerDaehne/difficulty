@@ -8,3 +8,4 @@ R27.type_arg_missing main.dif:24:8 | declare a variable with the type first: []â
 R27.struct_needs_type main.dif:25:8 | store it in a variable first: util.Box[Point] p = util.Box{v: p}
 R27.type_arg_count main.dif:26:2 | 
 R8.assign_fn main.dif:28:2 | 
+R27.void_type_arg main.dif:29:8 | handle the void!str first, with try or switch

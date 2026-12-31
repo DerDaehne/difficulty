@@ -1,0 +1,10 @@
+err("full")
+full
+err("full")
+err("full")
+save
+err("full")
+err("full")
+err(3)
+[err(1), err(2)]
+true

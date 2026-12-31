@@ -12,3 +12,5 @@ pub struct Box[T] {
 }
 
 pub []T empty[T](): []
+
+pub T pick[T](T a, T b): if a == b: a else: b

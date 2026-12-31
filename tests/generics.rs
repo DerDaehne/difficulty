@@ -738,3 +738,93 @@ fn each_of_two_growing_functions_has_its_message() {
     let want = [deeper("2:9", "f"), deeper("6:9", "g")].concat();
     assert_eq!(messages_in_time(src.to_string()), want);
 }
+
+/// Every way to infer a type argument refuses `void!E`, also inside another type, with one message.
+#[test]
+fn void_result_is_no_type_argument() {
+    let uses = [
+        ("print(same(v()))", 8),
+        ("print(same([v()]))", 8),
+        ("print(same({1: v()}))", 8),
+        ("print(same({v(): 1}))", 8),
+        ("print(same(w()))", 8),
+        ("print(same([n()]))", 8),
+        ("print(same([v()].first()))", 8),
+        ("print(same((): [v()]))", 8),
+        ("print(same(same(v())))", 13),
+        ("print(first([v()]))", 8),
+        ("print(made(v))", 8),
+        ("print(made(void!str() { return err(\"a\") }))", 8),
+        ("print(Slot.Full(v()))", 8),
+        ("print(Box{x: v()})", 8),
+        (
+            "switch same(v()) {\n\t\tcase ok: print(1)\n\t\tcase err: print(2)\n\t}",
+            9,
+        ),
+        ("print(same(v()) ?? 1)", 8),
+        ("print(same(v()) == v())", 8),
+        ("_ = same(v())", 6),
+        ("print(\"{same(v())}\")", 10),
+    ];
+    for (line, col) in uses {
+        let src = format!("{VOID_RESULTS}void main() {{\n\t{line}\n}}\n");
+        let row = VOID_RESULTS.lines().count() + 2;
+        assert_eq!(
+            ids(&src),
+            [format!("R27.void_type_arg {row}:{col}")],
+            "{line}"
+        );
+    }
+}
+
+const VOID_RESULTS: &str = "T same[T](T x): x
+
+T first[T]([]T xs): xs[0]
+
+T made[T](T() make): make()
+
+struct Box[T] {
+	T x
+}
+
+enum Slot[T] {
+	Full(T x)
+	Free
+}
+
+void!str v(): err \"a\"
+
+int!void w(): 1
+
+void n(): print(1)
+
+";
+
+/// The declaration of a generic function reports it, not each of its instances.
+#[test]
+fn void_result_inside_a_generic_body_is_reported_once() {
+    let src = "T same[T](T x): x
+
+void!T fail[T](T x): err x
+
+void!T run[T](T x): same(fail(x))
+
+void main() {
+	print(run(1))
+	print(run(\"a\"))
+}
+";
+    assert_eq!(ids(src), ["R27.void_type_arg 5:21"]);
+}
+
+/// Two calls that ask for the same instance each have their message.
+#[test]
+fn void_result_as_type_argument_is_reported_at_every_use() {
+    let uses = "\tprint(same(v()))\n\tprint(same(v()))\n\tprint(Slot.Full(v()))\n\tprint(Slot.Full(v()))\n";
+    let src = format!("{VOID_RESULTS}void main() {{\n{uses}}}\n");
+    let row = VOID_RESULTS.lines().count() + 2;
+    let want: Vec<String> = (row..row + 4)
+        .map(|row| format!("R27.void_type_arg {row}:8"))
+        .collect();
+    assert_eq!(ids(&src), want);
+}

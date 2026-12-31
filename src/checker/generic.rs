@@ -522,6 +522,62 @@ impl<'a> Checker<'a> {
         Some(args)
     }
 
+    /// The `void` or `void!E` that makes `t` a type no text could name (R2): anywhere but as the
+    /// return type of a function type.
+    fn void_result_in(&self, t: Ty) -> Option<Ty> {
+        match t {
+            _ if self.names_void(t) => Some(t),
+            Ty::Opt(i) => self.void_result_in(self.opts[i as usize]),
+            Ty::List(i) => self.void_result_in(self.lists[i as usize]),
+            Ty::Map(i) => {
+                let (k, v) = self.maps[i as usize];
+                self.void_result_in(k).or_else(|| self.void_result_in(v))
+            }
+            Ty::Func(i) => {
+                let ret = self.ftys[i as usize].0;
+                if self.names_void(ret) {
+                    None
+                } else {
+                    self.void_result_in(ret)
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// `void`, `void!E` or `T!void`.
+    fn names_void(&self, t: Ty) -> bool {
+        match t {
+            Ty::Res(i) => {
+                let (v, e) = self.ress[i as usize];
+                v == Ty::Void || e == Ty::Void
+            }
+            t => t == Ty::Void,
+        }
+    }
+
+    /// Reports the first type parameter of `generic` that would hold `void` or `void!E`.
+    fn void_type_arg(&mut self, generic: &str, tparams: &[TParam], tys: &[Ty], pos: Pos) -> bool {
+        let mut args = tparams.iter().zip(tys);
+        let Some((p, t, result)) =
+            args.find_map(|(p, t)| self.void_result_in(*t).map(|r| (p, *t, r)))
+        else {
+            return false;
+        };
+        let nothing = result == Ty::Void;
+        let (found, result) = (self.tn(t), self.tn(result));
+        let msg = format!(
+            "`{}` of `{generic}` cannot be {found}: `{result}` is only a return type",
+            p.name
+        );
+        let hint = match nothing {
+            true => "the call returns nothing: put it on a line of its own".to_string(),
+            false => format!("handle the {result} first, with try or switch"),
+        };
+        self.err("R27.void_type_arg", pos, msg, Some(hint));
+        true
+    }
+
     /// Takes about the length of the key of `t` from `room`, without writing it.
     fn fits(&self, t: Ty, room: &mut usize) -> bool {
         let own = match t {
@@ -661,6 +717,9 @@ impl<'a> Checker<'a> {
         if let Some(id) = self.type_of_key(k, &key) {
             self.inst_args.insert(id, tys);
             return Ty::Named(id);
+        }
+        if self.void_type_arg(n, tps, &tys, pos) {
+            return Ty::Err;
         }
         let shown: Vec<String> = tys.iter().map(|t| self.tn(*t)).collect();
         let display = format!("{n}[{}]", shown.join(", "));
@@ -1169,6 +1228,7 @@ impl<'a> Checker<'a> {
                 || d.id.starts_with("R16.")
                 || d.id.starts_with("R27.type_arg_inferred")
                 || d.id == "R12.some_plain"
+                || d.id == "R27.void_type_arg"
         };
         for (j, a) in pairs {
             if !mentions(&pats[*j], open) || typeless(strip(a)) {
@@ -1347,11 +1407,12 @@ impl<'a> Checker<'a> {
     /// The instance of the generic function called `name` here for `tys`; `None` while the driver
     /// still has to write it or cannot.
     fn fn_instance(&mut self, name: &str, tys: &[Ty], pos: Pos) -> Option<usize> {
+        let tparams = &self.gen_funcs.get(name)?.tparams;
         let (module, name) = self.declaration(self.cur_mod, name);
         let args = self.arg_keys((module, &name), tys, pos)?;
         let key = format!("{name}[{}]", args.join(","));
         let found = self.fn_of_key(module, &key);
-        if found.is_none() {
+        if found.is_none() && !self.void_type_arg(&name, tparams, tys, pos) {
             let shown: Vec<String> = tys.iter().map(|t| self.tn(*t)).collect();
             self.want(Request {
                 is_type: false,
@@ -1592,6 +1653,10 @@ impl<'a> Checker<'a> {
                     let _ = self.unify(&p, t, k, &mut binds);
                 }
             }
+        }
+        let tys: Vec<Ty> = binds.iter().map(|b| b.map_or(Ty::Err, |b| b.0)).collect();
+        if self.void_type_arg(&generic.1, tps, &tys, e.pos) {
+            return None;
         }
         let ts: Vec<String> = binds
             .iter()

@@ -26,4 +26,7 @@ void main() {
 	util.Box[int, int] b = util.Box{v: 1}
 	print(b)
 	util.max = 1
+	print(util.pick(nothing(), nothing()))
 }
+
+void!str nothing(): err "a"

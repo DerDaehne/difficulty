@@ -2612,3 +2612,89 @@ const bool LATE = f() < 2 < 3
 int f(): 1
 
 const bool EARLY = 1 < 2 < 3
+
+==
+T same[T](T x): x
+
+void!str save(): err "full"
+
+void main(): print(same(save()))
+-- 5:20 R27.void_type_arg: `T` of `same` cannot be void!str: `void!str` is only a return type
+   handle the void!str first, with try or switch
+->
+T same[T](T x): x
+
+void!str save(): err "full"
+
+void main() {
+	switch save() {
+		case ok: print(same("saved"))
+		case err e: print(same(e))
+	}
+}
+
+==
+T made[T](T() make): make()
+
+void main() {
+	print(made(void!str() { return err("a") }))
+}
+-- 4:8 R27.void_type_arg: `T` of `made` cannot be void!str: `void!str` is only a return type
+   handle the void!str first, with try or switch
+->
+T made[T](T() make): make()
+
+void!str fail(): err "a"
+
+str reason() {
+	switch fail() {
+		case ok: return "none"
+		case err e: return e
+	}
+}
+
+void main(): print(made(reason))
+
+==
+struct Box[T] {
+	T x
+}
+
+void!str save(): err "full"
+
+void main(): print(Box{x: [save()]})
+-- 7:20 R27.void_type_arg: `T` of `Box` cannot be [](void!str): `void!str` is only a return type
+   handle the void!str first, with try or switch
+->
+struct Box[T] {
+	T x
+}
+
+void!str save(): err "full"
+
+void main() {
+	Box[str] b = Box{x: ""}
+	switch save() {
+		case ok: b.x = "saved"
+		case err e: b.x = e
+	}
+	print(b)
+}
+
+==
+T same[T](T x): x
+
+void save(): print("saved")
+
+void main(): print(same([save()]))
+-- 5:20 R27.void_type_arg: `T` of `same` cannot be []void: `void` is only a return type
+   the call returns nothing: put it on a line of its own
+->
+T same[T](T x): x
+
+void save(): print("saved")
+
+void main() {
+	save()
+	print(same([1]))
+}

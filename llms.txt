@@ -486,9 +486,9 @@ void main() {
 
 ## Generics (R27)
 
-Type parameters stand in brackets after the name; a method takes those of its type through its
-receiver (`A Pair[A, B].left()`) and has none of its own. The only constraint is `ordered` (`<`,
-`sort`); `==`, text, `contains` and map keys work on every type. A body is checked once as
+Type parameters stand in brackets after the name; a method has only those of its receiver
+(`A Pair[A, B].left()`). The only constraint is `ordered` (`<`, `sort`); `==`, text, `contains`
+and map keys work on every type. `void!E` is no type argument. A body is checked once as
 written; every instance is its own type and code (`Pair[int, str]`).
 
 - **Type from the place:** what the arguments leave open comes from where the value goes, as
