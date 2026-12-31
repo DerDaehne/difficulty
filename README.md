@@ -245,7 +245,7 @@ print(big + 1)
 
 ```
 -9223372036854775808
-panic: integer overflow in +: 9223372036854775807 + 1 (main.dif:4:15)
+panic: integer overflow in +: 9223372036854775807 + 1 (main.dif:4:12)
 ```
 
 ### Messages that end in a fix
