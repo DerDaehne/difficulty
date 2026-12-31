@@ -97,7 +97,7 @@ def session(work, name):
     return Html("".join(rows))
 
 
-def program(chapter):
+def program(chapter, words):
     """The whole program; lines that the chapter before did not have are marked, empty ones not."""
     lines = (CHAPTERS / chapter / PROGRAM).read_text().splitlines()
     before = CHAPTERS / str(int(chapter) - 1) / PROGRAM
@@ -106,27 +106,27 @@ def program(chapter):
         for tag, _, _, start, end in SequenceMatcher(None, before.read_text().splitlines(), lines, False).get_opcodes():
             if tag != "equal":
                 fresh.update(number for number in range(start + 1, end + 1) if lines[number - 1])
-    return numbered(f"{PROGRAM}, chapter {chapter}", lines, "dif", fresh=fresh)
+    return numbered(f"{PROGRAM}, {words['chapter']} {chapter}", lines, "dif", fresh=fresh)
 
 
-def mistake(work, name):
+def mistake(work, name, words):
     """The part of the program between two empty lines that holds the mistake, with the message."""
     message = printed(work, name).rstrip("\n")
     lines = with_mistake(*MISTAKES[name][:3]).splitlines()
     hit = int(POSITION.search(message)[1])
     first = max((n for n, line in enumerate(lines[:hit], 1) if not line), default=0) + 1
     last = next((n for n, line in enumerate(lines, 1) if n > hit and not line), len(lines) + 1)
-    return numbered(f"{PROGRAM} with the mistake", lines[first - 1:last - 1], "dif", message, first, fresh=set())
+    return numbered(f"{PROGRAM} {words['mistake']}", lines[first - 1:last - 1], "dif", message, first, fresh=set())
 
 
-def values(work):
+def values(work, words):
     def shown(*names):
         steps = [(RUNS[name][1], session(work, name) if name in SESSIONS else printed(work, name).rstrip("\n")) for name in names]
-        return terminal(steps)
+        return terminal(steps, words)
 
     return {
-        "program": program,
-        "mistake": lambda name: mistake(work, name),
+        "program": lambda chapter: program(chapter, words),
+        "mistake": lambda name: mistake(work, name, words),
         "shown": shown,
         "length": lambda chapter: str(len((CHAPTERS / chapter / PROGRAM).read_text().splitlines())),
     }

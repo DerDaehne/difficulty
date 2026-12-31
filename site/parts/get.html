@@ -1,31 +1,31 @@
     <div>
-      <h2 id="get-title">Get it</h2>
-      <p>Version 0.1.0 is the first release. It runs on Linux, on x86_64 and on ARM64.</p>
-      <p>difficulty hands your program to the C compiler of your machine, so it needs gcc or clang.</p>
-      <p>If the terminal does not find <code>dif</code> afterwards, add <code>~/.local/bin</code> to your <code>PATH</code>.</p>
-      <p><a href="{{source}}">Source code on GitHub</a>, under the MIT licence.</p>
+      <h2 id="get-title">{{text get.title}}</h2>
+      <p>{{text get.p1}}</p>
+      <p>{{text get.p2}}</p>
+      <p>{{text get.p3}}</p>
+      <p>{{text get.p4}}</p>
     </div>
     <div class="ways">
-      <h3 class="rk-group">Download it</h3>
-      <pre class="terminal" role="group" aria-label="Download and unpack"><code><span class="command">curl -LO {{source}}/releases/download/v0.1.0/dif-0.1.0-x86_64-linux.tar.gz
+      <h3 class="rk-group">{{text get.heading1}}</h3>
+      <pre class="terminal" role="group" aria-label="{{text get.label1}}"><code><span class="command">curl -LO {{source}}/releases/download/v0.1.0/dif-0.1.0-x86_64-linux.tar.gz
 </span><span class="command">tar xzf dif-0.1.0-x86_64-linux.tar.gz
 </span><span class="command">install -D dif-0.1.0-x86_64-linux/dif ~/.local/bin/dif
 </span></code></pre>
-      <p>On ARM64, write <code>aarch64</code> instead of <code>x86_64</code>, or take <a href="{{source}}/releases/download/v0.1.0/dif-0.1.0-aarch64-linux.tar.gz">the ARM64 archive</a>.</p>
-      <h3 class="rk-group">A C compiler, if you have none</h3>
-      <pre class="terminal" role="group" aria-label="Install a C compiler"><code><span class="command">sudo apt install gcc libc6-dev  <span class="comment"># Debian, Ubuntu</span>
+      <p>{{text get.p5}}</p>
+      <h3 class="rk-group">{{text get.heading2}}</h3>
+      <pre class="terminal" role="group" aria-label="{{text get.label2}}"><code><span class="command">sudo apt install gcc libc6-dev  <span class="comment"># Debian, Ubuntu</span>
 </span><span class="command">sudo dnf install gcc            <span class="comment"># Fedora</span>
 </span><span class="command">sudo pacman -S gcc              <span class="comment"># Arch</span>
 </span></code></pre>
-      <h3 class="rk-group">Your first program</h3>
-      <pre class="terminal" role="group" aria-label="Write and run the first program"><code><span class="command">echo 'void main(): print("hello")' &gt; hello.dif
+      <h3 class="rk-group">{{text get.heading3}}</h3>
+      <pre class="terminal" role="group" aria-label="{{text get.label3}}"><code><span class="command">echo 'void main(): print("hello")' &gt; hello.dif
 </span><span class="command">dif run hello.dif
 </span></code></pre>
-      <h3 class="rk-group">Or with Nix</h3>
-      <pre class="terminal" role="group" aria-label="Run it with Nix"><code><span class="command">nix run github:DerDaehne/difficulty -- run hello.dif
+      <h3 class="rk-group">{{text get.heading4}}</h3>
+      <pre class="terminal" role="group" aria-label="{{text get.label4}}"><code><span class="command">nix run github:DerDaehne/difficulty -- run hello.dif
 </span></code></pre>
-      <h3 class="rk-group">Or from source, with Rust</h3>
-      <pre class="terminal" role="group" aria-label="Build it from source"><code><span class="command">git clone {{source}}
+      <h3 class="rk-group">{{text get.heading5}}</h3>
+      <pre class="terminal" role="group" aria-label="{{text get.label5}}"><code><span class="command">git clone {{source}}
 </span><span class="command">cd difficulty
 </span><span class="command">cargo build --release
 </span><span class="command">install -D target/release/dif ~/.local/bin/dif

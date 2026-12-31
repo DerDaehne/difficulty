@@ -11,6 +11,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import tomllib
 from pathlib import Path
 
 import tutorial
@@ -20,6 +21,11 @@ SITE = Path(__file__).resolve().parent
 EXAMPLES = SITE / "examples"
 MEASUREMENTS = SITE.parent / "docs" / "measurements.md"
 SOURCE = "https://github.com/DerDaehne/difficulty"
+ADDRESS = "https://derdaehne.github.io/difficulty/"
+# language: (its name, its folder)
+TRANSLATIONS = {"en": ("English", ""), "de": ("Deutsch", "de/")}
+# address below the folder of the language: template
+PAGES = {"": "template.html", "tutorial/": "tutorial.html"}
 COPIED = ["site.css", "palette.css", "icon.svg", "rekta"]
 
 ROBOT_OUTPUT = "at 4\nat 9\nneeds 3, has 1"
@@ -49,15 +55,15 @@ RUNS = {
     "rust": ("./robot_rs", 0, ROBOT_OUTPUT),
 }
 
-# what, goal, measured, met, text that docs/measurements.md must still contain
+# met, text that docs/measurements.md must still contain; what was measured stands in text/, in the same order
 NUMBERS = [
-    ("Hello world, size of the program", "16 KB or less", "14,512 bytes", True, "`examples/hello.dif` | 14 512 B | 14 512 B"),
-    ("Check 10,922 lines in one file", "under 100 ms", "28 ms", True, "`dif check` | 29 | 28"),
-    ("Compile and run hello world", "under 300 ms", "74 ms", True, "< 300 ms | 74 ms"),
-    ("Add 1,000,000 numbers to a list", "under 50 ms", "7.2 ms", True, "< 50 ms | 7,2 ms"),
-    ("Count words in 10 MB, against Python", "half the time or less", "0.26 times", True, "Python 0,26×"),
-    ("Count words in 10 MB, against C", "2 times C or less", "2.3 to 2.7 times", False, "2,3 bis 2,7× C"),
-    ("fib(38), against C without overflow checks", "1.5 times C or less", "1.7 times (77 ms, C 46 ms)", False, "77 ms gegen 46 ms = 1,7×"),
+    (True, "`examples/hello.dif` | 14 512 B | 14 512 B"),
+    (True, "`dif check` | 29 | 28"),
+    (True, "< 300 ms | 74 ms"),
+    (True, "< 50 ms | 7,2 ms"),
+    (True, "Python 0,26×"),
+    (False, "2,3 bis 2,7× C"),
+    (False, "77 ms gegen 46 ms = 1,7×"),
 ]
 
 LANGUAGES = {".dif": "dif", ".c": "c", ".rs": "rust"}
@@ -101,38 +107,85 @@ def code(name, message=None):
 
 def check_measurements():
     source = " ".join(MEASUREMENTS.read_text().split())
-    for quote in [row[-1] for row in NUMBERS]:
+    for _, quote in NUMBERS:
         if quote not in source:
             raise SystemExit(f"NUMBER_CHANGED: docs/measurements.md no longer says {quote!r}; "
-                             "update NUMBERS and the page")
+                             "update NUMBERS and the texts")
 
 
-def numbers_table():
+def read_texts():
+    """The texts of each language by their full key, such as `front.head.title`."""
+    texts = {}
+    for language in TRANSLATIONS:
+        tables = tomllib.loads((SITE / "text" / f"{language}.toml").read_text())
+        texts[language] = dict(flat(tables))
+    known = set().union(*texts.values())
+    for language, text in texts.items():
+        missing = sorted(known - text.keys())
+        if missing:
+            raise SystemExit(f"TEXT_MISSING: site/text/{language}.toml has no {', '.join(missing)}; write it there")
+    return texts
+
+
+def flat(table, prefix=""):
+    for key, value in table.items():
+        if isinstance(value, dict):
+            yield from flat(value, f"{prefix}{key}.")
+        else:
+            yield prefix + key, value
+
+
+def numbers_table(text):
+    goal_label, measured_label, result_label = (text[f"front.numbers.th{n}"] for n in (2, 3, 4))
     rows = []
-    for what, goal, measured, met, _ in NUMBERS:
-        verdict = "met" if met else "<strong>missed</strong>"
-        rows.append(f'<tr role="row"><th role="rowheader" scope="row">{what}</th><td role="cell" data-label="goal">{goal}</td>'
-                    f'<td role="cell" data-label="measured">{measured}</td><td role="cell" data-label="result">{verdict}</td></tr>')
+    for (what, goal, measured), (met, _) in zip(text["front.numbers.rows"], NUMBERS, strict=True):
+        verdict = text["front.numbers.met"] if met else f"<strong>{text['front.numbers.missed']}</strong>"
+        rows.append(f'<tr role="row"><th role="rowheader" scope="row">{what}</th><td role="cell" data-label="{goal_label}">{goal}</td>'
+                    f'<td role="cell" data-label="{measured_label}">{measured}</td><td role="cell" data-label="{result_label}">{verdict}</td></tr>')
     return "\n".join(rows)
 
 
-def page(template, root, outputs, lessons):
-    """Replaces each {{kind argument…}} in a template; `root` leads from the page to the start folder."""
+def page(language, path, text, outputs, work):
+    """The page at `path` below the folder of its language."""
+    folder = TRANSLATIONS[language][1]
+    root = "../" * (folder + path).count("/")
+    other = next(name for name in TRANSLATIONS if name != language)
+    words = {name: text[f"listing.{name}"] for name in ("output", "terminal", "chapter", "mistake")}
+
+    def written(key):
+        if key not in text:
+            raise SystemExit(f"TEXT_MISSING: a template asks for {key}; write it in each file of site/text")
+        return filled(text[key], values)
+
     values = {
-        "part": lambda name: page(f"parts/{name}", root, outputs, lessons),
+        "part": lambda name: template(f"parts/{name}", values),
+        "text": written,
         "root": lambda: root,
         "source": lambda: SOURCE,
-        "numbers": numbers_table,
+        "language": lambda: language,
+        "address": lambda name=language: ADDRESS + TRANSLATIONS[name][1] + path,
+        "other_page": lambda: root + TRANSLATIONS[other][1] + path,
+        "other_language": lambda: other,
+        "other_name": lambda: TRANSLATIONS[other][0],
+        "numbers": lambda: numbers_table(text),
         "code": lambda name, message=None: code(name, outputs.get(message)),
-        "terminal": lambda *names: terminal([(RUNS[name][0], outputs[name]) for name in names]),
-        **lessons,
+        "terminal": lambda *names: terminal([(RUNS[name][0], outputs[name]) for name in names], words),
+        **tutorial.values(work, words),
     }
+    return template(PAGES[path], values)
 
+
+def template(name, values):
+    return filled((SITE / name).read_text().rstrip("\n"), values)
+
+
+def filled(source, values):
+    """Replaces each {{kind argument…}} by what `values` gives for it."""
     def value(match):
         kind, *names = match[1].split()
         return values[kind](*names)
 
-    return re.sub(r"\{\{([^}]+)\}\}", value, (SITE / template).read_text().rstrip("\n"))
+    return re.sub(r"\{\{([^}]+)\}\}", value, source)
 
 
 def write_site(out, pages):
@@ -149,13 +202,13 @@ def write_site(out, pages):
 
 def build(options, work):
     check_measurements()
+    texts = read_texts()
     shutil.copytree(EXAMPLES, work, dirs_exist_ok=True)
     shutil.copy(options.dif, work / "dif")
     outputs = run_examples(work, options.wrap)
-    lessons = tutorial.values(work)
     write_site(options.out, {
-        "index.html": page("template.html", "", outputs, lessons),
-        "tutorial/index.html": page("tutorial.html", "../", outputs, lessons),
+        f"{folder}{path}index.html": page(language, path, texts[language], outputs, work)
+        for language, (_, folder) in TRANSLATIONS.items() for path in PAGES
     })
     print(f"{len(RUNS) + len(tutorial.RUNS)} commands checked, pages written to {os.path.relpath(options.out)}")
 

@@ -1,46 +1,49 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{language}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>A small robot, a tutorial for difficulty</title>
-<meta name="description" content="Learn difficulty by building a small robot in the terminal: six chapters, six complete programs, about half an hour.">
+<title>{{text tutorial.head.title}}</title>
+<meta name="description" content="{{text tutorial.head.description}}">
 <meta name="color-scheme" content="light dark">
 {{part head.html}}
 </head>
 <body class="rk">
-<a class="skip" href="#content">skip to content</a>
+<a class="skip" href="#content">{{text tutorial.nav.link1}}</a>
 
 <header class="top wrap">
-  <nav aria-label="Pages and chapters">
+  <nav aria-label="{{text tutorial.nav.label1}}">
     <ul class="links">
       <li><a href="../">difficulty</a></li>
-      <li><a href="#get">get it</a></li>
-      <li><a href="#value">1 value</a></li>
-      <li><a href="#methods">2 methods</a></li>
-      <li><a href="#commands">3 commands</a></li>
-      <li><a href="#errors">4 errors</a></li>
-      <li><a href="#tests">5 tests</a></li>
-      <li><a href="#files">6 files</a></li>
+      <li><a href="#get">{{text tutorial.nav.link3}}</a></li>
+      <li><a href="#value">{{text tutorial.nav.link4}}</a></li>
+      <li><a href="#methods">{{text tutorial.nav.link5}}</a></li>
+      <li><a href="#commands">{{text tutorial.nav.link6}}</a></li>
+      <li><a href="#errors">{{text tutorial.nav.link7}}</a></li>
+      <li><a href="#tests">{{text tutorial.nav.link8}}</a></li>
+      <li><a href="#files">{{text tutorial.nav.link9}}</a></li>
     </ul>
+  </nav>
+  <nav aria-label="{{text switch.label}}">
+    <ul class="links"><li><a href="{{other_page}}" lang="{{other_language}}" hreflang="{{other_language}}">{{other_name}}</a></li></ul>
   </nav>
 </header>
 
 <main id="content" class="rk-place" tabindex="-1">
 
 <section class="wrap tutorial-opening" aria-labelledby="title">
-  <h1 id="title">A small robot</h1>
-  <p class="lead">Build a program that listens to you.</p>
-  <p>You can program, and difficulty is new to you. In about half an hour you have a robot in your terminal. Rob walks until his battery is too low, and he remembers what you tell him.</p>
-  <p>There are six chapters. Each one is a complete program and ends with one small thing to try.</p>
+  <h1 id="title">{{text tutorial.opening.title}}</h1>
+  <p class="lead">{{text tutorial.opening.p1}}</p>
+  <p>{{text tutorial.opening.p2}}</p>
+  <p>{{text tutorial.opening.p3}}</p>
 </section>
 
 <section class="wrap get" id="get" aria-labelledby="get-title">
 {{part get.html}}
   <div class="start">
-    <h3 class="rk-group">Then make a folder for Rob</h3>
-    <p>The programs of this page all go into one new folder. With Nix, run <code>nix shell github:DerDaehne/difficulty</code> first, then this terminal knows <code>dif</code>.</p>
-    <pre class="terminal" role="group" aria-label="Make a folder for the robot"><code><span class="command">mkdir robot
+    <h3 class="rk-group">{{text tutorial.get.heading1}}</h3>
+    <p>{{text tutorial.get.p1}}</p>
+    <pre class="terminal" role="group" aria-label="{{text tutorial.get.label1}}"><code><span class="command">mkdir robot
 </span><span class="command">cd robot
 </span></code></pre>
   </div>
@@ -48,143 +51,143 @@
 
 <section class="wrap chapter" id="value" aria-labelledby="value-title">
   <div class="story">
-    <h2 id="value-title">1. Rob is a value</h2>
-    <p>Save this program as <code>robot.dif</code> in your new folder and run it with <code>dif run robot.dif</code>.</p>
-    <p>A <code>struct</code> puts fields together. The type stands before the name, as in&nbsp;C. A field can have a default, so <code>Robot{name: "Rob"}</code> is enough to make a robot.</p>
-    <p><code>print</code> shows any value, also a whole robot. Inside a string, <code>{…}</code> inserts a value. A program starts in <code>main</code>.</p>
-    <p>Blocks are indented with tabs. You do not have to think about it: <code>dif fmt robot.dif</code> brings any program into this layout.</p>
+    <h2 id="value-title">{{text tutorial.value.title}}</h2>
+    <p>{{text tutorial.value.p1}}</p>
+    <p>{{text tutorial.value.p2}}</p>
+    <p>{{text tutorial.value.p3}}</p>
+    <p>{{text tutorial.value.p4}}</p>
   </div>
   <div class="show">
     {{program 1}}
     {{shown run1}}
   </div>
   <div class="more">
-    <h3 class="rk-group">If you leave out the type</h3>
-    <p>In some languages the first assignment makes the variable. A typing mistake in a name then makes a second one. Here only a declaration makes a variable, and it names the type.</p>
+    <h3 class="rk-group">{{text tutorial.value.heading1}}</h3>
+    <p>{{text tutorial.value.p5}}</p>
     {{mistake no_type}}
-    <p>The hint is the line you need. The second message only follows from the first, so repair the first and run again.</p>
-    <h3 class="rk-group">Try it</h3>
-    <p>Make a second robot, <code>Robot{name: "Ada", battery: 3}</code>. Print whether the two are equal with <code>==</code>. It compares every field.</p>
+    <p>{{text tutorial.value.p6}}</p>
+    <h3 class="rk-group">{{text tutorial.value.heading2}}</h3>
+    <p>{{text tutorial.value.p7}}</p>
   </div>
 </section>
 
 <section class="wrap chapter" id="methods" aria-labelledby="methods-title">
   <div class="story">
-    <h2 id="methods-title">2. Rob moves</h2>
-    <p>Replace the whole file with this program. Lines with a <code>+</code> are new or changed.</p>
-    <p>A method is a function with a type in front of its name: <code>Robot.move</code>. Inside it, <code>self</code> is the robot before the dot.</p>
-    <p><code>mut self</code> says that the method changes the robot. <code>status</code> only reads, so it does not say it. You see in the first line of a method whether your value can change.</p>
-    <p>A colon means “gives”. When the body is one statement, it follows the colon and needs no braces. A function that gives a value needs no <code>return</code> there either.</p>
+    <h2 id="methods-title">{{text tutorial.methods.title}}</h2>
+    <p>{{text tutorial.methods.p1}}</p>
+    <p>{{text tutorial.methods.p2}}</p>
+    <p>{{text tutorial.methods.p3}}</p>
+    <p>{{text tutorial.methods.p4}}</p>
   </div>
   <div class="show">
     {{program 2}}
     {{shown run2}}
   </div>
   <div class="more">
-    <h3 class="rk-group">If you forget <code>mut self</code></h3>
-    <p>A value is copied when you hand it on, and <code>self</code> is no exception. Without <code>mut</code>, <code>charge</code> would fill the battery of a copy, and Rob would stay tired. The compiler does not let the change disappear.</p>
+    <h3 class="rk-group">{{text tutorial.methods.heading1}}</h3>
+    <p>{{text tutorial.methods.p5}}</p>
     {{mistake no_mut}}
-    <p>The second message is about <code>main</code>: a <code>charge</code> that changes nothing is a call without a purpose.</p>
-    <h3 class="rk-group">Try it</h3>
-    <p>Let Rob move 20 steps. His battery falls below zero and he walks on. Chapter 4 stops him.</p>
+    <p>{{text tutorial.methods.p6}}</p>
+    <h3 class="rk-group">{{text tutorial.methods.heading2}}</h3>
+    <p>{{text tutorial.methods.p7}}</p>
   </div>
 </section>
 
 <section class="wrap chapter" id="commands" aria-labelledby="commands-title">
   <div class="story">
-    <h2 id="commands-title">3. Rob takes commands</h2>
-    <p>An <code>enum</code> is a choice between cases. A command is a move, a charge, something to say, or a question for the memory. A case can carry values: <code>Move(3)</code>.</p>
-    <p><code>switch</code> looks at which case it has and takes the values out. Only that case runs; it does not fall through into the next.</p>
-    <p>Rob gets a memory, a list of strings: <code>[]str</code>. It starts empty. <code>main</code> can still write <code>Robot{name: "Rob"}</code>, because the new field has a default.</p>
-    <p>The plan in <code>main</code> is a list of commands. Its type stands at the front, so <code>Move(3)</code> is enough and you do not write <code>Command.Move(3)</code>.</p>
+    <h2 id="commands-title">{{text tutorial.commands.title}}</h2>
+    <p>{{text tutorial.commands.p1}}</p>
+    <p>{{text tutorial.commands.p2}}</p>
+    <p>{{text tutorial.commands.p3}}</p>
+    <p>{{text tutorial.commands.p4}}</p>
   </div>
   <div class="show">
     {{program 3}}
     {{shown run3}}
   </div>
   <div class="more">
-    <h3 class="rk-group">If you forget a case</h3>
-    <p>Delete the line with <code>case Memory</code>. The <code>switch</code> no longer has an answer for every command, and the program does not compile.</p>
+    <h3 class="rk-group">{{text tutorial.commands.heading1}}</h3>
+    <p>{{text tutorial.commands.p5}}</p>
     {{mistake no_case}}
-    <p>This helps most when a program grows. Add a case to the <code>enum</code>, and the compiler finds the places that do not know it yet.</p>
-    <h3 class="rk-group">Try it</h3>
-    <p>Add <code>Where</code> to the commands and run <code>dif check robot.dif</code> before you write anything else. Then let Rob answer with his status, and put <code>Where</code> into the plan.</p>
+    <p>{{text tutorial.commands.p6}}</p>
+    <h3 class="rk-group">{{text tutorial.commands.heading2}}</h3>
+    <p>{{text tutorial.commands.p7}}</p>
   </div>
 </section>
 
 <section class="wrap chapter" id="errors" aria-labelledby="errors-title">
   <div class="story">
-    <h2 id="errors-title">4. You give the orders</h2>
-    <p>Now Rob listens to you. Start the program and type. Rob prints <code>&gt;</code> and waits. What stands behind it is what you type.</p>
-    <p><code>use std.io</code> brings in reading and writing. <code>while true</code> repeats until a <code>break</code>. <code>io.write</code> prints without ending the line, so you type right behind the <code>&gt;</code>.</p>
-    <p><code>io.read_line</code> gives <code>?str</code>, a line or <code>none</code>. It is <code>none</code> when the input ends, for example with Ctrl+D. <code>?? "quit"</code> puts a text in the place of <code>none</code>, so both ways end the loop.</p>
-    <p>Typed words can be wrong, and a battery can be too low. <code>Trouble</code> lists what can happen, with the values that explain it. <code>void!Trouble</code> is the type of a function that gives nothing back or fails with a <code>Trouble</code>. There are no exceptions: a function that can fail says so in its first line.</p>
-    <p><code>try</code> takes the value out of a result. If there is an error instead, the function ends and hands it to its caller. That is why <code>hear</code> fits on one line: it reads the words, obeys, and stops at the first trouble.</p>
-    <p><code>parse</code> splits the line at its spaces. The first word is the command. <code>words.slice(1)</code> is the list from the second word on, and <code>join</code> makes one text of it again. <code>parse_int</code> gives <code>?int</code>, a number or <code>none</code>. The <code>or</code> behind <code>try</code> turns that <code>none</code> into a <code>Trouble</code> that knows the word.</p>
-    <p>The errors arrive in <code>main</code>. There a <code>switch</code> over <code>ok</code> and <code>err</code> prints the answer or the excuse, and Rob waits for the next line. In <code>excuse</code> the <code>switch</code> stands behind a colon, so each case gives a value.</p>
-    <p><code>quit</code> ends the loop, so it is no <code>Command</code>. The <code>if</code> stands before the <code>switch</code>, because the compiler refuses a <code>break</code> inside a <code>switch</code>: in C it would end only the <code>switch</code> and not the loop.</p>
+    <h2 id="errors-title">{{text tutorial.errors.title}}</h2>
+    <p>{{text tutorial.errors.p1}}</p>
+    <p>{{text tutorial.errors.p2}}</p>
+    <p>{{text tutorial.errors.p3}}</p>
+    <p>{{text tutorial.errors.p4}}</p>
+    <p>{{text tutorial.errors.p5}}</p>
+    <p>{{text tutorial.errors.p6}}</p>
+    <p>{{text tutorial.errors.p7}}</p>
+    <p>{{text tutorial.errors.p8}}</p>
   </div>
   <div class="show">
     {{program 4}}
     {{shown talk4}}
   </div>
   <div class="more">
-    <h3 class="rk-group">If you ignore a failure</h3>
-    <p>Take away the <code>try</code> in front of <code>self.move(steps)</code>. Rob would report his place as if he had walked, also when he had not.</p>
+    <h3 class="rk-group">{{text tutorial.errors.heading1}}</h3>
+    <p>{{text tutorial.errors.p9}}</p>
     {{mistake no_try}}
-    <p>A result has to be used. If you really do not care, <code>_ =</code> says so, and the next reader sees it.</p>
-    <h3 class="rk-group">Try it</h3>
-    <p>Type <code>move -3</code> and look at the battery. Walking back fills it, even above ten. The next chapter repairs that.</p>
+    <p>{{text tutorial.errors.p10}}</p>
+    <h3 class="rk-group">{{text tutorial.errors.heading2}}</h3>
+    <p>{{text tutorial.errors.p11}}</p>
   </div>
 </section>
 
 <section class="wrap chapter" id="tests" aria-labelledby="tests-title">
   <div class="story">
-    <h2 id="tests-title">5. Rob gets tests</h2>
-    <p>A <code>test</code> stands in the same file as the code. <code>dif test</code> runs it; <code>dif run</code> and <code>dif build</code> leave it out. Here <code>--all</code> also lists the tests that pass.</p>
-    <p>Each test makes its own robot. <code>expect</code> takes a condition. The first test compares two whole robots, so it also notices a change that nobody asked for.</p>
-    <p>An error is a value, so a test can compare it: <code>rob.move(3) == err LowBattery(3, 2)</code>. Where a test should succeed, it says <code>try</code>. An error then fails the test.</p>
-    <p>The line with <code>cost</code> is the repair for walking back. <code>steps.abs()</code> is the number of steps without its sign.</p>
+    <h2 id="tests-title">{{text tutorial.tests.title}}</h2>
+    <p>{{text tutorial.tests.p1}}</p>
+    <p>{{text tutorial.tests.p2}}</p>
+    <p>{{text tutorial.tests.p3}}</p>
+    <p>{{text tutorial.tests.p4}}</p>
   </div>
   <div class="show">
     {{program 5}}
     {{shown tests5}}
   </div>
   <div class="more">
-    <h3 class="rk-group">What a failing test tells you</h3>
-    <p>Take the repair out again: write <code>int cost = steps</code> without <code>.abs()</code>, as in chapter 4, and run the tests.</p>
+    <h3 class="rk-group">{{text tutorial.tests.heading1}}</h3>
+    <p>{{text tutorial.tests.p5}}</p>
     {{shown no_abs}}
-    <p>The message shows the condition and the value that broke it. You do not need to add a <code>print</code> to find out.</p>
-    <h3 class="rk-group">Try it</h3>
-    <p>What should Rob do when you type <code>say</code> and nothing else? Decide, write the test, watch it fail, and then change <code>parse</code>. If you add a case to <code>Trouble</code>, the compiler first asks for its excuse.</p>
+    <p>{{text tutorial.tests.p6}}</p>
+    <h3 class="rk-group">{{text tutorial.tests.heading2}}</h3>
+    <p>{{text tutorial.tests.p7}}</p>
   </div>
 </section>
 
 <section class="wrap chapter" id="files" aria-labelledby="files-title">
   <div class="story">
-    <h2 id="files-title">6. Rob remembers</h2>
-    <p>Until now Rob forgets everything when he stops. This program reads his memory from <code>memory.txt</code> at the start and writes it after every answer. So you can also stop him with Ctrl+C.</p>
-    <p>On the first run there is no file. That is no trouble, so <code>load_memory</code> answers with an empty list. Any other error goes on to <code>main</code>, for example a file that Rob may not read. <code>void!io.IoErr main</code> means that the program then ends and prints the error.</p>
-    <p><code>dif build</code> writes a program that runs without <code>dif</code>. Rob is finished: {{length 6}} lines, tests included.</p>
+    <h2 id="files-title">{{text tutorial.files.title}}</h2>
+    <p>{{text tutorial.files.p1}}</p>
+    <p>{{text tutorial.files.p2}}</p>
+    <p>{{text tutorial.files.p3}}</p>
   </div>
   <div class="show">
     {{program 6}}
     {{shown build6 talk6 file6 again6}}
   </div>
   <div class="more">
-    <h3 class="rk-group">If you forget that the file can be missing</h3>
-    <p>Give Rob the lines straight from <code>io.read_lines</code>. The compiler wants a list and gets a list or an error.</p>
+    <h3 class="rk-group">{{text tutorial.files.heading1}}</h3>
+    <p>{{text tutorial.files.p4}}</p>
     {{mistake no_file}}
-    <p>The hint names three ways out. <code>?? []</code> is short, but it takes an empty list for every error. A file that Rob cannot read would look like a robot without memories, and his next answer could write over it. That is why <code>load_memory</code> asks which error it is.</p>
-    <h3 class="rk-group">Try it</h3>
-    <p>Teach Rob the command <code>forget</code>. Begin with the <code>enum</code>, and the compiler finds the <code>switch</code> in <code>obey</code>. It cannot find <code>parse</code> for you: that one works on text, and any text is allowed there. Without a line in <code>parse</code>, Rob only says that he does not know the word.</p>
+    <p>{{text tutorial.files.p5}}</p>
+    <h3 class="rk-group">{{text tutorial.files.heading2}}</h3>
+    <p>{{text tutorial.files.p6}}</p>
   </div>
 </section>
 
 <section class="wrap" id="next" aria-labelledby="next-title">
-  <h2 id="next-title">Where to go from here</h2>
-  <p class="under">In part 2, Rob gets a command <code>ask</code> and hands your question to an AI service.</p>
-  <p class="under">Until then: <a href="{{source}}/blob/main/llms.txt">llms.txt</a> describes the whole language in one file, and the <a href="{{source}}/tree/main/examples">examples</a> are small programs to read and change. The six programs of this page are <a href="{{source}}/tree/main/site/tutorial">in the repository</a> too.</p>
+  <h2 id="next-title">{{text tutorial.next.title}}</h2>
+  <p class="under">{{text tutorial.next.p1}}</p>
+  <p class="under">{{text tutorial.next.p2}}</p>
 </section>
 
 </main>

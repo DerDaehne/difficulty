@@ -33,6 +33,7 @@ main p a { padding-block: 14px; }
 
 /* The strip of places at the top, and the licences at the foot. */
 .top { padding-block: var(--rk-space-m); }
+.top { display: flex; justify-content: space-between; align-items: start; gap: var(--rk-space-m); }
 .links { display: flex; flex-wrap: wrap; margin-inline: calc(-1 * var(--rk-space-s)); padding: 0; list-style: none; }
 .links a { display: inline-flex; align-items: center; min-width: var(--rk-touch-target); min-height: var(--rk-touch-target); padding-inline: var(--rk-space-s); font-size: var(--rk-font-size-body); color: var(--rk-text-contrast-high); text-decoration: none; }
 @media (hover: hover) {
