@@ -97,11 +97,15 @@ pre code { display: block; font: inherit; }
 .get h2 + p { margin-top: var(--rk-space-l); }
 .ways { margin-top: var(--rk-space-l); }
 .ways pre { margin: var(--rk-space-s) 0 var(--rk-space-l); }
+.ways pre + p { margin-block: calc(-1 * var(--rk-space-s)) var(--rk-space-l); }
+.rk-accent-surface .comment { color: inherit; }
 
 .get .next, .start { margin-top: var(--rk-space-l); }
 
 /* A chapter: the text beside its program where there is room, otherwise text, program, mistake. */
 .story h2 + p { margin-top: var(--rk-space-l); }
+.start pre + p { margin-top: var(--rk-space-m); }
+.start p + pre { margin-top: var(--rk-space-s); }
 .more h3 + p, .start h3 + p { margin-top: var(--rk-space-s); }
 .more, .more h3:not(:first-child) { margin-top: var(--rk-space-xl); }
 .more pre + p { margin-top: var(--rk-space-m); }

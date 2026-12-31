@@ -112,8 +112,10 @@ p3 = 'There are six chapters. Each one is a complete program and ends with one s
 
 [tutorial.get]
 heading1 = 'Then make a folder for Rob'
-p1 = 'The programs of this page all go into one new folder. With Nix, run <code>nix shell github:DerDaehne/difficulty</code> first, then this terminal knows <code>dif</code>.'
+p1 = 'The programs of this page all go into one new folder.'
 label1 = 'Make a folder for the robot'
+p2 = 'If you use Nix, this gives the terminal the command <code>dif</code>:'
+label2 = 'Get dif with Nix'
 
 [tutorial.value]
 title = '1. Rob is a value'
