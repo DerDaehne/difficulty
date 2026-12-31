@@ -116,12 +116,14 @@
 <section class="wrap chapter" id="errors" aria-labelledby="errors-title">
   <div class="story">
     <h2 id="errors-title">4. You give the orders</h2>
-    <p>Now Rob listens to you. Start the program and type. In the output, <code>you</code> marks the lines you type. The word itself is not on your screen.</p>
+    <p>Now Rob listens to you. Start the program and type. Rob prints <code>&gt;</code> and waits. What stands behind it is what you type.</p>
+    <p><code>use std.io</code> brings in reading and writing. <code>while true</code> repeats until a <code>break</code>. <code>io.write</code> prints without ending the line, so you type right behind the <code>&gt;</code>.</p>
+    <p><code>io.read_line</code> gives <code>?str</code>, a line or <code>none</code>. It is <code>none</code> when the input ends, for example with Ctrl+D. <code>?? "quit"</code> puts a text in the place of <code>none</code>, so both ways end the loop.</p>
     <p>Typed words can be wrong, and a battery can be too low. <code>Trouble</code> lists what can happen, with the values that explain it. <code>void!Trouble</code> is the type of a function that gives nothing back or fails with a <code>Trouble</code>. There are no exceptions: a function that can fail says so in its first line.</p>
     <p><code>try</code> takes the value out of a result. If there is an error instead, the function ends and hands it to its caller. That is why <code>hear</code> fits on one line: it reads the words, obeys, and stops at the first trouble.</p>
-    <p><code>parse</code> splits the line at its spaces. The first word is the command, and <code>slice</code> takes the rest. <code>parse_int</code> gives <code>?int</code>, a number or <code>none</code>. The <code>or</code> behind <code>try</code> turns that <code>none</code> into a <code>Trouble</code> that knows the word.</p>
+    <p><code>parse</code> splits the line at its spaces. The first word is the command. <code>words.slice(1)</code> is the list from the second word on, and <code>join</code> makes one text of it again. <code>parse_int</code> gives <code>?int</code>, a number or <code>none</code>. The <code>or</code> behind <code>try</code> turns that <code>none</code> into a <code>Trouble</code> that knows the word.</p>
     <p>The errors arrive in <code>main</code>. There a <code>switch</code> over <code>ok</code> and <code>err</code> prints the answer or the excuse, and Rob waits for the next line. In <code>excuse</code> the <code>switch</code> stands behind a colon, so each case gives a value.</p>
-    <p><code>quit</code> ends the loop, so it stands in the loop and is no <code>Command</code>. Ctrl+D ends the input and works too.</p>
+    <p><code>quit</code> ends the loop, so it is no <code>Command</code>. The <code>if</code> stands before the <code>switch</code>, because the compiler refuses a <code>break</code> inside a <code>switch</code>: in C it would end only the <code>switch</code> and not the loop.</p>
   </div>
   <div class="show">
     {{program 4}}

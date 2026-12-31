@@ -70,12 +70,12 @@ def listing(label, content, kind, attributes=""):
     return f'<pre class="{kind}" role="group" aria-label="{html.escape(label)}"{attributes}><code>{content}</code></pre>'
 
 
-def terminal(steps, kind="terminal"):
+def terminal(steps):
     """Commands with what they printed; an output that is already HTML comes as Html."""
     rows = []
     for command, output in steps:
         rows.append(f'<span class="command">{html.escape(command, quote=False)}\n</span>')
         if output:
             rows.append(output if isinstance(output, Html) else html.escape(output + "\n", quote=False))
-    shown = listing(f"Terminal: {steps[0][0]}", "".join(rows), kind)
+    shown = listing(f"Terminal: {steps[0][0]}", "".join(rows), "terminal")
     return f'<div class="output"><p class="rk-kicker">output</p>{shown}</div>'
