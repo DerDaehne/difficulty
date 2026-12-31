@@ -781,7 +781,7 @@ fn loops_over_results() {
     ));
     assert_eq!(
         diags(&format!("{head}void main() {{\n    [](int!E) rs = []\n    for int n in rs {{\n        print(n)\n    }}\n}}\n")),
-        ["5:13 R8 expected int, found int!E | for int n in try rs"]
+        ["5:13 R8 expected int, found int!E | for int!E n in rs, and in its body n ?? … or switch n"]
     );
     assert_eq!(
         diags(&format!("{head}void main() {{\n    [](int!E) rs = []\n    for int n in try rs {{\n        print(n)\n    }}\n}}\n")),
@@ -863,7 +863,7 @@ fn messages_behind_try_name_the_unpacked_type() {
         ("int!E", "for int x in try layers()", "R8 expected int, found int!E | for int x in try (try layers())"),
         ("int!E", "for int i, int x in try layers()", "R8 expected int, found int!E | for int i, int x in try (try layers())"),
         ("int!Other", "for int x in try layers() or Far", "R8 expected int, found int!E | for int x in try (try layers() or Far) or …"),
-        ("?int", "for int x in try maybe_layers()", "R8 expected int, found int!E"),
+        ("?int", "for int x in try maybe_layers()", "R8 expected int, found int!E | for int!E x in try maybe_layers(), and in its body x ?? … or switch x"),
         ("int!E", "for str v in try ages()", "R11 `try ages()` is a map, but this loop has only one variable for key and value | for str v, int value in try ages()"),
         ("int!E", "for int x in try one()", "R11 cannot loop over int | for int i in range(n)"),
         ("int!E", "for rune r in try text()", "R11 cannot loop over str | for rune r in s.runes()"),
@@ -876,6 +876,9 @@ fn messages_behind_try_name_the_unpacked_type() {
         assert_eq!(in_loop(ret, head), [want], "{ret}: {head}");
     }
     assert_eq!(in_loop("int!E", "for int x in try (try layers())"), [""; 0]);
+    // `try` has unpacked each element already, so no loop head takes the second layer out
+    let element = "enum E { Bad }\n\nint!E f([](?int!E) xs) {\n\tfor int x in try xs { print(x) }\n\treturn 1\n}\n";
+    assert_eq!(diags(element), ["4:10 R8 expected int, found ?int"]);
     let twice = "for int x in try (try layers() or Far) or Far";
     assert_eq!(in_loop("int!Other", twice), [""; 0]);
 }

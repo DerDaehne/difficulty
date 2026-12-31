@@ -1752,7 +1752,8 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// The loop that unpacks every element of type `element` to the `value` in it.
+    /// The loop that unpacks every element of type `element` to the `value` in it: its head does
+    /// it if the function can hand on what is missing, else its body.
     fn unpack_each_hint(
         &self,
         vars: &[Param],
@@ -1760,17 +1761,23 @@ impl<'a> Checker<'a> {
         element: Ty,
         source: &Source,
     ) -> Option<String> {
-        let from = match (source.unpacks, self.try_fit(element)) {
-            (Unpacks::Nothing, _) => format!("try {}", self.text(source.shown)),
-            (Unpacks::Once, missing::Try::Plain) => {
-                format!("try {}", self.operand_text(source.shown))
+        if matches!(source.unpacks, Unpacks::Each) {
+            return None;
+        }
+        let xs = self.operand_text(source.shown);
+        let tried = match self.try_fit(element) {
+            missing::Try::Plain => format!("try {xs}"),
+            missing::Try::Or => format!("try {xs} or …"),
+            missing::Try::Invalid => {
+                let name = &vars.last()?.name;
+                let from = self.text(source.shown);
+                let head = self.loop_head(vars, &Items::Each(element), from)?;
+                return Some(format!(
+                    "{head}, and in its body {name} ?? … or switch {name}"
+                ));
             }
-            (Unpacks::Once, missing::Try::Or) => {
-                format!("try {} or …", self.operand_text(source.shown))
-            }
-            _ => return None,
         };
-        self.loop_head(vars, &Items::Each(value), &from)
+        self.loop_head(vars, &Items::Each(value), &tried)
     }
 }
 

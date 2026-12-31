@@ -801,9 +801,96 @@ fn test_loop_variables_and_mut_arguments_get_no_fallback() {
     let src =
         "use std.io\n\nvoid main() {\n\tfor str line in io.lines() {\n\t\tprint(line)\n\t}\n}\n";
     let hints: Vec<_> = told(src).into_iter().map(|d| d.3).collect();
-    assert_eq!(hints, [Some("for str line in try io.lines()".into())]);
+    let body = "for str!io.IoErr line in io.lines(), and in its body line ?? … or switch line";
+    assert_eq!(hints, [Some(body.into())]);
     let src = "void main() {\n\t?int x = 1\n\tset(mut x)\n\tprint(x)\n}\n\nvoid set(mut int v) {\n\tv = 2\n}\n";
     assert_eq!(told(src), [("R8.type_mismatch", 3, 10, None)]);
+}
+
+/// The function `head` sums up what a loop with the head `each` gives to `sum`.
+fn summing(head: &str, each: &str, body: &str) -> String {
+    let end = if head.contains("int") {
+        "\n\treturn 1"
+    } else {
+        ""
+    };
+    format!(
+        "enum E {{ Bad }}\n\nenum F {{ Far }}\n\n\
+         [](int!E) results(): [1, err Bad, 3]\n\n\
+         []?int optionals(): [1, none, 3]\n\n\
+         ?[](int!E) layers(): results()\n\n\
+         {head} {{\n\tint sum = 0\n\t{each} {{\n\t\t{body}\n\t}}\n\tprint(sum)\n{end}}}\n"
+    )
+}
+
+/// The hint of a loop over elements that may be missing, written into the program.
+#[test]
+fn test_the_hint_of_a_loop_compiles_in_every_function() {
+    let result = "for int!E n in results(), and in its body n ?? … or switch n";
+    let optional = "for ?int n in optionals(), and in its body n ?? … or switch n";
+    let indexed = "for int i, int!E n in results(), and in its body n ?? … or switch n";
+    let layer = "for int!E n in try layers(), and in its body n ?? … or switch n";
+    let cases = [
+        ("void main()", "for int n in results()", result),
+        ("void main()", "for int n in optionals()", optional),
+        ("void main()", "for int i, int n in results()", indexed),
+        ("?int f()", "for int n in results()", result),
+        (
+            "?int f()",
+            "for int n in optionals()",
+            "for int n in try optionals()",
+        ),
+        ("?int f()", "for int n in try layers()", layer),
+        (
+            "int!E f()",
+            "for int n in results()",
+            "for int n in try results()",
+        ),
+        (
+            "int!F f()",
+            "for int n in results()",
+            "for int n in try results() or …",
+        ),
+        (
+            "int!E f()",
+            "for int n in optionals()",
+            "for int n in try optionals() or …",
+        ),
+        (
+            "test \"t\"",
+            "for int n in results()",
+            "for int n in try results()",
+        ),
+    ];
+    for (head, each, hint) in cases {
+        let wrong = single(&summing(head, each, "sum += n"));
+        assert_eq!(
+            (wrong.0, wrong.3.as_deref()),
+            ("R8.type_mismatch", Some(hint)),
+            "{head} {each}"
+        );
+
+        let failure = if head.contains("F") { "F.Far" } else { "E.Bad" };
+        let Some((unpacking, _)) = hint.split_once(", and in its body ") else {
+            let whole = summing(head, &hint.replace('…', failure), "sum += n");
+            assert_eq!(check_source(&whole), [], "{whole}");
+            continue;
+        };
+        let (value, missing) = match unpacking.contains('?') {
+            true => ("some(v)", "none"),
+            false => ("ok(v)", "err(_)"),
+        };
+        let switch = format!(
+            "switch n {{\n\t\tcase {value}: sum += v\n\t\tcase {missing}: sum += 5\n\t\t}}"
+        );
+        for body in ["sum += n ?? 5", &switch] {
+            let whole = summing(head, unpacking, body);
+            assert_eq!(check_source(&whole), [], "{whole}");
+            if head == "void main()" {
+                prints(&whole, "9\n");
+            }
+        }
+    }
 }
 
 // ---- a `T!E` where a `?T` is expected, `== none`, `some` of a `?T` ----
