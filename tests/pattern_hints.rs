@@ -113,6 +113,40 @@ fn test_a_pattern_inside_a_pattern_takes_the_value_of_its_variant() {
 }
 
 #[test]
+fn test_a_hint_for_a_pattern_inside_a_pattern_keeps_what_stands_before_it() {
+    let nothing = "R10.nothing_bound 14:11: this pattern names none of the values of `E.Two`";
+    let ok = case("ok v", "print(v)");
+    let rest = case("err e", "print(e)");
+    let result = |pattern: &str| {
+        let pattern = case(pattern, "print(9)");
+        switch(
+            "int!E",
+            "err E.Two(8, \"s\")",
+            &format!("{ok}{pattern}{rest}"),
+        )
+    };
+    let want = format!("{nothing} (case err Two:)");
+    let wrong = result("err Two(_, _)").replace("E.Two(8", "Two(8");
+    assert_eq!(only(&wrong), want);
+    prints(&wrong.replace("Two(_, _)", "Two"), "9\n");
+    let twice = wrong.replace("\tcase err e:", "\tcase err Two(_, _):");
+    let hints = check_source(&twice).into_iter().filter_map(|d| d.hint);
+    let cases: Vec<_> = hints.filter(|h| h.starts_with("case ")).collect();
+    assert_eq!(cases, ["case err Two:"; 2]);
+
+    let optional = |pattern: &str| {
+        let cases = case(pattern, "print(9)") + "\tdefault:\n\t\tprint(2)\n";
+        switch("?E", "Two(1, \"t\")", &cases)
+    };
+    let wrong = optional("some Two(_, _)");
+    assert_eq!(
+        only(&wrong),
+        want.replace("14:11", "12:12").replace("err", "some")
+    );
+    prints(&wrong.replace("Two(_, _)", "Two"), "9\n");
+}
+
+#[test]
 fn test_a_missing_variant_inside_a_pattern_is_named() {
     let cases = case("ok(v)", "print(v)") + &case("err(E.Zero)", "print(0)");
     let want = "R10.switch_missing 11:2: switch does not handle err E.Two (add case err E.Two: …, or default:)";

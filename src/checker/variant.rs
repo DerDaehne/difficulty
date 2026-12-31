@@ -308,8 +308,20 @@ impl<'a> Checker<'a> {
                 return None;
             }
         }
-        let (key, _) = self.pattern(inner, held, values)?;
-        Some((format!("{kind} {key}"), pos))
+        let before = self.diags.len();
+        let found = self.pattern(inner, held, values);
+        self.hints_behind(kind, before);
+        found.map(|(key, _)| (format!("{kind} {key}"), pos))
+    }
+
+    /// The hints from diagnostic `from` on that write out a case get the `kind` before its pattern.
+    fn hints_behind(&mut self, kind: &str, from: usize) {
+        let hints = self.diags[from..].iter_mut();
+        for hint in hints.filter_map(|d| d.hint.as_mut()) {
+            if let Some(pattern) = hint.strip_prefix("case ") {
+                *hint = format!("case {kind} {pattern}");
+            }
+        }
     }
 
     /// The cases a switch over `over` still needs, given the keys of those it has.
