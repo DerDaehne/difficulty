@@ -1,0 +1,40 @@
+# Changelog
+
+Before 1.0, a new version may ask you to change your code. `dif fix` makes many of these changes for
+you; what is left, the compiler reports with a hint.
+
+## 0.1.0
+
+The first release.
+
+**The language**
+
+- Values instead of pointers: assignment copies. `mut` shows every change of an argument.
+- `struct`, `enum` with values, methods, and a `switch` that has to cover every case.
+- `?T` for what may be missing, `T!E` for what may fail, with `try`, `??` and `switch`. There is no `null`.
+- Integers from `i8` to `u64`, `f64`, and text in Unicode. An overflow or an index past the end stops the
+  program and names the place and the values.
+- Lists and maps are values too; a copy costs nothing until one side changes.
+- Functions as values, generics, `typedef`, `defer`, modules, and `:` as the short form of a body.
+- `test` blocks next to the code; a failed `expect` shows the value of each part.
+- `extern` calls C functions that take and return numbers and `bool`.
+
+**The standard library**
+
+- `io` and `os`: files, standard input, arguments, environment. `io.write(x)` prints without a new line.
+- `fs`: list, make, rename, inspect and remove files and folders.
+- `time`, `random`, `math`: clock, waiting, UTC dates, random numbers you can repeat, roots and angles.
+- `text.slice(from)` gives the rest of a text or list, `text.split_once(sep)` the parts around the first separator.
+
+**The tools**
+
+- `dif check`, `fix`, `fmt`, `run`, `build`, `test` in one program. `check` and `test` also write JSON.
+- Highlighting and indentation for Vim, Neovim, Emacs and VS Code, and a Tree-sitter grammar.
+- Archives for Linux on x86_64 and aarch64 that run on old and new systems, and a Nix package.
+
+**What is missing**
+
+- `dif` needs gcc or clang on your machine.
+- Only Linux is tested.
+- No network, no JSON, no starting of other programs, no threads.
+- C libraries that work with pointers cannot be used yet.
