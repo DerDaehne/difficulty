@@ -1,0 +1,45 @@
+use std.os
+
+pub struct Source {
+	u64 state
+}
+
+pub Source seeded(int seed): Source{state: unsigned(seed)}
+
+pub Source source(): seeded(os.random_seed())
+
+// The next 64 bits: SplitMix64 of Steele, Lea and Flood.
+u64 next(mut Source r) {
+	r.state = r.state.wrap_add(0x9e37_79b9_7f4a_7c15)
+	u64 z = r.state
+	z = (z ^ (z >> 30)).wrap_mul(0xbf58_476d_1ce4_e5b9)
+	z = (z ^ (z >> 27)).wrap_mul(0x94d0_49bb_1331_11eb)
+	return z ^ (z >> 31)
+}
+
+int Source.between(mut self, int lo, int hi) {
+	if lo > hi: os.panic("between: {lo} is greater than {hi}")
+	u64 last = unsigned(hi.wrap_sub(lo))
+	u64 x = next(mut self)
+	u64 size = last.wrap_add(1)
+	if size == 0: return signed(x)
+	// the numbers above the last full block of `size` would make small results more frequent
+	while x - x % size > ~last: x = next(mut self)
+	return lo.wrap_add(signed(x % size))
+}
+
+f64 Source.fraction(mut self): f64(next(mut self) >> 11) / 9_007_199_254_740_992.0
+
+pub ?T pick[T](mut Source r, []T xs) {
+	if xs.is_empty(): return none
+	return xs[r.between(0, xs.len() - 1)]
+}
+
+pub void shuffle[T](mut Source r, mut []T xs) {
+	for int i in range(1, xs.len()): xs.swap(i, r.between(0, i))
+}
+
+// The same 64 bits as the other type.
+u64 unsigned(int n): if n >= 0: u64(n) else: ~u64(~n)
+
+int signed(u64 n): if n >> 63 == 0: int(n) else: ~int(~n)

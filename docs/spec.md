@@ -2677,10 +2677,10 @@ use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;
 
 **Standardbibliothek.**
 
-- `use std.io`, `std.os`, `std.fs`, `std.math` und `std.time` machen den Namen `io`, `os`, `fs`, `math` bzw. `time` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.IoErr`, `io.IoErr.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.IoErr` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.IoErr`; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `IoErr`, heißt der Standardtyp in Meldungen `std.io.IoErr`; in einer Datei mit `use std.io` ist `io.IoErr` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
-- Ein Modul, das nicht existiert (`use std.json`), ist `R16` am Namen, Meldung `` unknown standard module `json` ``, Hinweis `available: c, fs, io, math, os, time`. Die Platte wird für `std.…` nie gelesen.
-- Ein Teil der Funktionen ist selbst in difficulty geschrieben (`std/*.dif` im Compiler). Das ist nirgends zu sehen: Meldungen stehen am Aufruf, und ein Abbruch in einer solchen Funktion nennt die Stelle, an der das Programm sie aufruft (R14). Ganz so geschrieben sind `std.fs`, `std.math` und `std.time`: ihre Namen gelten wie die eines eigenen Moduls (`fs.join` ist auch ein Funktionswert, Meldungen nennen den Typ `std.fs.Info`); was sie nicht zeigen, gibt es für ein Programm nicht (`R4`).
-- Die Benutzung von `io.…`, `os.…`, `fs.…`, `math.…` oder `time.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file` (nach einem Alias `` `io` is imported as `sio` ``). `use std.c` bringt nur Typen und keine Funktionen (R17). Ein solcher Name oder `c` als Variable, Parameter oder Funktion ist `R4`, sobald das passende `use std.…` ohne `as` in der Datei steht.
+- `use std.io`, `std.os`, `std.fs`, `std.math`, `std.random` und `std.time` machen den Namen `io`, `os`, `fs`, `math`, `random` bzw. `time` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.IoErr`, `io.IoErr.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.IoErr` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.IoErr`; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `IoErr`, heißt der Standardtyp in Meldungen `std.io.IoErr`; in einer Datei mit `use std.io` ist `io.IoErr` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
+- Ein Modul, das nicht existiert (`use std.json`), ist `R16` am Namen, Meldung `` unknown standard module `json` ``, Hinweis `available: c, fs, io, math, os, random, time`. Die Platte wird für `std.…` nie gelesen.
+- Ein Teil der Funktionen ist selbst in difficulty geschrieben (`std/*.dif` im Compiler). Das ist nirgends zu sehen: Meldungen stehen am Aufruf, und ein Abbruch in einer solchen Funktion nennt die Stelle, an der das Programm sie aufruft (R14). Ganz so geschrieben sind `std.fs`, `std.math`, `std.random` und `std.time`: ihre Namen gelten wie die eines eigenen Moduls (`fs.join` ist auch ein Funktionswert, Meldungen nennen den Typ `std.fs.Info`); was sie nicht zeigen, gibt es für ein Programm nicht (`R4`).
+- Die Benutzung von `io.…`, `os.…`, `fs.…`, `math.…`, `random.…` oder `time.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file` (nach einem Alias `` `io` is imported as `sio` ``). `use std.c` bringt nur Typen und keine Funktionen (R17). Ein solcher Name oder `c` als Variable, Parameter oder Funktion ist `R4`, sobald das passende `use std.…` ohne `as` in der Datei steht.
 - Die Textform eines Typs aus einem Modul nennt ihn ohne Modul (`IoErr.NotFound("a.txt")`, R28).
 
 **Laden.**
@@ -4860,6 +4860,49 @@ void main() {
 true
 2026-12-31T18:05:09Z 2026
 some(1709164800000000000)
+none
+```
+
+### 4.6c `random`
+
+`use std.random` lädt das Modul für Zufallszahlen (R16). Eine Quelle `random.Source` ist ein gewöhnlicher Wert: eine Kopie gibt dieselben Zahlen noch einmal, und nirgends gibt es eine versteckte gemeinsame Quelle. **Nicht für Passwörter, Schlüssel und anderes, das niemand erraten darf:** aus einer Ausgabe lassen sich alle folgenden berechnen.
+
+| Signatur | Verhalten | Wirkung |
+|---|---|---|
+| `random.Source random.seeded(int seed)` | eine Quelle, die für denselben Startwert auf jedem System dieselbe Folge gibt | |
+| `random.Source random.source()` | eine Quelle mit einem Startwert vom Betriebssystem, bei jedem Aufruf ein anderer | |
+| `int Source.between(mut self, int lo, int hi)` | eine Zahl von `lo` bis `hi`, beide eingeschlossen, alle gleich häufig, auch über den ganzen Bereich von `int`. `lo > hi` bricht ab: `between: 6 is greater than 1` | ändert |
+| `f64 Source.fraction(mut self)` | eine Zahl in `0 … 1`, ohne die 1: ein Vielfaches von 2^-53, alle gleich häufig | ändert |
+| `?T random.pick[T](mut Source r, []T xs)` | ein Element der Liste, alle gleich häufig; `none` bei einer leeren Liste | ändert `r` |
+| `void random.shuffle[T](mut Source r, mut []T xs)` | bringt die Liste in eine zufällige Reihenfolge | ändert `r` und `xs` |
+
+`pick` und `shuffle` sind Funktionen, weil eine Methode nur die Typparameter ihres Empfängers hat (R27).
+
+**Verfahren.** Die Folge ist Teil der Sprache. Die Quelle ist SplitMix64 (Steele, Lea, Flood 2014): ihr Zustand ist die Zahl `state`, anfangs die 64 Bits des Startwerts. Jeder Schritt addiert `0x9e3779b97f4a7c15` modulo 2^64 zum Zustand; das Ergebnis `x` ist `z ^ (z >> 31)` nach `z = state`, `z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9` und `z = (z ^ (z >> 27)) * 0x94d049bb133111eb`.
+
+- `between` mit `n = hi - lo + 1` Möglichkeiten nimmt das erste `x` unter dem größten Vielfachen von `n`, das nicht über 2^64 liegt, und gibt `lo + x % n`; sind es alle 2^64, die 64 Bits von `x` als `int`.
+- `fraction` ist `(x >> 11) / 2^53`.
+- `pick` nimmt `xs[between(0, xs.len() - 1)]`, bei einer leeren Liste ohne einen Schritt.
+- `shuffle` tauscht für `i` von 1 bis `xs.len() - 1` die Elemente `i` und `between(0, i)`.
+
+```dif
+use std.random
+
+void main() {
+	random.Source r = random.seeded(42)
+	print([r.between(1, 6), r.between(1, 6), r.between(1, 6)])
+	[]int cards = range(1, 6)
+	random.shuffle(mut r, mut cards)
+	bool all = cards.len() == 5 && cards.contains(1)
+	print("{all} {r.fraction() < 1}")
+	[]str names = []
+	print(random.pick(mut r, names))
+}
+```
+
+```
+[2, 2, 1]
+true true
 none
 ```
 

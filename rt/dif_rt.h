@@ -2357,7 +2357,7 @@ static inline _Noreturn void dif_os_exit(int64_t code, int l, int c) {
     DIF_EXIT((int)code);
 }
 
-// ---- what std.time needs from C ----
+// ---- what std.time and std.random need from C ----
 
 DIF_COLD(_Noreturn void, dif_os_panic, (dif_str why, int l, int c)) {
     dif_panicf(l, c, "%.*s", (int)why.n, why.p);
@@ -2372,6 +2372,14 @@ DIF_FN(void, dif_os_sleep, (int64_t ns)) {
     fflush(stdout);
     struct timespec t = {(time_t)(ns / 1000000000), (long)(ns % 1000000000)};
     while (nanosleep(&t, &t) != 0 && errno == EINTR) {}
+}
+DIF_FN(int64_t, dif_os_random_seed, (int l, int c)) {
+    int64_t seed = 0;
+    int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (fd < 0 || read(fd, &seed, sizeof seed) != (ssize_t)sizeof seed)
+        dif_panicf(l, c, "cannot read a random seed from /dev/urandom: %s", strerror(errno));
+    close(fd);
+    return seed;
 }
 
 #endif // DIF_RT_H

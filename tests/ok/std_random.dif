@@ -1,0 +1,47 @@
+// `std.random`: the expected numbers come from the published C code of SplitMix64 and from
+// another program that follows the spec of `between`, `fraction`, `pick` and `shuffle`.
+use std.random
+
+const int LOWEST = -9223372036854775807 - 1
+const int HIGHEST = 9223372036854775807
+
+[]int numbers(int seed, int count, int lo, int hi) {
+	random.Source r = random.seeded(seed)
+	[]int out = []
+	for int i in range(count): out.push(r.between(lo, hi))
+	return out
+}
+
+void main() {
+	for int seed in [1234567, 0, -1, LOWEST]: print(numbers(seed, 5, LOWEST, HIGHEST))
+	print(numbers(42, 20, 1, 6))
+	print(numbers(42, 6, -4611686018427387904, HIGHEST - 1))
+	// about every second number of the source is over the last full block
+	print(numbers(42, 6, LOWEST, 0))
+	random.Source same = random.seeded(42)
+	print([same.between(7, 7), same.between(7, 7), same.between(0, 99)])
+	random.Source fractions = random.seeded(42)
+	for int i in range(5): print(fractions.fraction())
+	random.Source cards = random.seeded(42)
+	[]int deck = range(1, 11)
+	random.shuffle(mut cards, mut deck)
+	print(deck)
+	random.Source letters = random.seeded(42)
+	for int i in range(8): print(random.pick(mut letters, ["a", "b", "c"]))
+	edges()
+}
+
+void edges() {
+	random.Source r = random.seeded(42)
+	random.Source copy = r
+	[]str empty = []
+	print(random.pick(mut r, empty))
+	random.shuffle(mut r, mut empty)
+	[]int one = [5]
+	random.shuffle(mut r, mut one)
+	print("{empty} {one} {r == copy}")
+	print(r.between(1, 1000) == copy.between(1, 1000))
+	random.Source a = random.source()
+	random.Source b = random.source()
+	print(a == b)
+}

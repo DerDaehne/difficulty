@@ -750,6 +750,7 @@ impl<'a> Emitter<'a> {
             ("os", "time_now") => format!("dif_os_clock(CLOCK_REALTIME, {at})"),
             ("os", "time_ticks") => format!("dif_os_clock(CLOCK_MONOTONIC, {at})"),
             ("os", "time_sleep") => format!("dif_os_sleep({})", v[0]),
+            ("os", "random_seed") => format!("dif_os_random_seed({at})"),
             ("os", "args") => format!("dif_os_args({at})"),
             ("os", "exit") => format!("dif_os_exit({}, {at})", v[0]),
             _ => {
