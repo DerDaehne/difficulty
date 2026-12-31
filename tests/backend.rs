@@ -197,6 +197,43 @@ fn driver() {
 }
 
 #[test]
+fn without_a_c_compiler_run_build_and_test_say_what_to_install() {
+    let dir = work("no-compiler");
+    let file = dir.join("main.dif");
+    std::fs::write(
+        &file,
+        "void main(): print(1)\n\ntest \"one\" {\n\texpect(true)\n}\n",
+    )
+    .unwrap();
+    for command in ["run", "build", "test"] {
+        let dif = |cc: &str| {
+            let mut dif = dif_command::dif();
+            let r = dif.arg(command).arg(&file).current_dir(&dir);
+            let r = r.env("PATH", &dir).env("CC", cc).output().unwrap();
+            assert_eq!(r.status.code(), Some(2), "{command}");
+            String::from_utf8(r.stderr).unwrap()
+        };
+        assert_eq!(
+            dif(""),
+            "dif: no C compiler found (tried cc, gcc, clang)
+  difficulty turns a program into C, so it needs a C compiler; install gcc or clang:
+    Debian, Ubuntu  sudo apt install gcc libc6-dev
+    Fedora          sudo dnf install gcc
+    Arch            sudo pacman -S gcc
+    Nix             nix shell nixpkgs#gcc\n",
+            "{command}"
+        );
+        assert_eq!(
+            dif("no-such-cc"),
+            "dif: no C compiler found: the variable CC names `no-such-cc`, which does not start
+  correct CC, or unset it to use cc, gcc or clang\n",
+            "{command}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn shapes_example_runs() {
     let (out, err, code) = run("shapes", &example("shapes.dif"));
     assert_eq!((err.as_str(), code), ("", 0));

@@ -686,6 +686,13 @@ fn answer_of(cc: &str, args: &[&str]) -> Option<String> {
     said.status.success().then_some(text)
 }
 
+const GET_ONE: &str = "\
+\x20 difficulty turns a program into C, so it needs a C compiler; install gcc or clang:
+    Debian, Ubuntu  sudo apt install gcc libc6-dev
+    Fedora          sudo dnf install gcc
+    Arch            sudo pacman -S gcc
+    Nix             nix shell nixpkgs#gcc";
+
 /// `$CC`, else the first of cc, gcc, clang that answers `--version`.
 fn find_cc() -> Result<String, ExitCode> {
     let candidates = cc_candidates();
@@ -693,9 +700,12 @@ fn find_cc() -> Result<String, ExitCode> {
     if let Some(cc) = answering.find(|cc| answer_of(cc, &["--version"]).is_some()) {
         return Ok(cc.clone());
     }
-    failure(&format!(
-        "no C compiler found (tried {}); install gcc or clang, or set CC",
-        candidates.join(", ")
-    ));
+    failure(&match candidates.as_slice() {
+        [chosen] => format!(
+            "no C compiler found: the variable CC names `{chosen}`, which does not start\n  \
+             correct CC, or unset it to use cc, gcc or clang"
+        ),
+        all => format!("no C compiler found (tried {})\n{GET_ONE}", all.join(", ")),
+    });
     Err(ExitCode::from(2))
 }
