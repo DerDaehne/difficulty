@@ -383,10 +383,20 @@ impl<'a> Checker<'a> {
         self.err("R16.not_public", pos, msg, Some(hint));
     }
 
+    /// Does the file name a type of the module `name` without a `use` line for it?
+    pub(super) fn lacks_use(&self, name: &str) -> bool {
+        self.whole.modules[self.cur_mod].missing.contains(name)
+    }
+
     /// Reports `bound.name` at a type place when `bound` is a module of the program and this
     /// file may not name the type; `false` if it is none of that.
     pub(super) fn no_module_type(&mut self, written: &str, pos: Pos) -> bool {
         let written = generics::base_of(written);
+        let unbound = written.strip_prefix("_.").and_then(|w| w.split_once('.'));
+        if let Some((module, _)) = unbound.filter(|(m, _)| self.lacks_use(m)) {
+            self.not_imported(module, self.word_from(pos, module));
+            return true;
+        }
         let Some((bound, name)) = written.split_once('.') else {
             return false;
         };

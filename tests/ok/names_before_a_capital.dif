@@ -1,0 +1,28 @@
+// A name before `.` and a capital letter is a variable or a type of this file, never a module
+// without its `use` line.
+
+struct Size {
+	int W
+	int H
+}
+
+struct Item {
+	Size size
+}
+
+enum Color { Red, Blue }
+
+int area(Size s): s.W * s.H
+
+void main() {
+	Size size = Size{W: 2, H: 3}
+	Item item = Item{size}
+	size.W = 4
+	print(size.W)
+	print(item.size.H)
+	print(area(item.size))
+	for Size each in [size, item.size]: print("{each.W}")
+	print([size].map(Size one: one.H))
+	Color color = Red
+	print(color == Blue)
+}

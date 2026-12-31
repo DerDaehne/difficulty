@@ -253,13 +253,14 @@ pub fn split(m: Module, mark: String) -> (Templates, Module) {
             rest.push(d)
         }
     }
-    let (public, headers) = (m.public, m.headers);
+    let (public, headers, missing) = (m.public, m.headers, m.missing);
     (
         Templates { decls: t, mark },
         Module {
             decls: rest,
             public,
             headers,
+            missing,
         },
     )
 }

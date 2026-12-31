@@ -1,0 +1,11 @@
+// expect: error[S4] 9:2
+
+struct P {
+	int X
+}
+
+void main() {
+	P p = P{X: 1}
+	p.X
+	print(p)
+}

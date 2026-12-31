@@ -7,6 +7,7 @@
 //! lexical error that breaks the token stream (L1, L5) silences the parser error
 //! it causes in its unit.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use crate::ast::*;
@@ -19,6 +20,7 @@ use crate::value_hint::Unfilled;
 
 pub(crate) mod extern_block;
 mod marks;
+mod missing_use;
 mod short;
 
 /// Deepest nesting of blocks and expressions; deeper input is S1, not a stack overflow.
@@ -128,6 +130,10 @@ fn read<'a>(
     (p.modules, p.io_names, p.c_names) = std_names(toks);
     p.own_modules = own_module_names(toks);
     p.modules.extend(p.own_modules.iter().cloned());
+    let unbound = missing_use::find(toks, &p.modules);
+    p.modules.extend(unbound.modules.iter().cloned());
+    p.missing = unbound.modules;
+    p.missing_types = RefCell::new(unbound.with_variant);
     let m = p.module();
     p.point_to_the_body();
     (m, p)
@@ -459,6 +465,10 @@ struct Parser<'a> {
     /// The names bound to modules of the program, and the `pub` declarations read so far.
     own_modules: HashSet<String>,
     public: HashSet<String>,
+    /// The names that stand like a module before a type but have no `use` line, and those of
+    /// them the file names a type of.
+    missing: HashSet<String>,
+    missing_types: RefCell<HashSet<String>>,
     /// Those of them that stand for `std.io`.
     io_names: HashSet<String>,
     /// The functions of the `extern` blocks read last, and the headers of all.
@@ -515,6 +525,8 @@ impl<'a> Parser<'a> {
             modules: HashSet::new(),
             own_modules: HashSet::new(),
             public: HashSet::new(),
+            missing: HashSet::new(),
+            missing_types: RefCell::default(),
             io_names: HashSet::new(),
             c_names: HashSet::new(),
             extern_fns: Vec::new(),
@@ -927,7 +939,7 @@ impl<'a> Parser<'a> {
                 self.elem_end(j + 1)
             }
             Tok::Ident(m) if self.modules.contains(m) && self.qualified_at(k) => {
-                let targs = self.own_modules.contains(m) && self.module_targs(k + 3);
+                let targs = self.is_file(m) && self.module_targs(k + 3);
                 Some(self.targs_end(k + 3).filter(|_| targs).unwrap_or(k + 3))
             }
             Tok::Ident(n) if self.generics.contains(n) => {
@@ -1096,8 +1108,16 @@ impl<'a> Parser<'a> {
         {
             format!("{module}.{name}")
         } else {
+            if self.missing.contains(module) {
+                self.missing_types.borrow_mut().insert(module.into());
+            }
             format!("_.{module}.{name}")
         }
+    }
+
+    /// Is `module` a module of the program, with or without its `use` line?
+    fn is_file(&self, module: &str) -> bool {
+        self.own_modules.contains(module) || self.missing.contains(module)
     }
 
     /// `io.IoErr`: a module name, a dot and a name.
@@ -1290,6 +1310,7 @@ impl<'a> Parser<'a> {
             decls,
             public: std::mem::take(&mut self.public),
             headers: std::mem::take(&mut self.headers),
+            missing: self.missing_types.take(),
         }
     }
 
@@ -1797,7 +1818,7 @@ impl<'a> Parser<'a> {
             Tok::Ident(n) => {
                 name.push_str(n);
                 let qualified = self.modules.contains(n) && self.qualified_at(0);
-                let own = self.own_modules.contains(n);
+                let own = self.is_file(n);
                 self.bump();
                 if qualified {
                     self.bump();
@@ -3843,9 +3864,11 @@ impl<'a> Parser<'a> {
             }
             // `geo.Point{…}`
             Tok::Ident(m)
-                if self.own_modules.contains(m)
+                if self.is_file(m)
                     && self.qualified_at(0)
                     && *self.peek_n(3) == Tok::Op("{")
+                    // `while p.Ready {}`: only a `use` line makes that a literal
+                    && !(self.header && self.missing.contains(m) && *self.peek_n(4) == Tok::Op("}"))
                     && self.literal_here(3) =>
             {
                 return self.struct_lit();
@@ -4183,7 +4206,10 @@ impl<'a> Parser<'a> {
         if self.is_op(".") {
             self.bump();
             if let Tok::Ident(n) = self.peek() {
-                name = format!("{name}.{n}");
+                name = match self.missing.contains(&name) {
+                    true => self.type_key(&name, n),
+                    false => format!("{name}.{n}"),
+                };
             }
             self.bump();
         }
@@ -4216,7 +4242,10 @@ impl<'a> Parser<'a> {
             self.err(
                 "S1.struct_lit_unclosed",
                 open,
-                format!("expected `}}` to close `{name}{{`, found {found}"),
+                format!(
+                    "expected `}}` to close `{}{{`, found {found}",
+                    self.written(&name)
+                ),
                 None,
             );
         } else {

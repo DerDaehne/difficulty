@@ -1,0 +1,3 @@
+// expect: error[R16] 3:7
+
+int f(geo.Req r): r.n

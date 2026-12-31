@@ -11,6 +11,8 @@ pub struct Module {
     pub public: std::collections::HashSet<String>,
     /// One for each `extern` block (R17); its functions are among `decls`.
     pub headers: Vec<CHeader>,
+    /// The modules whose types the file names without a `use` line (R16).
+    pub missing: std::collections::HashSet<String>,
 }
 
 /// `"math.h"` of an `extern` block (R17).

@@ -2706,6 +2706,7 @@ use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;
 - Ein `struct`, `enum` oder `typedef` mit `pub` heißt außerhalb seiner Datei `geo.Point` und steht so überall, wo ein Typ steht (`[]geo.Point`, `map[str]geo.Point`, `?geo.Point`, `geo.Point!geo.Err`). Werte schreibt man `geo.Point{x: 1.0}` (in Kopfzeilen gilt R3 wie für `Point{…}`), `geo.Shape.Rect(2.0, 3.0)` und `geo.Unit.Meter`, Muster `case geo.Shape.Rect(w, h):`. Ein Typ ist Modul und Name: gleich benannte Typen zweier Module sind verschieden. Einen Wert, dessen Typ die Datei nicht nennt, benutzt sie wie jeden anderen.
 - Ein `pub`-Typ zeigt alles: jede Datei, die einen Wert hat, liest und schreibt seine Felder, ruft seine Methoden und kennt alle Varianten. Feld-Vorgaben gelten mit den Namen der Datei des `struct`.
 - Methoden stehen in der Datei ihres Typs. Eine Methode an einem Typ einer anderen Datei oder der Standardbibliothek ist `R16` am Typ, Meldung `` `…` cannot be a method here: its type `…` belongs to another module ``, Hinweis `put scale in net/geo.dif` (bei `std`: `put scale in the module of the type`).
+- Fehlt die `use`-Zeile, ist ein Typ eines eigenen Moduls `R16` am Modulnamen, einmal je Modul, Meldung `` `geo` is not imported ``, Hinweis `add use geo at the top of the file` (nach einem Alias `` `geo` is imported as `g` ``, bei einem fast gleichen Namen einer `use`-Zeile `did you mean shapes?`). Das gilt an jeder Stelle eines Typs, für `geo.Point{…}` und für `geo.Unit.Meter`. Als Modul gilt ein Name mit kleinem Anfangsbuchstaben, der in der Datei nur vor einem `.` steht, wenn ein großer Anfangsbuchstabe folgt oder eine ganze Deklaration (`geo.meters m = …`); eine Variable, ein Parameter oder eine Funktion ist keines: `p.x` als Anweisung bleibt `S4`. Nennt die Datei keinen Typ des Moduls (`geo.dist(x, y)` allein), ist der Name unbekannt (`R4`).
 - Ein Typ ohne `pub` ist von außen `R16` am Modulnamen, `` `Hidden` is not public in module `net.geo` ``; ein unbekannter ist `R4` `unknown type`, vorgeschlagen werden nur `pub`-Typen.
 - Was eine andere Datei sieht, zeigt keinen Typ ohne `pub`: nicht Parameter, Rückgabe und Fehlertyp einer `pub`-Funktion oder einer Methode eines `pub`-Typs, nicht Felder eines `pub struct`, Varianten eines `pub enum`, der Typ einer `pub const` oder das Ziel eines `pub typedef`, auch nicht verschachtelt (`[]Hidden`) oder als `typedef` ohne `pub`. Das ist `R16` am Typ, einmal je Deklaration und Typ, Meldung `` `make` is public but its type `Hidden` is not ``, Hinweis `add pub to Hidden or keep make private` (bei einer Methode `Point.raw` und `add pub to Hidden or make raw a function without pub`).
 - Die Textform nennt den Typ ohne Modul (`Point{x: 1, y: 0}`, R28). Meldungen nennen den Typ einer anderen Datei mit dem Modulpfad (`net.geo.Point`, `a.x.Point` gegen `b.x.Point`); was ein Hinweis zum Einsetzen schreibt, nennt den gebundenen Namen (`geo.Point`), ohne `use` des Moduls den Pfad.
@@ -2831,6 +2832,18 @@ void main() {
 ```
 main.dif:1:5: error[R16]: module `geo` not found
   hint: create geo.dif next to main.dif
+```
+
+```dif error R16
+void main() {
+	geo.Point p = geo.Point{x: 1.0, y: 2.0}
+	print(p.x)
+}
+```
+
+```
+main.dif:2:2: error[R16]: `geo` is not imported
+  hint: add use geo at the top of the file
 ```
 
 ### R17 — C-Funktionen

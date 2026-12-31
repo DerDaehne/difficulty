@@ -547,7 +547,8 @@ impl<'a> Checker<'a> {
         let alias = self.uses.iter().find(|u| u.std_module() == Some(m));
         let hint = match alias {
             Some(u) => format!("`{m}` is imported as `{}`", u.bound().0),
-            None => format!("add use std.{m} at the top of the file"),
+            None if STD_MODULES.contains(&m) => format!("add use std.{m} at the top of the file"),
+            None => self.own_module_hint(m),
         };
         self.err(
             "R16.not_imported",
@@ -555,6 +556,14 @@ impl<'a> Checker<'a> {
             format!("`{m}` is not imported"),
             Some(hint),
         );
+    }
+
+    /// The hint for a module of the program without a `use` line: its alias, a near name or the line.
+    fn own_module_hint(&self, m: &str) -> String {
+        let near = closest(m, self.uses.iter().map(|u| u.bound().0));
+        self.module_hint(m)
+            .or_else(|| near.map(|c| format!("did you mean {c}?")))
+            .unwrap_or_else(|| format!("add use {m} at the top of the file"))
     }
 
     // ---- literals and their types (R8) ----

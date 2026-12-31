@@ -1,0 +1,6 @@
+// expect: error[R16] 4:2
+
+void main() {
+	geo.Req r = geo.Req{n: 1}
+	print(r)
+}

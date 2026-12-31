@@ -2083,7 +2083,11 @@ impl<'a> Checker<'a> {
             }
             return (Ty::Err, Val::Runtime);
         }
-        self.unknown_name(name, pos);
+        if self.lacks_use(name) {
+            self.not_imported(name, pos);
+        } else {
+            self.unknown_name(name, pos);
+        }
         (Ty::Err, Val::Runtime)
     }
 
@@ -2737,6 +2741,11 @@ impl<'a> Checker<'a> {
                         return None;
                     }
                     if self.no_module_type(ty, *pos) {
+                        return None;
+                    }
+                    // `geo.LIMIT` reads as a variant while nothing says that `geo` is a module
+                    if self.lacks_use(ty) {
+                        self.not_imported(ty, *pos);
                         return None;
                     }
                     let foreign = matches!(over, Ty::Named(id) if self.foreign(id).is_some());
