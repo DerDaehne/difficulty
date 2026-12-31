@@ -38,8 +38,8 @@
       <span class="name" aria-hidden="true"><svg class="mark" viewBox="20 10 78 96"><path d="M77.2 48.8A30 30 0 1 0 77.2 91.2"/><line x1="92" y1="16" x2="92" y2="100"/></svg>ifficulty</span>
     </h1>
     <p class="lead">Only the name is difficult.</p>
-    <p>A small compiled language that reads like C. Where C would carry on with a wrong value, difficulty stops and says what is wrong. Where the compiler finds the mistake, it also says what to write instead.</p>
-    <p>There are values, not pointers. A method that changes its robot says so with <code>mut self</code>. The result is a small native program.</p>
+    <p>A small compiled language that reads like C and tells you what went wrong. No pointers, no null, and no arithmetic that silently wraps around.</p>
+    <p>This robot is a value. A method that changes it says <code>mut self</code>. What you build is one small native program.</p>
   </div>
   <div class="show">
     {{code opening.dif}}
@@ -48,11 +48,11 @@
 </section>
 
 <section class="wrap" id="different" aria-labelledby="different-title">
-  <h2 id="different-title">What is different</h2>
+  <h2 id="different-title">Mistakes it catches</h2>
 
   <article class="feature first">
     <div>
-      <h3 class="rk-group">A lost change is an error</h3>
+      <h3 class="rk-group">Changes do not get lost</h3>
       <p>Assigning a struct copies it. So this program charges a copy, and the robot itself stays low. Many languages accept that.</p>
       <p>difficulty points at the line where the change goes nowhere.</p>
     </div>
@@ -73,15 +73,20 @@
       {{code switch.dif switch}}
     </article>
 
-    <article class="feature">
-      <h3 class="rk-group">It stops, and shows the values</h3>
-      <p>A number that grows too big does not wrap around. An index past the end does not read other memory. The program ends and prints the values that led there.</p>
+    <article class="feature wide">
+      <h3 class="rk-group">It stops instead of guessing</h3>
+      <p>An int that grows too big does not wrap around. An index past the end does not read other memory. The program ends and prints the values that led there.</p>
       <div class="both">
         {{code overflow.dif overflow}}
         {{code index.dif index}}
       </div>
     </article>
+  </div>
+</section>
 
+<section class="wrap" id="with" aria-labelledby="with-title">
+  <h2 id="with-title">What you get with it</h2>
+  <div class="features with">
     <article class="feature">
       <h3 class="rk-group">Tests are part of the language</h3>
       <p>A <code>test</code> stands next to the code it checks. When it fails, you see what each side was. There is no library to pick.</p>
@@ -90,7 +95,7 @@
     </article>
 
     <article class="feature">
-      <h3 class="rk-group">Messages you can apply</h3>
+      <h3 class="rk-group">Messages that end in a fix</h3>
       <p>Each message says what to write instead. Where the answer is certain, <code>dif fix</code> writes it for you. Here it repairs four habits from other languages.</p>
       {{code fix.dif}}
       {{terminal fix fixed}}
@@ -151,7 +156,6 @@
     </article>
   </div>
   <p class="under">People and AI agents work with the same rules here. There is one way to write each thing, and <a href="{{source}}/blob/main/llms.txt">llms.txt</a> describes the whole language in a file short enough to put into a prompt.</p>
-  <p>How well that works is an open question. In a first test, two AI models got only that file and five tasks. Claude Haiku solved 4 of 5 at the first try, as many as in Python. Claude Sonnet solved 4 of 5, one fewer than in Python. A second run gave 5 and 3. Five tasks are too few to call it a trend.</p>
 </section>
 
 <section class="wrap" id="numbers" aria-labelledby="numbers-title">

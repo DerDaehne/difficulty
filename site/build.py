@@ -59,10 +59,6 @@ NUMBERS = [
     ("fib(38), against C without overflow checks", "1.5 times C or less", "1.7 times (77 ms, C 46 ms)", False, "77 ms gegen 46 ms = 1,7×"),
 ]
 
-# sentences of the template that rest on docs/measurements.md
-MODEL_RUNS = ["| difficulty | Haiku | 4/5 |", "| difficulty | Sonnet | 4/5 |", "| Python | Haiku | 4/5 |",
-              "| Python | Sonnet | 5/5 |", "| difficulty | Haiku | 5/5 |", "| difficulty | Sonnet | 3/5 |"]
-
 KEYWORDS = {
     "dif": "break case const continue default defer else enum err extern for if in mut none ok or pub return self some struct switch test true false try typedef use while",
     "c": "break case const continue default else enum false for if return sizeof static struct switch true typedef while include",
@@ -167,10 +163,10 @@ def terminal(*names, outputs):
 
 def check_measurements():
     source = " ".join(MEASUREMENTS.read_text().split())
-    for quote in [row[-1] for row in NUMBERS] + MODEL_RUNS:
+    for quote in [row[-1] for row in NUMBERS]:
         if quote not in source:
             raise SystemExit(f"NUMBER_CHANGED: docs/measurements.md no longer says {quote!r}; "
-                             "update NUMBERS or MODEL_RUNS and the page")
+                             "update NUMBERS and the page")
 
 
 def numbers_table():
