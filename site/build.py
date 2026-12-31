@@ -158,7 +158,8 @@ def terminal(*names, outputs):
         command = RUNS[name][0]
         rows.append(f'<span class="command">{html.escape(command, quote=False)}\n</span>')
         rows.append(html.escape(outputs[name] + "\n", quote=False) if outputs[name] else "")
-    return '<p class="rk-kicker">output</p>' + listing(f"Terminal: {RUNS[names[0]][0]}", "".join(rows), "terminal")
+    shown = listing(f"Terminal: {RUNS[names[0]][0]}", "".join(rows), "terminal")
+    return f'<div class="output"><p class="rk-kicker">output</p>{shown}</div>'
 
 
 def check_measurements():
