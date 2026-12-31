@@ -133,7 +133,7 @@
     {{mistake no_try}}
     <p>A result has to be used. If you really do not care, <code>_ =</code> says so, and the next reader sees it.</p>
     <h3 class="rk-group">Try it</h3>
-    <p>Type <code>move -3</code> and look at the battery. Walking back fills it. The next chapter repairs that.</p>
+    <p>Type <code>move -3</code> and look at the battery. Walking back fills it, even above ten. The next chapter repairs that.</p>
   </div>
 </section>
 
@@ -155,7 +155,7 @@
     {{shown no_abs}}
     <p>The message shows the condition and the value that broke it. You do not need to add a <code>print</code> to find out.</p>
     <h3 class="rk-group">Try it</h3>
-    <p>What should Rob do when you type <code>say</code> and nothing else? Decide, write the test, watch it fail, and then change <code>parse</code>.</p>
+    <p>What should Rob do when you type <code>say</code> and nothing else? Decide, write the test, watch it fail, and then change <code>parse</code>. If you add a case to <code>Trouble</code>, the compiler first asks for its excuse.</p>
   </div>
 </section>
 
@@ -176,7 +176,7 @@
     {{mistake no_file}}
     <p>The hint names three ways out. <code>?? []</code> is short, but it takes an empty list for every error. A file that Rob cannot read would look like a robot without memories, and his next answer could write over it. That is why <code>load_memory</code> asks which error it is.</p>
     <h3 class="rk-group">Try it</h3>
-    <p>Teach Rob the command <code>forget</code>. Begin with the <code>enum</code>, and the compiler finds the <code>switch</code> in <code>obey</code>. It cannot find <code>parse</code> for you: that one works on text, and any text is allowed there.</p>
+    <p>Teach Rob the command <code>forget</code>. Begin with the <code>enum</code>, and the compiler finds the <code>switch</code> in <code>obey</code>. It cannot find <code>parse</code> for you: that one works on text, and any text is allowed there. Without a line in <code>parse</code>, Rob only says that he does not know the word.</p>
   </div>
 </section>
 
