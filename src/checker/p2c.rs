@@ -1581,77 +1581,10 @@ impl<'a> Checker<'a> {
     // ---- `for` over collections and results (R11) ----
 
     pub(super) fn for_stmt(&mut self, vars: &'a [Param], iter: &'a Expr, body: &'a Block) {
-        let (src, tried) = match &iter.kind {
-            ExprKind::Try(x, or) => (&**x, Some(or.as_ref())),
-            _ => (iter, None),
-        };
-        let is_lines = matches!(&src.kind, ExprKind::Call(f, args)
-            if args.is_empty() && matches!(&f.kind, ExprKind::Field(b, n)
-                if n == "lines" && self.module_name(b) == Some("io")));
-        // the types of the loop variables as the source gives them
-        let mut elem: Option<Ty> = None;
-        let mut pair: Option<(Ty, Ty)> = None;
         self.uses_2c = true;
-        if is_lines {
-            if let Some(id) = self.cur {
-                self.facts[id].prints = true;
-            }
-            let io_err = self.type_ids.get(IO_ERR).map_or(Ty::Err, |&i| Ty::Named(i));
-            elem = Some(self.res(Ty::Str, io_err));
-        } else {
-            // a list, also `range(…)` (a list of int that the loop never builds), or a map
-            match self.loop_source(vars, src) {
-                Ty::List(i) => elem = Some(self.lists[i as usize]),
-                Ty::Map(i) => pair = Some(self.maps[i as usize]),
-                Ty::Err => {}
-                t => {
-                    let hint = match t {
-                        Ty::Int => Some("for int i in range(n)".to_string()),
-                        Ty::Str => Some("for rune r in s.runes()".to_string()),
-                        _ => None,
-                    };
-                    let msg = format!("cannot loop over {}", self.tn(t));
-                    self.err("R11.not_iterable", src.pos, msg, hint);
-                }
-            }
-        }
-        // `for T x in try xs`: every element is unpacked like `try` (R12)
-        if let (Some(el), Some(or)) = (elem, tried) {
-            elem = Some(self.try_with(iter, el, None, or).0);
-        }
+        let source = self.source(vars, iter);
         let types: Vec<Ty> = vars.iter().map(|v| self.ty(&v.ty, false)).collect();
-        if let Some(el) = elem {
-            let want: Vec<Ty> = if vars.len() == 2 {
-                vec![Ty::Int, el]
-            } else {
-                vec![el]
-            };
-            for (k, v) in vars.iter().enumerate() {
-                self.loop_var(v, types[k], want.get(k).copied(), src, tried.is_some());
-            }
-        }
-        if let Some((kt, vt)) = pair {
-            if vars.len() == 1 {
-                let k = vars[0].name.as_str();
-                let v = if k == "v" { "value" } else { "v" };
-                let hint = format!(
-                    "for {} {k}, {} {v} in {}",
-                    self.tn(kt),
-                    self.tn(vt),
-                    self.text(src)
-                );
-                let msg = format!(
-                    "`{}` is a map, but this loop has only one variable for key and value",
-                    flat(self.text(src))
-                );
-                self.err("R11.map_loop_vars", src.pos, msg, Some(hint));
-            } else {
-                for (k, v) in vars.iter().enumerate() {
-                    let want = if k == 0 { kt } else { vt };
-                    self.loop_var(v, types[k], Some(want), src, false);
-                }
-            }
-        }
+        self.loop_vars(vars, &types, &source);
         self.scopes.push(Vec::new());
         for (v, t) in vars.iter().zip(types) {
             self.declare(&v.name, v.pos, t, false, Val::Runtime, None);
@@ -1662,23 +1595,199 @@ impl<'a> Checker<'a> {
         self.scopes.pop();
     }
 
-    /// A loop variable of declared type `have` where the source gives `want`.
-    fn loop_var(&mut self, v: &Param, have: Ty, want: Option<Ty>, src: &Expr, tried: bool) {
-        let Some(want) = want else { return };
-        if have == want || have == Ty::Err || want == Ty::Err {
-            return;
+    /// What a loop goes over. The type behind `try` decides whether `try` unpacks every element
+    /// or once, before the loop, the result that holds the list or map (R11).
+    fn source(&mut self, vars: &'a [Param], iter: &'a Expr) -> Source<'a> {
+        let (src, tried) = match &iter.kind {
+            ExprKind::Try(x, or) => (&**x, Some(or.as_ref())),
+            _ => (iter, None),
+        };
+        let from = |items, shown, unpacks| Source {
+            items,
+            shown,
+            unpacks,
+        };
+        if self.is_lines(src) {
+            if let Some(id) = self.cur {
+                self.facts[id].prints = true;
+            }
+            let io_err = self.type_ids.get(IO_ERR).map_or(Ty::Err, |&i| Ty::Named(i));
+            let line = self.res(Ty::Str, io_err);
+            return match tried {
+                Some(or) => {
+                    let line = self.try_with(iter, line, None, or).0;
+                    from(Items::Each(line), src, Unpacks::Each)
+                }
+                None => from(Items::Each(line), src, Unpacks::Nothing),
+            };
         }
-        let msg = format!("expected {}, found {}", self.tn(have), self.tn(want));
-        let hint = (!tried && self.inner(want) == Some(have)).then(|| {
-            format!(
-                "for {} {} in try {}",
-                self.code_ty(have),
-                v.name,
-                self.text(src)
-            )
-        });
-        self.err("R8.type_mismatch", v.pos, msg, hint);
+        // a list, also `range(…)` (a list of int that the loop never builds), or a map
+        let t = self.loop_source(vars, src);
+        let Some(or) = tried else {
+            let items = self.items(vars, src, t);
+            return from(items, src, Unpacks::Nothing);
+        };
+        if let Some(el) = self.tried_element(t) {
+            let el = self.try_with(iter, el, None, or).0;
+            return from(Items::Each(el), src, Unpacks::Each);
+        }
+        self.tried_once.insert((iter.pos.offset, iter.end));
+        let t = self.typed(iter, |c| c.try_with(iter, t, None, or)).0;
+        let items = self.items(vars, iter, t);
+        from(items, iter, Unpacks::Once)
     }
+
+    fn is_lines(&self, src: &Expr) -> bool {
+        matches!(&src.kind, ExprKind::Call(f, args)
+            if args.is_empty() && matches!(&f.kind, ExprKind::Field(b, n)
+                if n == "lines" && self.module_name(b) == Some("io")))
+    }
+
+    /// The type of the elements that `try` unpacks one by one: `T!E` or `?T` in a list.
+    fn tried_element(&self, t: Ty) -> Option<Ty> {
+        let Ty::List(i) = t else { return None };
+        let el = self.lists[i as usize];
+        self.inner(el).is_some().then_some(el)
+    }
+
+    /// What one step takes from `src` of type `t`.
+    fn items(&mut self, vars: &[Param], src: &Expr, t: Ty) -> Items {
+        match t {
+            Ty::List(i) => return Items::Each(self.lists[i as usize]),
+            Ty::Map(i) => {
+                let (key, value) = self.maps[i as usize];
+                return Items::Entries(key, value);
+            }
+            Ty::Err => return Items::Unknown,
+            _ => {}
+        }
+        let hint = match t {
+            Ty::Int => Some("for int i in range(n)".to_string()),
+            Ty::Str => Some("for rune r in s.runes()".to_string()),
+            _ => self.unpack_hint(vars, src, t),
+        };
+        let msg = format!("cannot loop over {}", self.tn(t));
+        self.err("R11.not_iterable", src.pos, msg, hint);
+        Items::Unknown
+    }
+
+    /// The loop over the list or map in the result or optional `src` of type `t`.
+    fn unpack_hint(&self, vars: &[Param], src: &Expr, t: Ty) -> Option<String> {
+        let x = self.operand_text(src);
+        let (items, empty) = match self.inner(t)? {
+            Ty::List(i) => (Items::Each(self.lists[i as usize]), format!("{x} ?? []")),
+            Ty::Map(i) => {
+                let (key, value) = self.maps[i as usize];
+                (Items::Entries(key, value), format!("({x} ?? {{}})"))
+            }
+            _ => return None,
+        };
+        let source = match self.try_fit(t) {
+            missing::Try::Plain => format!("try {x}"),
+            missing::Try::Or => format!("try {x} or …"),
+            missing::Try::Invalid => empty,
+        };
+        self.loop_head(vars, &items, &source)
+    }
+
+    /// The head of a loop with the names of `vars` and the types of `items`.
+    fn loop_head(&self, vars: &[Param], items: &Items, source: &str) -> Option<String> {
+        let last = &vars.last()?.name;
+        let first = &vars[0].name;
+        let vars = match *items {
+            Items::Each(el) if vars.len() == 1 => format!("{} {last}", self.code_ty(el)),
+            Items::Each(el) => format!("int {first}, {} {last}", self.code_ty(el)),
+            Items::Entries(key, value) => {
+                let v = match vars.len() {
+                    1 if first == "v" => "value",
+                    1 => "v",
+                    _ => last,
+                };
+                format!("{} {first}, {} {v}", self.code_ty(key), self.code_ty(value))
+            }
+            Items::Unknown => return None,
+        };
+        Some(format!("for {vars} in {source}"))
+    }
+
+    /// The loop variables of declared `types` against what the source gives.
+    fn loop_vars(&mut self, vars: &[Param], types: &[Ty], source: &Source) {
+        let want = match source.items {
+            Items::Unknown => return,
+            Items::Each(el) if vars.len() == 1 => vec![el],
+            Items::Each(el) => vec![Ty::Int, el],
+            Items::Entries(..) if vars.len() == 1 => {
+                let text = self.text(source.shown);
+                let hint = self.loop_head(vars, &source.items, text);
+                let msg = format!(
+                    "`{}` is a map, but this loop has only one variable for key and value",
+                    flat(text)
+                );
+                self.err("R11.map_loop_vars", source.shown.pos, msg, hint);
+                return;
+            }
+            Items::Entries(key, value) => vec![key, value],
+        };
+        for ((v, have), want) in vars.iter().zip(types).zip(want) {
+            if *have == want || *have == Ty::Err || want == Ty::Err {
+                continue;
+            }
+            let msg = format!("expected {}, found {}", self.tn(*have), self.tn(want));
+            let hint = match source.items {
+                Items::Each(_) if self.inner(want) == Some(*have) => {
+                    self.unpack_each_hint(vars, *have, want, source)
+                }
+                _ => None,
+            };
+            self.err("R8.type_mismatch", v.pos, msg, hint);
+        }
+    }
+
+    /// The loop that unpacks every element of type `element` to the `value` in it.
+    fn unpack_each_hint(
+        &self,
+        vars: &[Param],
+        value: Ty,
+        element: Ty,
+        source: &Source,
+    ) -> Option<String> {
+        let from = match (source.unpacks, self.try_fit(element)) {
+            (Unpacks::Nothing, _) => format!("try {}", self.text(source.shown)),
+            (Unpacks::Once, missing::Try::Plain) => {
+                format!("try {}", self.operand_text(source.shown))
+            }
+            (Unpacks::Once, missing::Try::Or) => {
+                format!("try {} or …", self.operand_text(source.shown))
+            }
+            _ => return None,
+        };
+        self.loop_head(vars, &Items::Each(value), &from)
+    }
+}
+
+/// What one step of a loop takes from its source.
+enum Items {
+    /// An element, with its index if there are two variables.
+    Each(Ty),
+    /// A key and its value.
+    Entries(Ty, Ty),
+    /// The source has an error of its own.
+    Unknown,
+}
+
+/// What the `try` in front of a source unpacks.
+#[derive(Clone, Copy)]
+enum Unpacks {
+    Nothing,
+    Each,
+    Once,
+}
+
+struct Source<'a> {
+    items: Items,
+    /// The expression whose elements or entries the loop takes.
+    shown: &'a Expr,
+    unpacks: Unpacks,
 }
 
 /// Does `T(x)` exist for a target and a source type (R31)?

@@ -1,0 +1,55 @@
+asked for names
+name 0
+name 1
+list ends
+ok(2)
+asked for names
+list ends
+ok(0)
+asked for names
+list ends
+err(Err.Bad("-1 names"))
+0: name 0
+1: name 1
+2: name 2
+ok(3)
+asked for ages
+name 0 is 30
+name 1 is 31
+ok(61)
+asked for ages
+err(Err.Bad("-2 ages"))
+some("first 1;second 1;1=value 1")
+none
+ok("first 1second 11value 1")
+err(Err.Missing)
+ok("low 1")
+err(Err.Deep(Inner.Low(-7)))
+ok(1)
+err(Inner.Low(8))
+ok(3)
+ok(4)
+err(Err.Missing)
+err(Err.Deep(Inner.Low(8)))
+ok("first 1second 1")
+err(Err.Bad("nothing"))
+err(Err.Missing)
+leaves name 0
+leaves name 1
+ok("after the loop")
+leaves name 0
+leaves name 1
+ok("returned name 1")
+leaves name 0
+leaves name 1
+err(Err.Bad("-1 ages"))
+k_of runs
+k_of runs
+err(Err.Bad("b2"))
+ok(["a1", "b2"])
+generic name 0
+generic name 1
+ok(2)
+err(Err.Missing)
+ok(112)
+err(Err.Bad("-3 names"))

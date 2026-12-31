@@ -1852,11 +1852,12 @@ Teil 1 legt fest:
 
 Teil 2c legt fest:
 
-- **Quellen.** `for T x in xs` läuft über die Elemente einer Liste in Reihenfolge; `for int i, T x in xs` liefert zusätzlich den Index `i` ab 0 (sein Typ ist `int`); `for K k, V v in m` läuft über die Einträge einer Map in der Reihenfolge der Einfügung (R30); `for str line in try io.lines()` über die Zeilen von stdin, eine Folge von `str!io.IoErr` (§4.6, „Folgen von Ergebnissen“ unten). Eine Quelle anderen Typs ist `R11` an der Quelle, Meldung `` cannot loop over int ``, Hinweis bei `int`: `for int i in range(n)`, bei `str`: `for rune r in s.runes()`, sonst keiner. Ein `str` ist keine Quelle.
+- **Quellen.** `for T x in xs` läuft über die Elemente einer Liste in Reihenfolge; `for int i, T x in xs` liefert zusätzlich den Index `i` ab 0 (sein Typ ist `int`); `for K k, V v in m` läuft über die Einträge einer Map in der Reihenfolge der Einfügung (R30); `for str line in try io.lines()` über die Zeilen von stdin, eine Folge von `str!io.IoErr` (§4.6, „Folgen von Ergebnissen“ unten). Eine Quelle anderen Typs ist `R11` an der Quelle, Meldung `` cannot loop over int ``, Hinweis bei `int`: `for int i in range(n)`, bei `str`: `for rune r in s.runes()`, bei einem Ergebnis oder einer Option mit Liste oder Map die Form mit `try` („Ergebnis mit Liste oder Map“ unten), sonst keiner. Ein `str` ist keine Quelle.
 - **Variablen.** Die Typen der Schleifenvariablen sind die der Elemente (bei `m` Schlüssel und Wert); ein anderer ist `R8`, Meldung `` expected str, found int `` an der Variablen. Die Form passt zur Quelle: eine Map mit einer Variablen ist `R11`, Meldung `` `…` is a map, but this loop has only one variable for key and value ``, Hinweis `for str k, int v in counts` (mit den Typen und dem Namen der Quelle); `for int i, T x in m` ist `R8` wie oben. Die Variablen sind Kopien (R5); ihre Änderung wirkt nur bis zum nächsten Durchlauf.
 - **Schnappschuss.** Die Quelle wird einmal vor der Schleife ausgewertet und als Wert festgehalten (R5, Teil 2c). Schreibt der Rumpf in `xs` oder `m`, sieht diese Schleife davon nichts; `for int x in xs { xs.push(x) }` endet. **Ausgenommen ist `io.lines()`:** stdin ist ein Strom, kein Wert; die Schleife liest bei jedem Durchlauf die nächste Zeile (§4.6). Der Index von `for int i, T x in …` zählt auch dort die Elemente ab 0; `for int i, str line in try io.lines()` ist erlaubt.
 - `io.lines()` steht nur als Quelle einer `for`-Schleife. Beispiele bei R30.
 - **Folgen von Ergebnissen.** Hat eine Quelle Elemente vom Typ `T!E` oder `?T` (eine Liste `[](int!E)`, `io.lines()`, später weitere), entpackt `for T x in try xs` jedes Element wie `try` (R12): `x` ist das `T`; ist ein Element ein Fehler, kehrt die Funktion sofort mit ihm zurück. `try` steht in der Schleifenform wie überall in `expr`, die Grammatik `for_stmt` bleibt; `or` ist erlaubt (`for int n in try rs or E.V(…)`). Ohne `try` ist die Schleifenvariable ein `T!E` (`for int!E r in rs`); `for int n in rs` mit solchen Elementen ist `R8`, Meldung `` expected int, found int!ParseErr `` an der Variablen, Hinweis `for int n in try rs`. Beispiele und Fehler in „R11, Teil 2c“ unten, Regeln für den Fehlertyp in R12.
+- **Ergebnis mit Liste oder Map.** Enthält der Wert hinter `try` die Liste oder Map (`[]T!E`, `?[]T`, `map[K]V!E`, `?map[K]V`), packt `try` ihn **einmal vor der Schleife** aus, und sie läuft über den Inhalt: `for str name in try fs.list(dir)`, `for int i, T x in try f()`, `for K k, V v in try m()`. Ist er ein Fehler oder `none`, kehrt die Funktion zurück, ohne dass der Rumpf läuft. Der Typ hinter `try` entscheidet also: eine Liste von `T!E` oder `?T` wird Element für Element ausgepackt, ein Ergebnis oder eine Option einmal. Ein `try` packt genau eine Schicht aus: bei `[](T!E)!E2` ist `x` ein `T!E`; `for T x in try (try f())` packt beide aus. Meldungen nennen den ausgepackten Typ (`` cannot loop over int `` bei einem `int!E`). Ohne `try` ist eine solche Quelle `R11`, Meldung `` cannot loop over []str!io.IoErr ``, Hinweis `for str name in try fs.list(dir)` mit den Typen des Inhalts und den Namen der Variablen; hat die Funktion einen anderen Fehlertyp, endet er auf `or …`; ist `try` dort nicht erlaubt, ist er `for str name in fs.list(dir) ?? []`, bei einer Map `for K k, V v in (m() ?? {})`.
 
 
 ```dif snippet
@@ -1923,6 +1924,51 @@ main.dif:5:10: error[R8]: expected int, found int!ParseErr
   hint: for int n in try rs
 ```
 
+```dif
+enum LoadErr { Missing(str name) }
+
+[]str!LoadErr lines(str name) {
+	if name == "": return err Missing(name)
+	return ["{name} 1", "{name} 2"]
+}
+
+map[str]int!LoadErr sizes(str name): {name: try size(name)}
+
+int!LoadErr size(str name) {
+	int sum = 0
+	for int i, str line in try lines(name): sum += i + line.len()
+	return sum
+}
+
+int!LoadErr total([]str names) {
+	int sum = 0
+	for str name in names {
+		for str _file, int count in try sizes(name): sum += count
+	}
+	return sum
+}
+
+void main() {
+	print(total(["a", "bc"]))
+	print(total(["a", ""]))
+}
+```
+
+Ausgabe: `ok(16)`, `err(LoadErr.Missing(""))`.
+
+```dif error R11
+[]str!str lines(): ["a", "b"]
+
+void!str main() {
+	for str line in lines(): print(line)
+}
+```
+
+```
+main.dif:4:18: error[R11]: cannot loop over []str!str
+  hint: for str line in try lines()
+```
+
 ### R12 — Scheitern steht im Typ
 
 **Regel.** Kann eine Funktion scheitern, steht es im Rückgabetyp: `T!E` heißt Wert oder `err(e)`, `?T` heißt Wert oder `none`. Erfolg gibt man einfach zurück. `try x` reicht einen Fehler gleichen Typs weiter; `try x or E.V(…)` übersetzt ihn vorher in einen eigenen, `try x or E.V` legt ihn dabei unverändert in die Variante `E.V`. Wer mit dem Fehler mehr tun will, schreibt `switch` (R10).
@@ -1982,7 +2028,7 @@ Teil 2b legt fest:
 - **`or F.V`.** Der Ausdruck hinter `or` hat eine von zwei Formen, nach seinem Typ: ein Wert vom Fehlertyp `F` der Funktion (wie bei `or e`), oder ein Varianten-Konstruktor `F.V` ohne Klammern (R26), dessen **genau eine** Nutzlast den Fehlertyp von `x` hat: bei `try io.read_file(path) or AppErr.Io` wandert die Ursache unverändert in die Variante. Hat `V` eine andere Nutzlast, ist es `R8` am Konstruktor, Meldung `` `AppErr.Msg` holds str, but the cause is ParseErr ``; hat `V` mehrere, `` `AppErr.Two` has 2 values, but the cause is one ``; Hinweis jeweils `handle the error with switch: case ok(…): … case err(…): …`. Eine Variante ohne Nutzlast ist ein gewöhnlicher Wert. Für `?T` gibt es die Form `F.V` nicht (`F.V` mit Nutzlast ist dort `R8`, Meldung `` `F.V` needs its values: F.V(…) ``).
 - **Die entfallene Form `or err(E e): w`** ist `R12` am `err`, Meldung `` `or err(…): …` does not exist ``. Steht als `w` genau `F.V(e)`, ein Varianten-Konstruktor mit dem gebundenen Namen als einzigem Argument, ist der Hinweis `or F.V` und `dif fix` ersetzt `err(E e): F.V(e)` durch `F.V`; ob die Variante passt, prüft danach die Regel oben. Sonst, auch bei einer Methode oder Funktion, die die Ursache nimmt (`w.make(e)`, `wrap(e)`), ist der Hinweis `handle the error with switch: case ok(…): … case err(…): …`, ohne Fix. Der Checker meldet die Form (der Fix braucht die Typen); `w` wird nicht weiter geprüft. Ob hinter `or` diese Form oder ein Wert `err(x)` steht, entscheidet das `:` hinter der schließenden Klammer.
 - **`a ?? b`** ist `a`, wenn `a` einen Wert hat, sonst `b`; `a` ist ein `?T` oder `T!E`, `b` und das Ergebnis sind `T`. `b` wird nur ausgewertet, wenn es gebraucht wird. `??` bindet am schwächsten und ist rechtsassoziativ: `a ?? b ?? c` ist `a ?? (b ?? c)`. Ist `a` weder `?T` noch `T!E`, ist es `R12` am `??`, Meldung `` `??` needs a ?T or T!E on the left, found int ``, Hinweis `remove the ?? and its default`. Ein `b` anderen Typs ist `R8`.
-- **`try` an einer Schleife.** `for T x in try xs` (R11) wendet `try` auf jedes Element einer Folge von Ergebnissen an (Liste `[](T!E)` oder `[](?T)`, `io.lines()`): `x` hat den Typ `T`, ein Element, das ein Fehler oder `none` ist, beendet die Schleife und kehrt aus der Funktion zurück, genau wie `try` an einem Einzelwert. Für Fehlertyp der Funktion, `or` und die Tabelle oben gilt jeweils das Element als `x`; alle Meldungen von `try` stehen unverändert an dem `try` vor der Quelle. Eine Quelle, die keine Folge von `T!E` oder `?T` ist, ist `R12`, Meldung `` `try` needs a list of T!E or ?T, found []int ``, Hinweis `remove try`. Eine Schleife mit `try` darf nur in einer Funktion oder einem `test`-Block stehen (wie `try`).
+- **`try` an einer Schleife.** `for T x in try xs` (R11) wendet `try` auf jedes Element einer Folge von Ergebnissen an (Liste `[](T!E)` oder `[](?T)`, `io.lines()`): `x` hat den Typ `T`, ein Element, das ein Fehler oder `none` ist, beendet die Schleife und kehrt aus der Funktion zurück, genau wie `try` an einem Einzelwert. Für Fehlertyp der Funktion, `or` und die Tabelle oben gilt jeweils das Element als `x`; alle Meldungen von `try` stehen unverändert an dem `try` vor der Quelle. Ist die Quelle selbst ein `T!E` oder `?T`, gilt `try` ihr und nicht den Elementen: es wird einmal vor der Schleife ausgewertet (R11, „Ergebnis mit Liste oder Map“). Jede andere Quelle ist `R12`, Meldung `` `try` needs a result of type T!E or ?T, found []int ``, Hinweis `remove try`. Eine Schleife mit `try` darf nur in einer Funktion oder einem `test`-Block stehen (wie `try`).
 - **`void!E main()`** ist neben `void main()` erlaubt; `E` ist jeder Typ; jede andere Form von `main` der Startdatei ist bei `dif run`/`dif build` `R1`, Meldung `` `main` returns …, but must return void or void!E ``. Kommt ein Fehler aus `main` heraus, schreibt das Programm eine Zeile `error: ` und die Textform des Fehlers (R28; ein `str` unverändert, wie bei `print`) auf stderr und endet mit Exit-Code 1; was vorher auf stdout stand, bleibt erhalten. Einen Fehler gibt `main` an die Umgebung, ein Panic (R14) endet mit Exit-Code 2.
 - `switch` über `T!E` und `?T` steht in R10, Verwendungspflicht in R13, Gleichheit und Textform in R28.
 

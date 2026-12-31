@@ -791,8 +791,93 @@ fn loops_over_results() {
         diags(&format!(
             "{head}void f([]int xs) {{\n    for int n in try xs {{\n        print(n)\n    }}\n}}\n"
         )),
-        ["4:18 R12 `try` needs a result of type T!E or ?T, found int | remove try"]
+        ["4:18 R12 `try` needs a result of type T!E or ?T, found []int | remove try"]
     );
+    assert_eq!(
+        diags(&format!(
+            "{head}void f(map[str](int!E) m) {{\n    for str k, int v in m {{\n        print(k)\n        print(v)\n    }}\n}}\n"
+        )),
+        ["4:20 R8 expected int, found int!E"]
+    );
+}
+
+/// Sources that hold their list or map in a result or an optional.
+const HOLDERS: &str = "enum E { Bad }
+enum Other { Far(E cause) }
+[]str!E names() { return [\"a\"] }
+?[]str maybe() { return none }
+map[str]int!E ages() { return {\"a\": 1} }
+?map[str]int maybe_ages() { return none }
+[](int!E)!E layers() { return [1] }
+?[](int!E) maybe_layers() { return none }
+?[]str!E both() { return none }
+int!E one() { return 1 }
+str!E text() { return \"a\" }
+";
+
+/// The diagnostics of the loop `head` in a function that returns `ret`, without `line:col`.
+fn in_loop(ret: &str, head: &str) -> Vec<String> {
+    let end = if ret == "void" { "" } else { "\treturn 1\n" };
+    let src = format!("{HOLDERS}{ret} f() {{\n\t{head} {{ print(1) }}\n{end}}}\n");
+    let place = |d: String| d.split_once(' ').unwrap().1.to_string();
+    diags(&src).into_iter().map(place).collect()
+}
+
+#[test]
+fn a_loop_over_a_result_with_a_list_or_map_needs_try() {
+    #[rustfmt::skip]
+    let cases = [
+        ("int!E", "for str s in names()", "[]str!E", "for str s in try names()"),
+        ("int!E", "for int i, str s in names()", "[]str!E", "for int i, str s in try names()"),
+        ("int!E", "for int s in names()", "[]str!E", "for str s in try names()"),
+        ("int!E", "for str k, int n in ages()", "map[str]int!E", "for str k, int n in try ages()"),
+        ("int!E", "for str k in ages()", "map[str]int!E", "for str k, int v in try ages()"),
+        ("int!E", "for int!E x in layers()", "[](int!E)!E", "for int!E x in try layers()"),
+        ("?int", "for str s in maybe()", "?[]str", "for str s in try maybe()"),
+        ("?int", "for str k, int n in maybe_ages()", "?map[str]int", "for str k, int n in try maybe_ages()"),
+        ("int!Other", "for str s in names()", "[]str!E", "for str s in try names() or …"),
+        ("int!E", "for str s in maybe()", "?[]str", "for str s in try maybe() or …"),
+        ("int!E", "for str s in try both()", "?[]str", "for str s in try (try both()) or …"),
+        // `try` is no way out of these functions
+        ("void", "for str s in names()", "[]str!E", "for str s in names() ?? []"),
+        ("?int", "for str s in names()", "[]str!E", "for str s in names() ?? []"),
+        ("void", "for str k, int n in ages()", "map[str]int!E", "for str k, int n in (ages() ?? {})"),
+    ];
+    for (ret, head, found, hint) in cases {
+        let want = format!("R11 cannot loop over {found} | {hint}");
+        assert_eq!(in_loop(ret, head), [want], "{ret}: {head}");
+        let alt = if ret == "int!E" { "Bad" } else { "Far" };
+        let hint = hint.replace('…', alt);
+        assert_eq!(in_loop(ret, &hint), [""; 0], "{ret}: {hint}");
+    }
+}
+
+#[test]
+fn messages_behind_try_name_the_unpacked_type() {
+    #[rustfmt::skip]
+    let cases = [
+        ("int!E", "for int s in try names()", "R8 expected int, found str"),
+        ("int!E", "for str i, str s in try names()", "R8 expected str, found int"),
+        ("int!E", "for str k, str n in try ages()", "R8 expected str, found int"),
+        ("int!E", "for str k in try ages()", "R11 `try ages()` is a map, but this loop has only one variable for key and value | for str k, int v in try ages()"),
+        ("int!E", "for int x in try layers()", "R8 expected int, found int!E | for int x in try (try layers())"),
+        ("int!E", "for int i, int x in try layers()", "R8 expected int, found int!E | for int i, int x in try (try layers())"),
+        ("int!Other", "for int x in try layers() or Far", "R8 expected int, found int!E | for int x in try (try layers() or Far) or …"),
+        ("?int", "for int x in try maybe_layers()", "R8 expected int, found int!E"),
+        ("int!E", "for str v in try ages()", "R11 `try ages()` is a map, but this loop has only one variable for key and value | for str v, int value in try ages()"),
+        ("int!E", "for int x in try one()", "R11 cannot loop over int | for int i in range(n)"),
+        ("int!E", "for rune r in try text()", "R11 cannot loop over str | for rune r in s.runes()"),
+        ("int!E", "for str s in try maybe()", "R12 `try` gives none, but the function returns int!E | translate it with try … or E.V(…)"),
+        ("void", "for str s in try names()", "R12 `try` hands a failure to the caller, but this function returns nothing | change the return type to void!E, or use ?? or switch"),
+        ("int!E", "for int x in try range(3)", "R12 `try` needs a result of type T!E or ?T, found []int | remove try"),
+        ("int!E", "for str k, int n in try ({\"a\": 1})", "R12 `try` needs a result of type T!E or ?T, found map[str]int | remove try"),
+    ];
+    for (ret, head, want) in cases {
+        assert_eq!(in_loop(ret, head), [want], "{ret}: {head}");
+    }
+    assert_eq!(in_loop("int!E", "for int x in try (try layers())"), [""; 0]);
+    let twice = "for int x in try (try layers() or Far) or Far";
+    assert_eq!(in_loop("int!Other", twice), [""; 0]);
 }
 
 #[test]

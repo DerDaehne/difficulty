@@ -616,6 +616,8 @@ struct Checker<'a> {
     facts: Vec<Facts>,
     derived: Option<Vec<Derived>>,
     call_changes: CallChanges,
+    /// The `try` in front of a loop that unpacks the source once, by span (R11).
+    tried_once: HashSet<(u32, u32)>,
     /// `switch` statements (by offset) that are complete or already reported (R10).
     complete: HashSet<u32>,
     /// Names declared in the function being checked (for lost changes, R6).
@@ -824,6 +826,7 @@ impl<'a> Checker<'a> {
             facts: Vec::new(),
             derived,
             call_changes: HashMap::new(),
+            tried_once: HashSet::new(),
             complete: HashSet::new(),
             fn_locals: HashSet::new(),
             diags: Vec::new(),
@@ -1807,9 +1810,13 @@ impl<'a> Checker<'a> {
         if f.mut_self.is_some() {
             escape.push("self".into());
         }
-        self.moves
-            .extend(live::moves(&f.body, &self.call_changes, &escape));
-        for (place, pos) in live::lost(&f.body, &self.call_changes, &escape) {
+        self.moves.extend(live::moves(
+            &f.body,
+            &self.call_changes,
+            &self.tried_once,
+            &escape,
+        ));
+        for (place, pos) in live::lost(&f.body, &self.call_changes, &self.tried_once, &escape) {
             let root = place.split('.').next().unwrap_or("").to_string();
             if root != "self" && !self.fn_locals.contains(&root) {
                 continue; // a const, a function or an unknown name: reported elsewhere
@@ -5213,9 +5220,13 @@ impl<'a> Checker<'a> {
         let before = self.diags.len();
         self.block(&t.body);
         if self.derived.is_some() && self.diags.len() == before {
-            self.moves
-                .extend(live::moves(&t.body, &self.call_changes, &[]));
-            for (place, pos) in live::lost(&t.body, &self.call_changes, &[]) {
+            self.moves.extend(live::moves(
+                &t.body,
+                &self.call_changes,
+                &self.tried_once,
+                &[],
+            ));
+            for (place, pos) in live::lost(&t.body, &self.call_changes, &self.tried_once, &[]) {
                 if self
                     .fn_locals
                     .contains(place.split('.').next().unwrap_or(""))

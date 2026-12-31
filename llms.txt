@@ -383,7 +383,7 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
   `len has remove add keys values`; entries keep insertion order. `m[k]` is not a place: no
   `m[k].f = v`, no `mut m[k]` (R30).
 - **Loops (R11)** run over the value at the start; writes to `xs` in the body do not show.
-  `for T x in try rs` unpacks a list of `T!E` like `try`; a `[]T!E` goes into a variable first.
+  `for T x in try rs` unpacks a list of `T!E` like `try`; a `[]T!E` once, before the loop.
 - **Modules (R16).** `use geo` loads `geo.dif` from the start file's folder, `use net.http` `net/http.dif`
   (named `http`); `as` renames; cycles are errors. Only `pub` names are seen outside, as
   `http.get()`, `http.Req{n: 1}`, `http.Code.Ok`; a `pub` signature needs `pub` types. Methods

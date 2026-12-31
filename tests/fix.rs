@@ -47,6 +47,16 @@ fn rounds_until_stable() {
 }
 
 #[test]
+fn a_fix_in_the_head_of_a_loop_over_a_result_keeps_the_loop() {
+    let with = |or: &str| {
+        format!("enum E {{ Bad }}\nenum F {{ Far(E cause) }}\n\n[]str!E names() {{ return [\"a\"] }}\n\nvoid!F main() {{\n\tfor str s in try names() or {or} {{ print(s) }}\n}}\n")
+    };
+    let (out, diags, n) = dif::fix_source("main.dif", &with("err(E e): F.Far(e)"), false);
+    assert_eq!((out, n), (with("F.Far"), 1));
+    assert!(diags.is_empty(), "{diags:?}");
+}
+
+#[test]
 fn a_diagnostic_without_fix_stays() {
     let src = "void main() {\n\tprint(y)\n}\n";
     let (out, diags, n) = dif::fix_source("main.dif", src, false);

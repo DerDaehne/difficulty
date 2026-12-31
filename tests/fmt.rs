@@ -62,6 +62,17 @@ fn indentation_is_one_tab_per_level_and_spaces_follow_the_tokens() {
 }
 
 #[test]
+fn try_in_the_head_of_a_loop_keeps_its_or() {
+    let head = "enum E { Bad }\n\n[]str!E names(): [\"a\"]\n\n";
+    let body =
+        |line: &str| format!("{head}str!E f() {{\n\tstr all = \"\"\n\t{line}\n\treturn all\n}}\n");
+    assert_layout(
+        &body("for int i,str  s in   try names( )  or  E.Bad{ all+=s }"),
+        &body("for int i, str s in try names() or Bad: all += s"),
+    );
+}
+
+#[test]
 fn case_stands_below_switch_and_its_statements_one_deeper() {
     assert_body(
         "switch  x {\n\t\tcase 1 ,\n-2:\n\t\t\tprint( 1 )\n  default :\nswitch y {\ncase E.V( a,_ ):\nprint(a)\n}\n}\n",

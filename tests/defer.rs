@@ -394,6 +394,8 @@ int!str half(int n) {
 	return n / 2
 }
 
+[]int!str halves(int n) { return [try half(n)] }
+
 int!str run(mut []int log, bool b) {
 ";
     let diags = dif::check_source(&format!("{head}{text}\n\tlog.push(0)\n\treturn 0\n}}\n"));
@@ -444,6 +446,8 @@ fn a_deferred_change_that_no_way_out_reads_is_lost_at_its_line() {
         ("\tint n = 0\n\tif b {\n\t\tn = 1\n\t\tif log.is_empty() { return 1 }\n\t\tn = 2\n\t\tdefer bump(mut n)\n\t}\n\tprint(n)", 3),
         // `break` runs the calls of the loop, not those around it
         ("\tdefer log.push(1)\n\tfor int i in range(3) {\n\t\tlog = [i]\n\t\tbreak\n\t}\n\tlog = []", 3),
+        // `try` unpacks the list once, so no step can leave the function
+        ("\tfor int x in try halves(4) {\n\t\tlog = [x]\n\t}\n\tlog = []", 2),
         // `return` in a literal runs the calls of the literal
         ("\tdefer log.push(1)\n\tlog = [1]\n\tint() f = () { return 1 }\n\tlog = []\n\tprint(f())", 2),
         // the value of a branch is settled before

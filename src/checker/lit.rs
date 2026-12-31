@@ -509,7 +509,7 @@ impl<'a> Checker<'a> {
                 .filter(|p| p.mut_pos.is_some())
                 .map(|p| p.name.clone())
                 .collect();
-            for (place, pos) in live::lost(&l.body, &self.call_changes, &escape) {
+            for (place, pos) in live::lost(&l.body, &self.call_changes, &self.tried_once, &escape) {
                 let root = place.split('.').next().unwrap_or("").to_string();
                 if !fr.declared.contains(&root) {
                     continue; // a captured name: reported as a lost change already

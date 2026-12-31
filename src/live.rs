@@ -16,10 +16,18 @@ type Set = BTreeSet<String>;
 /// callee changes, and the receiver of a method that changes `self`.
 pub type CallChanges = HashMap<(u32, u32), Vec<(String, Pos)>>;
 
+/// Expressions by start and end.
+pub type Spans = HashSet<(u32, u32)>;
+
 /// The first lost change of each place (a dotted path), in source order. `escape` holds the roots
 /// that count as read when the function ends (`mut` parameters, `self`).
-pub fn lost(body: &Block, changes: &CallChanges, escape: &[String]) -> Vec<(String, Pos)> {
-    let mut l = Live::new(changes, escape);
+pub fn lost(
+    body: &Block,
+    changes: &CallChanges,
+    once: &Spans,
+    escape: &[String],
+) -> Vec<(String, Pos)> {
+    let mut l = Live::new(changes, once, escape);
     let end = l.escape.clone();
     l.block(body, end);
     let mut first: Vec<(String, Pos)> = Vec::new();
@@ -40,8 +48,8 @@ pub fn lost(body: &Block, changes: &CallChanges, escape: &[String]) -> Vec<(Stri
 /// before it is assigned anew or the function ends. The backend moves such a read instead of
 /// copying it. A name that occurs twice in one expression is never moved (C leaves the order
 /// of operands open), nor is anything in an expression with a literal or an `if`.
-pub fn moves(body: &Block, changes: &CallChanges, escape: &[String]) -> HashSet<(u32, u32)> {
-    let mut l = Live::new(changes, escape);
+pub fn moves(body: &Block, changes: &CallChanges, once: &Spans, escape: &[String]) -> Spans {
+    let mut l = Live::new(changes, once, escape);
     let end = l.escape.clone();
     l.block(body, end);
     l.last
@@ -58,6 +66,8 @@ struct Live<'c> {
     /// Nesting depth of expressions where nothing is moved.
     off: usize,
     changes: &'c CallChanges,
+    /// The `try` in front of a loop that runs once, not for every element.
+    once: &'c Spans,
     escape: Set,
     report: bool,
     lost: Vec<(String, Pos)>,
@@ -115,9 +125,10 @@ fn read(live: &Set, c: &str) -> bool {
 }
 
 impl<'c> Live<'c> {
-    fn new(changes: &'c CallChanges, escape: &[String]) -> Self {
+    fn new(changes: &'c CallChanges, once: &'c Spans, escape: &[String]) -> Self {
         Live {
             changes,
+            once,
             escape: escape.iter().cloned().collect(),
             report: true,
             lost: Vec::new(),
@@ -335,6 +346,7 @@ impl<'c> Live<'c> {
                 vars, iter, body, ..
             } => {
                 let exit = live;
+                let each = !self.once.contains(&(iter.pos.offset, iter.end));
                 let head = self.fixpoint(&exit, |l, head| {
                     let mut body_in = l.block(body, head.clone());
                     for v in vars {
@@ -342,7 +354,7 @@ impl<'c> Live<'c> {
                     }
                     let mut h = exit.clone();
                     h.extend(body_in);
-                    if let ExprKind::Try(_, or) = &iter.kind {
+                    if let (true, ExprKind::Try(_, or)) = (each, &iter.kind) {
                         // each step can leave the function with the error of its element
                         let end = l.leave_function();
                         if let Some(o) = or {

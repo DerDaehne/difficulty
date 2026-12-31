@@ -795,6 +795,11 @@ impl<'a> Emitter<'a> {
                 _ => {}
             }
         }
+        // `try` over a result that holds the list or map: unpacked once, as in any expression
+        let (src, tried) = match self.ty(src) {
+            Ty::Res(_) | Ty::Opt(_) => (iter, None),
+            _ => (src, tried),
+        };
         // `xs.slice(a, b)`: an index loop over `xs` itself, no copy of the part
         let part = match &src.kind {
             ExprKind::Call(f, args) if tried.is_none() => match (&f.kind, args.as_slice()) {

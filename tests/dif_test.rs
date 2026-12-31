@@ -272,6 +272,34 @@ test result: 0 passed, 5 failed
 }
 
 #[test]
+fn a_loop_in_a_test_ends_the_test_if_its_source_failed() {
+    let d = Dir::new("loop");
+    d.file(
+        "t.dif",
+        "[]str!str names(int n) {
+    if n < 0 { return err(\"no names\") }
+    return [\"a{n}\", \"b{n}\"]
+}
+
+test \"names\" {
+    str all = \"\"
+    for int i, str s in try names(1) { all += \"{i}{s}\" }
+    expect(all == \"0a11b1\")
+}
+
+test \"no names\" {
+    for str s in try names(-1) { print(s) }
+}
+",
+    );
+    let (out, _, code) = d.dif(&["test", "t.dif"]);
+    assert_eq!(code, 1, "{out}");
+    assert!(out.contains("no names\n"), "{out}");
+    assert!(out.contains("t.dif:13:18"), "{out}");
+    assert!(out.contains("1 passed, 1 failed"), "{out}");
+}
+
+#[test]
 fn run_and_build_leave_tests_out_and_main_errors_exit_one() {
     let d = Dir::new("run");
     d.file(
