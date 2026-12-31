@@ -212,6 +212,9 @@ static Shape read_type(Reader *r) {
 	return shape;
 }
 
+// Behind a type and a name, this makes them a parameter of a literal without return type.
+static bool ends_parameter(Reader *r) { return at(r, ',') || at(r, ':') || at(r, '{'); }
+
 static bool finish(TSLexer *lexer, enum Token token) {
 	lexer->result_symbol = token;
 	return true;
@@ -222,14 +225,22 @@ static bool scan_type(TSLexer *lexer, const bool *valid) {
 	// starts with `.`; nobody breaks `io.IoErr e` there
 	bool line_ends_count = valid[DECLARATION_START] || valid[NEWLINE];
 	Reader reader = {.lexer = lexer, .depth = line_ends_count ? 0 : 1, .only_types = true};
+	bool mutable = eat_mut(&reader);
 	Shape shape = read_type(&reader);
 	if (shape == FUNCTION_LITERAL && valid[FUNCTION_LITERAL_START]) {
 		return finish(lexer, FUNCTION_LITERAL_START);
 	}
-	if (shape == TYPE && valid[DECLARATION_START] && read_name(&reader)) {
-		return finish(lexer, DECLARATION_START);
+	if (shape != TYPE) return false;
+	// only a literal starts with `mut`
+	if (mutable) {
+		return valid[FUNCTION_LITERAL_START] && read_name(&reader) && ends_parameter(&reader) &&
+		       finish(lexer, FUNCTION_LITERAL_START);
 	}
-	return false;
+	if (!read_name(&reader)) return false;
+	if (valid[FUNCTION_LITERAL_START] && ends_parameter(&reader)) {
+		return finish(lexer, FUNCTION_LITERAL_START);
+	}
+	return valid[DECLARATION_START] && finish(lexer, DECLARATION_START);
 }
 
 // `f[x]` alone can be an index or an instance: written like a type, `x` is one.

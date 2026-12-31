@@ -63,6 +63,8 @@ const unary = (operand) =>
 const attempt = (operand) =>
 	prec.right(seq("try", field("value", operand), optional(seq("or", field("error", operand)))));
 
+const prefixed = (operand) => prec(-1, seq(choice("some", "err"), field("value", operand)));
+
 const call = ($, callee) => seq(field("function", callee), field("arguments", $.arguments));
 
 const index = ($, value) => seq(field("value", value), "[", field("index", $._expression), "]");
@@ -88,6 +90,9 @@ module.exports = grammar({
 	],
 
 	extras: ($) => [/\s/, $.comment],
+
+	// a block is the body of a statement and of a branch: which one, the `else` behind it decides
+	inline: ($) => [$._statement_body, $._branch],
 
 	rules: {
 		source_file: ($) => optional(lines($, $._top_level)),
@@ -174,7 +179,7 @@ module.exports = grammar({
 				field("name", $.identifier),
 				field("type_parameters", optional($.type_parameters)),
 				field("parameters", $.parameters),
-				field("body", $.block),
+				field("body", $._function_body),
 			),
 
 		method_declaration: ($) =>
@@ -185,8 +190,13 @@ module.exports = grammar({
 				".",
 				field("name", $.identifier),
 				field("parameters", $.parameters),
-				field("body", $.block),
+				field("body", $._function_body),
 			),
+
+		// `: n * n` gives the value, `: print(n)` runs the one statement.
+		_function_body: ($) => choice($.block, seq(":", $._gives)),
+
+		_gives: ($) => choice($._expression, $.assignment),
 
 		test_declaration: ($) => seq("test", field("name", $.string), field("body", $.block)),
 
@@ -302,18 +312,18 @@ module.exports = grammar({
 
 		// At the start of a line `if` is a statement; its last branch may still be a value.
 		if_statement: ($) =>
-			prec(
+			prec.right(
 				1,
 				seq(
 					"if",
 					field("condition", $._header_expression),
-					field("consequence", $.block),
-					optional(seq("else", field("alternative", choice($.if_statement, $.block)))),
+					field("consequence", $._statement_body),
+					optional(seq("else", field("alternative", choice($.if_statement, $._statement_body)))),
 				),
 			),
 
 		while_statement: ($) =>
-			seq("while", field("condition", $._header_expression), field("body", $.block)),
+			seq("while", field("condition", $._header_expression), field("body", $._statement_body)),
 
 		for_statement: ($) =>
 			seq(
@@ -322,19 +332,36 @@ module.exports = grammar({
 				optional(seq(",", $.loop_variable)),
 				"in",
 				field("iterable", $._header_expression),
-				field("body", $.block),
+				field("body", $._statement_body),
+			),
+
+		_statement_body: ($) => choice($.block, seq(":", $._simple_statement)),
+
+		// `if` stands here behind `for …:` and `while …:`, and as the value of a branch.
+		_simple_statement: ($) =>
+			choice(
+				$.assignment,
+				$.if_statement,
+				$.break_statement,
+				$.continue_statement,
+				$.return_statement,
+				$.expression_statement,
 			),
 
 		loop_variable: ($) => seq(field("type", $._type), field("name", $.identifier)),
 
+		// At the start of a line `switch` is a statement, like `if`.
 		switch_statement: ($) =>
-			seq(
-				"switch",
-				field("subject", $._header_expression),
-				"{",
-				repeat($.switch_case),
-				optional($.switch_default),
-				"}",
+			prec(
+				1,
+				seq(
+					"switch",
+					field("subject", $._header_expression),
+					"{",
+					repeat($.switch_case),
+					optional($.switch_default),
+					"}",
+				),
 			),
 
 		switch_case: ($) => seq("case", comma_separated($._pattern), ":", optional($._statements)),
@@ -345,7 +372,7 @@ module.exports = grammar({
 
 		continue_statement: () => "continue",
 
-		return_statement: ($) => seq("return", optional($._expression)),
+		return_statement: ($) => prec.right(seq("return", optional($._expression))),
 
 		// A call, or `_ = f()`.
 		defer_statement: ($) => seq("defer", choice($._expression, $.assignment)),
@@ -369,24 +396,39 @@ module.exports = grammar({
 		negative_integer: ($) => seq("-", $.integer),
 
 		variant_pattern: ($) =>
-			seq(
-				optional(seq(field("module", module_name($)), ".")),
-				field("type", type_name($)),
-				".",
-				field("name", variant_name($)),
-				optional($.bindings),
+			choice(
+				seq(
+					optional(seq(field("module", module_name($)), ".")),
+					field("type", type_name($)),
+					".",
+					field("name", variant_name($)),
+					optional($.bindings),
+				),
+				seq(field("name", variant_name($)), $.bindings),
 			),
 
-		result_pattern: ($) => choice("none", seq(choice("ok", "err", "some"), optional($.bindings))),
+		result_pattern: ($) =>
+			choice(
+				"none",
+				seq(choice("ok", "err", "some"), optional(choice($.bindings, $.binding))),
+			),
 
 		bindings: ($) => seq("(", optional(comma_separated($.binding)), ")"),
 
-		binding: ($) => field("name", $.identifier),
+		binding: ($) => field("name", choice($.identifier, $.variant_pattern)),
 
 		// ---- expressions ----
 
 		_expression: ($) =>
-			choice($._postfix, $.unary_expression, $.binary_expression, $.try_expression),
+			choice(
+				$._postfix,
+				$.unary_expression,
+				$.binary_expression,
+				$.try_expression,
+				$.short_function_literal,
+				$.if_expression,
+				alias($._prefixed_value, $.wrapped_value),
+			),
 
 		_postfix: ($) =>
 			choice(
@@ -398,7 +440,7 @@ module.exports = grammar({
 				$.struct_literal,
 				$.map_literal,
 				$.function_literal,
-				$.if_expression,
+				$.switch_expression,
 			),
 
 		// The first `{` of a header starts its body, so what begins with one or ends in one
@@ -409,6 +451,7 @@ module.exports = grammar({
 				alias($._header_unary, $.unary_expression),
 				alias($._header_binary, $.binary_expression),
 				alias($._header_try, $.try_expression),
+				alias($._header_prefixed_value, $.wrapped_value),
 			),
 
 		_header_postfix: ($) =>
@@ -464,7 +507,11 @@ module.exports = grammar({
 
 		parenthesized_expression: ($) => seq("(", $._expression, ")"),
 
-		wrapped_value: ($) => seq(choice("some", "ok", "err"), "(", $._expression, ")"),
+		wrapped_value: ($) => prec(1, seq(choice("some", "ok", "err"), "(", $._expression, ")")),
+
+		// `some x` and `err x` take what stands directly behind them, with its calls and fields.
+		_prefixed_value: ($) => prefixed($._postfix),
+		_header_prefixed_value: ($) => prefixed($._header_postfix),
 
 		list_literal: ($) => seq("[", optional(comma_separated($._expression)), "]"),
 
@@ -477,7 +524,7 @@ module.exports = grammar({
 			),
 
 		field_initializer: ($) =>
-			seq(field("name", field_name($)), ":", field("value", $._expression)),
+			seq(field("name", field_name($)), optional(seq(":", field("value", $._expression)))),
 
 		map_literal: ($) => seq("{", optional(comma_separated($.map_entry)), "}"),
 
@@ -491,15 +538,54 @@ module.exports = grammar({
 				field("body", $.block),
 			),
 
+		// `Item a: a.n`, `mut App a { … }`, `(): f()`: the place tells the return type. The body
+		// behind `:` reaches as far as it can, so an operator behind it belongs to it.
+		short_function_literal: ($) =>
+			prec.right(
+				-1,
+				seq(
+					choice(
+						seq($._function_literal_start, alias($._short_parameters, $.parameters)),
+						alias($._no_parameters, $.parameters),
+					),
+					field("body", choice($.block, seq(":", $._gives))),
+				),
+			),
+
+		_short_parameters: ($) => seq($.parameter, repeat(seq(",", $.parameter))),
+
+		_no_parameters: () => seq("(", ")"),
+
 		_literal_parameters: ($) => seq("(", optional(comma_separated($.parameter)), ")"),
 
+		// The value behind the last `:` reaches as far as any expression, so nothing but an
+		// operator may stand behind the whole `if`: it is no operand of a call or a field.
 		if_expression: ($) =>
+			prec.right(
+				-1,
+				seq(
+					"if",
+					field("condition", $._header_expression),
+					field("consequence", $._branch),
+					"else",
+					field("alternative", choice($.if_expression, $._branch)),
+				),
+			),
+
+		_branch: ($) =>
+			choice(
+				$.block,
+				seq(":", choice($._expression, $.return_statement, $.break_statement, $.continue_statement)),
+			),
+
+		switch_expression: ($) =>
 			seq(
-				"if",
-				field("condition", $._header_expression),
-				field("consequence", $.block),
-				"else",
-				field("alternative", choice($.if_expression, $.block)),
+				"switch",
+				field("subject", $._header_expression),
+				"{",
+				repeat($.switch_case),
+				optional($.switch_default),
+				"}",
 			),
 
 		// ---- words and literals ----

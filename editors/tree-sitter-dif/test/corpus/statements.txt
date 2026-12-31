@@ -290,3 +290,180 @@ void f() {
               (identifier)
               (field_identifier))
             (arguments)))))))
+
+==================
+A body behind a colon stands on the line of its head
+==================
+int square(int n): n * n
+
+void Task.done(mut self): self.open = false
+
+void main() {
+	if a: f()
+	if b: return
+	while c: n += 1
+	for int x in xs: if 0 <= x <= top: break
+	for int x in xs: continue
+	_ = g()
+}
+---
+
+(source_file
+  (function_declaration
+    (primitive_type)
+    (identifier)
+    (parameters
+      (parameter
+        (primitive_type)
+        (identifier)))
+    (binary_expression
+      (identifier)
+      (identifier)))
+  (method_declaration
+    (type_identifier)
+    (identifier)
+    (parameters
+      (self_parameter
+        (self)))
+    (assignment
+      (field_expression
+        (self)
+        (field_identifier))
+      (false)))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (if_statement
+        (identifier)
+        (expression_statement
+          (call_expression
+            (identifier)
+            (arguments))))
+      (if_statement
+        (identifier)
+        (return_statement))
+      (while_statement
+        (identifier)
+        (assignment
+          (identifier)
+          (integer)))
+      (for_statement
+        (loop_variable
+          (primitive_type)
+          (identifier))
+        (identifier)
+        (if_statement
+          (binary_expression
+            (binary_expression
+              (integer)
+              (identifier))
+            (identifier))
+          (break_statement)))
+      (for_statement
+        (loop_variable
+          (primitive_type)
+          (identifier))
+        (identifier)
+        (continue_statement))
+      (assignment
+        (identifier)
+        (call_expression
+          (identifier)
+          (arguments))))))
+
+==================
+Patterns without an enum and behind ok, err and some
+==================
+str label(Stock s): switch s {
+case Out: "out"
+case Left(n, _): "{n}"
+}
+
+void main() {
+	switch f() {
+	case ok n: g()
+	case err BadLine(line): g()
+	case some Taken: g()
+	case err(E.V(x)): g()
+	}
+}
+---
+
+(source_file
+  (function_declaration
+    (primitive_type)
+    (identifier)
+    (parameters
+      (parameter
+        (type_identifier)
+        (identifier)))
+    (switch_expression
+      (identifier)
+      (switch_case
+        (identifier)
+        (expression_statement
+          (string
+            (string_content))))
+      (switch_case
+        (variant_pattern
+          (variant_identifier)
+          (bindings
+            (binding
+              (identifier))
+            (binding
+              (identifier))))
+        (expression_statement
+          (string
+            (interpolation
+              (identifier)))))))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (switch_statement
+        (call_expression
+          (identifier)
+          (arguments))
+        (switch_case
+          (result_pattern
+            (binding
+              (identifier)))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (arguments))))
+        (switch_case
+          (result_pattern
+            (binding
+              (variant_pattern
+                (variant_identifier)
+                (bindings
+                  (binding
+                    (identifier))))))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (arguments))))
+        (switch_case
+          (result_pattern
+            (binding
+              (identifier)))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (arguments))))
+        (switch_case
+          (result_pattern
+            (bindings
+              (binding
+                (variant_pattern
+                  (type_identifier)
+                  (variant_identifier)
+                  (bindings
+                    (binding
+                      (identifier)))))))
+          (expression_statement
+            (call_expression
+              (identifier)
+              (arguments))))))))

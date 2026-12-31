@@ -51,14 +51,14 @@ void main() {
 Function literals and calls
 ==================
 void main() {
-	f(void() {
+	f(() {
 		g()
 	})
 	f(int(int a, mut []int b) { a })
 	f(int(int)(int a) { h })
 	f(g(h(x)), int(x))
 	f(int(a) + 1, g())
-	f(void
+	f(f64
 		() { g() })
 	return if b {
 		int c = f()
@@ -76,7 +76,7 @@ void main() {
         (call_expression
           (identifier)
           (arguments
-            (function_literal
+            (short_function_literal
               (parameters)
               (block
                 (expression_statement
@@ -149,6 +149,7 @@ void main() {
           (identifier)
           (arguments
             (function_literal
+              (primitive_type)
               (parameters)
               (block
                 (expression_statement
@@ -500,3 +501,231 @@ void main() {
           (field_expression
             (identifier)
             (field_identifier)))))))
+
+==================
+Short function literals
+==================
+void main() {
+	xs.sort_by(int a, int b: a > b)
+	ys = xs.map(Item a: a.n + 1)
+	f(mut App a: a.n += 1, (): g(1))
+	f(mut App a {
+		a.n = 0
+	}, () {})
+	void() done = (): print()
+	f(int(int) g, []int xs: g(xs[0]))
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (expression_statement
+        (call_expression
+          (field_expression
+            (identifier)
+            (field_identifier))
+          (arguments
+            (short_function_literal
+              (parameters
+                (parameter
+                  (primitive_type)
+                  (identifier))
+                (parameter
+                  (primitive_type)
+                  (identifier)))
+              (binary_expression
+                (identifier)
+                (identifier))))))
+      (assignment
+        (identifier)
+        (call_expression
+          (field_expression
+            (identifier)
+            (field_identifier))
+          (arguments
+            (short_function_literal
+              (parameters
+                (parameter
+                  (type_identifier)
+                  (identifier)))
+              (binary_expression
+                (field_expression
+                  (identifier)
+                  (field_identifier))
+                (integer))))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (short_function_literal
+              (parameters
+                (parameter
+                  (type_identifier)
+                  (identifier)))
+              (assignment
+                (field_expression
+                  (identifier)
+                  (field_identifier))
+                (integer)))
+            (short_function_literal
+              (parameters)
+              (call_expression
+                (identifier)
+                (arguments
+                  (integer)))))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (short_function_literal
+              (parameters
+                (parameter
+                  (type_identifier)
+                  (identifier)))
+              (block
+                (assignment
+                  (field_expression
+                    (identifier)
+                    (field_identifier))
+                  (integer))))
+            (short_function_literal
+              (parameters)
+              (block)))))
+      (variable_declaration
+        (function_type
+          (parameter_types))
+        (identifier)
+        (short_function_literal
+          (parameters)
+          (call_expression
+            (identifier)
+            (arguments))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (short_function_literal
+              (parameters
+                (parameter
+                  (function_type
+                    (primitive_type)
+                    (parameter_types
+                      (primitive_type)))
+                  (identifier))
+                (parameter
+                  (list_type
+                    (primitive_type))
+                  (identifier)))
+              (call_expression
+                (identifier)
+                (arguments
+                  (index_expression
+                    (identifier)
+                    (integer)))))))))))
+
+==================
+A value behind a colon, a value without parentheses, a switch as a value
+==================
+void main() {
+	int m = if a < b: a else: b * 2
+	f(if a: 1 else if b: 2 else: return)
+	x = some y.z
+	r = err NoSeat(3)
+	if x == some 3: f(some(x).y)
+	str s = switch n {
+	case 1: "one"
+	default: "many"
+	}
+	Item i = Item{name, amount: 1}
+	bool inside = 1 <= row < rows
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (variable_declaration
+        (primitive_type)
+        (identifier)
+        (if_expression
+          (binary_expression
+            (identifier)
+            (identifier))
+          (identifier)
+          (binary_expression
+            (identifier)
+            (integer))))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (if_expression
+              (identifier)
+              (integer)
+              (if_expression
+                (identifier)
+                (integer)
+                (return_statement))))))
+      (assignment
+        (identifier)
+        (wrapped_value
+          (field_expression
+            (identifier)
+            (field_identifier))))
+      (assignment
+        (identifier)
+        (wrapped_value
+          (call_expression
+            (identifier)
+            (arguments
+              (integer)))))
+      (if_statement
+        (binary_expression
+          (identifier)
+          (wrapped_value
+            (integer)))
+        (expression_statement
+          (call_expression
+            (identifier)
+            (arguments
+              (field_expression
+                (wrapped_value
+                  (identifier))
+                (field_identifier))))))
+      (variable_declaration
+        (primitive_type)
+        (identifier)
+        (switch_expression
+          (identifier)
+          (switch_case
+            (integer)
+            (expression_statement
+              (string
+                (string_content))))
+          (switch_default
+            (expression_statement
+              (string
+                (string_content))))))
+      (variable_declaration
+        (type_identifier)
+        (identifier)
+        (struct_literal
+          (type_identifier)
+          (field_initializer
+            (field_identifier))
+          (field_initializer
+            (field_identifier)
+            (integer))))
+      (variable_declaration
+        (primitive_type)
+        (identifier)
+        (binary_expression
+          (binary_expression
+            (integer)
+            (identifier))
+          (identifier))))))
