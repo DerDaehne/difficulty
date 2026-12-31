@@ -1,0 +1,5 @@
+/* Rekta's own warm neutrals; only the accent is the page's. Loaded after Rekta's files. */
+:root { --rk-accent: #af5700; --rk-on-accent: #faf8f4; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --rk-accent: #ef8d46; --rk-on-accent: #1b1916; } }
+@media (prefers-contrast: more) { :root:not([data-contrast="normal"]) { --rk-accent: #592900; --rk-on-accent: #faf8f4; } }
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) { :root:not([data-contrast="normal"]):not([data-theme="light"]) { --rk-accent: #ef8d46; --rk-on-accent: #1b1916; } }

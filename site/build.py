@@ -18,7 +18,8 @@ SITE = Path(__file__).resolve().parent
 EXAMPLES = SITE / "examples"
 MEASUREMENTS = SITE.parent / "docs" / "measurements.md"
 SOURCE = "https://github.com/DerDaehne/difficulty"
-COPIED = ["site.css", "palette.css", "icon.svg", "rekta"]
+COPIED = ["site.css", "icon.svg", "rekta"]
+PALETTES = ["cream", "rekta"]
 
 ROBOT_OUTPUT = "at 4\nat 9\nneeds 3, has 1"
 
@@ -82,6 +83,7 @@ def arguments():
     parser.add_argument("--out", type=Path, default=SITE / "out", help="folder for the finished page")
     parser.add_argument("--work", type=Path, help="folder for the programs (default: a temporary one)")
     parser.add_argument("--wrap", default="", help="command that runs the programs, {work} is their folder")
+    parser.add_argument("--palette", choices=PALETTES, default=PALETTES[0], help="the page's colours")
     return parser.parse_args()
 
 
@@ -193,9 +195,10 @@ def fill(template, outputs):
     return re.sub(r"\{\{([^}]+)\}\}", value, template)
 
 
-def write_site(out, page):
+def write_site(out, page, palette):
     out.mkdir(parents=True, exist_ok=True)
     (out / "index.html").write_text(page)
+    shutil.copy(SITE / f"palette-{palette}.css", out / "palette.css")
     for name in COPIED:
         source = SITE / name
         if source.is_dir():
@@ -209,7 +212,7 @@ def build(options, work):
     shutil.copytree(EXAMPLES, work, dirs_exist_ok=True)
     shutil.copy(options.dif, work / "dif")
     outputs = run_examples(work, options.wrap)
-    write_site(options.out, fill((SITE / "template.html").read_text(), outputs))
+    write_site(options.out, fill((SITE / "template.html").read_text(), outputs), options.palette)
     print(f"{len(RUNS)} commands checked, page written to {os.path.relpath(options.out)}")
 
 
