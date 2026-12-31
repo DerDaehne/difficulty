@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tries an archive in a clean container: try.sh <archive> <with-compiler|without-compiler>
+# Tries an archive in a clean container: try.sh <archive> <glibc|musl|no-compiler>
 set -eu
 mkdir -p /tmp/try && cd /tmp/try
 tar xzf "$1"
@@ -15,7 +15,7 @@ test "sum" {
 DIF
 dif check hello.dif
 
-if [ "$2" = without-compiler ]; then
+if [ "$2" = no-compiler ]; then
 	status=0
 	dif run hello.dif 2> said || status=$?
 	cat said
@@ -40,7 +40,8 @@ dif build hello.dif -o hello
 [ "$(./hello)" = "Hello from difficulty" ]
 dif test hello.dif
 
-# the compiled runtime inside of dif fits this system, or every start would be slower
+# with musl dif compiles the runtime along, see build.rs; with glibc that would only be slower
+[ "$2" = glibc ] || exit 0
 grep "dif_rt.o" calls
 if grep -v "^0 " calls; then
 	echo "a call of the C compiler failed" >&2

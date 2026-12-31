@@ -54,11 +54,11 @@ jobs:
           tar -C out --owner=0 --group=0 --numeric-owner -czf "out/$NAME.tar.gz" "$NAME"
           ls -l out
       - name: Try it on Debian 11 with gcc
-        run: docker run --rm -v "$PWD:/repo:ro" buildpack-deps:bullseye sh /repo/.github/release/try.sh "/repo/out/$NAME.tar.gz" with-compiler
+        run: docker run --rm -v "$PWD:/repo:ro" buildpack-deps:bullseye sh /repo/.github/release/try.sh "/repo/out/$NAME.tar.gz" glibc
       - name: Try it on Debian 11 without a C compiler
-        run: docker run --rm -v "$PWD:/repo:ro" debian:11 sh /repo/.github/release/try.sh "/repo/out/$NAME.tar.gz" without-compiler
+        run: docker run --rm -v "$PWD:/repo:ro" debian:11 sh /repo/.github/release/try.sh "/repo/out/$NAME.tar.gz" no-compiler
       - name: Try it on Alpine (musl)
-        run: docker run --rm -v "$PWD:/repo:ro" alpine:3 sh -c "apk add --quiet gcc musl-dev && sh /repo/.github/release/try.sh '/repo/out/$NAME.tar.gz' with-compiler"
+        run: docker run --rm -v "$PWD:/repo:ro" alpine:3 sh -c "apk add --quiet gcc musl-dev && sh /repo/.github/release/try.sh '/repo/out/$NAME.tar.gz' musl"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ env.NAME }}

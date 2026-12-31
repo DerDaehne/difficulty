@@ -25,7 +25,8 @@ fn var(name: &str) -> String {
     std::env::var(name).unwrap_or_default()
 }
 
-/// `x86_64` and `linux`: every C library of such a machine links the object.
+/// `x86_64` and `linux`: `dif` itself may use another C library than the programs. Where theirs is not
+/// that of the object, it does not link (`dif_init`), and `dif` compiles the runtime along.
 fn machine(which: &str) -> (String, bool) {
     let triple = var(which);
     let architecture = triple.split('-').next().unwrap_or_default();
@@ -41,7 +42,7 @@ fn compilers() -> Vec<String> {
 }
 
 /// `-fPIE` links into programs with and without a fixed address; without the checks that some
-/// systems turn on, the object needs only functions that glibc and musl have.
+/// systems turn on, the object also fits an older glibc.
 fn compile(cc: &str, object: &Path) -> bool {
     let out = Command::new(cc)
         .args(["-std=c11", "-O2", "-fPIE", "-fno-stack-protector"])
