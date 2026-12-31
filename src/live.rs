@@ -20,14 +20,18 @@ pub type CallChanges = HashMap<(u32, u32), Vec<(String, Pos)>>;
 pub type Spans = HashSet<(u32, u32)>;
 
 /// The first lost change of each place (a dotted path), in source order. `escape` holds the roots
-/// that count as read when the function ends (`mut` parameters, `self`).
+/// that count as read when the function ends (`mut` parameters, `self`). A change
+/// in `answers` (by offset) is made by a call and is lost only if nothing uses what the call did:
+/// another place it changed, or its value if it gives one (`true`).
 pub fn lost(
     body: &Block,
     changes: &CallChanges,
     once: &Spans,
     escape: &[String],
+    answers: &HashMap<u32, bool>,
 ) -> Vec<(String, Pos)> {
     let mut l = Live::new(changes, once, escape);
+    l.answers = Some(answers);
     let end = l.escape.clone();
     l.block(body, end);
     let mut first: Vec<(String, Pos)> = Vec::new();
@@ -68,6 +72,9 @@ struct Live<'c> {
     changes: &'c CallChanges,
     /// The `try` in front of a loop that runs once, not for every element.
     once: &'c Spans,
+    answers: Option<&'c HashMap<u32, bool>>,
+    /// The call whose value `_ = …` drops.
+    dropped: Option<(u32, u32)>,
     escape: Set,
     report: bool,
     lost: Vec<(String, Pos)>,
@@ -129,6 +136,8 @@ impl<'c> Live<'c> {
         Live {
             changes,
             once,
+            answers: None,
+            dropped: None,
             escape: escape.iter().cloned().collect(),
             report: true,
             lost: Vec::new(),
@@ -178,6 +187,22 @@ impl<'c> Live<'c> {
     fn change(&mut self, place: &str, pos: Pos, live: &Set) {
         if self.report && !read(live, place) {
             self.lost.push((place.to_string(), pos));
+        }
+    }
+
+    /// The changes of the call `e`, with `live` read after it.
+    fn call_changes(&mut self, e: &Expr, live: &Set) {
+        let span = (e.pos.offset, e.end);
+        let Some(changes) = self.changes.get(&span) else {
+            return;
+        };
+        let kept = self.dropped != Some(span);
+        let another = changes.iter().any(|(place, _)| read(live, place));
+        for (place, pos) in changes {
+            let gives = self.answers.and_then(|a| a.get(&pos.offset));
+            if !gives.is_some_and(|value| another || *value && kept) {
+                self.change(place, *pos, live);
+            }
         }
     }
 
@@ -398,7 +423,12 @@ impl<'c> Live<'c> {
                 let end = self.leave_function();
                 self.top(e, &[], end)
             }
-            Stmt::Call(e) | Stmt::Discard(e, _) => self.top(e, &[], live),
+            Stmt::Call(e) => self.top(e, &[], live),
+            Stmt::Discard(e, _) => {
+                let call = e.without_parens();
+                self.dropped = Some((call.pos.offset, call.end));
+                self.top(e, &[], live)
+            }
             Stmt::Defer(call, _) => {
                 // on the ways out before this line the call is not pending yet
                 self.pending.last_mut().map(Vec::pop);
@@ -450,11 +480,7 @@ impl<'c> Live<'c> {
                 self.place(e, live)
             }
             ExprKind::Call(f, args) => {
-                if let Some(chs) = self.changes.get(&(e.pos.offset, e.end)) {
-                    for (r, p) in chs.clone() {
-                        self.change(&r, p, &live);
-                    }
-                }
+                self.call_changes(e, &live);
                 for a in args.iter().rev() {
                     live = self.expr(a, live);
                 }

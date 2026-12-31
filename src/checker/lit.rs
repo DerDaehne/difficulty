@@ -232,6 +232,7 @@ impl<'a> Checker<'a> {
             .map(|(j, &(t, m))| (t, m, format!("argument {}", j + 1)))
             .collect();
         let ok = self.args_to(e, name, params, None, args, Vec::new());
+        self.answers_with(e, ret);
         self.last_callee = None;
         self.last_effect = Some(ret == Ty::Void);
         if stored {
@@ -509,7 +510,7 @@ impl<'a> Checker<'a> {
                 .filter(|p| p.mut_pos.is_some())
                 .map(|p| p.name.clone())
                 .collect();
-            for (place, pos) in live::lost(&l.body, &self.call_changes, &self.tried_once, &escape) {
+            for (place, pos) in self.lost_in(&l.body, &escape) {
                 let root = place.split('.').next().unwrap_or("").to_string();
                 if !fr.declared.contains(&root) {
                     continue; // a captured name: reported as a lost change already

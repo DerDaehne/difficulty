@@ -1,0 +1,43 @@
+// A call that changes a variable and is used for something else: its value, or another place
+// it changed. The change needs no reader of its own.
+struct Queue {
+	[]int items
+	int taken = 0
+}
+
+int Queue.take(mut self) {
+	self.taken += 1
+	return self.items[self.taken - 1]
+}
+
+?int Queue.peel(mut self) {
+	if self.taken == self.items.len(): return none
+	return self.take()
+}
+
+int next(mut int n) {
+	n += 1
+	return n
+}
+
+void move(mut Queue from, mut []int to): to.push(from.take())
+
+void main() {
+	Queue q = Queue{items: [1, 2]}
+	print(q.take())
+	int n = 1
+	print(next(mut n))
+	int m = 2
+	int(mut int) step = next
+	print(step(mut m))
+	Queue from = Queue{items: [4]}
+	[]int to = []
+	move(mut from, mut to)
+	print(to)
+	Queue empty = Queue{items: []}
+	print(empty.peel())
+	print([5].map(int x {
+		int y = x
+		return next(mut y)
+	}))
+}

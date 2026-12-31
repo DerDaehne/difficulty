@@ -1,0 +1,15 @@
+// expect: error[R6] 13:26
+// The value of the call is used, but the next caller of `first` gets the same one.
+struct Queue {
+	[]int items
+	int taken = 0
+}
+
+int Queue.take(mut self) {
+	self.taken += 1
+	return self.items[self.taken - 1]
+}
+
+int first(Queue q): 10 * q.take()
+
+void main(): print(first(Queue{items: [1]}))

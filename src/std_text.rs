@@ -212,10 +212,11 @@ mod tests {
         }
     }
 
-    /// A call of a standard function is checked by the types of its parameters alone.
+    /// A call of such a function is checked by the types of its parameters alone; a whole module
+    /// is checked like one of the program.
     #[test]
-    fn functions_of_the_library_have_plain_parameters() {
-        for (std, src) in TEXTS {
+    fn functions_beside_built_in_ones_have_plain_parameters() {
+        for (std, src) in TEXTS.iter().filter(|t| !is_whole(t.0)) {
             let text = Text::read(std, src);
             for f in text.module.decls.iter().filter_map(function) {
                 let plain = |p: &crate::ast::Param| p.mut_pos.is_none() && p.default.is_none();

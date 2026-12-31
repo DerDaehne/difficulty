@@ -329,15 +329,47 @@ fn a_replaced_change_of_a_mut_parameter_is_not_called_a_copy() {
     }
 }
 
+/// The value of a call, or another place it changed, uses its changes: of a variable, not of a
+/// copy, and not if nothing takes them.
+#[test]
+fn a_change_by_a_call_is_lost_only_if_nothing_uses_the_call() {
+    let head = "struct P {\n\tint x = 0\n}\n\nint P.next(mut self) {\n\tself.x += 1\n\treturn self.x\n}\n\nvoid!str P.step(mut self): self.x += 1\n\nint take(mut P p): p.next()\n\nvoid both(mut P p, mut P q) {\n\tp.x += 1\n\tq.x += 1\n}\n\n";
+    let two = "P p = P{}\n\tP q = P{}\n\tboth(mut p, mut q)";
+    for used in [
+        "P p = P{}\n\tprint(p.next())".to_string(),
+        "P p = P{}\n\tprint(take(mut p))".into(),
+        "P p = P{}\n\tint(mut P) f = take\n\tprint(f(mut p))".into(),
+        format!("{two}\n\tprint(q)"),
+        format!("{two}\n\tprint(p)"),
+    ] {
+        clean(&format!("{head}void main() {{\n\t{used}\n}}\n"));
+    }
+    for lost in [
+        "P p = P{}\n\t_ = p.next()",
+        "P p = P{}\n\t_ = take(mut p)",
+        "P p = P{}\n\t_ = p.step()",
+        "P p = P{}\n\tprint(p.step())",
+        "P p = P{}\n\tp.x = p.next()",
+        "for P p in [P{}]: print(p.next())",
+        "P q = P{}\n\tfor P p in [P{}]: both(mut p, mut q)\n\tprint(q)",
+        "switch some_p() {\n\tcase some p: print(p.next())\n\tcase none: print(0)\n\t}",
+    ] {
+        let src = format!("{head}?P some_p(): P{{}}\n\nvoid main() {{\n\t{lost}\n}}\n");
+        assert_eq!(one(&src).0, "R6", "{lost}");
+    }
+    let copied = one(&format!("{head}int f(P p): p.next()\n"));
+    assert_eq!(copied.1, "the change to `p` is lost: `p` is a copy");
+}
+
 /// `xs[f(mut xs)]` looks up the element after `f` (R29), so that lookup reads the change.
 #[test]
 fn an_element_reads_what_its_index_changed() {
     let renew = "int renew(mut []int xs) {\n\txs = [7, 8]\n\treturn 1\n}\n\n";
     clean(&format!(
-        "{renew}void main() {{\n\t[]int xs = [1]\n\tprint(xs[renew(mut xs)])\n}}\n"
+        "{renew}void main() {{\n\tfor []int xs in [[1]]: print(xs[renew(mut xs)])\n}}\n"
     ));
     let (code, ..) = one(&format!(
-        "{renew}void main() {{\n\t[]int xs = [1]\n\tprint(xs.slice(renew(mut xs), 1))\n}}\n"
+        "{renew}void main() {{\n\tfor []int xs in [[1]]: print(xs.slice(renew(mut xs), 1))\n}}\n"
     ));
     assert_eq!(code, "R6");
 }

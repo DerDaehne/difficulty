@@ -618,6 +618,11 @@ struct Checker<'a> {
     call_changes: CallChanges,
     /// The `try` in front of a loop that unpacks the source once, by span (R11).
     tried_once: HashSet<(u32, u32)>,
+    /// The changes of a variable by a call, by offset, and whether the call gives a value (R6).
+    answers: HashMap<u32, bool>,
+    /// The variables declared with a value of their own, by offset: no parameters, loop variables
+    /// or bindings, where a change of the copy is a mistake.
+    variables: HashSet<u32>,
     /// `switch` statements (by offset) that are complete or already reported (R10).
     complete: HashSet<u32>,
     /// Names declared in the function being checked (for lost changes, R6).
@@ -827,6 +832,8 @@ impl<'a> Checker<'a> {
             derived,
             call_changes: HashMap::new(),
             tried_once: HashSet::new(),
+            answers: HashMap::new(),
+            variables: HashSet::new(),
             complete: HashSet::new(),
             fn_locals: HashSet::new(),
             diags: Vec::new(),
@@ -1800,6 +1807,11 @@ impl<'a> Checker<'a> {
         self.diags.push(d);
     }
 
+    fn lost_in(&self, body: &Block, escape: &[String]) -> Vec<(String, Pos)> {
+        let (changes, once) = (&self.call_changes, &self.tried_once);
+        live::lost(body, changes, once, escape, &self.answers)
+    }
+
     fn lost_changes(&mut self, id: usize, f: &'a Func) {
         let mut escape: Vec<String> = f
             .params
@@ -1816,7 +1828,7 @@ impl<'a> Checker<'a> {
             &self.tried_once,
             &escape,
         ));
-        for (place, pos) in live::lost(&f.body, &self.call_changes, &self.tried_once, &escape) {
+        for (place, pos) in self.lost_in(&f.body, &escape) {
             let root = place.split('.').next().unwrap_or("").to_string();
             if root != "self" && !self.fn_locals.contains(&root) {
                 continue; // a const, a function or an unknown name: reported elsewhere
@@ -2181,6 +2193,7 @@ impl<'a> Checker<'a> {
                 }
                 let val = self.mask(ty, val);
                 self.declare(&v.name, v.pos, ty, v.is_const, val, None);
+                self.variables.insert(v.pos.offset);
             }
             Stmt::Assign {
                 place,
@@ -4343,6 +4356,18 @@ impl<'a> Checker<'a> {
         (ret, Val::Runtime)
     }
 
+    /// Notes that the call `e`, whose changes are known, returns `ret`.
+    pub(super) fn answers_with(&mut self, e: &Expr, ret: Ty) {
+        let gives = !self.no_value(ret);
+        let changes = self.call_changes.get(&(e.pos.offset, e.end));
+        for (root, pos) in changes.into_iter().flatten() {
+            let own = self.local(root).map(|l| l.pos.offset);
+            if own.is_some_and(|at| self.variables.contains(&at)) {
+                self.answers.insert(pos.offset, gives);
+            }
+        }
+    }
+
     /// `a.wrap_add(b)`, `wrap_sub`, `wrap_mul` on an integer: modulo 2^width, operands typed as
     /// for `+` (R8, R29). Two literals take the type of the place, else `int`.
     fn wrap_call(
@@ -4690,6 +4715,9 @@ impl<'a> Checker<'a> {
                     self.arg_value(e, pt, a);
                 }
             }
+        }
+        if let Some(id) = callee {
+            self.answers_with(e, self.fns[id].ret);
         }
         true
     }
@@ -5235,7 +5263,7 @@ impl<'a> Checker<'a> {
                 &self.tried_once,
                 &[],
             ));
-            for (place, pos) in live::lost(&t.body, &self.call_changes, &self.tried_once, &[]) {
+            for (place, pos) in self.lost_in(&t.body, &[]) {
                 if self
                     .fn_locals
                     .contains(place.split('.').next().unwrap_or(""))
