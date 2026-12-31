@@ -10,6 +10,8 @@
 <p align="center"><b>Schwierig ist nur der Name.</b><br>
 Eine kompilierte Sprache, die sich schreibt wie ein angenehmeres C.</p>
 
+<p align="center"><a href="https://github.com/DerDaehne/difficulty/actions/workflows/test.yml?query=branch%3Amain"><img src="https://github.com/DerDaehne/difficulty/actions/workflows/test.yml/badge.svg?branch=main" alt="Tests auf main"></a></p>
+
 difficulty sieht aus wie C: Typen stehen vorn, Blöcke in `{ }`, Programme werden über C11
 zu kleinen nativen Binaries. Die Fallen von C fehlen. Es gibt keine Zeiger, sondern Werte, kein `null`, sondern `?T`. Fehler
 stehen im Typ, Überlauf hält an, statt still weiterzurechnen. Ändert eine Funktion ein Argument,
