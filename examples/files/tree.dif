@@ -15,8 +15,7 @@ pub []Entry!io.IoErr files_below(str folder) {
 }
 
 void!io.IoErr collect(str folder, mut []Entry files) {
-	[]str names = try fs.list(folder)
-	for str name in names {
+	for str name in try fs.list(folder) {
 		str path = fs.join(folder, name)
 		fs.Info info = try fs.info(path)
 		switch info.kind {

@@ -35,8 +35,7 @@ void!io.IoErr main() {
 	[]tree.Entry files = try tree.files_below(folder)
 	for int size, []str paths in by_size(files) {
 		if paths.len() == 1: continue
-		[][]str groups = try same_content(paths)
-		for []str group in groups {
+		for []str group in try same_content(paths) {
 			str names = group.join(", ")
 			print("{size} bytes: {names}")
 		}

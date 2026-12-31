@@ -4745,8 +4745,7 @@ void!io.IoErr main() {
 	try fs.make_dir("shop/old")
 	try io.write_file("shop/b.txt", "pears")
 	try io.write_file("shop/a.txt", "apples")
-	[]str names = try fs.list("shop")
-	for str name in names {
+	for str name in try fs.list("shop") {
 		fs.Info info = try fs.info(fs.join("shop", name))
 		switch info.kind {
 		case File: print("{name} {info.size}")
