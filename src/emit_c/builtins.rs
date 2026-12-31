@@ -61,23 +61,20 @@ impl<'a> Emitter<'a> {
 
     // ---- print, assert, repeat ----
 
-    pub(super) fn print(&mut self, a: &'a Expr, err: bool) -> String {
+    /// `to` is `print`, `eprint` or `write`, as in the names of the runtime.
+    pub(super) fn print(&mut self, a: &'a Expr, to: &str) -> String {
         let t = self.ty(a);
         let v = self.bor(a);
         match t {
-            Ty::Str if !err => format!("dif_print_str({v})"),
-            Ty::Str => format!("dif_eprint_str({v})"),
-            Ty::Int if !err => format!("dif_print_int({v})"),
-            Ty::Bool if !err => format!("dif_print_bool({v})"),
-            t if Self::composite(t) && !err => format!("{}({v})", self.helper(Helper::Print(t))),
+            Ty::Str => format!("dif_{to}_str({v})"),
+            Ty::Int if to == "print" => format!("dif_print_int({v})"),
+            Ty::Bool if to == "print" => format!("dif_print_bool({v})"),
+            t if Self::composite(t) && to == "print" => {
+                format!("{}({v})", self.helper(Helper::Print(t)))
+            }
             t => {
                 let put = self.put(t, "&b_", &v, false);
-                let out = if err {
-                    "dif_eprint_buf"
-                } else {
-                    "dif_print_buf"
-                };
-                format!("({{ dif_buf b_ = dif_buf_new(); {put} {out}(&b_); }})")
+                format!("({{ dif_buf b_ = dif_buf_new(); {put} dif_{to}_buf(&b_); }})")
             }
         }
     }
@@ -702,8 +699,8 @@ impl<'a> Emitter<'a> {
                 _ => Arg::Ref(a),
             })
             .collect();
-        if name == "eprint" {
-            return self.print(&args[0], true);
+        if matches!(name, "eprint" | "write") {
+            return self.print(&args[0], name);
         }
         let (pre, v) = self.ordered(&items);
         let body = match (module, name) {

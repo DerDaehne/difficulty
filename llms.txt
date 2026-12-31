@@ -2,7 +2,7 @@
 
 > A compiled language that writes like a more pleasant C: Python-like simplicity,
 > one way to write each thing, no silent fallbacks, diagnostics that say how to fix them.
-> Binding: docs/spec.md; codes are rule numbers (R1–R31) or lexical/syntax codes (L, S).
+> Binding: docs/spec.md; codes are rule numbers (R1–R31) or lexical/syntax (L, S).
 
 ## Tools
 
@@ -365,12 +365,12 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
   rune fill), `s.pad_left(8)`, `s.pad_right(8)`; widths count codepoints, never cut.
 - **Conversions (R31).** `T(x)` is exact or aborts (`u8(300)`: `300 does not fit in u8`;
   `int(2.5)`: `2.5 is not an exact int`): between ints, `f64(n)`, `int(x.round())`, `rune(n)`,
-  `str(r)`. `n.to_u8()` gives `?u8`. Nothing converts by itself, `str` and numbers never.
+  `str(r)`. `n.to_u8()` gives `?u8`. Nothing converts by itself.
 - **`str` and `rune`.** `'a'` is a `rune`; `s[i]` is the rune at byte `i` (mid-rune: abort).
   `len()`, `find`, `slice(a, b)` count bytes; `s.runes()` lists all (`s.runes()[i]`: the i-th). A digit `c`: `int(c) - int('0')`. Methods: `split lines trim trim_start trim_end lower upper contains starts_with
   ends_with find replace repeat pad_left pad_right parse_int parse_f64 is_empty`; `rune`: `is_digit is_letter is_space to_digit` (`?int`, only `0`–`9`).
-- **Lists `[]T` (R5); no fixed-size `[N]T`.** Values: `ys = xs` copies, a write to one never shows
-  in the other (copy-on-write inside, `push` is O(1)). `xs[i]` is checked (abort, R14);
+- **Lists `[]T` (R5); no fixed-size `[N]T`.** Values: `ys = xs` copies
+  (copy-on-write inside, `push` is O(1)). `xs[i]` is checked (abort, R14);
   `xs[i] = v`, `xs[i].f = v`, `normalize(mut xs[i])` write. Methods: `len is_empty push pop insert
   remove first last contains index_of count sort reverse swap slice join filter map sort_by any all`; `pop first last index_of`
   give `?T`. `[]`/`{}` need a typed place. `repeat(0, n)`.
@@ -387,7 +387,8 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
 - **C (R17).** `extern "math.h" {`, lines like `f64 cbrt(f64 x)`, `}`: numbers and `bool`. `use std.c` has C's
   `int long size_t`: `c.int c.long c.size`. `dif test`, not `check`, compares with the header.
 - **Standard modules (R16).** `use std.io` first. `io.lines()` only as `for str l in try io.lines()`;
-  `io.`: `read_line() read_file(p) write_file(p, s) copy_file(p, q) read_lines(p) write_lines(p, ls) eprint(x)`;
+  `io.`: `read_line() read_file(p) write_file(p, s) copy_file(p, q) read_lines(p) write_lines(p, ls) eprint(x)`,
+  `write(x)`: `print` without the line end;
   `os.`: `args() env(name) cache_dir(app) exit(code)`; `fs.`: `list(dir)` sorted names, `info(p)`
   an `fs.Info` (`kind`: `File Folder Link Other`, `size`, `mtime` in ns; follows no link),
   `make_dir(p)` with parents, `remove(p)` no full folder, `rename(p, q)` never overwrites, `join(dir, name)`.

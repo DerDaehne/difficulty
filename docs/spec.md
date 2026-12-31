@@ -2381,11 +2381,11 @@ Teil 2b legt fest:
 
 Teil 2c legt fest:
 
-- Eine eingebaute Methode hat eine Wirkung, wenn die Tabellen in §4 sie als „ändert“ führen (`push`, `sort`, `remove` …); ebenso `print`, `io.eprint`, `io.write_file`, `io.copy_file`, `os.cache_dir`, `fs.make_dir`, `fs.remove`, `fs.rename`, `time.sleep` und `os.exit`. Alle anderen (`len`, `trim`, `slice`, …) haben keine: ein Aufruf als Anweisung ohne Verwendung des Ergebnisses ist `R13`. Ergebnisse vom Typ `?T` (`xs.pop()`, `s.find("x")`) und `T!E` (`io.read_file`, `fs.info`) werden immer verwendet (Teil 2b), auch wenn die Methode `self` ändert: `_ = xs.pop()`.
+- Eine eingebaute Methode hat eine Wirkung, wenn die Tabellen in §4 sie als „ändert“ führen (`push`, `sort`, `remove` …); ebenso `print`, `io.eprint`, `io.write`, `io.write_file`, `io.copy_file`, `os.cache_dir`, `fs.make_dir`, `fs.remove`, `fs.rename`, `time.sleep` und `os.exit`. Alle anderen (`len`, `trim`, `slice`, …) haben keine: ein Aufruf als Anweisung ohne Verwendung des Ergebnisses ist `R13`. Ergebnisse vom Typ `?T` (`xs.pop()`, `s.find("x")`) und `T!E` (`io.read_file`, `fs.info`) werden immer verwendet (Teil 2b), auch wenn die Methode `self` ändert: `_ = xs.pop()`.
 
 Teil 2d legt fest (Funktionsliterale, R26):
 
-- **Wirkung eines Aufrufs mit Literal.** Ein Aufruf hat eine Wirkung, wenn die Funktion oder Methode eine hat (wie oben) oder eines seiner Literale . Ein Literal hat eine Wirkung, wenn sein Rumpf `print` oder `io.eprint` aufruft, C ruft oder einen Aufruf mit Wirkung enthält, darunter eine Methode, die hinter einen Griff schreibt; ändert er nur seine eigenen Parameter und Variablen, hat er keine (an einem Namen der Umgebung darf er nichts ändern, R6). Ein Aufruf einer eingebauten Methode wie `any` hat nur die Wirkung seines Literals. Darum ist `xs.any(int x { print(x) … })` als Anweisung gültig, `xs.filter(int x: x > 1)` dagegen `R13`, Meldung `` result of `xs.filter(int x: x > 1)` is never used ``, Hinweis `` use it, or discard it explicitly with `_ = xs.filter(int x: x > 1)` ``. Steht der Aufruf über mehrere Zeilen, zeigt die Meldung seinen Text mit einem Leerzeichen für jeden Zeilenumbruch samt Einrückung.
+- **Wirkung eines Aufrufs mit Literal.** Ein Aufruf hat eine Wirkung, wenn die Funktion oder Methode eine hat (wie oben) oder eines seiner Literale . Ein Literal hat eine Wirkung, wenn sein Rumpf `print`, `io.eprint` oder `io.write` aufruft, C ruft oder einen Aufruf mit Wirkung enthält, darunter eine Methode, die hinter einen Griff schreibt; ändert er nur seine eigenen Parameter und Variablen, hat er keine (an einem Namen der Umgebung darf er nichts ändern, R6). Ein Aufruf einer eingebauten Methode wie `any` hat nur die Wirkung seines Literals. Darum ist `xs.any(int x { print(x) … })` als Anweisung gültig, `xs.filter(int x: x > 1)` dagegen `R13`, Meldung `` result of `xs.filter(int x: x > 1)` is never used ``, Hinweis `` use it, or discard it explicitly with `_ = xs.filter(int x: x > 1)` ``. Steht der Aufruf über mehrere Zeilen, zeigt die Meldung seinen Text mit einem Leerzeichen für jeden Zeilenumbruch samt Einrückung.
 - Der Aufruf eines Funktionsparameters im Rumpf (`f(x)`) als Anweisung (`body()`) zählt als Wirkung, weil der Aufrufer bestimmt, was die Funktion tut. Die Funktion, die ihn aufruft, hat dadurch keine eigene Wirkung: sie kommt vom Literal oder der Funktion am Aufruf (`times(2, (): print(1))` ist gültig); gibt sie einen eigenen Funktionsparameter weiter, zählt auch das als Wirkung. Ein Ergebnis, das nicht `void` ist, wird trotzdem verwendet oder mit `_ =` verworfen.
 
 ```dif
@@ -4319,7 +4319,7 @@ Signaturen stehen wie Deklarationen (R7): `R T.name(params)`; `T` ist der Elemen
 | `[]T repeat(T x, int n)` | eine Liste aus `n` Kopien von `x`; `n` darf 0 sein, negativ bricht ab; `T` ist der Elementtyp der Stelle (R8), sonst der von `x` |
 | `T(x)` | Umwandlung in `T`, exakt oder Abbruch (R31) |
 
-`print` ist ein Aufruf mit Ein-/Ausgabe und erfüllt damit R13, ebenso `assert`. `expect` und `expect_panic` gelten nur in `test`-Blöcken und sind dort eine Wirkung. stdout wird beim Programmende, vor jedem Lesen von stdin (§4.6), vor jedem `io.eprint` und vor der Meldung eines Abbruchs geschrieben, damit Eingabeaufforderungen und die Reihenfolge der Ausgabe stimmen.
+`print` ist ein Aufruf mit Ein-/Ausgabe und erfüllt damit R13, ebenso `assert`. `expect` und `expect_panic` gelten nur in `test`-Blöcken und sind dort eine Wirkung. stdout wird beim Programmende, vor jedem Lesen von stdin (§4.6), vor `time.sleep`, vor jedem `io.eprint` und vor der Meldung eines Abbruchs geschrieben, damit Eingabeaufforderungen und die Reihenfolge der Ausgabe stimmen.
 
 ### 4.2 `str` und `rune`
 
@@ -4597,6 +4597,7 @@ enum IoErr {
 | `[]str!io.IoErr io.read_lines(str path)` | die Zeilen der Datei nach der Regel von `lines()`: ohne `\n`, ein `\r` direkt vor dem Zeilenende entfällt (auch in der letzten Zeile), eine letzte Zeile ohne `\n` zählt, eine leere Datei gibt `[]`; Fehler wie `read_file` (ungültiges UTF-8 ist `IoErr.InvalidUtf8(path)`) | |
 | `void!io.IoErr io.write_lines(str path, []str lines)` | schreibt jede Zeile gefolgt von `\n` (auch die letzte; eine leere Liste gibt eine leere Datei); sonst wie `write_file`; ein `\n` im Text einer Zeile bleibt, die Datei hat dann mehr Zeilen | ändert die Datei |
 | `void io.eprint(text T x)` | schreibt `"{x}"` und einen Zeilenumbruch auf stderr | ändert stderr |
+| `void io.write(text T x)` | schreibt `"{x}"` auf stdout, ohne Zeilenumbruch (siehe „Eingabeaufforderung“ unten) | ändert stdout |
 | `[]str os.args()` | die Argumente des Programms ohne den Programmnamen; bei `dif run` alles hinter dem Dateinamen (§0.4) | |
 | `void os.exit(int code)` | schreibt stdout und stderr, beendet das Programm mit Exit-Code `code` (0 … 255, sonst Abbruch); `defer` läuft nicht (R23) | beendet |
 | `?str os.env(str name)` | der Wert der Umgebungsvariablen; `none`, wenn sie nicht gesetzt ist, `some("")`, wenn sie leer ist | |
@@ -4604,9 +4605,21 @@ enum IoErr {
 
 **Eingabe ist ein Strom.** stdin gehört dem Programm genau einmal; `io.lines()` und `io.read_line()` teilen eine Leseposition und lesen Zeile für Zeile erst, wenn sie gebraucht werden (nicht vorab). Die Schleife über `io.lines()` liest bei jedem Durchlauf eine Zeile (sie ist vom Schnappschuss in R11 ausgenommen); nach einem `break` liest `io.read_line()` oder eine zweite `io.lines()`-Schleife die nächste ungelesene Zeile. Eine Zeile mit ungültigem UTF-8 wird dabei verbraucht. stdout wird vor jedem Lesen geschrieben (§4.1).
 
+**Eingabeaufforderung.** `io.write` nimmt dieselben Werte in derselben Textform wie `print` und beendet die Zeile nicht. Ist stdout ein Terminal, steht der Text sofort da. Sonst wird er wie bei `print` gesammelt und spätestens an den Stellen aus §4.1 geschrieben, damit viele Aufrufe in eine Pipe oder Datei nicht langsamer sind als `print`.
+
+```dif
+use std.io
+
+void!io.IoErr main() {
+	io.write("name> ")
+	str name = (try io.read_line()) ?? "nobody"
+	print("hello {name}")
+}
+```
+
 **Argumente und Umgebung.** Ein Argument oder ein Wert von `os.env`, der kein gültiges UTF-8 ist, bricht ab: `invalid UTF-8 in argument <i>` (Index ab 0 in `os.args()`) bzw. `invalid UTF-8 in environment variable <name>`. Der Abbruch geschieht im Aufruf von `os.args()` bzw. `os.env(name)` (Position und Meldung in der Tabelle von R14), nicht erst beim Benutzen des Wertes.
 
-`io.read_line`, `io.write_file`, `io.copy_file`, `io.write_lines`, `io.eprint`, `os.cache_dir` und `os.exit` haben eine Wirkung (R13); `io.read_file`, `io.read_lines`, `os.args` und `os.env` nicht: ihr Ergebnis wird verwendet. Der Fehler `io.IoErr.NotFound(path)` entsteht, wenn die Datei fehlt, `NoPermission(path)`, wenn das Betriebssystem den Zugriff verweigert, `InvalidUtf8(path)`, wenn der Inhalt kein gültiges UTF-8 ist, sonst `Other(path, reason)`.
+`io.read_line`, `io.write_file`, `io.copy_file`, `io.write_lines`, `io.eprint`, `io.write`, `os.cache_dir` und `os.exit` haben eine Wirkung (R13); `io.read_file`, `io.read_lines`, `os.args` und `os.env` nicht: ihr Ergebnis wird verwendet. Der Fehler `io.IoErr.NotFound(path)` entsteht, wenn die Datei fehlt, `NoPermission(path)`, wenn das Betriebssystem den Zugriff verweigert, `InvalidUtf8(path)`, wenn der Inhalt kein gültiges UTF-8 ist, sonst `Other(path, reason)`.
 
 **Schreiben.** Scheitern `io.write_file`, `io.copy_file` oder `io.write_lines` an einer Datei, steht ihr alter Inhalt unverändert da, und es entsteht keine neue Datei; `reason` ist der Grund des ersten Fehlschlags.
 

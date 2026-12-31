@@ -74,6 +74,7 @@ const IO_FUNCS: &[&str] = &[
     "copy_file",
     "write_lines",
     "eprint",
+    "write",
 ];
 const OS_FUNCS: &[&str] = &["args", "exit", "env", "cache_dir"];
 
@@ -1466,7 +1467,7 @@ impl<'a> Checker<'a> {
                 let l = self.list(st);
                 Some((vec![st, l], self.res(Ty::Void, io_err), true))
             }
-            ("io", "eprint") => None,
+            ("io", "eprint" | "write") => None,
             ("os", "args") => Some((vec![], self.list(st), false)),
             ("os", "exit") => Some((vec![int], Ty::Void, true)),
             ("os", "env") => Some((vec![st], self.opt(st), false)),
@@ -1512,7 +1513,7 @@ impl<'a> Checker<'a> {
             }
         };
         let full = format!("{module}.{name}");
-        if name == "eprint" {
+        if matches!(name, "eprint" | "write") {
             if args.len() != 1 {
                 let msg = format!("`{full}` takes 1 argument, found {}", args.len());
                 self.err("R8.arg_count", e.pos, msg, None);

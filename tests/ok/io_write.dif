@@ -1,0 +1,42 @@
+use std.io
+
+enum Light {
+	Off
+	On(int level)
+}
+
+struct Lamp {
+	str name
+	Light light
+}
+
+typedef str Name
+
+void show[T](T value): io.write(value)
+
+void main() {
+	io.write("> ")
+	io.write("")
+	io.write(-1)
+	io.write(' ')
+	io.write('ä')
+	io.write(true)
+	io.write(2.5)
+	io.write(u8(200))
+	print("")
+	io.write([1, 2])
+	io.write(["ä"])
+	io.write({"k": 1})
+	io.write(Lamp{name: "desk", light: On(3)})
+	io.write(some 1)
+	io.write("7".parse_int())
+	io.write("x".parse_int())
+	print("")
+	Name name = "Ö"
+	io.write(name)
+	io.write("{name}\n")
+	for int i in range(3): io.write("{i},")
+	show("\n")
+	show([Light.Off])
+	io.write(" no line end")
+}

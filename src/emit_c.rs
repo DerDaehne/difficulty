@@ -55,6 +55,11 @@ static inline void dif_print_buf(dif_buf *b) {
     dif_print_str(s);
     dif_str_dec(s);
 }
+static inline void dif_write_buf(dif_buf *b) {
+    dif_str s = dif_take(b);
+    dif_write_str(s);
+    dif_str_dec(s);
+}
 static inline void dif_eprint_buf(dif_buf *b) {
     dif_str s = dif_take(b);
     dif_eprint_str(s);
@@ -3141,7 +3146,7 @@ impl<'a> Emitter<'a> {
                 }
                 self.method_call(e, base, m, args)
             }
-            ExprKind::Ident(name) if name == "print" => self.print(&args[0], false),
+            ExprKind::Ident(name) if name == "print" => self.print(&args[0], "print"),
             ExprKind::Ident(name) if name == "assert" => self.assert(e, &args[0]),
             ExprKind::Ident(name) if name == "repeat" => self.repeat(e, args),
             ExprKind::Ident(name) if name == "range" => self.range(args),

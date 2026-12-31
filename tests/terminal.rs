@@ -961,3 +961,32 @@ wait"#;
     assert!(plain(&text).contains("✓ kino · "), "{text:?}");
     assert!(frames(&text).is_empty(), "{text:?}");
 }
+
+/// Waits without reading or sleeping until the file `go` exists, at most 30 seconds.
+const PROMPT: &str = "use std.fs
+use std.io
+use std.time
+
+void!io.IoErr main() {
+	io.write(\"name> \")
+	str name = (try io.read_line()) ?? \"\"
+	io.write(\"hello {name}...\")
+	int end = time.ticks() + 30 * time.SECOND
+	while fs.info(\"go\") == err NotFound(\"go\") && time.ticks() < end: continue
+	print(if time.ticks() < end: \"done\" else: \"too late\")
+}
+";
+
+#[test]
+fn a_program_shows_text_without_a_line_end_at_once() {
+    let d = Dir::new("prompt");
+    d.file("main.dif", PROMPT);
+    let mut terminal = Terminal::start(&mut d.dif(&["run", "main.dif"]), 100, Shown::Both);
+    terminal.wait_for("name> ");
+    terminal.master.write_all("Zoë\n".as_bytes()).unwrap();
+    terminal.wait_for("hello Zoë...");
+    d.file("go", "");
+    let (text, status) = terminal.finish();
+    assert!(text.ends_with("name> Zoë\nhello Zoë...done\n"), "{text:?}");
+    assert_eq!(status.code(), Some(0));
+}

@@ -1,0 +1,8 @@
+// expect: error[R28] 7:11
+use std.io
+
+void nothing(): print("x")
+
+void main() {
+	io.write(nothing())
+}

@@ -468,6 +468,13 @@ DIF_FN(void, dif_eprint_str, (dif_str s)) {
     fputc('\n', stderr);
     fflush(stderr);
 }
+// Without the end of the line, which would show it in a terminal: there it is written at once.
+DIF_FN(void, dif_write_str, (dif_str s)) {
+    static int terminal = -1;
+    if (terminal < 0) terminal = isatty(1);
+    if (s.n) fwrite(s.p, 1, (size_t)s.n, stdout);
+    if (terminal) fflush(stdout);
+}
 DIF_FN(void, dif_print_int, (int64_t v)) { printf("%" PRId64 "\n", v); }
 DIF_FN(void, dif_print_bool, (bool v)) { puts(v ? "true" : "false"); }
 
