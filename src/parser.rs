@@ -14,6 +14,7 @@ use crate::checker::{closest, extra_type_args, flat, is_c_number};
 use crate::diag::{Diag, Pos};
 use crate::files::C_KEY;
 use crate::lexer::{StrPart, Tok, Token};
+use crate::std_text;
 use crate::value_hint::Unfilled;
 
 pub(crate) mod extern_block;
@@ -5186,8 +5187,8 @@ fn rewrite_dotted(text: &str, with: impl Fn(&str, &str) -> String) -> String {
     out
 }
 
-/// The names the `use` lines bind to modules of the program: what stands before `.` in a
-/// qualified name (R16).
+/// The names the `use` lines bind to modules that are files, of the program or of the standard
+/// library: what stands before `.` in a qualified name (R16).
 fn own_module_names(toks: &[Token]) -> HashSet<String> {
     let mut out = HashSet::new();
     let ident = |k: usize| match toks.get(k).map(|t| &t.tok) {
@@ -5195,7 +5196,9 @@ fn own_module_names(toks: &[Token]) -> HashSet<String> {
         _ => None,
     };
     for (k, t) in toks.iter().enumerate() {
-        if t.tok != Tok::Kw("use") || ident(k + 1).is_some_and(|n| n == "std") {
+        let std = ident(k + 1).is_some_and(|n| n == "std");
+        let is_file = !std || ident(k + 3).is_some_and(|m| std_text::is_whole(m));
+        if t.tok != Tok::Kw("use") || !is_file {
             continue;
         }
         let mut at = k + 1;
@@ -5211,7 +5214,7 @@ fn own_module_names(toks: &[Token]) -> HashSet<String> {
 /// The names a file may write before `.` for a standard type (`io`, `os` and aliases), and
 /// among them those a `use` line binds to `std.io` and to `std.c`.
 fn std_names(toks: &[Token]) -> (HashSet<String>, HashSet<String>, HashSet<String>) {
-    let mut qualifiers: HashSet<String> = ["io", "os"].map(String::from).into();
+    let mut qualifiers: HashSet<String> = ["fs", "io", "os"].map(String::from).into();
     if toks.windows(4).any(is_c_number_before_a_name) {
         qualifiers.insert("c".into());
     }

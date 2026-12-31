@@ -1,0 +1,15 @@
+ok
+ok
+ok
+ok(["a", "c"])
+b Kind.Folder true
+err(IoErr.Other("b/c", "File exists"))
+ok
+err(IoErr.Other("b/c", "Directory not empty"))
+ok
+[]
+IoErr.NotFound("b/a")
+err(IoErr.NotFound("f"))
+err(IoErr.NotFound(""))
+Info{kind: Kind.Link, size: 1, mtime: -1}
+true false

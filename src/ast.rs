@@ -2,6 +2,7 @@
 //! keep the byte offset of their end so diagnostics can quote the source.
 
 use crate::diag::Pos;
+use crate::std_text;
 
 #[derive(Debug, Clone, Default)]
 pub struct Module {
@@ -55,8 +56,18 @@ pub struct UseDecl {
 }
 
 impl UseDecl {
-    /// `io` of `use std.io`.
+    /// `io` of `use std.io`: a standard module with functions that the compiler provides.
     pub fn std_module(&self) -> Option<&str> {
+        self.standard().filter(|m| !std_text::is_whole(m))
+    }
+
+    /// `fs` of `use std.fs`: a standard module that is a file, with `target` like one of the
+    /// program.
+    pub fn std_file(&self) -> Option<&str> {
+        self.standard().filter(|m| std_text::is_whole(m))
+    }
+
+    fn standard(&self) -> Option<&str> {
         match self.path.as_slice() {
             [first, name] if first == "std" => Some(name),
             _ => None,

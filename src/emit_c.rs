@@ -3158,6 +3158,10 @@ impl<'a> Emitter<'a> {
             }
             ExprKind::Ident(name) if self.names.funcs.contains_key(name.as_str()) => {
                 let func = self.names.funcs[name.as_str()];
+                let file = self.files.of_offset(func.pos.offset);
+                if self.files.list[file].std.is_some() {
+                    return self.std_call(func, args, e.pos);
+                }
                 let items = self.args_of(func, args, None);
                 self.apply(&self.cname(func), &items, e.pos)
             }

@@ -341,7 +341,9 @@ fn check_loaded(start: &Start, program: load::Program) -> Result<Front, Checked>
     }
     let imports = checker::imports(&modules);
     let standard = (0..modules.len()).filter(|&k| files.list[k].std.is_some());
-    let used: Vec<usize> = standard.chain(checker::order(&modules)).collect();
+    let own = checker::order(&modules).into_iter();
+    let own = own.filter(|&k| files.list[k].std.is_none());
+    let used: Vec<usize> = standard.chain(own).collect();
     match check_modules(&files, modules, &used, &imports) {
         Ok((modules, mut info)) => {
             let mut hints = std::mem::take(&mut info.hints);

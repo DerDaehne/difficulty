@@ -2,14 +2,9 @@
 use std.os
 
 void main() {
-	switch os.mtime("no-such-file") {
-	case ok ns: print(ns)
-	case err e: print(e)
-	}
-	print((os.mtime(".") ?? 0) > 1_000_000_000_000_000_000)
-	print(os.mtime(".") == os.mtime("."))
 	switch os.cache_dir("a/b") {
 	case ok dir: print(dir)
 	case err e: print(e)
 	}
+	print(os.cache_dir("") == os.cache_dir(""))
 }

@@ -1,0 +1,7 @@
+// expect: error[R4] 6:8
+// `fs.info` replaced `os.mtime`.
+use std.os
+
+void main() {
+	print(os.mtime("a") ?? 0)
+}

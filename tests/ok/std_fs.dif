@@ -1,0 +1,28 @@
+// `std.fs` without `use std.io`: folders, the kinds and an error of each function.
+use std.fs
+
+str told(str path) {
+	switch fs.info(path) {
+	case ok info: return "{path} {info.kind} {info.mtime > 1_000_000_000_000_000_000}"
+	case err e: return "{e}"
+	}
+}
+
+void main() {
+	print(fs.make_dir("b/c/d"))
+	print(fs.make_dir("b/a"))
+	print(fs.make_dir("b/c"))
+	print(fs.list("b"))
+	print(told("b"))
+	print(fs.rename("b/a", "b/c"))
+	print(fs.rename("b/a", "e"))
+	print(fs.remove("b/c"))
+	print(fs.remove(fs.join("b/c/", "/d")))
+	print(fs.list("b/c") ?? ["?"])
+	print(told("b/a"))
+	print(fs.list("f"))
+	print(fs.make_dir(""))
+	fs.Kind kind = Link
+	print(fs.Info{kind, size: 1, mtime: -1})
+	print("{kind == Link} {kind == Other}")
+}

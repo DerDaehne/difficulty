@@ -729,9 +729,14 @@ impl<'a> Emitter<'a> {
                 v[0], v[1],
                 io_err = self.helper(Helper::IoErr)
             ),
-            ("os", "mtime") => format!(
-                "({{ int64_t o_; dif_ioerr x_; {r} r_ = {{0}}; if (dif_os_mtime({}, &o_, &x_)) {{ r_.ok = true; r_.v = o_; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
+            ("os", "fs_names" | "fs_status") => format!(
+                "({{ dif_list *o_; dif_ioerr x_; {r} r_ = {{0}}; if (dif_os_{name}({}, &o_, &x_)) {{ r_.ok = true; r_.v = o_; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
                 v[0],
+                io_err = self.helper(Helper::IoErr)
+            ),
+            ("os", "fs_make_dir" | "fs_remove" | "fs_rename") => format!(
+                "({{ dif_ioerr x_; {r} r_ = {{0}}; if (dif_os_{name}({}, &x_)) {{ r_.ok = true; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
+                v.join(", "),
                 io_err = self.helper(Helper::IoErr)
             ),
             ("os", "cache_dir") => format!(
@@ -758,7 +763,7 @@ impl<'a> Emitter<'a> {
 
     /// An abort in the standard library names the place where the program called it. The place
     /// before comes back however the call ends: the library may have called the caller.
-    fn std_call(&mut self, func: &'a Func, args: &'a [Expr], at: Pos) -> String {
+    pub(super) fn std_call(&mut self, func: &'a Func, args: &'a [Expr], at: Pos) -> String {
         let items = self.args_of(func, args, None);
         let call = self.apply(&self.cname(func), &items, at);
         if self.files.list[self.cur].std.is_some() {

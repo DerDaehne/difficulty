@@ -1,6 +1,6 @@
 # difficulty
 
-> A compiled language that writes like a more pleasant C: C-like syntax, Python-like simplicity,
+> A compiled language that writes like a more pleasant C: Python-like simplicity,
 > one way to write each thing, no silent fallbacks, diagnostics that say how to fix them.
 > Binding: docs/spec.md; codes are rule numbers (R1–R31) or lexical/syntax codes (L, S).
 
@@ -11,13 +11,13 @@ dif check [--json] main.dif    # syntax, names, types; one JSON object per line 
 dif check --hints main.dif     # also notes: H1 parameter copied per call
 dif fix [--hints] path         # apply each `fix` to a file or folder
 dif fmt [--check] path  # tidy, short forms
-dif run main.dif [args]        # compile via C11 and run
+dif run main.dif [args]        # compile and run
 dif build main.dif -o prog     # native program (needs cc, gcc, clang or $CC)
 dif test [path] [filter] [--all] [--json]   # run the `test` blocks, see part 2b
 ```
 
 Exit codes: 0 ok, 1 diagnostics (or an error from `void!E main`), 2 usage error, no C compiler, a
-panic, 3 internal error (C compiler rejects the generated C: a bug in dif).
+panic, 3 internal error (generated C rejected: a bug in dif).
 A diagnostic: `main.dif:3:11: error[R9]: condition is int, not bool` plus `hint: …`.
 One diagnostic per mistake; fix the first, rerun.
 
@@ -40,7 +40,7 @@ void main() {
 
 - A program is functions and `const` declarations, in any order; it starts in `void main()`;
   `try` there needs `void!E main()` (`std.io`: `void!io.IoErr main()`).
-- No statements and no variables outside functions, only `const`.
+- No statements or variables outside functions.
 
 ## Rules of part 1
 
@@ -204,7 +204,7 @@ Output: `Point{x: 1, y: 2} Point{x: 12, y: 4} Point{x: 13, y: 4} 9 Shape.Rect(3,
   `break`, `continue`). Each value takes the type of the place
   of the `if`: `?int a = if c: 3 else: none`; without a place all have one type.
 - **Equality and text (R28).** `==` compares field by field and by variant; text looks like
-  the literal, `str` inside is quoted: `Person{name: "Ada", age: 36}`. `<` does not exist.
+  the literal, `str` inside is quoted. `<` does not exist.
 
 ```dif error R6
 struct Point {
@@ -382,20 +382,21 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
   **A set is `map[K]bool`: `seen[id] = true`**, `if seen.has(id)`; `add` is for numbers.
   `len has remove add keys values`; entries keep insertion order. `m[k]` is not a place: no
   `m[k].f = v`, no `mut m[k]` (R30).
-- **Loops (R11).** `for T x in xs`, `for int i, T x in xs`, `for K k, V v in m` run over the
-  value at the start; writes to `xs` in the body do not show. `for T x in try rs` unpacks a
-  list of `T!E` like `try`.
+- **Loops (R11)** run over the value at the start; writes to `xs` in the body do not show.
+  `for T x in try rs` unpacks a list of `T!E` like `try`; a `[]T!E` goes into a variable first.
 - **Modules (R16).** `use geo` loads `geo.dif` from the start file's folder, `use net.http` `net/http.dif`
   (named `http`); `as` renames; cycles are errors. Only `pub` names are seen outside, as
   `http.get()`, `http.Req{n: 1}`, `http.Code.Ok`; a `pub` signature needs `pub` types. Methods
   stay in their type's module. Generics too: `http.max(1, 3)`. Text forms drop the module.
 - **C (R17).** `extern "math.h" {`, lines like `f64 cbrt(f64 x)`, `}`: numbers and `bool`. `use std.c` has C's
   `int long size_t`: `c.int c.long c.size`. `dif test`, not `check`, compares with the header.
-- **`io`, `os` (R16).** `use std.io` / `use std.os` first. `io.lines()` (only as
-  `for str l in try io.lines()`), `io.read_line()`, `io.read_file(p)`, `io.write_file(p, s)`, `io.copy_file(p, q)`,
-  `io.read_lines(p)`, `io.write_lines(p, ls)`, `io.eprint(x)`, `os.args()`, `os.env(name)`, `os.mtime(p)` (ns), `os.cache_dir(app)`, `os.exit(code)`. Errors are `io.IoErr` (beside an own
-  `pub io.IoErr`, `use io as m`):
-  `NotFound(path)`, `NoPermission(path)`, `InvalidUtf8(path)`, `Other(path, reason)`. A line
+- **`io`, `os`, `fs` (R16).** `use std.io` first. `io.lines()` only as `for str l in try io.lines()`;
+  `io.`: `read_line() read_file(p) write_file(p, s) copy_file(p, q) read_lines(p) write_lines(p, ls) eprint(x)`;
+  `os.`: `args() env(name) cache_dir(app) exit(code)`; `fs.`: `list(dir)` sorted names, `info(p)`
+  an `fs.Info` (`kind`: `File Folder Link Other`, `size`, `mtime` in ns; follows no link),
+  `make_dir(p)` with parents, `remove(p)` no full folder, `rename(p, q)` never overwrites, `join(dir, name)`.
+  Errors are `io.IoErr` (beside an own `pub io.IoErr`, `use io as m`):
+  `NotFound(path) NoPermission(path) InvalidUtf8(path) Other(path, reason)`. A line
   loses a trailing `\r`. A `str` is always valid UTF-8.
 - **Text (R28).** `[1, 2]`, `["a"]`, `{"k": 1}`, `['a']`: `str` and `rune` inside are quoted;
   `==` works on all, `<` only on numbers, `rune`, `str`.
@@ -415,7 +416,7 @@ print(xs[i])
 - **Function type** `R(T1, mut T2)`: a type like any other (parameter, variable, field, element,
   return type). A `?` or `!E` before `(` belongs to `R`: an optional function is `?(void())`, a list
   `[](int(int))`, a map `map[str](int(int))`; or name it: `typedef int(int) Fn`, then `[]Fn`
-  (`typedef T Name` at the top level, any type, a second name, not a new type). Call it with
+  (top level, any type, a second name, not a new type). Call it with
   `f(x)`, `h.on_press(x)`, `ops[0](x)`; `mut` where the type says.
 - **Literal** `T x: value`, each parameter with its type: `Item a, Item b: a.n > b.n`, without parameters
   `(): f(1)`. The place or value tells the return type; if needless, R26 (needed:
@@ -432,9 +433,8 @@ print(xs[i])
   copies. A literal cannot call itself: use a named function.
 - **Equality and text.** Same literal (source place) and equal captured values; `print(f)` shows
   `fn@main.dif:12:5` for a literal, the name for a named function or constructor (`add`, `Shape.Box`).
-- **Effect (R13).** A call has an effect if its function or one of its literals does (`print`, a call
-  with effect).
-  A call of a stored function has an effect.
+- **Effect (R13).** A call has an effect if its function or one of its literals does (`print`, such a
+  call); that of a stored function always has.
 
 ```dif
 int sum_with([]int xs, int(int) f) {

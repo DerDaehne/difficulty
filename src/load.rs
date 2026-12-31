@@ -123,6 +123,7 @@ pub(crate) fn load(start: &Start, source: &dyn Source) -> Program {
     let id = source.identity(Path::new(start.path)).ok();
     loader.add(start.path.to_string(), start_name(start), start.bytes, id);
     loader.follow_uses();
+    loader.add_standard_files();
     loader.reread();
     value_hint::fill(&mut loader.out.files);
     let diags = loader.out.files.iter_mut();
@@ -218,6 +219,27 @@ impl Loader<'_> {
         }
     }
 
+    /// The modules of the standard library that are files, behind those of the program.
+    fn add_standard_files(&mut self) {
+        for &std in std_text::WHOLE {
+            let Some(text) = self.source.standard(std) else {
+                continue;
+            };
+            let index = self.out.files.len();
+            let decls = (self.out.files.iter_mut()).flat_map(|f| &mut f.module.decls);
+            let uses = decls.filter_map(|d| match d {
+                Decl::Use(u) if u.std_file() == Some(std) => Some(u),
+                _ => None,
+            });
+            if uses.map(|u| u.target = Some(index)).count() == 0 {
+                continue;
+            }
+            let (path, dotted) = (format!("<std.{std}>"), format!("std.{std}"));
+            self.add(path, dotted, text.as_bytes(), None);
+            self.out.files[index].std = Some(std);
+        }
+    }
+
     /// The functions of the standard library that the program calls and that are written in
     /// difficulty, as files behind its own.
     fn add_standard(&mut self) {
@@ -245,7 +267,7 @@ impl Loader<'_> {
         while let Some(&(file, from)) = stack.last() {
             let decls = &self.out.files[file].module.decls;
             let next = (decls.iter().enumerate().skip(from)).find_map(|(k, d)| match d {
-                Decl::Use(u) if u.std_module().is_none() => Some((k, u.clone())),
+                Decl::Use(u) if u.std_module().or(u.std_file()).is_none() => Some((k, u.clone())),
                 _ => None,
             });
             let Some((k, u)) = next else {

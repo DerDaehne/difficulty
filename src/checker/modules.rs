@@ -341,7 +341,9 @@ impl<'a> Checker<'a> {
         let names = &self.stored[target];
         let public = &self.whole.modules[target].public;
         let declared = self.declared_at(names, name);
-        if let Some(at) = declared.filter(|_| !public.contains(name)) {
+        // nobody can make a name of the standard library public
+        let own = self.whole.files.list[target].std.is_none();
+        if let Some(at) = declared.filter(|_| own && !public.contains(name)) {
             self.not_public(target, name, at, pos);
         } else if let Some(t) = self.typedef_of(&written) {
             self.report_typedef(&written, pos, t, None, None);

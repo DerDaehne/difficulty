@@ -1,0 +1,52 @@
+use std.io
+use std.os
+
+pub enum Kind {
+	File
+	Folder
+	Link
+	Other
+}
+
+pub struct Info {
+	Kind kind
+	int size
+	int mtime
+}
+
+pub []str!io.IoErr list(str dir) {
+	[]str names = try os.fs_names(dir)
+	names.sort()
+	return names
+}
+
+pub Info!io.IoErr info(str path) {
+	[]int status = try os.fs_status(path)
+	return Info{kind: kind_of(status[0]), size: status[1], mtime: status[2]}
+}
+
+// The file type bits of `st_mode`: every system uses the same values.
+Kind kind_of(int mode) {
+	switch mode & 0xf000 {
+	case 0x8000: return File
+	case 0x4000: return Folder
+	case 0xa000: return Link
+	default: return Other
+	}
+}
+
+pub void!io.IoErr make_dir(str path): os.fs_make_dir(path)
+
+pub void!io.IoErr remove(str path): os.fs_remove(path)
+
+pub void!io.IoErr rename(str from, str to): os.fs_rename(from, to)
+
+pub str join(str dir, str name) {
+	if dir == "": return name
+	if name == "": return dir
+	str start = dir
+	while start.ends_with("/"): start = start.slice(0, start.len() - 1)
+	str end = name
+	while end.starts_with("/"): end = end.slice(1, end.len())
+	return "{start}/{end}"
+}

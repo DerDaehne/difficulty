@@ -1,25 +1,22 @@
-//! `os.mtime` and `os.cache_dir` (spec §4.6). Every run has an environment of its own, so no test
+//! `os.cache_dir` (spec §4.6). Every run has an environment of its own, so no test
 //! reaches the cache folder of the user.
 
-use std::fs::{self, File, FileTimes};
+use std::fs;
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
+use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::OnceLock;
-use std::time::{Duration, SystemTime};
 
 mod dif_command;
 
-/// `o mtime <path>`, `o cache <app>`, or `o nul`: an app name with a NUL.
+/// `o cache <app>`, or `o nul`: an app name with a NUL.
 const PROGRAM: &str = r#"use std.io
 use std.os
 
 void!io.IoErr main() {
 	[]str args = os.args()
-	if args[0] == "mtime" {
-		print(try os.mtime(args[1]))
-	} else if args[0] == "cache" {
+	if args[0] == "cache" {
 		print(try os.cache_dir(args[1]))
 	} else {
 		print(try os.cache_dir("a\u{0}b"))
@@ -80,64 +77,6 @@ fn mode(path: &Path) -> u32 {
 
 fn is_empty(dir: &Path) -> bool {
     fs::read_dir(dir).unwrap().next().is_none()
-}
-
-fn set_mtime(path: &Path, time: SystemTime) {
-    let times = FileTimes::new().set_modified(time);
-    File::open(path).unwrap().set_times(times).unwrap();
-}
-
-/// Nanoseconds as the file system stored them: it may keep fewer digits than were set.
-fn stored_nanos(path: &Path) -> i128 {
-    let file = fs::metadata(path).unwrap();
-    i128::from(file.mtime()) * 1_000_000_000 + i128::from(file.mtime_nsec())
-}
-
-#[test]
-fn test_mtime_is_nanoseconds_since_1970_and_follows_links() {
-    let dir = fresh_dir("os-mtime");
-    fs::write(dir.join("f"), "x").unwrap();
-    fs::create_dir(dir.join("d")).unwrap();
-    symlink("f", dir.join("link")).unwrap();
-    let after = SystemTime::UNIX_EPOCH + Duration::new(1_000_000_000, 123_456_789);
-    let before = SystemTime::UNIX_EPOCH - Duration::new(1_000, 250_000_000);
-    for (file, asked, time, seconds) in [
-        ("f", "f", after, 1_000_000_000),
-        ("f", "link", after, 1_000_000_000),
-        ("d", "d", after, 1_000_000_000),
-        ("f", "f", before, -1_001),
-    ] {
-        set_mtime(&dir.join(file), time);
-        let nanos = stored_nanos(&dir.join(file));
-        assert_eq!(nanos.div_euclid(1_000_000_000), seconds, "{asked}");
-        let out = command(&dir, &["mtime", asked]).output().unwrap();
-        assert_prints(&out, &nanos.to_string());
-    }
-}
-
-#[test]
-fn test_mtime_that_does_not_fit_an_int_is_an_error() {
-    let dir = fresh_dir("os-mtime-far");
-    fs::write(dir.join("f"), "x").unwrap();
-    let year_2286 = SystemTime::UNIX_EPOCH + Duration::from_secs(10_000_000_000);
-    set_mtime(&dir.join("f"), year_2286);
-    if i64::try_from(stored_nanos(&dir.join("f"))).is_ok() {
-        eprintln!("skipped: this file system does not store the year 2286");
-        return;
-    }
-    let out = command(&dir, &["mtime", "f"]).output().unwrap();
-    let reason = "Value too large for defined data type";
-    assert_io_error(&out, &format!("Other(\"f\", \"{reason}\")"));
-}
-
-#[test]
-fn test_mtime_of_a_missing_file_is_not_found() {
-    let dir = fresh_dir("os-mtime-missing");
-    symlink("gone", dir.join("dangling")).unwrap();
-    for path in ["no", "dangling", ""] {
-        let out = command(&dir, &["mtime", path]).output().unwrap();
-        assert_io_error(&out, &format!("NotFound(\"{path}\")"));
-    }
 }
 
 #[test]
@@ -283,23 +222,26 @@ fn test_programs_that_ask_at_the_same_time_all_get_the_folder() {
 
 #[test]
 fn test_error_of_os_is_the_io_error_in_every_file_of_the_program() {
-    let age = "pub int age(str path) {\n\treturn os.mtime(path) ?? -1\n}\n";
-    let main = "\nint!io.IoErr missing() {\n\treturn try os.mtime(\"no\")\n}\n\nvoid main() {\n\tprint(ages.age(\"no\"))\n\tprint(missing())\n\tprint(missing() == os.mtime(\"no\"))\n}\n";
+    let folder = "pub str folder(str app) {\n\treturn os.cache_dir(app) ?? \"none\"\n}\n";
+    let main = "\nstr!io.IoErr missing() {\n\treturn try os.cache_dir(\"\")\n}\n\nvoid main() {\n\tprint(folders.folder(\"\"))\n\tprint(missing())\n\tprint(missing() == os.cache_dir(\"\"))\n}\n";
     for (k, uses) in [
-        "use ages\nuse std.io\nuse std.os\n",
-        "use std.os\nuse std.io\nuse ages\n",
+        "use folders\nuse std.io\nuse std.os\n",
+        "use std.os\nuse std.io\nuse folders\n",
     ]
     .iter()
     .enumerate()
     {
         let dir = fresh_dir(&format!("os-modules-{k}"));
-        fs::write(dir.join("ages.dif"), format!("use std.os\n\n{age}")).unwrap();
+        fs::write(dir.join("folders.dif"), format!("use std.os\n\n{folder}")).unwrap();
         fs::write(dir.join("main.dif"), format!("{uses}{main}")).unwrap();
         let out = dif_command::dif()
             .args(["run", "main.dif"])
             .current_dir(&dir)
             .output()
             .unwrap();
-        assert_prints(&out, "-1\nerr(IoErr.NotFound(\"no\"))\ntrue");
+        assert_prints(
+            &out,
+            "none\nerr(IoErr.Other(\"\", \"the app name is empty\"))\ntrue",
+        );
     }
 }

@@ -657,7 +657,7 @@ fn std_modules() {
     );
     assert_eq!(
         diags("use std.json\n"),
-        ["1:9 R16 unknown standard module `json` | available: c, io, os"]
+        ["1:9 R16 unknown standard module `json` | available: c, fs, io, os"]
     );
     assert_eq!(
         diags("void main() {\n    for str line in io.lines() {\n        print(line)\n    }\n}\n"),
@@ -685,7 +685,6 @@ fn std_modules() {
     );
     for (module, wrong, right) in [
         ("io", "copy_fil", "copy_file"),
-        ("os", "mtim", "mtime"),
         ("os", "cachedir", "cache_dir"),
     ] {
         assert_eq!(
@@ -699,18 +698,14 @@ fn std_modules() {
     }
     // `os` returns `io.IoErr` too: only a file that writes the name needs `use std.io`
     assert_eq!(
-        diags("use std.os\n\nvoid main() {\n    int t = os.mtime(\"a\")\n    print(t)\n}\n"),
-        ["4:13 R8 expected int, found int!io.IoErr | a value may be missing: os.mtime(\"a\") ?? …, or switch"]
+        diags("use std.os\n\nvoid main() {\n    str t = os.cache_dir(\"a\")\n    print(t)\n}\n"),
+        ["4:13 R8 expected str, found str!io.IoErr | a value may be missing: os.cache_dir(\"a\") ?? …, or switch"]
     );
     assert_eq!(
-        diags("use std.os\n\nvoid!io.IoErr main() {\n    print(try os.mtime(\"a\"))\n}\n"),
+        diags("use std.os\n\nvoid!io.IoErr main() {\n    print(try os.cache_dir(\"a\"))\n}\n"),
         ["3:1 R16 `io` is not imported | add use std.io at the top of the file"]
     );
-    for call in [
-        "io.copy_file(\"a\", \"b\")",
-        "os.cache_dir(\"a\")",
-        "os.mtime(\"a\")",
-    ] {
+    for call in ["io.copy_file(\"a\", \"b\")", "os.cache_dir(\"a\")"] {
         assert_eq!(
             diags(&format!("use std.io\nuse std.os\n\nvoid main() {{\n    {call}\n    _ = os.args()\n}}\n")),
             [format!("5:5 R13 result of `{call}` is never used | use it with try, ?? or switch, or discard it explicitly with `_ = {call}`")]
@@ -720,7 +715,7 @@ fn std_modules() {
         let src = "use std.io\nuse std.os\n\nstruct S {\n    bool b = (CALL) == (CALL)\n}\n\nvoid main() {\n    print(S{})\n    io.eprint(1)\n    _ = os.args()\n}\n";
         diags(&src.replace("CALL", call)).len()
     };
-    assert_eq!(default("os.mtime(\"a\")"), 0);
+    assert_eq!(default("io.read_file(\"a\")"), 0);
     assert_eq!(default("os.cache_dir(\"a\")"), 2);
     assert_eq!(default("io.copy_file(\"a\", \"b\")"), 2);
     // reading is a stream: `io.lines()` only as the source of a loop, results need `try`

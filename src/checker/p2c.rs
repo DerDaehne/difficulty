@@ -7,7 +7,7 @@ use crate::files::{foreign_key, C_KEY, IO_ERR, IO_ERR_KEY};
 use missing::interpolatable;
 
 /// The standard modules (R16).
-pub const STD_MODULES: &[&str] = &["c", "io", "os"];
+pub const STD_MODULES: &[&str] = &["c", "fs", "io", "os"];
 
 /// Signature of a builtin method or function (§4).
 struct Sig {
@@ -74,7 +74,7 @@ const IO_FUNCS: &[&str] = &[
     "write_lines",
     "eprint",
 ];
-const OS_FUNCS: &[&str] = &["args", "exit", "env", "mtime", "cache_dir"];
+const OS_FUNCS: &[&str] = &["args", "exit", "env", "cache_dir"];
 
 impl<'a> Checker<'a> {
     // ---- use std.… (R16) ----
@@ -1458,8 +1458,23 @@ impl<'a> Checker<'a> {
             ("os", "args") => Some((vec![], self.list(st), false)),
             ("os", "exit") => Some((vec![int], Ty::Void, true)),
             ("os", "env") => Some((vec![st], self.opt(st), false)),
-            ("os", "mtime") => Some((vec![st], self.res(int, io_err), false)),
             ("os", "cache_dir") => Some((vec![st], self.res(st, io_err), true)),
+            ("os", "mtime") => return self.mtime_moved(e, args),
+            // what `std/fs.dif` is made of; no program can name it
+            ("os", "fs_names") if self.in_library() => {
+                let names = self.list(st);
+                Some((vec![st], self.res(names, io_err), false))
+            }
+            ("os", "fs_status") if self.in_library() => {
+                let numbers = self.list(int);
+                Some((vec![st], self.res(numbers, io_err), false))
+            }
+            ("os", "fs_make_dir" | "fs_remove") if self.in_library() => {
+                Some((vec![st], self.res(Ty::Void, io_err), true))
+            }
+            ("os", "fs_rename") if self.in_library() => {
+                Some((vec![st, st], self.res(Ty::Void, io_err), true))
+            }
             _ if written.is_some() => written.map(|id| {
                 let f = &self.fns[id];
                 (f.params.iter().map(|p| p.ty).collect(), f.ret, false)
@@ -1511,6 +1526,26 @@ impl<'a> Checker<'a> {
             };
         }
         self.module_effect(e, Ty::Void, true)
+    }
+
+    /// Is this file one of the standard library?
+    fn in_library(&self) -> bool {
+        self.whole.files.list[self.cur_mod].std.is_some()
+    }
+
+    /// `os.mtime(p)`, which `fs.info(p)` replaced. No fix: that follows no links.
+    fn mtime_moved(&mut self, e: &'a Expr, args: &'a [Expr]) -> (Ty, Val) {
+        for a in args {
+            self.rvalue(a);
+        }
+        let path = args.first().map_or("path", |a| self.text(a));
+        let hint = format!(
+            "with `use std.fs`, fs.info({}) gives an fs.Info with the field mtime; it follows no link",
+            flat(path)
+        );
+        let msg = "`os` has no function `mtime`: `fs.info` says when a file was changed";
+        self.err("R4.no_function", e.pos, msg, Some(hint));
+        (Ty::Err, Val::Runtime)
     }
 
     /// The function `name` of a standard module, if it is written in difficulty.

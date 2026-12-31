@@ -1,6 +1,6 @@
 //! The part of the standard library that is written in difficulty: `std/*.dif`, embedded in the
-//! compiler. A program gets a file of it only if it calls a function of that file, and of the
-//! file only the functions it needs.
+//! compiler. A program gets a file of it only if it uses a module of `WHOLE` or calls a function
+//! of another file, and of that file only the functions it needs.
 
 use std::collections::HashSet;
 
@@ -10,7 +10,18 @@ use crate::lexer::{self, StrPart, Tok, Token};
 use crate::parser;
 
 /// The embedded files by standard module.
-const TEXTS: &[(&str, &str)] = &[("io", include_str!("../std/io.dif"))];
+const TEXTS: &[(&str, &str)] = &[
+    ("fs", include_str!("../std/fs.dif")),
+    ("io", include_str!("../std/io.dif")),
+];
+
+/// The modules without a function that the compiler provides. The loader takes such a file into
+/// the program like a module of the program, so it may declare types too.
+pub(crate) const WHOLE: &[&str] = &["fs"];
+
+pub(crate) fn is_whole(module: &str) -> bool {
+    WHOLE.contains(&module)
+}
 
 pub(crate) fn embedded(module: &str) -> Option<&'static str> {
     TEXTS.iter().find(|t| t.0 == module).map(|t| t.1)
@@ -99,7 +110,7 @@ pub(crate) fn needed<'a>(
     if !modules.iter().any(|m| std_uses(m.0).next().is_some()) {
         return Vec::new();
     }
-    let known = STD_MODULES.iter();
+    let known = STD_MODULES.iter().filter(|std| !is_whole(std));
     let texts: Vec<Text> = known
         .filter_map(|std| Some(Text::read(std, text_of(std)?)))
         .collect();
@@ -189,7 +200,13 @@ mod tests {
         let embedded: Vec<&str> = TEXTS.iter().map(|t| t.0).collect();
         assert_eq!(embedded, names);
         for (std, src) in TEXTS {
-            assert_eq!(check_hints(std, src.as_bytes()), [], "{std}");
+            // only the file of the library may name what the compiler keeps for it
+            let user = format!("use std.{std}\n\nvoid main() {{\n}}\n");
+            let checked = match is_whole(std) {
+                true => user.as_str(),
+                false => *src,
+            };
+            assert_eq!(check_hints(std, checked.as_bytes()), [], "{std}");
             let start = Start::single(std, src.as_bytes());
             assert_eq!(format_program(&start, &Memory::default()).unwrap(), *src);
         }

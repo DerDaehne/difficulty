@@ -2333,7 +2333,7 @@ Teil 2b legt fest:
 
 Teil 2c legt fest:
 
-- Eine eingebaute Methode hat eine Wirkung, wenn die Tabellen in §4 sie als „ändert“ führen (`push`, `sort`, `remove` …); ebenso `print`, `io.eprint`, `io.write_file`, `io.copy_file`, `os.cache_dir` und `os.exit`. Alle anderen (`len`, `trim`, `slice`, …) haben keine: ein Aufruf als Anweisung ohne Verwendung des Ergebnisses ist `R13`. Ergebnisse vom Typ `?T` (`xs.pop()`, `s.find("x")`) und `T!E` (`io.read_file`, `os.mtime`) werden immer verwendet (Teil 2b), auch wenn die Methode `self` ändert: `_ = xs.pop()`.
+- Eine eingebaute Methode hat eine Wirkung, wenn die Tabellen in §4 sie als „ändert“ führen (`push`, `sort`, `remove` …); ebenso `print`, `io.eprint`, `io.write_file`, `io.copy_file`, `os.cache_dir`, `fs.make_dir`, `fs.remove`, `fs.rename` und `os.exit`. Alle anderen (`len`, `trim`, `slice`, …) haben keine: ein Aufruf als Anweisung ohne Verwendung des Ergebnisses ist `R13`. Ergebnisse vom Typ `?T` (`xs.pop()`, `s.find("x")`) und `T!E` (`io.read_file`, `fs.info`) werden immer verwendet (Teil 2b), auch wenn die Methode `self` ändert: `_ = xs.pop()`.
 
 Teil 2d legt fest (Funktionsliterale, R26):
 
@@ -2629,10 +2629,10 @@ use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;
 
 **Standardbibliothek.**
 
-- `use std.io` und `use std.os` machen den Namen `io` bzw. `os` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.IoErr`, `io.IoErr.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.IoErr` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.IoErr`; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `IoErr`, heißt der Standardtyp in Meldungen `std.io.IoErr`; in einer Datei mit `use std.io` ist `io.IoErr` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
-- Ein Modul, das nicht existiert (`use std.json`), ist `R16` am Namen, Meldung `` unknown standard module `json` ``, Hinweis `available: c, io, os`. Die Platte wird für `std.…` nie gelesen.
-- Ein Teil der Funktionen ist selbst in difficulty geschrieben (`std/*.dif` im Compiler). Das ist nirgends zu sehen: Meldungen stehen am Aufruf, und ein Abbruch in einer solchen Funktion nennt die Stelle, an der das Programm sie aufruft (R14).
-- Die Benutzung von `io.…` oder `os.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file` (nach einem Alias `` `io` is imported as `sio` ``). `use std.c` bringt nur Typen und keine Funktionen (R17). Ein Name `io`, `os` oder `c` als Variable, Parameter oder Funktion ist `R4`, sobald das passende `use std.…` ohne `as` in der Datei steht.
+- `use std.io`, `use std.os` und `use std.fs` machen den Namen `io`, `os` bzw. `fs` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.IoErr`, `io.IoErr.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.IoErr` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.IoErr`; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `IoErr`, heißt der Standardtyp in Meldungen `std.io.IoErr`; in einer Datei mit `use std.io` ist `io.IoErr` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
+- Ein Modul, das nicht existiert (`use std.json`), ist `R16` am Namen, Meldung `` unknown standard module `json` ``, Hinweis `available: c, fs, io, os`. Die Platte wird für `std.…` nie gelesen.
+- Ein Teil der Funktionen ist selbst in difficulty geschrieben (`std/*.dif` im Compiler). Das ist nirgends zu sehen: Meldungen stehen am Aufruf, und ein Abbruch in einer solchen Funktion nennt die Stelle, an der das Programm sie aufruft (R14). Ganz so geschrieben ist `std.fs`: seine Namen gelten wie die eines eigenen Moduls (`fs.join` ist auch ein Funktionswert, Meldungen nennen den Typ `std.fs.Info`); was es nicht zeigt, gibt es für ein Programm nicht (`R4`).
+- Die Benutzung von `io.…`, `os.…` oder `fs.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file` (nach einem Alias `` `io` is imported as `sio` ``). `use std.c` bringt nur Typen und keine Funktionen (R17). Ein Name `io`, `os`, `fs` oder `c` als Variable, Parameter oder Funktion ist `R4`, sobald das passende `use std.…` ohne `as` in der Datei steht.
 - Die Textform eines Typs aus einem Modul nennt ihn ohne Modul (`IoErr.NotFound("a.txt")`, R28).
 
 **Laden.**
@@ -4514,7 +4514,7 @@ enum IoErr {
 }
 ```
 
-`reason` ist der Text des Betriebssystems; er ist nicht festgelegt. `path` ist bei stdin `"<stdin>"`. Von außen heißt der Typ `io.IoErr`. Auch `os.mtime` und `os.cache_dir` liefern ihn; `use std.io` braucht eine Datei dafür nur, wenn sie seinen Namen schreibt (sonst `R16`).
+`reason` ist der Text des Betriebssystems; er ist nicht festgelegt. `path` ist bei stdin `"<stdin>"`. Von außen heißt der Typ `io.IoErr`. Auch `os.cache_dir` und die Funktionen von `fs` (§4.6a) liefern ihn; `use std.io` braucht eine Datei dafür nur, wenn sie seinen Namen schreibt (sonst `R16`).
 
 | Signatur | Verhalten | Wirkung |
 |---|---|---|
@@ -4529,14 +4529,13 @@ enum IoErr {
 | `[]str os.args()` | die Argumente des Programms ohne den Programmnamen; bei `dif run` alles hinter dem Dateinamen (§0.4) | |
 | `void os.exit(int code)` | schreibt stdout und stderr, beendet das Programm mit Exit-Code `code` (0 … 255, sonst Abbruch); `defer` läuft nicht (R23) | beendet |
 | `?str os.env(str name)` | der Wert der Umgebungsvariablen; `none`, wenn sie nicht gesetzt ist, `some("")`, wenn sie leer ist | |
-| `int!io.IoErr os.mtime(str path)` | wann der Inhalt der Datei oder des Ordners zuletzt geändert wurde, in Nanosekunden seit dem 1. Januar 1970 UTC, davor negativ; folgt Links; so genau, wie das Dateisystem es speichert; passt die Zeit nicht in ein `int` (ab dem Jahr 2262), ist das `Other` | |
 | `str!io.IoErr os.cache_dir(str app)` | der Ordner für Zwischenergebnisse des Programms `app`; er besteht danach (siehe „Cache-Ordner“ unten) | legt fehlende Ordner an |
 
 **Eingabe ist ein Strom.** stdin gehört dem Programm genau einmal; `io.lines()` und `io.read_line()` teilen eine Leseposition und lesen Zeile für Zeile erst, wenn sie gebraucht werden (nicht vorab). Die Schleife über `io.lines()` liest bei jedem Durchlauf eine Zeile (sie ist vom Schnappschuss in R11 ausgenommen); nach einem `break` liest `io.read_line()` oder eine zweite `io.lines()`-Schleife die nächste ungelesene Zeile. Eine Zeile mit ungültigem UTF-8 wird dabei verbraucht. stdout wird vor jedem Lesen geschrieben (§4.1).
 
 **Argumente und Umgebung.** Ein Argument oder ein Wert von `os.env`, der kein gültiges UTF-8 ist, bricht ab: `invalid UTF-8 in argument <i>` (Index ab 0 in `os.args()`) bzw. `invalid UTF-8 in environment variable <name>`. Der Abbruch geschieht im Aufruf von `os.args()` bzw. `os.env(name)` (Position und Meldung in der Tabelle von R14), nicht erst beim Benutzen des Wertes.
 
-`io.read_line`, `io.write_file`, `io.copy_file`, `io.write_lines`, `io.eprint`, `os.cache_dir` und `os.exit` haben eine Wirkung (R13); `io.read_file`, `io.read_lines`, `os.args`, `os.env` und `os.mtime` nicht: ihr Ergebnis wird verwendet. Der Fehler `io.IoErr.NotFound(path)` entsteht, wenn die Datei fehlt, `NoPermission(path)`, wenn das Betriebssystem den Zugriff verweigert, `InvalidUtf8(path)`, wenn der Inhalt kein gültiges UTF-8 ist, sonst `Other(path, reason)`.
+`io.read_line`, `io.write_file`, `io.copy_file`, `io.write_lines`, `io.eprint`, `os.cache_dir` und `os.exit` haben eine Wirkung (R13); `io.read_file`, `io.read_lines`, `os.args` und `os.env` nicht: ihr Ergebnis wird verwendet. Der Fehler `io.IoErr.NotFound(path)` entsteht, wenn die Datei fehlt, `NoPermission(path)`, wenn das Betriebssystem den Zugriff verweigert, `InvalidUtf8(path)`, wenn der Inhalt kein gültiges UTF-8 ist, sonst `Other(path, reason)`.
 
 **Schreiben.** Scheitern `io.write_file`, `io.copy_file` oder `io.write_lines` an einer Datei, steht ihr alter Inhalt unverändert da, und es entsteht keine neue Datei; `reason` ist der Grund des ersten Fehlschlags.
 
@@ -4602,6 +4601,7 @@ Ausgabe: `["one", "", "three"]`, `IoErr.NotFound("no-such-dir/lines.txt")`.
 Eine Datei kopieren; die Kopie ist nicht älter als die Quelle:
 
 ```dif
+use std.fs
 use std.io
 use std.os
 
@@ -4609,7 +4609,7 @@ void!io.IoErr main() {
 	try io.write_file("a.txt", "one\n")
 	try io.copy_file("a.txt", "b.txt")
 	print(try io.read_file("b.txt") == "one\n")
-	print(try os.mtime("b.txt") >= try os.mtime("a.txt"))
+	print((try fs.info("b.txt")).mtime >= (try fs.info("a.txt")).mtime)
 	print(io.copy_file("a.txt", "a.txt"))
 	print(os.cache_dir("my/app"))
 }
@@ -4655,6 +4655,89 @@ void main() {
 ```
 main.dif:2:18: error[R16]: `io` is not imported
   hint: add use std.io at the top of the file
+```
+
+### 4.6a `fs`
+
+`use std.fs` lädt das Modul für Ordner und Dateien (R16). Jeder Fehler ist ein `io.IoErr` (§4.6) mit dem Pfad, an dem es scheiterte.
+
+```text
+enum Kind {
+    File
+    Folder
+    Link
+    Other
+}
+
+struct Info {
+    Kind kind
+    int size
+    int mtime
+}
+```
+
+| Signatur | Verhalten | Wirkung |
+|---|---|---|
+| `[]str!io.IoErr fs.list(str dir)` | die Namen im Ordner `dir`, nach Bytes sortiert, ohne `.` und `..`; nur die Namen, nicht die Pfade (dafür `join`). Ist ein Name kein gültiges UTF-8, ist das ganze Ergebnis `InvalidUtf8(dir)` | |
+| `fs.Info!io.IoErr fs.info(str path)` | was unter `path` steht. Einem Link wird nicht gefolgt: er ist ein `Link` mit eigener Größe und Zeit; wer durch Ordner läuft, gerät so nie in einen Kreis. `Other` ist alles andere (Gerät, Pipe, Socket). `size` sind Bytes. `mtime` ist, wann der Inhalt zuletzt geändert wurde, in Nanosekunden seit dem 1. Januar 1970 UTC, davor negativ, so genau, wie das Dateisystem es speichert; passt die Zeit nicht in ein `int` (ab dem Jahr 2262), ist das `Other` | |
+| `void!io.IoErr fs.make_dir(str path)` | legt den Ordner an und die fehlenden darüber, mit den Rechten `0777` ohne die Bits der `umask`. Gibt es ihn schon, auch über einen Link, ist es kein Fehler. Steht etwas anderes im Weg, nennt der Fehler dieses: `Other("a/file", "Not a directory")`; die Ordner davor sind dann angelegt | legt Ordner an |
+| `void!io.IoErr fs.remove(str path)` | löscht eine Datei, einen Link (nie sein Ziel) oder einen leeren Ordner; ein Ordner mit Inhalt ist `Other` | löscht |
+| `void!io.IoErr fs.rename(str from, str to)` | gibt der Datei, dem Link oder dem Ordner `from` den Pfad `to` (siehe „Umbenennen“ unten) | benennt um |
+| `str fs.join(str dir, str name)` | `dir` und `name` mit genau einem `/` dazwischen, gleich wie viele an dieser Stelle stehen: `join("a/", "/b")` ist `a/b`, `join("/", "b")` ist `/b`; ist einer der beiden leer, ist es der andere | |
+
+Ein leerer Pfad ist `NotFound("")`. Ein Pfad mit einem NUL-Zeichen ist `Other(path, reason)`; er wird nie abgeschnitten.
+
+**Umbenennen.** `fs.rename` überschreibt nichts. Gibt es `to`, ist das `Other(to, "File exists")`, auch wenn `to` eine Datei mit demselben Inhalt, ein leerer Ordner oder `from` selbst ist. Prüfen und Umbenennen sind ein Schritt des Betriebssystems: auch was ein anderes Programm im selben Augenblick anlegt, bleibt stehen. Kann das Dateisystem das nicht, bekommt eine Datei zuerst den zweiten Namen `to` (was ebenfalls scheitert, wenn es `to` gibt) und verliert dann den ersten; geht auch das nicht oder ist `from` dort ein Ordner, ist es ein Fehler `Other`. Der Fehler nennt `from`, wenn es `from` nicht gibt, sonst `to`; in ein anderes Dateisystem lässt sich nicht umbenennen (`Other`).
+
+**`os.mtime` gibt es nicht mehr.** Der Aufruf ist `R4`, der Hinweis nennt `fs.info`. Einen Fix gibt es nicht: `os.mtime` folgte Links, `fs.info` tut es nicht.
+
+```dif
+use std.fs
+use std.io
+
+void!io.IoErr main() {
+	try fs.make_dir("shop/old")
+	try io.write_file("shop/b.txt", "pears")
+	try io.write_file("shop/a.txt", "apples")
+	[]str names = try fs.list("shop")
+	for str name in names {
+		fs.Info info = try fs.info(fs.join("shop", name))
+		switch info.kind {
+		case File: print("{name} {info.size}")
+		case Folder: print("{name}/")
+		case Link, Other: print("{name}?")
+		}
+	}
+	print(fs.rename("shop/a.txt", "shop/b.txt"))
+	try fs.rename("shop/a.txt", "shop/old/a.txt")
+	print(fs.remove("shop/old"))
+	try fs.remove("shop/old/a.txt")
+	print(try fs.list("shop/old"))
+	print(fs.info("shop/a.txt"))
+}
+```
+
+```
+a.txt 6
+b.txt 5
+old/
+err(IoErr.Other("shop/b.txt", "File exists"))
+err(IoErr.Other("shop/old", "Directory not empty"))
+[]
+err(IoErr.NotFound("shop/a.txt"))
+```
+
+```dif error R4
+use std.os
+
+void main() {
+	print(os.mtime("a.txt") ?? 0)
+}
+```
+
+```
+main.dif:4:8: error[R4]: `os` has no function `mtime`: `fs.info` says when a file was changed
+  hint: with `use std.fs`, fs.info("a.txt") gives an fs.Info with the field mtime; it follows no link
 ```
 
 ### 4.7 Listen mit Funktionsargument (Teil 2d)
