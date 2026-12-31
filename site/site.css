@@ -66,6 +66,20 @@ pre code { display: block; font: inherit; }
 /* A message hangs from the exact column the compiler names. The stroke is the mark's own. */
 .message { position: relative; display: block; margin: 0 0 var(--rk-space-m) calc((3.5 + var(--column)) * 1ch); padding: 2px 0 2px 1.5ch; border-left: 3px solid var(--rk-status-error-full); max-width: 62ch; }
 
+/* A tutorial program has three-digit line numbers, and a plus at each line the chapter before did not have. */
+.marked .line { padding-left: calc((8 + var(--indent)) * 1ch); }
+.marked .line::before { width: 5ch; margin-left: -6ch; margin-right: 1ch; content: counter(line) '\a0\a0'; }
+.marked .new::before { content: counter(line) '\a0+'; font-weight: var(--rk-font-weight-semibold); color: var(--rk-text-primary); }
+/* The column of a mistake is narrow, so its message starts at the edge and only a short stroke names the place. */
+.marked .message { margin-left: 6ch; border-left: 0; padding: 10px 0 0; }
+.marked .message::before { content: ''; position: absolute; top: 0; left: min(var(--column) * 1ch, 100% - 3px); width: 3px; height: 10px; background: var(--rk-status-error-full); }
+
+/* In a session a word at the edge tells what the reader types from what the program answers. */
+.session code { padding-left: 5ch; }
+.session .command { margin-left: -5ch; }
+.typed { position: relative; font: inherit; font-weight: var(--rk-font-weight-semibold); }
+.typed::before { position: absolute; left: -5ch; content: 'you'; font-weight: var(--rk-font-weight-regular); color: var(--rk-text-contrast-medium); }
+
 .rk-kicker + pre { margin-top: var(--rk-space-xs); }
 .output { margin-top: var(--rk-space-m); }
 .command { color: var(--rk-text-contrast-high); }
@@ -87,6 +101,16 @@ pre code { display: block; font: inherit; }
 .ways { margin-top: var(--rk-space-l); }
 .ways pre { margin: var(--rk-space-s) 0 var(--rk-space-l); }
 
+.get .next, .start { margin-top: var(--rk-space-l); }
+
+/* A chapter: the text beside its program where there is room, otherwise text, program, mistake. */
+.story h2 + p { margin-top: var(--rk-space-l); }
+.more h3 + p, .start h3 + p { margin-top: var(--rk-space-s); }
+.more, .more h3:not(:first-child) { margin-top: var(--rk-space-xl); }
+.more pre + p { margin-top: var(--rk-space-m); }
+.more .output + p { margin-top: var(--rk-space-m); }
+.more h3 code { font-family: var(--rk-font-mono); font-size: inherit; }
+
 .missing { display: grid; gap: var(--rk-space-l) var(--rk-space-xl); margin-top: var(--rk-space-l); padding: 0; list-style: none; }
 .missing p { margin-top: var(--rk-space-s); }
 
@@ -104,6 +128,10 @@ footer .links { margin-top: var(--rk-space-s); }
   .first pre, .show > pre:first-child { margin-top: 0; }
   .show .code { font-size: var(--rk-font-size-sub); }
   .ways { margin-top: 0; }
+  .chapter { display: grid; grid-template: auto 1fr / 5fr 7fr; gap: 0 var(--rk-space-xl); }
+  .chapter > * { min-width: 0; }
+  .chapter .show { grid-area: 1 / 2 / 3 / 3; }
+  .chapter .show .code { font-size: var(--rk-font-size-small); }
   .features { grid-template-columns: repeat(2, 1fr); row-gap: 0; }
   .features > * { display: grid; grid-template-rows: subgrid; grid-row: span 4; align-content: start; margin-bottom: var(--rk-space-xl); }
   .features > :last-child { margin-bottom: 0; }

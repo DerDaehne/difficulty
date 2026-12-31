@@ -1,0 +1,19 @@
+    <div>
+      <h2 id="get-title">Get it</h2>
+      <!-- Downloads of v0.1.0 go here, above the build from source. -->
+      <p>There is no release yet. You build the compiler from source. It needs Linux, gcc or clang, and either Rust or Nix.</p>
+      <p><a href="{{source}}">Source code on GitHub</a>, under the MIT licence.</p>
+    </div>
+    <div class="ways">
+      <h3 class="rk-group">With cargo</h3>
+      <pre class="terminal" role="group" aria-label="Build with cargo"><code><span class="command">git clone {{source}}
+</span><span class="command">cd difficulty
+</span><span class="command">cargo build --release
+</span><span class="command">target/release/dif run examples/hello.dif
+</span></code></pre>
+      <h3 class="rk-group">With Nix</h3>
+      <pre class="terminal" role="group" aria-label="Build with Nix"><code><span class="command">git clone {{source}}
+</span><span class="command">cd difficulty
+</span><span class="command">nix develop --command cargo run --release -- run examples/hello.dif
+</span></code></pre>
+    </div>

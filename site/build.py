@@ -1,11 +1,10 @@
-"""Builds the web page: runs every example, checks its output, writes the page.
+"""Builds the web pages: runs every example, checks its output, writes the pages.
 
     python3 site/build.py --dif target/release/dif
 
-The page shows only what the tools print here. An example whose result changes stops the build.
+The pages show only what the tools print here. An example whose result changes stops the build.
 """
 import argparse
-import html
 import os
 import re
 import shlex
@@ -14,11 +13,14 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import tutorial
+from listing import numbered, terminal
+
 SITE = Path(__file__).resolve().parent
 EXAMPLES = SITE / "examples"
 MEASUREMENTS = SITE.parent / "docs" / "measurements.md"
 SOURCE = "https://github.com/DerDaehne/difficulty"
-COPIED = ["site.css", "icon.svg", "rekta"]
+COPIED = ["site.css", "palette.css", "icon.svg", "rekta"]
 
 ROBOT_OUTPUT = "at 4\nat 9\nneeds 3, has 1"
 
@@ -58,18 +60,7 @@ NUMBERS = [
     ("fib(38), against C without overflow checks", "1.5 times C or less", "1.7 times (77 ms, C 46 ms)", False, "77 ms gegen 46 ms = 1,7×"),
 ]
 
-KEYWORDS = {
-    "dif": "break case const continue default defer else enum err extern for if in mut none ok or pub return self some struct switch test true false try typedef use while",
-    "c": "break case const continue default else enum false for if return sizeof static struct switch true typedef while include",
-    "rust": "as break const else enum fn for if impl in let match mut pub return self struct use while",
-}
-TYPES = {
-    "dif": "int bool str void f64 rune map",
-    "c": "bool char int int64_t long size_t void",
-    "rust": "i64 str Self",
-}
-TOKEN = re.compile(r'(?P<comment>//.*)|(?P<literal>"(?:\\.|[^"\\])*"|<\w+\.h>|\b\d[\d_]*\b)|(?P<word>[A-Za-z_]\w*)')
-POSITION = re.compile(r"\b\w+\.dif:(\d+):(\d+)")
+LANGUAGES = {".dif": "dif", ".c": "c", ".rs": "rust"}
 
 
 def arguments():
@@ -86,6 +77,7 @@ def run_examples(work, wrapper):
     script = ['cd "$(dirname "$0")"', 'export PATH="$PWD:$PATH" TMPDIR="$PWD" CC=gcc']
     for name, (command, _, _) in RUNS.items():
         script.append(f"{command} > {name}.stdout 2>&1 < /dev/null; echo $? > {name}.status")
+    script += tutorial.prepare(work)
     (work / "run.sh").write_text("\n".join(script) + "\n")
     wrap = shlex.split(wrapper.replace("{work}", str(work)))
     subprocess.run([*wrap, "bash", str(work / "run.sh")], check=True)
@@ -102,62 +94,9 @@ def checked_output(work, name):
     return output
 
 
-def highlight(line, language):
-    def paint(match):
-        kind, text = match.lastgroup, html.escape(match.group(), quote=False)
-        if kind == "word":
-            kind = word_kind(match.group(), language)
-        return f'<span class="{kind}">{text}</span>' if kind else text
-
-    parts, end = [], 0
-    for match in TOKEN.finditer(line):
-        parts += [html.escape(line[end:match.start()], quote=False), paint(match)]
-        end = match.end()
-    return "".join(parts) + html.escape(line[end:], quote=False)
-
-
-def painted(line, language):
-    """Leading tabs get a fixed width, because tab stops move when a long line hangs."""
-    text = line.lstrip("\t")
-    return '<span class="tab">\t</span>' * (len(line) - len(text)) + highlight(text, language)
-
-
-def word_kind(word, language):
-    if word in KEYWORDS[language].split():
-        return "keyword"
-    if word in TYPES[language].split() or word[0].isupper():
-        return "type"
-    return None
-
-
 def code(name, message=None):
-    """A listing; a message with a position hangs below its line, at its column."""
     path = EXAMPLES / name
-    language = {".dif": "dif", ".c": "c", ".rs": "rust"}[path.suffix]
-    place = POSITION.search(message or "")
-    rows = []
-    for number, line in enumerate(path.read_text().splitlines(), 1):
-        hit = place and number == int(place[1])
-        indent = len(line.expandtabs(4)) - len(line.lstrip())
-        rows.append(f'<span class="line{" hit" if hit else ""}" style="--indent:{indent}">{painted(line, language)}\n</span>')
-        if hit:
-            before = line[:int(place[2]) - 1].expandtabs(4)
-            rows.append(f'<span class="message" style="--column:{len(before)}">{html.escape(message, quote=False)}\n</span>')
-    return listing(name, "".join(rows), "code")
-
-
-def listing(label, content, kind):
-    return f'<pre class="{kind}" role="group" aria-label="{html.escape(label)}"><code>{content}</code></pre>'
-
-
-def terminal(*names, outputs):
-    rows = []
-    for name in names:
-        command = RUNS[name][0]
-        rows.append(f'<span class="command">{html.escape(command, quote=False)}\n</span>')
-        rows.append(html.escape(outputs[name] + "\n", quote=False) if outputs[name] else "")
-    shown = listing(f"Terminal: {RUNS[names[0]][0]}", "".join(rows), "terminal")
-    return f'<div class="output"><p class="rk-kicker">output</p>{shown}</div>'
+    return numbered(name, path.read_text().splitlines(), LANGUAGES[path.suffix], message)
 
 
 def check_measurements():
@@ -177,23 +116,29 @@ def numbers_table():
     return "\n".join(rows)
 
 
-def fill(template, outputs):
-    """Replaces {{code file [output]}}, {{terminal run…}}, {{numbers}} and {{source}}."""
+def page(template, root, outputs, lessons):
+    """Replaces each {{kind argument…}} in a template; `root` leads from the page to the start folder."""
+    values = {
+        "part": lambda name: page(f"parts/{name}", root, outputs, lessons),
+        "root": lambda: root,
+        "source": lambda: SOURCE,
+        "numbers": numbers_table,
+        "code": lambda name, message=None: code(name, outputs.get(message)),
+        "terminal": lambda *names: terminal([(RUNS[name][0], outputs[name]) for name in names]),
+        **lessons,
+    }
+
     def value(match):
         kind, *names = match[1].split()
-        if kind == "code":
-            return code(names[0], outputs[names[1]] if len(names) > 1 else None)
-        if kind == "terminal":
-            return terminal(*names, outputs=outputs)
-        return {"numbers": numbers_table, "source": lambda: SOURCE}[kind]()
+        return values[kind](*names)
 
-    return re.sub(r"\{\{([^}]+)\}\}", value, template)
+    return re.sub(r"\{\{([^}]+)\}\}", value, (SITE / template).read_text().rstrip("\n"))
 
 
-def write_site(out, page):
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "index.html").write_text(page)
-    shutil.copy(SITE / "palette.css", out / "palette.css")
+def write_site(out, pages):
+    for name, content in pages.items():
+        (out / name).parent.mkdir(parents=True, exist_ok=True)
+        (out / name).write_text(content + "\n")
     for name in COPIED:
         source = SITE / name
         if source.is_dir():
@@ -207,8 +152,12 @@ def build(options, work):
     shutil.copytree(EXAMPLES, work, dirs_exist_ok=True)
     shutil.copy(options.dif, work / "dif")
     outputs = run_examples(work, options.wrap)
-    write_site(options.out, fill((SITE / "template.html").read_text(), outputs))
-    print(f"{len(RUNS)} commands checked, page written to {os.path.relpath(options.out)}")
+    lessons = tutorial.values(work)
+    write_site(options.out, {
+        "index.html": page("template.html", "", outputs, lessons),
+        "tutorial/index.html": page("tutorial.html", "../", outputs, lessons),
+    })
+    print(f"{len(RUNS) + len(tutorial.RUNS)} commands checked, pages written to {os.path.relpath(options.out)}")
 
 
 def main():
