@@ -17,6 +17,9 @@ local classes = {
 local better = {
 	["11 str ⟦title⟧"] = "field", -- the declaration of a field, not a variable
 	["17 ⟦Square⟧("] = "variant", -- the declaration of a variant, not a type
+	["112 {⟦name⟧,"] = "field", -- a field that takes the variable of its name
+	["126 case ⟦Out⟧"] = "constant", -- a variant without its enum, not a type
+	["144 ⟦Out⟧ else"] = "constant", -- the same as a value
 }
 
 local function class_at(buffer, line, column)

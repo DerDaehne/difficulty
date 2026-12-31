@@ -65,12 +65,17 @@ function! DifIndent() abort
   if getline(v:lnum) !~# '^\s*[)\]}]' && s:Continues(v:lnum)
     return indent(previous) + (s:Continues(previous) ? 0 : shiftwidth())
   endif
-  let width = indent(s:Start(previous))
+  let start = s:Start(previous)
+  let width = indent(start)
+  let closes = getline(v:lnum) =~# '^\s*\%([)\]}]\|case\>\|default\>\)'
   " a line that leaves a bracket open, or a case label
   if s:Code(previous) =~# '\%([{(\[]\|^\s*\%(case\|default\)\>.*:\)$'
     let width += shiftwidth()
+  elseif s:Code(start) =~# '^\s*\%(case\|default\)\>'
+    " behind a case with its body on the line, the next one stands at the same level
+    let closes = 0
   endif
-  if getline(v:lnum) =~# '^\s*\%([)\]}]\|case\>\|default\>\)'
+  if closes
     let width -= shiftwidth()
   endif
   return max([width, 0])

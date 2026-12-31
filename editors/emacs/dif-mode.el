@@ -50,8 +50,8 @@
 (defconst dif--parameter
   (concat "\\(?:\\_<" (regexp-opt dif-types) "\\|\\_<" dif--capitalised
           "\\|\\_<c\\.\\(?:long\\|size\\)\\|[])]\\)"
-          "[ \t]+\\(" dif--name "\\)[ \t]*[,)]")
-  "A name after a type and before `,' or `)'.")
+          "[ \t]+\\(" dif--name "\\)[ \t]*[,):{]")
+  "A name after a type and before `,', `)', `:' or `{'.")
 
 (defconst dif--type-parameters
   (concat "\\[\\(?:ordered \\)?" dif--capitalised
@@ -89,7 +89,7 @@
                          (goto-char (match-beginning 0))
                          (save-match-data
                            (looking-back "\\_<for[ \t]+" (line-beginning-position))))))
-      ;; the `,' or `)' also ends the next match
+      ;; what follows the name also ends the next match
       (goto-char (match-end 1)))
     found))
 

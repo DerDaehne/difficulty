@@ -1,6 +1,7 @@
 // NODE_PATH=…/node_modules node editors/check/textmate.js
 // Needs vscode-textmate and vscode-oniguruma. Compares the scopes of the grammar with
-// editors/sample/expected.tsv.
+// editors/sample/expected.tsv, and the indentation rules of VS Code with the short forms of the
+// sample.
 const fs = require("fs");
 const path = require("path");
 const textmate = require("vscode-textmate");
@@ -63,6 +64,25 @@ function tokenize(grammar, lines) {
 	});
 }
 
+// VS Code takes the line before, adds a tab if it matches the one pattern and takes one away
+// if the line itself matches the other. Lines that go on a statement are beyond these rules, so
+// only the part of the sample without them is compared.
+function checkIndentation(lines) {
+	const rules = JSON.parse(read("vscode/language-configuration.json")).indentationRules;
+	const increase = new RegExp(rules.increaseIndentPattern);
+	const decrease = new RegExp(rules.decreaseIndentPattern);
+	const tabs = (line) => line.length - line.replace(/^\t+/, "").length;
+	const marker = lines.findIndex((line) => line.startsWith("// The short forms"));
+	const code = lines.slice(marker + 1).filter((line) => line.trim() !== "");
+	const differing = code.slice(1).filter((line, i) => {
+		const want = tabs(code[i]) + increase.test(code[i]) - decrease.test(line);
+		return Math.max(want, 0) !== tabs(line);
+	});
+	differing.forEach((line) => console.log(`indented otherwise by VS Code: ${line}`));
+	console.log(`textmate: ${code.length - 1} lines indented, ${differing.length} differ`);
+	return marker >= 0 && code.length > 1 && differing.length === 0;
+}
+
 async function main() {
 	const lines = read("sample/main.dif").split("\n");
 	const tokens = tokenize(await loadGrammar(), lines);
@@ -84,7 +104,8 @@ async function main() {
 		}
 	}
 	console.log(`textmate: ${checked} positions checked, ${wrong} wrong`);
-	process.exitCode = checked > 0 && wrong === 0 ? 0 : 1;
+	const indented = checkIndentation(lines);
+	process.exitCode = checked > 0 && wrong === 0 && indented ? 0 : 1;
 }
 
 main();

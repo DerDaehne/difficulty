@@ -11,7 +11,7 @@
   ],
   "surroundingPairs": [["{", "}"], ["[", "]"], ["(", ")"], ["\"", "\""], ["'", "'"], ["`", "`"]],
   "indentationRules": {
-    "increaseIndentPattern": "^.*[{(\\[]\\s*(//.*)?$|^\\s*(case\\b.*|default):\\s*(//.*)?$",
+    "increaseIndentPattern": "^.*[{(\\[]\\s*(//.*)?$|^\\s*(case\\b.*|default):",
     "decreaseIndentPattern": "^\\s*([}\\])]|case\\b.*:|default:)"
   }
 }

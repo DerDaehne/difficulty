@@ -90,7 +90,7 @@
 45	function	.⟦status⟧(
 46	variant	.⟦Square⟧(
 46	type	= ⟦Shape⟧.
-47	constant	⟦some⟧(
+47	constant	⟦some⟧ 4
 48	keyword	⟦switch⟧
 49	keyword	⟦case⟧
 49	variant	.⟦Square⟧
@@ -117,3 +117,32 @@
 93	function	⟦next⟧
 93	parameter	size ⟦size⟧
 94	type	c.⟦size⟧(
+108	function	int ⟦square⟧(
+108	parameter	int ⟦n⟧):
+110	function	.⟦add⟧(
+112	plain	{⟦name⟧,
+112	field	, ⟦amount⟧:
+115	keyword	⟦return⟧ some
+115	constant	⟦some⟧ x
+120	constant	⟦err⟧ "
+121	keyword	⟦while⟧
+125	type	⟦Stock⟧ s
+125	keyword	⟦switch⟧
+126	keyword	⟦case⟧ Out
+126	type	case ⟦Out⟧
+126	string	: "⟦out⟧"
+132	parameter	Item ⟦a⟧,
+132	parameter	Item ⟦b⟧:
+133	parameter	Item ⟦a⟧:
+133	field	a.⟦name⟧)
+134	parameter	str ⟦s⟧)
+135	keyword	= ⟦mut⟧
+135	parameter	Item ⟦it⟧:
+137	parameter	Item ⟦it⟧ {
+142	builtin	⟦print⟧(
+144	type	⟦Out⟧ else
+144	keyword	Out ⟦else⟧
+145	keyword	) ⟦else⟧
+147	constant	⟦ok⟧ v
+148	constant	⟦err⟧ e
+153	constant	⟦some⟧ x
