@@ -34,7 +34,7 @@ Ein Verstoß gegen eine Regel trägt deren Nummer: `error[R13]`. Schreibfehler, 
 
 **Hinweise.** Ein Hinweis ist eine Meldung, die kein Fehler ist: `dif check --hints` liefert sie zusätzlich, wenn die Datei fehlerfrei ist (ohne `--hints` gibt es keine). Ihr Code beginnt mit `H` (`H1`), sie hat dieselbe ID-Form wie ein Fehler, und die Zeile heißt `main.dif:1:18: note[H1]: …` statt `error[…]`; in `--json` ist `"severity"` `"note"`. Hinweise ändern den Exit-Code nicht (0, §0.4). Die Regeln des Programms ändern sie nie: ein Hinweis nennt nur, was das erzeugte Programm teurer macht als nötig (`H1`).
 
-Jede Meldung nennt Datei, Zeile und Spalte (beide ab 1; Spalten zählen Zeichen, also Unicode-Codepoints), eine Ursache und, wo möglich, einen Hinweis, der den Fehler behebt. `--json` liefert zusätzlich den Byte-Offset. Bei Operatoren zeigt die Position auf den Operator. Meldungen sind englisch (`--lang de` für Deutsch).
+Jede Meldung nennt Datei, Zeile und Spalte (beide ab 1; Spalten zählen Zeichen, also Unicode-Codepoints), eine Ursache und, wo möglich, einen Hinweis, der den Fehler behebt. `--json` liefert zusätzlich den Byte-Offset. Bei Operatoren zeigt die Position auf den Operator. Meldungen sind englisch.
 
 **Wie eine Meldung geschrieben ist.** Sie sagt, was an dieser Stelle falsch ist, mit den Namen, Typen und Werten aus dem Quelltext, und nicht nur, welche Regel gilt: `` `x` has no type: `var` does not say which one `` statt „declarations name their type“. Ist der Grund nicht offensichtlich, nennt sie ihn. Sie ist ein Satz ohne Schlusspunkt und steht für sich, auch ohne Hinweis und Quellzeile. Der Hinweis hat höchstens zwei Sätze und zeigt, was zu schreiben ist, möglichst den Code des Benutzers in der richtigen Form. Der Compiler rät nicht: was er nicht weiß, lässt die Meldung weg. Dieselbe Sache heißt in allen Meldungen gleich, und Begriffe aus dem Innern des Compilers kommen nicht vor.
 
@@ -971,7 +971,7 @@ main.dif:4:7: error[R4]: `n` is already declared at main.dif:2:6
 
 ### R5 — Werte und Griffe
 
-**Regel.** Zuweisung und Rückgabe kopieren den Wert; die Kopie ist unabhängig, intern aber billig. Ein **Griff** ist ein Wert, dessen Kopie dasselbe Objekt bezeichnet (Kanal, Task, `shared`, Datei, C-Objekt und die Handle-Typen der Standardbibliothek wie `db.Conn`, `html.Page`, `xml.Writer`, `ui.Builder`): kopiert wird der Griff, nicht das Ding. Seine Methoden dürfen hinter den Griff schreiben, ohne den Wert zu ändern: kein `mut self`, kein `mut` am Aufruf, kein `R6`. Griffe entstehen nur in der Standardbibliothek und aus C (opake Typen); eigene Typen sind in v0 nie Griffe. Parameter ohne `mut` sind lokale Kopien, wie in C.
+**Regel.** Zuweisung und Rückgabe kopieren den Wert; die Kopie ist unabhängig, intern aber billig. Ein **Griff** ist ein Wert, dessen Kopie dasselbe Objekt bezeichnet (Datei, C-Objekt und die Handle-Typen der Standardbibliothek wie `db.Conn`, `html.Page`, `xml.Writer`, `ui.Builder`): kopiert wird der Griff, nicht das Ding. Seine Methoden dürfen hinter den Griff schreiben, ohne den Wert zu ändern: kein `mut self`, kein `mut` am Aufruf, kein `R6`. Griffe entstehen nur in der Standardbibliothek und aus C (opake Typen); eigene Typen sind in v0 nie Griffe. Parameter ohne `mut` sind lokale Kopien, wie in C.
 
 ```ebnf
 struct_decl = "struct" IDENT "{" NL { NL } { field NL { NL } } "}" ;
@@ -1833,7 +1833,7 @@ Ein unvollständiger `switch` meldet nur `R10`, nicht zusätzlich das fehlende `
 
 ### R11 — Schleifen
 
-**Regel.** Schleifen gibt es in zwei `for`-Formen: `for T x in …` (über eine Liste, auch `range(n)` und `range(a, b)`, `io.lines()`, Kanäle) und `for A a, B b in …` (Index und Element einer Liste, Schlüssel und Wert einer Map), dazu `while cond`. `range(…)` ist ein gewöhnlicher Ausdruck, keine Sonderform der Schleife. `break` und `continue` gehören zur innersten Schleife; `break` steht nie direkt in einem `switch`, weil es dort in C und Go den `switch` verließe.
+**Regel.** Schleifen gibt es in zwei `for`-Formen: `for T x in …` (über eine Liste, auch `range(n)` und `range(a, b)`, `io.lines()`) und `for A a, B b in …` (Index und Element einer Liste, Schlüssel und Wert einer Map), dazu `while cond`. `range(…)` ist ein gewöhnlicher Ausdruck, keine Sonderform der Schleife. `break` und `continue` gehören zur innersten Schleife; `break` steht nie direkt in einem `switch`, weil es dort in C und Go den `switch` verließe.
 
 ```ebnf
 while_stmt = "while" expr loop_body ;       (* R3 *)
@@ -2310,7 +2310,7 @@ main.dif:11:2: error[R13]: result of `book(3)` is never used
 
 ### R13 — Jeder Aufruf hat eine Wirkung
 
-**Regel.** Ein Ergebnis vom Typ `T!E` oder `?T` wird immer verwendet: `try`, `??`, `switch` oder bewusst `_ =`. Jeder andere Aufruf braucht eine Wirkung: sein Ergebnis wird verwendet, oder er ändert etwas (`mut`, `self`), macht Ein-/Ausgabe, ruft C oder startet einen Task. Ein Aufruf ohne Wirkung ist ein Fehler.
+**Regel.** Ein Ergebnis vom Typ `T!E` oder `?T` wird immer verwendet: `try`, `??`, `switch` oder bewusst `_ =`. Jeder andere Aufruf braucht eine Wirkung: sein Ergebnis wird verwendet, oder er ändert etwas (`mut`, `self`), macht Ein-/Ausgabe oder ruft C. Ein Aufruf ohne Wirkung ist ein Fehler.
 
 **Grammatik:** `call_stmt` und `discard` aus R3.
 
@@ -3009,37 +3009,23 @@ main.dif:5:6: error[R18]: test "sum" is declared twice
   hint: first declared at main.dif:1:6
 ```
 
-### R19 — Tasks *(nach v0)*
+### R19 — *gestrichen*
 
-*Wortlaut folgt ADR 017 später: Nebenläufigkeit ohne eigene Schlüsselwörter.*
+*Gestrichen am 2026-12-31. Die Nummer bleibt frei.*
 
-**Regel.** `spawn f(args)` startet `f` parallel und liefert `task[T]`; `t.wait()` holt das Ergebnis. Argumente gehen ohne `mut` hinein. Ein Task lebt nur in der Funktion, die ihn gestartet hat: verlässt sie ihren Rumpf, werden ihre noch laufenden Tasks erst abgebrochen, dann abgewartet. Ein Abbruch im Task kommt beim Warten an. Nach `t.cancel()` kehrt jeder blockierende std-Aufruf im Task mit Fehler zurück. `main` läuft immer im Hauptthread des Betriebssystems, Tasks nie.
+### R20 — *gestrichen*
 
-*Ausarbeitung nach v0; `spawn` ist reserviert.*
+*Gestrichen am 2026-12-31. Die Nummer bleibt frei.*
 
-### R20 — Kanäle *(nach v0)*
+### R21 — Listen parallel abarbeiten *(später)*
 
-*Wortlaut folgt ADR 017 später: Nebenläufigkeit ohne eigene Schlüsselwörter.*
+**Regel.** `xs.par_map(f)` verteilt die Aufrufe von `f` auf alle Kerne und liefert die Ergebnisse als Liste in der Reihenfolge der Eingabe. `f` ändert nichts ringsum (R26).
 
-**Regel.** Tasks tauschen Werte nur über Kanäle aus: `chan[T]`, `ch.send(v)`, `for T x in ch` (endet nach `ch.close()`). Ein Kanal ist ein Griff: Kopien zeigen auf denselben Kanal. Gesendete Werte gehören danach dem Empfänger. Griffe zählen atomar; ein C-Griff darf nur in einen Task, wenn sein Import `send T` sagt.
+*Noch nicht gebaut.*
 
-*Ausarbeitung nach v0.*
+### R22 — *gestrichen*
 
-### R21 — Parallele Schleife *(nach v0)*
-
-*Wortlaut folgt ADR 017 später: Nebenläufigkeit ohne eigene Schlüsselwörter.*
-
-**Regel.** `parallel for T x in xs { … yield v }` verteilt die Durchläufe auf alle Kerne und liefert die `yield`-Werte als Liste in Eingabereihenfolge. Der Rumpf liest Variablen von außen nur.
-
-*Ausarbeitung nach v0; `parallel` und `yield` sind reserviert.*
-
-### R22 — Geteilte Werte *(nach v0)*
-
-**Regel.** `share(x)` friert einen Wert ein und liefert `shared[T]`: nur lesbar, und ohne Kopie an beliebig viele Tasks übergebbar. Ändern heißt, eine neue Version zu bauen und erneut zu teilen.
-
-*Offene Frage:* speichert ein Griff (`shared`, Kanal) Funktionswerte, die ihn selbst eingefangen haben, entsteht ein Zyklus; R26 schließt Zyklen nur für Werte aus.
-
-*Ausarbeitung nach v0.*
+*Gestrichen am 2026-12-31. Die Nummer bleibt frei.*
 
 ### R23 — `defer`
 

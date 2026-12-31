@@ -19,7 +19,7 @@ Stand: 2026-11-22 · Status: Entwurf, alle Grundsatzentscheidungen getroffen (§
 | **Backend** | C11 → System-C-Compiler (gcc/clang). Schnell wie C, Binaries in KB statt MB. |
 | **C-Bibliotheken** | Header direkt importieren (`use c "sqlite3.h"`), `.so`/`.dll` linken oder zur Laufzeit laden, C-Quellen mitbauen. |
 | **Speicher** | Wertsemantik + Referenzzählung + Copy-on-Write. Kein GC, keine Lifetimes, kein Borrow-Checker. |
-| **Testen** | `test`-Blöcke in der Sprache; `dif test` mit Prozess-Isolation, Coverage, Sanitizern und Doc-Tests. |
+| **Testen** | `test`-Blöcke in der Sprache; `dif test` mit Prozess-Isolation und Doc-Tests. |
 | **Compiler** | In Rust, ein einzelnes Binary `dif`, zunächst ohne Crate-Abhängigkeiten. |
 | **Dateien** | `.dif` |
 
@@ -82,24 +82,24 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 | R2 | Jede Deklaration nennt ihren Typ vorn: Variablen, Parameter, Felder, Schleifen- und `case`-Variablen. | `int n = 0` · `int add(int a, int b)` · `for int i in range(3)` |
 | R3 | Anweisungen enden am Zeilenende. Mehrere stehen in `{}`, eine einzige darf hinter `:` in der Zeile ihres Kopfs stehen. Bedingungen stehen ohne Klammern. Die Kopfzeile von `if`, `while`, `for` und `switch` endet am ersten `{` oder `:`. | `if n > 0: n -= 1` · `if hall.is_full() { … }` · `int square(int n): n * n` |
 | R4 | Variablen sind veränderlich, `const` nicht. Global gibt es nur `const`. Ein Name gilt bis zum Ende seines Blocks und wird darin nicht neu deklariert. | `const int MAX = 8` |
-| R5 | Zuweisung und Rückgabe kopieren den Wert; die Kopie ist unabhängig, intern aber billig. Ein **Griff** ist ein Wert, dessen Kopie dasselbe Objekt bezeichnet (Kanal, Task, `shared`, Datei, C-Objekt und die Handle-Typen der Standardbibliothek wie `db.Conn`, `html.Page`, `xml.Writer`, `ui.Builder`): kopiert wird der Griff, nicht das Ding. Seine Methoden dürfen hinter den Griff schreiben, ohne den Wert zu ändern: kein `mut self`, kein `mut` am Aufruf, kein `R6`. Griffe entstehen nur in der Standardbibliothek und aus C (opake Typen); eigene Typen sind in v0 nie Griffe. Parameter ohne `mut` sind lokale Kopien, wie in C. | `Point b = a` · `b.x = 9` ändert `a` nicht |
+| R5 | Zuweisung und Rückgabe kopieren den Wert; die Kopie ist unabhängig, intern aber billig. Ein **Griff** ist ein Wert, dessen Kopie dasselbe Objekt bezeichnet (Datei, C-Objekt und die Handle-Typen der Standardbibliothek wie `db.Conn`, `html.Page`, `xml.Writer`, `ui.Builder`): kopiert wird der Griff, nicht das Ding. Seine Methoden dürfen hinter den Griff schreiben, ohne den Wert zu ändern: kein `mut self`, kein `mut` am Aufruf, kein `R6`. Griffe entstehen nur in der Standardbibliothek und aus C (opake Typen); eigene Typen sind in v0 nie Griffe. Parameter ohne `mut` sind lokale Kopien, wie in C. | `Point b = a` · `b.x = 9` ändert `a` nicht |
 | R6 | Soll eine Funktion ein Argument ändern, steht `mut` in der Signatur und am Aufruf; die Änderung landet beim Aufrufer. Eine Änderung, die danach nie gelesen wird, ist ein Fehler (sie träfe nur eine Kopie). `mut` nimmt Orte: Variablen, Felder und Elemente. Ein Ort geht höchstens einmal veränderbar in einen Aufruf: als `self` oder als `mut`-Argument; überlappen zwei Orte, ist das ein Fehler, bei Elementen mit Laufzeit-Index ein Abbruch. Liest derselbe Aufruf einen Ort zusätzlich, bekommt der lesende Teil einen Schnappschuss. | `void shift(mut Point p, int dx)` · `shift(mut scene.player.pos, 5)` · `normalize(mut tasks[i])` · `void nudge(Point p) { p.x += 1 }` → Fehler |
 | R7 | Eine Methode ist eine Funktion an einem Typ: `R T.name(params)`. In ihr ist `self` der Ort, an dem sie aufgerufen wird. Ändert sie `self`, steht `mut self` als erster Parameter. Methoden ohne `mut self` gehen auch auf Ausdrücken. | `hall.book(3, 5)` · `(dx * dx + dy * dy).sqrt()` · `xs.push(4)` · `int Hall.free() { return self.seats.count(Seat.Free) }` |
 | R8 | Typen mischen sich nie von selbst. Operatoren verlangen gleiche Typen; `T(x)` wandelt exakt um oder bricht ab; absichtlich runden mit `round()`/`trunc()`; Text baut man mit `"{x}"`. Ausdrücke nur aus Literalen rechnen im Typ ihrer Stelle; ohne Stelle ist ein Literal ohne Punkt `int`, mit Punkt `f64`; Float-Literale werden auf den nächsten Wert gerundet. „Steht beim Kompilieren fest“ heißt: nur Literale und `const`. | `f64(n)` · `int(x.round())` · `f64 h = 7 / 2` ist `3.5` · `int k = 7 / 2` ist `3` · `print(7 / 2)` ist `3` |
 | R9 | Bedingungen sind `bool`, nichts anderes. | `if xs.len() > 0` statt `if xs` |
 | R10 | `switch` deckt jeden möglichen Wert ab: alle Varianten oder `default`. Jeder `case` ist ein eigener Block und endet von selbst. Wo ein Ausdruck steht, gibt `switch` den Wert seines Falls. Varianten eines `enum` schreibt man ohne ihren Typ, wo die Stelle ihn nennt, sonst mit ihm; `T!E` und `?T` sind keine `enum`s, sie haben die eingebauten Formen `ok`, `err`, `some`, `none`. | `case Taken:` · `case ok n:` · `case err NoSeat(n):` |
-| R11 | Schleifen: `for T x in …` (über `range(n)`, `range(a, b)`, Listen, `io.lines()`, Kanäle), `for int i, T x in xs` (Index und Element), `for K k, V v in m` (Schlüssel und Wert) und `while cond`. `break` und `continue` gehören zur innersten Schleife; `break` steht nie direkt in einem `switch`, weil es dort in C und Go den `switch` verließe. | `for str line in io.lines() { … }` · `case Msg.Quit: return` |
+| R11 | Schleifen: `for T x in …` (über `range(n)`, `range(a, b)`, Listen, `io.lines()`), `for int i, T x in xs` (Index und Element), `for K k, V v in m` (Schlüssel und Wert) und `while cond`. `break` und `continue` gehören zur innersten Schleife; `break` steht nie direkt in einem `switch`, weil es dort in C und Go den `switch` verließe. | `for str line in io.lines() { … }` · `case Msg.Quit: return` |
 | R12 | Kann eine Funktion scheitern, steht es im Rückgabetyp: `T!E` heißt Wert oder `err(e)`, `?T` heißt Wert oder `none`. Erfolg gibt man einfach zurück. `try x` reicht einen Fehler gleichen Typs weiter; `try x or E.V(…)` übersetzt ihn vorher in einen eigenen. | `int!AgeErr parse_age(str s)` · `try s.parse_int() or AgeErr.NotANumber(s)` |
-| R13 | Ein Ergebnis vom Typ `T!E` oder `?T` wird immer verwendet: `try`, `??`, `switch` oder bewusst `_ =`. Jeder andere Aufruf braucht eine Wirkung: sein Ergebnis wird verwendet, oder er ändert etwas (`mut`, `self`), macht Ein-/Ausgabe, ruft C oder startet einen Task. Ein Aufruf ohne Wirkung ist ein Fehler. | `int a = parse_age(s) ?? 0` · `hall.book(3, 5)` allein → Fehler · `add(2, 3)` allein → Fehler |
+| R13 | Ein Ergebnis vom Typ `T!E` oder `?T` wird immer verwendet: `try`, `??`, `switch` oder bewusst `_ =`. Jeder andere Aufruf braucht eine Wirkung: sein Ergebnis wird verwendet, oder er ändert etwas (`mut`, `self`), macht Ein-/Ausgabe oder ruft C. Ein Aufruf ohne Wirkung ist ein Fehler. | `int a = parse_age(s) ?? 0` · `hall.book(3, 5)` allein → Fehler · `add(2, 3)` allein → Fehler |
 | R14 | Programmierfehler brechen mit Meldung und Position ab: Index außerhalb, Überlauf, Division durch 0, ungenaue Umwandlung, `assert`. Immer, auch im Release. | `panic: index 40 out of bounds (kino.dif:31:13)` |
 | R15 | `if` mit `else` liefert einen Wert, wenn jeder Zweig mit einem Ausdruck endet; kurz `if c: a else: b`. | `str s = if ok: "ja" else: "nein"` |
 | R16 | Eine Datei ist ein Modul. `use name` lädt `name.dif` aus dem Ordner der Startdatei, `use ordner.name` die Datei `ordner/name.dif` darunter, `use std.x` die Standardbibliothek, `use c "x.h"` einen C-Header; `as` gibt jedem Modul einen anderen Namen; zyklische `use` sind ein Fehler. `pub` vor Typen, Funktionen und Konstanten macht sie sichtbar; Felder und Methoden eines `pub`-Typs sind es mit ihm. Funktionen ohne `self` gehören in ein Modul, nicht an einen Typ (`c.to_str(p)`, `chan[int] c = chan.new(64)`). | `use geo` · `use rekta as ui` · `use c "math.h" link "m"` |
 | R17 | `extern "x.h" { … }` deklariert C-Funktionen, die man wie eigene ruft; jede Deklaration wird mit dem Header verglichen. Zeiger gibt es in difficulty-Code nicht. An C gehen Zahlen und `bool`, dann Texte (`c.str`), nur für die Dauer des Aufrufs, ein NUL-Byte darin bricht ab. Mit dem Import (M5): opake C-Typen sind Griffe, optional als `?T`, mit einem Freigeber gezählt; nicht genannte Felder eines C-structs sind 0. | `extern "math.h" { f64 cbrt(f64 x) }` |
 | R18 | Tests stehen neben dem Code: `test "name" { }`, geprüft mit `expect(cond)`. `dif test` führt sie aus, auch die Codebeispiele im `//`-Block über einer Deklaration. | `test "add" { expect(add(2, 3) == 5) }` |
-| R19 | *(nach v0)* `spawn f(args)` startet `f` parallel und liefert `task[T]`; `t.wait()` holt das Ergebnis. Argumente gehen ohne `mut` hinein. Ein Task lebt nur in der Funktion, die ihn gestartet hat: verlässt sie ihren Rumpf, werden ihre noch laufenden Tasks erst abgebrochen, dann abgewartet. Ein Abbruch im Task kommt beim Warten an. Nach `t.cancel()` kehrt jeder blockierende std-Aufruf im Task mit Fehler zurück. `main` läuft immer im Hauptthread des Betriebssystems, Tasks nie. | `task[int] a = spawn fib(40)` · `a.wait()` |
-| R20 | *(nach v0)* Tasks tauschen Werte nur über Kanäle aus: `chan[T]`, `ch.send(v)`, `for T x in ch` (endet nach `ch.close()`). Ein Kanal ist ein Griff: Kopien zeigen auf denselben Kanal. Gesendete Werte gehören danach dem Empfänger. Griffe zählen atomar; ein C-Griff darf nur in einen Task, wenn sein Import `send T` sagt. | `chan[int] ch = chan.new(64)` |
-| R21 | *(nach v0)* `parallel for T x in xs { … yield v }` verteilt die Durchläufe auf alle Kerne und liefert die `yield`-Werte als Liste in Eingabereihenfolge. Der Rumpf liest Variablen von außen nur. | `[]int sq = parallel for int x in xs { yield x * x }` |
-| R22 | *(nach v0)* `share(x)` friert einen Wert ein und liefert `shared[T]`: nur lesbar, und ohne Kopie an beliebig viele Tasks übergebbar. Ändern heißt, eine neue Version zu bauen und erneut zu teilen. | `shared[Layout] snap = share(layout)` |
+| R19 | *gestrichen am 2026-12-31 (§4.9)*; die Nummer bleibt frei | – |
+| R20 | *gestrichen am 2026-12-31 (§4.9)*; die Nummer bleibt frei | – |
+| R21 | *(später)* Eine Liste parallel abarbeiten: `xs.par_map(f)` verteilt die Aufrufe auf alle Kerne und liefert die Ergebnisse in der Reihenfolge der Eingabe. `f` ist eine gewöhnliche Funktion oder ein Literal und ändert darum nichts ringsum (R26). | `[]int sq = xs.par_map(int x: x * x)` |
+| R22 | *gestrichen am 2026-12-31 (§4.9)*; die Nummer bleibt frei | – |
 | R23 | `defer X` merkt den Aufruf X vor: Empfänger und Argumente werden sofort ausgewertet, der Aufruf läuft am Ende des umgebenden Blocks, auf jedem Weg hinaus (Ende, `return`, `try`, `break`, `continue`). Von einem Ort, den er ändert (`mut`, `mut self`), stehen sofort nur die Indizes fest; sein Wert ist der am Blockende. Mehrere `defer` laufen in umgekehrter Reihenfolge. Ein Ergebnis vom Typ `T!E` braucht `_ =`. Ein Abbruch (R14) beendet das Programm ohne `defer`. | `defer rk.ui_close()` · `defer _ = f.close()` |
 | R24 | Erwartet C ein Paar aus Funktion und `void *user`, übergibt man eine dif-Funktion und, wenn sie Zustand braucht, eine Variable; die Funktion bekommt die Variable als ersten Parameter, mit `mut`, wenn sie sie ändert (R6). Keine Funktion: `none`. Der Kontext gilt, solange der Aufruf läuft, in den die Variable mit `mut` hineinging; ein Callback außerhalb dieses Aufrufs oder aus einem anderen Thread bricht mit Meldung ab. | `rk.app_main(rk.app_desc{…, launch: launch, user: mut app})` |
 | R25 | Argumente stehen in der Reihenfolge der Parameter; keine benannten Argumente, keine Defaults. Optionen sind ein struct mit Feld-Defaults. | `ui.tile(Tile{value: "0.3", label: "notes"})` |
@@ -125,7 +125,7 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 | `break` im `switch` (in C verlässt es den `switch`, in Go auch) | `break` gehört nur zu Schleifen und steht nie direkt im `switch` (R11) |
 | `default` bei `enum` optional, bei `int`/`str` Pflicht | eine Regel: jeder mögliche Wert ist abgedeckt (R10) |
 | `ok`/`err`/`some`/`none` stehen immer ohne Typ, Varianten nur, wo die Stelle ihn nennt | `T!E` und `?T` sind keine `enum`s, sondern eingebaute Formen (R10) |
-| Kanal, Task, `shared`, C-Objekt verhalten sich nicht wie unabhängige Kopien | sie sind Griffe: kopiert wird der Griff (R5) |
+| Datei und C-Objekt verhalten sich nicht wie unabhängige Kopien | sie sind Griffe: kopiert wird der Griff (R5) |
 | C-structs mit 50 Feldern, ohne Defaults in der Deklaration | C-Regel: nicht genannte Felder sind 0 (R17) |
 | C-Callbacks brauchen App-Zustand, es gibt aber keine veränderlichen Globalen | Kontext-Variable aus `main` (R24) |
 | `try` passt nur bei gleichem Fehlertyp | `try x or E.V(…)` übersetzt (R12) |
@@ -133,12 +133,12 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 | Änderung an einer Kopie ging still verloren (`for Task t in …`, `nudge(Point p)`) | eine nie gelesene Änderung ist ein Fehler (R6) |
 | `hall.book(3, 5)` war nach R13 gültig, im Beispiel ein Fehler | `T!E`- und `?T`-Ergebnisse werden immer verwendet (R13) |
 | `if f() {` und `ui.tiles {` waren mehrdeutig | Kein Block hinter dem Aufruf: das Literal steht in den Klammern (ADR 017), die Kopfzeile endet am ersten `{` (R3, R26) |
-| Literale konnten über Generics oder `spawn` entkommen | Ein Literal hält Kopien der Werte, die es benutzt, und darf darum überall stehen (R26) |
+| Literale konnten über Generics entkommen | Ein Literal hält Kopien der Werte, die es benutzt, und darf darum überall stehen (R26) |
 | `a.merge(a)` las eine Variable, die derselbe Aufruf ändert | der lesende Teil bekommt einen Schnappschuss (R6) |
 | Builder brauchten versteckten globalen Zustand | Builder als Parameter und Griff (R5, §4.10) |
 | R24 hielt Zeiger auf `main`-Variablen ohne Grenze | Kontext gilt nur während des Aufrufs mit `mut` (R24) |
 | „c.str und Griffe sind sicher“ stimmte nicht | sichere Standards für C (R17) |
-| Ereignisschleifen konnten nicht enden | Tasks werden beim Verlassen abgebrochen, `case Msg.Quit: return` (R11, R19) |
+| Ereignisschleifen konnten nicht enden | `case Msg.Quit: return` (R11) |
 
 Zwei einfache Bilder genügen: Ein Funktionsaufruf `f(x)` liest `x`, `f(mut x)` ändert `x`. Ein Methodenaufruf `x.m()` arbeitet immer auf `x`, wie `this` in C++/Java. Wer in einer Funktion mit einer Arbeitskopie rechnen will, legt sie dort an: `Hall work = hall`.
 
@@ -150,7 +150,7 @@ Zwei einfache Bilder genügen: Ein Funktionsaufruf `f(x)` liest `x`, `f(mut x)` 
 - Ein neues Schlüsselwort kommt nur, wenn keine Bibliotheksfunktion reicht.
 - Regelnummern sind stabil, weil sie Fehlercodes sind; neue Regeln hängen hinten an.
 
-Schlüsselwörter (25): `const struct enum if else while for in break continue return switch case default try or mut use pub test extern void self defer typedef`; Nebenläufigkeit kommt ohne eigene Wörter aus (ADR 017). Genaue Einteilung (reservierte Literale, Kontextwörter, vordefinierte Namen): docs/spec.md §1.5
+Schlüsselwörter (25): `const struct enum if else while for in break continue return switch case default try or mut use pub test extern void self defer typedef`. Genaue Einteilung (reservierte Literale, Kontextwörter, vordefinierte Namen): docs/spec.md §1.5
 Kontextwörter: `as` in `use`-Zeilen (Build-Angaben stehen nach ADR 017 in `dif.build`, nicht im Quelltext)
 Literale/Konstruktoren: `true false none some ok err` · eingebaute Funktionen: `print range repeat expect assert`
 
@@ -408,15 +408,13 @@ ok   math.dif:3  doc-test add
 | `expect(cond)` | zeigt bei Fehlschlag die Werte der Teilausdrücke |
 | `expect_panic("text", () { … })` | besteht nur, wenn die Panic-**Meldung** des Blocks den Text enthält (nie gegen den Quelltext); der Block läuft in einem Kindprozess, der Test danach weiter |
 | `dif test [pfad] [filter] [--all] [--json]` | jeder Test in eigenem Kindprozess: Panics, Segfaults in C-Code und Timeouts treffen nur diesen Test; parallel per Default (keine veränderlichen Globalen → nichts geteilt) |
-| `dif test --coverage` | nicht getestete Zeilen und Zweige, auf `.dif`-Zeilen abgebildet (gcov über `#line`) |
-| `dif test --sanitize` | AddressSanitizer + UBSan, wichtig für C-Code, Fundstellen als `.dif`-Position |
 | Doc-Tests | Codeblöcke im `//`-Block über einer Deklaration und in Markdown (`llms.txt`, `docs/`) laufen als Tests, in drei Arten: ` ```dif ` ist ein ganzes Modul, ` ```dif snippet ` wird in `void main()` eingebettet, ` ```dif error R13 ` erwartet genau diese Diagnose. Doku kann nicht veralten |
 
-Nach v0: Benchmarks (`bench "push" { }`, `dif bench`), Property-Tests/Fuzzing.
+Später: Tests mit zufälligen Eingaben. Testabdeckung, Speicherprüfung und Benchmarks bekommen keine eigenen Schalter und keine Syntax, dafür gibt es die Werkzeuge des C-Compilers.
 
 ### 4.7 C-Bibliotheken
 
-Weil das Backend C erzeugt, ist C ein Nachbar: Der C-Compiler kümmert sich um ABI und Struct-Layout, wir brauchen nur Namen und Typen. Fünf Wege, vom bequemsten zum genauesten:
+Weil das Backend C erzeugt, ist C ein Nachbar: Der C-Compiler kümmert sich um ABI und Struct-Layout, wir brauchen nur Namen und Typen. Vier Wege, vom bequemsten zum genauesten:
 
 **1. Header importieren** (`use c`): alles aus dem Header ist sofort nutzbar.
 
@@ -455,28 +453,14 @@ use c "./vendor/foo.h" link "./vendor/libfoo.so"   // Pfad relativ zu DIESER .di
 
 Relative Bibliotheken werden mit rpath `$ORIGIN` gelinkt: Binary und `.so` im selben Ordner, läuft. Unter Windows (später) liegt die `.dll` neben der `.exe`. `link "name"` sucht wie `-lname`, `link pkg "name"` fragt pkg-config, `dif build --static` linkt statisch, wo `.a`-Dateien vorhanden sind.
 
-**3. Zur Laufzeit laden** (Plugins, optionale Bibliotheken):
-
-```dif
-use c "plugin.h" load                 // nichts linken; Symbole werden beim Öffnen geholt
-
-void!dl.Err main() {
-	plugin.Lib p = try plugin.open(dl.name("plugin"))   // libplugin.so / plugin.dll / libplugin.dylib
-	int r = p.plugin_run(42)
-	print("plugin: {r}")
-}   // letzte Kopie von p weg → dlclose / FreeLibrary
-```
-
-`open` löst alle Symbole des Headers auf einmal auf; fehlt eines, kommt `err(dl.Err.MissingSymbol("plugin_run"))` zurück statt eines Absturzes beim ersten Aufruf.
-
-**4. C-Quellen mitbauen**
+**3. C-Quellen mitbauen**
 
 ```dif
 use c "./vendor/miniz.h" source "./vendor/miniz.c"                          // .c-Datei mitkompilieren
 use c "./vendor/stb_image.h" impl "STB_IMAGE_IMPLEMENTATION"                // Single-Header-Bibliothek
 ```
 
-**5. Von Hand deklarieren** (`extern`), wenn wenige Funktionen reichen; das geht als Erstes (M4):
+**4. Von Hand deklarieren** (`extern`), wenn wenige Funktionen reichen; das geht als Erstes (M4):
 
 ```dif
 use std.c
@@ -500,9 +484,7 @@ _Static_assert(_Generic(&abs, int (*)(int): 1, default: 0), "abs");
 static int d_abs(int d_n) { return (abs)(d_n); }
 ```
 
-`dif bindgen sqlite3.h --strip sqlite3_ > sqlite3.dif` erzeugt aus einem Header einen solchen `extern`-Block als lesbare, versionierbare Datei (gleicher Parser wie `use c`).
-
-**6. Callbacks mit Zustand und Aufräumen** (R23, R24), am Beispiel rekta-core: C ruft `build` und `on_press` später zurück und reicht nur `void *user` durch. dif bindet dort eine Variable, die gerade mit `mut` in einem laufenden Aufruf steckt (hier: `rk.app_main(…, user: mut app)` in `main`), und erzeugt den Trampolin; ruft C außerhalb dieses Aufrufs oder aus einem fremden Thread zurück, bricht der Trampolin mit Meldung ab. `defer` schließt, was geöffnet wurde.
+**Callbacks mit Zustand und Aufräumen** (R23, R24), am Beispiel rekta-core: C ruft `build` und `on_press` später zurück und reicht nur `void *user` durch. dif bindet dort eine Variable, die gerade mit `mut` in einem laufenden Aufruf steckt (hier: `rk.app_main(…, user: mut app)` in `main`), und erzeugt den Trampolin; ruft C außerhalb dieses Aufrufs oder aus einem fremden Thread zurück, bricht der Trampolin mit Meldung ab. `defer` schließt, was geöffnet wurde.
 
 ```dif
 use c "rekta.h" link pkg "rekta" strip "rk_" as rk
@@ -524,7 +506,7 @@ void build(mut App app) {
 }
 ```
 
-Regeln (R17): Zeiger gibt es im Programm nicht; was ohne sie nicht geht, bildet der Import ab. Für den Rest gelten sichere Standards: Parameter sind nicht optional, Strings gelten nur für die Dauer des Aufrufs, Griffe mit Freigeber (`use c "sqlite3.h" link "sqlite3" release sqlite3 with sqlite3_close`) werden gezählt und genau einmal freigegeben. Was danach bleibt, ist die ehrlich benannte Vertrauensgrenze: Fehler in der C-Bibliothek selbst und Bibliotheken, die übergebene Pointer gegen ihre Dokumentation behalten. Nach v0: dif-Funktionen exportieren (`export int add(int a, int b)`, `dif build --lib` → `.so`/`.dll` + Header).
+Regeln (R17): Zeiger gibt es im Programm nicht; was ohne sie nicht geht, bildet der Import ab. Für den Rest gelten sichere Standards: Parameter sind nicht optional, Strings gelten nur für die Dauer des Aufrufs, Griffe mit Freigeber (`use c "sqlite3.h" link "sqlite3" release sqlite3 with sqlite3_close`) werden gezählt und genau einmal freigegeben. Was danach bleibt, ist die ehrlich benannte Vertrauensgrenze: Fehler in der C-Bibliothek selbst und Bibliotheken, die übergebene Pointer gegen ihre Dokumentation behalten.
 
 ### 4.8 Module
 
@@ -554,131 +536,19 @@ void main() {
 
 Eine Datei ist ein Modul, `pub` exportiert, sonst privat. `use net.http` lädt `net/http.dif` im Ordner der Startdatei (so erreicht jedes Modul die gemeinsamen Module oben) und heißt im Code `http`; ein Name daraus steht immer mit diesem davor (`http.get`), es gibt keinen Import ohne Modulnamen. Das gilt auch für Typen (`geo.Point`): ein Typ ist Modul und Name, seine Methoden stehen in seiner Datei, und eine öffentliche Signatur zeigt keinen Typ ohne `pub`. `std.*` ist in den Compiler eingebettet und lässt sich nicht still durch lokale Dateien ersetzen.
 
-### 4.9 Nebenläufigkeit (nach v0)
+### 4.9 Parallel rechnen (später)
 
-Weil es keine Referenzen und keine veränderlichen Globalen gibt, können zwei Tasks nie dieselbe Variable ändern: **Data Races sind schon durch das Design unmöglich**, ohne Borrow-Checker und ohne Locks. Tasks treffen sich nur an Kanälen und beim Warten; das macht Deadlocks erkennbar und Tests reproduzierbar. Kein `async`/`await`: Funktionen werden nicht „gefärbt“, blockierender Code bleibt einfacher Code.
-
-```dif
-use std.time
-use std.fs
-
-int count_words(str text) {
-	return text.split(" ").len()
-}
-
-void produce(int n, chan[int] out) {      // out ist ein Griff: send ändert den Kanal, nicht out
-	for int i in range(n) {
-		out.send(i * i)
-	}
-	out.close()
-}
-
-void main() {
-	// 1. Tasks: parallel rechnen, Ergebnis abholen
-	task[int] a = spawn count_words("ein langer text")
-	task[int] b = spawn count_words("noch einer")
-	print("Wörter: {a.wait() + b.wait()}")
-
-	// 2. Kanal: Producer/Consumer
-	chan[int] squares = chan.new(64)
-	spawn produce(10, squares)
-	for int sq in squares {                // endet, wenn produce den Kanal schließt
-		print(sq)
-	}
-
-	// 3. Parallele Schleife: alle Kerne, Reihenfolge bleibt
-	[]str texts = ["a b", "c d e", "f"]
-	[]int counts = parallel for str t in texts {
-		yield count_words(t)
-	}
-
-	// 4. Timeout und Abbruch
-	str big = fs.read("big.txt") ?? ""
-	task[int] slow = spawn count_words(big)
-	switch slow.wait_for(time.sec(2)) {
-	case some(n):
-		print("{n} Wörter")
-	case none:
-		slow.cancel()                      // kooperativ: der Task fragt task.cancelled() ab
-		print("zu langsam")
-	}
-}   // verlässt main den Rumpf, werden noch laufende Tasks abgebrochen und abgewartet
-
-test "producer" {
-	chan[int] ch = chan.new(1)
-	spawn produce(3, ch)
-	[]int got = []
-	for int x in ch {
-		got.push(x)
-	}
-	expect(got == [0, 1, 4])
-}
-```
+Weil es keine Referenzen und keine veränderlichen Globalen gibt, ändern zwei parallele Aufrufe nie dieselbe Variable. Eine Methode reicht darum für Rechenlast auf mehreren Kernen:
 
 ```
-$ dif test shop.dif --schedules 200      # 200 verschiedene Abläufe, deterministisch per Seed
-ok   shop.dif:40 test "producer" (200 schedules)
-
-$ dif run shop.dif
-panic: deadlock: all tasks are blocked
-  main     waits in ch.recv()    at shop.dif:21:9
-  produce  waits in out.send()   at shop.dif:8:9
+[]int counts = texts.par_map(str t: count_words(t))
 ```
 
-| Baustein | Was er bringt |
-|---|---|
-| `spawn` / `task[T]` / `wait` | mehrere Kerne nutzen; Fehler und Abbrüche kommen beim Aufrufer an; keine verwaisten Threads |
-| `chan[T]` | Producer/Consumer, Pipelines, Server; Werte werden übertragen, nie geteilt |
-| `parallel for … yield` | Rechenlast mit einem Wort parallelisieren, Ergebnis in stabiler Reihenfolge, `print` in Reihenfolge der Durchläufe |
-| `wait_for`, `recv_for`, `try_recv`, `cancel` | Timeouts, nicht blockierendes Abholen und Abbruch als Methoden, ohne neue Syntax |
-| abbrechbares IO | nach `t.cancel()` kehren blockierende std-Aufrufe im Task (`net`, `fs`, `sleep`, `recv`, `wait`) sofort mit `err(…Cancelled)` bzw. `none` zurück; `try` reicht es nach oben |
-| `shared[T]` | große Daten (Layout-Baum, Cache, Textur) ohne Kopie an viele Tasks; unveränderlich, also weiter race-frei; atomare Zählung nur für `shared` |
-| Inbox-Muster + `time.every`/`time.after` | auf mehrere Quellen warten, ohne `select`: alle senden Varianten eines `enum` in einen Kanal |
-| Hauptthread-Garantie + `ch.fd()` | `main` läuft im OS-Hauptthread (SDL, GTK, Cocoa verlangen das); `ch.fd()` wird lesbar, sobald Nachrichten da sind, für C-Eventloops ohne Polling |
-| Deadlock-Erkennung | statt stillem Hängen: wer wartet worauf, an welcher Zeile |
-| reproduzierbare Tests | `dif test` fährt Nebenläufigkeit deterministisch (Wechsel nur an Kanälen und `wait`, Reihenfolge per Seed); `--schedules N` probiert N Abläufe, ein Fehlschlag nennt den Seed zum Wiederholen |
+Das Ergebnis steht in der Reihenfolge der Eingabe, ein Abbruch in einem Aufruf bricht das Programm mit derselben Meldung ab wie in einer Schleife. Kein `async`/`await`: Funktionen werden nicht „gefärbt“.
 
-**Prüfstein Webbrowser:** UI-Schleife im Hauptthread, Downloads als Tasks, alles fließt über eine Inbox, Layout geht als `shared` an die Raster-Tasks, ein geschlossener Tab bricht seine Downloads ab.
+Auf Tasten, andere Programme und Zeit zugleich wartet ein Programm mit der std (M4b), ohne Threads.
 
-```dif
-enum Msg {
-	Page(int tab, str html)
-	Input(ui.Event e)
-	Tick
-}
-
-str!net.Err fetch(int tab, str url, chan[Msg] inbox) {
-	str html = try net.get(url)
-	inbox.send(Msg.Page(tab, html))
-	return html
-}
-
-void main() {
-	Browser b = Browser{}
-	chan[Msg] inbox = chan.new(256)
-	spawn time.every(time.ms(16), inbox, Msg.Tick)
-	task[str!net.Err] load = spawn fetch(1, "https://example.org", inbox)
-	ui.watch_fd(inbox.fd())
-	for Msg m in inbox {
-		switch m {
-		case Msg.Page(tab, html):
-			b.open(tab, html)
-		case Msg.Input(e):
-			if e.is_close_tab() {
-				load.cancel()
-			}
-		case Msg.Tick:
-			shared[Layout] snap = share(b.layout())
-			[]Tile tiles = parallel for Rect r in screen_tiles() {
-				yield raster(snap, r)
-			}
-			ui.present(tiles)
-		}
-	}
-}
-```
-
-Runtime: zuerst ein OS-Thread pro Task (pthreads, wenige hundert Zeilen C in `dif_rt.h`), später leichte Tasks (M:N-Scheduler) für sehr viele gleichzeitige Verbindungen, ohne dass sich Code ändert. Referenzzählung bleibt nicht atomar: Werte, die in einen Task oder Kanal gehen, werden übertragen (bei letzter Nutzung verschoben, sonst kopiert), `parallel for` liest äußere Variablen ohne Zähleroperationen, und nur `shared[T]` zählt atomar. Mehrere Prozesse (Site-Isolation wie in Chrome) gehen über `std.process` und Pipes, nicht über neue Sprachmittel.
+Gestrichen am 2026-12-31: Tasks, Kanäle, geteilte Werte (`shared`), eigene Thread-Verwaltung, Deadlock-Erkennung und Tests mit wechselnden Abläufen. Das wäre das größte Stück der Sprache gewesen, und kein Programm braucht es bisher.
 
 ### 4.10 Optionen als struct, Funktionswerte, Generics (v0)
 
@@ -954,7 +824,7 @@ test "leere Eingabe" {
 
 ### 4.12 Später
 
-JSON typisiert: `User.from_json(text)` und `json.encode(u)`, die Umwandlung leitet der Compiler für structs, enums, Listen, Maps und `?T` ab; fehlende Pflichtfelder und falsche Typen werden Fehlerwerte (`json.Err.Missing("User.name")`). Dazu Benchmarks in der Sprache (`bench "x" { }`) und Export als `.so`/`.dll`.
+JSON typisiert: `User.from_json(text)` und `json.encode(u)`, die Umwandlung leitet der Compiler für structs, enums, Listen, Maps und `?T` ab; fehlende Pflichtfelder und falsche Typen werden Fehlerwerte (`json.Err.Missing("User.name")`).
 
 ---
 
@@ -1182,7 +1052,6 @@ Ausgabe von `dif build`: **ein C-File pro Programm** (Unity-Build), das auch die
 | Plattformen | alle | x86_64, arm64, riscv64, s390x | amd64, arm64, riscv64 | **alles mit C-Compiler**, auch WASM (clang) und Mikrocontroller |
 | Abhängigkeit des Compilers | ~100 MB, API bricht pro Version | Rust-Crates, mittel | winzig, braucht Assembler + Linker | System-`cc` (überall vorhanden; hier gcc 16.2) |
 | Debugging | DWARF | begrenzt | kaum | `#line` → gdb zeigt `.dif`-Zeilen |
-| Coverage/Sanitizer | eigene Arbeit | eigene Arbeit | keine | **gcov, ASan, UBSan gratis** |
 | Aufwand für uns | hoch | mittel | mittel | **niedrig** |
 
 **Entscheidung (akzeptiert): C11.** Damit liegen wir in allen Kernwünschen (Geschwindigkeit, C-Anbindung, kleine Binaries, Test-Werkzeuge) vorn, bei kleinstem Eigenaufwand. Vorbilder: Nim, Vala, Chicken Scheme, Koka, Cython.
@@ -1205,7 +1074,7 @@ Wann wir neu entscheiden: Wenn `dif run` auch mit diesem Umbau (§6.1) über 500
 
 - `str`, `[]T`, `map` sind referenzgezählt mit Copy-on-Write; structs liegen inline (Typen fester Länge `[N]T` gibt es nicht, ADR 017); rekursive `enum`s werden automatisch geboxt.
 - Das Lowering entfernt unnötige Zähleroperationen (Move bei letzter Nutzung, nicht entweichende Locals), angelehnt an Perceus (Koka).
-- Zählung nicht atomar; Threads regelt die Nebenläufigkeit (nach v0).
+- Zählung nicht atomar; `par_map` (später) muss Werte darum kopieren oder übertragen.
 - Runtime ist ein einzelner Header `rt/dif_rt.h` (C, nur libc; `rt/dif_rt.c` macht aus demselben Text die Objektdatei für `dif run` und `dif test`; ihr Maß sind die Binary-Ziele in §10, kein Zeilenziel): Allokation, RC, Panic, UTF-8-Prüfung, Float-Formatierung, geordnete Map, `dl`-Laden. Stapelüberlauf wird per Guard-Page und `sigaltstack` als Panic gemeldet, nicht als Segfault.
 
 ### 6.5 Fehlermodell
@@ -1217,7 +1086,6 @@ Wann wir neu entscheiden: Wenn `dif run` auch mit diesem Umbau (§6.1) über 500
 - `use c` vorverarbeitet mit dem System-`cc -E -dD` und parst nur Deklarationen (C11 + GCC-Erweiterungen, die übersprungen werden). Keine libclang-Abhängigkeit, der Compiler bleibt klein.
 - Weil das Backend C ist, braucht der Import kein Layout- und kein ABI-Wissen: Felder und Aufrufe gehen im erzeugten C einfach über den Namen.
 - Ergebnis pro Header und `cc`-Version gecacht, damit `dif check` schnell bleibt.
-- Laufzeit-Laden über `dlopen`/`LoadLibrary`, gekapselt in `std.dl`; der Handle ist ein referenzgezählter Wert, der beim letzten Freigeben schließt.
 
 ---
 
@@ -1228,17 +1096,16 @@ Wann wir neu entscheiden: Wenn `dif run` auch mit diesem Umbau (§6.1) über 500
 | `dif run f.dif [args]` | kompilieren und ausführen |
 | `dif build f.dif -o out [--static]` | natives Binary |
 | `dif check f.dif [--json]` | Parse + Typprüfung ohne C-Compiler-Lauf |
-| `dif test [pfad] [filter] [--all] [--json] [--coverage] [--sanitize]` | Tests inkl. Doc-Tests |
+| `dif test [pfad] [filter] [--all] [--json]` | Tests inkl. Doc-Tests |
 | `dif fmt [--check]` | kanonische Form |
 | `dif fix f.dif` | wendet maschinenlesbare Fix-its an |
 | `dif doc <symbol>` | Signatur + Doku nachschlagen, auch für importierte C-Header: `dif doc sqlite3.open` |
-| `dif bindgen x.h` | extern-Block aus einem C-Header |
 | `dif llms` | gibt die zur Compiler-Version passende `llms.txt` aus |
 | `dif explain R13` | lange Erklärung zu einem Fehlercode |
 
-**Editoren:** Syntax-Highlighting, Dateityp-Erkennung und Einrückung für **Vim/Neovim** (`editors/vim/`), **Emacs** (`editors/emacs/dif-mode.el`) und **VS Code** (`editors/vscode/`, TextMate-Grammatik), später mit Anbindung an `dif fmt`. Dazu eine **tree-sitter-Grammatik** (`editors/tree-sitter-dif/`) für Neovim, Helix und Emacs ab 29. Die Wortlisten kommen aus der Spec; CI prüft, dass jede Datei genau diese Wörter nennt. Später: Zed-Erweiterung, `dif-ts-mode` für Emacs und LSP.
+**Editoren:** Syntax-Highlighting, Dateityp-Erkennung und Einrückung für **Vim/Neovim** (`editors/vim/`), **Emacs** (`editors/emacs/dif-mode.el`) und **VS Code** (`editors/vscode/`, TextMate-Grammatik), später mit Anbindung an `dif fmt`. Dazu eine **tree-sitter-Grammatik** (`editors/tree-sitter-dif/`) für Neovim, Helix und Emacs ab 29. Die Wortlisten kommen aus der Spec; CI prüft, dass jede Datei genau diese Wörter nennt. Danach: Fehler beim Tippen über einen kleinen Sprachserver (`dif lsp`).
 
-Compiler-Meldungen sind englisch (Vorwissen der Modelle, eindeutige Suchbegriffe), mit `--lang de` deutsch.
+Compiler-Meldungen sind englisch (Vorwissen der Modelle, eindeutige Suchbegriffe).
 
 ```
 kino.dif:42:9: error[R13]: result of type `void!BookErr` is ignored
@@ -1312,7 +1179,7 @@ Diagnosen für typisches Vorwissen greifen vor dem generischen Parserfehler, vie
 | C-Bibliothek nutzen heißt Prototypen abtippen | `use c "x.h"` |
 | Absturz in C-Code reißt die ganze Testsuite mit | jeder Test in eigenem Prozess |
 | Lange Edit-Compile-Schleifen | `dif check` < 100 ms, `dif fix` |
-| Undurchsichtige Segfaults | Panics mit `.dif`-Position, erkannter Stapelüberlauf, `--sanitize` |
+| Undurchsichtige Segfaults | Panics mit `.dif`-Position, erkannter Stapelüberlauf |
 | Formatierungs-Diffs | `dif fmt` |
 
 ---
@@ -1352,14 +1219,16 @@ Makros · Klassen, Vererbung, Objekte · Exceptions · Operator-Überladung (v0)
 | v0 | M3c „Meldungen“ | Lehren aus der Agenten-Messung vom 2026-11-28 (unten): Hinweise für die häufigsten Meldungen, die heute ohne Hinweis kommen, Gewohnheiten aus C erkennen, Folgemeldungen dämpfen, `llms.txt` an den Stellen schärfen, an denen Modelle scheitern |
 | v0 | M4 „Werkzeug-Kern“ | `extern` und Linken über `dif.build`, `defer` (Argumente werden sofort ausgewertet, wie in Go), `dif check --json`, `fmt`, `fix` |
 | v0.1 | M4b „Echte Programme“ | die std kann, was gewöhnliche Werkzeuge brauchen: Ordner und Dateien verwalten, Uhrzeit und Warten, Zufall, andere Programme starten und ihre Ausgabe lesen, Tasten und Fenstergröße im Terminal, auf mehrere Quellen zugleich warten (ohne Threads); Probe: ein Terminal-Dashboard. Dazu die erste Veröffentlichung mit fertigen Programmen und Fehler beim Tippen im Editor |
-| v0.2 | M5 „C-Nachbar“ | `use "x.h"` (eine Zeile wie `#include`; Linken, Quellen, Laden, Präfixe, Freigeber und `rename snake` stehen in `dif.build`), `bindgen`, Laufzeit-Laden, C-Quellen; kein Zeigertyp im Quelltext: der Import bildet `T *` auf Griff bzw. `?Griff`, `mut T` (Ausgabeparameter), `[]T` (Zeiger und Länge) oder `?c.str` ab, was so nicht geht, wird nicht importiert und läuft über ein C-Stück; Callbacks mit Kontext nur als Parameterpaar `(Funktion, mut Kontext)`; `f32` (Regeln wie R29); Freigeber auch für C-structs, die Ressourcen sind (`Font`, `Texture2D`); Wiederausfuhr `pub use rl.Color` |
-| v0.3 | M7 „UI“ | rekta-Modul mit der Oberfläche als Baum aus Werten (`ui.column([ui.label("Today"), …])`, vergleichbar in Tests) statt Builder-Griff und Block-Argument, Editoren, `--lang de` |
+| v0.2 | M5 „C-Nachbar“ | `use "x.h"` (eine Zeile wie `#include`; Linken, Quellen, Präfixe, Freigeber und `rename snake` stehen in `dif.build`), C-Quellen; kein Zeigertyp im Quelltext: der Import bildet `T *` auf Griff bzw. `?Griff`, `mut T` (Ausgabeparameter), `[]T` (Zeiger und Länge) oder `?c.str` ab, was so nicht geht, wird nicht importiert und läuft über ein C-Stück; Callbacks mit Kontext nur als Parameterpaar `(Funktion, mut Kontext)`; `f32` (Regeln wie R29); Freigeber auch für C-structs, die Ressourcen sind (`Font`, `Texture2D`); Wiederausfuhr `pub use rl.Color` |
+| v0.3 | M7 „UI“ | rekta-Modul mit der Oberfläche als Baum aus Werten (`ui.column([ui.label("Today"), …])`, vergleichbar in Tests) statt Builder-Griff und Block-Argument |
 | v0.4 | M8 „Selbst geschrieben“ | die std und danach der Compiler in difficulty; erste Probe ist der Lexer |
-| später | M6 „Werkzeugkasten“ | Coverage, Sanitizer, Doc-Tests (aus dem `//`-Block über der Deklaration), Prozess-Isolation, `doc`, `llms`, `explain` |
-| später | – | Export als `.so`/`.dll` mit `dif build --lib`: exportiert wird, was `pub` ist (kein eigenes Wort `export`); festgelegte Grenze: `str` ↔ `const char *`, ein zurückgegebener String gilt bis zum nächsten Aufruf derselben Bibliothek, Griffe als Parameter; `--panic=trap`: ein Abbruch in einem Export kehrt mit Fehler zurück und hinterlegt die Meldung. JSON als abgeleitete Methoden `User.from_json(text)` und `u.to_json()` (keine Typargumente am Aufruf); fehlende Felder nehmen die Standardwerte des structs |
-| später | – | Nebenläufigkeit ohne eigene Wörter: `task.start(() { … })`, `t.wait()`, `xs.par_map(f)`, `chan[T]`, `task[T]`, `shared[T]` als generische Typen der std; Benchmarks in der Sprache |
+| später | M6 „Werkzeugkasten“ | Doc-Tests (aus dem `//`-Block über der Deklaration), `doc`, `llms`, `explain` |
+| später | – | JSON als abgeleitete Methoden `User.from_json(text)` und `u.to_json()` (keine Typargumente am Aufruf); fehlende Felder nehmen die Standardwerte des structs |
+| später | – | Listen parallel abarbeiten: `xs.par_map(f)` (§4.9) |
 
-Die Ergänzungen in M3, M5 und zum Export stammen aus einem Editor-Entwurf (raylib-Oberfläche, Plugins als live geladene `.so`).
+**Gestrichen am 2026-12-31** (Entscheidung des Menschen; Ziele bleiben Tempo, einfache Handhabung auch für Menschen und Eleganz): Kanäle, Tasks, geteilte Werte und eigene Thread-Verwaltung · C-Bibliotheken erst zur Laufzeit laden, `dif bindgen` · dif-Code als `.so`/`.dll` für andere Sprachen · deutsche Compiler-Meldungen · eigene Schalter für Testabdeckung und Speicherprüfung, Benchmarks in der Sprache · unveränderte Tests überspringen, Dateien im Speicher für Tests · Zed-Erweiterung und ein zweiter Emacs-Modus.
+
+Die Ergänzungen in M3 und M5 stammen aus einem Editor-Entwurf (raylib-Oberfläche).
 
 **ADR 017: Syntax-Verschlankung** (Entscheidung des Menschen 2026-11-28, nach einem unabhängigen Gutachten zur Syntax). Leitlinie: „C in angenehm, kein Syntax-Zoo“. Gezählt nach der Regel des Gutachtens (jede Form, die ein Leser über C hinaus kennen muss): heute 179 Formen, die alte Roadmap 217, nach ADR 017 172 (−21 %), davon nicht aus C bekannt 131 → 88 (−33 %). Die Roadmap kommt damit ohne Zuwachs gegenüber heute aus. M3b ist gebaut: docs/spec.md, llms.txt und die Beispiele zeigen nur die neuen Formen.
 
@@ -1382,9 +1251,9 @@ M3b, gebaute Formen (alt → neu):
 | 13 | lange Funktionstypen `map[str](void(mut Ed, []str))` | neues Wort `typedef` wie in C, für jeden Typ: `typedef void(mut Ed, []str) Command`, dann `map[str]Command` |
 | 14 | `pub` vor Typen, Funktionen, Feldern und Methoden (R16) | `pub` nur vor Deklarationen auf oberster Ebene; Felder und Methoden eines `pub`-Typs sind sichtbar |
 
-Geplante Formen, die so nicht kommen: `use c … link … pkg … source … impl … load … strip … release … with … send` (→ `use "x.h"` und `dif.build`, M5), `unsafe`, `*T`, `p.is_null()`, `xs.ptr()` (→ Abbildung im Import, M5), `user: mut app` im struct-Literal (→ Parameterpaar, M5), `export` (→ `pub` und `--lib`, später), `json.decode[T]` (→ `T.from_json`, später), `spawn`, `parallel for … yield` (→ `task.start`, `par_map`, später), Builder-Griff mit Block-Argument für UI (→ Baum aus Werten, M7). `defer` wertet seine Argumente sofort aus (M4).
+Geplante Formen, die so nicht kommen: `use c … link … pkg … source … impl … load … strip … release … with … send` (→ `use "x.h"` und `dif.build`, M5), `unsafe`, `*T`, `p.is_null()`, `xs.ptr()` (→ Abbildung im Import, M5), `user: mut app` im struct-Literal (→ Parameterpaar, M5), `export`, `json.decode[T]` (→ `T.from_json`, später), `spawn`, `parallel for … yield` (→ `par_map`, später), Builder-Griff mit Block-Argument für UI (→ Baum aus Werten, M7). `defer` wertet seine Argumente sofort aus (M4).
 
-Entschieden (2026-12-23): Am Methodenaufruf steht kein `mut`; `b.scale(2)` bleibt. Dass eine Methode ändert, zeigt `mut self` in ihrer Signatur, so sagt es auch das README. Offen: ein Export, der eine Rückruf-Funktion aus C als Funktionswert bekommt.
+Entschieden (2026-12-23): Am Methodenaufruf steht kein `mut`; `b.scale(2)` bleibt. Dass eine Methode ändert, zeigt `mut self` in ihrer Signatur, so sagt es auch das README.
 
 Nicht übernommen (das Gutachten rät selbst ab): Bit-Zuweisungen streichen, `as`, `0b` und `_` in Zahlen streichen, `test` als Funktion, `try … or` als Methode, Methoden ganz durch Funktionen ersetzen, `while` streichen.
 
@@ -1429,17 +1298,14 @@ Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate)
 | Klammern um Bedingungen | keine (`if x > 0 {`) |
 | struct-Literale | `Point{x: 1, y: 2}` |
 | Komfort-Features in v0 | nur `??` und `if` als Ausdruck (keine `is`-Muster, keine Textmuster) |
-| Compiler-Meldungen | Englisch, `--lang de` umschaltbar |
+| Compiler-Meldungen | Englisch |
 | Plattformen | v0 Linux x86_64 + arm64, dann macOS, später Windows/WASM |
 | `int` | immer 64 Bit, Überlauf = Panic, `wrap_add` & Co. für Wrapping |
 | Float-Ausgabe | kürzeste Form, die beim Zurücklesen denselben Wert ergibt; `x.fixed(n)` für feste Nachkommastellen, kein %g (ADR 017) |
-| C-Anbindung v0 | Header-Import `use c`, Laufzeit-Laden, C-Quellen mitbauen, `dif bindgen` (plus `extern`, Linken per Name/Pfad/pkg-config) |
-| Export als `.so`/`.dll` | nach v0 |
-| Test-Werkzeuge v0 | Coverage, Sanitizer, Doc-Tests (plus Prozess-Isolation, `expect_panic`-Tests); Benchmarks nach v0 |
-| Nebenläufigkeit | nach v0: `spawn`/`task[T]`/`wait`, Funktion wartet auf ihre Tasks; `chan[T]`; `parallel for … yield`; Timeouts und kooperativer Abbruch; Deadlock-Erkennung; reproduzierbare Tests; kein `async`/`await` |
-| Nebenläufigkeits-Runtime | erst OS-Threads, später leichte Tasks (M:N) mit gleichem Code |
-| Mehrere Quellen | Inbox-Muster (`enum` + ein Kanal), kein `select`; dazu `time.every`, `time.after`, `try_recv` |
-| Große Daten teilen | `shared[T]` über `share(x)`, unveränderlich, atomare Zählung nur dort (R22) |
+| C-Anbindung | `extern` und Bibliotheken über `dif.build` (M4), danach Header-Import `use "x.h"` und C-Quellen mitbauen (M5) |
+| Test-Werkzeuge | Prozess-Isolation und `expect_panic` (fertig), Doc-Tests (später) |
+| Nebenläufigkeit | nur `xs.par_map(f)`, später; kein `async`/`await`, keine Tasks und Kanäle (§4.9) |
+| Mehrere Quellen | eine Stelle in der std wartet auf Tasten, Prozess und Zeit, ohne Threads (M4b) |
 | Abbruch und IO | blockierende std-Aufrufe kehren nach `cancel` mit Fehler zurück |
 | GUI-Anbindung | `main` immer im OS-Hauptthread; `ch.fd()` als Weck-Deskriptor für C-Eventloops |
 | Name | `difficulty`, Kommando `dif`, Dateien `.dif` |
@@ -1453,18 +1319,16 @@ Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate)
 | Funktionswerte | Literal `Person p: p.age >= 18`, überall erlaubt, wo ein Wert steht, fängt Werte ein (Momentaufnahme) und ändert nie etwas ringsum (R26); keine impliziten Parameter wie `it` |
 | Blöcke | Kein Block hinter dem Aufruf, das Literal steht in den Klammern: `ui.tiles(() { … })` (UI als Baum: M7); Kopfzeile von `if`/`while`/`for`/`switch` endet am ersten `{` (R3, R26) |
 | Generics | vollständig in v0: Typparameter `[A, B]`, Funktionstypen `R(T)`, einzige Einschränkung `ordered` vor dem Parameter (`[ordered T]`), Typ aus Argumenten und Stelle, Typargumente nur in Typen (R27, ADR 017); Fähigkeiten automatisch nach fester Regel (R28) |
-| v0-Umfang | Kern zuerst: v0 = M0–M4, danach v0.1 echte Programme, v0.2 C-Import, v0.3 UI, v0.4 Selbsthosting; Test-Werkzeuge, Export, JSON und Nebenläufigkeit später (§10) |
+| v0-Umfang | Kern zuerst: v0 = M0–M4, danach v0.1 echte Programme, v0.2 C-Import, v0.3 UI, v0.4 Selbsthosting; Doc-Tests, JSON und `par_map` später (§10) |
 | Agenten-Messung | ab M2 bei jedem Meilenstein, festes Protokoll (§10) |
 | Literale | Ausdrücke nur aus Literalen rechnen im Typ ihrer Stelle, ohne Stelle `int`/`f64` (R8) |
 | Zahlen | C-Semantik streng: `/` Richtung 0, `%` mit Vorzeichen des Dividenden, IEEE-Floats, Abbruch bei int/0 und zu weiten Shifts, links nach rechts (R29) |
 | Maps | `m[k]` liefert `?V`, Literal `{k: v}`, Schleifen `for K k, V v in m` und `for int i, T x in xs` (R11, R30) |
 | JSON | typisiert, nach v0 |
 | C-Ausgabe | ein C-File pro Programm; bei `dif run` und `dif test` große Programme in Teilen (§6.1) |
-| Griffe in Tasks | atomar gezählt; C-Griffe nur mit `send T` beim Import (R20) |
 | `mut` | nimmt Orte (Variable, Feld, Element), Überlappung = Fehler bzw. Abbruch (R6) |
 | UI-Muster | Elm-Architektur: Nachrichten + `update(mut App, Msg)` + `view(App, ui.Builder)`; Builder als Parameter und Griff, kein globaler Zustand |
 | C-Sicherheit | sichere Standards: Parameter nicht optional, Strings nur für den Aufruf, Griffe mit Freigeber gezählt, NUL im String bricht ab (R17) |
-| Tasks beim Verlassen | erst abbrechen, dann abwarten; `continue` im `switch` erlaubt, `break` nicht (R11, R19) |
 | Schleifen-Kopien | Regel „nie gelesene Änderung ist ein Fehler“ statt `const`-Schleifenvariablen (R6) |
 | Editoren | Syntax-Highlighting für Vim/Neovim, Emacs und VS Code, tree-sitter-Grammatik, später LSP |
 | C-Import-Details | C-Pointer sind `?T`, opake Pointer sind Griffe, C-struct-Felder ohne Angabe sind 0, `c.sizeof` (R17) |
