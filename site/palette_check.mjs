@@ -1,4 +1,4 @@
-// Measures both palettes with Rekta's colour library: node palette_check.mjs <path to rekta.color.js>
+// Measures the palette with Rekta's colour library: node palette_check.mjs <path to rekta.color.js>
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -57,19 +57,17 @@ function checkApart(set, colour) {
   check(problems.length === 0, `${colour} apart from status: ${problems.join('; ') || 'yes'}`);
 }
 
-for (const palette of ['cream', 'rekta']) {
-  const sheets = [read('rekta/rekta.tokens.css'), read('site.css'), read(`palette-${palette}.css`)];
-  for (const [name, [least, media, selectors]] of Object.entries(SETS)) {
-    console.log(`${palette}: ${name}`);
-    const set = values(sheets, media, selectors);
-    checkNeutrals(set);
-    const texts = TEXT.map(text => ratio(set, text, 'rk-bg', least));
-    texts.push(...TEXT.slice(0, 3).map(text => ratio(set, text, 'rk-surface', least)));
-    texts.push(ratio(set, 'rk-on-accent', 'rk-accent', least));
-    ratio(set, 'rk-focus', 'rk-bg', 3);
-    ratio(set, 'rk-status-error-full', 'rk-bg', 3);
-    for (const colour of ['rk-accent', 'code-type', 'code-literal']) checkApart(set, colour);
-    console.log(`  lowest text contrast: ${Math.min(...texts).toFixed(2)} (at least ${least})`);
-  }
+const sheets = [read('rekta/rekta.tokens.css'), read('site.css'), read('palette.css')];
+for (const [name, [least, media, selectors]] of Object.entries(SETS)) {
+  console.log(name);
+  const set = values(sheets, media, selectors);
+  checkNeutrals(set);
+  const texts = TEXT.map(text => ratio(set, text, 'rk-bg', least));
+  texts.push(...TEXT.slice(0, 3).map(text => ratio(set, text, 'rk-surface', least)));
+  texts.push(ratio(set, 'rk-on-accent', 'rk-accent', least));
+  ratio(set, 'rk-focus', 'rk-bg', 3);
+  ratio(set, 'rk-status-error-full', 'rk-bg', 3);
+  for (const colour of ['rk-accent', 'code-type', 'code-literal']) checkApart(set, colour);
+  console.log(`  lowest text contrast: ${Math.min(...texts).toFixed(2)} (at least ${least})`);
 }
 process.exit(failed ? 1 : 0);
