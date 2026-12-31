@@ -1,114 +1,131 @@
 /* Layout of the page. Sizes, spacing and type come from Rekta's tokens, colours from palette.css. */
-body.rk { margin: 0; font-size: var(--rk-font-size-m); }
-.wrap { max-width: 2240px; margin-inline: auto; padding-inline: clamp(16px, 5vw, 96px); }
-main:focus { outline: none; }
-.rk main > section { padding-block: clamp(56px, 8vw, 120px) 0; }
-.skip { position: absolute; left: 16px; top: -60px; padding: 8px 16px; background: var(--rk-bg); z-index: 1; }
-.skip:focus { top: 8px; }
+/* Body text is 18px, not Rekta's 15px: this page is read at length, not operated. */
+body.rk { margin: 0; font-size: var(--rk-font-size-sub); }
+/* The code colours are the page's own. Rekta asks for none in code, but a page about a language reads faster with two;
+   both keep their distance from every status colour in every theme (palette_check.mjs). */
+:root { --code-type: #7a3f86; --code-literal: #1f6678; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --code-type: #d9a3dc; --code-literal: #8cc7d6; }
+}
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="normal"]) { --code-type: #67306f; --code-literal: #0f5365; }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root:not([data-contrast="normal"]):not([data-theme="light"]) { --code-type: #e3b5e6; --code-literal: #9dd3e0; }
+}
 
-h2 { font-size: clamp(2.25rem, 4.2vw, 4rem); font-weight: var(--rk-font-weight-light); line-height: var(--rk-line-height-title); letter-spacing: -0.01em; }
-h3 { font-size: var(--rk-font-size-group); font-weight: var(--rk-font-weight-regular); line-height: var(--rk-line-height-tight); }
+.wrap { max-width: 2240px; margin-inline: auto; padding-inline: var(--rk-space-m); }
+main:focus { outline: none; }
+/* Sections stand 2 x space-xl apart, not one: a page without app chrome or lines has only space to part them. */
+.rk main > section { padding-block: calc(2 * var(--rk-space-xl)) 0; }
+.skip { position: absolute; left: var(--rk-space-m); top: -100px; display: inline-flex; align-items: center; min-height: var(--rk-touch-target); padding-inline: var(--rk-space-m); background: var(--rk-bg); z-index: 1; }
+.skip:focus { top: var(--rk-space-s); }
+
+h2 { font-size: var(--rk-font-size-nav); font-weight: var(--rk-font-weight-light); line-height: var(--rk-line-height-title); }
 p { max-width: 62ch; text-wrap: pretty; }
 .rk p + p { margin-top: var(--rk-space-m); }
-p code { white-space: nowrap; font-family: var(--rk-font-mono); font-size: 0.86em; }
-.under { margin-top: var(--rk-space-m); }
+p code { white-space: nowrap; font-family: var(--rk-font-mono); font-size: var(--rk-font-size-body); }
+/* A link in running text gets a finger-high target without moving the lines around it. */
+main p a { padding-block: 14px; }
+.under { margin-top: var(--rk-space-l); }
+.under ~ .under { margin-top: var(--rk-space-m); }
 
-/* The strip of places at the top. */
+/* The strip of places at the top, and the licences at the foot. */
 .top { padding-block: var(--rk-space-m); }
-.top ul { display: flex; flex-wrap: wrap; gap: 0 var(--rk-space-l); padding: 0; list-style: none; }
-.top a { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--rk-font-size-s); color: var(--rk-text-contrast-high); text-decoration: none; }
-.top a:hover { color: var(--rk-text-primary); text-decoration: underline; }
+.links { display: flex; flex-wrap: wrap; gap: 0 var(--rk-space-l); padding: 0; list-style: none; }
+.links a { display: inline-flex; align-items: center; justify-content: center; min-width: var(--rk-touch-target); min-height: var(--rk-touch-target); font-size: var(--rk-font-size-body); color: var(--rk-text-contrast-high); text-decoration: none; }
+@media (hover: hover) {
+  .links a:hover { color: var(--rk-text-primary); text-decoration: underline; }
+}
 
 /* Opening: the mark is the first letter of the name, a C whose open side a stroke closes. */
-.rk main > .opening { padding-top: clamp(24px, 5vw, 72px); }
-h1 { font-size: clamp(3.5rem, 7.6vw, 8.5rem); font-weight: var(--rk-font-weight-semibold); line-height: 1; letter-spacing: -0.03em; }
+.rk main > .opening { padding-top: var(--rk-space-xl); }
+/* The name is drawn as a wordmark, so it may be larger than a title; hero is its limit. */
+h1 { font-size: var(--rk-font-size-hero); font-weight: var(--rk-font-weight-semibold); line-height: 1; letter-spacing: -0.03em; }
 .name { white-space: nowrap; }
 .mark { height: 0.84em; margin-right: 0.05em; vertical-align: -0.055em; fill: none; stroke-width: 14; stroke-linecap: round; }
 .mark path { stroke: currentColor; }
 .mark line { stroke: var(--rk-accent); }
-.lead { margin-block: var(--rk-space-l); font-size: clamp(1.75rem, 2.8vw, 2.75rem); font-weight: var(--rk-font-weight-light); line-height: var(--rk-line-height-tight); }
+.lead { margin-block: var(--rk-space-l); font-size: var(--rk-font-size-title); font-weight: var(--rk-font-weight-light); line-height: var(--rk-line-height-tight); }
 
-/* Code is the picture: straight on the ground, no box around it. */
-pre { margin: var(--rk-space-l) 0 0; font-family: var(--rk-font-mono); font-size: 0.9375rem; line-height: 1.6; tab-size: 4; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Code is the picture: straight on the ground, no box around it. It wraps instead of scrolling sideways,
+   so that a compiler message stays under the column it names. */
+pre { margin: var(--rk-space-l) 0 0; font-family: var(--rk-font-mono); font-size: var(--rk-font-size-small); line-height: var(--rk-line-height-body); tab-size: 4; white-space: pre-wrap; overflow-wrap: anywhere; }
 pre code { display: block; font: inherit; }
 .code { counter-reset: line; }
 .line { display: block; padding-left: calc((5.5 + var(--indent)) * 1ch); text-indent: calc((-2 - var(--indent)) * 1ch); }
 .tab { display: inline-block; width: 4ch; text-indent: 0; }
 .line::before { counter-increment: line; content: counter(line); display: inline-block; width: 2ch; margin-left: -3.5ch; margin-right: 1.5ch; text-indent: 0; text-align: right; color: var(--rk-text-contrast-medium); }
-.keyword { color: var(--rk-accent); }
+/* Keywords stand in ink: the accent is for actions, selection and focus. */
+.keyword { font-weight: var(--rk-font-weight-semibold); }
 .type { color: var(--code-type); }
 .literal { color: var(--code-literal); }
 .comment { color: var(--rk-text-contrast-medium); }
 
 /* A message hangs from the exact column the compiler names. The stroke is the mark's own. */
 .message { position: relative; display: block; margin: 0 0 var(--rk-space-m) calc((3.5 + var(--column)) * 1ch); padding: 2px 0 2px 1.5ch; border-left: 3px solid var(--rk-status-error-full); max-width: 62ch; }
-.hit { font-weight: var(--rk-font-weight-semibold); }
 
-.terminal { padding-top: var(--rk-space-m); border-top: 1px solid var(--rk-text-contrast-low); }
+.rk-kicker + pre { margin-top: var(--rk-space-xs); }
+pre + .rk-kicker { margin-top: var(--rk-space-m); }
 .command { color: var(--rk-text-contrast-high); }
 .command::before { content: '$ '; color: var(--rk-text-contrast-medium); }
 
 .feature h3 + p, .compare h3 + p, .tools h3 + p { margin-top: var(--rk-space-s); }
-.first { margin-top: var(--rk-space-xl); }
-.first pre { font-size: clamp(0.9375rem, 1.25vw, 1.25rem); }
-.features { display: grid; gap: clamp(56px, 6vw, 88px) clamp(32px, 5vw, 96px); margin-top: clamp(56px, 6vw, 88px); }
-.compare, .tools { display: grid; gap: var(--rk-space-xl) clamp(32px, 3vw, 56px); margin-block: var(--rk-space-xl); }
-.compare > *, .tools > *, .features > * { min-width: 0; }
+.first { margin-top: var(--rk-space-l); }
+.features { display: grid; gap: var(--rk-space-xl); margin-top: var(--rk-space-l); }
+.first + .features { margin-top: var(--rk-space-xl); }
+.compare, .tools { display: grid; gap: var(--rk-space-xl); margin-top: var(--rk-space-l); }
+.compare > *, .tools > *, .features > *, .both > * { min-width: 0; }
 
-.rk-table { margin-top: var(--rk-space-xl); }
-.rk-table :is(th, td) { padding: 12px 24px 12px 0; font-size: var(--rk-font-size-m); }
-.rk-table thead th { font-size: var(--rk-font-size-s); }
-.rk-table tbody th { font-weight: var(--rk-font-weight-regular); }
-.source { margin-top: var(--rk-space-m); font-size: var(--rk-font-size-s); color: var(--rk-text-contrast-high); max-width: 80ch; }
+.rk-table { margin-top: var(--rk-space-l); }
+.source { margin-top: var(--rk-space-m); font-size: var(--rk-font-size-body); color: var(--rk-text-contrast-high); max-width: 80ch; }
 
 /* The one surface in the accent colour. */
-.rk main > .rk-accent-surface { margin-top: clamp(56px, 8vw, 120px); padding-block: clamp(48px, 6vw, 96px); }
+.rk main > .rk-accent-surface { margin-top: calc(2 * var(--rk-space-xl)); padding-block: var(--rk-space-xl); }
 .get h2 + p { margin-top: var(--rk-space-l); }
 .ways { margin-top: var(--rk-space-l); }
-.ways pre { margin: var(--rk-space-s) 0 var(--rk-space-l); padding-top: 0; border: 0; }
+.ways pre { margin: var(--rk-space-s) 0 var(--rk-space-l); }
 
-.missing { display: grid; gap: var(--rk-space-l) clamp(32px, 4vw, 72px); margin-top: var(--rk-space-xl); padding: 0; list-style: none; }
+.missing { display: grid; gap: var(--rk-space-l) var(--rk-space-xl); margin-top: var(--rk-space-l); padding: 0; list-style: none; }
 .missing p { margin-top: var(--rk-space-s); }
 
-footer { margin-top: clamp(56px, 8vw, 120px); padding-block: var(--rk-space-l) var(--rk-space-xl); font-size: var(--rk-font-size-s); color: var(--rk-text-contrast-high); }
+footer { margin-top: calc(2 * var(--rk-space-xl)); padding-bottom: var(--rk-space-xl); font-size: var(--rk-font-size-body); color: var(--rk-text-contrast-high); }
+footer .links { margin-top: var(--rk-space-s); }
 
 @media (min-width: 700px) {
+  .wrap { padding-inline: var(--rk-space-xl); }
   .missing { grid-template-columns: repeat(2, 1fr); }
 }
 @media (min-width: 1000px) {
-  .opening, .first, .get { display: grid; grid-template-columns: 5fr 7fr; gap: 0 clamp(32px, 5vw, 96px); }
+  .opening, .first, .get { display: grid; grid-template-columns: 5fr 7fr; gap: 0 var(--rk-space-xl); }
   .opening > *, .first > *, .get > * { min-width: 0; }
   .first pre, .show pre:first-child { margin-top: 0; }
-  .show .code { font-size: clamp(1rem, 1.25vw, 1.375rem); }
+  .show .code { font-size: var(--rk-font-size-sub); }
   .ways { margin-top: 0; }
-  .features { grid-template-columns: repeat(2, 1fr); row-gap: 0; margin-top: 0; }
-  .features > * { margin-top: clamp(56px, 6vw, 88px); }
-  .both { grid-row: span 2; }
-  .tools { row-gap: 0; }
-  .features > *, .tools > * { display: grid; grid-template-rows: subgrid; grid-row: span 4; align-content: start; }
-  .tools > * { grid-row: span 3; }
-  .tools { grid-template-columns: repeat(3, 1fr); }
+  .features { grid-template-columns: repeat(2, 1fr); row-gap: 0; }
+  .features > * { display: grid; grid-template-rows: subgrid; grid-row: span 4; align-content: start; margin-bottom: var(--rk-space-xl); }
+  .features > :last-child { margin-bottom: 0; }
+  .features > .wide { grid-column: 1 / -1; }
+  .both { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 var(--rk-space-xl); align-items: start; }
+  .tools { grid-template-columns: repeat(3, 1fr); row-gap: 0; }
+  .tools > * { display: grid; grid-template-rows: subgrid; grid-row: span 4; align-content: start; }
   .missing { grid-template-columns: repeat(4, 1fr); }
 }
 @media (min-width: 1240px) {
-  .compare { grid-template-columns: repeat(3, 1fr); gap: 0 clamp(24px, 2.4vw, 48px); }
-  .compare > * { display: grid; grid-template-rows: subgrid; grid-row: span 4; }
-  .compare pre { font-size: 0.8125rem; }
+  .compare { grid-template-columns: repeat(3, 1fr); gap: 0 var(--rk-space-l); }
+  .compare > * { display: grid; grid-template-rows: subgrid; grid-row: span 5; align-content: start; }
+  .with { grid-template-columns: repeat(3, 1fr); }
 }
 @media (min-width: 2200px) {
-  .features { grid-template-columns: repeat(3, 1fr); }
-  .compare pre { font-size: 0.9375rem; }
+  .features:not(.with) { grid-template-columns: repeat(3, 1fr); }
+  .features > .wide { grid-column: auto; }
+  .features > .wide .both { grid-template-columns: 1fr; }
 }
 @media (max-width: 699px) {
-  pre { font-size: 0.8125rem; }
   .message { margin-left: 3.5ch; border-left: 0; padding: 10px 0 0; }
   .message::before { content: ''; position: absolute; top: 0; left: calc(var(--column) * 1ch); width: 3px; height: 10px; background: var(--rk-status-error-full); }
-  .rk-table thead { position: absolute; clip-path: inset(50%); }
-  .rk-table tbody :is(tr, th, td) { display: block; height: auto; }
-  .rk-table tr { padding-block: 12px; }
-  .rk-table tbody :is(th, td) { padding: 1px 0; }
-  .rk-table td::before { content: attr(data-label) ': '; color: var(--rk-text-contrast-high); }
 }
 @media (forced-colors: active) {
   .mark line { stroke: currentColor; }
+  .message::before { forced-color-adjust: none; background: CanvasText; }
 }

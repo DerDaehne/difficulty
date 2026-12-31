@@ -18,8 +18,8 @@
 
 <header class="top wrap">
   <nav aria-label="On this page">
-    <ul>
-      <li><a href="#different">what is different</a></li>
+    <ul class="links">
+      <li><a href="#different">mistakes it catches</a></li>
       <li><a href="#compare">next to C and Rust</a></li>
       <li><a href="#tools">tools</a></li>
       <li><a href="#numbers">numbers</a></li>
@@ -29,7 +29,7 @@
   </nav>
 </header>
 
-<main id="content" tabindex="-1">
+<main id="content" class="rk-place" tabindex="-1">
 
 <section class="opening wrap" aria-labelledby="name">
   <div class="intro">
@@ -52,7 +52,7 @@
 
   <article class="feature first">
     <div>
-      <h3>A lost change is an error</h3>
+      <h3 class="rk-group">A lost change is an error</h3>
       <p>Assigning a struct copies it. So this program charges a copy, and the robot itself stays low. Many languages accept that.</p>
       <p>difficulty points at the line where the change goes nowhere.</p>
     </div>
@@ -61,20 +61,20 @@
 
   <div class="features">
     <article class="feature">
-      <h3>No null, and errors in the type</h3>
+      <h3 class="rk-group">No null, and errors in the type</h3>
       <p><code>int!PlanErr</code> is a number or an error. <code>?int</code> is a number or <code>none</code>. You cannot use the number before you deal with the other case. <code>try</code> hands the error to the caller, <code>??</code> puts a value in its place.</p>
       {{code errors.dif}}
       {{terminal errors}}
     </article>
 
     <article class="feature">
-      <h3>Every case is covered</h3>
+      <h3 class="rk-group">Every case is covered</h3>
       <p>A <code>switch</code> over an <code>enum</code> handles every variant. Add a state to your robot, and the compiler lists each place that does not know it yet.</p>
       {{code switch.dif switch}}
     </article>
 
     <article class="feature">
-      <h3>It stops, and shows the values</h3>
+      <h3 class="rk-group">It stops, and shows the values</h3>
       <p>A number that grows too big does not wrap around. An index past the end does not read other memory. The program ends and prints the values that led there.</p>
       <div class="both">
         {{code overflow.dif overflow}}
@@ -83,21 +83,21 @@
     </article>
 
     <article class="feature">
-      <h3>Tests are part of the language</h3>
+      <h3 class="rk-group">Tests are part of the language</h3>
       <p>A <code>test</code> stands next to the code it checks. When it fails, you see what each side was. There is no library to pick.</p>
       {{code tests.dif}}
       {{terminal tests}}
     </article>
 
     <article class="feature">
-      <h3>Messages you can apply</h3>
+      <h3 class="rk-group">Messages you can apply</h3>
       <p>Each message says what to write instead. Where the answer is certain, <code>dif fix</code> writes it for you. Here it repairs four habits from other languages.</p>
       {{code fix.dif}}
       {{terminal fix fixed}}
     </article>
 
     <article class="feature">
-      <h3>A colon means “gives”</h3>
+      <h3 class="rk-group">A colon means “gives”</h3>
       <p>One short form for everything that fits on a line: a function, a choice, a loop, a function passed to another. Several lines take braces.</p>
       {{code gives.dif}}
       {{terminal gives}}
@@ -110,19 +110,19 @@
   <p class="under">The same robot three times. It walks until the battery is too low. All three programs compile without warnings and print the same three lines.</p>
   <div class="compare">
     <article>
-      <h3>difficulty</h3>
+      <h3 class="rk-group">difficulty</h3>
       <p>The error is part of the return type, and ignoring it does not compile. An overflow stops the program.</p>
       {{code robot.dif}}
       {{terminal robot}}
     </article>
     <article>
-      <h3>C</h3>
+      <h3 class="rk-group">C</h3>
       <p>You control every byte. That the <code>bool</code> matters is a convention, unless you add a compiler attribute. An overflow is undefined.</p>
       {{code robot.c}}
       {{terminal c}}
     </article>
     <article>
-      <h3>Rust</h3>
+      <h3 class="rk-group">Rust</h3>
       <p>The error is in the type here too, and ignoring it gives a warning. Rust offers more control over memory and asks you to learn ownership. An overflow wraps in release builds by default.</p>
       {{code robot.rs}}
       {{terminal rust}}
@@ -135,17 +135,17 @@
   <p class="under"><code>dif</code> checks, repairs, formats, tests, runs and builds. There is nothing to configure.</p>
   <div class="tools">
     <article>
-      <h3>build</h3>
+      <h3 class="rk-group">build</h3>
       <p>Writes one native program. difficulty turns your code into C and hands it to the C compiler on your machine.</p>
       {{terminal build built}}
     </article>
     <article>
-      <h3>fmt</h3>
+      <h3 class="rk-group">fmt</h3>
       <p>One layout for everyone. It also picks the short form where one exists.</p>
       {{terminal messy fmt formatted}}
     </article>
     <article>
-      <h3>check --json</h3>
+      <h3 class="rk-group">check --json</h3>
       <p>The same message for editors, scripts and AI agents: one object per line, with rule, place and hint.</p>
       {{terminal lost_json}}
     </article>
@@ -176,13 +176,13 @@
       <p><a href="{{source}}">Source code on GitHub</a>, under the MIT licence.</p>
     </div>
     <div class="ways">
-      <h3>With cargo</h3>
+      <h3 class="rk-group">With cargo</h3>
       <pre class="terminal" role="group" aria-label="Build with cargo"><code><span class="command">git clone {{source}}
 </span><span class="command">cd difficulty
 </span><span class="command">cargo build --release
 </span><span class="command">target/release/dif run examples/hello.dif
 </span></code></pre>
-      <h3>With Nix</h3>
+      <h3 class="rk-group">With Nix</h3>
       <pre class="terminal" role="group" aria-label="Build with Nix"><code><span class="command">git clone {{source}}
 </span><span class="command">cd difficulty
 </span><span class="command">nix develop --command cargo run --release -- run examples/hello.dif
@@ -194,10 +194,10 @@
 <section class="wrap" id="missing" aria-labelledby="missing-title">
   <h2 id="missing-title">What is missing today</h2>
   <ul class="missing">
-    <li><h3>It still changes</h3><p>Before 1.0, a new version may ask you to change your code.</p></li>
-    <li><h3>Linux only</h3><p>That is where it is tested. Other systems may work; nobody has checked.</p></li>
-    <li><h3>A small library</h3><p>Files, folders, text, lists and maps are there. JSON and network access are not.</p></li>
-    <li><h3>No other programs</h3><p>A difficulty program cannot start another program yet.</p></li>
+    <li><h3 class="rk-group">It still changes</h3><p>Before 1.0, a new version may ask you to change your code.</p></li>
+    <li><h3 class="rk-group">Linux only</h3><p>That is where it is tested. Other systems may work; nobody has checked.</p></li>
+    <li><h3 class="rk-group">A small library</h3><p>Files, folders, text, lists and maps are there. JSON and network access are not.</p></li>
+    <li><h3 class="rk-group">No other programs</h3><p>A difficulty program cannot start another program yet.</p></li>
   </ul>
 </section>
 
@@ -205,7 +205,12 @@
 
 <footer class="wrap">
   <p>Every example on this page was compiled when the page was built, and every output is what the tools printed.</p>
-  <p>Designed with Rekta Design (<a href="rekta/LICENSE">MIT</a>, <a href="rekta/NOTICE">notice</a>), set in Figtree (<a href="rekta/fonts/OFL.txt">OFL</a>). This page sets no cookies and asks no other server for anything.</p>
+  <p>Designed with Rekta Design, set in Figtree. This page sets no cookies and asks no other server for anything.</p>
+  <ul class="links">
+    <li><a href="rekta/LICENSE">Rekta licence (MIT)</a></li>
+    <li><a href="rekta/NOTICE">Rekta notice</a></li>
+    <li><a href="rekta/fonts/OFL.txt">Figtree licence (OFL)</a></li>
+  </ul>
 </footer>
 </body>
 </html>
