@@ -1,0 +1,10 @@
+void drain(mut int battery): battery -= 2
+
+void main() {
+	var battery = 10;
+	drain(battery)
+	if battery {
+		print("still running")
+	}
+	print("battery: {battery}")
+}

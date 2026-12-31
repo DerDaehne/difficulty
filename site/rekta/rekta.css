@@ -1,0 +1,1567 @@
+/* Rekta Design 0.6.0 components. Load after rekta.tokens.css. */
+/* Rekta Design components.
+
+   Load order: rekta.tokens.css, rekta.fonts.css, rekta.css. Every colour, space, type size, radius, duration and
+   shared easing comes from a --rk- token. Literal values are fixed geometry, the same in every theme and density
+   (hairlines of 1-2px, icon boxes, marks, the toggle's track, the tile's inner padding). A keyframe's offset cannot
+   read a property, nor can a curve inside a keyframe: where one stands for a token (the place change's 40% and 35%,
+   the dots' and beads' stops and curves), build.mjs --check holds it to that token.
+
+   Contract
+   - Rekta defines only .rk-* classes and --rk-* properties. data-status, data-theme, data-density and data-motion
+     apply on .rk and inside it; the theme, density and motion switches go on the root element.
+   - Rules outside .rk-*, on purpose (docs/behaviour.md lists them): :root's scroll-padding below the banner and above
+     the app bar; :root stops scrolling while a .rk-sheet is open; [data-status] sets only internal --_rk-* properties,
+     inert outside Rekta's components; the root's data-theme, data-density, data-motion, data-contrast,
+     data-transparency and data-rk-titlebar switches; the view-transition timing, only while rekta.js marks the root
+     data-rk-crossfade.
+   - Hide with the hidden attribute: inside .rk it wins over every display rule, Rekta's and the page's (!important).
+     data-rk-reveal on the element is the way out: hidden stays (for the script, for a page without CSS) and the
+     page's own display applies.
+   - Public hooks a page may set: --rk-i (build-in order of a tile, 0-3; higher goes with the fourth), --rk-sec-w (width of a panorama section),
+     --rk-split-w (width of a split's list pane; rekta.js writes it while the handle is dragged), --rk-toast-left (what
+     is left of a toast's undo window, 1 to 0; toaster() writes it).
+     Public hooks rekta.js writes and a page may read: --rk-banner-h, --rk-pivot-h, --rk-pivot-scale.
+     Everything named --_rk-* is internal.
+   - State that rekta.js writes lives in data-rk-* attributes (data-rk-pressed, data-rk-phase, data-rk-turn,
+     data-rk-arriving, data-rk-fit, data-rk-state), never in classes, so a framework that owns className keeps it.
+
+   Window-size classes
+   - sideways: the place is at least bp-sideways-scroll-min (760px) wide AND the viewport is taller than
+     bp-short-height (480px). Panoramas move sideways, sections scroll inside themselves.
+   - compact: everything else (a phone, a landscape phone, a short or narrow window, high zoom). Everything stacks and
+     the page scrolls. Places are size containers (.rk-place), so a pane decides by its own width, not the window's. */
+
+/* Root ---------------------------------------------------------------------------------------------------------- */
+.rk {
+  background: var(--rk-bg); color: var(--rk-text-primary); accent-color: var(--rk-accent);
+  font-family: var(--rk-font-sans); font-size: var(--rk-font-size-s); line-height: var(--rk-line-height-body);
+  -webkit-text-size-adjust: 100%;
+}
+.rk *, .rk *::before, .rk *::after { box-sizing: border-box; }
+.rk[hidden], .rk [hidden]:not([hidden="until-found"], [data-rk-reveal]) { display: none !important; }
+.rk :where(h1, h2, h3, p, ul, ol) { margin: 0; }
+.rk :where(a) { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; transition: text-decoration-thickness var(--rk-duration-short) var(--rk-ease-base); }
+.rk :focus-visible { outline: 2px solid var(--rk-focus); outline-offset: 2px; }
+/* Keyboard focus never lands under the banner, a sticky strip or the app bar. */
+:root { scroll-padding-block: calc(var(--rk-banner-h, 0px) + var(--rk-pivot-h, 0px)) calc(var(--rk-appbar-height) + env(safe-area-inset-bottom)); }
+
+/* A place is one screen of the app: one <main>, labelled by its .rk-title, and a size container. */
+.rk-place { container: rk / inline-size; }
+
+/* Text roles ----------------------------------------------------------------------------------------------------- */
+.rk-kicker { font-size: var(--rk-font-size-xs); font-weight: var(--rk-font-weight-semibold); color: var(--rk-text-contrast-high); letter-spacing: 0.02em; }
+.rk-title { font-size: var(--rk-font-size-title); font-weight: var(--rk-font-weight-semibold); line-height: var(--rk-line-height-title); }
+.rk-facts { font-size: var(--rk-font-size-xs); color: var(--rk-text-contrast-high); }
+.rk-group { font-size: var(--rk-font-size-group); font-weight: var(--rk-font-weight-regular); line-height: var(--rk-line-height-tight); }
+.rk-meta { font-size: var(--rk-font-size-xxs); color: var(--rk-text-contrast-high); font-variant-numeric: tabular-nums; }
+/* A time or a number read from across a room (a lock screen, a wall display): twice nav-active, light like every
+   navigation title, in tabular figures so a clock's digits do not shift as they change (docs/typography.md). */
+.rk-display { font-size: var(--rk-font-size-display); font-weight: var(--rk-font-weight-light); line-height: var(--rk-line-height-title); font-variant-numeric: tabular-nums; }
+
+/* Status: one rule per status; tiles, tags, sparklines, fields and the banner read these. An element without its own
+   data-status does not inherit one: a neutral tag inside an info row stays neutral. */
+[data-status='info'] { --_rk-fill: var(--rk-status-info-tile); --_rk-mark: var(--rk-status-info-full); --_rk-soft: var(--rk-status-info-soft); }
+[data-status='success'] { --_rk-fill: var(--rk-status-success-tile); --_rk-mark: var(--rk-status-success-full); --_rk-soft: var(--rk-status-success-soft); }
+[data-status='warning'] { --_rk-fill: var(--rk-status-warning-tile); --_rk-mark: var(--rk-status-warning-full); --_rk-soft: var(--rk-status-warning-soft); }
+[data-status='error'] { --_rk-fill: var(--rk-status-error-tile); --_rk-mark: var(--rk-status-error-full); --_rk-soft: var(--rk-status-error-soft); }
+:is(.rk-tag, .rk-tile, .rk-banner):not([data-status]) { --_rk-fill: initial; --_rk-mark: initial; --_rk-soft: initial; }
+/* On a status fill only the primary text colour clears AA (docs/colour.md): secondary text inside a status tile or
+   banner (a meta, a facts line, an age, a stale value) takes it, and size and weight carry the hierarchy. */
+:is(.rk-tile, .rk-banner)[data-status] { --rk-text-contrast-high: var(--rk-text-primary); }
+
+/* Hairline rows: content over chrome. */
+.rk-rows { list-style: none; padding: 0; }
+.rk-rows > li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 var(--rk-space-m); padding: var(--rk-space-s) 0; border-top: 1px solid var(--rk-text-contrast-low); }
+.rk-rows > li:last-child { border-bottom: 1px solid var(--rk-text-contrast-low); }
+.rk-rows b { font-weight: var(--rk-font-weight-semibold); }
+/* Entries that can be dragged away (removable()): the browser keeps the vertical scroll and leaves the sideways
+   movement to the script. */
+[data-rk-removable] > * { touch-action: pan-y; }
+
+/* Tiles ---------------------------------------------------------------------------------------------------------- */
+/* A full fill, 0-2px radius, no border, no shadow. Compact: at least two columns, as many tile-units as fit, each
+   stretched to fill the row. Sideways: fixed tile-unit cells. */
+.rk-tiles {
+  display: grid; gap: var(--rk-space-s); grid-auto-flow: dense;
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--rk-tile-unit), (100% - var(--rk-space-s)) / 2), 1fr));
+  grid-auto-rows: minmax(var(--rk-tile-unit), auto);
+}
+.rk-tile {
+  position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: var(--rk-space-s);
+  padding: 12px; border: 0; border-radius: var(--rk-radius-tile);
+  background-color: var(--_rk-fill, var(--rk-surface));
+  background-image: linear-gradient(var(--_rk-tint, transparent), var(--_rk-tint, transparent));
+  color: var(--rk-text-primary); font: inherit; font-size: var(--rk-font-size-xs); line-height: var(--rk-line-height-compact); text-align: left; text-decoration: none;
+  transition: background-color var(--rk-duration-short) var(--rk-ease-base), transform var(--rk-duration-short) var(--rk-ease-base);
+}
+/* Build-in plays on arrival only (first paint, or a place a tile opened): a re-render never replays it. Each tile
+   rises arrive-distance over duration-long on ease-landing, quick at first and settling long, and is whole after
+   duration-short, so the eye sees it arrive rather than appear. Tiles follow one another by --rk-i, duration-greet
+   apart, four steps at most: the rest go with the fourth. */
+/* A place that turned in has built itself already: its tiles do not rise a second time. */
+[data-rk-arriving]:where(:not([data-rk-arriving='turned'])) .rk-tile {
+  animation: rk-build-in var(--rk-duration-long) var(--rk-ease-landing) calc(min(var(--rk-i, 0), 3) * var(--rk-duration-greet)) backwards,
+    rk-build-in-fade var(--rk-duration-short) var(--rk-ease-landing) calc(min(var(--rk-i, 0), 3) * var(--rk-duration-greet)) backwards;
+}
+a.rk-tile, button.rk-tile { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-user-drag: none; }
+.rk-tile:focus-visible { outline: 2px solid currentColor; outline-offset: -5px; }
+.rk-tile-word { position: absolute; top: 10px; right: 12px; font-size: var(--rk-font-size-xs); font-weight: var(--rk-font-weight-semibold); }
+.rk-stat b { display: block; font-size: var(--rk-font-size-xxl); font-weight: var(--rk-font-weight-medium); font-variant-numeric: tabular-nums; line-height: 1; }
+/* Figures outside a tile (a status region, docs/tiles.md): side by side, each its number over its words. */
+.rk-figures { display: flex; flex-wrap: wrap; gap: var(--rk-space-m) var(--rk-space-xl); margin: 0; }
+.rk-figures > .rk-stat > span { display: block; margin-top: var(--rk-space-xs); font-size: var(--rk-font-size-xs); color: var(--rk-text-contrast-high); }
+/* A status region (docs/tiles.md): kicker, figures, actions, with the rhythm of a section; the kicker stands over the
+   figures as in a tile (space-s), not as over a sentence. Only this class sets it: lists and tables are regions too. */
+.rk-status-region > * + * { margin-top: var(--rk-space-m); }
+.rk-status-region > .rk-kicker + * { margin-top: var(--rk-space-s); }
+/* A title from user data (docs/typography.md): long words break, and past three lines an ellipsis; the whole title is
+   still read, and data-rk-tip="overflow" shows it to the mouse. */
+.rk-title { overflow-wrap: anywhere; }
+.rk-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.rk-tile-msg {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden;
+  font-size: var(--rk-font-size-s); line-height: var(--rk-line-height-compact);
+}
+.rk-w2 > .rk-tile-msg, .rk-w3 > .rk-tile-msg, .rk-w4 > .rk-tile-msg { -webkit-line-clamp: 6; line-clamp: 6; }   /* past it, an ellipsis; the whole sentence is still read */
+.rk-w2 { grid-column: span 2; }
+.rk-h2 { grid-row: span 2; }
+/* A preview tile (docs/tiles.md): a running item seen live, two units wide. The app's picture or element (a capture,
+   a video, a canvas) fills the top part and never carries text, status or a fill of Rekta's; the program's icon and
+   the item's title, one line and cut, stand at the foot on the tile's surface. Without a preview the top part is the
+   surface. A press brings the item to the front. */
+.rk-tile--preview { grid-column: span 2; padding: 0; gap: 0; justify-content: stretch; overflow: hidden; }
+.rk-tile-preview { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.rk-tile-preview > * { display: block; width: 100%; height: 100%; object-fit: cover; }
+.rk-tile-foot { flex: none; display: flex; align-items: center; gap: var(--rk-space-s); padding: var(--rk-space-s) 12px; font-size: var(--rk-font-size-s); }
+.rk-tile-foot > :last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The recent stack (docs/navigation.md): a switcher for running items, called up by a key, shows the most recently
+   used ones as preview tiles side by side, two units high, in a dialog over the sheet's shading. The row scrolls
+   sideways when it does not fit; grid() gives it the arrows. */
+.rk-recent { margin: auto; width: 100%; max-width: 100%; max-height: 100%; padding: var(--rk-space-xl) 0; border: 0; background: none; color: var(--rk-text-primary); overflow: visible; }
+.rk-recent::backdrop { background: var(--rk-shading); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+.rk-recent[open] { animation: rk-shade-in var(--rk-duration-short) var(--rk-ease-in) both; }
+.rk-recent[open]::backdrop { animation: rk-shade-in var(--rk-duration-short) var(--rk-ease-in) both; }
+.rk-recent > .rk-tiles { grid-auto-flow: column; grid-auto-columns: calc(2 * var(--rk-tile-unit) + var(--rk-space-s)); grid-template-columns: none; grid-auto-rows: calc(2 * var(--rk-tile-unit)); justify-content: safe center; overflow-x: auto; padding: var(--rk-space-s) var(--rk-space-xl); scrollbar-width: none; }
+
+/* Content fills (docs/tiles.md): a set of tiles without a status (programs, documents) opts in with
+   data-rk-fills="content", and each tile names the main colour of what it opens (data-rk-fill="teal"). Only a set
+   with no status tile in it: one status tile, and every tile of the set is plain again, so a colour never stands
+   beside a status. Removing the switch (or "plain") turns the whole set plain; under more contrast the fills are the
+   surface (the contrast sets), and forced colours drop them with every fill. Ink holds AA on each, secondary text
+   takes ink as on a status tile. */
+.rk-tiles[data-rk-fills='content'] .rk-tile[data-rk-fill] { --rk-text-contrast-high: var(--rk-text-primary); }
+.rk-tiles[data-rk-fills='content']:not(:has(.rk-tile[data-status])) .rk-tile:not([data-status])[data-rk-fill='teal'] { --_rk-fill: var(--rk-content-teal); }
+.rk-tiles[data-rk-fills='content']:not(:has(.rk-tile[data-status])) .rk-tile:not([data-status])[data-rk-fill='steel'] { --_rk-fill: var(--rk-content-steel); }
+.rk-tiles[data-rk-fills='content']:not(:has(.rk-tile[data-status])) .rk-tile:not([data-status])[data-rk-fill='violet'] { --_rk-fill: var(--rk-content-violet); }
+.rk-tiles[data-rk-fills='content']:not(:has(.rk-tile[data-status])) .rk-tile:not([data-status])[data-rk-fill='plum'] { --_rk-fill: var(--rk-content-plum); }
+.rk-tiles[data-rk-fills='content']:not(:has(.rk-tile[data-status])) .rk-tile:not([data-status])[data-rk-fill='rose'] { --_rk-fill: var(--rk-content-rose); }
+
+/* An accent surface (docs/colour.md): the one place-sized area that shows the product's accent, a header, a welcome
+   or a lock screen, with on-accent words. The text tokens follow the fill as in a selected row; a primary button on
+   it turns over (on-accent with accent words) so it does not vanish into it; focus rings take the words' colour.
+   Forced colours drop the fill: the ground with a frame. */
+.rk-accent-surface {
+  --rk-text-primary: var(--rk-on-accent); --rk-text-contrast-high: var(--rk-on-accent); --rk-text-contrast-medium: var(--rk-on-accent); --rk-text-contrast-low: transparent;
+  background-color: var(--rk-accent); color: var(--rk-on-accent);
+}
+.rk-accent-surface :focus-visible { outline-color: currentColor; }
+.rk-accent-surface .rk-btn--primary { background-color: var(--rk-on-accent); border-color: var(--rk-on-accent); color: var(--rk-accent); }
+
+/* Three and four units wide take the whole row of a compact grid, which may have only two columns; sideways they span
+   their units (below), in a section at least that wide. */
+.rk-w3, .rk-w4 { grid-column: 1 / -1; }
+/* A tile that opens something launchable (docs/tiles.md): its icon at the top leading corner, its count at the top
+   trailing one in tabular figures, its name at the foot; on a tile two units or more wide the newest line between
+   them (peek). Neutral: a count is not a status. The icon takes tile-icon, tile-icon-large on a tile two units high. */
+.rk-launch {
+  display: grid; grid-template: 'icon count' auto 'peek peek' 1fr 'name name' auto / minmax(0, 1fr) auto; align-items: start;
+}
+.rk-launch > :is(.rk-picture, .rk-icon) { grid-area: icon; width: var(--rk-tile-icon); height: var(--rk-tile-icon); }
+.rk-launch.rk-h2 > :is(.rk-picture, .rk-icon) { width: var(--rk-tile-icon-large); height: var(--rk-tile-icon-large); }
+.rk-launch-count { grid-area: count; font-size: var(--rk-font-size-m); font-weight: var(--rk-font-weight-medium); font-variant-numeric: tabular-nums; line-height: 1; }
+.rk-launch-peek {
+  grid-area: peek; align-self: end; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  font-size: var(--rk-font-size-s);
+}
+.rk-launch:not(.rk-w2, .rk-w3, .rk-w4) > .rk-launch-peek { display: none; }
+.rk-launch-name { grid-area: name; align-self: end; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--rk-font-weight-semibold); }
+@keyframes rk-build-in { from { transform: translateY(var(--rk-arrive-distance)); } }
+@keyframes rk-build-in-fade { from { opacity: 0; } }
+/* Press: a tile nudges back where it is pressed, as a Metro tile does. rekta.js sets --_rk-px and --_rk-py (-1 to 1
+   from the tile's centre; 0 0 for Space or Enter) and data-rk-pressed. Pressed in the middle it sinks straight back;
+   near an edge, that edge goes back further, by up to tile-tilt. It sinks over duration-press and comes back over
+   duration-short. */
+.rk-tile[data-rk-pressed] {
+  transform: perspective(var(--rk-turnstile-perspective)) rotateX(calc(var(--_rk-py, 0) * -1 * var(--rk-tile-tilt))) rotateY(calc(var(--_rk-px, 0) * var(--rk-tile-tilt))) scale(var(--rk-tile-press-scale));
+  transition-duration: var(--rk-duration-short), var(--rk-duration-press);
+}
+/* The sink pulls the pressed edge inward, off the pointer. So the release still lands on the tile, its hit area
+   reaches space-m past the resting box while pressed and for duration-short after. Content sits above it so it can
+   be selected with a fine pointer. */
+a.rk-tile::after, button.rk-tile::after { content: ''; position: absolute; inset: 0; transition: inset 0s var(--rk-duration-short); }
+.rk-tile[data-rk-pressed]::after { inset: calc(-1 * var(--rk-space-m)); transition-delay: 0s; }
+a.rk-tile > *, button.rk-tile > * { z-index: 1; }
+a.rk-tile > :not(.rk-tile-word), button.rk-tile > :not(.rk-tile-word) { position: relative; }
+
+/* Progress: a thin meter in the current text colour (on a tile) or the status mark. */
+.rk-progress { appearance: none; display: block; width: 100%; height: 4px; border: 0; color: inherit; background: color-mix(in srgb, currentColor 20%, transparent); }
+.rk-progress::-webkit-progress-bar { background: transparent; }
+.rk-progress::-webkit-progress-value { background: currentColor; transition: width var(--rk-duration-moderate) var(--rk-ease-base); }
+.rk-progress::-moz-progress-bar { background: currentColor; }
+/* Without a value, the bar does not know how far it is: a segment runs along it, like the loading line. */
+.rk-progress:indeterminate { background: linear-gradient(currentColor, currentColor) no-repeat var(--_rk-busy-from) 0 / var(--_rk-busy-size) 100%, color-mix(in srgb, currentColor 20%, transparent); animation: rk-busy var(--rk-duration-busy) linear infinite; }
+.rk-progress:indeterminate::-moz-progress-bar { background: transparent; }
+
+/* Sparkline: an inline trend. Status mark colour on the ground; the tile's text colour on a tile. It draws in on
+   arrival; afterwards new readings just move the line. */
+.rk-spark { display: block; width: 100%; height: auto; overflow: visible; color: var(--_rk-mark, currentColor); }
+.rk-tile .rk-spark { color: inherit; }
+/* A fixed 2px line at any width (docs/data.md): the stroke does not scale with the 200 x 28 box. A dash cannot draw it
+   in then (a non-scaling stroke measures its dashes on the screen, not in pathLength), so the line is uncovered from
+   the leading edge instead: a sparkline runs one way, so that is the same drawing. */
+.rk-spark polyline { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+[data-rk-arriving] .rk-spark:not(.rk-spark--static) { animation: rk-wipe var(--rk-duration-long) var(--rk-ease-in) backwards; }
+.rk-tile[data-status='success'] .rk-spark { display: none; }
+/* In a row: the row's secondary colour (its status mark, when it has one), a tile unit wide (a 200 × 28 box: about the text's height). */
+.rk-rows > li > .rk-spark { flex: none; width: var(--rk-tile-unit); align-self: center; color: var(--_rk-mark, var(--rk-text-contrast-high)); }
+@keyframes rk-wipe { from { clip-path: inset(-2px 100% -2px -2px); } to { clip-path: inset(-2px); } }
+
+/* Pivot ---------------------------------------------------------------------------------------------------------- */
+/* Fixed order, active title large and light; inactive titles scale down from the same line box, so the strip's
+   height never depends on which title is active. Each title's hit area stays at least touch-target tall. */
+.rk-pivot {
+  --_rk-inactive: var(--rk-font-size-pivot-inactive);
+  position: relative; display: flex; align-items: baseline; gap: var(--rk-space-l); min-height: var(--rk-touch-target);
+  overflow-x: auto; overscroll-behavior-x: contain; white-space: nowrap; scrollbar-width: none; scroll-behavior: smooth;
+}
+.rk-pivot::-webkit-scrollbar { display: none; }
+.rk-pivot > a, .rk-pivot > button {
+  --_rk-s: var(--rk-pivot-scale, 0.6);
+  position: relative; padding: 0; border: 0; background: none; cursor: pointer;
+  /* A button does not inherit these from the user agent; a product that sets its titles in lower case or spaced by
+     CSS writes the strip the same way. */
+  font: inherit; text-transform: inherit; letter-spacing: inherit; font-size: var(--rk-font-size-pivot-active); font-weight: var(--rk-font-weight-light); line-height: var(--rk-line-height-nav);
+  color: var(--rk-text-contrast-medium); text-decoration: none;
+  /* Every title scales about its baseline, so all of them share it (docs/navigation.md). rekta.js measures the face and
+     writes the distance from the baseline to the line box's bottom to --_rk-base; until then the face's metrics
+     tokens give it. */
+  transform: scale(var(--_rk-s));
+  transform-origin: left calc(100% - var(--_rk-base, (var(--rk-line-height-nav) + var(--rk-font-descent) - var(--rk-font-ascent)) / 2 * 1em));
+  /* A scaled title keeps its full layout width; rekta.js writes that width to --_rk-w, and the end margin takes
+     back what the scale gives up, so every gap reads as space-l. */
+  margin-inline-end: calc(var(--_rk-w, 0px) * (var(--_rk-s) - 1));
+  transition: transform var(--rk-duration-pivot-size) var(--rk-ease-in-out), margin-inline-end var(--rk-duration-pivot-size) var(--rk-ease-in-out), color var(--rk-duration-short) var(--rk-ease-base);
+}
+.rk-pivot > a::after, .rk-pivot > button::after {
+  content: ''; position: absolute; inset: auto 0 0; height: max(100%, calc(var(--rk-touch-target) / var(--_rk-s)));
+}
+.rk-pivot--nav { --_rk-inactive: var(--rk-font-size-nav-inactive); }
+.rk-pivot--nav > a, .rk-pivot--nav > button { font-size: var(--rk-font-size-nav-active); }
+.rk-pivot > [aria-current], .rk-pivot > [aria-selected='true'] { --_rk-s: 1; color: var(--rk-text-primary); }
+/* Until rekta.js has measured the titles (data-rk-measured), or without it: inactive titles take the smaller size as a
+   font-size instead of a scale, so every gap is space-l with nothing measured. Only the scale animates; the script
+   switches to it when it measures. */
+.rk-pivot:not(.rk-pivot--side, [data-rk-measured]) > :is(a, button):not([aria-current], [aria-selected='true']) {
+  --_rk-s: 1; font-size: var(--_rk-inactive); transform: none; margin-inline-end: 0;
+}
+/* A strip whose titles all fit does not glide; its titles only change size. */
+/* Down the side (rk-pivot--side in an rk-side): the titles as a list beside the facets, as tabs are in a browser
+   either way. One size; the title in sight steps in by space-m and darkens over duration-pivot-size, the one before
+   steps back: the motion says which was picked. Compact, it is the strip along the top again. */
+.rk-side { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--rk-space-xl); align-items: start; }
+.rk-pivot--side { flex-direction: column; align-items: flex-start; gap: var(--rk-space-xs); overflow: visible; padding-inline-end: var(--rk-space-m); }
+.rk-pivot--side > :is(a, button) {
+  --_rk-s: 1; --_rk-step: 0px; font-size: var(--rk-font-size-pivot-active); margin: 0; transform: translateX(var(--_rk-step));
+  transition: transform var(--rk-duration-pivot-size) var(--rk-ease-in-out), color var(--rk-duration-pivot-size) var(--rk-ease-in-out);
+}
+.rk-pivot--side > :is([aria-current], [aria-selected='true']) { --_rk-step: var(--rk-space-m); }
+.rk-pivot--side > :is([aria-current], [aria-selected='true']):dir(rtl) { --_rk-step: calc(-1 * var(--rk-space-m)); }
+
+/* Facets side by side: from size.pivot-wide up, pivot() marks the facets' common parent data-rk-wide and shows
+   every facet as a panorama section, sized in tile units; the strip stays, as a jump list that follows the scroll. */
+/* Below a title block the row is a stage: at most as tall as the window under the sticky chrome (--rk-stage-top, the
+   page's sticky header and strip; the banner's height without it) and above the app bar, so a scroll of the page
+   brings it whole into view, and each facet scrolls within itself. */
+[data-rk-wide]:not(.rk-pivot) {
+  display: flex; gap: var(--rk-space-xl); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
+  scrollbar-width: thin; scrollbar-color: var(--rk-text-contrast-low) transparent;
+  max-height: calc(100dvh - var(--rk-stage-top, var(--rk-banner-h, 0px)) - var(--rk-appbar-height) - env(safe-area-inset-bottom, 0px));
+  scroll-margin-top: var(--rk-stage-top, var(--rk-banner-h, 0px));
+}
+[data-rk-wide]:not(.rk-pivot) > [role='tabpanel'] {
+  flex: 0 0 var(--rk-sec-w, calc(3 * var(--rk-tile-unit) + 2 * var(--rk-space-s) + 2 * var(--rk-space-xl))); min-width: 0;
+  overflow-y: auto; scrollbar-width: thin; scroll-margin-top: var(--rk-stage-top, var(--rk-banner-h, 0px));
+}
+[data-rk-wide]:not(.rk-pivot) > [role='tabpanel'][data-rk-reveal] { display: block; }   /* shown whatever hidden says */
+/* The first paint, before pivot() has decided (server rendering): .rk-facets around the panels' common parent is a
+   container, so the row is laid out wide from the same width pivot() measures, the container's. The panels the server
+   leaves hidden carry data-rk-reveal: shown wide, kept hidden narrower. Once pivot() marks the parent data-rk-wide or
+   data-rk-narrow, these step back. A container query cannot read a custom property: build.mjs writes size.pivot-wide's
+   value into the query in dist/rekta.css, and a product that changes --rk-pivot-wide repeats its value in a query of
+   its own (docs/behaviour.md, pivot()). */
+.rk-facets { container: rk-facets / inline-size; }
+.rk-facets > :not([data-rk-wide], [data-rk-narrow]) > [role='tabpanel'][hidden][data-rk-reveal] { display: none; }
+@container rk-facets (min-width: 1300px) {
+  .rk-facets > :not([data-rk-wide], [data-rk-narrow]) {
+    display: flex; gap: var(--rk-space-xl); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
+    scrollbar-width: thin; scrollbar-color: var(--rk-text-contrast-low) transparent;
+    max-height: calc(100dvh - var(--rk-stage-top, var(--rk-banner-h, 0px)) - var(--rk-appbar-height) - env(safe-area-inset-bottom, 0px));
+    scroll-margin-top: var(--rk-stage-top, var(--rk-banner-h, 0px));
+  }
+  .rk-facets > :not([data-rk-wide], [data-rk-narrow]) > [role='tabpanel'] {
+    flex: 0 0 var(--rk-sec-w, calc(3 * var(--rk-tile-unit) + 2 * var(--rk-space-s) + 2 * var(--rk-space-xl))); min-width: 0;
+    overflow-y: auto; scrollbar-width: thin; scroll-margin-top: var(--rk-stage-top, var(--rk-banner-h, 0px));
+  }
+  .rk-facets > :not([data-rk-wide], [data-rk-narrow]) > [role='tabpanel'][hidden][data-rk-reveal] { display: block; }
+}
+
+/* Buttons and switches ------------------------------------------------------------------------------------------- */
+/* Primary takes the accent slot (ink by default). Height follows the density: 44px for touch, 32px for a fine pointer. */
+.rk-btn {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--rk-space-s);
+  min-height: var(--rk-control-height); padding: 0 var(--rk-control-padding); border: 2px solid currentColor; border-radius: var(--rk-radius-s);
+  background-color: transparent; color: inherit; font: inherit; font-weight: var(--rk-font-weight-semibold); cursor: pointer;
+  transition: background-color var(--rk-duration-short) var(--rk-ease-base);
+}
+.rk-btn:active, .rk-btn[aria-expanded='true'] { background-color: var(--rk-hover); }
+.rk-btn--primary, .rk-btn--primary:active { background-color: var(--rk-accent); border-color: var(--rk-accent); color: var(--rk-on-accent); }
+.rk-btn--primary:active { background-image: linear-gradient(var(--rk-hover), var(--rk-hover)); }
+/* An action that cannot be undone (docs/forms.md): frame and words in the error colour, never filled, never primary. */
+.rk-btn[data-status='error'] { border-color: var(--rk-status-error-full); background-color: transparent; color: var(--rk-status-error-full); }
+.rk-btn[data-status='error']:active { background-color: var(--rk-hover); }
+/* A running action (data-rk-pending) refuses clicks with aria-disabled but is not disabled: every variant keeps its
+   colours by itself, and only the line and the cursor say it runs. */
+.rk-btn:disabled, .rk-btn[aria-disabled='true']:not([data-rk-pending]) { border-color: var(--rk-disabled); background: none; color: var(--rk-disabled); cursor: not-allowed; }
+/* A toggle button (aria-pressed): one state a press switches at once, for a compact row of them (quick settings).
+   Pressed, the accent fill with on-accent words, like a chosen segment; not pressed, a quiet button. The icon sits
+   beside the word, a state word (.rk-btn-state: "on", a network's name) below it; with data-on and data-off it writes
+   the one that holds, as the toggle switch does. Disabled, it keeps its state: pressed, a disabled fill. */
+.rk-btn[aria-pressed='true'], .rk-btn[aria-pressed='true']:active { border-color: var(--rk-accent); background-color: var(--rk-accent); color: var(--rk-on-accent); }
+.rk-btn[aria-pressed='true']:active { background-image: linear-gradient(var(--rk-hover), var(--rk-hover)); }
+.rk-btn[aria-pressed='false'] { border-color: transparent; color: var(--rk-text-contrast-high); }
+.rk-btn[aria-pressed='true']:is(:disabled, [aria-disabled='true']:not([data-rk-pending])) { border-color: var(--rk-disabled); background-color: var(--rk-disabled); color: var(--rk-bg); }
+.rk-btn[aria-pressed] { justify-content: flex-start; text-align: start; }
+.rk-btn-state { display: block; font-size: var(--rk-font-size-xs); font-weight: var(--rk-font-weight-regular); line-height: var(--rk-line-height-compact); }
+.rk-btn-state[data-on]::before { content: attr(data-off); }
+.rk-btn[aria-pressed='true'] .rk-btn-state[data-on]::before { content: attr(data-on); }
+/* An icon-only button: square at the control's height (the row's, in a row), 44px under a coarse pointer whatever the
+   density; it needs an aria-label. Quiet (.rk-btn--quiet) for row actions and a sheet's close. */
+.rk-btn--icon { width: var(--rk-control-height); min-width: var(--rk-control-height); padding: 0; }
+.rk-btn--icon > svg { width: 20px; height: 20px; flex: none; }
+.rk-rows .rk-btn--icon, .rk-table .rk-btn--icon { width: var(--rk-row-height); min-width: var(--rk-row-height); min-height: var(--rk-row-height); }
+@media (pointer: coarse) { .rk-btn--icon, .rk-rows .rk-btn--icon, .rk-table .rk-btn--icon { min-width: var(--rk-touch-target); min-height: var(--rk-touch-target); } }
+.rk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rk-space-s); }
+/* A checkbox or radio with its label; a group of them goes in .rk-choices. */
+.rk-switch { display: inline-flex; align-items: center; gap: var(--rk-space-s); min-height: var(--rk-control-height); font-weight: var(--rk-font-weight-semibold); cursor: pointer; }
+/* Drawn by Rekta, as rekta-core draws it, the same in every browser: a 20px square with a 2px frame; checked, the
+   accent with an on-accent mark (on the label, as inputs take no pseudo-elements everywhere). A radio is a ring, and
+   checked an accent ring around an accent dot. Pressed, the hover fill around it; never a hover tint. */
+.rk-switch { position: relative; }
+.rk-switch input {
+  -webkit-appearance: none; appearance: none; flex: none; width: 20px; height: 20px; margin: 0;
+  border: 2px solid var(--rk-text-primary); border-radius: 0; background: transparent; color: inherit; cursor: inherit;
+}
+.rk-switch input[type='radio'] { border-radius: 50%; }
+.rk-switch input:checked { border-color: var(--rk-accent); background-color: var(--rk-accent); }
+.rk-switch input[type='radio']:checked { background: radial-gradient(circle, var(--rk-accent) 0 4.5px, transparent 5.5px); }
+.rk-switch:has(> input[type='checkbox']:first-child:checked)::before {
+  content: ''; position: absolute; left: 0; top: 50%; width: 20px; height: 20px; margin-top: -10px; pointer-events: none;
+  background-color: var(--rk-on-accent);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10l3.5 3.5L15 6.5' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E") center / 20px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10l3.5 3.5L15 6.5' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E") center / 20px no-repeat;
+}
+.rk-switch:active input:not(:disabled, [aria-disabled='true']):not(:checked) { background-color: var(--rk-hover); box-shadow: 0 0 0 4px var(--rk-hover); }
+/* Disabled, natively or with a reason (aria-disabled, forms.md): the frame, the mark and the label turn grey. Every
+   input below does the same for both, as buttons do. */
+.rk-switch:has(> input:is(:disabled, [aria-disabled='true'])) { color: var(--rk-disabled); cursor: not-allowed; }
+.rk-switch input:is(:disabled, [aria-disabled='true']) { border-color: var(--rk-disabled); }
+.rk-switch input[type='checkbox']:is(:disabled, [aria-disabled='true']):checked { background-color: var(--rk-disabled); }
+.rk-switch input[type='radio']:is(:disabled, [aria-disabled='true']):checked { background-image: radial-gradient(circle, var(--rk-disabled) 0 4.5px, transparent 5.5px); }
+@media (forced-colors: active) { .rk-switch input { forced-color-adjust: auto; -webkit-appearance: auto; appearance: auto; } .rk-switch::before { display: none; } }
+.rk-choices { display: flex; flex-wrap: wrap; gap: 0 var(--rk-space-l); margin: 0; padding: 0; border: 0; min-width: 0; }
+.rk-choices > legend { padding: 0; margin-bottom: var(--rk-space-xs); }
+
+/* Fields --------------------------------------------------------------------------------------------------------- */
+/* Label above, 1px control border, cause and remedy below. */
+.rk-field { display: flex; flex-direction: column; gap: var(--rk-space-xs); }
+.rk-label { font-size: var(--rk-font-size-xs); font-weight: var(--rk-font-weight-semibold); color: var(--rk-text-contrast-high); }
+.rk-input {
+  min-height: var(--rk-control-height); width: 100%; padding: 0 12px; border: 1px solid var(--rk-text-contrast-medium); border-radius: var(--rk-radius-s);
+  background: var(--rk-bg); color: var(--rk-text-primary); font: inherit;
+  transition: border-color var(--rk-duration-short) var(--rk-ease-base);
+}
+textarea.rk-input { min-height: 88px; padding: 10px 12px; resize: vertical; }
+.rk-input::placeholder { color: var(--rk-text-contrast-medium); opacity: 1; }
+/* Writing and choosing text (forms.md, "Fields"): the caret in the text colour, the browser's 1px, its height and
+   blinking the platform's; selected text takes the accent with on-accent text, as any selection does. On an accent
+   fill (a selected row) it turns over, so it still shows. */
+.rk-input { caret-color: currentColor; }
+.rk ::selection { background-color: var(--rk-accent); color: var(--rk-on-accent); }
+.rk :is([data-rk-select] > [aria-selected='true'], .rk-virtual-row[aria-selected='true'], .rk-tree [aria-selected='true'] > .rk-tree-row) ::selection,
+.rk :is([data-rk-select] > [aria-selected='true'], .rk-virtual-row[aria-selected='true'], .rk-tree [aria-selected='true'] > .rk-tree-row)::selection { background-color: var(--rk-on-accent); color: var(--rk-accent); }
+.rk-input:focus-visible { border-color: var(--rk-text-primary); outline: 2px solid var(--rk-focus); outline-offset: 2px; }
+.rk-input:is(:disabled, [aria-disabled='true']) { border-color: var(--rk-disabled); color: var(--rk-disabled); cursor: not-allowed; }
+.rk-hint { font-size: var(--rk-font-size-xs); color: var(--rk-text-contrast-high); }
+.rk-field[data-status='error'] .rk-input { padding-inline: 11px; border: 2px solid var(--rk-status-error-full); }
+.rk-field[data-status='error'] .rk-hint { color: var(--rk-text-primary); }
+.rk-field[data-status='error'] .rk-hint::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: var(--_rk-mark); }
+/* A label may say "optional"; required fields carry no mark. */
+.rk-optional { font-weight: var(--rk-font-weight-regular); color: var(--rk-text-contrast-high); }
+/* The summary of what needs attention, first in the form: a sentence with the error square and a link to each field,
+   a hairline below, no fill. It takes focus when the form is sent with errors. */
+.rk-errors { animation: rk-arrive var(--rk-duration-short) var(--rk-ease-in) both; padding-bottom: var(--rk-space-m); border-bottom: 1px solid var(--rk-text-contrast-low); color: var(--rk-text-primary); }
+.rk-errors:focus-visible { outline: 2px solid var(--rk-focus); outline-offset: 4px; }
+.rk-errors > p { font-weight: var(--rk-font-weight-semibold); }
+.rk-errors > p::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: var(--rk-status-error-full); }
+.rk-errors > ul { margin: var(--rk-space-xs) 0 0; padding: 0 0 0 14px; list-style: none; }
+.rk-errors > ul > li + li { margin-top: 2px; }
+.rk-errors a { color: inherit; }
+/* Why a control cannot act now: a hint beside it, always shown, read with it. */
+.rk-actions > .rk-why { flex: 1 1 12rem; }
+
+/* Inputs --------------------------------------------------------------------------------------------------------- */
+/* Native where it can be: a select, number, date and time are the platform's own controls in Rekta's frame, so
+   their pickers, keyboard and screen-reader support come for free. */
+/* The chevron of a select and a combobox, as rekta-core draws it: 8 × 4px, a 1.6px stroke in the text colour, centred
+   18px before the end. A select takes no pseudo-element and a background image cannot take currentColor, so each arm
+   is a diagonal stroke drawn by a gradient in a 4 × 6px box; the two boxes meet at the middle, where the arms join in
+   a point. The browser opens its own list, so the chevron does not turn (rekta-core, which draws the list, turns it
+   up while it is open). */
+.rk-input, .rk-combo-btn {
+  --_rk-chevron:
+    linear-gradient(45deg, transparent calc(50% - 1.05px), currentColor calc(50% - 0.55px) calc(50% + 0.55px), transparent calc(50% + 1.05px)),
+    linear-gradient(-45deg, transparent calc(50% - 1.05px), currentColor calc(50% - 0.55px) calc(50% + 0.55px), transparent calc(50% + 1.05px));
+}
+select.rk-input {
+  appearance: none; padding-right: 36px; cursor: pointer;
+  background-image: var(--_rk-chevron); background-position: right 18px center, right 14px center; background-size: 4px 6px; background-repeat: no-repeat;
+}
+select.rk-input[multiple] { padding: var(--rk-space-xs) 0; background-image: none; }
+select.rk-input option { background: var(--rk-bg); color: var(--rk-text-primary); }
+.rk-input[type='number'] { -moz-appearance: textfield; appearance: textfield; font-variant-numeric: tabular-nums; }
+.rk-input[type='number']::-webkit-inner-spin-button, .rk-input[type='number']::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.rk-input:is([type='date'], [type='time'], [type='datetime-local'], [type='month'], [type='week']) { font-variant-numeric: tabular-nums; }
+.rk-input::-webkit-calendar-picker-indicator {
+  width: 16px; height: 16px; padding: 2px; opacity: 1; cursor: pointer; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.6'%3E%3Cpath d='M3 5h14v12H3zM3 8.5h14M7 3v4M13 3v4'/%3E%3C/svg%3E") center / 16px no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.6'%3E%3Cpath d='M3 5h14v12H3zM3 8.5h14M7 3v4M13 3v4'/%3E%3C/svg%3E") center / 16px no-repeat;
+}
+.rk-input[type='time']::-webkit-calendar-picker-indicator {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.6'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='M10 6v4l3 2'/%3E%3C/svg%3E");
+          mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.6'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='M10 6v4l3 2'/%3E%3C/svg%3E");
+}
+/* Combobox: a field with a chevron button; its list floats below like a menu. The active option looks focused while
+   focus stays in the field; the current choice carries a check. */
+.rk-combo { position: relative; display: flex; }
+.rk-combo > .rk-input { padding-right: 40px; }
+.rk-combo-btn {
+  position: absolute; inset: 1px 1px 1px auto; width: 36px; border: 0; border-radius: 0 var(--rk-radius-s) var(--rk-radius-s) 0; background: none; color: inherit; cursor: pointer;
+}
+.rk-combo-btn::before { content: ''; position: absolute; inset: 0; background: var(--_rk-chevron); background-position: 14px center, 18px center; background-size: 4px 6px; background-repeat: no-repeat; }
+.rk-combo:has(> .rk-input:is(:disabled, [aria-disabled='true'])) > .rk-combo-btn { color: var(--rk-disabled); cursor: not-allowed; }
+.rk-combo-list { padding: var(--rk-space-xs) 0; margin: 0; list-style: none; }
+.rk-combo-list [role='option'][aria-selected='true'] { outline: 2px solid var(--rk-focus); outline-offset: -2px; background-color: var(--rk-hover); }
+.rk-combo-list [role='option']::before { content: ''; flex: none; width: 10px; height: 6px; margin: -3px 2px 0 0; }
+.rk-combo-list [data-rk-chosen]::before { border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(-45deg); }
+.rk-combo-list[aria-busy='true']::before {
+  content: ''; position: absolute; inset: 0 0 auto; height: 2px;
+  background: linear-gradient(var(--rk-text-primary), var(--rk-text-primary)) no-repeat var(--_rk-busy-from) 0 / var(--_rk-busy-size) 100%; animation: rk-busy var(--rk-duration-busy) linear infinite;
+}
+
+/* Toggle switch, the Metro way: a square-cornered frame, the accent fill growing from the leading edge when on, a solid
+   ink bar as the thumb, and the state word beside it. The checkbox (role="switch") stays the real control. */
+.rk-toggle { position: relative; display: inline-flex; align-items: center; gap: var(--rk-space-s); min-height: var(--rk-control-height); font-weight: var(--rk-font-weight-semibold); cursor: pointer; }
+.rk-toggle > input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.rk-toggle-track {
+  position: relative; flex: none; width: 46px; height: 22px; padding: 2px; border: 2px solid var(--rk-text-primary);
+  background: linear-gradient(var(--rk-accent), var(--rk-accent)) no-repeat; background-origin: content-box; background-clip: content-box; background-size: 0 100%;
+  transition: background-size var(--rk-duration-short) var(--rk-ease-base);
+}
+.rk-toggle-track::after {
+  content: ''; position: absolute; top: -2px; bottom: -2px; left: -2px; width: 12px; background: var(--rk-text-primary);
+  transition: transform var(--rk-duration-short) var(--rk-ease-base);
+}
+.rk-toggle > input:checked + .rk-toggle-track { background-size: calc(100% - 14px) 100%; }
+.rk-toggle > input:checked + .rk-toggle-track::after { transform: translateX(34px); }
+.rk-toggle > input:focus-visible + .rk-toggle-track { outline: 2px solid var(--rk-focus); outline-offset: 2px; }
+/* Disabled: the frame, the fill, the thumb, the label and the state word turn grey. */
+.rk-toggle > input:is(:disabled, [aria-disabled='true']) + .rk-toggle-track { border-color: var(--rk-disabled); background-image: linear-gradient(var(--rk-disabled), var(--rk-disabled)); }
+.rk-toggle > input:is(:disabled, [aria-disabled='true']) + .rk-toggle-track::after { background: var(--rk-disabled); }
+.rk-toggle:has(> input:is(:disabled, [aria-disabled='true'])), .rk-toggle:has(> input:is(:disabled, [aria-disabled='true'])) .rk-toggle-word { color: var(--rk-disabled); cursor: not-allowed; }
+.rk-toggle-label { margin-right: var(--rk-space-s); }
+.rk-toggle-word { min-width: 2.2em; font-weight: var(--rk-font-weight-regular); color: var(--rk-text-contrast-high); }
+.rk-toggle-word::before { content: attr(data-off); }
+.rk-toggle > input:checked ~ .rk-toggle-word::before { content: attr(data-on); }
+
+/* Stepper: − field +, joined; the field centred in tabular figures. */
+.rk-stepper { display: inline-flex; align-items: stretch; }
+.rk-stepper > .rk-input { width: 5.5em; border-radius: 0; text-align: center; }
+.rk-stepper > [data-rk-step] {
+  flex: none; width: var(--rk-control-height); min-height: var(--rk-control-height); border: 1px solid var(--rk-text-contrast-medium); background: none; color: inherit; font: inherit; font-size: var(--rk-font-size-m); line-height: 1; cursor: pointer;
+}
+.rk-stepper > [data-rk-step]:first-child { border-right: 0; border-radius: var(--rk-radius-s) 0 0 var(--rk-radius-s); }
+.rk-stepper > [data-rk-step]:last-child { border-left: 0; border-radius: 0 var(--rk-radius-s) var(--rk-radius-s) 0; }
+.rk-stepper > [data-rk-step]:active { background-color: var(--rk-hover); }
+.rk-stepper > [data-rk-step][aria-disabled='true'] { color: var(--rk-disabled); cursor: not-allowed; }
+/* A disabled stepper: the field and both buttons, frames and signs. */
+.rk-stepper:has(> .rk-input:is(:disabled, [aria-disabled='true'])) > [data-rk-step] { border-color: var(--rk-disabled); color: var(--rk-disabled); cursor: not-allowed; }
+
+/* Slider: a 6px track filled with the accent up to the value, an ink bar as the thumb (rekta.js writes --_rk-v). */
+.rk-range { -webkit-appearance: none; appearance: none; width: 100%; height: var(--rk-control-height); margin: 0; background: none; cursor: pointer; --_rk-v: 50%; }
+.rk-range::-webkit-slider-runnable-track { height: 6px; background: linear-gradient(var(--rk-accent), var(--rk-accent)) 0 / var(--_rk-v) 100% no-repeat, var(--rk-text-contrast-low); }
+.rk-range::-moz-range-track { height: 6px; background: var(--rk-text-contrast-low); }
+.rk-range::-moz-range-progress { height: 6px; background: var(--rk-accent); }
+.rk-range::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 24px; margin-top: -9px; border: 0; border-radius: 0; background: var(--rk-text-primary); }
+.rk-range::-moz-range-thumb { width: 10px; height: 24px; border: 0; border-radius: 0; background: var(--rk-text-primary); }
+.rk-range:focus-visible { outline: none; }
+.rk-range:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--rk-focus); outline-offset: 2px; }
+.rk-range:focus-visible::-moz-range-thumb { outline: 2px solid var(--rk-focus); outline-offset: 2px; }
+/* Disabled: the thumb, the fill up to the value and the value beside it turn grey; the empty track stays a hairline. */
+.rk-range:is(:disabled, [aria-disabled='true']) { cursor: not-allowed; }
+.rk-range:is(:disabled, [aria-disabled='true'])::-webkit-slider-thumb { background: var(--rk-disabled); }
+.rk-range:is(:disabled, [aria-disabled='true'])::-moz-range-thumb { background: var(--rk-disabled); }
+.rk-range:is(:disabled, [aria-disabled='true'])::-webkit-slider-runnable-track { background: linear-gradient(var(--rk-disabled), var(--rk-disabled)) 0 / var(--_rk-v) 100% no-repeat, var(--rk-text-contrast-low); }
+.rk-range:is(:disabled, [aria-disabled='true'])::-moz-range-progress { background: var(--rk-disabled); }
+.rk-range:is(:disabled, [aria-disabled='true']) + output { color: var(--rk-disabled); }
+.rk-range + output { min-width: 3.5em; font-weight: var(--rk-font-weight-medium); font-variant-numeric: tabular-nums; text-align: right; }
+.rk-slider { display: flex; align-items: center; gap: var(--rk-space-m); }
+
+/* Segments: two to five options side by side, one chosen; a row of joined buttons, the chosen one in the accent. */
+.rk-segments { position: relative; display: inline-flex; flex-wrap: wrap; margin: 0; padding: 0; border: 0; min-width: 0; }
+.rk-segments-slide { position: absolute; z-index: 0; background: var(--rk-accent); transform-origin: 0 50%; pointer-events: none; }
+/* Joined frames overlap by their width: every label lies above the sliding block, the chosen one above its
+   neighbours, so its accent frame shows at both joints, and the focus ring above all. */
+.rk-segments > label { z-index: 1; }
+.rk-segments[data-rk-sliding] > label { transition: none; }
+/* While the accent block slides in, the chosen label waits for it: no fill of its own, its text turns light halfway. */
+.rk-segments > label[data-rk-sliding]:has(> input:checked) { background-color: transparent; transition: color 0s linear calc(var(--rk-duration-short) / 2); }
+.rk-segments > label {
+  position: relative; display: inline-flex; align-items: center; min-height: var(--rk-control-height); padding: 0 var(--rk-control-padding);
+  border: 2px solid var(--rk-text-primary); font-weight: var(--rk-font-weight-semibold); cursor: pointer; white-space: nowrap;
+  transition: background-color var(--rk-duration-short) var(--rk-ease-base), color var(--rk-duration-short) var(--rk-ease-base);
+}
+.rk-segments > label + label { margin-left: -2px; }
+.rk-segments > label:first-of-type { border-radius: var(--rk-radius-s) 0 0 var(--rk-radius-s); }
+.rk-segments > label:last-of-type { border-radius: 0 var(--rk-radius-s) var(--rk-radius-s) 0; }
+.rk-segments > label > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.rk-segments > label:has(> input:checked) { z-index: 2; border-color: var(--rk-accent); background-color: var(--rk-accent); color: var(--rk-on-accent); }
+.rk-segments > label:has(> input:focus-visible) { z-index: 3; outline: 2px solid var(--rk-focus); outline-offset: 2px; }
+/* Disabled, one option or the whole group (aria-disabled on the fieldset): frames and words grey; the chosen one keeps
+   its place as a grey fill. */
+.rk-segments > label:has(> input:is(:disabled, [aria-disabled='true'])), .rk-segments[aria-disabled='true'] > label { border-color: var(--rk-disabled); color: var(--rk-disabled); cursor: not-allowed; }
+.rk-segments > label:has(> input:checked:is(:disabled, [aria-disabled='true'])), .rk-segments[aria-disabled='true'] > label:has(> input:checked) { background-color: var(--rk-disabled); color: var(--rk-bg); }
+
+/* Drop zone: a dashed frame around a file input; files dragged over it make it solid and lay the hover over it. */
+.rk-drop {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--rk-space-xs);
+  min-height: 7.5rem; padding: var(--rk-space-l) var(--rk-space-m); border: 2px dashed var(--rk-text-contrast-medium); border-radius: var(--rk-radius-s);
+  text-align: center; color: var(--rk-text-contrast-high); cursor: pointer;
+  transition: border-color var(--rk-duration-short) var(--rk-ease-base), background-color var(--rk-duration-short) var(--rk-ease-base);
+}
+.rk-drop > input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.rk-drop b { color: var(--rk-text-primary); }
+.rk-drop:has(> input:focus-visible) { outline: 2px solid var(--rk-focus); outline-offset: 2px; }
+.rk-drop[data-rk-over] { border-style: solid; border-color: var(--rk-text-primary); background-color: var(--rk-hover); color: var(--rk-text-primary); }
+/* Disabled: the frame and every word grey; it takes no files (drop()). */
+.rk-drop:has(> input:is(:disabled, [aria-disabled='true'])), .rk-drop:has(> input:is(:disabled, [aria-disabled='true'])) b { border-color: var(--rk-disabled); color: var(--rk-disabled); cursor: not-allowed; }
+
+/* Desktop ------------------------------------------------------------------------------------------------------- */
+/* Tooltip: a small ink strip, like a toast, above its control (below when there is no room). It comes and goes; it
+   never holds anything the control does not already say or name. */
+.rk-tip {
+  position: fixed; inset: auto; margin: 0; z-index: var(--rk-layer-float); max-width: min(20rem, calc(100vw - 2 * var(--rk-space-m)));
+  padding: 4px var(--rk-space-s); border: 0; border-radius: var(--rk-radius-s); background: var(--rk-text-primary); color: var(--rk-bg);
+  font: inherit; font-size: var(--rk-font-size-xs); font-weight: var(--rk-font-weight-semibold); line-height: var(--rk-line-height-compact); pointer-events: none;
+}
+.rk-tip:is(:popover-open, [data-rk-open]) { animation: rk-float-in var(--rk-duration-float) var(--rk-ease-in) both; --_rk-from: 4px; }
+.rk-tip[data-rk-side='below'] { --_rk-from: -4px; }
+.rk-tip .rk-key { margin-left: var(--rk-space-xs); border-color: color-mix(in srgb, var(--rk-bg) 50%, transparent); color: inherit; }
+/* Icons: 20px, stroke 1.6, square ends, in the text colour (rekta.icons.svg: <svg class="rk-icon"><use href="#rk-i-NAME"/>). */
+.rk-icon { display: inline-block; flex: none; width: 20px; height: 20px; vertical-align: middle; fill: none; stroke: currentColor; stroke-width: 1.6; overflow: visible; }
+.rk-icon--16 { width: 16px; height: 16px; }
+/* A picture icon, one Rekta did not draw (an app's icon, a favicon, a logo: docs/shell.md): coloured, so only on the
+   ground or a neutral surface, never on a status fill; at the icon's 20px beside its word, larger only on a launch
+   tile. Its colours are its own and never a status. */
+.rk-picture { display: inline-block; flex: none; width: 20px; height: 20px; object-fit: contain; vertical-align: middle; }
+/* Visually hidden, still read. */
+.rk-sr { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Tree: rows at the density's height, indented one space-m per level, a chevron that turns as an item opens. A
+   selected item takes the accent, like any Metro selection. */
+.rk-tree, .rk-tree ul { margin: 0; padding: 0; list-style: none; }
+.rk-tree [role='treeitem'] { outline: none; }
+.rk-tree-row {
+  display: flex; align-items: center; gap: var(--rk-space-xs); min-height: var(--rk-row-height);
+  padding: 0 var(--rk-space-s) 0 calc(var(--_rk-level, 0) * var(--rk-space-m)); cursor: pointer; user-select: none;
+  transition: background-color var(--rk-duration-short) var(--rk-ease-base), color var(--rk-duration-short) var(--rk-ease-base);
+}
+.rk-tree-row > a { color: inherit; text-decoration: none; }
+.rk-tree-twisty { position: relative; flex: none; width: 20px; height: 20px; }
+[aria-expanded] > .rk-tree-row > .rk-tree-twisty::before {
+  content: ''; position: absolute; left: 6px; top: 6px; width: 6px; height: 6px; border: solid currentColor; border-width: 1.6px 1.6px 0 0;
+  transform: rotate(45deg); transition: transform var(--rk-duration-short) var(--rk-ease-base);
+}
+[aria-expanded='true'] > .rk-tree-row > .rk-tree-twisty::before { transform: translate(1px, 1px) rotate(135deg); }
+.rk-tree [role='treeitem'][aria-selected='true'] > .rk-tree-row {
+  --rk-text-primary: var(--rk-on-accent); --rk-text-contrast-high: var(--rk-on-accent); --rk-text-contrast-medium: var(--rk-on-accent);
+  background-color: var(--rk-accent); color: var(--rk-on-accent);
+}
+.rk-tree [role='treeitem']:focus-visible > .rk-tree-row { outline: 2px solid var(--rk-focus); outline-offset: -2px; }
+.rk-tree [role='treeitem'][aria-selected='true']:focus-visible > .rk-tree-row { outline-color: currentColor; outline-offset: -4px; }
+
+/* Sortable: a grip (six squares) on each item; the dragged item lifts as a floating surface (bg and a 1px edge, no
+   shadow), the others make room. */
+.rk-grip { position: relative; flex: none; width: 24px; min-height: var(--rk-row-height); padding: 0; border: 0; background: none; color: var(--rk-text-contrast-medium); cursor: grab; touch-action: none; }
+.rk-grip::before { content: ''; position: absolute; inset: 0; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M7 4h2v2H7zM11 4h2v2h-2zM7 9h2v2H7zM11 9h2v2h-2zM7 14h2v2H7zM11 14h2v2h-2z'/%3E%3C/svg%3E") center / 20px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M7 4h2v2H7zM11 4h2v2h-2zM7 9h2v2H7zM11 9h2v2h-2zM7 14h2v2H7zM11 14h2v2h-2z'/%3E%3C/svg%3E") center / 20px no-repeat; }
+.rk-grip:focus-visible { outline: 2px solid var(--rk-focus); outline-offset: -2px; }
+[data-rk-sorting] > :not([data-rk-dragging]) { transition: transform var(--rk-duration-short) var(--rk-ease-base); }
+[data-rk-dragging], [data-rk-grabbed] { position: relative; z-index: 2; background-color: var(--rk-bg); outline: 1px solid var(--rk-text-contrast-medium); outline-offset: -1px; }
+[data-rk-dragging] .rk-grip { cursor: grabbing; }
+[data-rk-grabbed] .rk-grip { color: var(--rk-text-primary); }
+
+/* Virtual list: a bounded scroller; rows sit at their place by top, at the density's row height, on hairlines. */
+.rk-virtual { position: relative; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--rk-text-contrast-low); outline: none; scrollbar-width: thin; }
+.rk-virtual-body { position: relative; }
+.rk-virtual-row {
+  position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: var(--rk-space-m); height: var(--rk-row-height);
+  padding: 0 var(--rk-space-s) 0 calc(14px + var(--rk-space-s)); border-bottom: 1px solid var(--rk-text-contrast-low); cursor: pointer; white-space: nowrap; overflow: hidden;
+  transition: background-color var(--rk-duration-short) var(--rk-ease-base), color var(--rk-duration-short) var(--rk-ease-base);
+}
+.rk-virtual:focus-visible { outline: 2px solid var(--rk-focus); outline-offset: 2px; }
+.rk-virtual:focus-visible .rk-virtual-row[data-rk-active] { outline: 2px solid var(--rk-focus); outline-offset: -2px; }
+.rk-virtual-row[aria-selected='true']::before {
+  content: ''; position: absolute; left: var(--rk-space-xs); top: 50%; width: 11px; height: 6px; margin-top: -5px;
+  border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg);
+}
+
+/* Table columns: an invisible 9px handle on each head cell's trailing edge, a hairline while hovered, focused or
+   dragged. Editing: the cell holds a field; a refusal shows below it in ink, like a tooltip. */
+.rk-col-handle { position: absolute; top: 0; bottom: 0; right: -4px; z-index: 1; width: 9px; cursor: col-resize; touch-action: none; outline: none; }
+.rk-col-handle::after { content: ''; position: absolute; inset: 20% 4px; width: 1px; background: transparent; transition: background-color var(--rk-duration-short) var(--rk-ease-base); }
+.rk-col-handle:focus-visible::after, .rk-col-handle[data-rk-dragging]::after { width: 2px; background: var(--rk-text-contrast-medium); }
+.rk-col-handle:focus-visible { outline: 2px solid var(--rk-focus); outline-offset: -2px; }
+.rk-table td[data-rk-editing] { position: relative; padding-block: 2px; }
+.rk-cell-input { min-height: calc(var(--rk-row-height) - 6px); padding-inline: var(--rk-space-xs); }
+.rk-table td[data-rk-editing][aria-busy='true'] .rk-cell-input { color: var(--rk-text-contrast-high); cursor: progress; }
+.rk-table td[data-rk-editing][data-status='error'] .rk-cell-input { border: 2px solid var(--rk-status-error-full); }
+.rk-cell-error {
+  animation: rk-float-in var(--rk-duration-float) var(--rk-ease-in) both; --_rk-from: -4px;
+  position: absolute; left: 0; top: 100%; z-index: 3; width: max-content; max-width: 20rem; margin-top: 2px; padding: 4px var(--rk-space-s);
+  border-radius: var(--rk-radius-s); background: var(--rk-text-primary); color: var(--rk-bg); font-size: var(--rk-font-size-xs); font-weight: var(--rk-font-weight-semibold); white-space: normal;
+}
+.rk-cell-error::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: var(--rk-status-error-tile); }
+
+/* Live: a region says how fresh it is (.rk-age); stale or offline, the line takes the waiting square and the word,
+   and sparklines stop looking current. Held, it says so; waiting updates wait behind a quiet button. */
+.rk-age { font-size: var(--rk-font-size-xs); color: var(--rk-text-contrast-high); font-variant-numeric: tabular-nums; transition: color var(--rk-duration-short) var(--rk-ease-base); }
+[data-rk-live] [data-rk-value], [data-rk-live] .rk-spark { transition: color var(--rk-duration-short) var(--rk-ease-base), opacity var(--rk-duration-short) var(--rk-ease-base); }
+[data-rk-live='stale'] .rk-age, [data-rk-live='offline'] .rk-age { color: var(--rk-text-primary); font-weight: var(--rk-font-weight-semibold); }
+[data-rk-live='stale'] .rk-age::before, [data-rk-live='offline'] .rk-age::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: var(--rk-status-warning-full); }
+[data-rk-live='stale'] .rk-spark, [data-rk-live='offline'] .rk-spark { opacity: 0.35; }
+[data-rk-live='stale'] [data-rk-value], [data-rk-live='offline'] [data-rk-value] { color: var(--rk-text-contrast-high); }
+.rk-live-more { animation: rk-arrive var(--rk-duration-short) var(--rk-ease-in) both; min-height: 0; padding: 2px var(--rk-space-s); font-size: var(--rk-font-size-xs); }
+
+/* Data ---------------------------------------------------------------------------------------------------------- */
+/* Charts, in ink and grey: the first series text-primary, a second text-contrast-medium; the accent only for the point
+   under the pointer. Hairline gridlines, 2px lines, square bar ends, every label in a text colour. */
+.rk-chart { position: relative; min-width: 0; }
+.rk-chart > * + * { margin-top: var(--rk-space-xs); }
+.rk-chart-svg { display: block; max-width: 100%; height: auto; overflow: visible; outline: none; font-size: var(--rk-font-size-xs); font-variant-numeric: tabular-nums; touch-action: pan-y; }
+.rk-chart-svg:focus-visible { outline: 2px solid var(--rk-focus); outline-offset: 4px; }
+.rk-chart-grid line { stroke: var(--rk-text-contrast-low); stroke-width: 1; shape-rendering: crispEdges; }
+.rk-chart-grid text { fill: var(--rk-text-contrast-high); }
+.rk-chart .rk-s0 { --_rk-series: var(--rk-text-primary); }
+.rk-chart .rk-s1 { --_rk-series: var(--rk-text-contrast-medium); }
+.rk-line { fill: none; stroke: var(--_rk-series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1 0; }
+.rk-line[data-rk-draw] { stroke-dasharray: 1; animation: rk-draw var(--rk-duration-long) var(--rk-ease-in) both; }
+@keyframes rk-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.rk-bar { fill: var(--_rk-series); transform-box: fill-box; transform-origin: bottom; transition: opacity var(--rk-duration-short) var(--rk-ease-base); }
+.rk-bar[data-rk-grow] { animation: rk-grow var(--rk-duration-moderate) var(--rk-ease-in) both; }
+@keyframes rk-grow { from { transform: scaleY(0); } }
+.rk-chart-svg[data-rk-hovering] .rk-bar:not([data-rk-hot]) { opacity: 0.35; }
+.rk-bar.rk-s0[data-rk-hot] { fill: var(--rk-accent); }
+.rk-chart-value, .rk-chart-end.rk-t0 { fill: var(--rk-text-primary); font-weight: var(--rk-font-weight-semibold); }
+.rk-chart-end.rk-t1 { fill: var(--rk-text-contrast-high); }
+.rk-chart-hit { fill: transparent; cursor: crosshair; }
+.rk-chart-cross { stroke: var(--rk-text-contrast-medium); stroke-width: 1; shape-rendering: crispEdges; }
+.rk-chart-dot { fill: var(--_rk-series); stroke: var(--rk-bg); stroke-width: 2; }
+.rk-chart-dot.rk-s0 { fill: var(--rk-accent); }
+.rk-legend { display: flex; flex-wrap: wrap; gap: var(--rk-space-xs) var(--rk-space-m); margin: 0; padding: 0; list-style: none; font-size: var(--rk-font-size-xs); color: var(--rk-text-contrast-high); }
+.rk-legend > li { display: inline-flex; align-items: center; gap: 6px; }
+.rk-legend i { flex: none; background: var(--_rk-series); }
+/* A product's domain colour code (docs/data.md): series.code N draws in --rk-series-N, ink until the product sets it.
+   Small marks only: a line, a bar, a legend key, a tag's square, a zone. Never text, never a tile fill. */
+.rk-chart [data-rk-code='1'], .rk-tag[data-rk-code='1'], .rk-meter[data-rk-code='1'], .rk-shares > [data-rk-code='1'] { --_rk-series: var(--rk-series-1, var(--rk-text-primary)); }
+.rk-chart [data-rk-code='2'], .rk-tag[data-rk-code='2'], .rk-meter[data-rk-code='2'], .rk-shares > [data-rk-code='2'] { --_rk-series: var(--rk-series-2, var(--rk-text-primary)); }
+.rk-chart [data-rk-code='3'], .rk-tag[data-rk-code='3'], .rk-meter[data-rk-code='3'], .rk-shares > [data-rk-code='3'] { --_rk-series: var(--rk-series-3, var(--rk-text-primary)); }
+.rk-chart [data-rk-code='4'], .rk-tag[data-rk-code='4'], .rk-meter[data-rk-code='4'], .rk-shares > [data-rk-code='4'] { --_rk-series: var(--rk-series-4, var(--rk-text-primary)); }
+.rk-chart [data-rk-code='5'], .rk-tag[data-rk-code='5'], .rk-meter[data-rk-code='5'], .rk-shares > [data-rk-code='5'] { --_rk-series: var(--rk-series-5, var(--rk-text-primary)); }
+.rk-chart [data-rk-code='6'], .rk-tag[data-rk-code='6'], .rk-meter[data-rk-code='6'], .rk-shares > [data-rk-code='6'] { --_rk-series: var(--rk-series-6, var(--rk-text-primary)); }
+.rk-chart [data-rk-code='7'], .rk-tag[data-rk-code='7'], .rk-meter[data-rk-code='7'], .rk-shares > [data-rk-code='7'] { --_rk-series: var(--rk-series-7, var(--rk-text-primary)); }
+.rk-chart [data-rk-code='8'], .rk-tag[data-rk-code='8'], .rk-meter[data-rk-code='8'], .rk-shares > [data-rk-code='8'] { --_rk-series: var(--rk-series-8, var(--rk-text-primary)); }
+.rk-tag[data-rk-code]::before { background: var(--_rk-series); }
+.rk-chart-dot[data-rk-code], .rk-bar[data-rk-code][data-rk-hot] { fill: var(--_rk-series); }
+.rk-key-line { width: 14px; height: 2px; }
+.rk-key-box { width: 10px; height: 10px; }
+.rk-chart-table > summary { width: max-content; font-size: var(--rk-font-size-xs); font-weight: var(--rk-font-weight-semibold); color: var(--rk-text-contrast-high); cursor: pointer; }
+.rk-chart-table > table { margin-top: var(--rk-space-xs); }
+
+/* Meter: a quantity against its whole. A 6px hairline-grey track; the fill in ink, or in a status's full colour
+   when the value means that status (a disk nearly full). The label and the value sit above it. */
+.rk-meter { position: relative; height: 6px; overflow: hidden; background: var(--rk-text-contrast-low); }
+.rk-meter::before { content: ''; position: absolute; inset: 0 auto 0 0; width: calc(var(--rk-v, 0) * 100%); background: var(--_rk-mark, var(--rk-text-primary)); transition: width var(--rk-duration-moderate) var(--rk-ease-base); }
+/* A meter whose bar is a domain mark (time in a heart-rate zone) fills in its code; a status still wins. */
+.rk-meter[data-rk-code]:not([data-status])::before { background: var(--_rk-series); }
+/* Shares of one whole as one bar (time per zone): each child's --rk-v is its share (any unit: minutes, a count),
+   2px apart like a category's bars, at least 2px so a small share still shows. A child takes its code's colour, ink
+   without one. The bar is an image (role="img") whose name says every share; the words go beside it, never in a
+   code colour (docs/data.md). */
+.rk-shares { display: flex; gap: 2px; height: var(--rk-space-s); max-width: calc(3 * var(--rk-tile-unit) + 2 * var(--rk-space-s)); }
+.rk-shares > * { flex: var(--rk-v, 1) 1 0; min-width: 2px; background: var(--_rk-series, var(--rk-text-primary)); }
+.rk-meter-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--rk-space-s); margin-bottom: var(--rk-space-xs); font-size: var(--rk-font-size-xs); color: var(--rk-text-contrast-high); }
+.rk-meter-head > b { font-size: var(--rk-font-size-s); font-weight: var(--rk-font-weight-medium); font-variant-numeric: tabular-nums; color: var(--rk-text-primary); }
+
+/* Progress dots, the Metro way, for a short wait that blocks the screen (the first load, applying a change): five
+   small squares fly in from the leading edge, bunch up slowly through the middle and speed off, one after another
+   (motion.dots). Regions keep the calm 2px line. Under reduced motion they stand still in the middle. A keyframe
+   cannot read a property: its times and curves are written out, and build.mjs --check holds them to the tokens. */
+.rk-dots { position: relative; display: block; width: 100%; height: 4px; overflow: hidden; color: var(--rk-text-primary); }
+.rk-dots > i { position: absolute; top: 0; left: calc(var(--rk-dots-from) * 100%); width: 4px; height: 4px; background: currentColor; opacity: 0; animation: rk-dots var(--rk-duration-dots) var(--rk-ease-base) infinite; animation-delay: calc(var(--_rk-n, 0) * var(--rk-duration-dots) * var(--rk-dots-stagger)); }
+.rk-dots > i:nth-child(2) { --_rk-n: 1; }
+.rk-dots > i:nth-child(3) { --_rk-n: 2; }
+.rk-dots > i:nth-child(4) { --_rk-n: 3; }
+.rk-dots > i:nth-child(5) { --_rk-n: 4; }
+@keyframes rk-dots {
+  0% { left: calc(var(--rk-dots-from) * 100%); opacity: 0; animation-timing-function: cubic-bezier(0.1, 0.7, 0.4, 1); }
+  6% { opacity: 1; }
+  35% { left: calc(var(--rk-dots-middle-start) * 100%); animation-timing-function: linear; }
+  62% { left: calc(var(--rk-dots-middle-end) * 100%); animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.3); }
+  90% { opacity: 1; }
+  100% { left: calc(var(--rk-dots-to) * 100%); opacity: 0; }
+}
+/* The beads, for a long wait that holds the whole screen (starting up, signing in): three 6px squares cross the middle
+   beads-track of the width, one after another, beads-spacing of the run apart, each on one even curve, fading in and
+   out at the ends (motion.beads). Calmer than the dots: nothing bunches up or speeds off. */
+.rk-dots--beads { height: 6px; }
+.rk-dots--beads > i {
+  left: calc((1 - var(--rk-beads-track)) * 50%); width: 6px; height: 6px;
+  animation: rk-beads var(--rk-duration-beads) var(--rk-ease-in-out) infinite; animation-delay: calc(var(--_rk-n, 0) * var(--rk-duration-beads) * var(--rk-beads-spacing));
+}
+@keyframes rk-beads {
+  0% { left: calc((1 - var(--rk-beads-track)) * 50%); opacity: 0; }
+  12% { opacity: 1; }
+  88% { opacity: 1; }
+  100% { left: calc((1 + var(--rk-beads-track)) * 50% - 6px); opacity: 0; }
+}
+
+/* Shell ---------------------------------------------------------------------------------------------------------- */
+/* The title bar of an installed app: shown in a PWA's window-controls overlay, or when a native shell sets
+   data-rk-titlebar on the root. It is the window's drag area (its controls are not), on the ground, a hairline below;
+   the window's own buttons keep their room (titlebar-area-*). The app's name, then the place's name, light. */
+.rk-titlebar {
+  display: none; align-items: center; gap: var(--rk-space-s); height: env(titlebar-area-height, 36px); padding: 0 var(--rk-space-s);
+  background: var(--rk-bg); border-bottom: 1px solid var(--rk-text-contrast-low); font-size: var(--rk-font-size-xs); white-space: nowrap; user-select: none;
+  -webkit-app-region: drag; app-region: drag;
+}
+.rk-titlebar :is(a, button, input, select, [tabindex]) { -webkit-app-region: no-drag; app-region: no-drag; }
+.rk-titlebar .rk-ab { min-width: 32px; min-height: 28px; padding: 0 var(--rk-space-xs); justify-content: center; }
+.rk-titlebar-name b { font-weight: var(--rk-font-weight-semibold); }
+.rk-titlebar-place { overflow: hidden; text-overflow: ellipsis; font-weight: var(--rk-font-weight-light); color: var(--rk-text-contrast-high); }
+.rk-titlebar-place:not(:empty)::before { content: '/'; margin-right: var(--rk-space-s); color: var(--rk-text-contrast-medium); }
+.rk-titlebar--inline { display: flex; }
+/* The window is not the active one (titlebar() writes data-rk-inactive): its name steps back to the place's colour;
+   the hairline and the buttons stay. */
+.rk-titlebar[data-rk-inactive] .rk-titlebar-name { color: var(--rk-text-contrast-high); }
+/* Window buttons a page draws itself (a frameless native shell without an overlay of its own): quiet icon buttons the
+   bar's height and touch-target wide at its end; close is quiet like the others, never in the error colour. */
+.rk-titlebar-win { display: flex; align-self: stretch; margin-inline-start: auto; margin-inline-end: calc(-1 * var(--rk-space-s)); }
+.rk-titlebar-win > .rk-btn { width: var(--rk-touch-target); min-width: var(--rk-touch-target); height: auto; min-height: 0; border-radius: 0; }
+@media (display-mode: window-controls-overlay) {
+  .rk-titlebar:not(.rk-titlebar--inline) { display: flex; position: fixed; top: env(titlebar-area-y, 0); left: env(titlebar-area-x, 0); width: env(titlebar-area-width, 100%); z-index: var(--rk-layer-banner); }
+  .rk:has(> .rk-titlebar) { padding-top: env(titlebar-area-height, 36px); }
+}
+:root[data-rk-titlebar] .rk-titlebar:not(.rk-titlebar--inline) { display: flex; position: fixed; inset: 0 0 auto; z-index: var(--rk-layer-banner); padding-right: var(--rk-titlebar-controls, 140px); }
+:root[data-rk-titlebar] .rk:has(> .rk-titlebar) { padding-top: env(titlebar-area-height, 36px); }
+
+/* Touch: fields never set text below 16px, so iOS does not zoom the page when one takes focus. */
+@media (pointer: coarse) { .rk-input { font-size: max(16px, 1rem); } }
+
+/* Tags: a status square and a lowercase word, on the ground; soft adds a tint for running text. */
+.rk-tag { display: inline-flex; align-items: center; gap: 6px; font-size: var(--rk-font-size-xs); font-weight: var(--rk-font-weight-semibold); line-height: var(--rk-line-height-compact); color: var(--rk-text-primary); white-space: nowrap; }
+.rk-tag::before { content: ''; flex: none; width: 8px; height: 8px; background: var(--_rk-mark, var(--rk-text-contrast-medium)); }
+.rk-tag--soft { padding: 2px var(--rk-space-s); border-radius: var(--rk-radius-s); background: var(--_rk-soft, var(--rk-surface)); }
+
+/* App bar -------------------------------------------------------------------------------------------------------- */
+/* Bottom at every width, frosted glass, labelled controls 48px in every density. The live state's word is always
+   visible: the square's colour is never the only signal. */
+.rk-appbar {
+  position: fixed; inset: auto 0 0; z-index: var(--rk-layer-appbar); display: flex; align-items: center; gap: var(--rk-space-xs);
+  height: calc(var(--rk-appbar-height) + env(safe-area-inset-bottom)); padding: 0 var(--rk-space-m) env(safe-area-inset-bottom);
+  background: var(--rk-glass); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-top: 1px solid var(--rk-text-contrast-low);
+}
+.rk-ab {
+  display: inline-flex; flex: none; align-items: center; gap: 6px; min-width: 48px; min-height: 48px; padding: 0 10px;
+  border: 0; border-radius: var(--rk-radius-s); background: none; color: inherit; cursor: pointer;
+  font: inherit; font-size: var(--rk-font-size-xs); font-weight: var(--rk-font-weight-semibold);
+  transition: background-color var(--rk-duration-short) var(--rk-ease-base);
+}
+.rk-ab:active:not([aria-disabled='true'], :disabled) { background-color: var(--rk-hover); }
+/* A control that cannot act now (disable()): glyph and word in disabled, no hover or press tint, still focusable. Its
+   reason is its tooltip, as there is no room beside it in the bar (docs/forms.md). */
+.rk-ab:is([aria-disabled='true'], :disabled) { color: var(--rk-disabled); cursor: not-allowed; }
+.rk-ab b { font-weight: inherit; }
+.rk-ab svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.rk-ab-back { order: -1; }
+/* Running things (windows, documents, sessions: docs/navigation.md) are labelled controls in the order they started;
+   the one in front is marked as a place in the bar is, the others step back. The last of them pushes the commands to
+   the trailing end, where a bar with no live state has nothing else to do it. */
+.rk-ab-run { min-width: 0; max-width: calc(2 * var(--rk-tile-unit)); color: var(--rk-text-contrast-high); }
+.rk-ab-run > :not(svg, img) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-ab-run:is([aria-current='true'], [aria-current='page']) { color: var(--rk-text-primary); }
+.rk-appbar > .rk-ab-run:not(:has(~ .rk-ab-run)) { margin-inline-end: auto; }
+.rk-appbar > .rk-ab-status:has(~ .rk-ab-run) { margin-inline-end: 0; }
+.rk-ab[data-rk-overflow] { display: none; }
+.rk-ab-status { display: inline-flex; flex: none; align-items: center; gap: var(--rk-space-s); margin-inline-end: auto; font-size: var(--rk-font-size-xs); color: var(--rk-text-contrast-high); white-space: nowrap; }
+/* The middle, between the live state and the controls: the product's own short line (a mode, a count). It takes the
+   room the controls leave and gives it up first: it cuts its text before any control moves into "more", and is gone
+   while "more" shows. Several parts (a state and its key hint) stand in a row, space-s apart, and the last is cut.
+   Pinned (data-rk-priority="pinned", a key waiting for its second key) it keeps its words, up to half the bar, and
+   the controls make room for it instead. */
+.rk-ab-mid {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: var(--rk-font-size-xs); color: var(--rk-text-contrast-high);
+}
+.rk-ab-mid:has(> *) { display: inline-flex; align-items: baseline; gap: var(--rk-space-s); }
+.rk-ab-mid > * { flex: none; }
+.rk-ab-mid > :last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rk-ab-mid[data-rk-priority='pinned'] { flex: 0 0 auto; max-width: 50%; }
+.rk-appbar:not(:has(> .rk-ab[data-rk-align='center'])):has(> .rk-ab-more:not([hidden])) > .rk-ab-mid:not([data-rk-priority='pinned']) { display: none; }   /* the bar is full: it has given way */
+/* A control in the middle of the bar (a clock, data-rk-align="center"; docs/navigation.md): the bar has two sides
+   around it. The leading side starts at the bar's start, the trailing side ends at its end, and the centred control
+   stands at the bar's centre (appbar() writes --_rk-shift; without it, in the middle of the room between the sides).
+   The middle line cuts before it (--_rk-mid-max) and is gone only while the leading side has given controls away. */
+.rk-appbar:has(> .rk-ab[data-rk-align='center']) > .rk-ab-status { margin-inline-end: 0; }
+.rk-appbar > .rk-ab[data-rk-align='center'] { margin-inline: auto; translate: var(--_rk-shift, 0px) 0; }
+.rk-appbar:has(> .rk-ab[data-rk-align='center']) > .rk-ab-mid { flex: 0 1 auto; max-width: var(--_rk-mid-max, none); }
+.rk-appbar:has(> .rk-ab[data-rk-align='center']) > .rk-ab-mid[data-rk-priority='pinned'] { max-width: min(50%, var(--_rk-mid-max, 50%)); }
+.rk-appbar[data-rk-full~='start'] > .rk-ab-mid:not([data-rk-priority='pinned']) { display: none; }
+/* Giving way to a full-screen window (the page writes data-rk-away): the bar glides out over its own edge and comes
+   back the same way; while out it takes no focus. */
+.rk-appbar { transition: translate var(--rk-duration-short) var(--rk-ease-in), visibility 0s; }
+.rk-appbar[data-rk-away] { translate: 0 100%; visibility: hidden; transition: translate var(--rk-duration-short) var(--rk-ease-out), visibility 0s var(--rk-duration-short); }
+/* A short indicator in place of a control (indicate()): the control's own parts are hidden, the indicator stands in
+   their place with the control's height; a meter in it is a tile unit wide at most. */
+.rk-ab[data-rk-indicating] .rk-meter { display: block; flex: none; width: var(--rk-tile-unit); }
+/* "more" opens its menu above the bar at the bar's trailing edge. rekta.js places it as it places every floating
+   surface; this holds without the script. */
+.rk-float.rk-ab-menu { inset: auto var(--rk-space-m) calc(var(--rk-appbar-height) + env(safe-area-inset-bottom) + var(--rk-space-xs)) auto; --_rk-from: 4px; }
+@supports (anchor-name: --a) {
+  .rk-ab-more { anchor-name: --rk-ab-more; }
+  .rk-float.rk-ab-menu { position-anchor: --rk-ab-more; inset: auto anchor(right) calc(anchor(top) + var(--rk-space-xs)) auto; }
+}
+.rk-pulse { width: 8px; height: 8px; flex: none; background: var(--rk-status-success-full); animation: rk-pulse var(--rk-duration-pulse) var(--rk-ease-in-out) infinite; }
+.rk-appbar[data-rk-state='paused'] .rk-pulse { background: var(--rk-status-warning-full); animation: none; }
+.rk-appbar[data-rk-state='halted'] .rk-pulse { background: var(--rk-status-error-full); animation: none; }
+.rk-ab-k { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@keyframes rk-pulse { 50% { opacity: 0.25; } }
+
+/* Data states --------------------------------------------------------------------------------------------------- */
+/* A data region (.rk-region: a list, table or tile grid; its kicker sits above it, so the region starts at its first
+   hairline) is loading while aria-busy="true": after busy-delay a 2px line runs along that hairline, and still
+   placeholders (.rk-ghost) hold the layout. Nothing shimmers: movement is for live data. Empty and failed regions
+   say so in a sentence (.rk-empty), with the way on. */
+.rk-region { position: relative; }
+.rk-region[aria-busy='true']::before, .rk-btn[data-rk-pending]::after {
+  content: ''; position: absolute; inset: 0 0 auto; z-index: 1; height: 2px; pointer-events: none;
+  background: linear-gradient(var(--rk-text-primary), var(--rk-text-primary)) no-repeat var(--_rk-busy-from) 0 / var(--_rk-busy-size) 100%;
+  animation: rk-busy var(--rk-duration-busy) linear infinite, rk-wait 0s linear var(--rk-duration-busy-delay) backwards;
+}
+/* The busy line's segment (busy-segment of the track) runs from busy-from to busy-to of the width. A background's
+   position is a share of the room left beside it, hence the division. */
+:root {
+  --_rk-busy-size: calc(var(--rk-busy-segment) * 100%);
+  --_rk-busy-from: calc(var(--rk-busy-from) / (1 - var(--rk-busy-segment)) * 100%);
+  --_rk-busy-to: calc(var(--rk-busy-to) / (1 - var(--rk-busy-segment)) * 100%);
+}
+@keyframes rk-busy { from { background-position: var(--_rk-busy-from) 0; } to { background-position: var(--_rk-busy-to) 0; } }
+@keyframes rk-wait { from { visibility: hidden; } }
+.rk-ghost { display: block; flex: none; width: 8em; max-width: 100%; height: 0.75em; border-radius: var(--rk-radius-s); background: var(--rk-surface); }
+.rk-rows > li:has(> .rk-ghost) { align-items: center; min-height: var(--rk-row-height); }
+.rk-empty { padding-block: var(--rk-space-m); border-top: 1px solid var(--rk-text-contrast-low); color: var(--rk-text-contrast-high); }
+.rk-empty > * + * { margin-top: var(--rk-space-s); }
+.rk-empty[data-status='error'] { color: var(--rk-text-primary); }
+.rk-empty[data-status='error'] > :first-child::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: var(--_rk-mark); }
+/* Pending: the button keeps its width and says what it is doing ("saving…"); the line runs under it. */
+.rk-btn[data-rk-pending] { cursor: progress; }
+.rk-btn[data-rk-pending]::after { inset: auto 0 -6px; }
+
+/* Table ---------------------------------------------------------------------------------------------------------- */
+/* Hairlines and the density's row height; the head in the kicker's voice, sticking to the top of what scrolls; the
+   sorted column in text-primary with a triangle; numbers right-aligned in tabular figures. The row's main cell is a
+   <th scope="row">; a selectable table starts each row with an empty .rk-check cell for the checkmark. Narrower
+   than 760px, rows stack (below). */
+.rk-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.rk-table :is(th, td) { padding: var(--rk-space-xs) var(--rk-space-s); text-align: left; vertical-align: middle; }
+.rk-table thead th {
+  position: sticky; top: 0; z-index: 1; padding-block: var(--rk-space-s); background: var(--rk-bg); border-bottom: 1px solid var(--rk-text-contrast-low);
+  font-size: var(--rk-font-size-xs); font-weight: var(--rk-font-weight-semibold); color: var(--rk-text-contrast-high); white-space: nowrap;
+}
+.rk-table thead th:is([aria-sort='ascending'], [aria-sort='descending']) { color: var(--rk-text-primary); }
+.rk-table tbody tr { border-top: 1px solid var(--rk-text-contrast-low); }
+.rk-table tbody tr:last-child { border-bottom: 1px solid var(--rk-text-contrast-low); }
+.rk-table tbody :is(th, td) { height: var(--rk-row-height); }
+.rk-table tbody th { font-weight: var(--rk-font-weight-semibold); }
+.rk-table .rk-num { text-align: right; }
+.rk-table .rk-check { width: calc(14px + 2 * var(--rk-space-s)); }
+.rk-sort {
+  display: inline-flex; align-items: center; gap: 6px; min-height: var(--rk-control-height); margin-block: calc(-1 * var(--rk-space-s)); padding: 0;
+  border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: inherit;
+}
+/* Borders draw the triangle, so forced colours keep it. */
+.rk-table th[aria-sort='ascending'] .rk-sort::after, .rk-table th[aria-sort='descending'] .rk-sort::after { content: ''; border: 4px solid transparent; }
+.rk-table th[aria-sort='ascending'] .rk-sort::after { border-top-width: 0; border-bottom-color: currentColor; }
+.rk-table th[aria-sort='descending'] .rk-sort::after { border-bottom-width: 0; border-top-color: currentColor; }
+.rk-table-wrap { overflow-x: auto; overscroll-behavior-x: contain; }
+
+/* Search and filters: a row above a list or table. The search field leads; each filter is a button that says what it
+   keeps ("status: failed, done", or "status: any") and opens a menu of checkbox items; "clear filters" shows while
+   anything is filtered. */
+.rk-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rk-space-s); }
+.rk-search { position: relative; flex: 1 1 14rem; max-width: 24rem; }
+.rk-search > svg { position: absolute; left: 10px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); fill: none; stroke: currentColor; stroke-width: 1.6; color: var(--rk-text-contrast-high); pointer-events: none; }
+.rk-search > .rk-input { padding-left: 32px; }
+.rk-search > .rk-input::-webkit-search-cancel-button { cursor: pointer; }
+/* A quiet button: same size, no frame, for a secondary action beside framed ones (clear filters). */
+.rk-btn--quiet { border-color: transparent; color: var(--rk-text-contrast-high); }
+
+/* Selection, the Metro way: a selected row or entry takes the accent fill (ink unless the product sets an accent)
+   with on-accent text and a checkmark at its leading edge, no box. It nudges where it is pressed (data-rk-press):
+   less than a tile, rows being long and low. Its colour changes after the nudge. The text tokens follow the fill,
+   so tags, facts and links stay readable on it; a status square keeps its colour inside an on-accent ring. */
+[data-rk-press]:not(.rk-tile) {
+  transition: transform var(--rk-duration-short) var(--rk-ease-base), background-color var(--rk-duration-short) var(--rk-ease-base), color var(--rk-duration-short) var(--rk-ease-base);
+  -webkit-tap-highlight-color: transparent; cursor: pointer;
+}
+[data-rk-press]:not(.rk-tile)[data-rk-pressed] {
+  transform: perspective(var(--rk-turnstile-perspective)) rotateX(calc(var(--_rk-py, 0) * -1 * var(--rk-row-tilt))) rotateY(calc(var(--_rk-px, 0) * var(--rk-row-tilt))) scale(var(--rk-row-press-scale));
+  transition-duration: var(--rk-duration-press);
+}
+[data-rk-select] > [aria-selected='true'], .rk-virtual-row[aria-selected='true'] {
+  --rk-text-primary: var(--rk-on-accent); --rk-text-contrast-high: var(--rk-on-accent); --rk-text-contrast-medium: var(--rk-on-accent); --rk-text-contrast-low: transparent;
+  background-color: var(--rk-accent); color: var(--rk-on-accent);
+}
+:is([data-rk-select] > [aria-selected='true'], .rk-virtual-row[aria-selected='true'], .rk-tree [aria-selected='true'] > .rk-tree-row) .rk-tag::before { box-shadow: 0 0 0 1px var(--rk-on-accent); }
+[data-rk-select] > [aria-selected='true'] :is(.rk-check, .rk-mark)::before {
+  content: ''; display: block; width: 11px; height: 6px; margin: 0 auto 3px;
+  border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg);
+}
+/* The whole item is the target, so its title link reads as its title; it keeps the link for a new tab. */
+[data-rk-select] > * a[href] { color: inherit; text-decoration: none; }
+[data-rk-select] > * a[href]:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* The checkmark draws in after the nudge, short stroke first. */
+[data-rk-select] > [aria-selected='true'] :is(.rk-check, .rk-mark)::before, .rk-rows[data-rk-select] > li[aria-selected='true']::before {
+  animation: rk-check var(--rk-duration-short) var(--rk-ease-in) var(--rk-duration-press) both;
+}
+@keyframes rk-check { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+[data-rk-select] > :focus-visible { outline: 2px solid var(--rk-focus); outline-offset: -2px; }
+[data-rk-select] > [aria-selected='true']:focus-visible { outline-color: currentColor; outline-offset: -4px; }
+/* A selectable list: each entry starts with a slot for the checkmark. */
+.rk-rows[data-rk-select] > li { position: relative; padding-left: calc(14px + var(--rk-space-s)); padding-right: var(--rk-space-s); }
+.rk-rows[data-rk-select] > li[aria-selected='true']::before {
+  content: ''; position: absolute; left: var(--rk-space-xs); top: 50%; width: 11px; height: 6px; margin-top: -5px;
+  border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg);
+}
+
+/* While the selection mode lasts, the app bar carries the selection's count and actions instead of its own. */
+.rk-ab-selection { display: none; flex: 1 1 auto; align-items: center; gap: var(--rk-space-xs); min-width: 0; }
+.rk-appbar[data-rk-selecting] > :not(.rk-ab-selection) { display: none; }
+.rk-appbar[data-rk-selecting] > .rk-ab-selection { display: flex; }
+/* The bar changes its commands, as Metro's did: the selection's slide up into it, its own come back the same way. */
+.rk-appbar[data-rk-selecting] > .rk-ab-selection, .rk-appbar[data-rk-unselecting] > :not(.rk-ab-selection) { animation: rk-ab-in var(--rk-duration-short) var(--rk-ease-in) both; }
+@keyframes rk-ab-in { from { opacity: 0; transform: translateY(12px); } }
+.rk-ab-count { margin-right: auto; font-size: var(--rk-font-size-xs); font-weight: var(--rk-font-weight-semibold); white-space: nowrap; }
+
+/* Split ---------------------------------------------------------------------------------------------------------- */
+/* A list and the detail of its current item. Sideways, side by side: each pane scrolls itself, divided by a hairline
+   with an invisible 9px handle (role="separator") that thickens while hovered, focused or dragged. Compact, one pane
+   at a time: rekta.js hides the other. */
+.rk-split-handle { display: none; }
+.rk-split-detail .rk-split-back { display: inline-flex; }
+
+/* A month to look at (docs/forms.md, a calendar at a clock): a table, the month's name as its caption, the weekdays
+   in the label's voice, Monday first, only the month's own days in day-cell squares, today framed by a 1px line in
+   the text colour 2px inside its cell (aria-current="date"). It chooses nothing: no hover, no focus. rekta-core draws
+   the same (rk_month). */
+.rk-month { border-collapse: collapse; table-layout: fixed; width: calc(7 * var(--rk-day-cell)); font-variant-numeric: tabular-nums; }
+.rk-month caption { height: var(--rk-control-height); line-height: var(--rk-control-height); font-weight: var(--rk-font-weight-semibold); text-align: center; }
+.rk-month th { padding: 0 0 var(--rk-space-xs); font-size: var(--rk-font-size-xs); font-weight: var(--rk-font-weight-semibold); color: var(--rk-text-contrast-high); text-align: center; }
+.rk-month td { width: var(--rk-day-cell); height: var(--rk-day-cell); padding: 0; text-align: center; }
+.rk-month td[aria-current='date'] { outline: 1px solid currentColor; outline-offset: -3px; }
+/* Floating surfaces ---------------------------------------------------------------------------------------------- */
+/* Menus and lists that float next to their control: bg, a 1px text-contrast-medium edge, radius-s, no shadow. They
+   live in the top layer (popover); rekta.js places them below the control, or above when there is no room. */
+.rk-float {
+  position: fixed; inset: auto; margin: 0; z-index: var(--rk-layer-float);
+  min-width: 12rem; max-width: min(24rem, calc(100vw - 2 * var(--rk-space-m))); max-height: min(24rem, 60dvh); overflow-y: auto; overscroll-behavior: contain;
+  padding: var(--rk-space-xs) 0; border: 1px solid var(--rk-text-contrast-medium); border-radius: var(--rk-radius-s);
+  background: var(--rk-bg); color: var(--rk-text-primary); font: inherit; font-size: var(--rk-font-size-s); line-height: var(--rk-line-height-compact);
+}
+.rk-float:is(:popover-open, [data-rk-open]) { animation: rk-float-in var(--rk-duration-float) var(--rk-ease-in) both; }
+.rk-float[data-rk-side='above'] { --_rk-from: 4px; }
+@keyframes rk-float-in { from { opacity: 0; transform: translateY(var(--_rk-from, -4px)); } }
+/* A menu: one item per row at the density's row height; a check for a chosen option, a key hint at the end. */
+.rk-menu-item {
+  display: flex; align-items: center; gap: var(--rk-space-s); width: 100%; min-height: var(--rk-row-height); padding: 0 var(--rk-space-m);
+  border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; white-space: nowrap;
+}
+.rk-menu-item:focus-visible { outline: 2px solid var(--rk-focus); outline-offset: -2px; background-color: var(--rk-hover); }
+.rk-menu-item[aria-disabled='true'] { color: var(--rk-disabled); cursor: not-allowed; }
+.rk-menu-item[role='menuitemcheckbox']::before, .rk-menu-item[role='menuitemradio']::before { content: ''; flex: none; width: 10px; height: 10px; border: 1px solid currentColor; }
+.rk-menu-item[aria-checked='true']::before { background: currentColor; }
+.rk-menu-key { margin-left: auto; padding-left: var(--rk-space-l); font-size: var(--rk-font-size-xxs); color: var(--rk-text-contrast-high); }
+/* An icon per item (docs/states.md): at the start, after a choice's square, space-s before the words. Once one item
+   of a list has one, the others keep its room, so every row's words start at one edge. */
+.rk-menu-item > .rk-icon { color: inherit; }
+:is(.rk-float, .rk-menu-level):has(> .rk-menu-item > .rk-icon) > .rk-menu-item:not(:has(> .rk-icon), .rk-menu-back) { padding-left: calc(var(--rk-space-m) + 20px + var(--rk-space-s)); }
+/* A second level stands in place of the list, in the same surface: the item that has one ends in a chevron pointing
+   on (in place of a key hint); open, its level hides the rows around it and starts with a back row, a chevron
+   pointing back and the level's name. rekta.js shows and hides the level (hidden); nothing moves. */
+.rk-menu-item[aria-haspopup='menu']::after, .rk-menu-back::before {
+  content: ''; flex: none; width: 6px; height: 6px; border: solid currentColor; border-width: 1.6px 1.6px 0 0;
+}
+.rk-menu-item[aria-haspopup='menu']::after { margin-left: auto; transform: translateX(-2px) rotate(45deg); }
+.rk-menu-back { color: var(--rk-text-contrast-high); font-weight: var(--rk-font-weight-semibold); }
+.rk-menu-back::before { transform: translateX(2px) rotate(-135deg); }
+.rk-menu-level { padding: 0; }
+:is(.rk-float, .rk-menu-level):has(> .rk-menu-level:not([hidden])) > :not(.rk-menu-level:not([hidden])) { display: none; }
+.rk-menu-level:has(> .rk-menu-back) > .rk-menu-back { border-bottom: 1px solid var(--rk-text-contrast-low); }
+.rk-menu-sep { height: 0; margin: var(--rk-space-xs) 0; border: 0; border-top: 1px solid var(--rk-text-contrast-low); }
+/* Palette: go to a place or run a command. It rises from the app bar at every width, centred, up to 40rem wide;
+   the active option (aria-selected) looks focused while focus stays in the input. */
+.rk-palette { inset: auto 0 calc(var(--rk-appbar-height) + env(safe-area-inset-bottom) + var(--rk-space-s)); margin-inline: auto; width: min(40rem, calc(100% - 2 * var(--rk-space-m))); max-width: none; max-height: min(28rem, 70dvh); padding: 0; overflow: hidden; --_rk-from: 4px; }
+.rk-palette:is(:popover-open, [data-rk-open]) { display: flex; flex-direction: column; }
+.rk-palette > input { flex: none; border: 0; border-bottom: 1px solid var(--rk-text-contrast-low); border-radius: 0; min-height: calc(var(--rk-control-height) + var(--rk-space-s)); padding-inline: var(--rk-space-m); }
+.rk-palette > input:focus-visible { outline: 0; border-color: var(--rk-text-contrast-medium); }
+.rk-palette > :is(ul, ol) { flex: 1 1 auto; margin: 0; padding: var(--rk-space-xs) 0; overflow-y: auto; list-style: none; }
+.rk-palette [role='option'][aria-selected='true'] { outline: 2px solid var(--rk-focus); outline-offset: -2px; background-color: var(--rk-hover); }
+.rk-palette-empty { margin: 0 var(--rk-space-m); }
+/* A key, as on the keyboard: in hints, the palette and the shortcut list. */
+.rk-key { display: inline-block; min-width: 1.6em; padding: 0 4px; border: 1px solid var(--rk-text-contrast-medium); border-radius: var(--rk-radius-s); font-size: var(--rk-font-size-xxs); font-weight: var(--rk-font-weight-semibold); line-height: 1.5; text-align: center; color: var(--rk-text-primary); white-space: nowrap; }
+.rk-menu-label { padding: var(--rk-space-s) var(--rk-space-m) var(--rk-space-xs); font-size: var(--rk-font-size-xs); font-weight: var(--rk-font-weight-semibold); color: var(--rk-text-contrast-high); }
+
+/* Crumb: the way up from a place to its parent, first in the place's header. It is a link to the parent's address
+   with data-rk-back: rekta.js goes back when the parent is the place below, else forward to it. The sideways
+   window has no back in the app bar, so every place below the top has a crumb. */
+.rk-crumb {
+  display: inline-flex; align-items: center; gap: var(--rk-space-xs); min-height: var(--rk-control-height);
+  color: var(--rk-text-contrast-high); font-size: var(--rk-font-size-xs); font-weight: var(--rk-font-weight-semibold); text-decoration: none;
+  transition: color var(--rk-duration-short) var(--rk-ease-base);
+}
+.rk-crumb svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; }
+
+/* Sheet ---------------------------------------------------------------------------------------------------------- */
+/* A short question from the top edge; everything behind it stays where it was and does not scroll. A tap on the
+   shading cancels (closedby="any", with a script fallback); with unsaved input, use closedby="closerequest". */
+.rk-sheet {
+  margin: 0 auto auto; width: min(32rem, 100%); max-width: 100%; max-height: calc(100dvh - var(--rk-space-xl)); overflow-y: auto; overscroll-behavior: contain;
+  padding: var(--rk-space-l) var(--rk-space-m);
+  border: 0; border-bottom: 1px solid var(--rk-text-contrast-low); border-radius: 0 0 var(--rk-radius-m) var(--rk-radius-m);
+  background: var(--rk-bg); color: var(--rk-text-primary);
+}
+.rk-sheet[open] { animation: rk-from-top var(--rk-duration-short) var(--rk-ease-in) both; }
+/* The shading comes with the sheet (duration-short, easing-in) and leaves with it (sheet() fades it out). */
+.rk-sheet::backdrop { background: var(--rk-shading); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+.rk-sheet[open]::backdrop { animation: rk-shade-in var(--rk-duration-short) var(--rk-ease-in) both; }
+@keyframes rk-shade-in { from { opacity: 0; } }
+.rk-sheet > * + *, .rk-sheet form > * + * { margin-top: var(--rk-space-m); }
+.rk-sheet .rk-kicker + * { margin-top: var(--rk-space-xs); }
+/* The page behind stops scrolling; the scrollbar's room is kept as padding (--rk-scrollbar, which sheet() measures as
+   it opens), not as a reserved gutter: a gutter narrows the box a modal is laid out in, and a phone-wide sheet stood
+   15px short of the right edge with classic scrollbars. */
+:root:has(dialog.rk-sheet[open]) { overflow: hidden; padding-right: var(--rk-scrollbar, 0px); }
+/* The session's actions (docs/shell.md): a sheet across the full width at the top in the banner's geometry (the word
+   large in the first tile column, the actions behind it), on surface without a status, the sheet's shading behind
+   it. It comes in once as the banner does, a fade and 8px. */
+.rk-sheet.rk-session { width: 100%; border-radius: 0; background: var(--rk-surface); padding: var(--rk-space-m) var(--rk-space-xl); animation-name: rk-banner-in; }
+.rk-sheet.rk-session > form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rk-space-s) var(--rk-space-m); padding-right: var(--rk-touch-target); }
+.rk-sheet.rk-session form > * + * { margin-top: 0; }
+.rk-sheet.rk-session .rk-actions { flex: 1 1 calc(2 * var(--rk-tile-unit) + var(--rk-space-s)); margin: 0; }
+/* Every sheet has a visible way out (docs/states.md): its safe answer, or this close button at the top corner,
+   <button class="rk-btn rk-btn--icon rk-btn--quiet rk-sheet-close" value="cancel" aria-label="close"> in its form. */
+.rk-sheet-close { position: absolute; top: var(--rk-space-xs); right: var(--rk-space-xs); margin: 0 !important; }
+.rk-sheet:has(> form > .rk-sheet-close) > form > .rk-kicker:first-child, .rk-sheet:has(> .rk-sheet-close) > .rk-kicker:first-child { padding-right: var(--rk-touch-target); }
+/* Asking before unsaved input goes (sheet(dialog, { dirty })): the question takes the sheet's place, in it. */
+.rk-sheet[data-rk-asking] > :not(.rk-sheet-ask) { display: none !important; }
+/* A side panel (docs/states.md): a sheet that comes whole from the trailing edge, full height, two tile units wide
+   (with its padding; never under pane-min, never over the window), the same width on every facet so it never jumps.
+   It shades, holds focus and closes like a sheet; it arrives over duration-moderate, a longer way than a sheet's. */
+.rk-sheet--side {
+  margin: 0 0 0 auto; width: min(max(calc(2 * var(--rk-tile-unit) + var(--rk-space-s) + 2 * var(--rk-space-m)), var(--rk-pane-min)), 100%);
+  height: 100dvh; max-height: 100dvh; padding: var(--rk-space-l) var(--rk-space-m);
+  border: 0; border-left: 1px solid var(--rk-text-contrast-low); border-radius: 0;
+}
+.rk-sheet--side:dir(rtl) { margin: 0 auto 0 0; border-left: 0; border-right: 1px solid var(--rk-text-contrast-low); }
+.rk-sheet--side[open] { animation: rk-from-side var(--rk-duration-moderate) var(--rk-ease-in) both; }
+.rk-sheet--side[open]::backdrop { animation-duration: var(--rk-duration-moderate); }
+.rk-sheet--side:dir(rtl)[open] { animation-name: rk-from-side-rtl; }
+@keyframes rk-from-side { from { transform: translateX(100%); } }
+@keyframes rk-from-side-rtl { from { transform: translateX(-100%); } }
+/* Choosing in place (inPlace()): a group gives its place to the list it opens, under a row "back · name". */
+.rk-in-back {
+  display: flex; align-items: center; gap: var(--rk-space-s); width: 100%; min-height: var(--rk-row-height); padding: 0;
+  border: 0; border-bottom: 1px solid var(--rk-text-contrast-low); background: none; color: inherit;
+  font: inherit; font-weight: var(--rk-font-weight-semibold); text-align: start; cursor: pointer;
+}
+.rk-in-back > svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.rk-scrim { position: fixed; inset: 0; background: var(--rk-shading); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+@keyframes rk-from-top { from { opacity: 0; transform: translateY(-16px); } }
+/* Something that appears in place to say a thing (an error summary, a refusal, waiting updates): a fade and 8px. */
+@keyframes rk-arrive { from { opacity: 0; transform: translateY(-8px); } }
+
+/* Panorama ------------------------------------------------------------------------------------------------------- */
+/* Compact: sections stack and the page scrolls. Sideways: sections side by side, each scrolling inside itself; the
+   place gives the panorama a bounded height. */
+.rk-panorama { padding-inline: var(--rk-space-m); }
+.rk-sec { padding-block: var(--rk-space-l); }
+.rk-sec + .rk-sec { border-top: 1px solid var(--rk-text-contrast-low); }
+.rk-sec > * + * { margin-top: var(--rk-space-m); }
+.rk-sec > .rk-kicker + * { margin-top: var(--rk-space-xs); }
+/* A statement on the ground: kicker, a plain sentence, a fact line, over a hairline (typography.md). */
+.rk-statement { padding-block: var(--rk-space-m); border-bottom: 1px solid var(--rk-text-contrast-low); }
+.rk-statement > * { margin: 0; }
+.rk-statement > .rk-kicker + * { margin-top: var(--rk-space-xs); }
+.rk-statement > .rk-facts { margin-top: var(--rk-space-xs); }
+/* Compact: a section strip that is a direct child of the place sticks under the banner. It never shrinks. A top-level
+   strip (rk-pivot--nav) takes the facet level here: sticking, it holds less of a small screen. */
+.rk-place > .rk-pivot {
+  flex: none;
+  position: sticky; top: var(--rk-banner-h, 0px); z-index: var(--rk-layer-sticky);
+  padding-inline: var(--rk-space-m); background: var(--rk-bg); border-bottom: 1px solid var(--rk-text-contrast-low);
+}
+.rk-place > .rk-pivot--nav { --_rk-inactive: var(--rk-font-size-pivot-inactive); }
+.rk-place > .rk-pivot--nav > :is(a, button) { font-size: var(--rk-font-size-pivot-active); }
+
+/* Feedback: toast and status banner ------------------------------------------------------------------------------ */
+/* An event is ink and leaves; a state is a tile and stays.
+   Toast: one ink strip for something that just happened. With undo, its window closes as a 2px line and a tabular
+   figure, once a second. Sideways it hangs from the top centre (space-m below a standing banner, no lower than
+   mid-screen); compact it rises from the app bar, within the thumb's reach. Enters 12px from its edge over
+   duration-short and leaves the same way, reversed.
+   Status banner: a lasting system state on its status-*-tile fill across the top, the state word large and light
+   in a column one tile-unit wide, so the sentence starts on tile column 2. It fades in 8px once per state, the place
+   below moving with it, then holds still. Both draw a transparent outline that only forced colours show. */
+
+/* Toast region: always mounted, empty when idle; it is the live region. Place it after the content whose actions
+   raise toasts, so the next Tab reaches undo. One cell: a new toast is inserted once the old one has left. */
+.rk-toasts {
+  --_rk-from: -12px;
+  position: fixed; inset: min(calc(var(--rk-banner-h, 0px) + env(safe-area-inset-top, 0px) + var(--rk-space-m)), 50dvh) 0 auto; z-index: var(--rk-layer-toast);
+  display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; padding-inline: var(--rk-space-m); pointer-events: none;
+}
+@supports (anchor-name: --a) {
+  .rk-toasts { top: min(calc(anchor(--rk-banner bottom, 0px) + var(--rk-space-m)), 50dvh); }
+}
+.rk-toast {
+  position: relative; display: flex; align-items: stretch;
+  min-height: calc(var(--rk-control-height) + var(--rk-space-xs)); overflow: hidden; border-radius: var(--rk-radius-s);
+  outline: 1px solid transparent; outline-offset: -1px;
+  background: var(--rk-text-primary); color: var(--rk-bg); pointer-events: auto;
+  animation: rk-toast-in var(--rk-duration-short) var(--rk-ease-in) both;
+}
+.rk-toasts > .rk-toast { grid-area: 1 / 1; }
+.rk-toast[data-rk-phase='leaving'] { pointer-events: none; animation: rk-toast-out var(--rk-duration-short) var(--rk-ease-in) reverse both; }
+/* A toast with a status takes its fill, as a banner does: a failure whose control has gone (docs/states.md). */
+.rk-toast[data-status] { background-color: var(--_rk-fill); color: var(--rk-text-primary); }
+/* A tag in the plain (ink) toast: its word takes the toast's text colour, as on the ground it takes the ground's, and
+   its square an edge in that colour, since a status colour may sink into the ink; the neutral square's own colour
+   keeps 3:1 on the ink (--check). A soft tag keeps its tint and its ink words. */
+.rk-toast:not([data-status]) .rk-tag:not(.rk-tag--soft) { color: inherit; }
+.rk-toast:not([data-status]) .rk-tag:not(.rk-tag--soft)::before { box-shadow: 0 0 0 1px currentColor; }
+.rk-toast-msg { flex: 1 1 auto; align-self: center; min-width: 0; padding: calc(var(--rk-space-s) + var(--rk-space-xs)) var(--rk-space-m); text-wrap: pretty; }
+/* A notification from another program (docs/states.md): its text is a button that runs the default action, tinted on
+   press and ringed on focus as the action is. The sender's icon, or the notification's own picture cropped square,
+   stands at its start in the icon's 20px field; a title in semibold over at most two lines of text, then an ellipsis
+   (the whole text is still read). */
+button.rk-toast-msg {
+  align-self: stretch; display: flex; align-items: center; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer;
+  transition: background-color var(--rk-duration-short) var(--rk-ease-base);
+}
+button.rk-toast-msg:active { background-color: var(--rk-hover); }
+button.rk-toast-msg:focus-visible { outline: 2px solid currentColor; outline-offset: calc(-1 * var(--rk-space-xs)); }
+.rk-toast-msg:has(> .rk-toast-body) { display: flex; align-items: center; gap: var(--rk-space-s); }
+.rk-toast-pic { display: inline-flex; flex: none; width: 20px; height: 20px; }
+.rk-toast-pic > * { width: 100%; height: 100%; object-fit: cover; }
+.rk-toast-body { flex: 1 1 auto; min-width: 0; }
+.rk-toast-title { display: block; font-weight: var(--rk-font-weight-semibold); overflow-wrap: anywhere; }
+.rk-toast-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+/* It came from outside: it enters whole from the window's edge, without a fade, and goes back out the way it came
+   (motion.md, Toast). Sideways that is the top edge; compact, where toasts rise from the app bar, the bottom. */
+.rk-toasts { --_rk-edge: calc(-100% - var(--rk-banner-h, 0px) - env(safe-area-inset-top, 0px) - var(--rk-space-m)); }
+.rk-toast[data-rk-from='edge'] { animation: rk-toast-edge var(--rk-duration-short) var(--rk-ease-in) both; }
+.rk-toast[data-rk-from='edge'][data-rk-phase='leaving'] { animation: rk-toast-edge-out calc(0.6 * var(--rk-duration-short)) var(--rk-ease-out) both; }
+@keyframes rk-toast-edge { from { transform: translateY(var(--_rk-edge)); } }
+@keyframes rk-toast-edge-out { to { transform: translateY(var(--_rk-edge)); } }
+.rk-toast-act {
+  position: relative; flex: none; display: inline-flex; align-items: center; gap: var(--rk-space-s);
+  min-width: var(--rk-control-height); padding: 0 var(--rk-space-m); border: 0; background: none; color: inherit;
+  font: inherit; font-weight: var(--rk-font-weight-semibold); cursor: pointer;
+  transition: background-color var(--rk-duration-short) var(--rk-ease-base);
+}
+/* A divider at the progress track's 20%, inset clear of the line beneath; borders, so forced colours keep them. */
+.rk-toast-act::before {
+  content: ''; position: absolute; inset: calc(var(--rk-space-s) + var(--rk-space-xs)) auto calc(var(--rk-space-s) + var(--rk-space-xs)) 0;
+  border-left: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+.rk-toast-act:active { background-color: var(--rk-hover); }
+.rk-toast-act:focus-visible { outline: 2px solid currentColor; outline-offset: -10px; }
+.rk-toast-count { min-width: 1ch; font-weight: var(--rk-font-weight-medium); font-variant-numeric: tabular-nums; }
+/* The undo window: a 2px line along the toast's foot, inset space-xs, shrinking toward its trailing end (the action's
+   side). --rk-toast-left (a public hook, 1 to 0) is how much
+   of the window is left: toaster() steps it once a second with the figure, a page without the script may set it; each
+   step glides like a live bar. */
+.rk-toast-line {
+  position: absolute; inset: auto var(--rk-space-xs) var(--rk-space-xs); border-top: 2px solid; pointer-events: none;
+  transform: scaleX(var(--rk-toast-left, 1)); transform-origin: right;
+  transition: transform var(--rk-duration-long) var(--rk-ease-in);
+}
+/* A level indicator (toaster().level()): no action, its icon, word, a meter and the value; the meter in the toast's
+   own colour, as a progress bar is in a tile's. A new value glides like progress. */
+.rk-toast--level { align-items: center; gap: var(--rk-space-s); padding-inline: var(--rk-space-m); }
+.rk-toast--level > .rk-toast-msg { flex: none; padding-inline: 0; font-weight: var(--rk-font-weight-semibold); }
+.rk-toast--level > .rk-meter { flex: 1 1 auto; min-width: var(--rk-touch-target); height: 4px; background: color-mix(in srgb, currentColor 20%, transparent); }
+.rk-toast--level > .rk-meter::before { background: currentColor; }
+.rk-toast-level { flex: none; min-width: 4ch; font-weight: var(--rk-font-weight-medium); font-variant-numeric: tabular-nums; text-align: end; }
+.rk-toast-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@keyframes rk-toast-in { from { opacity: 0; transform: translateY(var(--_rk-from)); visibility: hidden; } }
+@keyframes rk-toast-out { from { opacity: 0; transform: translateY(var(--_rk-from)); visibility: hidden; } }
+
+/* Status banner: in flow at the top of the app root, sticky under the safe area, full bleed. No radius, border or
+   shadow on a fill; the neutral state takes a hairline so it parts from bg. Mounted once; data-rk-phase="clear" when
+   no state stands (no height, live regions still in the tree, so the next state is announced). */
+.rk-banner {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: var(--rk-layer-banner); anchor-name: --rk-banner; flex: none; min-height: 0;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--rk-space-m) var(--rk-space-l);
+  padding: var(--rk-space-m); overflow: clip; outline: 1px solid transparent; outline-offset: -1px;
+  background-color: var(--_rk-fill, var(--rk-surface)); color: var(--rk-text-primary);
+  animation: rk-banner-in var(--rk-duration-short) var(--rk-ease-in) both;
+}
+.rk-banner:not([data-status]) { border-bottom: 1px solid var(--rk-text-contrast-low); }
+.rk-banner[data-rk-phase='leaving'] { pointer-events: none; animation: rk-banner-out var(--rk-duration-short) var(--rk-ease-in) reverse both; }
+.rk-banner[data-rk-phase='clear'] { height: 0; padding-block: 0; border: 0; outline: 0; animation: none; transition: none; }
+.rk-banner[data-rk-phase='clear'] > .rk-actions { display: none; }
+/* Two live regions (alert, status); the one in use lays out word column and sentence, the other stays empty. Wrap
+   points come from the grid; word, sentence and action share a first baseline. */
+.rk-banner-live { flex: 1 1 calc(3 * var(--rk-tile-unit) + 2 * var(--rk-space-s)); min-width: 0; }
+.rk-banner-live > * { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--rk-space-s); }
+.rk-banner-head { flex: none; min-width: var(--rk-tile-unit); }
+.rk-banner-word { display: block; font-size: var(--rk-font-size-l); font-weight: var(--rk-font-weight-light); line-height: var(--rk-line-height-tight); }
+.rk-banner-time { display: block; margin-top: var(--rk-space-xs); font-size: var(--rk-font-size-xs); font-variant-numeric: tabular-nums; }
+.rk-banner-msg { flex: 1 1 calc(2 * var(--rk-tile-unit) + var(--rk-space-s)); max-width: calc(4 * var(--rk-tile-unit) + 3 * var(--rk-space-s)); text-wrap: pretty; }
+.rk-banner[data-status] :focus-visible { outline-color: currentColor; }
+@keyframes rk-banner-in { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes rk-banner-out { from { opacity: 0; transform: translateY(-8px); } }
+@supports (interpolate-size: allow-keywords) {
+  .rk-banner { interpolate-size: allow-keywords; transition: height var(--rk-duration-short) var(--rk-ease-in), padding-block var(--rk-duration-short) var(--rk-ease-in); }
+  @keyframes rk-banner-out { from { opacity: 0; transform: translateY(-8px); height: 0; padding-block: 0; } }
+}
+
+/* Place change --------------------------------------------------------------------------------------------------- */
+/* A tile that links to another view turns the place around its leading edge (Metro's turnstile), a page turned in a
+   book. Leaving, each part in view swings toward the viewer by turnstile-out-angle, gathering speed (ease-turn-out);
+   it stays whole for the first turn-out-whole (40%) of its time, so the swing reads, then fades. The pressed tile
+   keeps its press and goes last: its press gives way along its own turn, as its pivot moves from its middle to the
+   edge. Arriving, each part of the new place swings in from turnstile-in-angle, fast at first (ease-turn-in), whole
+   after turn-in-whole (35%). Each part's heft grows with its area (the heft-* tokens): a line of text about 0.6, a
+   tile 0.8, a wide tile 1.0, a table up to 1.4. It sets both when the part starts, (heft - heft-min) x heft-spread x
+   duration-stagger after the turn begins, and how long it takes, the token's time (duration-short leaving,
+   duration-moderate arriving) x heft: light parts go first and quickest, heavy ones later and slower, as a light
+   thing starts and stops sooner than a heavy one. Parts that weigh the same follow one another in reading order,
+   half a duration-stagger apart, six steps at most. An arriving part lands with a trace of speed left and fills
+   backwards only, so its motion, its animation and its layer end in the same frame: nothing settles afterwards. Back
+   runs the other way round. rekta.js sets data-rk-turn and the part's --_rk-turn-origin, --_rk-turn-oy,
+   --_rk-turn-delay, --_rk-turn-duration and --_rk-turn-perspective. */
+[data-rk-turn='out'], [data-rk-turn='back-out'], [data-rk-turn='pressed'] {
+  transform-origin: var(--_rk-turn-origin, 0px) var(--_rk-turn-oy, 50%); pointer-events: none;
+  animation: rk-turn-out var(--_rk-turn-duration, var(--rk-duration-short)) var(--rk-ease-turn-out) var(--_rk-turn-delay, 0ms) both;
+}
+[data-rk-turn='back-out'] { animation-name: rk-turn-back-out; }
+[data-rk-turn='pressed'] { animation-name: rk-turn-pressed; }
+/* doubled, so a tile's build-in gives way to its turn */
+[data-rk-turn][data-rk-turn='in'], [data-rk-turn][data-rk-turn='back-in'] {
+  transform-origin: var(--_rk-turn-origin, 0px) var(--_rk-turn-oy, 50%);
+  animation: rk-turn-in var(--_rk-turn-duration, var(--rk-duration-moderate)) var(--rk-ease-turn-in) var(--_rk-turn-delay, 0ms) backwards;
+}
+[data-rk-turn][data-rk-turn='back-in'] { animation-name: rk-turn-back-in; }
+@keyframes rk-turn-out {
+  from { transform: translate(var(--_rk-turn-snap, 0px)) perspective(var(--_rk-turn-perspective, var(--rk-turnstile-perspective))) rotateY(0deg); }
+  40% { opacity: 1; }
+  to { opacity: 0; transform: translate(var(--_rk-turn-snap, 0px)) perspective(var(--_rk-turn-perspective, var(--rk-turnstile-perspective))) rotateY(calc(-1 * var(--rk-turnstile-out-angle))); }
+}
+@keyframes rk-turn-back-out {
+  from { transform: translate(var(--_rk-turn-snap, 0px)) perspective(var(--_rk-turn-perspective, var(--rk-turnstile-perspective))) rotateY(0deg); }
+  40% { opacity: 1; }
+  to { opacity: 0; transform: translate(var(--_rk-turn-snap, 0px)) perspective(var(--_rk-turn-perspective, var(--rk-turnstile-perspective))) rotateY(var(--rk-turnstile-out-angle)); }
+}
+@keyframes rk-turn-pressed {
+  from { transform-origin: 50% 50%; }
+  40% { opacity: 1; }
+  to { opacity: 0; transform-origin: var(--_rk-turn-origin, 0px) var(--_rk-turn-oy, 50%); transform: perspective(var(--_rk-turn-perspective, var(--rk-turnstile-perspective))) rotateX(0deg) rotateY(calc(-1 * var(--rk-turnstile-out-angle))) scale(1); }
+}
+/* the end keeps the snap: the last frames sit on the pixels the part rests on */
+@keyframes rk-turn-in {
+  from { opacity: 0; transform: translate(var(--_rk-turn-snap, 0px)) perspective(var(--_rk-turn-perspective, var(--rk-turnstile-perspective))) rotateY(var(--rk-turnstile-in-angle)); }
+  35% { opacity: 1; }
+  to { transform: translate(var(--_rk-turn-snap, 0px)) perspective(var(--_rk-turn-perspective, var(--rk-turnstile-perspective))) rotateY(0deg); }
+}
+@keyframes rk-turn-back-in {
+  from { opacity: 0; transform: translate(var(--_rk-turn-snap, 0px)) perspective(var(--_rk-turn-perspective, var(--rk-turnstile-perspective))) rotateY(calc(-1 * var(--rk-turnstile-in-angle))); }
+  35% { opacity: 1; }
+  to { transform: translate(var(--_rk-turn-snap, 0px)) perspective(var(--_rk-turn-perspective, var(--rk-turnstile-perspective))) rotateY(0deg); }
+}
+
+/* Input-dependent rules ------------------------------------------------------------------------------------------ */
+/* Hover tints only where hover exists: on touch they would stick after a tap. */
+@media (hover: hover) {
+  .rk :where(a):hover { text-decoration-thickness: 2px; }
+  a.rk-tile:hover, button.rk-tile:hover { --_rk-tint: var(--rk-hover); }
+  .rk-pivot > :hover { color: var(--rk-text-primary); }
+  .rk-btn:hover { background-color: var(--rk-hover); }
+  .rk-btn--primary:hover { background-color: var(--rk-accent); background-image: linear-gradient(var(--rk-hover), var(--rk-hover)); }
+  .rk-accent-surface .rk-btn--primary:hover { background-color: var(--rk-on-accent); }
+  .rk-btn:disabled:hover, .rk-btn[aria-disabled='true']:not([data-rk-pending]):hover { background: none; }
+  .rk-btn[aria-pressed='true']:hover { background-color: var(--rk-accent); background-image: linear-gradient(var(--rk-hover), var(--rk-hover)); }
+  .rk-btn[aria-pressed='true']:is(:disabled, [aria-disabled='true']:not([data-rk-pending])):hover { background: var(--rk-disabled); }
+  .rk-btn[aria-pressed='false']:hover { color: var(--rk-text-primary); }
+  .rk-input:hover:not(:disabled, [aria-disabled='true']) { border-color: var(--rk-text-primary); }
+  .rk-ab:hover:not([aria-disabled='true'], :disabled) { background-color: var(--rk-hover); }
+  .rk-crumb:hover { color: var(--rk-text-primary); }
+  .rk-menu-item:hover:not([aria-disabled='true']) { background-color: var(--rk-hover); }
+  .rk-table tbody tr:has(a, input, button):hover, [data-rk-select] > :hover { background-image: linear-gradient(var(--rk-hover), var(--rk-hover)); }
+  .rk-sort:hover { color: var(--rk-text-primary); }
+  .rk-btn--quiet:hover { color: var(--rk-text-primary); }
+  .rk-split-handle:hover::after { width: 2px; background-color: var(--rk-text-contrast-medium); }
+  .rk-toast-act:hover, button.rk-toast-msg:hover { background-color: var(--rk-hover); }
+  .rk-segments:not([aria-disabled='true']) > label:hover:not(:has(> input:checked, > input:is(:disabled, [aria-disabled='true']))) { background-color: var(--rk-hover); }
+  .rk-stepper:not(:has(> .rk-input:is(:disabled, [aria-disabled='true']))) > [data-rk-step]:hover:not([aria-disabled='true']), .rk-combo:not(:has(> .rk-input:is(:disabled, [aria-disabled='true']))) > .rk-combo-btn:hover { background-color: var(--rk-hover); }
+  .rk-drop:hover:not(:has(> input:is(:disabled, [aria-disabled='true']))) { border-color: var(--rk-text-primary); color: var(--rk-text-primary); }
+  .rk-tree-row:hover, .rk-virtual-row:hover { background-image: linear-gradient(var(--rk-hover), var(--rk-hover)); }
+  .rk-grip:hover { color: var(--rk-text-primary); }
+  .rk-col-handle:hover::after { width: 2px; background: var(--rk-text-contrast-medium); }
+  .rk-table td[data-rk-edit]:hover:not([data-rk-editing]) { text-decoration: underline dotted; text-underline-offset: 3px; }
+}
+/* A fine pointer can select text inside tiles and rows (dragging never activates them: rekta.js); touch gets no
+   text selection and no long-press callout on them. */
+@media (pointer: fine) { .rk-tile, .rk-rows :is(a, button) { user-select: text; } }
+@media (hover: none) { .rk-tile, .rk-rows :is(a, button) { user-select: none; -webkit-touch-callout: none; } }
+
+/* Forced colours drop fills: tiles keep an edge, marks keep their square, the meter keeps its track and value. */
+@media (forced-colors: active) {
+  .rk-tile, .rk-accent-surface { outline: 1px solid CanvasText; outline-offset: -1px; }
+  .rk-tag::before, .rk-pulse, .rk-field[data-status='error'] .rk-hint::before { forced-color-adjust: none; background: CanvasText; }
+  .rk-progress { forced-color-adjust: none; color: CanvasText; border: 1px solid CanvasText; }
+  .rk-region[aria-busy='true']::before, .rk-btn[data-rk-pending]::after, .rk-empty[data-status='error'] > :first-child::before { forced-color-adjust: none; background: CanvasText; }
+  .rk-ghost { forced-color-adjust: none; background: GrayText; }
+  .rk-float { border-color: CanvasText; }
+  .rk-errors > p::before { forced-color-adjust: none; background: CanvasText; }
+  [data-rk-select] > [aria-selected='true'] { forced-color-adjust: none; background-color: Highlight; color: HighlightText; }
+  .rk-split-handle::after { background: CanvasText; }
+  .rk-toggle-track { forced-color-adjust: none; border-color: CanvasText; background-image: linear-gradient(Highlight, Highlight); }
+  .rk-toggle-track::after { background: CanvasText; }
+  .rk-segments > label:has(> input:checked), .rk-btn[aria-pressed='true'] { forced-color-adjust: none; border-color: Highlight; background-color: Highlight; color: HighlightText; }
+  .rk-range::-webkit-slider-runnable-track { background: linear-gradient(Highlight, Highlight) 0 / var(--_rk-v) 100% no-repeat, GrayText; }
+  .rk-range::-webkit-slider-thumb { background: CanvasText; }
+  .rk-tip, .rk-cell-error { border: 1px solid CanvasText; }
+  .rk-meter { forced-color-adjust: none; border: 1px solid CanvasText; background: Canvas; }
+  .rk-meter::before, .rk-meter[data-rk-code]:not([data-status])::before, .rk-dots > i, .rk-shares > * { forced-color-adjust: none; background: CanvasText; }
+  .rk-chart .rk-s0, .rk-chart .rk-s1 { forced-color-adjust: none; --_rk-series: CanvasText; }
+  .rk-chart .rk-s1 { stroke-dasharray: 4 3; }
+  .rk-virtual-row[aria-selected='true'], .rk-tree [aria-selected='true'] > .rk-tree-row { forced-color-adjust: none; background-color: Highlight; color: HighlightText; }
+  .rk-grip::before { forced-color-adjust: none; background: CanvasText; }
+  [data-rk-live='stale'] .rk-age::before, [data-rk-live='offline'] .rk-age::before { forced-color-adjust: none; background: CanvasText; }
+}
+
+/* Window-size classes -------------------------------------------------------------------------------------------- */
+/* Short viewports (400% zoom, a landscape phone, a short window) are compact: nothing sticks to the top. */
+@media (max-height: 480px) {
+  .rk-banner, .rk-place > .rk-pivot { position: static; }
+  :root { scroll-padding-top: 0; }
+}
+/* Compact viewport: toasts rise from the app bar. */
+@media (max-width: 759.98px), (max-height: 480px) {
+  .rk-side { grid-template-columns: minmax(0, 1fr); row-gap: var(--rk-space-m); }
+  .rk-pivot--side { flex-direction: row; align-items: baseline; gap: var(--rk-space-l); overflow-x: auto; padding-inline-end: 0; }
+  .rk-pivot--side > :is(a, button) {
+    --_rk-s: var(--rk-pivot-scale, 0.6); transform: scale(var(--_rk-s)); margin-inline-end: calc(var(--_rk-w, 0px) * (var(--_rk-s) - 1));
+    transition: transform var(--rk-duration-pivot-size) var(--rk-ease-in-out), margin-inline-end var(--rk-duration-pivot-size) var(--rk-ease-in-out), color var(--rk-duration-short) var(--rk-ease-base);
+  }
+  .rk-pivot--side > :is([aria-current], [aria-selected='true']) { --_rk-s: 1; }
+  /* The banner on a phone: the state's word (with its time under it) and the sentence share a line, the action goes
+     under them; the tile-unit minimums would stack all three. */
+  .rk-banner { gap: var(--rk-space-s) var(--rk-space-m); padding-block: var(--rk-space-s); }
+  .rk-banner-live > * { flex-wrap: nowrap; gap: var(--rk-space-m); }
+  .rk-banner-head { min-width: 0; }
+  .rk-banner-msg { flex: 1 1 0; min-width: 0; }
+  .rk-pivot--side:not([data-rk-measured]) > :is(a, button):not([aria-current], [aria-selected='true']) {
+    --_rk-s: 1; font-size: var(--_rk-inactive); transform: none; margin-inline-end: 0;
+  }
+  .rk-toasts { --_rk-from: 12px; --_rk-edge: calc(100% + var(--rk-appbar-height) + env(safe-area-inset-bottom) + var(--rk-space-s)); inset: auto 0 calc(var(--rk-appbar-height) + env(safe-area-inset-bottom) + var(--rk-space-s)); top: auto; }
+  @supports (anchor-name: --a) { .rk-toasts { top: auto; } }
+}
+/* Sideways viewport: chrome at desktop scale. */
+@media (min-width: 760px) and (min-height: 481px) {
+  .rk-appbar { padding-inline: var(--rk-space-xl); }
+  .rk-ab-back { display: none; }
+  .rk-ab-k { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+  .rk-sheet { padding-inline: var(--rk-space-xl); }
+  .rk-sheet--side { padding-inline: var(--rk-space-m); }   /* its width is two tile units with this padding */
+  .rk-toasts { justify-items: center; }
+  .rk-toast { max-width: 32rem; }
+  .rk-banner { padding-inline: var(--rk-space-xl); }
+}
+/* The live state's word shows at every width. */
+.rk-ab-status .rk-ab-k { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+
+/* Places in the bar (docs/navigation.md): opt-in, compact only, up to five. The bar decides by its own width, so a
+   pane-sized bar (a preview, a narrow window) behaves as a phone's. The top-level places sit in the thumb's reach,
+   each an icon over a word; the one you are in is in text-primary, the others in text-contrast-high (on glass nothing
+   lower: docs/colour.md). The live state stacks the same way, its word still
+   shown; every command moves into "more" (appbar()); back stays first; a selection takes the bar over. Sideways the
+   places are not in the bar: the pivot holds them. */
+.rk-appbar { container: rk-appbar / inline-size; }
+.rk-ab-places { display: none; }
+@container rk-appbar (max-width: 759.98px) {
+  .rk-ab-places { display: flex; flex: 1 1 auto; min-width: 0; align-self: stretch; }
+  .rk-ab-places > .rk-ab {
+    flex: 1 1 0; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; padding: 0 2px;
+    font-size: var(--rk-font-size-xxs); font-weight: var(--rk-font-weight-semibold); text-decoration: none;
+  }
+  /* A place's own colours are for one that can act; a disabled place keeps the disabled colour, current or not. */
+  .rk-ab-places > .rk-ab:not([aria-disabled='true'], :disabled) { color: var(--rk-text-contrast-high); }
+  .rk-ab-places > .rk-ab > :not(svg) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rk-ab-places > .rk-ab[aria-current]:not([aria-disabled='true'], :disabled) { color: var(--rk-text-primary); }
+  .rk-appbar:has(> .rk-ab-places) > .rk-ab-status { flex-direction: column; justify-content: center; gap: 4px; min-width: 48px; margin-inline-end: 0; font-size: var(--rk-font-size-xxs); }
+  .rk-appbar:has(> .rk-ab-places) > .rk-ab-more { flex-direction: column; justify-content: center; gap: 2px; font-size: var(--rk-font-size-xxs); }
+  .rk-appbar[data-rk-selecting] > .rk-ab-places { display: none; }
+}
+/* While the bar holds the places, appbar() writes data-rk-places on it and on the root: the places' top strip would
+   say the same twice, so it steps aside (without the script it stays). The place is then named by the marked place
+   in the bar and by its .rk-place-name, screen-reader only while the strip shows, the strip's active title here. */
+:root[data-rk-places] .rk-place > .rk-pivot--nav { display: none; }
+.rk-place-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:root[data-rk-places] .rk-place-name {
+  position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal;
+  margin: 0; padding: var(--rk-space-s) var(--rk-space-m) 0;
+  font-size: var(--rk-font-size-pivot-active); font-weight: var(--rk-font-weight-light); line-height: var(--rk-line-height-nav);
+}
+/* Narrow place: table rows stack. Check (if any), main cell and status on the first line, the other cells as
+   "label value" below, labelled from data-label (rekta.js fills it from the head). The head becomes a row of sort
+   buttons. Decided by the place's width, not the viewport's height: a wide, short window still has room. */
+@container rk (max-width: 759.98px) {
+  .rk-table, .rk-table :is(thead, tbody, tr, th, td) { display: block; }
+  .rk-table tr { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--rk-space-m); }
+  .rk-table tr:has(> .rk-check) { padding-left: calc(14px + var(--rk-space-m)); padding-right: var(--rk-space-s); }
+  .rk-table .rk-check { position: absolute; left: var(--rk-space-xs); top: var(--rk-space-m); width: 14px; padding: 0; }
+  .rk-table thead tr { padding-block: var(--rk-space-xs); border-bottom: 1px solid var(--rk-text-contrast-low); }
+  .rk-table thead th { position: static; padding: 0; border: 0; background: none; }
+  .rk-table thead th:not([aria-sort]):not(.rk-check) { display: none; }
+  .rk-table thead tr:has(> .rk-check) { padding-left: 0; }
+  .rk-table thead .rk-check { display: none; }
+  .rk-table tbody tr { padding-block: var(--rk-space-s); }
+  .rk-table tbody :is(th, td) { height: auto; padding: 0; }
+  .rk-table tbody th { order: 1; flex: 1 1 0; min-width: 50%; }
+  .rk-table tbody td:has(> .rk-tag) { order: 2; margin-left: auto; }
+  .rk-table tbody tr::before { content: ''; order: 3; flex: 0 0 100%; }
+  .rk-table tbody td:not(.rk-check):not(:has(> .rk-tag)) { order: 4; font-size: var(--rk-font-size-xs); color: var(--rk-text-contrast-high); text-align: left; }
+  .rk-table tbody td[data-label]:not(.rk-check):not(:has(> .rk-tag))::before { content: attr(data-label) ' '; color: var(--rk-text-contrast-medium); }
+}
+
+/* Sideways place: decided by the place's own width (a pane in a split decides by its pane) and the viewport height. */
+@container rk (min-width: 760px) {
+  @media (min-height: 481px) {
+    .rk-tiles { grid-template-columns: repeat(auto-fill, var(--rk-tile-unit)); grid-auto-rows: var(--rk-tile-unit); }
+    /* The gap is space-xl; panorama() changes it a little where the window's edge would fall flush on a section's
+       (--_rk-sec-gap), so a piece of the next section always shows. */
+    .rk-w3 { grid-column: span 3; }
+    .rk-w4 { grid-column: span 4; }
+    .rk-panorama {
+      display: flex; gap: var(--_rk-sec-gap, var(--rk-space-xl)); min-height: 0; padding-inline: var(--rk-space-xl);
+      overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-padding-inline: var(--rk-space-xl); scroll-behavior: smooth;
+      scrollbar-width: thin; scrollbar-color: var(--rk-text-contrast-low) transparent;
+    }
+    /* Sections are sized in tile units; more width shows more sections, never wider ones. */
+    .rk-sec { flex: 0 0 var(--rk-sec-w, calc(3 * var(--rk-tile-unit) + 2 * var(--rk-space-s) + 2 * var(--rk-space-xl))); overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; padding-right: var(--rk-space-s); }
+    .rk-sec + .rk-sec { border-top: 0; }
+    /* A table head sticks to the section's top edge, not below its padding. */
+    .rk-sec .rk-table thead th { top: calc(-1 * var(--rk-space-l)); }
+    /* Lets the last section reach the left edge; gone when everything fits. */
+    .rk-panorama-end { flex: 0 0 max(0px, calc(100% - var(--rk-sec-w, calc(3 * var(--rk-tile-unit) + 2 * var(--rk-space-s) + 2 * var(--rk-space-xl))) - var(--_rk-sec-gap, var(--rk-space-xl)))); }
+    .rk-panorama[data-rk-fit] > .rk-panorama-end { display: none; }
+    .rk-place > .rk-pivot { position: static; padding-inline: var(--rk-space-xl); background: none; border-bottom: 0; }
+    .rk-place > .rk-pivot--nav { --_rk-inactive: var(--rk-font-size-nav-inactive); }
+    .rk-place > .rk-pivot--nav > :is(a, button) { font-size: var(--rk-font-size-nav-active); }
+    .rk-split {
+      display: grid; min-height: 0;
+      grid-template-columns: minmax(var(--rk-pane-min), var(--rk-split-w, calc(4 * var(--rk-tile-unit) + 3 * var(--rk-space-s)))) 1px minmax(var(--rk-pane-min), 1fr);
+    }
+    .rk-split > :is(.rk-split-list, .rk-split-detail) { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+    .rk-split-handle { display: block; position: relative; z-index: 2; width: 9px; margin-inline: -4px; cursor: col-resize; touch-action: none; }
+    .rk-split-handle::after {
+      content: ''; position: absolute; inset: 0 auto 0 50%; width: 1px; transform: translateX(-50%); background: var(--rk-text-contrast-low);
+      transition: width var(--rk-duration-short) var(--rk-ease-base), background-color var(--rk-duration-short) var(--rk-ease-base);
+    }
+    .rk-split-handle:focus-visible::after, .rk-split-handle[data-rk-dragging]::after { width: 2px; background-color: var(--rk-text-contrast-medium); }
+    .rk-split-handle:focus-visible { outline-offset: -2px; }
+    .rk-split-detail .rk-split-back { display: none; }
+    .rk-table-wrap { overflow-x: visible; }
+  }
+}
+@media (min-width: 2560px) {
+  .rk { --rk-tile-unit: var(--rk-tile-unit-ultrawide); }
+}
+
+/* A change of the whole look (theme) cross-fades over duration-short. Only Rekta's own view transitions: rekta.js marks
+   the root data-rk-crossfade while one runs, so an app's own root view transitions keep their timing. */
+:root[data-rk-crossfade]::view-transition-old(root), :root[data-rk-crossfade]::view-transition-new(root) { animation-duration: var(--rk-duration-short); animation-timing-function: var(--rk-ease-base); }
+
+/* Reduced motion: the tokens zero every duration; these are the parts that are not durations. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='on']) :is(.rk-panorama, .rk-pivot) { scroll-behavior: auto; }
+  :root:not([data-motion='on']) .rk-pulse { animation: none; }
+  :root:not([data-motion='on']) .rk-tile[data-rk-pressed] { transform: scale(var(--rk-tile-press-scale)); }
+  :root:not([data-motion='on']) [data-rk-press]:not(.rk-tile)[data-rk-pressed] { transform: scale(var(--rk-row-press-scale)); }
+  :root:not([data-motion='on']) .rk-region[aria-busy='true']::before, :root:not([data-motion='on']) .rk-btn[data-rk-pending]::after { background-size: 100% 100%; background-color: var(--rk-text-contrast-medium); background-image: none; }
+  :root:not([data-motion='on']) .rk-dots > i { animation: none; opacity: 1; left: calc(50% - 22px + var(--_rk-n, 0) * 10px); }
+  :root:not([data-motion='on']) .rk-dots--beads > i { left: calc(50% - 15px + var(--_rk-n, 0) * 12px); }
+  :root:not([data-motion='on']) .rk-progress:indeterminate { animation: none; background-size: 100% 100%; }
+}
+:root[data-motion='off'] :is(.rk-panorama, .rk-pivot) { scroll-behavior: auto; }
+:root[data-motion='off'] .rk-pulse { animation: none; }
+:root[data-motion='off'] .rk-tile[data-rk-pressed] { transform: scale(var(--rk-tile-press-scale)); }
+:root[data-motion='off'] [data-rk-press]:not(.rk-tile)[data-rk-pressed] { transform: scale(var(--rk-row-press-scale)); }
+:root[data-motion='off'] .rk-region[aria-busy='true']::before, :root[data-motion='off'] .rk-btn[data-rk-pending]::after { background-size: 100% 100%; background-color: var(--rk-text-contrast-medium); background-image: none; }
+:root[data-motion='off'] .rk-dots > i { animation: none; opacity: 1; left: calc(50% - 22px + var(--_rk-n, 0) * 10px); }
+:root[data-motion='off'] .rk-dots--beads > i { left: calc(50% - 15px + var(--_rk-n, 0) * 12px); }
+:root[data-motion='off'] .rk-progress:indeterminate { animation: none; background-size: 100% 100%; }
+
+/* More contrast (docs/colour.md): rekta.tokens.css switches to the contrast colours, every text pair at 7:1; these are
+   the parts that are not colours. A status tile keeps its word and gains a 2px frame in its full colour, so the status
+   no longer rests on the calm fill alone; a destructive button's words take ink inside its error frame. Forced colours
+   stay as they are (they drop the frame with every shadow). The neutral square of a tag in the ink toast takes the
+   toast's words' colour, since the darker placeholder grey of the contrast colours sinks into the ink. */
+@media (prefers-contrast: more) {
+  :root:not([data-contrast='normal']) .rk-tile[data-status] { box-shadow: inset 0 0 0 2px var(--_rk-mark); }
+  :root:not([data-contrast='normal']) .rk-btn[data-status='error']:not(:disabled, [aria-disabled='true']) { color: var(--rk-text-primary); }
+  :root:not([data-contrast='normal']) .rk-toast:not([data-status]) .rk-tag:not(.rk-tag--soft, [data-status], [data-rk-code])::before { background: currentColor; }
+}
+:root[data-contrast='more'] .rk-tile[data-status] { box-shadow: inset 0 0 0 2px var(--_rk-mark); }
+:root[data-contrast='more'] .rk-btn[data-status='error']:not(:disabled, [aria-disabled='true']) { color: var(--rk-text-primary); }
+:root[data-contrast='more'] .rk-toast:not([data-status]) .rk-tag:not(.rk-tag--soft, [data-status], [data-rk-code])::before { background: currentColor; }
+
+/* Reduced transparency: glass is the ground (rekta.tokens.css), and nothing blurs what is behind it. */
+@media (prefers-reduced-transparency: reduce) {
+  :root:not([data-transparency='normal']) :is(.rk-appbar, .rk-scrim) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :root:not([data-transparency='normal']) .rk-sheet::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+:root[data-transparency='reduce'] :is(.rk-appbar, .rk-scrim) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-transparency='reduce'] .rk-sheet::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }

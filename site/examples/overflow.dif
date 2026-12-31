@@ -1,0 +1,4 @@
+void main() {
+	int far = 9223372036854775807
+	print(far + 1)
+}

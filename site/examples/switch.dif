@@ -1,0 +1,14 @@
+enum State {
+	Idle
+	Moving(int steps)
+	Charging
+}
+
+str describe(State state) {
+	switch state {
+	case Idle: return "waiting"
+	case Moving(steps): return "{steps} steps to go"
+	}
+}
+
+void main(): print(describe(Moving(4)))

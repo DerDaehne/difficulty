@@ -1,0 +1,10 @@
+int battery_after(int battery, int steps): battery - steps * 2
+
+test "a short trip" {
+	expect(battery_after(10, 3) == 4)
+}
+
+test "a long trip leaves some charge" {
+	int steps = 6
+	expect(battery_after(10, steps) >= 0)
+}

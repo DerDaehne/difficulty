@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>difficulty, a compiled language that reads like C</title>
+<meta name="description" content="difficulty is a small compiled language. It reads like C, stops at mistakes instead of guessing, and says how to fix them.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="rekta/rekta.tokens.css">
+<link rel="stylesheet" href="rekta/rekta.fonts.css">
+<link rel="stylesheet" href="rekta/rekta.css">
+<link rel="stylesheet" href="palette.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body class="rk">
+<a class="skip" href="#content">skip to content</a>
+
+<header class="top wrap">
+  <nav aria-label="On this page">
+    <ul>
+      <li><a href="#different">what is different</a></li>
+      <li><a href="#compare">next to C and Rust</a></li>
+      <li><a href="#tools">tools</a></li>
+      <li><a href="#numbers">numbers</a></li>
+      <li><a href="#get">get it</a></li>
+      <li><a href="#missing">what is missing</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main id="content" tabindex="-1">
+
+<section class="opening wrap" aria-labelledby="name">
+  <div class="intro">
+    <h1 id="name">
+      <span class="rk-sr">difficulty</span>
+      <span class="name" aria-hidden="true"><svg class="mark" viewBox="20 10 78 96"><path d="M77.2 48.8A30 30 0 1 0 77.2 91.2"/><line x1="92" y1="16" x2="92" y2="100"/></svg>ifficulty</span>
+    </h1>
+    <p class="lead">Only the name is difficult.</p>
+    <p>A small compiled language that reads like C. Where C would carry on with a wrong value, difficulty stops and says what is wrong. Where the compiler finds the mistake, it also says what to write instead.</p>
+    <p>There are values, not pointers. A method that changes its robot says so with <code>mut self</code>. The result is a small native program.</p>
+  </div>
+  <div class="show">
+    {{code opening.dif}}
+    {{terminal opening}}
+  </div>
+</section>
+
+<section class="wrap" id="different" aria-labelledby="different-title">
+  <h2 id="different-title">What is different</h2>
+
+  <article class="feature first">
+    <div>
+      <h3>A lost change is an error</h3>
+      <p>Assigning a struct copies it. So this program charges a copy, and the robot itself stays low. Many languages accept that.</p>
+      <p>difficulty points at the line where the change goes nowhere.</p>
+    </div>
+    {{code lost.dif lost}}
+  </article>
+
+  <div class="features">
+    <article class="feature">
+      <h3>No null, and errors in the type</h3>
+      <p><code>int!PlanErr</code> is a number or an error. <code>?int</code> is a number or <code>none</code>. You cannot use the number before you deal with the other case. <code>try</code> hands the error to the caller, <code>??</code> puts a value in its place.</p>
+      {{code errors.dif}}
+      {{terminal errors}}
+    </article>
+
+    <article class="feature">
+      <h3>Every case is covered</h3>
+      <p>A <code>switch</code> over an <code>enum</code> handles every variant. Add a state to your robot, and the compiler lists each place that does not know it yet.</p>
+      {{code switch.dif switch}}
+    </article>
+
+    <article class="feature">
+      <h3>It stops, and shows the values</h3>
+      <p>A number that grows too big does not wrap around. An index past the end does not read other memory. The program ends and prints the values that led there.</p>
+      <div class="both">
+        {{code overflow.dif overflow}}
+        {{code index.dif index}}
+      </div>
+    </article>
+
+    <article class="feature">
+      <h3>Tests are part of the language</h3>
+      <p>A <code>test</code> stands next to the code it checks. When it fails, you see what each side was. There is no library to pick.</p>
+      {{code tests.dif}}
+      {{terminal tests}}
+    </article>
+
+    <article class="feature">
+      <h3>Messages you can apply</h3>
+      <p>Each message says what to write instead. Where the answer is certain, <code>dif fix</code> writes it for you. Here it repairs four habits from other languages.</p>
+      {{code fix.dif}}
+      {{terminal fix fixed}}
+    </article>
+
+    <article class="feature">
+      <h3>A colon means “gives”</h3>
+      <p>One short form for everything that fits on a line: a function, a choice, a loop, a function passed to another. Several lines take braces.</p>
+      {{code gives.dif}}
+      {{terminal gives}}
+    </article>
+  </div>
+</section>
+
+<section class="wrap" id="compare" aria-labelledby="compare-title">
+  <h2 id="compare-title">Next to C and Rust</h2>
+  <p class="under">The same robot three times. It walks until the battery is too low. All three programs compile without warnings and print the same three lines.</p>
+  <div class="compare">
+    <article>
+      <h3>difficulty</h3>
+      <p>The error is part of the return type, and ignoring it does not compile. An overflow stops the program.</p>
+      {{code robot.dif}}
+      {{terminal robot}}
+    </article>
+    <article>
+      <h3>C</h3>
+      <p>You control every byte. That the <code>bool</code> matters is a convention, unless you add a compiler attribute. An overflow is undefined.</p>
+      {{code robot.c}}
+      {{terminal c}}
+    </article>
+    <article>
+      <h3>Rust</h3>
+      <p>The error is in the type here too, and ignoring it gives a warning. Rust offers more control over memory and asks you to learn ownership. An overflow wraps in release builds by default.</p>
+      {{code robot.rs}}
+      {{terminal rust}}
+    </article>
+  </div>
+</section>
+
+<section class="wrap" id="tools" aria-labelledby="tools-title">
+  <h2 id="tools-title">One program, all the tools</h2>
+  <p class="under"><code>dif</code> checks, repairs, formats, tests, runs and builds. There is nothing to configure.</p>
+  <div class="tools">
+    <article>
+      <h3>build</h3>
+      <p>Writes one native program. difficulty turns your code into C and hands it to the C compiler on your machine.</p>
+      {{terminal build built}}
+    </article>
+    <article>
+      <h3>fmt</h3>
+      <p>One layout for everyone. It also picks the short form where one exists.</p>
+      {{terminal messy fmt formatted}}
+    </article>
+    <article>
+      <h3>check --json</h3>
+      <p>The same message for editors, scripts and AI agents: one object per line, with rule, place and hint.</p>
+      {{terminal lost_json}}
+    </article>
+  </div>
+  <p class="under">People and AI agents work with the same rules here. There is one way to write each thing, and <a href="{{source}}/blob/main/llms.txt">llms.txt</a> describes the whole language in a file short enough to put into a prompt.</p>
+  <p>How well that works is an open question. In a first test, two AI models got only that file and five tasks. Claude Haiku solved 4 of 5 at the first try, as many as in Python. Claude Sonnet solved 4 of 5, one fewer than in Python. A second run gave 5 and 3. Five tasks are too few to call it a trend.</p>
+</section>
+
+<section class="wrap" id="numbers" aria-labelledby="numbers-title">
+  <h2 id="numbers-title">Numbers, with the misses</h2>
+  <p class="under">Each number had a goal before it was measured. Two of these seven are missed today, both against C.</p>
+  <!-- The roles stay when the phone layout turns the rows into blocks. -->
+  <table class="rk-table" role="table" aria-labelledby="numbers-title">
+    <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">what</th><th role="columnheader" scope="col">goal</th><th role="columnheader" scope="col">measured</th><th role="columnheader" scope="col">result</th></tr></thead>
+    <tbody role="rowgroup">
+{{numbers}}
+    </tbody>
+  </table>
+  <p class="source">AMD Ryzen 7 7800X3D, x86_64 Linux, gcc 16.2.0 with <code>-O2</code>, wall clock time. Measured at different points of development, not all on the current version. Commands, runs and spread: <a href="{{source}}/blob/main/docs/measurements.md">docs/measurements.md</a> (in German).</p>
+</section>
+
+<section class="rk-accent-surface" id="get" aria-labelledby="get-title">
+  <div class="wrap get">
+    <div>
+      <h2 id="get-title">Get it</h2>
+      <!-- Downloads of v0.1.0 go here, above the build from source. -->
+      <p>There is no release yet. You build the compiler from source. It needs Linux, gcc or clang, and either Rust or Nix.</p>
+      <p><a href="{{source}}">Source code on GitHub</a>, under the MIT licence.</p>
+    </div>
+    <div class="ways">
+      <h3>With cargo</h3>
+      <pre class="terminal" role="group" aria-label="Build with cargo"><code><span class="command">git clone {{source}}
+</span><span class="command">cd difficulty
+</span><span class="command">cargo build --release
+</span><span class="command">target/release/dif run examples/hello.dif
+</span></code></pre>
+      <h3>With Nix</h3>
+      <pre class="terminal" role="group" aria-label="Build with Nix"><code><span class="command">git clone {{source}}
+</span><span class="command">cd difficulty
+</span><span class="command">nix develop --command cargo run --release -- run examples/hello.dif
+</span></code></pre>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="missing" aria-labelledby="missing-title">
+  <h2 id="missing-title">What is missing today</h2>
+  <ul class="missing">
+    <li><h3>It still changes</h3><p>Before 1.0, a new version may ask you to change your code.</p></li>
+    <li><h3>Linux only</h3><p>That is where it is tested. Other systems may work; nobody has checked.</p></li>
+    <li><h3>A small library</h3><p>Files, folders, text, lists and maps are there. JSON and network access are not.</p></li>
+    <li><h3>No other programs</h3><p>A difficulty program cannot start another program yet.</p></li>
+  </ul>
+</section>
+
+</main>
+
+<footer class="wrap">
+  <p>Every example on this page was compiled when the page was built, and every output is what the tools printed.</p>
+  <p>Designed with Rekta Design (<a href="rekta/LICENSE">MIT</a>, <a href="rekta/NOTICE">notice</a>), set in Barlow (<a href="rekta/fonts/OFL.txt">OFL</a>). This page sets no cookies and asks no other server for anything.</p>
+</footer>
+</body>
+</html>

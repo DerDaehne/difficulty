@@ -1,0 +1,24 @@
+enum MoveErr {
+	LowBattery(int needed, int left)
+}
+
+struct Robot {
+	int battery = 10
+	int x = 0
+}
+
+void!MoveErr Robot.walk(mut self, int steps) {
+	if steps > self.battery: return err LowBattery(steps, self.battery)
+	self.x += steps
+	self.battery -= steps
+}
+
+void main() {
+	Robot rob = Robot{}
+	for int steps in [4, 5, 3] {
+		switch rob.walk(steps) {
+		case ok: print("at {rob.x}")
+		case err LowBattery(needed, left): print("needs {needed}, has {left}")
+		}
+	}
+}

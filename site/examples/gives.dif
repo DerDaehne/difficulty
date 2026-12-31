@@ -1,0 +1,10 @@
+int twice(int n): n * 2
+
+str mood(int battery): if battery > 3: "fine" else: "tired"
+
+void main() {
+	for int n in range(3): print(twice(n))
+	print(mood(2))
+	[]int trips = [4, 1, 7]
+	print(trips.filter(int t: t > 3))
+}

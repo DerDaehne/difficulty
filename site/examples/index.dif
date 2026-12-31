@@ -1,0 +1,5 @@
+void main() {
+	[]str stops = ["dock", "shelf", "door"]
+	int next = 3
+	print(stops[next])
+}

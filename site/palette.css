@@ -1,0 +1,53 @@
+/* The page's warm colours, loaded after Rekta's own files, which stay as published.
+   Rekta asks for neutral grounds; the warm ground is a choice of this page alone.
+   Contrast on the ground stands behind each value; palette_check.mjs recomputes it. */
+:root {
+  --rk-bg: #fffaf2;
+  --rk-surface: #f8eddd;
+  --rk-surface-2: #f1e2cc;
+  --rk-text-primary: #241710;
+  --rk-text-contrast-high: #57463a;
+  --rk-text-contrast-medium: #756253;
+  --rk-text-contrast-low: #e3d5c3;
+  --rk-accent: #af5700;
+  --rk-on-accent: #fffaf2;
+  --rk-glass: rgba(255, 250, 242, 0.82);
+  --code-type: #7a3f86;
+  --code-literal: #1f6678;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --rk-bg: #1a1310;
+    --rk-surface: #2a201a;
+    --rk-surface-2: #352920;
+    --rk-text-primary: #fdf4e8;
+    --rk-text-contrast-high: #c4b3a3;
+    --rk-text-contrast-medium: #a08e7f;
+    --rk-text-contrast-low: #46382d;
+    --rk-accent: #e7853d;
+    --rk-on-accent: #1a1310;
+    --rk-glass: rgba(26, 19, 16, 0.82);
+    --code-type: #d9a3dc;
+    --code-literal: #8cc7d6;
+  }
+}
+@media (prefers-contrast: more) {
+  :root:not([data-contrast="normal"]) {
+    --rk-text-contrast-high: #493a2f;
+    --rk-text-contrast-medium: #524236;
+    --rk-accent: #241710; /* copper at 7:1 comes too close to Rekta's error red, so ink, its default */
+    --rk-glass: var(--rk-bg);
+    --code-type: #67306f;
+    --code-literal: #0f5365;
+  }
+}
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root:not([data-contrast="normal"]):not([data-theme="light"]) {
+    --rk-text-contrast-high: #d3c4b5;
+    --rk-text-contrast-medium: #c0afa0;
+    --rk-accent: #f0975a;
+    --rk-glass: var(--rk-bg);
+    --code-type: #e3b5e6;
+    --code-literal: #9dd3e0;
+  }
+}

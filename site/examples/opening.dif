@@ -1,0 +1,21 @@
+struct Robot {
+	str name
+	int battery = 10
+	int x = 0
+}
+
+void Robot.move(mut self, int steps) {
+	self.x += steps
+	self.battery -= steps
+}
+
+void Robot.charge(mut self): self.battery = 10
+
+void main() {
+	Robot rob = Robot{name: "Rob"}
+	rob.move(4)
+	print(rob)
+
+	rob.charge()
+	print("{rob.name} is at {rob.x}, battery {rob.battery}")
+}
