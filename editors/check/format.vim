@@ -21,7 +21,7 @@ function! s:Check(name, lines, keys, want) abort
 endfunction
 
 let s:messy = ['void main() {', 'int x=1', '    if x>0 {', 'print( x )', '}', '}']
-let s:tidy = ['void main() {', "\tint x = 1", "\tif x > 0 { print(x) }", '}']
+let s:tidy = ['void main() {', "\tint x = 1", "\tif x > 0: print(x)", '}']
 call s:Check('gq over the file', s:messy, 'gggqG', s:tidy)
 call s:Check('gq on one line takes the whole file', s:messy, '2Ggqq', s:tidy)
 
@@ -39,7 +39,7 @@ call writefile(['use geo', '', 'void main() {', "\tprint(geo.P{y: 2, x: 1})", '}
 execute 'edit! ' . fnameescape(s:dir . '/main.dif')
 normal! gggqG
 let s:checked += 1
-if getline(4) !=# "\tprint(geo.P{x: 1, y: 2})"
+if getline(3) !=# 'void main(): print(geo.P{x: 1, y: 2})'
   call add(s:failed, 'modules of the file: ' . string(getline(1, '$')))
 endif
 call delete(s:dir, 'rf')

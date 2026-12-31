@@ -97,7 +97,7 @@
     (= differing 0)))
 
 (defconst dif-check-messy "void main() {\nint x=1\n    if x>0 {\nprint( x )\n}\n}\n")
-(defconst dif-check-tidy "void main() {\n\tint x = 1\n\tif x > 0 { print(x) }\n}\n")
+(defconst dif-check-tidy "void main() {\n\tint x = 1\n\tif x > 0: print(x)\n}\n")
 (defconst dif-check-broken "void main() {\nint x=\n}\n")
 
 (defun dif-check-saved (text on-save)
