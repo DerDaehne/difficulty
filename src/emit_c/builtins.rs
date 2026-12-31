@@ -690,7 +690,8 @@ impl<'a> Emitter<'a> {
         }
         let at = self.name_pos(base);
         if let Some(func) = self.std_function(module, name) {
-            return self.std_call(func, args, at);
+            let items = self.args_of(func, args, None);
+            return self.func_call(func, &items, at);
         }
         let at = self.place(at);
         let r = self.c_ty(self.ty(e));
@@ -745,6 +746,10 @@ impl<'a> Emitter<'a> {
                 v[0],
                 io_err = self.helper(Helper::IoErr)
             ),
+            ("os", "panic") => format!("dif_os_panic({}, {at})", v[0]),
+            ("os", "time_now") => format!("dif_os_clock(CLOCK_REALTIME, {at})"),
+            ("os", "time_ticks") => format!("dif_os_clock(CLOCK_MONOTONIC, {at})"),
+            ("os", "time_sleep") => format!("dif_os_sleep({})", v[0]),
             ("os", "args") => format!("dif_os_args({at})"),
             ("os", "exit") => format!("dif_os_exit({}, {at})", v[0]),
             _ => {
@@ -762,12 +767,14 @@ impl<'a> Emitter<'a> {
         self.stored[k].funcs.get(name).copied()
     }
 
-    /// An abort in the standard library names the place where the program called it. The place
-    /// before comes back however the call ends: the library may have called the caller.
-    pub(super) fn std_call(&mut self, func: &'a Func, args: &'a [Expr], at: Pos) -> String {
-        let items = self.args_of(func, args, None);
-        let call = self.apply(&self.cname(func), &items, at);
-        if self.files.list[self.cur].std.is_some() {
+    /// A call of a function or method. An abort in the standard library names the place where the
+    /// program called it. The place before comes back however the call ends: the library may have
+    /// called the caller.
+    pub(super) fn func_call(&mut self, func: &'a Func, items: &[Arg<'a>], at: Pos) -> String {
+        let call = self.apply(&self.cname(func), items, at);
+        let file = self.files.of_offset(func.pos.offset);
+        let library = |k: usize| self.files.list[k].std.is_some();
+        if !library(file) || library(self.cur) {
             return call;
         }
         let place = self.place(at);

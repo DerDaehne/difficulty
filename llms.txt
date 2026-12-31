@@ -394,6 +394,8 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
   Errors are `io.IoErr` (beside an own `pub io.IoErr`, `use io as m`):
   `NotFound(path) NoPermission(path) InvalidUtf8(path) Other(path, reason)`. A line
   loses a trailing `\r`. `str` is always UTF-8.
+  `time.` in ns: `now()` since 1970, `ticks()` for spans, `sleep(20 * time.MILLISECOND)` (`SECOND` … `DAY`),
+  `utc(ns)` a `time.Date` (`year month day hour minute second`, UTC only), `d.text()` `2026-12-31T18:05:09Z`, `d.nanoseconds()` `?int`.
   `math.PI`.
 - **Text (R28).** `[1, 2]`, `["a"]`, `{"k": 1}`, `['a']`: `str` and `rune` inside are quoted;
   `==` works on all, `<` only on numbers, `rune`, `str`.

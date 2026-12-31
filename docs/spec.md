@@ -2381,7 +2381,7 @@ Teil 2b legt fest:
 
 Teil 2c legt fest:
 
-- Eine eingebaute Methode hat eine Wirkung, wenn die Tabellen in §4 sie als „ändert“ führen (`push`, `sort`, `remove` …); ebenso `print`, `io.eprint`, `io.write_file`, `io.copy_file`, `os.cache_dir`, `fs.make_dir`, `fs.remove`, `fs.rename` und `os.exit`. Alle anderen (`len`, `trim`, `slice`, …) haben keine: ein Aufruf als Anweisung ohne Verwendung des Ergebnisses ist `R13`. Ergebnisse vom Typ `?T` (`xs.pop()`, `s.find("x")`) und `T!E` (`io.read_file`, `fs.info`) werden immer verwendet (Teil 2b), auch wenn die Methode `self` ändert: `_ = xs.pop()`.
+- Eine eingebaute Methode hat eine Wirkung, wenn die Tabellen in §4 sie als „ändert“ führen (`push`, `sort`, `remove` …); ebenso `print`, `io.eprint`, `io.write_file`, `io.copy_file`, `os.cache_dir`, `fs.make_dir`, `fs.remove`, `fs.rename`, `time.sleep` und `os.exit`. Alle anderen (`len`, `trim`, `slice`, …) haben keine: ein Aufruf als Anweisung ohne Verwendung des Ergebnisses ist `R13`. Ergebnisse vom Typ `?T` (`xs.pop()`, `s.find("x")`) und `T!E` (`io.read_file`, `fs.info`) werden immer verwendet (Teil 2b), auch wenn die Methode `self` ändert: `_ = xs.pop()`.
 
 Teil 2d legt fest (Funktionsliterale, R26):
 
@@ -2677,10 +2677,10 @@ use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;
 
 **Standardbibliothek.**
 
-- `use std.io`, `std.os`, `std.fs` und `std.math` machen den Namen `io`, `os`, `fs` bzw. `math` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.IoErr`, `io.IoErr.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.IoErr` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.IoErr`; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `IoErr`, heißt der Standardtyp in Meldungen `std.io.IoErr`; in einer Datei mit `use std.io` ist `io.IoErr` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
-- Ein Modul, das nicht existiert (`use std.json`), ist `R16` am Namen, Meldung `` unknown standard module `json` ``, Hinweis `available: c, fs, io, math, os`. Die Platte wird für `std.…` nie gelesen.
-- Ein Teil der Funktionen ist selbst in difficulty geschrieben (`std/*.dif` im Compiler). Das ist nirgends zu sehen: Meldungen stehen am Aufruf, und ein Abbruch in einer solchen Funktion nennt die Stelle, an der das Programm sie aufruft (R14). Ganz so geschrieben sind `std.fs` und `std.math`: ihre Namen gelten wie die eines eigenen Moduls (`fs.join` ist auch ein Funktionswert, Meldungen nennen den Typ `std.fs.Info`); was sie nicht zeigen, gibt es für ein Programm nicht (`R4`).
-- Die Benutzung von `io.…`, `os.…`, `fs.…` oder `math.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file` (nach einem Alias `` `io` is imported as `sio` ``). `use std.c` bringt nur Typen und keine Funktionen (R17). Ein solcher Name oder `c` als Variable, Parameter oder Funktion ist `R4`, sobald das passende `use std.…` ohne `as` in der Datei steht.
+- `use std.io`, `std.os`, `std.fs`, `std.math` und `std.time` machen den Namen `io`, `os`, `fs`, `math` bzw. `time` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.IoErr`, `io.IoErr.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.IoErr` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.IoErr`; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `IoErr`, heißt der Standardtyp in Meldungen `std.io.IoErr`; in einer Datei mit `use std.io` ist `io.IoErr` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
+- Ein Modul, das nicht existiert (`use std.json`), ist `R16` am Namen, Meldung `` unknown standard module `json` ``, Hinweis `available: c, fs, io, math, os, time`. Die Platte wird für `std.…` nie gelesen.
+- Ein Teil der Funktionen ist selbst in difficulty geschrieben (`std/*.dif` im Compiler). Das ist nirgends zu sehen: Meldungen stehen am Aufruf, und ein Abbruch in einer solchen Funktion nennt die Stelle, an der das Programm sie aufruft (R14). Ganz so geschrieben sind `std.fs`, `std.math` und `std.time`: ihre Namen gelten wie die eines eigenen Moduls (`fs.join` ist auch ein Funktionswert, Meldungen nennen den Typ `std.fs.Info`); was sie nicht zeigen, gibt es für ein Programm nicht (`R4`).
+- Die Benutzung von `io.…`, `os.…`, `fs.…`, `math.…` oder `time.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file` (nach einem Alias `` `io` is imported as `sio` ``). `use std.c` bringt nur Typen und keine Funktionen (R17). Ein solcher Name oder `c` als Variable, Parameter oder Funktion ist `R4`, sobald das passende `use std.…` ohne `as` in der Datei steht.
 - Die Textform eines Typs aus einem Modul nennt ihn ohne Modul (`IoErr.NotFound("a.txt")`, R28).
 
 **Laden.**
@@ -4808,6 +4808,59 @@ void main() {
 ```
 main.dif:4:8: error[R4]: `os` has no function `mtime`: `fs.info` says when a file was changed
   hint: with `use std.fs`, fs.info("a.txt") gives an fs.Info with the field mtime; it follows no link
+```
+
+### 4.6b `time`
+
+`use std.time` lädt das Modul für Uhr, Warten und Datum (R16). Jede Zeit ist ein `int` in Nanosekunden, wie `fs.Info.mtime`.
+
+```text
+const int MILLISECOND = 1_000_000
+const int SECOND      = 1000 * MILLISECOND
+const int MINUTE      = 60 * SECOND
+const int HOUR        = 60 * MINUTE
+const int DAY         = 24 * HOUR
+
+struct Date {
+    int year
+    int month
+    int day
+    int hour = 0
+    int minute = 0
+    int second = 0
+}
+```
+
+| Signatur | Verhalten | Wirkung |
+|---|---|---|
+| `int time.now()` | die Uhrzeit: Nanosekunden seit dem 1. Januar 1970 UTC. Sie springt, wenn die Uhr des Systems gestellt wird. Ab dem Jahr 2262 bricht der Aufruf mit einem Überlauf ab (R29) | |
+| `int time.ticks()` | eine Uhr, die nie zurückgeht. Ihr Anfang ist nicht festgelegt, nur der Abstand zweier Aufrufe im selben Programm sagt etwas | |
+| `void time.sleep(int nanoseconds)` | wartet mindestens so lange, auch wenn ein Signal eintrifft; vorher zeigt es, was mit `print` geschrieben wurde. Negativ bricht ab: `sleep: -1 nanoseconds is less than 0` | wartet |
+| `time.Date time.utc(int nanoseconds)` | Datum und Uhrzeit in UTC; der Rest unter einer Sekunde fällt weg, auch vor 1970 zur früheren Sekunde hin (`utc(-1)` ist `1969-12-31T23:59:59Z`) | |
+| `?int Date.nanoseconds()` | zurück: Nanosekunden seit 1970. `none`, wenn es das Datum nicht gibt (29. Februar 2023, Monat 13, Stunde 24, Sekunde 60) oder es nicht in ein `int` passt; möglich sind `1677-09-21T00:12:44Z` bis `2262-04-11T23:47:16Z` | |
+| `str Date.text()` | `2026-12-31T18:05:09Z` (ISO 8601), das Jahr mit mindestens vier Ziffern; die Felder werden nicht geprüft | |
+
+Der Kalender ist der gregorianische, auch vor seiner Einführung; Schaltsekunden kennt er nicht. Zeitzonen und Sommerzeit gibt es nicht: ein `Date` ist immer UTC.
+
+```dif
+use std.time
+
+void main() {
+	int start = time.ticks()
+	time.sleep(20 * time.MILLISECOND)
+	print(time.ticks() - start >= 20 * time.MILLISECOND)
+	time.Date date = time.utc(1_798_740_309 * time.SECOND)
+	print("{date.text()} {date.year}")
+	print(time.Date{year: 2024, month: 2, day: 29}.nanoseconds())
+	print(time.Date{year: 2023, month: 2, day: 29}.nanoseconds())
+}
+```
+
+```
+true
+2026-12-31T18:05:09Z 2026
+some(1709164800000000000)
+none
 ```
 
 ### 4.6d `math`

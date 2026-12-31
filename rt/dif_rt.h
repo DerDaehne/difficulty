@@ -37,6 +37,7 @@
 #include <signal.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 #ifdef __linux__
 #include <sys/syscall.h>
@@ -2354,6 +2355,23 @@ static inline _Noreturn void dif_os_exit(int64_t code, int l, int c) {
     fflush(stdout);
     fflush(stderr);
     DIF_EXIT((int)code);
+}
+
+// ---- what std.time needs from C ----
+
+DIF_COLD(_Noreturn void, dif_os_panic, (dif_str why, int l, int c)) {
+    dif_panicf(l, c, "%.*s", (int)why.n, why.p);
+}
+DIF_FN(int64_t, dif_os_clock, (clockid_t clock, int l, int c)) {
+    struct timespec t;
+    if (clock_gettime(clock, &t) != 0) dif_panicf(l, c, "cannot read the clock: %s", strerror(errno));
+    return dif_add(dif_mul((int64_t)t.tv_sec, INT64_C(1000000000), l, c), (int64_t)t.tv_nsec, l, c);
+}
+// Shows first what the program has printed. A signal does not shorten the wait.
+DIF_FN(void, dif_os_sleep, (int64_t ns)) {
+    fflush(stdout);
+    struct timespec t = {(time_t)(ns / 1000000000), (long)(ns % 1000000000)};
+    while (nanosleep(&t, &t) != 0 && errno == EINTR) {}
 }
 
 #endif // DIF_RT_H

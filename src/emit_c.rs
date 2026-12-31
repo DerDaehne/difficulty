@@ -3154,16 +3154,12 @@ impl<'a> Emitter<'a> {
             {
                 let func = self.instances[&self.info.callees[&(e.pos.offset, e.end)]];
                 let items = self.args_of(func, args, None);
-                self.apply(&self.cname(func), &items, e.pos)
+                self.func_call(func, &items, e.pos)
             }
             ExprKind::Ident(name) if self.names.funcs.contains_key(name.as_str()) => {
                 let func = self.names.funcs[name.as_str()];
-                let file = self.files.of_offset(func.pos.offset);
-                if self.files.list[file].std.is_some() {
-                    return self.std_call(func, args, e.pos);
-                }
                 let items = self.args_of(func, args, None);
-                self.apply(&self.cname(func), &items, e.pos)
+                self.func_call(func, &items, e.pos)
             }
             ExprKind::Ident(_) => self.convert(e, &args[0]),
             _ => unreachable!("call of something that is not a function"),
@@ -3185,7 +3181,7 @@ impl<'a> Emitter<'a> {
         };
         let items = self.args_of(func, args, Some(recv));
         let at = self.name_pos(base);
-        self.apply(&self.cname(func), &items, at)
+        self.func_call(func, &items, at)
     }
 
     /// The operands of a call, by position (R25): `mut` parameters take the place after `mut`.

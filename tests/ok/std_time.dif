@@ -1,0 +1,56 @@
+// `std.time`: the calendar in both directions. The texts are those of `date -u -d @<seconds>`.
+use std.time
+
+const []int SECONDS = [
+	-9223372036, -2208988801, -2208988800, -2203891201, -2203891200, -1, 0,
+	68169599, 68169600, 951782399, 951782400, 951868800, 1230768000, 1709251199,
+	1709251200, 1798740309, 4107542399, 4107542400, 7258118399, 9223372036,
+]
+
+void main() {
+	for int seconds in SECONDS {
+		time.Date date = time.utc(seconds * time.SECOND)
+		bool back = date.nanoseconds() == some(seconds * time.SECOND)
+		print("{date.text()} {back}")
+	}
+	int longest = 9223372036854775807
+	print("{time.utc(longest).text()} {time.utc(-longest - 1).text()}")
+	print(time.utc(-1))
+	print(time.utc(time.DAY + time.HOUR + time.MINUTE + time.SECOND + time.MILLISECOND))
+	print(time.Date{year: 2024, month: 2, day: 29}.nanoseconds())
+	for time.Date no in no_dates(): print(no.nanoseconds())
+	print(time.Date{year: 1, month: 2, day: 3}.text())
+	print([time.now() > 1_798_000_000 * time.SECOND, time.now() < longest])
+	int before = time.ticks()
+	time.sleep(5 * time.MILLISECOND)
+	print(time.ticks() - before >= 5 * time.MILLISECOND)
+	time.sleep(0)
+}
+
+[]time.Date no_dates() {
+	time.Date good = time.Date{year: 2023, month: 1, day: 1}
+	[]time.Date bad = [
+		time.Date{year: 2023, month: 2, day: 29}, time.Date{year: 1900, month: 2, day: 29},
+		time.Date{year: 2023, month: 4, day: 31}, time.Date{year: 2023, month: 1, day: 32},
+		time.Date{year: 2023, month: 13, day: 1}, time.Date{year: 2023, month: 0, day: 1},
+		time.Date{year: 2023, month: 1, day: 0},
+	]
+	for int hour in [-1, 24] {
+		good.hour = hour
+		bad.push(good)
+	}
+	good.hour = 0
+	for int minute in [-1, 60] {
+		good.minute = minute
+		bad.push(good)
+	}
+	good.minute = 0
+	for int second in [-1, 60] {
+		good.second = second
+		bad.push(good)
+	}
+	bad.push(time.Date{year: 1677, month: 9, day: 21, minute: 12, second: 43})
+	bad.push(time.Date{year: 2262, month: 4, day: 11, hour: 23, minute: 47, second: 17})
+	bad.push(time.Date{year: 9223372036854775807, month: 1, day: 1})
+	return bad
+}

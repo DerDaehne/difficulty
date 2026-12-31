@@ -1,0 +1,91 @@
+use std.os
+
+pub const int MILLISECOND = 1_000_000
+pub const int SECOND = 1000 * MILLISECOND
+pub const int MINUTE = 60 * SECOND
+pub const int HOUR = 60 * MINUTE
+pub const int DAY = 24 * HOUR
+
+const int DAY_SECONDS = DAY / SECOND
+// The days from 0000-03-01 to 1970-01-01. Years counted from March end with the leap day.
+const int DAYS_TO_1970 = 719_468
+const int DAYS_IN_400_YEARS = 146_097
+
+pub struct Date {
+	int year
+	int month
+	int day
+	int hour = 0
+	int minute = 0
+	int second = 0
+}
+
+pub int now(): os.time_now()
+
+pub int ticks(): os.time_ticks()
+
+pub void sleep(int nanoseconds) {
+	if nanoseconds < 0: os.panic("sleep: {nanoseconds} nanoseconds is less than 0")
+	os.time_sleep(nanoseconds)
+}
+
+pub Date utc(int nanoseconds) {
+	int days = nanoseconds / DAY
+	int rest = nanoseconds % DAY
+	if rest < 0 {
+		days -= 1
+		rest += DAY
+	}
+	Date date = date_of(days)
+	date.hour = rest / HOUR
+	date.minute = rest % HOUR / MINUTE
+	date.second = rest % MINUTE / SECOND
+	return date
+}
+
+Date date_of(int since_1970) {
+	int days = since_1970 + DAYS_TO_1970
+	int in_era = days % DAYS_IN_400_YEARS
+	int year = (in_era - in_era / 1460 + in_era / 36_524 - in_era / 146_096) / 365
+	int in_year = in_era - (365 * year + year / 4 - year / 100)
+	int from_march = (5 * in_year + 2) / 153
+	int day = in_year - (153 * from_march + 2) / 5 + 1
+	int month = if from_march < 10: from_march + 3 else: from_march - 9
+	int next = if month <= 2: 1 else: 0
+	return Date{year: days / DAYS_IN_400_YEARS * 400 + year + next, month, day}
+}
+
+?int Date.nanoseconds() {
+	bool fits = 1677 <= self.year <= 2262
+	if !fits || !exists(self): return none
+	int minutes = self.hour * 60 + self.minute
+	int seconds = days_since_1970(self) * DAY_SECONDS + minutes * 60 + self.second
+	int last = 9_223_372_036
+	return if -last <= seconds <= last: seconds * SECOND else: none
+}
+
+bool exists(Date d) {
+	bool day = 1 <= d.month <= 12 && 1 <= d.day <= days_in_month(d.year, d.month)
+	return day && 0 <= d.hour < 24 && 0 <= d.minute < 60 && 0 <= d.second < 60
+}
+
+int days_in_month(int year, int month) {
+	bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+	switch month {
+	case 2: return if leap: 29 else: 28
+	case 4, 6, 9, 11: return 30
+	default: return 31
+	}
+}
+
+int days_since_1970(Date d) {
+	int year = if d.month > 2: d.year else: d.year - 1
+	int from_march = (d.month + 9) % 12
+	int in_year = (153 * from_march + 2) / 5 + d.day - 1
+	return 365 * year + year / 4 - year / 100 + year / 400 + in_year - DAYS_TO_1970
+}
+
+str Date.text() {
+	str day = "{self.year.pad(4, '0')}-{self.month.pad(2, '0')}-{self.day.pad(2, '0')}"
+	return "{day}T{self.hour.pad(2, '0')}:{self.minute.pad(2, '0')}:{self.second.pad(2, '0')}Z"
+}

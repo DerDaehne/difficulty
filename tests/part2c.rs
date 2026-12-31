@@ -657,7 +657,7 @@ fn std_modules() {
     );
     assert_eq!(
         diags("use std.json\n"),
-        ["1:9 R16 unknown standard module `json` | available: c, fs, io, math, os"]
+        ["1:9 R16 unknown standard module `json` | available: c, fs, io, math, os, time"]
     );
     assert_eq!(
         diags("void main() {\n    for str line in io.lines() {\n        print(line)\n    }\n}\n"),

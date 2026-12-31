@@ -7,7 +7,7 @@ use crate::files::{foreign_key, C_KEY, IO_ERR, IO_ERR_KEY};
 use missing::interpolatable;
 
 /// The standard modules (R16).
-pub const STD_MODULES: &[&str] = &["c", "fs", "io", "math", "os"];
+pub const STD_MODULES: &[&str] = &["c", "fs", "io", "math", "os", "time"];
 
 /// Signature of a builtin method or function (§4).
 struct Sig {
@@ -1472,7 +1472,10 @@ impl<'a> Checker<'a> {
             ("os", "env") => Some((vec![st], self.opt(st), false)),
             ("os", "cache_dir") => Some((vec![st], self.res(st, io_err), true)),
             ("os", "mtime") => return self.mtime_moved(e, args),
-            // what `std/fs.dif` is made of; no program can name it
+            // what the files in `std` are made of; no program can name it
+            ("os", "panic") if self.in_library() => Some((vec![st], Ty::Void, true)),
+            ("os", "time_now" | "time_ticks") if self.in_library() => Some((vec![], int, false)),
+            ("os", "time_sleep") if self.in_library() => Some((vec![int], Ty::Void, true)),
             ("os", "fs_names") if self.in_library() => {
                 let names = self.list(st);
                 Some((vec![st], self.res(names, io_err), false))

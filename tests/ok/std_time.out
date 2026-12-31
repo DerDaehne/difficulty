@@ -1,0 +1,43 @@
+1677-09-21T00:12:44Z true
+1899-12-31T23:59:59Z true
+1900-01-01T00:00:00Z true
+1900-02-28T23:59:59Z true
+1900-03-01T00:00:00Z true
+1969-12-31T23:59:59Z true
+1970-01-01T00:00:00Z true
+1972-02-28T23:59:59Z true
+1972-02-29T00:00:00Z true
+2000-02-28T23:59:59Z true
+2000-02-29T00:00:00Z true
+2000-03-01T00:00:00Z true
+2009-01-01T00:00:00Z true
+2024-02-29T23:59:59Z true
+2024-03-01T00:00:00Z true
+2026-12-31T18:05:09Z true
+2100-02-28T23:59:59Z true
+2100-03-01T00:00:00Z true
+2199-12-31T23:59:59Z true
+2262-04-11T23:47:16Z true
+2262-04-11T23:47:16Z 1677-09-21T00:12:43Z
+Date{year: 1969, month: 12, day: 31, hour: 23, minute: 59, second: 59}
+Date{year: 1970, month: 1, day: 2, hour: 1, minute: 1, second: 1}
+some(1709164800000000000)
+none
+none
+none
+none
+none
+none
+none
+none
+none
+none
+none
+none
+none
+none
+none
+none
+0001-02-03T00:00:00Z
+[true, true]
+true
