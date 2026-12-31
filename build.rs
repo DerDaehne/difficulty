@@ -1,6 +1,6 @@
 //! Compiles the runtime (`rt/dif_rt.c`) into the object file that `dif run` and `dif test` link.
-//! Without a C compiler, or when `dif` is built for another machine, the object is empty and `dif`
-//! compiles the runtime with every program instead.
+//! Without a C compiler, or when `dif` is built for another kind of machine, the object is empty and
+//! `dif` compiles the runtime with every program instead.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -11,7 +11,7 @@ fn main() {
     }
     println!("cargo:rerun-if-env-changed=CC");
     let object = PathBuf::from(var("OUT_DIR")).join("dif_rt.o");
-    let native = var("HOST") == var("TARGET");
+    let native = machine("HOST") == machine("TARGET");
     if native && compilers().iter().any(|cc| compile(cc, &object)) {
         return;
     }
@@ -25,6 +25,13 @@ fn var(name: &str) -> String {
     std::env::var(name).unwrap_or_default()
 }
 
+/// `x86_64` and `linux`: every C library of such a machine links the object.
+fn machine(which: &str) -> (String, bool) {
+    let triple = var(which);
+    let architecture = triple.split('-').next().unwrap_or_default();
+    (architecture.to_string(), triple.contains("-linux-"))
+}
+
 /// The choice of `dif` itself: `$CC`, else cc, gcc, clang.
 fn compilers() -> Vec<String> {
     match var("CC") {
@@ -33,10 +40,12 @@ fn compilers() -> Vec<String> {
     }
 }
 
-/// `-fPIE` links into programs with and without a fixed address.
+/// `-fPIE` links into programs with and without a fixed address; without the checks that some
+/// systems turn on, the object needs only functions that glibc and musl have.
 fn compile(cc: &str, object: &Path) -> bool {
     let out = Command::new(cc)
-        .args(["-std=c11", "-O2", "-fPIE"])
+        .args(["-std=c11", "-O2", "-fPIE", "-fno-stack-protector"])
+        .args(["-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=0"])
         .args(["-fno-strict-aliasing", "-ffp-contract=off", "-c", "-o"])
         .arg(object)
         .arg("rt/dif_rt.c")
