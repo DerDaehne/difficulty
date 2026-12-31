@@ -9,6 +9,28 @@
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
     in
     {
+      packages = forAll (pkgs: {
+        default = pkgs.rustPlatform.buildRustPackage {
+          pname = "dif";
+          version = (nixpkgs.lib.importTOML ./Cargo.toml).package.version;
+          src = self;
+          cargoLock.lockFile = ./Cargo.lock;
+          # the tests run on GitHub, inside the shell below
+          doCheck = false;
+          nativeBuildInputs = [ pkgs.makeWrapper ];
+          # at the end of PATH: a C compiler of the user goes first
+          postInstall = ''
+            wrapProgram $out/bin/dif --suffix PATH : ${pkgs.gcc}/bin
+          '';
+          meta = {
+            description = "Compiler for the difficulty programming language";
+            homepage = "https://github.com/DerDaehne/difficulty";
+            license = nixpkgs.lib.licenses.mit;
+            mainProgram = "dif";
+          };
+        };
+      });
+
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
           # gcc first: it stays `cc`; clang is for the tests that check the C with both
