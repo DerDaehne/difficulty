@@ -1,0 +1,44 @@
+// Text files with the same content below a folder, one group after the other:
+//   dif run examples/files/duplicates.dif ~/Documents
+use std.io
+use std.os
+use tree
+
+// Only files of one size can be equal, so only those are read.
+map[int][]str by_size([]tree.Entry files) {
+	map[int][]str sizes = {}
+	for tree.Entry file in files {
+		[]str paths = sizes[file.size] ?? []
+		paths.push(file.path)
+		sizes[file.size] = paths
+	}
+	return sizes
+}
+
+[][]str!io.IoErr same_content([]str paths) {
+	map[str][]str contents = {}
+	for str path in paths {
+		switch io.read_file(path) {
+		case ok text:
+			[]str same = contents[text] ?? []
+			same.push(path)
+			contents[text] = same
+		case err InvalidUtf8: io.eprint("skipped, not a text: {path}")
+		case err e: return err e
+		}
+	}
+	return contents.values().filter([]str group: group.len() > 1)
+}
+
+void!io.IoErr main() {
+	str folder = os.args().first() ?? "."
+	[]tree.Entry files = try tree.files_below(folder)
+	for int size, []str paths in by_size(files) {
+		if paths.len() == 1: continue
+		[][]str groups = try same_content(paths)
+		for []str group in groups {
+			str names = group.join(", ")
+			print("{size} bytes: {names}")
+		}
+	}
+}

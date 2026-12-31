@@ -1,5 +1,5 @@
-//! `std.fs` (spec §4.6a): folders and files as a built program sees them, and the messages
-//! about the module. The race of `rename` is in `tests/rt/fs.c`.
+//! `std.fs` (spec §4.6a): folders and files as a built program sees them, the examples that walk
+//! a folder, and the messages about the module. The race of `rename` is in `tests/rt/fs.c`.
 
 use std::ffi::OsStr;
 use std::fs::{self, File, FileTimes};
@@ -324,6 +324,55 @@ fn a_path_with_a_nul_is_an_error_and_never_cut_off() {
     assert_prints(&dir, &["nul"], &error.repeat(8));
     let left: Vec<_> = fs::read_dir(&dir).unwrap().collect();
     assert_eq!(left.len(), 1);
+}
+
+fn example(dir: &Path, name: &str, args: &[&str]) -> (String, String, Option<i32>) {
+    let path = format!("{}/examples/files/{name}.dif", env!("CARGO_MANIFEST_DIR"));
+    let mut dif = dif_command::dif();
+    result(
+        &dif.args(["run", &path])
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .unwrap(),
+    )
+}
+
+#[test]
+fn the_example_shows_the_largest_files_first() {
+    let dir = fresh_dir("fs-largest");
+    fs::create_dir_all(dir.join("t/sub")).unwrap();
+    for (name, size) in [("small", 1), ("sub/large", 300), ("middle", 20)] {
+        fs::write(dir.join("t").join(name), vec![b'x'; size]).unwrap();
+    }
+    symlink("..", dir.join("t/sub/up")).unwrap();
+    let want = "         300  t/sub/large\n          20  t/middle\n";
+    let out = example(&dir, "largest", &["t", "2"]);
+    assert_eq!(out, (want.into(), String::new(), Some(0)));
+    let gone = "error: IoErr.NotFound(\"gone\")\n";
+    let out = example(&dir, "largest", &["gone"]);
+    assert_eq!(out, (String::new(), gone.into(), Some(1)));
+}
+
+#[test]
+fn the_example_finds_files_with_the_same_content() {
+    let dir = fresh_dir("fs-duplicates");
+    fs::create_dir_all(dir.join("t/sub")).unwrap();
+    for (name, content) in [
+        ("a", "same"),
+        ("b", "also"),
+        ("sub/c", "same"),
+        ("d", "alone"),
+    ] {
+        fs::write(dir.join("t").join(name), content).unwrap();
+    }
+    for name in ["x", "y"] {
+        fs::write(dir.join("t").join(name), b"\xff\xfe").unwrap();
+    }
+    let skipped = "skipped, not a text: t/x\nskipped, not a text: t/y\n";
+    let out = example(&dir, "duplicates", &["t"]);
+    let want = "4 bytes: t/a, t/sub/c\n";
+    assert_eq!(out, (want.into(), skipped.into(), Some(0)));
 }
 
 fn diags(src: &str) -> Vec<String> {

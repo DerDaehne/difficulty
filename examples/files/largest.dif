@@ -1,0 +1,16 @@
+// The largest files below a folder, ten if no number is given:
+//   dif run examples/files/largest.dif ~/Downloads 5
+use std.io
+use std.os
+use tree
+
+void!io.IoErr main() {
+	[]str args = os.args()
+	str folder = args.first() ?? "."
+	int limit = if args.len() > 1: args[1].parse_int() ?? 10 else: 10
+	[]tree.Entry files = try tree.files_below(folder)
+	files.sort_by(tree.Entry a, tree.Entry b: a.size > b.size)
+	for tree.Entry file in files.slice(0, limit.max(0).min(files.len())) {
+		print("{file.size.pad(12, ' ')}  {file.path}")
+	}
+}

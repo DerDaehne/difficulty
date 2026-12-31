@@ -1,0 +1,28 @@
+// The files below a folder, for `largest.dif` and `duplicates.dif`.
+use std.fs
+use std.io
+
+pub struct Entry {
+	str path
+	int size
+}
+
+// Goes into every folder, but follows no link: so it always ends.
+pub []Entry!io.IoErr files_below(str folder) {
+	[]Entry files = []
+	try collect(folder, mut files)
+	return files
+}
+
+void!io.IoErr collect(str folder, mut []Entry files) {
+	[]str names = try fs.list(folder)
+	for str name in names {
+		str path = fs.join(folder, name)
+		fs.Info info = try fs.info(path)
+		switch info.kind {
+		case File: files.push(Entry{path, size: info.size})
+		case Folder: try collect(path, mut files)
+		case Link, Other: continue
+		}
+	}
+}
