@@ -309,7 +309,7 @@ JetBrains):
 ln -s "$PWD/editors/vscode" ~/.vscode/extensions/difficulty.dif-0.1.0
 ```
 
-### Tree-sitter: Neovim, Helix, Emacs, Zed
+### Tree-sitter: Neovim, Helix, Emacs
 
 [editors/tree-sitter-dif](editors/tree-sitter-dif) zerlegt `.dif`-Dateien wirklich, statt nur Wörter zu
 suchen, und färbt darum an einigen Stellen genauer. Der erzeugte Parser liegt bei; nötig ist nur ein
@@ -357,10 +357,6 @@ Färben bleibt `dif-mode`.
 mkdir -p ~/.emacs.d/tree-sitter
 cc -shared -fPIC -O2 -I editors/tree-sitter-dif/src editors/tree-sitter-dif/src/*.c -o ~/.emacs.d/tree-sitter/libtree-sitter-dif.so
 ```
-
-Zed braucht eine Erweiterung, die noch fehlt: in `extension.toml` ein Abschnitt `[grammars.dif]` mit
-`repository`, `rev` und `path = "editors/tree-sitter-dif"`, dazu `languages/dif/config.toml` und
-`highlights.scm`. In Zed selbst ist das nicht geprüft.
 
 ### Prüfen
 
