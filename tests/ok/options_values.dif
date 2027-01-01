@@ -19,12 +19,10 @@ void hello(str who = "you"): print("hello {who}")
 
 []T filled[T](T x, int count = 2, []T start = [], ?T last = none) {
 	[]T xs = start
-	for int i in range(count) {
-		xs.push(x)
-	}
+	for int i in range(count): xs.push(x)
 	switch last {
-		case some(l): xs.push(l)
-		case none: return xs
+	case some l: xs.push(l)
+	case none: return xs
 	}
 	return xs
 }
@@ -34,15 +32,15 @@ void hello(str who = "you"): print("hello {who}")
 []T ends[ordered T]([]T xs, bool falling = false, int(T) weight = T t: 1) {
 	[]T sorted = xs
 	sorted.sort()
-	if falling {
-		sorted.reverse()
-	}
+	if falling: sorted.reverse()
 	return sorted.filter(T t: weight(t) > 0)
 }
 
 void run(void() f): f()
 
 void show(): print("shown")
+
+bool below(int n, []int most = [3, 4]): n < most[0]
 
 // the default is called, so a call of `report` has an effect
 void report(void() how = show): how()
@@ -56,12 +54,10 @@ void main() {
 	print(a())
 	run(hello)
 	[](int(int)) fs = [twice, int x: twice(x, by: 5)]
-	for int(int) f in fs {
-		print(f(3))
-	}
+	for int(int) f in fs: print(f(3))
 
 	print(filled("x"))
-	print(filled(1.5, count: 1, last: some(2.5)))
+	print(filled(1.5, count: 1, last: some 2.5))
 	print(filled(1, start: [7]))
 	[]?int maybe = filled(none, count: 1)
 	print(maybe)
@@ -78,4 +74,7 @@ void main() {
 	report()
 	report(how: (): print("own"))
 	run(report)
+	int n = 0
+	while below(n): n += 1
+	print(n)
 }

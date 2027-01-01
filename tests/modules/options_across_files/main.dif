@@ -8,7 +8,7 @@ int start(): 2
 void main() {
 	str port = "a variable of the caller"
 	print(http.open("a.de"))
-	print(http.open("a.de", limit: LIMIT, mode: http.Mode.Slow(start())))
+	print(http.open("a.de", limit: LIMIT, mode: Slow(start())))
 	print(http.open("a.de", mode: Fast))
 	print(port)
 	http.Conn c = http.Conn{host: "b.de"}

@@ -14,24 +14,18 @@ struct Server {
 
 str connect(str host, int port = PORT, bool tls = true): "{host}:{port} {tls}"
 
-str everything(int n = -1, ?str remark = none, []int xs = [], Level level = Low, []str tags = TAGS): "{n} {remark} {xs} {level} {tags}"
-
-int add(int x, int by = 1) {
-	return x + by
+str everything(int n = -1, ?str remark = none, []int xs = [], Level level = Low, []str tags = TAGS) {
+	return "{n} {remark} {xs} {level} {tags}"
 }
 
-str Server.show(str mark = "-", int width = 3) {
-	return "{mark}{self.name.pad_left(width)}{mark}{self.load}"
-}
+int add(int x, int by = 1): x + by
 
-void Server.grow(mut self, int by = 10, int times = 1) {
-	self.load += by * times
-}
+str Server.show(str mark = "-", int width = 3): "{mark}{self.name.pad_left(width)}{mark}{self.load}"
+
+void Server.grow(mut self, int by = 10, int times = 1): self.load += by * times
 
 void fill(mut []int xs, int value = 7, int count = 2) {
-	for int i in range(count) {
-		xs.push(value + i)
-	}
+	for int i in range(count): xs.push(value + i)
 }
 
 // the option changes its own copy
@@ -42,22 +36,16 @@ void fill(mut []int xs, int value = 7, int count = 2) {
 }
 
 int count_down(int n, int step = 1, str trace = "") {
-	if n <= 0 {
-		return trace.len()
-	}
+	if n <= 0: return trace.len()
 	return count_down(n - step, step: step, trace: "{trace}.")
 }
 
 int!str parse(str text, int base = 10) {
-	if text == "" {
-		return err "empty"
-	}
+	if text == "": return err "empty"
 	return text.len() * base
 }
 
-int!str sum(str a, str b) {
-	return add(try parse(a), by: try parse(b, base: 2))
-}
+int!str sum(str a, str b): add(try parse(a), by: try parse(b, base: 2))
 
 bool over(int n, int limit = 5): n > limit
 
@@ -77,7 +65,7 @@ void main() {
 	print(connect("a.de", tls: false, port: 80))
 	print(everything())
 	print(everything(xs: [1, 2], level: High(3), remark: "x", n: 4))
-	print(everything(level: Level.High(1), tags: []))
+	print(everything(level: High(1), tags: []))
 	print(connect(
 		"b.de",
 		port: add(1, by: 2), // behind an option
@@ -102,26 +90,20 @@ void main() {
 	print(sum("ab", ""))
 	print(add(1, by: parse("") ?? 40))
 
-	if over(6) {
-		print("over")
-	}
+	if over(6): print("over")
 	if over(6, limit: 9): print("never")
-	while over(xs.len(), limit: 2) {
-		_ = xs.pop()
-	}
-	for int x in longer(xs, more: [9]) {
-		print(x)
-	}
+	while over(xs.len(), limit: 2): _ = xs.pop()
+	for int x in longer(xs, more: [9]): print(x)
 	switch add(1, by: 1) {
-		case 2: print("two")
-		default: print("other")
+	case 2: print("two")
+	default: print("other")
 	}
 	int chosen = if over(1, limit: 0): add(1, by: 9) else: add(1)
 	print(chosen)
 
 	print(apply(1))
 	print(apply(1, f: int y: y * 10))
-	print(apply(1, f: int y { return y - 1 }))
+	print(apply(1, f: int y: y - 1))
 	print(apply(1, f: add))
 	later()
 }
