@@ -1419,7 +1419,7 @@ impl<'a> Emitter<'a> {
         let mut c = format!("static const char *const dif_file = {};\n", self.file);
         // aborts flush both streams themselves; `_Exit` also keeps the leak check of a sanitizer quiet
         // Helpers are `static inline`; clang warns about unused ones in the main file.
-        c.push_str("#define _XOPEN_SOURCE 700\n#pragma GCC diagnostic ignored \"-Wunused-function\"\n#include <stdlib.h>\n#define DIF_EXIT _Exit\n");
+        c.push_str("#define _XOPEN_SOURCE 700\n#ifndef __TINYC__\n#pragma GCC diagnostic ignored \"-Wunused-function\"\n#endif\n#include <stdlib.h>\n#define DIF_EXIT _Exit\n");
         if tests {
             c.push_str(PANIC_SIGNAL);
         }

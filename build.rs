@@ -39,12 +39,12 @@ fn machine(which: &str) -> (String, bool) {
     (architecture.to_string(), triple.contains("-linux-"))
 }
 
-/// The choice of `dif` itself: `$CC`, else cc, gcc, clang.
+/// First the choice of `dif` itself, `$CC`; the others stand in for tcc (rt/dif_rt.c).
 fn compilers() -> Vec<String> {
-    match var("CC") {
-        cc if cc.is_empty() => ["cc", "gcc", "clang"].map(String::from).to_vec(),
-        cc => vec![cc],
-    }
+    let mut all = vec![var("CC")];
+    all.extend(["cc", "gcc", "clang"].map(String::from));
+    all.retain(|cc| !cc.is_empty());
+    all
 }
 
 /// `-fPIE` links into programs with and without a fixed address; without the checks that some
@@ -53,7 +53,8 @@ fn compile(cc: &str, object: &Path) -> bool {
     let out = Command::new(cc)
         .args(["-std=c11", "-O2", "-fPIE", "-fno-stack-protector"])
         .args(["-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=0"])
-        .args(["-fno-strict-aliasing", "-ffp-contract=off", "-c", "-o"])
+        .args(["-fno-strict-aliasing", "-ffp-contract=off"])
+        .args(["-DDIF_RT_KEPT", "-c", "-o"])
         .arg(object)
         .arg("rt/dif_rt.c")
         .output();
