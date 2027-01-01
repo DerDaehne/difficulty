@@ -103,6 +103,7 @@ link6 = '3 commands'
 link7 = '4 errors'
 link8 = '5 tests'
 link9 = '6 files'
+link10 = 'part 2'
 
 [tutorial.opening]
 title = 'A small robot'
@@ -194,8 +195,72 @@ p6 = 'Teach Rob the command <code>forget</code>. Begin with the <code>enum</code
 
 [tutorial.next]
 title = 'Where to go from here'
-p1 = 'In part 2, Rob gets a command <code>ask</code> and hands your question to an AI service.'
-p2 = 'Until then: <a href="{{source}}/blob/main/llms.txt">llms.txt</a> describes the whole language in one file, and the <a href="{{source}}/tree/main/examples">examples</a> are small programs to read and change. The six programs of this page are <a href="{{source}}/tree/main/site/tutorial">in the repository</a> too.'
+p1 = 'In <a href="ask/">part 2</a>, Rob gets a command <code>ask</code> and hands your question to an AI service.'
+p2 = '<a href="{{source}}/blob/main/llms.txt">llms.txt</a> describes the whole language in one file, and the <a href="{{source}}/tree/main/examples">examples</a> are small programs to read and change. The six programs of this page are <a href="{{source}}/tree/main/site/tutorial">in the repository</a> too.'
+
+[ask.head]
+title = 'A small robot, part 2: Rob asks an AI'
+description = 'The second part of the difficulty tutorial: the robot sends your question to an AI service with curl, and reads the answer as JSON.'
+
+[ask.nav]
+link1 = 'part 1'
+link2 = '7 answer'
+link3 = '8 request'
+link4 = '9 failures'
+
+[ask.opening]
+title = 'A small robot, part 2'
+p1 = 'Rob learns to ask an AI.'
+p2 = 'Rob gets a new command, <code>ask</code>. He sends your question to an AI service and prints the answer. This page goes on with the program from chapter 6 of <a href="../">part 1</a> and has three more chapters.'
+p3 = 'You need difficulty 0.3.0 or newer, and the program <code>curl</code>. <code>curl --version</code> shows whether you have it.'
+p4 = 'From chapter 8 on, your questions go over the network to the company behind the service, and each one may cost money. You can use a model on your own machine instead; chapter 8 says how.'
+
+[ask.answer]
+title = '7. Rob reads an answer'
+p1 = 'We begin at the end. An AI service answers with JSON, and here a fixed answer stands in the program. So you can build this part without a network and without an account.'
+p2 = 'Many services use the same form, called “chat completions”. The text is in <code>choices</code>, in the first <code>message</code>, as <code>content</code>. Three small structs describe this path. They name only a few fields. <code>json.decode</code> skips the others, such as <code>index</code>.'
+p3 = '<code>json.decode</code> takes its type from the place where the value goes. Here that is <code>Answer answer</code>. If a field is missing or has another type, you get an error and no half-filled value.'
+p4 = '<code>first()</code> gives <code>none</code> for an empty list. Both failures mean the same to Rob, so both become <code>UnclearAnswer</code>.'
+heading1 = 'If you leave out the <code>or</code>'
+p5 = 'Take <code>or UnclearAnswer</code> away behind <code>json.decode</code>.'
+p6 = '<code>read_answer</code> promises a <code>Trouble</code>, but <code>json.decode</code> fails with a <code>json.Err</code>. <code>or</code> says which trouble it is for Rob.'
+heading2 = 'Try it'
+p7 = 'Change <code>"content"</code> in the fixed answer to <code>"text"</code> and ask again. Then put it back, because a test needs it later.'
+
+[ask.request]
+title = '8. Rob asks'
+p1 = 'Now the question leaves your machine. difficulty has no HTTP of its own, so Rob starts <code>curl</code> with <code>std.process</code> and reads what it prints.'
+p2 = 'Three environment variables say whom he asks. <code>ROB_ADDRESS</code> is the full address, up to <code>/v1/chat/completions</code>. <code>ROB_MODEL</code> is the name of the model. <code>ROB_KEY</code> is your key, if the service wants one. The first two you find in the documentation of the service. Without them Rob has no brain, and everything else works as before.'
+p3 = 'The request is a struct too. <code>json.encode</code> makes JSON of it and takes care of quotes and line breaks in your question.'
+p4 = 'Every user of a machine can see the arguments of a running program. So the arguments of <code>curl</code> say only how it should work. Address, key and question go into its input: <code>--config -</code> tells <code>curl</code> to read more options from there.'
+p5 = 'Each of these options is one line with its value in quotes. Inside the quotes, <code>curl</code> reads <code>\"</code>, <code>\\</code> and <code>\n</code> as JSON does, so <code>option</code> can use <code>json.encode</code> for this as well.'
+p6 = 'The key is not a field of Rob. <code>print(rob)</code> shows every field, and the key should never appear there.'
+p7 = '<code>limit</code> stops <code>curl</code> after a minute. <code>try … or NoAnswer</code> makes one trouble of everything that can go wrong. Chapter 9 looks closer.'
+p8 = 'The answer comes from outside, and for Rob it is only text. He prints it. He never takes a command from it. <code>plain</code> also removes control characters, which could clear your terminal or change its colours.'
+heading1 = 'If you forget the unit'
+p9 = 'Write <code>limit: 60</code>. That looks like a minute.'
+p10 = 'Times are nanoseconds in difficulty. The compiler knows that nobody means 60 of them.'
+heading3 = 'Your key, or your own machine'
+p11 = 'Address, model and answer above are examples, and a small stand-in for <code>curl</code> gave the answer. Put in your own address and model. Type the key like this, and it is neither on the screen nor in the history of your shell:'
+label1 = 'Set the key'
+p12 = 'A model on your own machine needs a program that runs it. Many of them understand the same form, at an address like <code>http://localhost:8080<wbr>/v1/chat/completions</code>; the number differs. Then your questions stay on your machine and cost nothing per question, and you usually leave <code>ROB_KEY</code> out.'
+heading2 = 'Try it'
+p13 = 'Rob sends only your question, so the service does not know who it speaks for. Put a second <code>Message</code> in front, with the role <code>system</code> and the content “You are Rob, a small robot. Answer in one sentence.”'
+
+[ask.failures]
+title = '9. Rob says what went wrong'
+p1 = '“I got no answer” does not help you much. Is the key wrong, or the network down? <code>curl_trouble</code> looks at the error of <code>curl.run()</code> and picks the trouble that fits.'
+p2 = '<code>--fail</code> makes <code>curl</code> end with an error when the service refuses. The reason is then in <code>output.stderr</code>, and 401 is the number for a key that is not accepted. Everything without a sentence of its own keeps the one from <code>e.text()</code>.'
+p3 = 'What the service itself writes about an error, Rob does not show. Some services repeat a part of the key there.'
+p4 = 'The tests need no network. They check the parts around <code>curl</code>: what goes in, what comes out, and which trouble an error becomes. Below them, two things go wrong, and Rob goes on both times.'
+heading1 = 'If a value is not quoted'
+p5 = 'Write <code>"{name} = {value}"</code> in <code>option</code>, without <code>json.encode</code>, and run the tests.'
+p6 = 'The value in this test has a quote and a line break. Without <code>json.encode</code> its second line would be an option of its own: a second address, and <code>curl</code> would send your key there too. Text that another program reads always needs the quoting of that program.'
+heading2 = 'Try it'
+p7 = 'Too many questions in a short time give the number 429. Add a trouble for it, with an excuse that tells you to wait. Write the test first.'
+
+[ask.next]
+p1 = 'Rob is finished for now: {{length 9}} lines, tests included. <a href="{{source}}/blob/main/llms.txt">llms.txt</a> describes the whole language in one file, and the three programs of this page are <a href="{{source}}/tree/main/site/tutorial">in the repository</a>.'
 
 [get]
 title = 'Get it'

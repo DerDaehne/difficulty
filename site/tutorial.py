@@ -20,6 +20,16 @@ SESSIONS = {
     "talk4": ("4", f"dif run {PROGRAM}", "typed.txt", "expected.txt"),
     "talk6": ("6", "./robot", "typed.txt", "expected.txt"),
     "again6": ("6", "./robot", "typed-again.txt", "expected-again.txt"),
+    "ask7": ("7", f"dif run {PROGRAM}", "typed.txt", "expected.txt"),
+    "ask8": ("8", f"dif run {PROGRAM}", "typed.txt", "expected.txt"),
+    "refused9": ("9", f"ROB_KEY=wrong dif run {PROGRAM}", "typed.txt", "expected-refused.txt"),
+    "offline9": ("9", f"ROB_ADDRESS=https://nowhere.example/v1/chat/completions dif run {PROGRAM}", "typed.txt",
+                 "expected-offline.txt"),
+}
+# What the reader sets before the robot asks. The programs here ask tutorial/curl, which takes the place of curl.
+SETTINGS = {
+    "address8": "export ROB_ADDRESS=https://ai.example/v1/chat/completions",
+    "model8": "export ROB_MODEL=name-of-the-model",
 }
 # name: (chapter, text to replace in its program, replacement, command, exit code, text the output must contain)
 MISTAKES = {
@@ -29,6 +39,9 @@ MISTAKES = {
     "no_try": ("4", "\t\ttry self.move(steps)", "\t\tself.move(steps)", "check", 1, "result of `self.move(steps)` is never used"),
     "no_abs": ("5", "steps.abs()", "steps", "test", 1, "rob.battery = 7"),
     "no_file": ("6", "try load_memory()", "io.read_lines(MEMORY_FILE)", "check", 1, "expected []str, found []str!io.IoErr"),
+    "no_or": ("7", "json.decode(text) or UnclearAnswer", "json.decode(text)", "check", 1, "json.Err"),
+    "no_unit": ("8", "60 * time.SECOND", "60", "check", 1, "`60` is 60 nanoseconds here"),
+    "no_quotes": ("9", "{json.encode(value)}", "{value}", "test", 1, "a value cannot add an option for curl"),
 }
 # name: (folder, command, exit code, text the output must contain), in the order they run
 RUNS = {
@@ -40,6 +53,9 @@ RUNS = {
     "talk6": ("6", SESSIONS["talk6"][1], 0, None),
     "file6": ("6", "cat memory.txt", 0, "the door is locked"),
     "again6": ("6", SESSIONS["again6"][1], 0, None),
+    **{name: ("8", command, 0, "") for name, command in SETTINGS.items()},
+    "tests9": ("9", "dif test", 0, "8 passed, 0 failed"),
+    **{name: (SESSIONS[name][0], SESSIONS[name][1], 0, None) for name in ("ask7", "ask8", "refused9", "offline9")},
 }
 
 
@@ -49,7 +65,7 @@ def prepare(work):
     for name, (chapter, old, new, *_) in MISTAKES.items():
         (work / "tutorial" / name).mkdir()
         (work / "tutorial" / name / PROGRAM).write_text(with_mistake(chapter, old, new))
-    return ["cd tutorial", *(line for name in RUNS for line in run_lines(name)), "cd .."]
+    return ["cd tutorial", 'export PATH="$PWD:$PATH"', *SETTINGS.values(), *(line for name in RUNS for line in run_lines(name)), "cd .."]
 
 
 def with_mistake(chapter, old, new):

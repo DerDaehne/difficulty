@@ -25,7 +25,7 @@ ADDRESS = "https://derdaehne.github.io/difficulty/"
 # language: (its name, its folder)
 TRANSLATIONS = {"en": ("English", ""), "de": ("Deutsch", "de/")}
 # address below the folder of the language: template
-PAGES = {"": "template.html", "tutorial/": "tutorial.html"}
+PAGES = {"": "template.html", "tutorial/": "tutorial.html", "tutorial/ask/": "ask.html"}
 COPIED = ["site.css", "palette.css", "icon.svg", "rekta"]
 
 ROBOT_OUTPUT = "at 4\nat 9\nneeds 3, has 1"

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="{{language}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{text ask.head.title}}</title>
+<meta name="description" content="{{text ask.head.description}}">
+<meta name="color-scheme" content="light dark">
+{{part head.html}}
+</head>
+<body class="rk">
+<a class="skip" href="#content">{{text tutorial.nav.link1}}</a>
+
+<header class="top wrap">
+  <nav aria-label="{{text tutorial.nav.label1}}">
+    <ul class="links">
+      <li><a href="../../">difficulty</a></li>
+      <li><a href="../">{{text ask.nav.link1}}</a></li>
+      <li><a href="#answer">{{text ask.nav.link2}}</a></li>
+      <li><a href="#request">{{text ask.nav.link3}}</a></li>
+      <li><a href="#failures">{{text ask.nav.link4}}</a></li>
+    </ul>
+  </nav>
+  <nav aria-label="{{text switch.label}}">
+    <ul class="links"><li><a href="{{other_page}}" lang="{{other_language}}" hreflang="{{other_language}}">{{other_name}}</a></li></ul>
+  </nav>
+</header>
+
+<main id="content" class="rk-place" tabindex="-1">
+
+<section class="wrap tutorial-opening" aria-labelledby="title">
+  <h1 id="title">{{text ask.opening.title}}</h1>
+  <p class="lead">{{text ask.opening.p1}}</p>
+  <p>{{text ask.opening.p2}}</p>
+  <p>{{text ask.opening.p3}}</p>
+  <p>{{text ask.opening.p4}}</p>
+</section>
+
+<section class="wrap chapter" id="answer" aria-labelledby="answer-title">
+  <div class="story">
+    <h2 id="answer-title">{{text ask.answer.title}}</h2>
+    <p>{{text ask.answer.p1}}</p>
+    <p>{{text ask.answer.p2}}</p>
+    <p>{{text ask.answer.p3}}</p>
+    <p>{{text ask.answer.p4}}</p>
+  </div>
+  <div class="show">
+    {{program 7}}
+    {{shown ask7}}
+  </div>
+  <div class="more">
+    <h3 class="rk-group">{{text ask.answer.heading1}}</h3>
+    <p>{{text ask.answer.p5}}</p>
+    {{mistake no_or}}
+    <p>{{text ask.answer.p6}}</p>
+    <h3 class="rk-group">{{text ask.answer.heading2}}</h3>
+    <p>{{text ask.answer.p7}}</p>
+  </div>
+</section>
+
+<section class="wrap chapter" id="request" aria-labelledby="request-title">
+  <div class="story">
+    <h2 id="request-title">{{text ask.request.title}}</h2>
+    <p>{{text ask.request.p1}}</p>
+    <p>{{text ask.request.p2}}</p>
+    <p>{{text ask.request.p3}}</p>
+    <p>{{text ask.request.p4}}</p>
+    <p>{{text ask.request.p5}}</p>
+    <p>{{text ask.request.p6}}</p>
+    <p>{{text ask.request.p7}}</p>
+    <p>{{text ask.request.p8}}</p>
+  </div>
+  <div class="show">
+    {{program 8}}
+    {{shown address8 model8 ask8}}
+  </div>
+  <div class="more">
+    <h3 class="rk-group">{{text ask.request.heading1}}</h3>
+    <p>{{text ask.request.p9}}</p>
+    {{mistake no_unit}}
+    <p>{{text ask.request.p10}}</p>
+    <h3 class="rk-group">{{text ask.request.heading3}}</h3>
+    <p>{{text ask.request.p11}}</p>
+    <pre class="terminal" role="group" aria-label="{{text ask.request.label1}}"><code><span class="command">read -rs ROB_KEY
+</span><span class="command">export ROB_KEY
+</span></code></pre>
+    <p>{{text ask.request.p12}}</p>
+    <h3 class="rk-group">{{text ask.request.heading2}}</h3>
+    <p>{{text ask.request.p13}}</p>
+  </div>
+</section>
+
+<section class="wrap chapter" id="failures" aria-labelledby="failures-title">
+  <div class="story">
+    <h2 id="failures-title">{{text ask.failures.title}}</h2>
+    <p>{{text ask.failures.p1}}</p>
+    <p>{{text ask.failures.p2}}</p>
+    <p>{{text ask.failures.p3}}</p>
+    <p>{{text ask.failures.p4}}</p>
+  </div>
+  <div class="show">
+    {{program 9}}
+    {{shown tests9 refused9 offline9}}
+  </div>
+  <div class="more">
+    <h3 class="rk-group">{{text ask.failures.heading1}}</h3>
+    <p>{{text ask.failures.p5}}</p>
+    {{shown no_quotes}}
+    <p>{{text ask.failures.p6}}</p>
+    <h3 class="rk-group">{{text ask.failures.heading2}}</h3>
+    <p>{{text ask.failures.p7}}</p>
+  </div>
+</section>
+
+<section class="wrap" id="next" aria-labelledby="next-title">
+  <h2 id="next-title">{{text tutorial.next.title}}</h2>
+  <p class="under">{{text ask.next.p1}}</p>
+</section>
+
+</main>
+
+{{part foot.html}}
+</body>
+</html>
