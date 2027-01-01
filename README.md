@@ -29,8 +29,8 @@ difficulty runs on Linux. It turns your program into C, so it needs gcc or clang
 `sudo pacman -S gcc` on Arch. With Nix you need nothing else.
 
 A third compiler, tcc, is used only if you ask for it: `CC=tcc dif run main.dif`. It does not optimise, so
-a changed program starts sooner but then runs about two to five times slower. That is worth it while you
-write and try things out; build the finished program with gcc or clang.
+a changed program starts sooner but then runs slower, up to about eight times where it computes a lot.
+That is worth it while you write and try things out; build the finished program with gcc or clang.
 
 ### From the archive
 

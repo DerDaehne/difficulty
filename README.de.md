@@ -32,8 +32,8 @@ difficulty läuft unter Linux. Es macht aus deinem Programm C und braucht darum 
 `sudo pacman -S gcc` unter Arch. Mit Nix ist nichts weiter nötig.
 
 Einen dritten Compiler, tcc, nimmt `dif` nur auf Wunsch: `CC=tcc dif run main.dif`. Er optimiert nicht.
-Ein geändertes Programm startet damit früher, läuft dann aber etwa zwei- bis fünfmal so lang. Das lohnt
-sich beim Schreiben und Ausprobieren; das fertige Programm baust du mit gcc oder clang.
+Ein geändertes Programm startet damit früher, läuft dann aber länger, bei viel Rechnerei bis etwa
+achtmal so lang. Das lohnt sich beim Schreiben und Ausprobieren; das fertige Programm baust du mit gcc oder clang.
 
 ### Aus dem Archiv
 
