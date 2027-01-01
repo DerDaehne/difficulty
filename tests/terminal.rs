@@ -665,6 +665,9 @@ extern void __libc_free(void *);
 static atomic_int frames;
 static _Thread_local int is_result_written;
 
+/* only for dif: the shell it starts may come with an older C library */
+__attribute__((constructor)) static void keep_from_children(void) { unsetenv("LD_PRELOAD"); }
+
 ssize_t write(int fd, const void *buf, size_t n) {
 	ssize_t (*real)(int, const void *, size_t) = dlsym(RTLD_NEXT, "write");
 	const char *mark = getenv("RESULT_MARK");
