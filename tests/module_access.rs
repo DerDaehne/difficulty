@@ -853,7 +853,7 @@ fn a_generic_type_of_a_module_is_not_the_own_one_of_the_same_name() {
         "main.dif",
         at(main, "un(a", 0),
         "cannot infer `T` for `un`: no place names the type",
-        Some("declare a variable with the type first: … x = un(a.bx())"),
+        Some("declare a variable with the type first"),
     );
     assert_eq!(check(&[("main.dif", main), ("a.dif", BOXES)]), [want]);
 }
@@ -1931,8 +1931,8 @@ fn a_hint_for_a_generic_of_a_module_writes_the_bound_name() {
     assert_eq!(
         told(&[("main.dif", main), ("net/util.dif", UTIL)]),
         [
-            "main.dif:4:8 R27.type_arg_missing cannot infer `T` for `net.util.Tree.Empty`: no place names the type | declare a variable with the type first: u.Tree[…] x = u.Tree.Empty",
-            "main.dif:5:8 R27.type_arg_missing cannot infer `T` for `boxed`: no place names the type | declare a variable with the type first: u.Box[…] x = u.boxed(u.empty())",
+            "main.dif:4:8 R27.type_arg_missing cannot infer `T` for `net.util.Tree.Empty`: no place names the type | declare a variable with the type first, for example u.Tree[int] x = u.Tree.Empty",
+            "main.dif:5:8 R27.type_arg_missing cannot infer `T` for `boxed`: no place names the type | declare a variable with the type first, for example []int xs = u.empty()",
         ]
     );
 }
@@ -1955,7 +1955,7 @@ fn a_type_in_a_generic_signature_is_that_of_the_file_of_the_declaration() {
     let open = main.replace("print(q)", "print(util.open(q.first))");
     assert_eq!(
         told(&files(&open)),
-        ["main.dif:10:8 R27.type_arg_missing cannot infer `B` for `open`: no place names the type | declare a variable with the type first: b.Pair[int, …] x = util.open(q.first)"]
+        ["main.dif:10:8 R27.type_arg_missing cannot infer `B` for `open`: no place names the type | declare a variable with the type first, for example b.Pair[int, int] x = util.open(q.first)"]
     );
 }
 

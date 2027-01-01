@@ -1706,7 +1706,10 @@ impl<'a> Checker<'a> {
     /// or once, before the loop, the result that holds the list or map (R11).
     fn source(&mut self, vars: &'a [Param], iter: &'a Expr) -> Source<'a> {
         let (src, tried) = match &iter.kind {
-            ExprKind::Try(x, or) => (&**x, Some(or.as_ref())),
+            ExprKind::Try(x, or) => {
+                self.note_opened(x, Some(iter));
+                (&**x, Some(or.as_ref()))
+            }
             _ => (iter, None),
         };
         let from = |items, shown, unpacks| Source {

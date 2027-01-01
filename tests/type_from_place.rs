@@ -329,32 +329,32 @@ fn hints_name_a_place() {
         (
             "print(empty())",
             "cannot infer `T` for `empty`: no place names the type",
-            "[]… xs = empty()",
+            "[]int xs = empty()",
         ),
         (
             "print(count([]))",
             "cannot infer `T` for `count`: no place names the type",
-            "[]… xs = []",
+            "[]int xs = []",
         ),
         (
             "print(count(empty()))",
             "cannot infer `T` for `count`: no place names the type",
-            "[]… xs = empty()",
+            "[]int xs = empty()",
         ),
         (
             "print(max)",
             "cannot infer `T` for `max`: no place names the type",
-            "…(…, …) f = max",
+            "int(int, int) f = max",
         ),
         (
             "print(Tree.Empty)",
             "cannot infer `T` for `Tree.Empty`: no place names the type",
-            "Tree[…] x = Tree.Empty",
+            "Tree[int] x = Tree.Empty",
         ),
         (
             "print(half(1))",
             "cannot infer `B` for `half`: no place names the type",
-            "Pair[int, []…] x = half(1)",
+            "Pair[int, []int] x = half(1)",
         ),
         (
             "print(max[f64](3, 5))",
@@ -379,7 +379,11 @@ fn hints_name_a_place() {
             .iter()
             .map(|d| (d.msg.as_str(), d.hint.as_deref()))
             .collect();
-        let hint = format!("declare a variable with the type first: {hint}");
+        let lead = match msg.starts_with("cannot infer") {
+            true => ", for example",
+            false => ":",
+        };
+        let hint = format!("declare a variable with the type first{lead} {hint}");
         assert_eq!(got, [(msg, Some(hint.as_str()))], "{stmt}");
     }
 }
@@ -602,7 +606,6 @@ fn equality_does_not_depend_on_the_order() {
 #[test]
 fn a_place_of_another_kind_tells_nothing() {
     let more = "Pair[T, T] twin[T]() {\n\treturn twin()\n}\n\n";
-    let first = "declare a variable with the type first: ";
     let cases = [
         (
             "int k = id(2.5)",
@@ -614,7 +617,10 @@ fn a_place_of_another_kind_tells_nothing() {
             "Pair[int, str] p = twin()",
             "R27.type_arg_missing",
             "cannot infer `T` for `twin`: no place names the type",
-            Some(format!("{first}Pair[…, …] x = twin()")),
+            Some(
+                "declare a variable with the type first, for example Pair[int, int] x = twin()"
+                    .to_string(),
+            ),
         ),
         (
             "str(int) f = max",
@@ -837,4 +843,227 @@ fn an_unknown_type_does_not_hide_a_later_use_of_the_name() {
         ("R4.unknown_name", "unknown name `bar`".to_string()),
     ];
     assert_eq!(got, want);
+}
+
+/// Generic functions that may fail or give nothing, and values to call them with.
+const FALLIBLE: &str = "T!str keep[T](T x) {
+	return x
+}
+
+?T maybe[T](T x) {
+	return x
+}
+
+[]T!str decode[T](str text) {
+	return []
+}
+
+?[]T nothing[T]() {
+	return none
+}
+
+?T!str found[T]() {
+	return none
+}
+
+T!E fail[T, E](T x) {
+	return x
+}
+
+";
+
+/// `body` in a function whose result takes the failures of a `T!str` (`void!str`) or a `?T`.
+fn fallible(body: &str) -> Vec<(&'static str, String, Option<String>)> {
+    let nothing = body.contains("maybe(") || body.contains("nothing(");
+    let (ret, end) = match nothing {
+        true => ("?int", "\treturn none\n"),
+        false => ("void!str", ""),
+    };
+    let src = format!(
+        "{DECLS}{FALLIBLE}{ret} go(int n, f64 f, ?int may) {{\n\t{body}\n\tprint(x)\n{end}}}\n\nvoid main() {{\n\tprint(go(1, 2.5, 3))\n}}\n"
+    );
+    dif::check_source(&src)
+        .into_iter()
+        .map(|d| (d.id, d.msg, d.hint))
+        .collect()
+}
+
+/// `U x = try f(a)` and `U x = f(a) ?? u` take what `U!E x = f(a)` and `?U x = f(a)` take, and
+/// nothing else: a place never turns an `int` variable into a float.
+#[test]
+fn a_place_behind_try_tells_what_it_tells_the_call_alone() {
+    let types = [
+        ("int", "0"),
+        ("f64", "0"),
+        ("u8", "0"),
+        ("str", "\"\""),
+        ("[]int", "[]"),
+        ("Tree[int]", "Tree.Empty"),
+    ];
+    let args = [
+        "3",
+        "300",
+        "2.5",
+        "1 + 2",
+        "n",
+        "f",
+        "may",
+        "\"a\"",
+        "[]",
+        "[n]",
+        "Tree.Empty",
+    ];
+    let mut accepted = 0;
+    for (ty, default) in types {
+        for arg in args {
+            let alone = [
+                fallible(&format!("{ty}!str x = keep({arg})")).is_empty(),
+                fallible(&format!("?{ty} x = maybe({arg})")).is_empty(),
+            ];
+            let opened = [
+                fallible(&format!("{ty} x = try keep({arg})")).is_empty(),
+                fallible(&format!("{ty} x = try maybe({arg})")).is_empty(),
+            ];
+            let with_default = fallible(&format!("{ty} x = keep({arg}) ?? {default}")).is_empty();
+            assert_eq!(opened[0], alone[0], "{ty} x = try keep({arg})");
+            assert_eq!(with_default, alone[0], "{ty} x = keep({arg}) ?? {default}");
+            // `?T` with an optional `T` has no written type
+            if arg != "may" {
+                assert_eq!(opened[1], alone[1], "{ty} x = try maybe({arg})");
+            }
+            accepted += usize::from(alone[0]);
+        }
+    }
+    assert!(
+        (10..types.len() * args.len() / 2).contains(&accepted),
+        "{accepted}"
+    );
+}
+
+/// Where nothing names the type, the hint is a line that compiles as it stands.
+#[test]
+fn a_call_behind_try_without_a_place_gets_a_line_that_compiles() {
+    let cases = [
+        ("print(try decode(\"x\"))", "[]int xs = try decode(\"x\")"),
+        (
+            "print((try (decode(\"x\"))).len())",
+            "[]int xs = try (decode(\"x\"))",
+        ),
+        (
+            "print(decode(\"x\") ?? [1])",
+            "[]int!str xs = decode(\"x\")",
+        ),
+        ("print(nothing() ?? [1])", "?[]int x = nothing()"),
+        ("print(try nothing())", "[]int xs = try nothing()"),
+        ("print(try found())", "?int x = try found()"),
+        (
+            "print(id(try decode(\"x\")))",
+            "[]int xs = try decode(\"x\")",
+        ),
+        ("print(id(decode(\"x\")))", "[]int!str xs = decode(\"x\")"),
+        ("print(try keep([]))", "[]int x = []"),
+        ("print(try keep({}))", "map[str]int x = {}"),
+        ("print(try keep(none))", "?int x = none"),
+        (
+            "for int i in try decode(\"x\"): print(i)",
+            "[]int xs = try decode(\"x\")",
+        ),
+        ("print(try keep([[]]))", "[]int xs = []"),
+    ];
+    for (stmt, line) in cases {
+        let got = fallible(&format!("int x = 1\n\t{stmt}"));
+        let missing = got.iter().find(|m| m.0 == "R27.type_arg_missing");
+        let hint = missing.and_then(|m| m.2.as_deref()).unwrap_or_default();
+        let shown = hint.split_once("type first, for example ").map(|h| h.1);
+        assert_eq!(shown, Some(line), "{stmt}: {got:#?}");
+        let var = line
+            .split(" = ")
+            .next()
+            .unwrap()
+            .rsplit(' ')
+            .next()
+            .unwrap();
+        let rest = if var == "x" {
+            String::new()
+        } else {
+            format!("\n\tint x = {var}.len()")
+        };
+        let as_written = match line.contains("!str xs") {
+            true => format!("{line}\n\tprint(xs)\n\tint x = 1"),
+            false => format!("{line}{rest}"),
+        };
+        assert_eq!(fallible(&as_written), [], "{line}");
+    }
+}
+
+/// The error of the call is checked as before, and a place tells nothing about it.
+#[test]
+fn try_keeps_its_own_messages_at_a_place() {
+    let no_error_type = "only an argument can tell `E`: a place tells no error type";
+    let cases = [
+        (
+            "int!str x = fail(3)",
+            "R27.type_arg_missing",
+            "cannot infer `E` for `fail`: no place names the type",
+            Some(no_error_type.to_string()),
+        ),
+        (
+            "str x = try keep(3)",
+            "R27.infer_conflict",
+            "`T` is str from the place, found int",
+            None,
+        ),
+        (
+            "f64 x = try keep(n)",
+            "R8.type_mismatch",
+            "expected f64, found int",
+            Some("f64(try keep(n))".to_string()),
+        ),
+        (
+            "int x = try fail(3)",
+            "R27.type_arg_missing",
+            "cannot infer `E` for `fail`: no place names the type",
+            Some(no_error_type.to_string()),
+        ),
+        (
+            "[]int x = try decode(\"x\") or 3",
+            "R8.type_mismatch",
+            "expected str, found int",
+            None,
+        ),
+        (
+            "[]int x = try []",
+            "R12.try_operand",
+            "`try` needs a result of type T!E or ?T, found []int",
+            Some("remove try".to_string()),
+        ),
+    ];
+    for (stmt, id, msg, hint) in cases {
+        assert_eq!(fallible(stmt), [(id, msg.to_string(), hint)], "{stmt}");
+    }
+}
+
+/// An argument that waits for its own instance is not answered by the place: `T` is `?int` here,
+/// and no `keep` with `int` is written that nobody calls.
+#[test]
+fn a_waiting_argument_asks_for_no_other_instance() {
+    let main = "T!str keep[T](T x) {\n\treturn x\n}\n\nT id[T](T x) {\n\treturn x\n}\n\nvoid!str main() {\n\t?int may = 3\n\tint x = try keep(id(may)) ?? 1\n\tprint(x)\n}\n";
+    let c = dif::compile("main.dif", main.as_bytes()).unwrap();
+    assert!(c.contains("_keep_"), "{c}");
+    assert!(!c.contains("_keep_int_"), "{c}");
+}
+
+/// Behind the `:` of a `void!E` function stands a statement: no place, and none of type `void`.
+#[test]
+fn try_behind_the_colon_of_a_function_without_a_value_has_no_place() {
+    let more = format!("{FALLIBLE}void!str side(): try found()\n\n");
+    let hint = "declare a variable with the type first, for example ?int x = try found()";
+    assert_eq!(
+        messages(&more, "\tprint(side())\n"),
+        [(
+            "R27.type_arg_missing",
+            "cannot infer `T` for `found`: no place names the type".to_string(),
+            Some(hint.to_string())
+        )]
+    );
 }

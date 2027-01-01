@@ -483,15 +483,16 @@ void main() {
 ## Generics (R27)
 
 Type parameters follow the name; a method has only its receiver's
-(`A Pair[A, B].left()`). The only constraint is `ordered` (`<`, `sort`); `==`, text, `contains`
+(`A Pair[A, B].left()`). Only constraint: `ordered` (`<`, `sort`); `==`, text, `contains`
 and map keys work on every type. `void!E` is no type argument. A body is checked once as
 written; each instance is its own type and code (`Pair[int, str]`).
 
-- **Type from the place:** what the arguments leave open the place says, as for `none`, `[]`, `{}`: `[]int xs = empty()`, `Tree[int] t = Empty`,
+- **Type from the place:** for `none`, `[]`, `{}` and what arguments leave open, also through `try`, `??`:
+  `[]int xs = empty()`, `[]u8 b = try f()`, `Tree[int] t = Empty`,
   `int(int, int) f = max`, `Pair[int, str] p = Pair{first: 1, second: "a"}`. Type arguments
-  stand only in types: `max[int](3, 5)`, `Tree[int].Empty` are R27; the fix removes them if
-  every type stays the same. Else, and without a place (R27): declare a variable with the
-  type first. In `a == b` either side is the place of the other.
+  only in types: `max[int](3, 5)`, `Tree[int].Empty` are R27, the fix removes them if
+  all types stay. Else, or with no place (R27): declare a variable first.
+  In `a == b` each side is the other's place (not behind `try`).
 
 ```dif
 T max[ordered T](T a, T b): if a < b: b else: a

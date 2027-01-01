@@ -2803,7 +2803,7 @@ void save(): print("saved")
 
 void main(): print(made[int, int](save))
 -- 5:24 R27.type_arg_inferred: `[int, int]` does not belong here: the compiler finds the type itself
-   declare a variable with the type first: …() make = save
+   declare a variable with the type first: void() make = save
 ->
 T made[T](T() make): make()
 

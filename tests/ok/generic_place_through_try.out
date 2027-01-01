@@ -1,0 +1,15 @@
+ok([])
+err("empty")
+err(LoadErr.Bad("empty"))
+none
+err("empty")
+ok(2)
+[User{name: "new"}] Group{users: []} [[], [1]] {"a": []}
+0
+[] []
+ok
+[] [4] [5] [] []
+ok
+0.5 200 some(3)
+3
+ok

@@ -658,6 +658,10 @@ struct Checker<'a> {
     uses: Vec<&'a UseDecl>,
     /// The type of the place an expression is read for (a list literal, `repeat`).
     place_ty: Ty,
+    /// The operands of `try` and the left sides of `??` by their span, with the span of the `try`.
+    opened: HashMap<(u32, u32), Option<(u32, u32)>>,
+    /// The generic calls and variants whose instance the driver still has to write.
+    waiting: HashSet<(u32, u32)>,
     /// Hints for a lost change at a position (a `pop` whose list is never read again).
     lost_hints: HashMap<u32, String>,
     moves: HashSet<(u32, u32)>,
@@ -857,6 +861,8 @@ impl<'a> Checker<'a> {
             inst_args: HashMap::new(),
             uses: Vec::new(),
             place_ty: Ty::Err,
+            opened: HashMap::new(),
+            waiting: HashSet::new(),
             lost_hints: HashMap::new(),
             moves: HashSet::new(),
             hints: Vec::new(),
@@ -3243,10 +3249,13 @@ impl<'a> Checker<'a> {
                     (Ty::Err, Val::Runtime)
                 }
             },
-            ExprKind::Paren(x) => self.expr(x),
+            ExprKind::Paren(x) => {
+                self.place_ty = place;
+                self.expr(x)
+            }
             ExprKind::Unary(op, x) => self.unary(op, x, e.pos),
             ExprKind::Binary(op, l, r, opos) => {
-                let found = self.binary(op, l, r, *opos);
+                let found = self.binary(op, (l, r), *opos, place);
                 // a generic variant on the left takes its types from the right and tells none
                 if matches!(*op, "==" | "!=") && !self.types_from_other_operand(l) {
                     let left = self.exprs.get(&(l.pos.offset, l.end)).copied();
@@ -3324,7 +3333,7 @@ impl<'a> Checker<'a> {
                 self.err("R12.ok_pattern", e.pos, msg, Some(hint));
                 (Ty::Err, Val::Runtime)
             }
-            ExprKind::Try(x, or) => self.try_expr(e, x, or.as_ref()),
+            ExprKind::Try(x, or) => self.try_expr(e, x, or.as_ref(), place),
             ExprKind::Index(base, idx, _) => {
                 let (bt, _) = self.rvalue(base);
                 self.index_of(e, (base, bt), idx, false)
@@ -3378,9 +3387,18 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn binary(&mut self, op: &'static str, l: &'a Expr, r: &'a Expr, opos: Pos) -> (Ty, Val) {
+    fn binary(
+        &mut self,
+        op: &'static str,
+        (l, r): (&'a Expr, &'a Expr),
+        opos: Pos,
+        place: Ty,
+    ) -> (Ty, Val) {
         let before = self.diags.len();
-        let found = self.both_operands(op, l, r, opos);
+        let found = match op {
+            "??" => self.coalesce(l, r, opos, place),
+            _ => self.both_operands(op, l, r, opos),
+        };
         if self.reported_root(l) || self.reported_root(r) {
             self.drop_placeless(before);
         }
@@ -3398,9 +3416,6 @@ impl<'a> Checker<'a> {
             let known = self.cond(l, op) != Val::Runtime;
             let known = self.cond(r, op) != Val::Runtime && known;
             return (Ty::Bool, if known { Val::Known } else { Val::Runtime });
-        }
-        if op == "??" {
-            return self.coalesce(l, r, opos);
         }
         let placeless = |e: &Expr| {
             let mut e = e;
@@ -4976,10 +4991,25 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// The `?T` or `T!E` in `try x` and `x ?? y`, where its `T` stands at `place`: the place
+    /// tells the type parameters of a generic call as it would for the call alone (R27).
+    fn operand(&mut self, x: &'a Expr, around: Option<&Expr>, place: Ty) -> Ty {
+        self.note_opened(x, around);
+        // behind the `:` of a `void!E` function stands a statement, which has no place
+        self.place_ty = if place == Ty::Void { Ty::Err } else { place };
+        self.rvalue(x).0
+    }
+
+    fn note_opened(&mut self, x: &Expr, around: Option<&Expr>) {
+        let x = x.without_parens();
+        let around = around.map(|e| (e.pos.offset, e.end));
+        self.opened.insert((x.pos.offset, x.end), around);
+    }
+
     /// `a ?? b` (R12).
-    fn coalesce(&mut self, l: &'a Expr, r: &'a Expr, opos: Pos) -> (Ty, Val) {
+    fn coalesce(&mut self, l: &'a Expr, r: &'a Expr, opos: Pos, place: Ty) -> (Ty, Val) {
         self.uses_2b = true;
-        let (lt, _) = self.rvalue(l);
+        let lt = self.operand(l, None, place);
         let inner = match self.inner(lt) {
             Some(t) if t != Ty::Void => t,
             _ if lt == Ty::Err => {
@@ -5032,9 +5062,15 @@ impl<'a> Checker<'a> {
     }
 
     /// `try x` and `try x or e` (R12, R18).
-    fn try_expr(&mut self, e: &'a Expr, x: &'a Expr, or: Option<&'a TryOr>) -> (Ty, Val) {
+    fn try_expr(
+        &mut self,
+        e: &'a Expr,
+        x: &'a Expr,
+        or: Option<&'a TryOr>,
+        place: Ty,
+    ) -> (Ty, Val) {
         self.uses_2b = true;
-        let (xt, _) = self.rvalue(x);
+        let xt = self.operand(x, Some(e), place);
         let callee = self.last_callee;
         self.try_with(e, xt, callee, or)
     }

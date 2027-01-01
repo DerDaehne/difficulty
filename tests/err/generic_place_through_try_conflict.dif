@@ -1,0 +1,7 @@
+// expect: error[R27] 5:19
+T!str keep[T](T x): x
+
+void!str main() {
+	str x = try keep(3)
+	print(x)
+}

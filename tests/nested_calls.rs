@@ -148,12 +148,10 @@ fn equality_in_twenty_equalities_is_checked_in_time() {
 /// The columns are those of the innermost expression, or of the outermost call.
 #[test]
 fn an_error_deep_inside_is_one_message() {
-    let declare = "declare a variable with the type first: ";
     let mut wrong: Vec<(String, Message)> = Vec::new();
     for depth in [6, 40] {
         let inner = 8 + 3 * depth as u32;
         let print = |x: &str| format!("print({} + n)", nested(depth, "id(", x, ")"));
-        let no_type = nested(depth, "id(", "n + \"a\"", ")");
         wrong.extend([
             (
                 print("m"),
@@ -164,7 +162,7 @@ fn an_error_deep_inside_is_one_message() {
                 (
                     "R27.type_arg_missing",
                     8,
-                    Some(format!("{declare}… x = {no_type}")),
+                    Some("declare a variable with the type first".into()),
                 ),
             ),
             (

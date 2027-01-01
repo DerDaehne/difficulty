@@ -10,8 +10,15 @@ you; what is left, the compiler reports with a hint.
 - `process` starts other programs: `process.run(["git", "status"])` gives the output. `process.Command` also takes
   a text as input and a time limit. Every way to fail is an error value of its own, and there is no shell in between.
 
+**The language**
+
+- The type on the left reaches a generic call behind `try` and before `??`: with `[]T!str decode[T](str text)`,
+  `[]User users = try decode(text)` works, and so does `decode(text) ?? []`. `return`, arguments and fields count too.
+
 **Messages**
 
+- Where nothing names the type of a generic call, the hint is a line that compiles:
+  `declare a variable with the type first, for example []int xs = try decode(text)`.
 - `time.sleep(5)` and `limit: 5` of a `process.Command` are errors: a number below a million without a unit is
   nanoseconds, and surely meant otherwise. The hint names `5 * time.SECOND` and `5 * time.MILLISECOND`.
 - After `rob = Robot{…}` without a type, only the missing type is reported, no longer every use of `rob`.

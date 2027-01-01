@@ -214,6 +214,27 @@ struct Shape<'s> {
     plain: String,
     /// The variable of a hint; empty for the usual one.
     var: &'static str,
+    /// The `try` expression around the call, written like `plain`.
+    tried: Option<String>,
+}
+
+/// The `T` of the written type `?T` or `T!E`, as a declaration writes it.
+fn opened_text(text: &str) -> &str {
+    let mut parser = PatParser {
+        s: text,
+        names: &[],
+        declared: &|_| (0, String::new()),
+    };
+    let optional = parser.eat('?');
+    parser.base();
+    let value = &text[..text.len() - parser.s.len()];
+    let value = match value.strip_prefix('?') {
+        // `?T!E` is `(?T)!E`
+        Some(inner) if optional && !parser.eat('!') => inner,
+        _ => value,
+    };
+    let inner = value.strip_prefix('(').and_then(|v| v.strip_suffix(')'));
+    inner.unwrap_or(value)
 }
 
 impl<'a> Checker<'a> {
@@ -1119,7 +1140,7 @@ impl<'a> Checker<'a> {
             }
             match names.iter().position(|n| *n == word) {
                 Some(i) => match binds[i] {
-                    None | Some((Ty::Void, _)) => out.push('…'),
+                    None => out.push('…'),
                     Some((t, _)) => out.push_str(&self.code_ty(self.lit_default(t))),
                 },
                 None => out.push_str(&word),
@@ -1133,7 +1154,8 @@ impl<'a> Checker<'a> {
         out
     }
 
-    /// `declare a variable with the type first: []int xs = empty()`.
+    /// `declare a variable with the type first: []int xs = empty()`. Where a type is open the line
+    /// is an example with `int`, so that it compiles.
     fn declare_first(
         &self,
         ty: &str,
@@ -1148,8 +1170,13 @@ impl<'a> Checker<'a> {
             "" => "x",
             v => v,
         };
-        let ty = self.spell(&ty);
-        format!("declare a variable with the type first: {ty} {var} = {value}")
+        let lead = if ty.contains('…') {
+            ", for example"
+        } else {
+            ":"
+        };
+        let ty = self.spell(&ty.replace('…', "int"));
+        format!("declare a variable with the type first{lead} {ty} {var} = {value}")
     }
 
     /// The hint where the type parameters `open` of `s` have no type, or without the written
@@ -1178,8 +1205,76 @@ impl<'a> Checker<'a> {
                 let (ty, name) = &s.params[*j];
                 self.declare_first(ty, &s.names, binds, name, self.text(strip(a)))
             }
-            None => self.declare_first(&s.ret_text, &s.names, binds, s.var, &s.plain),
+            None => match (&s.tried, &s.ret) {
+                (Some(line), Pat::Res(v, _) | Pat::Opt(v))
+                    if open.iter().all(|i| mentions(v, *i)) =>
+                {
+                    self.declare_first(opened_text(&s.ret_text), &s.names, binds, s.var, line)
+                }
+                _ => self.declare_first(&s.ret_text, &s.names, binds, s.var, &s.plain),
+            },
         }
+    }
+
+    /// The hint where the type parameters `open` have no type at all: a line that compiles, for
+    /// the argument that lacks its own place, else for the value.
+    fn missing_type_hint(
+        &self,
+        s: &Shape,
+        pairs: &[(usize, &Expr)],
+        binds: &Binds,
+        open: &[usize],
+    ) -> String {
+        let tells = |j: usize| open.iter().any(|i| mentions(&s.pats[j], *i));
+        for (j, a) in pairs.iter().filter(|(j, _)| tells(*j)) {
+            let a = strip(a);
+            let example = match &a.without_parens().kind {
+                ExprKind::ListLit(v) if v.is_empty() => "[]int",
+                ExprKind::MapLit(v) if v.is_empty() => "map[str]int",
+                ExprKind::NoneVal => "?int",
+                _ => {
+                    return self
+                        .placeless_hint(a)
+                        .unwrap_or_else(|| "declare a variable with the type first".to_string())
+                }
+            };
+            if matches!(s.pats[*j], Pat::Param(_)) {
+                let (name, value) = (s.params[*j].1, self.text(a));
+                return format!(
+                    "declare a variable with the type first, for example {example} {name} = {value}"
+                );
+            }
+        }
+        if let Pat::Res(value, error) = &s.ret {
+            let only_error = |i: &&usize| mentions(error, **i) && !mentions(value, **i);
+            if let Some(i) = open.iter().find(only_error) {
+                let name = s.names[*i];
+                return format!("only an argument can tell `{name}`: a place tells no error type");
+            }
+        }
+        self.place_hint(s, pairs, binds, binds, open)
+    }
+
+    /// The hint of the value inside the argument `a` that had no place when it was looked at.
+    fn placeless_hint(&self, a: &Expr) -> Option<String> {
+        let look = self.looks.get(&(a.pos.offset, a.end))?;
+        let placeless = |d: &&Diag| {
+            matches!(
+                d.id,
+                "R27.type_arg_missing" | "R8.empty_list_place" | "R8.empty_map_place"
+            )
+        };
+        look.errors.iter().find(placeless)?.hint.clone()
+    }
+
+    /// Does an argument that would tell an open type parameter still wait for its own instance?
+    /// Until then the place would answer for it, and ask for an instance nobody calls.
+    fn waits_for_argument(&self, pats: &[Pat], pairs: &[(usize, &Expr)], binds: &Binds) -> bool {
+        let open = untold(binds);
+        pairs.iter().any(|(j, a)| {
+            open.iter().any(|i| mentions(&pats[*j], *i))
+                && (self.waiting.iter()).any(|(from, to)| a.pos.offset <= *from && *to <= a.end)
+        })
     }
 
     /// The types written at `ts` by type parameter: all of them, or only those of `result_only`,
@@ -1329,6 +1424,16 @@ impl<'a> Checker<'a> {
         let names: Vec<&str> = g.tparams.iter().map(|p| p.name.as_str()).collect();
         let pnames: Vec<&str> = g.params.iter().map(|p| p.name.as_str()).collect();
         let home = self.module_at(g.pos);
+        let plain = format!(
+            "{}{}",
+            self.span(e.pos.offset, base.end),
+            self.span(f.end, e.end)
+        );
+        let opened = self.opened.get(&(e.pos.offset, e.end)).copied();
+        let tried = opened.flatten().map(|(from, to)| {
+            let (before, after) = (self.span(from, e.pos.offset), self.span(e.end, to));
+            format!("{before}{plain}{after}")
+        });
         let shape = Shape {
             params: (g.params.iter())
                 .map(|p| (self.text_from(home, &p.ty.name, &names), p.name.as_str()))
@@ -1338,12 +1443,9 @@ impl<'a> Checker<'a> {
                 .collect(),
             ret: self.pat(home, &g.ret.name, &names),
             ret_text: self.text_from(home, &g.ret.name, &names),
-            plain: format!(
-                "{}{}",
-                self.span(e.pos.offset, base.end),
-                self.span(f.end, e.end)
-            ),
+            plain,
             var: "",
+            tried,
             names,
         };
         let (names, pats, ret) = (&shape.names, &shape.pats, &shape.ret);
@@ -1365,6 +1467,9 @@ impl<'a> Checker<'a> {
         let mut binds = told.clone();
         for (b, w) in binds.iter_mut().zip(written.iter().flatten()) {
             *b = w.or(*b);
+        }
+        if opened.is_some() && self.waits_for_argument(pats, &pairs, &binds) {
+            return (Ty::Err, Val::Runtime);
         }
         if !self.fill_from_place(ret, place, names, &pairs, &mut binds) {
             return (Ty::Err, Val::Runtime);
@@ -1398,7 +1503,7 @@ impl<'a> Checker<'a> {
                 "cannot infer `{}` for `{}`: no place names the type",
                 names[i], g.name
             );
-            let hint = self.place_hint(&shape, &pairs, &told, &binds, &open);
+            let hint = self.missing_type_hint(&shape, &pairs, &binds, &open);
             self.err("R27.type_arg_missing", base.pos, msg, Some(hint));
             return (Ty::Err, Val::Runtime);
         }
@@ -1441,6 +1546,7 @@ impl<'a> Checker<'a> {
         pos: Pos,
     ) -> (Ty, Val) {
         let Some(id) = self.fn_instance(name, &tys, pos) else {
+            self.waiting.insert((e.pos.offset, e.end));
             // the arguments may still ask for instances of their own
             for a in args {
                 self.peek_ty(a);
@@ -1574,6 +1680,7 @@ impl<'a> Checker<'a> {
             ret_text: ty_text,
             plain: format!("{name}{}", self.span(base.end, e.end)),
             var: if no_values { "f" } else { "" },
+            tried: None,
             names,
         };
         let (names, pats) = (&shape.names, &shape.pats);
@@ -1627,7 +1734,7 @@ impl<'a> Checker<'a> {
                 "cannot infer `{}` for `{said}.{m}`: no place names the type",
                 names[i]
             );
-            let hint = self.place_hint(&shape, &pairs, &told, &binds, &open);
+            let hint = self.missing_type_hint(&shape, &pairs, &binds, &open);
             self.err("R27.type_arg_missing", base.pos, msg, Some(hint));
             return Some((Ty::Err, Val::Runtime));
         }
@@ -1663,6 +1770,7 @@ impl<'a> Checker<'a> {
         );
         let t = self.generic_type(self.declaration(self.cur_mod, name), tys, &raw, base.pos);
         let Ty::Named(eid) = t else {
+            self.waiting.insert((e.pos.offset, e.end));
             if let Some(args) = args {
                 for a in args {
                     self.peek_ty(a);
@@ -1843,6 +1951,7 @@ impl<'a> Checker<'a> {
             ret_text: self.text_from(home, &fty, &names),
             plain: name.clone(),
             var: "f",
+            tried: None,
             names,
         };
         let (names, fty) = (&shape.names, &shape.ret_text);
