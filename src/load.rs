@@ -220,7 +220,8 @@ impl Loader<'_> {
         }
     }
 
-    /// The modules of the standard library that are files, behind those of the program.
+    /// The modules of the standard library that are files, behind those of the program, each in
+    /// front of those it uses itself.
     fn add_standard_files(&mut self) {
         for &std in std_text::WHOLE {
             let Some(text) = self.source.standard(std) else {

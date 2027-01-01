@@ -14,6 +14,9 @@ you; what is left, the compiler reports with a hint.
 
 **The standard library**
 
+- `std.http` gets and sends data: `str page = try http.get(url)`, `Weather now = try http.get_json(url)`, and `http.Request` for
+  headers, other methods and a body. Every request has a time limit, a status of 400 and above is an error, and no header follows a
+  redirect to another server. It needs the program `curl` (7.81 or newer).
 - `std.cli` reads the command line into a struct and writes the help: `Options options = cli.options()`. A field without a default
   is an argument, one with a default is an option: `int max_size = 10` is `--max-size 5`. The comments above the fields are the
   text of `--help`. A wrong call ends with exit code 2 and one line that names the way out: ``there is no option `--lmit`; did

@@ -1,0 +1,357 @@
+// Gets data from the web and sends it, over http and https.
+//
+// Nothing waits for ever: a request ends after 30 seconds unless its `limit` says otherwise. A status
+// of 400 and above is an error, not an answer.
+//
+// Redirects are followed only for a plain GET without headers, body or password in the address, so
+// that no secret reaches another server, and never from https to http.
+//
+// It needs the program `curl`, version 7.81 or newer. Proxies come from the environment, as for other
+// programs: `https_proxy`, `http_proxy`, `all_proxy`, `no_proxy`. Certificates are always checked.
+//
+// ```dif
+// use std.http
+//
+// struct Weather {
+// 	f64 temperature
+// }
+//
+// f64!http.Err temperature(str server) {
+// 	Weather now = try http.get_json("{server}/weather")
+// 	return now.temperature
+// }
+//
+// // `str page = try http.get(url)` gives the text as it is.
+// str!http.Err turn_on(str url, str key) {
+// 	map[str]str headers = {"x-api-key": key}
+// 	http.Response response = try http.Request{url, method: "PUT", headers, body: "on"}.send()
+// 	return "{response.status}: {response.body}"
+// }
+//
+// void main() {
+// 	print(temperature("example.com") ?? -1.0) // -1
+// 	str answer = switch turn_on("example.com/lamp", "secret") {
+// 	case ok text: text
+// 	case err Status(_, response): "refused with status {response.status}"
+// 	case err e: e.text()
+// 	}
+// 	print(answer) // cannot send the request: the address lacks http:// or https://
+// }
+// ```
+
+use std.json
+use std.os
+use std.process
+use std.time
+
+// What to send: `http.Request{url, headers: {"authorization": "Bearer {key}"}}.send()`.
+pub struct Request {
+	// with `http://` or `https://` in front; blanks and the like as `%20`
+	str url
+	str method = "GET"
+	map[str]str headers = {}
+	// sent as UTF-8; without a header `content-type` it is `text/plain`
+	str body = ""
+	// the longest time for everything, in nanoseconds; a connection has to stand after 10 seconds
+	int limit = 30 * time.SECOND
+	// the most bytes of an answer, unpacked: 50 MB hold any usual page and fit a small computer
+	int max_size = 50_000_000
+}
+
+// What the server answered.
+pub struct Response {
+	int status
+	// The names are in small letters. Values of a name that comes twice stand behind each other,
+	// with `, ` between them, those of `set-cookie` with a line end.
+	map[str]str headers
+	str body
+}
+
+// Why there is no answer, or not the one that was asked for. `host` is the server, with its port
+// if the address names one.
+pub enum Err {
+	// nothing was sent: the address, a header or the method is wrong
+	BadRequest(str reason)
+	UnknownHost(str host)
+	// nobody listens there, or the server cannot be reached
+	NoConnection(str host)
+	// no connection after 10 seconds, or no whole answer within `limit`
+	TimedOut(str host)
+	// no safe connection: the certificate is wrong, or the server does not speak TLS
+	Insecure(str host, str reason)
+	// the server answered with 400 or above; its text is `response.body`
+	Status(str host, Response response)
+	// the server points to `target`, and that is not followed; empty if it names none
+	Redirected(str host, str target)
+	// more than `max_size` bytes
+	TooLarge(str host, int max_size)
+	InvalidUtf8(str host)
+	// the answer is not the JSON that was asked for
+	BadJson(str host, json.Err error)
+	// a program that this module needs is not installed
+	Missing(str program)
+	Other(str host, str reason)
+}
+
+// The body of the page or file at the address.
+pub str!Err get(str url) {
+	Response response = try Request{url}.send()
+	return response.body
+}
+
+// JSON from the address, read into the type of the place: `Weather now = try http.get_json(url)`.
+pub T!Err get_json[T](str url): fetch_json(Request{url})
+
+// Sends the request and reads the JSON of the answer: for a GET with headers, where `get_json`
+// takes only an address.
+pub T!Err fetch_json[T](Request request) {
+	Response response = try request.send()
+	T!json.Err value = json.decode(response.body)
+	return switch value {
+	case ok answer: answer
+	case err e: err BadJson(host_of(request.url), e)
+	}
+}
+
+// Sends the value as JSON, with POST unless the request names another method, and reads the JSON
+// of the answer: `Answer a = try http.post_json(http.Request{url}, question)`.
+pub T!Err post_json[T, V](Request request, V value) {
+	if request.body != "": return err BadRequest("post_json writes the body itself, leave it out")
+	Request sending = request
+	sending.body = json.encode(value)
+	if request.method == "GET": sending.method = "POST"
+	if !has_header(request, "content-type"): sending.headers["content-type"] = "application/json"
+	return fetch_json(sending)
+}
+
+const int MAX_REDIRECTS = 10
+
+// Sends the request and waits for the whole answer. A `limit` or `max_size` of 0 or less aborts.
+Response!Err Request.send() {
+	if self.limit <= 0: os.panic("send: a limit of {self.limit} nanoseconds is not more than 0")
+	if self.max_size <= 0: os.panic("send: a max_size of {self.max_size} bytes is not more than 0")
+	?str mistake = mistake_in(self)
+	if mistake != none: return err BadRequest(mistake ?? "")
+	int start = time.ticks()
+	Request step = self
+	for int _ in range(MAX_REDIRECTS) {
+		Response!Err answer = exchange(step)
+		?str target = target_to_follow(self, step.url, answer)
+		if target == none: return answer
+		step.url = target ?? ""
+		step.limit = self.limit - (time.ticks() - start)
+		if step.limit <= 0: return err TimedOut(host_of(step.url))
+	}
+	return exchange(step)
+}
+
+// Headers, a body and a password may be secret: they only go where the program sends them.
+?str target_to_follow(Request first, str from, Response!Err answer) {
+	bool plain = first.method == "GET" && first.headers.len() == 0 && first.body == ""
+	if !plain || authority_of(first.url).contains("@"): return none
+	switch answer {
+	case err Redirected(_, target):
+		bool less_safe = is_https(from) && !is_https(target)
+		return if less_safe || mistake_in_url(target) != none: none else: target
+	default: return none
+	}
+}
+
+// ---- what is wrong with a request, never with a value of it ----
+
+?str mistake_in(Request request) {
+	?str in_url = mistake_in_url(request.url)
+	if in_url != none: return in_url
+	if !is_token(request.method): return "the method is not one word"
+	if request.method == "HEAD" && request.body != "": return "HEAD takes no body"
+	for str name, str value in request.headers {
+		if !is_token(name): return "the name of a header is empty or has a character that it cannot have"
+		if value.runes().any(rune c: is_control(c) && c != '\t') {
+			return "the header `{name}` has a line break or another control character"
+		}
+	}
+	return none
+}
+
+?str mistake_in_url(str url) {
+	if !is_https(url) && !url.lower().starts_with("http://") {
+		return "the address lacks http:// or https://"
+	}
+	if host_of(url) == "": return "the address names no server"
+	if url.runes().any(rune c: c == ' ' || is_control(c)) {
+		return "the address has a blank or a control character, write a blank as %20"
+	}
+	return none
+}
+
+bool is_https(str url): url.lower().starts_with("https://")
+
+bool is_control(rune c): c < ' ' || '\u{7F}' <= c <= '\u{9F}'
+
+// The names of headers and methods in HTTP.
+bool is_token(str name) {
+	return name != "" && name.runes().all(rune c {
+		return '!' <= c <= '~' && !"\"(),/:;<=>?@[\\]\{\}".contains(str(c))
+	})
+}
+
+// The server and port, without the user and password in front of them.
+str host_of(str url): authority_of(url).split("@").last() ?? ""
+
+str authority_of(str url) {
+	str rest = url.slice((url.find("://") ?? -3) + 3)
+	for str end in ["/", "?", "#"]: rest = rest.split(end)[0]
+	return rest
+}
+
+// ---- one request and its answer, by way of curl ----
+
+// The shell hands the lines up to the first empty one to curl as its options and leaves the rest of
+// the input, the body, for curl to read as the file 3. So nothing secret is an argument or in a file,
+// and nothing in a body can become an option. Options cannot hold a body: curl before 8.2 takes
+// lines of 100 KB. `head` ends an answer that grows too large; curl before 8.4 only looks at the
+// size that the server states.
+const str SCRIPT = `
+	command -v curl >/dev/null || exit 127
+	unset options
+	options=$(while IFS= read -r line && [ -n "$line" ]; do printf '%s\n' "$line"; done)
+	exec 3<&0
+	printf '%s\n' "$options" | curl -q --config - | head -c "$1"
+	`
+
+const int CONNECTION_SECONDS = 10
+
+Response!Err exchange(Request request) {
+	str host = host_of(request.url)
+	[]str args = ["/bin/sh", "-c", SCRIPT, "sh", "{request.max_size.min(1 << 62) + 1}"]
+	str input = options(request).join("\n") + "\n\n" + request.body
+	switch (process.Command{args, input, limit: request.limit}).run() {
+	case ok output: return answer_of(request, output)
+	case err Failed(_, code, _): return err(if code == 127: Missing("curl") else: no_result(host))
+	case err TimedOut: return err TimedOut(host)
+	case err InvalidUtf8: return err InvalidUtf8(host)
+	case err e: return err Other(host, e.text())
+	}
+}
+
+Err no_result(str host): Other(host, "the transfer ended without a result")
+
+[]str options(Request request) {
+	[]str lines = ["silent", "globoff", "compressed"]
+	lines.push(option("proto", "=http,https"))
+	lines.push(option("url", request.url))
+	lines.push(option("connect-timeout", "{CONNECTION_SECONDS}"))
+	// The limit of the process ends curl too, except if this program is killed before.
+	lines.push(option("max-time", "{request.limit / time.SECOND + 1}"))
+	lines.push(option("max-filesize", "{request.max_size}"))
+	lines.push(option("dump-header", "/dev/stderr"))
+	lines.push(option("write-out", "%\{stderr\}\n%\{exitcode\} %\{http_code\} %\{redirect_url\}"))
+	lines.push(if request.method == "HEAD": "head" else: option("request", request.method))
+	// Else curl waits a second for servers that do not know it.
+	lines.push(option("header", "Expect:"))
+	if !has_header(request, "user-agent"): lines.push(option("user-agent", "difficulty"))
+	if request.body != "" || ["POST", "PUT", "PATCH"].contains(request.method) {
+		lines.push(option("data-binary", if request.body == "": "" else: "@/dev/fd/3"))
+		str kind = if request.body == "": "" else: " text/plain; charset=utf-8"
+		if !has_header(request, "content-type"): lines.push(option("header", "Content-Type:" + kind))
+	}
+	for str name, str value in request.headers {
+		lines.push(option("header", if value.trim() == "": name + ";" else: "{name}: {value}"))
+	}
+	return lines
+}
+
+str option(str name, str value) {
+	str escaped = value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+	return "{name} = \"{escaped}\""
+}
+
+bool has_header(Request request, str name): request.headers.keys().any(str key: key.lower() == name)
+
+// `output.stderr`: the headers as they came, then a line with the exit code of curl, the status and
+// the target of a redirect.
+Response!Err answer_of(Request request, process.Output output) {
+	str host = host_of(request.url)
+	[]str lines = output.stderr.lines()
+	[]str end = (lines.pop() ?? "").split(" ")
+	if end.len() != 3: return err no_result(host)
+	if output.stdout.len() > request.max_size: return err TooLarge(host, request.max_size)
+	int code = end[0].parse_int() ?? -1
+	if code != 0: return err failure(request, code)
+	str body = if request.method == "HEAD": "" else: output.stdout
+	Response response = Response{status: end[1].parse_int() ?? 0, headers: last_headers(lines), body}
+	if response.status >= 400: return err Status(host, response)
+	if [301, 302, 303, 307, 308].contains(response.status): return err Redirected(host, end[2])
+	return response
+}
+
+// The exit codes of curl never change their meaning.
+Err failure(Request request, int code) {
+	str host = host_of(request.url)
+	switch code {
+	case 1, 8: return Other(host, "the answer is not HTTP")
+	case 3: return BadRequest("the address is malformed")
+	case 5: return Other(host, "the name of the proxy is unknown")
+	case 6: return UnknownHost(host)
+	case 7: return NoConnection(host)
+	case 16, 18, 52, 55, 56, 92:
+		return Other(host, "the connection broke before the whole answer was there")
+	case 28: return TimedOut(host)
+	case 35: return Insecure(host, "no TLS connection came about")
+	case 60: return Insecure(host, "its certificate is not trusted")
+	case 53, 54, 58, 59, 64, 66, 77, 80, 82, 83, 90, 91:
+		return Insecure(host, "TLS failed with code {code}")
+	case 61: return Other(host, "the answer is packed in an unknown way")
+	case 63: return TooLarge(host, request.max_size)
+	default: return Other(host, "the transfer failed with code {code}")
+	}
+}
+
+// The headers of the last answer: those of a proxy and interim ones (100, 103) come before it. What follows the empty
+// line behind them are trailers.
+map[str]str last_headers([]str lines) {
+	map[str]str headers = {}
+	bool inside = false
+	for str line in lines {
+		if !inside && line.starts_with("HTTP/") {
+			headers = {}
+			inside = true
+		} else if line == "" {
+			inside = false
+		} else if inside {
+			add_header(mut headers, line)
+		}
+	}
+	return headers
+}
+
+void add_header(mut map[str]str headers, str line) {
+	[]str parts = line.split_once(":") ?? [line, ""]
+	str name = parts[0].lower()
+	str value = parts[1].trim()
+	str between = if name == "set-cookie": "\n" else: ", "
+	headers[name] = if headers.has(name): (headers[name] ?? "") + between + value else: value
+}
+
+// The error as a sentence for the user; never with headers, a body or more of the address than the
+// server, they may be secret.
+str Err.text() {
+	switch self {
+	case BadRequest(reason): return "cannot send the request: {reason}"
+	case UnknownHost(host): return "there is no server {host}"
+	case NoConnection(host): return "no connection to {host}"
+	case TimedOut(host): return "{host} did not answer in time"
+	case Insecure(host, reason): return "no safe connection to {host}: {reason}"
+	case Status(host, response): return "{host} answered with status {response.status}"
+	case Redirected(host, target):
+		str to = if target == "": "another address" else: host_of(target)
+		return "{host} sends the request on to {to}, and that is not followed"
+	case TooLarge(host, max_size): return "the answer of {host} has more than {max_size} bytes"
+	case InvalidUtf8(host): return "the answer of {host} is not UTF-8"
+	case BadJson(host, error):
+		return "{host} did not send the expected JSON: see line {error.line}, column {error.column} of its answer"
+	case Missing(program):
+		return "{program} was not found: install it, this program needs it for the web"
+	case Other(host, reason): return "no answer from {host}: {reason}"
+	}
+}

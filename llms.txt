@@ -247,7 +247,7 @@ Output: `some(4)`, `-1`, `err(AgeErr.Negative)`, `ok 8`
   then all variants or a last `case err e:`.
 - **Text (R28)** is `some(4)`, `none`, `ok(30)`, `err(AgeErr.Negative)`, `ok` for `void!E`.
 - **`void!E main()`**: an error ends the program with `error: <text>` on stderr, exit code 1 (a panic: 2).
-  The text: `e.text()` if `E` has `str E.text()` (`io.IoErr`, `process.Err`, `json.Err` do), else as `print` shows it.
+  The text: `e.text()` if `E` has `str E.text()` (`io.IoErr`, `process.Err`, `json.Err`, `http.Err` do), else as `print` shows it.
 
 ```dif fails "HallErr.NoSeat(7)"
 enum HallErr {
@@ -370,6 +370,7 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
 
 - `cli`: the command line as a struct, with `--help` and commands: `Options o = cli.options()`. `dif doc cli`
 - `fs`: list, make, rename and remove files and folders: `[]str names = try fs.list("src")`. `dif doc fs`
+- `http`: gets and sends data, also JSON: `str page = try http.get(url)`. `dif doc http`
 - `json`: into your own types and back, or any JSON as a tree: `User u = try json.decode(text)`, `json.encode(u)`. `dif doc json`
 - `math`: pi; `sin`, `sqrt` and so on are methods of `f64`: `2.0 * math.PI`. `dif doc math`
 - `os`: arguments, environment, exit code: `[]str args = os.args()`, `os.exit(1)`. `dif doc os`

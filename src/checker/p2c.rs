@@ -8,7 +8,7 @@ use missing::interpolatable;
 
 /// The standard modules (R16).
 pub const STD_MODULES: &[&str] = &[
-    "c", "cli", "fs", "io", "json", "math", "os", "process", "random", "time",
+    "c", "cli", "fs", "http", "io", "json", "math", "os", "process", "random", "time",
 ];
 
 /// Signature of a builtin method or function (§4).
@@ -1599,13 +1599,20 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `process.Command{limit: 5}` and `command.limit = 5` stop the program after 5 nanoseconds.
+    /// `process.Command{limit: 5}` and `command.limit = 5` stop the program after 5 nanoseconds;
+    /// a `http.Request` ends as early.
     pub(super) fn limit_unit(&mut self, id: u32, field: &str, value: &'a Expr) {
         let ty = &self.types[id as usize];
         let file = &self.whole.files.list[self.module_at(ty.pos)];
-        if field == "limit" && ty.name == "Command" && file.std == Some("process") {
-            self.time_unit("R29.limit_unit", value, "`limit` stops the program at once");
+        if field != "limit" {
+            return;
         }
+        let effect = match (file.std, ty.name) {
+            (Some("process"), "Command") => "`limit` stops the program at once",
+            (Some("http"), "Request") => "`limit` ends the request at once",
+            _ => return,
+        };
+        self.time_unit("R29.limit_unit", value, effect);
     }
 
     pub(super) fn assigned_unit(&mut self, place: &'a Expr, value: &'a Expr) {

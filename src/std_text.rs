@@ -13,6 +13,7 @@ use crate::parser;
 pub(crate) const TEXTS: &[(&str, &str)] = &[
     ("cli", include_str!("../std/cli.dif")),
     ("fs", include_str!("../std/fs.dif")),
+    ("http", include_str!("../std/http.dif")),
     ("io", include_str!("../std/io.dif")),
     ("json", include_str!("../std/json.dif")),
     ("math", include_str!("../std/math.dif")),
@@ -23,7 +24,9 @@ pub(crate) const TEXTS: &[(&str, &str)] = &[
 
 /// The modules without a function that the compiler provides. The loader takes such a file into
 /// the program like a module of the program, so it may declare types too.
-pub(crate) const WHOLE: &[&str] = &["cli", "fs", "json", "math", "process", "random", "time"];
+pub(crate) const WHOLE: &[&str] = &[
+    "cli", "fs", "http", "json", "math", "process", "random", "time",
+];
 
 pub(crate) fn is_whole(module: &str) -> bool {
     WHOLE.contains(&module)
