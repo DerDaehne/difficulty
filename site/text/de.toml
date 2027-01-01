@@ -209,7 +209,7 @@ link3 = '8 Anfrage'
 link4 = '9 Fehler'
 
 [ask.opening]
-title = 'Ein kleiner Roboter, Teil 2'
+title = 'Ein kleiner Roboter, Teil&nbsp;2'
 p1 = 'Rob lernt, eine KI zu fragen.'
 p2 = 'Rob bekommt einen neuen Befehl: <code>ask</code>. Damit schickt er deine Frage an einen KI-Dienst und gibt die Antwort aus. Diese Seite macht mit dem Programm aus Kapitel 6 von <a href="../">Teil 1</a> weiter und hat drei neue Kapitel.'
 p3 = 'Du brauchst difficulty ab Version 0.3.0 und das Programm <code>curl</code>. Ob du es hast, zeigt <code>curl --version</code>.'
@@ -264,13 +264,13 @@ p1 = 'Rob ist fürs Erste fertig: {{length 9}} Zeilen, die Tests eingeschlossen.
 
 [get]
 title = 'Installieren'
-p1 = 'Version 0.2.0 läuft unter Linux, auf x86_64 und auf ARM64.'
+p1 = 'Version 0.3.0 läuft unter Linux, auf x86_64 und auf ARM64.'
 p2 = 'difficulty gibt dein Programm an den C-Compiler auf deinem Rechner weiter. Du brauchst also gcc oder clang.'
 p3 = 'Findet das Terminal <code>dif</code> danach nicht, nimm <code>~/.local/bin</code> in deinen <code>PATH</code> auf.'
 p4 = '<a href="{{source}}">Quellcode auf GitHub</a>, unter der MIT-Lizenz.'
 heading1 = 'Herunterladen'
 label1 = 'Herunterladen und entpacken'
-p5 = 'Auf ARM64 schreibst du <code>aarch64</code> statt <code>x86_64</code>, oder du nimmst <a href="{{source}}/releases/download/v0.2.0/dif-0.2.0-aarch64-linux.tar.gz">das Archiv für ARM64</a>.'
+p5 = 'Auf ARM64 schreibst du <code>aarch64</code> statt <code>x86_64</code>, oder du nimmst <a href="{{source}}/releases/download/v0.3.0/dif-0.3.0-aarch64-linux.tar.gz">das Archiv für ARM64</a>.'
 heading2 = 'Ein C-Compiler, falls du keinen hast'
 label2 = 'Einen C-Compiler installieren'
 heading3 = 'Dein erstes Programm'
