@@ -171,7 +171,7 @@ Die Texte dieser Spezifikation gelten für jeden Ausgabekanal, der **kein Termin
 | `dif doc str`, `int`, `u8`, `f64`, `rune`, `bool`, `list`, `map` | alle Methoden des Typs; `dif doc '[]T'` und `dif doc 'map[K]V'` sind dasselbe wie `list` und `map` |
 | `dif doc json.decode`, `str.split`, `json.Value`, `json.Value.at`, `print` | ein Eintrag; ein Typ mit seinen Methoden; Deklarationen mit gemeinsamem Kommentar stehen zusammen |
 
-- **Unbekannter Name.** Exit-Code 2, auf stderr eine Zeile: `` dif: there is no `jsn`; did you mean `json`? ``, `` dif: `str` has no `splt`; did you mean `str.split`? ``. Ein Vorschlag kommt, wenn ein Buchstabe fehlt, zu viel oder falsch ist oder zwei benachbarte vertauscht sind, bei längeren Namen auch bei etwas mehr. Ein Name ohne sein Modul oder seinen Typ nennt alle, die ihn haben: `` there is no `parse`; did you mean `cli.parse` or `json.parse`? ``. Ohne Vorschlag nennt die Zeile den Aufruf, der alles zeigt. Nicht öffentliche Namen gibt es für `dif doc` nicht.
+- **Unbekannter Name.** Exit-Code 2, auf stderr eine Zeile: `` dif: there is no `jsn`; did you mean `json`? ``, `` dif: `str` has no `splt`; did you mean `str.split`? ``. Ein Vorschlag kommt, wenn ein Buchstabe fehlt, zu viel oder falsch ist oder zwei benachbarte vertauscht sind, bei längeren Namen auch bei etwas mehr. Ein Name ohne sein Modul oder seinen Typ nennt alle, die ihn haben: `` there is no `parse`; did you mean `cli.parse` or `csv.parse` or `json.parse`? ``. Ohne Vorschlag nennt die Zeile den Aufruf, der alles zeigt. Nicht öffentliche Namen gibt es für `dif doc` nicht.
 - **Quelle.** Für Module in difficulty die `pub`-Deklarationen und der `//`-Block darüber. Eigene Module des Programms und C-Header zeigt `dif doc` noch nicht.
 - **`dif llms`** gibt die `llms.txt`, die zu diesem Compiler gehört, Byte für Byte aus: die Kurzreferenz der Sprache für Sprachmodelle.
 
@@ -481,6 +481,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R27.type_param_unused` |  | type parameter `…` is never used |
 | `R27.void_type_arg` |  | `…` of `…` cannot be …: `…` is only a return type |
 | `R28.no_cli_form` |  | `…` is `…`, and a command line has no form for it |
+| `R28.no_csv_form` |  | `…` cannot be a row: … |
 | `R28.no_json_form` |  | `…` has no JSON form: … |
 | `R28.ordered_missing` |  | `…` needs `…` to be ordered, found … |
 | `R28.ordered_needed` | ja | `…` needs `…` to be ordered |
@@ -2722,8 +2723,8 @@ use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;
 
 **Standardbibliothek.**
 
-- `use std.io`, `std.os`, `std.cli`, `std.fs`, `std.json`, `std.math`, `std.process`, `std.random` und `std.time` machen den Namen `io`, `os`, `cli`, `fs`, `json`, `math`, `process`, `random` bzw. `time` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.IoErr`, `io.IoErr.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.IoErr` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.IoErr`; Typen anderer Module der Standardbibliothek schreiben sie ebenso mit dem Namen, den das Programm bindet (`json.Err`, nach `as js` `js.Err`), außer ein eigenes Modul heißt so, dann mit `std.` davor; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `IoErr`, heißt der Standardtyp in Meldungen `std.io.IoErr`; in einer Datei mit `use std.io` ist `io.IoErr` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
-- Ein Modul, das nicht existiert (`use std.net`), ist `R16` am Namen, Meldung `` unknown standard module `net` ``, Hinweis `available: c, cli, fs, io, json, math, os, process, random, time`. Die Platte wird für `std.…` nie gelesen.
+- `use std.io`, `std.os`, `std.cli`, `std.csv`, `std.fs`, `std.json`, `std.math`, `std.process`, `std.random` und `std.time` machen den Namen `io`, `os`, `cli`, `csv`, `fs`, `json`, `math`, `process`, `random` bzw. `time` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.IoErr`, `io.IoErr.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.IoErr` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.IoErr`; Typen anderer Module der Standardbibliothek schreiben sie ebenso mit dem Namen, den das Programm bindet (`json.Err`, nach `as js` `js.Err`), außer ein eigenes Modul heißt so, dann mit `std.` davor; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `IoErr`, heißt der Standardtyp in Meldungen `std.io.IoErr`; in einer Datei mit `use std.io` ist `io.IoErr` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
+- Ein Modul, das nicht existiert (`use std.net`), ist `R16` am Namen, Meldung `` unknown standard module `net` ``, Hinweis `available: c, cli, csv, fs, io, json, math, os, process, random, time`. Die Platte wird für `std.…` nie gelesen.
 - Ein Teil der Funktionen ist selbst in difficulty geschrieben (`std/*.dif` im Compiler). Das ist nirgends zu sehen: Meldungen stehen am Aufruf, und ein Abbruch in einer solchen Funktion nennt die Stelle, an der das Programm sie aufruft (R14). Ganz so geschrieben sind `std.fs`, `std.json`, `std.math`, `std.process`, `std.random` und `std.time`: ihre Namen gelten wie die eines eigenen Moduls (`fs.join` ist auch ein Funktionswert, Meldungen nennen den Typ `std.fs.Info`); was sie nicht zeigen, gibt es für ein Programm nicht (`R4`).
 - Die Benutzung von `io.…`, `os.…`, `fs.…`, `json.…`, `math.…`, `process.…`, `random.…` oder `time.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file` (nach einem Alias `` `io` is imported as `sio` ``). `use std.c` bringt nur Typen und keine Funktionen (R17). Ein solcher Name oder `c` als Variable, Parameter oder Funktion ist `R4`, sobald das passende `use std.…` ohne `as` in der Datei steht.
 - Die Textform eines Typs aus einem Modul nennt ihn ohne Modul (`IoErr.NotFound("a.txt")`, R28).
@@ -5503,6 +5504,132 @@ Options:
 
 `main <command> --help` shows what a command takes.
 
+```
+
+### 4.6h `csv`
+
+`use std.csv` lädt das Modul, das Tabellen als Text liest und schreibt (R16): jede Zeile wird ein `struct` aus dem Programm (`decode`, `encode`) oder eine Liste von Texten (`parse`, `write`), und umgekehrt.
+
+```text
+struct Format {
+    rune separator = ','
+}
+
+struct Err {
+    int line
+    int column
+    ?str name
+    str reason
+}
+```
+
+| Signatur | Verhalten | Wirkung |
+|---|---|---|
+| `[]T!csv.Err csv.decode[T](str text)` | liest eine Tabelle, deren erste Zeile die Spalten nennt; `T` ist ein `struct` und kommt von der Stelle (R27): `[]Sale sales = try csv.decode(text)` | |
+| `str csv.encode[T]([]T rows)` | schreibt die Feldnamen und darunter jeden Wert | |
+| `[][]str!csv.Err csv.parse(str text)` | liest die Zellen, wie sie sind; die Namen der Spalten sind Zeile 0 | |
+| `str csv.write([][]str rows)` | schreibt Zeilen aus Zellen. Hat eine keine Zelle oder nicht so viele wie die erste, bricht es ab: `write: rows[2] has 1 cell, rows[0] has 2` (R14) | |
+| `csv.decode_with`, `encode_with`, `parse_with`, `write_with` | dasselbe mit einem `csv.Format` als zweitem Argument | |
+| `str Err.text()` | `line 3, column 2 "price": expected a number, found "x"` | |
+
+**Trennzeichen.** Ohne `csv.Format` ist es das Komma; ein deutsches Excel schreibt `;`. Es wird nie geraten. Buchstaben und Ziffern aus ASCII, `"`, `+`, `-`, `.`, `_`, Zeilenenden und U+FEFF brechen ab: `csv.Format: '7' cannot be the separator` (R14). So kann es nie in einer Zahl oder einem Feldnamen stehen.
+
+**Lesen** nach RFC 4180:
+
+- Eine Zelle steht zwischen Trennzeichen und behält alles, auch Leerraum am Rand. In `"…"` darf sie Trennzeichen und Zeilenenden enthalten, ein `"` steht darin doppelt.
+- Eine Zeile endet mit `\n` oder `\r\n`, die letzte auch ohne. Ein U+FEFF (BOM) ganz vorn und leere Zeilen am Ende zählen nicht. Eine leere Zeile dazwischen ist eine Zeile aus einer leeren Zelle.
+- Alle Zeilen haben so viele Zellen wie die erste.
+
+Fehler nennen die Zeile des Textes, in der die Zelle beginnt (eine Zelle kann mehrere haben), und die Spalte der Tabelle, beide ab 1, dazu den Namen der Spalte, wenn die erste Zeile Namen hat. Den Inhalt anderer Zellen nennt ein Fehler nie.
+
+| Text | Stelle |
+|---|---|
+| ein `"` in einer Zelle, die nicht damit beginnt; Text hinter dem schließenden `"`; ein `\r` ohne `\n` außerhalb von Anführungszeichen | das Zeichen |
+| ein `"`, das nie geschlossen wird | wo die Zelle beginnt |
+| eine Zeile mit zu wenigen oder zu vielen Zellen | der Anfang der Zeile; die erste Spalte, die fehlt oder zu viel ist |
+
+#### Zeilen als `struct`
+
+| Feld | Zelle |
+|---|---|
+| `str` | der Text, auch der leere; nichts wird abgeschnitten, `00123` behält seine Nullen |
+| `rune` | genau ein Zeichen |
+| `bool` | `true`, `false` |
+| `int`, `i8` … `u64` | was `parse_int` liest (§4.2), im Bereich des Typs |
+| `f64` | was `parse_f64` liest, auch `inf` und `NaN`; geschrieben in der Textform (R29) |
+| `enum` ohne Werte | der Name der Variante, `Red` |
+| `?T` | eine leere Zelle ist `none`, sonst `T` |
+
+Ein `typedef` zählt als sein Typ. Leerraum gehört zur Zelle, auch bei Zahlen: `" 7"` ist ein Fehler. Ebenso `1,5`, mit einem Grund, der den Dezimalpunkt nennt.
+
+- **Spalte und Feld** gehören zusammen, wenn sie gleich sind, nachdem alles klein geschrieben ist, jede Folge von Zeichen außer `a`–`z` und `0`–`9` zu einem `_` wurde und `_` am Rand entfällt: `First Name` ist `first_name`, `Price (EUR)` ist `price_eur`, `Größe` ist `gr_e`. Zwei Spalten für ein Feld sind ein Fehler an der zweiten.
+- **Eine Spalte fehlt:** ein Feld mit Standardwert bekommt ihn, `?T` ohne einen ist `none`. Sonst ist es ein Fehler in Zeile 1 mit `column: 0`. Dasselbe gilt, wenn keine einzige Spalte zu einem Feld gehört, und für einen leeren Text. Enthält die erste Zeile ein anderes übliches Trennzeichen (`;`, Tab, `,`, `|`), nennt der Grund es mit dem Aufruf, der es nimmt.
+- **Eine Spalte ohne Feld** wird übersprungen.
+- **Eine leere Zelle** ist bei allen Feldern außer `str` und `?T` ein Fehler, auch wenn das Feld einen Standardwert hat.
+
+**Schreiben.** Zeilen enden mit `\n`, auch die letzte. In Anführungszeichen stehen nur Zellen, die sonst anders zurückkämen: mit Trennzeichen, `"`, `\n` oder `\r` darin, die leere als einzige ihrer Zeile und ein U+FEFF am Anfang des Textes. `parse` nach `write` ergibt dieselben Zeilen, `decode` nach `encode` dieselben Werte; ausgenommen sind `some("")` in einem `?str`, das als `none` zurückkommt, und `NaN`, das sich selbst nicht gleich ist. Am Inhalt ändert `csv` nichts: eine Zelle, die mit `=`, `+`, `-` oder `@` beginnt, kann ein Tabellenprogramm als Formel ausführen.
+
+**Ohne Form.** Ist `T` kein `struct`, hat es keine Felder, hat ein Feld einen anderen Typ oder gehören zwei Felder zur selben Spalte, ist das `R28.no_csv_form` am Aufruf.
+
+```dif
+use std.csv
+
+enum State {
+	Open
+	Paid
+}
+
+struct Bill {
+	int number
+	str customer
+	f64 amount
+	State state = Open
+	?str note
+}
+
+const str FILE = "Number;Customer;Amount\n17;\"Miller; Sons\";12.5\n18;Ada;3\n"
+
+void!csv.Err main() {
+	csv.Format semicolons = csv.Format{separator: ';'}
+	[]Bill bills = try csv.decode_with(FILE, semicolons)
+	print(bills[0])
+	bills[1].state = Paid
+	print(csv.encode(bills))
+	print(try csv.parse_with(FILE, semicolons))
+	[]Bill!csv.Err wrong = csv.decode_with(FILE.replace("12.5", "12,5"), semicolons)
+	switch wrong {
+	case ok more: print(more)
+	case err e: print(e.text())
+	}
+}
+```
+
+```
+Bill{number: 17, customer: "Miller; Sons", amount: 12.5, state: State.Open, note: none}
+number,customer,amount,state,note
+17,Miller; Sons,12.5,Open,
+18,Ada,3,Paid,
+
+[["Number", "Customer", "Amount"], ["17", "Miller; Sons", "12.5"], ["18", "Ada", "3"]]
+line 2, column 3 "Amount": expected a number, found "12,5": a number has no comma, its decimal point is `.`
+```
+
+```dif error R28
+use std.csv
+
+struct Song {
+	str title
+	[]str singers
+}
+
+str saved([]Song songs) {
+	return csv.encode(songs)
+}
+```
+
+```
+main.dif:9:9: error[R28]: `Song` cannot be a row: its field `singers` is `[]str`, and a cell holds one value
+  hint: use str, rune, bool, a whole number, f64, an enum without values, or `?T` of one of them
 ```
 
 ### 4.7 Listen mit Funktionsargument (Teil 2d)

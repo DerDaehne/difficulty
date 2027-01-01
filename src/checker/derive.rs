@@ -7,7 +7,7 @@ use super::*;
 use crate::generics::Derived;
 
 /// The modules with functions whose body the compiler writes.
-const MODULES: [&str; 2] = ["cli", "json"];
+const MODULES: [&str; 3] = ["cli", "csv", "json"];
 
 /// A function whose body the compiler writes instead of copying the one in `std/*.dif`.
 #[derive(Clone, Copy)]
@@ -16,6 +16,10 @@ enum Work {
     JsonPut,
     CliFill,
     CliConverted,
+    CsvReadRows,
+    CsvConverted,
+    CsvPutRows,
+    CsvPut,
 }
 
 #[derive(Default)]
@@ -49,6 +53,10 @@ impl<'a> Checker<'a> {
             ("json", "put") => Some(Work::JsonPut),
             ("cli", "fill") => Some(Work::CliFill),
             ("cli", "converted") => Some(Work::CliConverted),
+            ("csv", "read_rows") => Some(Work::CsvReadRows),
+            ("csv", "converted") => Some(Work::CsvConverted),
+            ("csv", "put_rows") => Some(Work::CsvPutRows),
+            ("csv", "put") => Some(Work::CsvPut),
             _ => None,
         }
     }
@@ -76,7 +84,8 @@ impl<'a> Checker<'a> {
         let no_form = match work {
             Work::JsonRead | Work::JsonPut => self.no_json_form(t).into_iter().collect(),
             Work::CliFill => self.no_cli_form(t),
-            Work::CliConverted => Vec::new(),
+            Work::CsvReadRows | Work::CsvPutRows => self.no_csv_form(t).into_iter().collect(),
+            Work::CliConverted | Work::CsvConverted | Work::CsvPut => Vec::new(),
         };
         self.cur_mod = asker;
         if !no_form.is_empty() {
@@ -91,6 +100,10 @@ impl<'a> Checker<'a> {
                 Work::JsonPut => format!("void put(mut str out, {own} value) {{"),
                 Work::CliFill => format!("{own}!Err fill(mut Line line) {{"),
                 Work::CliConverted => format!("{own}!Err converted(Field field, str text) {{"),
+                Work::CsvReadRows => format!("[]{own}!Err read_rows(mut Reader reader) {{"),
+                Work::CsvConverted => format!("{own} converted(mut Reader reader, int column) {{"),
+                Work::CsvPutRows => format!("void put_rows(mut Writer writer, []{own} rows) {{"),
+                Work::CsvPut => format!("void put(mut Writer writer, {own} value) {{"),
             },
         );
         match work {
@@ -98,6 +111,10 @@ impl<'a> Checker<'a> {
             Work::JsonPut => self.write_put(&mut w, t),
             Work::CliFill => self.write_fill(&mut w, t),
             Work::CliConverted => self.write_converted(&mut w, t),
+            Work::CsvReadRows => self.write_read_rows(&mut w, t),
+            Work::CsvConverted => self.write_converted_cell(&mut w, t),
+            Work::CsvPutRows => self.write_put_rows(&mut w, t),
+            Work::CsvPut => self.write_put_cell(&mut w, t),
         }
         w.line(0, "}");
         Some(Derived::Body {

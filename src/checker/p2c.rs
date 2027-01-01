@@ -8,7 +8,7 @@ use missing::interpolatable;
 
 /// The standard modules (R16).
 pub const STD_MODULES: &[&str] = &[
-    "c", "cli", "fs", "io", "json", "math", "os", "process", "random", "time",
+    "c", "cli", "csv", "fs", "io", "json", "math", "os", "process", "random", "time",
 ];
 
 /// Signature of a builtin method or function (§4).

@@ -1,0 +1,5 @@
+R28.no_csv_form main.dif:27:21 | use str, rune, bool, a whole number, f64, an enum without values, or `?T` of one of them
+R28.no_csv_form main.dif:28:21 | use an enum whose variants hold no values
+R28.no_csv_form main.dif:31:21 | `csv.parse` and `csv.write` have rows of texts
+R28.no_csv_form main.dif:33:8 | rename one of them
+R28.no_csv_form main.dif:34:8 | give it a field for each column

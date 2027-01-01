@@ -247,7 +247,7 @@ Output: `some(4)`, `-1`, `err(AgeErr.Negative)`, `ok 8`
   then all variants or a last `case err e:`.
 - **Text (R28)** is `some(4)`, `none`, `ok(30)`, `err(AgeErr.Negative)`, `ok` for `void!E`.
 - **`void!E main()`**: an error ends the program with `error: <text>` on stderr, exit code 1 (a panic: 2).
-  The text: `e.text()` if `E` has `str E.text()` (`io.IoErr`, `process.Err`, `json.Err` do), else as `print` shows it.
+  The text: `e.text()` if `E` has `str E.text()` (`io.IoErr`, `process.Err`, `json.Err`, `csv.Err` do), else as `print` shows it.
 
 ```dif fails "HallErr.NoSeat(7)"
 enum HallErr {
@@ -368,14 +368,15 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
 
 **The other modules**, each with `use std.<name>`; read `dif doc <name>` before the first use:
 
-- `cli`: the command line as a struct, with `--help` and commands: `Options o = cli.options()`. `dif doc cli`
-- `fs`: list, make, rename and remove files and folders: `[]str names = try fs.list("src")`. `dif doc fs`
-- `json`: into your own types and back, or any JSON as a tree: `User u = try json.decode(text)`, `json.encode(u)`. `dif doc json`
-- `math`: pi; `sin`, `sqrt` and so on are methods of `f64`: `2.0 * math.PI`. `dif doc math`
-- `os`: arguments, environment, exit code: `[]str args = os.args()`, `os.exit(1)`. `dif doc os`
-- `process`: runs a program and gives its output: `str log = try process.run(["git", "log"])`. `dif doc process`
-- `random`: numbers, choices, shuffling: `random.Source r = random.source()`, `r.between(1, 6)`. `dif doc random`
-- `time`: clock, waiting, UTC dates, all in ns: `int start = time.ticks()`, `time.sleep(2 * time.SECOND)`. `dif doc time`
+- `cli`: the command line as a struct, with `--help` and commands: `Options o = cli.options()`.
+- `csv`: tables, a struct for each row: `[]Sale s = try csv.decode(text)`, `csv.encode(s)`.
+- `fs`: list, make, rename and remove files and folders: `[]str names = try fs.list("src")`.
+- `json`: into your own types and back, or any JSON as a tree: `User u = try json.decode(text)`, `json.encode(u)`.
+- `math`: pi; `sin`, `sqrt` and so on are methods of `f64`: `2.0 * math.PI`.
+- `os`: arguments, environment, exit code: `[]str args = os.args()`, `os.exit(1)`.
+- `process`: runs a program and gives its output: `str log = try process.run(["git", "log"])`.
+- `random`: numbers, choices, shuffling: `random.Source r = random.source()`, `r.between(1, 6)`.
+- `time`: clock, waiting, UTC dates, all in ns: `int start = time.ticks()`, `time.sleep(2 * time.SECOND)`.
 
 ## Part 2d: function literals (R26)
 

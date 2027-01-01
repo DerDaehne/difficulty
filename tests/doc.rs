@@ -139,7 +139,7 @@ fn an_unknown_name_ends_with_a_suggestion_and_exit_code_2() {
         ("split", "there is no `split`; did you mean `str.split`?"),
         (
             "parse",
-            "there is no `parse`; did you mean `cli.parse` or `json.parse`?",
+            "there is no `parse`; did you mean `cli.parse` or `csv.parse` or `json.parse`?",
         ),
         (
             "json.whatever",

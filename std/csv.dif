@@ -1,0 +1,532 @@
+// Reads and writes tables (CSV): rows straight into a struct of yours, or as lists of texts.
+//
+// The first row names the columns. A column belongs to the field that is spelled the same when
+// only small letters, digits and `_` count: `First Name` and `first-name` are `first_name`,
+// `Price (EUR)` is `price_eur`. A missing column takes the default of its field, a `?T` becomes
+// `none`, else it is an error; an unknown one is skipped.
+//
+// A field is a `str`, `rune`, `bool` (`true`, `false`), number, enum without values, or `?T` of
+// one. An empty cell is `none` for a `?T`, also for `?str`, and `""` for a `str`. Anywhere else it
+// is an error. Nothing is guessed: `00123` keeps its zeros in a `str`, `1,5` is no number, and
+// blanks belong to their cell, so ` 7` is no number either.
+//
+// The text is read as RFC 4180 has it; a line ends with `\n` or `\r\n`. A byte order mark in front
+// and empty lines at the end do not count. Rows of different lengths are an error. Written lines
+// end with `\n`, and only cells that need quotes get them.
+//
+// Files from a German Excel have `;` between the cells: `csv.Format{separator: ';'}`.
+//
+// Nothing is changed when writing. A spreadsheet program may run a cell that starts with `=`, `+`,
+// `-` or `@` as a formula: check texts from strangers before you write them for one.
+//
+// ```dif
+// use std.csv
+//
+// struct Sale {
+// 	str product
+// 	int count = 1
+// 	?f64 unit_price
+// }
+//
+// void!csv.Err main() {
+// 	[]Sale sales = try csv.decode("Product,Unit Price\n\"Tea, green\",2.5\nCup,\n")
+// 	print(sales[0].unit_price)          // some(2.5)
+// 	print(csv.encode(sales).lines()[1]) // "Tea, green",1,2.5
+// 	csv.Format german = csv.Format{separator: ';'}
+// 	[][]str rows = try csv.parse_with("Tee;2,5\nTasse;4", german)
+// 	print(rows)                       // [["Tee", "2,5"], ["Tasse", "4"]]
+// 	print(csv.write(rows).lines()[0]) // Tee,"2,5"
+// }
+// ```
+
+use std.os
+
+const str BOM = "\u{FEFF}"
+const u64 MAX_U64 = 18_446_744_073_709_551_615
+
+// How a table is written down, for the functions that end with `_with`.
+pub struct Format {
+	// between two cells; no letter, digit, quote, line end, `+`, `-`, `.` or `_`
+	rune separator = ','
+}
+
+// What is wrong with the table, and where.
+pub struct Err {
+	// the line of the text, counted from 1; a cell in quotes may hold several
+	int line
+	// the column of the table, counted from 1; 0 if it is about none or a missing one
+	int column
+	// the name of the column, if the first row has one for it
+	?str name
+	str reason
+}
+
+// The error as a sentence: `line 3, column 2 "price": expected a number, found "x"`.
+str Err.text() {
+	if self.column == 0: return "line {self.line}: {self.reason}"
+	str name = switch self.name {
+	case some name: " " + quoted(name)
+	case none: ""
+	}
+	return "line {self.line}, column {self.column}{name}: {self.reason}"
+}
+
+// Reads the rows into the type of the place: `[]Sale sales = try csv.decode(text)`.
+pub []T!Err decode[T](str text): decode_with(text, Format{})
+
+// The same with another separator: `csv.decode_with(text, csv.Format{separator: ';'})`.
+pub []T!Err decode_with[T](str text, Format format) {
+	Reader reader = reader_of(text, format)
+	reader.has_names = true
+	return read_rows(mut reader)
+}
+
+// Writes the names of the fields and a row for each value: `csv.encode(sales)`. `decode` reads the
+// same values from it, but a `?str` that is `some("")` comes back as `none`.
+pub str encode[T]([]T rows): encode_with(rows, Format{})
+
+// The same with another separator.
+pub str encode_with[T]([]T rows, Format format) {
+	Writer writer = writer_of(format)
+	put_rows(mut writer, rows)
+	return writer.out
+}
+
+// Reads the cells as they are; names of columns are the row 0.
+pub [][]str!Err parse(str text): parse_with(text, Format{})
+
+// The same with another separator.
+pub [][]str!Err parse_with(str text, Format format) {
+	Reader reader = reader_of(text, format)
+	[][]str rows = []
+	while reader.has_more() {
+		try reader.row()
+		rows.push(reader.cells)
+	}
+	return rows
+}
+
+// Writes rows of cells. Aborts if a row has no cells or not as many as the first one.
+pub str write([][]str rows): write_with(rows, Format{})
+
+// The same with another separator.
+pub str write_with([][]str rows, Format format) {
+	Writer writer = writer_of(format)
+	for int i, []str row in rows {
+		if row.is_empty(): os.panic("write: rows[{i}] has no cells")
+		if row.len() != rows[0].len() {
+			os.panic("write: rows[{i}] has {counted(row.len())}, rows[0] has {rows[0].len()}")
+		}
+		writer.row(row)
+	}
+	return writer.out
+}
+
+void check(Format format) {
+	rune c = format.separator
+	if is_plain(c) || 'A' <= c <= 'Z' || "\"\r\n+-._{BOM}".contains(str(c)) {
+		os.panic("csv.Format: {shown(c)} cannot be the separator")
+	}
+}
+
+// A small letter or a digit.
+bool is_plain(rune c): 'a' <= c <= 'z' || '0' <= c <= '9'
+
+str counted(int count): if count == 1: "1 cell" else: "{count} cells"
+
+// ---- reading ----
+
+// `cells` is the row that was read last, from the byte `start` on; `first` is the first one.
+struct Reader {
+	str text
+	rune separator
+	bool has_names = false
+	int at = 0
+	int start = 0
+	// the cell that is being read or turned into a value, counted from 0
+	int column = 0
+	[]str cells = []
+	[]str first = []
+	// the first cell of the row that does not fit its field, -1 if there is none
+	int misfit = -1
+	str reason = ""
+}
+
+Reader reader_of(str text, Format format) {
+	check(format)
+	str table = if text.starts_with(BOM): text.slice(BOM.len()) else: text
+	while table.ends_with("\n") {
+		table = table.slice(0, table.len() - 1)
+		if table.ends_with("\r"): table = table.slice(0, table.len() - 1)
+	}
+	return Reader{text: table, separator: format.separator}
+}
+
+bool Reader.has_more(): self.at < self.text.len()
+
+void!Err Reader.row(mut self) {
+	int expected = self.cells.len()
+	self.start = self.at
+	self.column = 0
+	bool more = true
+	while more {
+		str cell = try self.cell()
+		more = try self.another()
+		if self.column < expected { self.cells[self.column] = cell } else { self.cells.push(cell) }
+		self.column += 1
+	}
+	if expected == 0: self.first = self.cells
+	if expected > 0 && self.column != expected: return err self.uneven(expected)
+}
+
+str!Err Reader.cell(mut self) {
+	int start = self.at
+	self.at = self.plain_end()
+	if self.at > start || !self.has_more() || self.text[start] != '"' {
+		return self.text.slice(start, self.at)
+	}
+	return self.quoted_cell()
+}
+
+// The next character that may end a cell without quotes.
+int Reader.plain_end() {
+	int at = self.at
+	while at < self.text.len() {
+		rune c = self.text[at]
+		if c == self.separator || c == '\n' || c == '\r' || c == '"': return at
+		at += width(c)
+	}
+	return at
+}
+
+int width(rune c) {
+	if c < '\u{80}': return 1
+	if c < '\u{800}': return 2
+	return if c < '\u{10000}': 3 else: 4
+}
+
+str!Err Reader.quoted_cell(mut self) {
+	int open = self.at
+	str cell = ""
+	while true {
+		int start = self.at + 1
+		int length = self.text.slice(start).find("\"") ?? -1
+		if length < 0: return err self.error(open, "the quote in front of this cell is never closed")
+		self.at = start + length + 1
+		bool is_twice = self.has_more() && self.text[self.at] == '"'
+		// of two quotes one belongs to the cell
+		str part = self.text.slice(start, if is_twice: self.at else: self.at - 1)
+		if !is_twice: return if cell == "": part else: cell + part
+		cell += part
+	}
+}
+
+// Goes on behind the cell: does another one follow in this row?
+bool!Err Reader.another(mut self) {
+	if !self.has_more(): return false
+	rune c = self.text[self.at]
+	if c == self.separator {
+		self.at += width(c)
+		return true
+	}
+	if c == '\n' {
+		self.at += 1
+		return false
+	}
+	if c == '\r' && self.text.slice(self.at).starts_with("\r\n") {
+		self.at += 2
+		return false
+	}
+	return err self.error(self.at, switch c {
+	case '"': "a quote in a cell without quotes around it: write `\"a \"\"b\"\"\"` for `a \"b\"`"
+	case '\r': "a carriage return without a line feed: end the lines with `\\n` or `\\r\\n`"
+	default: "text behind the closing quote: write a quote inside of the cell twice"
+	})
+}
+
+// `at`: a byte of the cell that is being read.
+Err Reader.error(int at, str reason) {
+	int line = self.text.slice(0, at).split("\n").len()
+	bool is_named = self.has_names && self.column < self.first.len()
+	?str name = if is_named: some self.first[self.column] else: none
+	return Err{line, column: self.column + 1, name, reason}
+}
+
+// An error in a cell of the row that was read last.
+Err Reader.error_in(int column, str reason) {
+	Reader again = self
+	again.at = self.start
+	again.column = 0
+	while again.column < column {
+		_ = again.cell() ?? ""
+		_ = again.another() ?? false
+		again.column += 1
+	}
+	return again.error(again.at, reason)
+}
+
+Err Reader.uneven(int expected) {
+	int found = self.column
+	Reader here = self
+	here.column = if found < expected: found else: expected
+	str reason = "the row has {counted(found)}, the first one has {expected}"
+	if found == 1 && (self.text[self.start] == '\n' || self.text[self.start] == '\r') {
+		reason = "an empty line between the rows"
+	}
+	return here.error(self.start, if expected == 1: reason + self.other_separator() else: reason)
+}
+
+// The way out if the cells of the first row look like several each.
+str Reader.other_separator() {
+	str first = self.first.join("")
+	str name = if self.has_names: "decode_with" else: "parse_with"
+	for rune c in [';', '\t', ',', '|'] {
+		if c == self.separator || !first.contains(str(c)): continue
+		str format = "csv.Format\{separator: {shown(c)}\}"
+		return "; the first row contains {shown(c)}, if that is the separator: `csv.{name}(text, {format})`"
+	}
+	return ""
+}
+
+// As difficulty writes it, in quotes.
+str quoted(str text) {
+	[]rune all = text.runes()
+	str cut = if all.len() <= 30: text else: all.slice(0, 30).map(rune c: str(c)).join("") + "…"
+	str list = "{[cut]}"
+	return list.slice(1, list.len() - 1)
+}
+
+str shown(rune c) {
+	str list = "{[c]}"
+	return list.slice(1, list.len() - 1)
+}
+
+// ---- reading into a struct: what the bodies of `read_rows` and `converted` are made of ----
+
+// The compiler writes the body of `read_rows`, `converted`, `put_rows` and `put` for each type of a
+// program (`checker/csv.rs`).
+[]T!Err read_rows[T](mut Reader reader) {
+	try reader.row()
+	return err reader.error(0, "rows of an unknown type")
+}
+
+T converted[T](mut Reader reader, int column) {
+	reader.column = column
+	[]T nothing = []
+	return nothing[column]
+}
+
+// A field and whether it needs a column.
+struct Field {
+	str name
+	bool needed
+}
+
+// Reads the first row: the index of the column for each field, -1 if it has none.
+[]int!Err Reader.columns(mut self, []Field fields) {
+	if !self.has_more() {
+		return err no_column("the text is empty, but its first row has to name the columns")
+	}
+	try self.row()
+	[]str words = self.cells.map(str cell: simplified(cell))
+	[]int columns = []
+	for Field field in fields {
+		str word = simplified(field.name)
+		int column = words.index_of(word) ?? -1
+		if column < 0 && field.needed {
+			str reason = "the first row has no column for the field `{field.name}`"
+			return err no_column(reason + self.other_separator())
+		}
+		int again = words.slice(column + 1).index_of(word) ?? -1
+		if again >= 0 {
+			int second = column + 1 + again
+			str reason = "the field `{field.name}` has the column {column + 1} already"
+			return err self.error_in(second, reason)
+		}
+		columns.push(column)
+	}
+	if columns.all(int column: column < 0) {
+		return err no_column("the first row has no column for any field" + self.other_separator())
+	}
+	return columns
+}
+
+Err no_column(str reason): Err{line: 1, column: 0, name: none, reason}
+
+// `Price (EUR)` becomes `price_eur`.
+str simplified(str name) {
+	str word = ""
+	bool is_gap = false
+	for rune c in name.lower().runes() {
+		if !is_plain(c) {
+			is_gap = true
+			continue
+		}
+		if is_gap && word != "": word += "_"
+		is_gap = false
+		word += str(c)
+	}
+	return if word == "": name else: word
+}
+
+?T optional[T](mut Reader reader, int column) {
+	if column < 0 || reader.cells[column] == "": return none
+	return converted(mut reader, column)
+}
+
+// Remembers what is wrong; the row is given up when all its fields had their turn.
+void Reader.fail(mut self, str reason) {
+	if 0 <= self.misfit < self.column: return
+	self.misfit = self.column
+	self.reason = reason
+}
+
+void Reader.expected(mut self, str what) {
+	str cell = self.cells[self.column]
+	str found = if cell == "": "an empty cell" else: quoted(cell)
+	str blanks = if cell.trim() == cell: "" else: ", and blanks belong to the cell"
+	self.fail("expected {what}, found {found}{blanks}")
+}
+
+void Reader.expected_number(mut self, str what) {
+	if !self.cells[self.column].contains(",") {
+		self.expected(what)
+		return
+	}
+	str found = quoted(self.cells[self.column])
+	self.fail("expected {what}, found {found}: a number has no comma, its decimal point is `.`")
+}
+
+rune Reader.character(mut self) {
+	str cell = self.cells[self.column]
+	if cell != "" && cell.len() == width(cell[0]): return cell[0]
+	self.expected("one character")
+	return ' '
+}
+
+bool Reader.flag(mut self) {
+	str cell = self.cells[self.column]
+	if cell != "true" && cell != "false": self.expected("true or false")
+	return cell == "true"
+}
+
+f64 Reader.float(mut self) {
+	switch self.cells[self.column].parse_f64() {
+	case some value: return value
+	case none:
+		self.expected_number("a number")
+		return 0.0
+	}
+}
+
+int Reader.whole(mut self, int low, int high) {
+	str cell = self.cells[self.column]
+	switch cell.parse_int() {
+	case some value:
+		if low <= value <= high: return value
+		self.out_of_range("{low}", "{high}")
+	case none:
+		if is_whole(cell) {
+			self.out_of_range("{low}", "{high}")
+		} else {
+			self.expected_number("a whole number")
+		}
+	}
+	return 0
+}
+
+u64 Reader.large(mut self) {
+	str cell = self.cells[self.column]
+	if !is_whole(cell) {
+		self.expected_number("a whole number")
+		return 0
+	}
+	u64 value = 0
+	for rune c in digits(cell).runes() {
+		u64 digit = u64(c.to_digit() ?? 0)
+		if value > (MAX_U64 - digit) / 10 || (cell[0] == '-' && digit > 0) {
+			self.out_of_range("0", "{MAX_U64}")
+			return 0
+		}
+		value = value * 10 + digit
+	}
+	return value
+}
+
+void Reader.out_of_range(mut self, str low, str high) {
+	self.expected("a whole number from {low} to {high}")
+}
+
+// Only digits, with one sign in front or none.
+bool is_whole(str text) {
+	str rest = digits(text)
+	return rest != "" && rest.runes().all(rune c: '0' <= c <= '9')
+}
+
+str digits(str text) {
+	bool is_signed = text.starts_with("-") || text.starts_with("+")
+	return if is_signed: text.slice(1) else: text
+}
+
+// ---- writing ----
+
+struct Writer {
+	str out = ""
+	rune separator
+	// the separator as a text
+	str between
+}
+
+Writer writer_of(Format format) {
+	check(format)
+	return Writer{separator: format.separator, between: str(format.separator)}
+}
+
+void Writer.row(mut self, []str cells) {
+	int start = self.out.len()
+	for int i, str cell in cells {
+		if i > 0: self.out += self.between
+		self.cell(cell)
+	}
+	self.end_row(start)
+}
+
+void Writer.cell(mut self, str text) {
+	bool is_mark = self.out == "" && text.starts_with(BOM)
+	if is_mark || self.needs_quotes(text) {
+		self.out += "\""
+		self.out += text.replace("\"", "\"\"")
+		self.out += "\""
+	} else {
+		self.out += text
+	}
+}
+
+bool Writer.needs_quotes(str text) {
+	int at = 0
+	while at < text.len() {
+		rune c = text[at]
+		if c == self.separator || c == '"' || c == '\n' || c == '\r': return true
+		at += width(c)
+	}
+	return false
+}
+
+// `start`: where the row begins. Without the quotes a row of one empty cell would be an empty line.
+void Writer.end_row(mut self, int start) {
+	if self.out.len() == start: self.out += "\"\""
+	self.out += "\n"
+}
+
+void put_rows[T](mut Writer writer, []T rows) {
+	for T row in rows: writer.cell("{row}")
+}
+
+void put[T](mut Writer writer, T value): writer.cell("{value}")
+
+void put_optional[T](mut Writer writer, ?T value) {
+	switch value {
+	case some found: put(mut writer, found)
+	case none:
+	}
+}

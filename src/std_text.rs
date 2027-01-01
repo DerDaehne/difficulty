@@ -12,6 +12,7 @@ use crate::parser;
 /// The embedded files by standard module.
 pub(crate) const TEXTS: &[(&str, &str)] = &[
     ("cli", include_str!("../std/cli.dif")),
+    ("csv", include_str!("../std/csv.dif")),
     ("fs", include_str!("../std/fs.dif")),
     ("io", include_str!("../std/io.dif")),
     ("json", include_str!("../std/json.dif")),
@@ -23,7 +24,9 @@ pub(crate) const TEXTS: &[(&str, &str)] = &[
 
 /// The modules without a function that the compiler provides. The loader takes such a file into
 /// the program like a module of the program, so it may declare types too.
-pub(crate) const WHOLE: &[&str] = &["cli", "fs", "json", "math", "process", "random", "time"];
+pub(crate) const WHOLE: &[&str] = &[
+    "cli", "csv", "fs", "json", "math", "process", "random", "time",
+];
 
 pub(crate) fn is_whole(module: &str) -> bool {
     WHOLE.contains(&module)
