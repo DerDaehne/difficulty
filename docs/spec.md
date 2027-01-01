@@ -160,6 +160,21 @@ Die Texte dieser Spezifikation gelten für jeden Ausgabekanal, der **kein Termin
 - **Fremder Text.** Steuerzeichen, unsichtbare Zeichen und Zeichen, die die Schreibrichtung ändern, stehen in Quellzeilen, Dateinamen, Testnamen und Testausgaben als `\u{…}`. Ohne UTF-8 in `LC_ALL`, `LC_CTYPE` oder `LANG` gilt das für alles außer ASCII. Die Ausgabe eines Programms unter `dif run` bleibt unberührt.
 - **Breite.** Die kleinere aus Fensterbreite und `COLUMNS`, sonst 80.
 
+### 0.3d Nachschlagen: `dif doc` und `dif llms`
+
+`dif doc` zeigt, was die Sprache und die Standardbibliothek bereitstellen, auf stdout und ohne eine Datei zu lesen. Signaturen stehen so da, wie man sie in difficulty schreibt, darunter eingerückt der Kommentar.
+
+| Aufruf | Ausgabe |
+|---|---|
+| `dif doc` | Übersicht: eingebaute Typen und Module, je eine Zeile |
+| `dif doc json`, `dif doc std.json` | das Modul: wozu es dient, ein Beispiel, alles Öffentliche mit Signatur und Kommentar; `struct` und `enum` ganz |
+| `dif doc str`, `int`, `u8`, `f64`, `rune`, `bool`, `list`, `map` | alle Methoden des Typs; `dif doc '[]T'` und `dif doc 'map[K]V'` sind dasselbe wie `list` und `map` |
+| `dif doc json.decode`, `str.split`, `json.Value`, `json.Value.at`, `print` | ein Eintrag; ein Typ mit seinen Methoden; Deklarationen mit gemeinsamem Kommentar stehen zusammen |
+
+- **Unbekannter Name.** Exit-Code 2, auf stderr eine Zeile: `` dif: there is no `jsn`; did you mean `json`? ``, `` dif: `str` has no `splt`; did you mean `str.split`? ``. Ein Vorschlag kommt, wenn ein Buchstabe fehlt, zu viel oder falsch ist oder zwei benachbarte vertauscht sind, bei längeren Namen auch bei etwas mehr. Ein Name ohne sein Modul oder seinen Typ nennt alle, die ihn haben: `` there is no `parse`; did you mean `cli.parse` or `json.parse`? ``. Ohne Vorschlag nennt die Zeile den Aufruf, der alles zeigt. Nicht öffentliche Namen gibt es für `dif doc` nicht.
+- **Quelle.** Für Module in difficulty die `pub`-Deklarationen und der `//`-Block darüber. Eigene Module des Programms und C-Header zeigt `dif doc` noch nicht.
+- **`dif llms`** gibt die `llms.txt`, die zu diesem Compiler gehört, Byte für Byte aus: die Kurzreferenz der Sprache für Sprachmodelle.
+
 ### 0.4 Exit-Codes von `dif`
 
 | Code | `dif check`, `dif fix`, `dif fmt` | `dif run`, `dif build`, `dif test` |
@@ -168,6 +183,8 @@ Die Texte dieser Spezifikation gelten für jeden Ausgabekanal, der **kein Termin
 | 1 | Diagnosen (bei `dif fix` bleibt nach dem Anwenden ein Fehler); bei `dif fmt` nur lexikalische und syntaktische, bei `dif fmt --check` auch: eine Datei weicht ab | Diagnosen (die Datei lässt sich nicht übersetzen, oder ein `extern`-Block passt nicht zu seinem Header, R17); bei `dif test` scheitert ein Test (R18); bei `dif run` der Exit-Code des Programms, 1 bei einem Fehler aus `main` |
 | 2 | falscher Aufruf, Datei nicht lesbar (bei `dif fix` und `dif fmt` auch: Datei nicht schreibbar) | falscher Aufruf, Datei nicht lesbar, kein C-Compiler gefunden (`$CC`, sonst `cc`, `gcc`, `clang`); bei `dif test` Diagnosen (R18); bei `dif run` ein Abbruch des Programms (R14) oder ein Signal |
 | 3 | – | **interner Fehler:** der C-Compiler lehnt das C ab, das `dif` erzeugt hat. Das ist ein Fehler von `dif`, nicht des Programms (falsche `extern`-Blöcke sind Diagnosen, R17): stderr nennt die Meldung des C-Compilers, es entsteht kein Programm und kein Test läuft |
+
+`dif doc` und `dif llms` enden mit 0, mit 2 bei einem unbekannten Namen oder falschen Aufruf (§0.3d).
 
 `dif run <datei.dif> [args]` übergibt alles hinter dem Dateinamen unverändert und in Reihenfolge an das Programm (`os.args()`, §4.6), auch `-x`, `--json`, `--` und leere Argumente; vor dem Dateinamen steht keine Option. `dif run` gibt den Exit-Code des Programms weiter, auch den von `os.exit(n)` (§4.6); wer den Code 3 des Compilers von einem Code 3 des Programms trennen will, nimmt `dif build` und startet das Programm selbst. `dif run` lässt das Programm weniger optimieren als `dif build` (`-O1` statt `-O2`): es startet früher und rechnet etwas langsamer, die Ausgabe ist dieselbe. Das erzeugte C braucht die Mathematikbibliothek (`round`, `floor`, `sqrt`, `fmod`); `dif` übergibt dem C-Compiler `-lm`.
 
@@ -499,7 +516,7 @@ Ein Bezeichner, der ein Schlüsselwort oder ein reserviertes Wort ist (§1.5), i
 
 ### 1.2 Kommentare
 
-`//` bis Zeilenende. Die Dokumentation einer Deklaration ist der Block aus `//`-Zeilen direkt über ihr (`dif doc` und Doc-Tests lesen ihn ab M6). `///` gibt es nicht: `L2` am ersten Schrägstrich, Meldung `` `///` does not exist: every comment starts with `//` ``, Hinweis `documentation is the // block directly above the declaration`, mit `fix` (`///` wird `//`). Gemeint sind genau drei Schrägstriche, auf die kein weiterer folgt; `////…` ist ein gewöhnlicher Kommentar. Jede Zeile mit `///` ist eine eigene Meldung. In einem String, einem Raw-String und einem Blockkommentar ist `///` Text; im Ausdruck einer Interpolation `{…}` ist es Code und wird gemeldet, ohne `fix` (ein `//` würde den Rest des Ausdrucks verschlucken), Hinweis `` the `{…}` of a string takes only a value; remove the slashes ``. `/* … */` gibt es nicht: `L2`, Hinweis `use // for comments`. Ein `/* …` ohne `*/` endet mit seiner Zeile; ein `/* … */` über mehrere Zeilen beendet die Zeile wie ein Zeilenumbruch.
+`//` bis Zeilenende. Die Dokumentation einer Deklaration ist der Block aus `//`-Zeilen direkt über ihr (Doc-Tests lesen ihn ab M6; `dif doc` zeigt ihn für die Standardbibliothek, §0.3d). `///` gibt es nicht: `L2` am ersten Schrägstrich, Meldung `` `///` does not exist: every comment starts with `//` ``, Hinweis `documentation is the // block directly above the declaration`, mit `fix` (`///` wird `//`). Gemeint sind genau drei Schrägstriche, auf die kein weiterer folgt; `////…` ist ein gewöhnlicher Kommentar. Jede Zeile mit `///` ist eine eigene Meldung. In einem String, einem Raw-String und einem Blockkommentar ist `///` Text; im Ausdruck einer Interpolation `{…}` ist es Code und wird gemeldet, ohne `fix` (ein `//` würde den Rest des Ausdrucks verschlucken), Hinweis `` the `{…}` of a string takes only a value; remove the slashes ``. `/* … */` gibt es nicht: `L2`, Hinweis `use // for comments`. Ein `/* …` ohne `*/` endet mit seiner Zeile; ein `/* … */` über mehrere Zeilen beendet die Zeile wie ein Zeilenumbruch.
 
 **Kommentar in einer Interpolation.** Im Ausdruck einer Interpolation `{…}` ist jeder Kommentar ein Fehler ohne `fix`, denn `//` würde den Rest des Ausdrucks still verschlucken und jedes Löschen änderte das Programm oder verwürfe Text. `//` (auch `////…`) ist `L2.interp_comment` am ersten Schrägstrich, Meldung `` this comment is inside the `{…}` of a string, which takes only a value ``, Hinweis `remove the comment; write it on its own line outside the string`. `/* … */` bleibt `L2.block_comment` mit dem Hinweis `` the `{…}` of a string takes only a value; remove the comment ``; `///` bleibt wie oben. Der früheste von `//`, `/*` und `:` im Text der Interpolation gilt: steht ein Kommentaranfang vor dem Doppelpunkt, ist der Doppelpunkt Kommentartext (`{x // note: hi}` meldet nur den Kommentar); steht der Doppelpunkt zuerst, ist es die entfallene Formatangabe (`{x:5 // 2}` ist `S1.format_spec`, §1.4). Jeder Kommentar meldet genau einmal; ein `//` oder `/*` im Text eines früheren Kommentars zählt nicht. Danach entfällt die Interpolation, es folgt keine weitere Meldung aus ihrem Ausdruck, und der String läuft hinter der `}` normal weiter.
 

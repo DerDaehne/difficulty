@@ -311,6 +311,7 @@ dif fmt main.dif            # in die eine Form bringen (--check prüft nur)
 dif run main.dif [args]     # übersetzen und starten
 dif build main.dif -o prog  # natives Programm
 dif test                    # alle test-Blöcke unter .
+dif doc json                # Modul, Typ oder Methode nachschlagen (`dif doc` zählt sie auf)
 ```
 
 `dif run` hebt fertige Programme in `~/.cache/dif` auf (mit gesetztem `XDG_CACHE_HOME` in
@@ -357,7 +358,8 @@ für Neovim, Helix und Emacs: Die Befehle stehen in [editors/README.md](editors/
 
 Weil es für jede Sache eine Schreibweise gibt und die meisten Meldungen eine Reparatur mitbringen,
 eignet sich difficulty auch für Werkzeuge. [llms.txt](llms.txt) beschreibt die Sprache auf
-wenigen Seiten. `eval/` misst, wie gut Sprachmodelle damit Aufgaben lösen
+wenigen Seiten; `dif llms` gibt die Fassung aus, die zum eigenen Compiler gehört. `dif doc json.decode`
+zeigt eine Signatur mit ihrem Kommentar, so muss niemand einen Namen raten. `eval/` misst, wie gut Sprachmodelle damit Aufgaben lösen
 ([eval/README.md](eval/README.md)).
 
 Lizenz: [MIT](LICENSE).

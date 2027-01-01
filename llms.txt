@@ -11,6 +11,7 @@ dif check [--json] main.dif # syntax, names, types; --json: JSON lines
 dif check --hints main.dif # also notes: H1 copy per call, H2 shorter form
 dif fix [--hints] path # apply each `fix` to a file or folder
 dif fmt [--check] path # tidy, short forms
+dif doc [name] # look up a module, type or method, see below
 dif run main.dif [args] # run
 dif build main.dif -o prog # native (needs cc, gcc, clang or $CC)
 dif test [path] [filter] [--all] [--json] # see part 2b
@@ -19,6 +20,9 @@ dif test [path] [filter] [--all] [--json] # see part 2b
 Exit codes: 0 ok, 1 diagnostics (or an error from `void!E main`), 2 usage error, no C compiler, a
 panic, 3 a bug in dif (generated C rejected).
 `main.dif:3:11: error[R9]: condition is int, not bool` plus `hint: …`: fix the first, rerun.
+
+**Never guess a name.** `dif doc` lists every built-in type and module, `dif doc json` shows all of one
+with signatures and an example, `dif doc json.decode` one entry; a wrong name gets a suggestion.
 
 ## A program
 
@@ -92,19 +96,19 @@ over a map), `while cond`; `break`, `continue` only inside loops. `range(n)` (0 
 **Results are used (R13)** or discarded: `_ = f(x)`.
 
 **Numbers (R29, R14).** Overflow of `+ - *` and unary `-` aborts; `a.wrap_add(b)`
-`wrap_sub` `wrap_mul` wrap modulo 2^bits of the type (`(0).wrap_sub(x)`). `/` rounds toward 0,
+wraps around. `/` rounds toward 0,
 `%` has the sign of the dividend (`-7 / 2 == -3`, `-7 % 3 == -1`). Division by 0 and
-`INT_MIN / -1` abort. Shifts take 0 … 63 places, `>>` keeps the sign. Operands run
-left to right, in `x[i]` `i` first. Literals: `1_000`, `0xff`, `0b1010`, no leading zeros.
-Literals and `const` are computed exactly at compile time, only the result must fit; a sure abort (`1 / 0`) is R14.
+`INT_MIN / -1` abort. Shifts take 0 … 63 places, `>>` keeps the sign. Literals: `1_000`, `0xff`, `0b1010`, no leading zeros.
+Literals and `const` are computed exactly at compile time, only the result must fit.
 
 **Text.** `"…"` on one line. Escapes `\n \t \r \\ \" \{ \} \0 \u{1F600}`.
 `{expr}` inserts any int, bool or str; no strings, braces or comments (L2.interp_comment) inside;
 braces are `\{` and `\}`. `print(x)` writes `x` and a newline.
-Raw string, over several lines (break after the opening backtick; one line: L10.raw_single_line): no escapes, no `{x}`; the closing backtick stands alone, its indent is cut; each line must begin with it (L10.raw_indent), blank ones count as empty.
-Docs: the `//` block above a declaration; `///` is L2.doc_comment.
+Raw string, over several lines: a backtick at the end of the line, the text, a backtick alone on the last
+line, whose indent is cut from each line; no escapes, no `{x}`.
+Docs: the `//` block above a declaration.
 
-**Abort.** A bug ends the program:
+**Abort.** A bug, or `assert(cond)` with a false condition, ends the program:
 `panic: integer overflow in +: 9223372036854775807 + 1 (main.dif:3:15)` on stderr and exit code 2.
 
 ```dif panic "division by zero"
@@ -162,8 +166,7 @@ Output: `Point{x: 1, y: 2} Point{x: 12, y: 4} Point{x: 13, y: 4} 9 Shape.Rect(3,
 - **`struct` (R5).** One field per line, optional default (`int y = 0`, constants and
   effect-free calls, evaluated at every literal that omits it). A literal
   names every field without default, in any order, evaluated left to right:
-  `Point{x: 1}`; `Item{name, n: 3}` takes the variable `name` for the field `name`. Assignment, parameters and return copy it. A struct contains
-  itself only through a list or map.
+  `Point{x: 1}`; `Item{name, n: 3}` takes the variable `name` for the field `name`. Assignment, parameters and return copy it.
 - **`enum` (R5).** `enum Seat { Free, Taken }`; variants may carry values
   (`NoSuchSeat(int row, int seat)`). Without the type where the place gives it
   (declaration, argument, field, element, `return`, `err`, `or`, right of `==` `!=`, patterns):
@@ -242,7 +245,6 @@ Output: `some(4)`, `-1`, `err(AgeErr.Negative)`, `ok 8`
   `case some n:` and `case none:`; `case ok:` for `void!E`; `_` skips the
   value; both forms or a `default` are needed. A pattern looks inside: `case err NoSeat(n):`;
   then all variants or a last `case err e:`.
-- **Use (R13).** `T!E` and `?T` too are used (`try`, `??`, `switch`, argument, `return`) or discarded.
 - **Text (R28)** is `some(4)`, `none`, `ok(30)`, `err(AgeErr.Negative)`, `ok` for `void!E`.
 - **`void!E main()`**: an error ends the program with `error: <text>` on stderr, exit code 1 (a panic: 2).
   The text: `e.text()` if `E` has `str E.text()` (`io.IoErr`, `process.Err`, `json.Err` do), else as `print` shows it.
@@ -270,8 +272,7 @@ literal panics with a message containing `text` (not empty); the test goes on.
 `try` in a test fails it with `try failed: …`.
 
 `dif test [path] [filter]` runs each test in its own process; `path`: file or
-folder (default `.`), `filter`: part of the name. A failure shows the reason, the
-operands and what the test printed. Exit code 0 all passed, 1 one failed or none ran, 2 does not compile. `--all` lists passed too; `--json`: R18.
+folder (default `.`), `filter`: part of the name. Exit code 0 all passed, 1 one failed or none ran, 2 does not compile.
 
 ```dif test
 int add(int a, int b): a + b
@@ -328,13 +329,13 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
 
 - **Numbers (R8, R29).** `int i8 i16 i32 u8 u16 u32 u64 f64 rune`; they never mix, also not
   `int` and `i32`. A literal takes the type of its place (`u8 b = 200`, `f64 x = 3`); a float
-  literal only `f64`. Each width aborts on overflow. `f64` is IEEE (`1.0 / 0.0` is `inf`, `NaN != NaN`, `%` is fmod); text is the
+  literal only `f64`. `f64` is IEEE (`1.0 / 0.0` is `inf`, `NaN != NaN`, `%` is fmod); text is the
   shortest digits that read back (`22.5`, `1e21`). No `{x:…}` formats, only methods giving
-  `str`: `x.fixed(2)` (f64), `n.pad(3, '0')` `007`, `(-5).pad(4, '0')` `-005` (any int, any
-  rune fill), `s.pad_left(8)`, `s.pad_right(8)`; widths count codepoints, never cut.
-- **Conversions (R31).** `T(x)` is exact or aborts (`u8(300)`: `300 does not fit in u8`;
-  `int(2.5)`: `2.5 is not an exact int`): between ints, `f64(n)`, `int(x.round())`, `rune(n)`,
-  `str(r)`. `n.to_u8()` is `?u8`. Nothing converts by itself.
+  `str`: `x.fixed(2)` (f64), `n.pad(3, '0')` `007`, `s.pad_left(8)`, `s.pad_right(8)`; never cut.
+  All are methods: `a.min(b)`, not `min(a, b)`. Each type: `abs min max`; whole numbers: `pad wrap_add wrap_sub wrap_mul
+  to_int to_i8 … to_u64`; `f64`: `round trunc floor ceil fixed sqrt pow exp ln log2 log10 sin cos tan asin acos atan atan2`.
+- **Conversions (R31).** `T(x)` is exact or aborts (`u8(300)`, `int(2.5)`): between ints, `f64(n)`, `int(x.round())`, `rune(n)`,
+  `str(r)`. `n.to_u8()` is `?u8`.
 - **`str` and `rune`.** `'a'` is a `rune`; `s[i]` is the rune at byte `i` (mid-rune: abort).
   `len()`, `find`, `slice(a, b)`, `slice(a)` (the rest) count bytes; `s.runes()` lists all (`s.runes()[i]`: the i-th). A digit `c`: `int(c) - int('0')`. Methods: `split lines trim trim_start trim_end lower upper contains starts_with
   ends_with find replace repeat pad_left pad_right parse_int parse_f64 is_empty`; `rune`: `is_digit is_letter is_space to_digit` (`?int`, only `0`–`9`).
@@ -343,7 +344,7 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
   (copy-on-write inside, `push` is O(1)). `xs[i]` is checked (abort, R14);
   `xs[i] = v`, `xs[i].f = v`, `normalize(mut xs[i])` write. Methods: `len is_empty push pop insert
   remove first last contains index_of count sort reverse swap slice join filter map sort_by any all`; `pop first last index_of`
-  give `?T`. `[]`/`{}` need a typed place. `repeat(0, n)`.
+  give `?T`. `sort`, `sort_by`, `reverse` work in place. `[]`/`{}` need a typed place. `repeat(0, n)`.
 - **Maps `map[K]V` (R30).** `m[k]` is `?V`, `m[k] = v` sets; `m[k] += 1` is R8, use `m.add(k, 1)`.
   **A set is `map[K]bool`: `seen[id] = true`**, `if seen.has(id)`; `add` is for numbers.
   `len has remove add keys values`; entries keep insertion order. `m[k]` is not a place: no
@@ -353,38 +354,28 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
 - **Modules (R16).** `use geo` loads `geo.dif` from the start file's folder, `use net.http` `net/http.dif`
   (named `http`); `as` renames; cycles are errors. Only `pub` names are seen outside, as
   `http.get()`, `http.Req{n: 1}`, `http.Code.Ok`; a `pub` signature needs `pub` types. Methods
-  stay in their type's module. Generics too: `http.max(1, 3)`. Text forms drop the module.
-- **C (R17).** `extern "math.h" {`, lines like `f64 cbrt(f64 x)`, `}`: numbers and `bool`. `use std.c` has C's
-  `int long size_t`: `c.int c.long c.size`. `dif test`, not `check`, compares with the header.
-- **Standard modules (R16).** `use std.io` first. `io.lines()` only as `for str l in try io.lines()`;
+  stay in their type's module.
+- **C (R17).** `extern "math.h" {`, lines like `f64 cbrt(f64 x)`, `}`: numbers and `bool`; C's `int long size_t` are
+  `c.int c.long c.size` from `use std.c`, see `dif doc c`.
+- **`use std.io` (R16)**: `io.lines()` only as `for str l in try io.lines()`;
   `io.`: `read_line() read_file(p) write_file(p, s) copy_file(p, q) read_lines(p) write_lines(p, ls) eprint(x)`,
-  `write(x)`: `print` without the line end;
-  `os.`: `args() env(name) cache_dir(app) exit(code)`; `fs.`: `list(dir)` sorted names, `info(p)`
-  an `fs.Info` (`kind`: `File Folder Link Other`, `size`, `mtime` in ns; follows no link),
-  `make_dir(p)` with parents, `remove(p)` no full folder, `rename(p, q)` never overwrites, `join(dir, name)`.
-  Errors are `io.IoErr` (beside an own `pub io.IoErr`, `use io as m`):
-  `NotFound(path) NoPermission(path) InvalidUtf8(path) Other(path, reason)`. A line loses its `\r`. `str` is always UTF-8.
-  `process.run(["git", "log"])` gives stdout, a `str!process.Err`: waits, no shell, empty stdin. With input or a limit:
-  `process.Command{args, input: text, limit: 5 * time.SECOND}.run()` gives a `process.Output` (`stdout stderr`). Errors: `NotFound(program)
-  NoPermission(program) Failed(program, code, output) Killed(program, signal, output) TimedOut(program, output) InvalidUtf8(program) Other(program, reason)`. Secrets go into `input`, not `args`.
-  `User u = try json.decode(text)`, `json.encode(u)`: typed JSON (`json.Err`: `line column reason`). Missing field: default,
-  `none` or error; unknown: skipped. Enum: `"Red"`, `{"Circle": {"radius": 2}}`. Any:
-  `json.parse(text)` is a `json.Value!json.Err`: `Null Flag(on) Number(text) Text(text) List(items) Object(fields)`; a key twice
-  is an error. `json.write(v)` is a `str`, `v.at(["a", "0"])` a `?json.Value`, `v.set(path, Number("5"))` a `bool`: was there a place?
-  `Options o = cli.options()` fills a struct from the command line; the `//` above it and its fields go into `--help`. A field
-  without default is an argument by its place (`str from`, then `?str to`: may be missing, or `[]str rest`), one with default an option:
-  `int max_size = 9` is `--max-size 5` or `--max-size=5`, `bool json = false` `--json`, `bool color = true` `--no-color`, `[]str x = []`
-  many times. Also `f64`, enums without values (`DarkBlue`: `dark-blue`). No short forms. Wrong call: exit code 2.
-  Commands: `enum Command { Add(New task), List }`, each with a struct or nothing: `tasks add milk`. Tests: `cli.parse(["--json"])` is a `T!cli.Err` (`Help(text) Wrong(message)`).
-  `time.` in ns: `now()` since 1970, `ticks()` for spans, `sleep(20 * time.MILLISECOND)` (`SECOND` … `DAY`),
-  `utc(ns)` a `time.Date` (`year month day hour minute second`, UTC only), `d.text()` `2026-12-31T18:05:09Z`, `d.nanoseconds()` `?int`.
-  `random.Source r = random.seeded(42)` (always the same) or `random.source()`; `r.between(1, 6)` with both ends, `r.fraction()` below 1,
-  `random.pick(mut r, xs)` `?T`, `random.shuffle(mut r, mut xs)`. Not for passwords or keys. `math.PI`.
+  `write(x)`: `print` without the line end. Errors are `io.IoErr`, also of `fs` and `os`:
+  `NotFound(path) NoPermission(path) InvalidUtf8(path) Other(path, reason)`.
 - **Text (R28).** `[1, 2]`, `["a"]`, `{"k": 1}`, `['a']`: `str` and `rune` inside are quoted;
   `==` works on all, `<` only on numbers, `rune`, `str`.
 - **Aborts (R14).** Index or slice out of range, `T(x)` inexact, negative `repeat`, empty
-  separator, `NaN` as a map key, two `mut` elements with the same index, `assert(false)` (shows
-  operand values like `expect`, 200 characters each). `out of memory` has no line.
+  separator, `NaN` as a map key, `assert(false)`.
+
+**The other modules**, each with `use std.<name>`; read `dif doc <name>` before the first use:
+
+- `cli`: the command line as a struct, with `--help` and commands: `Options o = cli.options()`. `dif doc cli`
+- `fs`: list, make, rename and remove files and folders: `[]str names = try fs.list("src")`. `dif doc fs`
+- `json`: into your own types and back, or any JSON as a tree: `User u = try json.decode(text)`, `json.encode(u)`. `dif doc json`
+- `math`: pi; `sin`, `sqrt` and so on are methods of `f64`: `2.0 * math.PI`. `dif doc math`
+- `os`: arguments, environment, exit code: `[]str args = os.args()`, `os.exit(1)`. `dif doc os`
+- `process`: runs a program and gives its output: `str log = try process.run(["git", "log"])`. `dif doc process`
+- `random`: numbers, choices, shuffling: `random.Source r = random.source()`, `r.between(1, 6)`. `dif doc random`
+- `time`: clock, waiting, UTC dates, all in ns: `int start = time.ticks()`, `time.sleep(2 * time.SECOND)`. `dif doc time`
 
 ## Part 2d: function literals (R26)
 
@@ -396,19 +387,31 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
 - **Literal** `T x: value`: `Item a, Item b: a.n > b.n`, without parameters `(): f(1)`. The place or value tells the return type; if needless, R26 (needed:
   `xs.map(f64(int x) { return 1 })`). Where nothing is returned one call or assignment:
   `mut App a: a.n += 1`. Several statements: `items.map(Item a { … return x })`, `() { … }`.
-- **No block after a call.** `times(3) { … }` is R26; `dif fix` writes the literal. In a header: inside
-  the call's parentheses.
+- **No block after a call.** `times(3) { … }` is R26; `dif fix` writes the literal.
 - **Named function or variant constructor** is a value too: `mapped(xs, triple)`, `bool(int) f = is_even`,
   `Shape(int) mk = Shape.Box`; the type must match exactly (R8). A method is no value (R26).
 - **Values, not places.** A literal copies each outside name it uses when its call evaluates its
-  arguments (counted, no deep copy) and changes nothing outside: a change to a captured name
-  is R6 (`return the value or use a for loop`). Handles stay the same handle. `return` and `try`
-  end only the literal; `break`/`continue` do not see an outer loop (R11). A stored value keeps its
-  copies. Only a named function can call itself.
-- **Equality and text.** Equal: same literal (source place) and captured values; `print(f)` shows
-  `fn@main.dif:12:5` for a literal, else the name (`add`, `Shape.Box`).
-- **Effect (R13).** A call has one if its function or a literal in it does (`print`, such a
-  call); that of a stored function always has.
+  arguments and changes nothing outside: a change to a captured name
+  is R6 (`return the value or use a for loop`). `return` and `try`
+  end only the literal; `break`/`continue` do not see an outer loop (R11). Only a named function can call itself.
+- **Lists.** `filter(bool(T)) map(R(T)) sort_by(bool(T, T)) any(bool(T)) all(bool(T))`; `sort_by` takes "comes before":
+
+```dif
+struct Person {
+	str name
+	int age
+}
+
+void main() {
+	[]Person people = [Person{name: "Ada", age: 36}, Person{name: "Bo", age: 17}]
+	people.sort_by(Person a, Person b: a.age < b.age)
+	print(people.filter(Person p: p.age < 18).map(Person p: p.name))
+}
+```
+
+Output: `["Bo"]`
+
+A function that takes one, and a field that holds one:
 
 ```dif
 int sum_with([]int xs, int(int) f) {
@@ -441,15 +444,13 @@ only what differs: `connect(Conn{host: "a.de", tls: true})`.
 
 Type parameters follow the name; a method has only its receiver's
 (`A Pair[A, B].left()`). Only constraint: `ordered` (`<`, `sort`); `==`, text, `contains`
-and map keys work on every type. `void!E` is no type argument. A body is checked once as
-written; each instance is its own type and code (`Pair[int, str]`).
+and map keys work on every type.
 
 - **Type from the place:** for `none`, `[]`, `{}` and what arguments leave open, also through `try`, `??`:
   `[]int xs = empty()`, `[]u8 b = try f()`, `Tree[int] t = Empty`,
   `int(int, int) f = max`, `Pair[int, str] p = Pair{first: 1, second: "a"}`. Type arguments
   only in types: `max[int](3, 5)`, `Tree[int].Empty` are R27, the fix removes them if
   all types stay. Else, or with no place (R27): declare a variable first.
-  In `a == b` each side is the other's place (not behind `try`).
 
 ```dif
 T max[ordered T](T a, T b): if a < b: b else: a
@@ -476,35 +477,6 @@ void main() {
 
 Output: `Pair{first: 5, second: "a"}`, `Tree.Leaf(5)`
 
-## std v0 at a glance
-
-`f` is a function type.
-
-- **Functions:** `print(x)`, `range(a, b)` (`[]int`), `repeat(x, n)`, `expect(c)`, `expect_panic(text, f)` (tests),
-  `assert(c)`, conversions `int(x) f64(x) str(r) u8(x) rune(n) …`.
-- **Numbers** (methods: `a.min(b)`, not `min(a, b)`): `abs min max pad wrap_add wrap_sub wrap_mul to_u8 to_i8 … to_u64` (`?T`); `f64`: `round trunc floor ceil sqrt abs min max fixed
-  sin cos tan asin acos atan exp ln log2 log10`, `y.atan2(x)`, `x.pow(y)` (last digit may differ).
-- **The rest:** part 2c. With a function: `filter(bool(T))
-  map(R(T)) sort_by(bool(T, T)) any(bool(T)) all(bool(T))`.
-
-`map`: any return type but `void`. `any`/`all` stop at the first `true`/`false` (`[]`:
-`false`/`true`); `f` runs once per element, in order. `sort_by(less)`: in place, stable.
-
-```dif
-struct Person {
-	str name
-	int age
-}
-
-void main() {
-	[]Person people = [Person{name: "Ada", age: 36}, Person{name: "Bo", age: 17}]
-	people.sort_by(Person a, Person b: a.age < b.age)
-	print(people.filter(Person p: p.age < 18).map(Person p: p.name))
-}
-```
-
-Output: `["Bo"]`
-
 ## Habits from other languages and their fixes
 
 | written | code | write instead |
@@ -518,10 +490,6 @@ Output: `["Bo"]`
 | prototype `int f();`, nested function | R3, S1 | one top-level function, any order |
 | `shift(b, 5)` when `shift` takes `mut` | R6 | `shift(mut b, 5)` |
 | assignment to an undeclared name | R2 | declare it: `int x = …` |
-
-## Limits
-
-Over 256 levels of nesting or 1024 operators in an expression: S1, split it.
 
 ## Not yet
 

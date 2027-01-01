@@ -1103,8 +1103,8 @@ Wann wir neu entscheiden: Wenn `dif run` auch mit diesem Umbau (§6.1) über 500
 | `dif test [pfad] [filter] [--all] [--json]` | Tests inkl. Doc-Tests |
 | `dif fmt [--check]` | kanonische Form |
 | `dif fix f.dif` | wendet maschinenlesbare Fix-its an |
-| `dif doc <symbol>` | Signatur + Doku nachschlagen, auch für importierte C-Header: `dif doc sqlite3.open` |
-| `dif llms` | gibt die zur Compiler-Version passende `llms.txt` aus |
+| `dif doc <symbol>` | **da:** Signatur und Doku der eingebauten Typen und der Standardbibliothek (Spec §0.3d). **Geplant:** eigene Module des Programms und importierte C-Header: `dif doc sqlite3.open` |
+| `dif llms` | **da:** gibt die zur Compiler-Version passende `llms.txt` aus |
 | `dif explain R13` | lange Erklärung zu einem Fehlercode |
 
 **Editoren:** Syntax-Highlighting, Dateityp-Erkennung und Einrückung für **Vim/Neovim** (`editors/vim/`), **Emacs** (`editors/emacs/dif-mode.el`) und **VS Code** (`editors/vscode/`, TextMate-Grammatik), später mit Anbindung an `dif fmt`. Dazu eine **tree-sitter-Grammatik** (`editors/tree-sitter-dif/`) für Neovim, Helix und Emacs ab 29. Die Wortlisten kommen aus der Spec; CI prüft, dass jede Datei genau diese Wörter nennt. Danach: Fehler beim Tippen über einen kleinen Sprachserver (`dif lsp`).
@@ -1129,7 +1129,9 @@ Fehlercodes sind die Regelnummern aus §3.2: wer `R13` liest, weiß, welche Rege
 
 ```
 $ dif doc str.split
-[]str str.split(str sep)    // Splits at every occurrence of sep. Panics if sep is empty.
+[]str str.split(str separator)
+    The parts between the separators: `"a,b,,c".split(",")` is `["a", "b", "", "c"]`. An empty
+    separator aborts.
 ```
 
 Diagnosen für typisches Vorwissen greifen vor dem generischen Parserfehler, viele mit Fix-it:
@@ -1159,7 +1161,7 @@ Diagnosen für typisches Vorwissen greifen vor dem generischen Parserfehler, vie
 
 | Falle | Lösung |
 |---|---|
-| Sprache ist nicht im Training | C/Python-vertraute Syntax; `llms.txt` ≤ 24 KB; `dif llms` liefert genau die passende Version |
+| Sprache ist nicht im Training | C/Python-vertraute Syntax; `llms.txt` ≤ 21 500 Bytes; `dif llms` liefert genau die passende Version |
 | Mehrdeutige Argumentgrenzen | Aufrufe immer `f(a, b)` |
 | Unklarer Kontrollfluss | `if`, `return`, `break`, `continue` wie in C |
 | EOF als leerer String → Endlosschleife | `for str line in io.lines()`, `read_line() -> ?str` |
@@ -1207,7 +1209,7 @@ Makros · Klassen, Vererbung, Objekte · Exceptions · Operator-Überladung (v0)
 | `dif check`, 10 000 Zeilen | < 100 ms |
 | `dif run hello.dif` (gcc) | < 300 ms |
 | Compiler-Binary `dif` | ≤ 5 MB |
-| `llms.txt` | ≤ 24 KB |
+| `llms.txt` | ≤ 21 500 Bytes |
 | Alltags-Benchmark (Listen, Strings, Maps: Wortzählung über 10 MB Text) | ≤ 2× C, ≤ ½ Python |
 | Agenten-pass@1 im Aufgabenkatalog | Ziel ≥ Python |
 
@@ -1226,7 +1228,7 @@ Makros · Klassen, Vererbung, Objekte · Exceptions · Operator-Überladung (v0)
 | v0.2 | M5 „C-Nachbar“ | `use "x.h"` (eine Zeile wie `#include`; Linken, Quellen, Präfixe, Freigeber und `rename snake` stehen in `dif.build`), C-Quellen; kein Zeigertyp im Quelltext: der Import bildet `T *` auf Griff bzw. `?Griff`, `mut T` (Ausgabeparameter), `[]T` (Zeiger und Länge) oder `?c.str` ab, was so nicht geht, wird nicht importiert und läuft über ein C-Stück; Callbacks mit Kontext nur als Parameterpaar `(Funktion, mut Kontext)`; `f32` (Regeln wie R29); Freigeber auch für C-structs, die Ressourcen sind (`Font`, `Texture2D`); Wiederausfuhr `pub use rl.Color` |
 | v0.3 | M7 „UI“ | rekta-Modul mit der Oberfläche als Baum aus Werten (`ui.column([ui.label("Today"), …])`, vergleichbar in Tests) statt Builder-Griff und Block-Argument |
 | v0.4 | M8 „Selbst geschrieben“ | die std und danach der Compiler in difficulty; erste Probe ist der Lexer |
-| später | M6 „Werkzeugkasten“ | Doc-Tests (aus dem `//`-Block über der Deklaration), `doc`, `llms`, `explain` |
+| später | M6 „Werkzeugkasten“ | Doc-Tests (aus dem `//`-Block über der Deklaration), `doc` für eigene Module und C-Header (`doc` für die Standardbibliothek und `llms` sind da), `explain` |
 | später | – | Listen parallel abarbeiten: `xs.par_map(f)` (§4.9) |
 
 **Gestrichen am 2026-12-31** (Entscheidung des Menschen; Ziele bleiben Tempo, einfache Handhabung auch für Menschen und Eleganz): Kanäle, Tasks, geteilte Werte und eigene Thread-Verwaltung · C-Bibliotheken erst zur Laufzeit laden, `dif bindgen` · dif-Code als `.so`/`.dll` für andere Sprachen · deutsche Compiler-Meldungen · eigene Schalter für Testabdeckung und Speicherprüfung, Benchmarks in der Sprache · unveränderte Tests überspringen, Dateien im Speicher für Tests · Zed-Erweiterung und ein zweiter Emacs-Modus.
@@ -1271,7 +1273,7 @@ Nicht übernommen (das Gutachten rät selbst ab): Bit-Zuweisungen streichen, `as
 | Funktion in einer Funktion: eine Ursache, sieben Meldungen (`S1.block_unclosed` plus Folgen) | mehrfach | die Ursache in einem Satz melden („`…` is declared inside `…`, but functions cannot be nested“), Folgemeldungen derselben Ursache unterdrücken |
 | falscher Hinweis bei `Hall hall` ohne Wert (`R2.needs_value` schlägt `Hall hall = 0` vor) | 5 | Hinweis nach Typ: `Hall hall = Hall{}`, `[]int xs = []`, `?T x = none` |
 | `try` in `void main()` (`R12.try_needs_result_fn`, Hinweis vorhanden) | bei drei lokalen Modellen | `void!io.IoErr main()` in `llms.txt` an prominenter Stelle zeigen |
-| ein difficulty-Aufruf trägt `llms.txt` mit (9 000 bis 12 000 Eingabe-Tokens gegen gut 1 000 bei Python; je gelöster Aufgabe etwa sechsmal so viele Tokens) | jeder Aufruf | `llms.txt` bleibt unter 24 KB; Kürzungen dort, wo M3b Formen streicht |
+| ein difficulty-Aufruf trägt `llms.txt` mit (9 000 bis 12 000 Eingabe-Tokens gegen gut 1 000 bei Python; je gelöster Aufgabe etwa sechsmal so viele Tokens) | jeder Aufruf | `llms.txt` bleibt unter 21 500 Bytes, Module stehen in `dif doc`; Kürzungen dort, wo M3b Formen streicht |
 
 Kolibri-1 (Aleph Alpha, IQ4_XS) läuft auf der Messmaschine mit rund 38 Tokens/s und braucht mit seinem Denkmodus 5 bis 8 Minuten je Aufruf; für einen vollen Lauf ist er dort zu langsam.
 

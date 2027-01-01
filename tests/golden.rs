@@ -186,8 +186,8 @@ fn llms_txt() {
         .unwrap()
         .len();
     assert!(
-        size <= 24 * 1024,
-        "llms.txt has {size} bytes, more than 24 KB"
+        size <= 21_500,
+        "llms.txt has {size} bytes, more than 21 500"
     );
     assert!(doc_examples("llms.txt", "llms", false) >= 2);
 }

@@ -307,6 +307,7 @@ dif fmt main.dif            # bring it into the one layout (--check only looks)
 dif run main.dif [args]     # compile and start
 dif build main.dif -o prog  # write a native program
 dif test                    # run all test blocks below the current folder
+dif doc json                # look up a module, a type or a method (`dif doc` lists them)
 ```
 
 `dif run` keeps finished programs in `~/.cache/dif` (or `$XDG_CACHE_HOME/dif`) and starts an unchanged
@@ -337,7 +338,8 @@ Neovim, Helix and Emacs: [editors/README.md](editors/README.md) has the commands
 ## For tools and AI agents
 
 There is one way to write each thing, and most messages bring a fix. [llms.txt](llms.txt) describes the
-language on a few pages, short enough for a prompt. `eval/` measures how well language models solve
+language on a few pages, short enough for a prompt; `dif llms` prints the one that belongs to your compiler.
+`dif doc json.decode` shows a signature with its comment, so no name has to be guessed. `eval/` measures how well language models solve
 tasks with it ([eval/README.md](eval/README.md)).
 
 ## Working on the compiler

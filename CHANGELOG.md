@@ -5,6 +5,13 @@ you; what is left, the compiler reports with a hint.
 
 ## Unreleased
 
+**Looking things up**
+
+- `dif doc` lists the built-in types and the modules of the standard library, `dif doc json` shows all of one with signatures,
+  comments and an example, `dif doc str.split` one entry. A wrong name gets a suggestion: ``there is no `jsn`; did you mean `json`?``
+- `dif llms` prints the guide for language models that belongs to this compiler. It is shorter now: for the modules of the
+  standard library it points to `dif doc`.
+
 **The standard library**
 
 - `std.cli` reads the command line into a struct and writes the help: `Options options = cli.options()`. A field without a default

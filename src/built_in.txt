@@ -304,6 +304,8 @@ void eprint[T](T value)
 
 // Why a file could not be used; the error of `std.fs` and `std.os` too. `reason` is the text of
 // the system. The path of stdin is `<stdin>`.
+//
+// If a module of your own is called `io` too, give it another name: `use io as mine`.
 enum IoErr {
 	NotFound(str path)
 	NoPermission(str path)
