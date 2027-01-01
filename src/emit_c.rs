@@ -1412,7 +1412,12 @@ impl<'a> Emitter<'a> {
                 Decl::Func(f) if hidden(f) => {}
                 Decl::Func(f) if f.header.is_some() => protos.push_str(&self.extern_fn(f)),
                 Decl::Func(f) => {
-                    let _ = writeln!(protos, "{};", self.header(f));
+                    // `-Wunused-function` reports a static function that nobody calls
+                    let linkage = match self.linkage(f) {
+                        "" => "",
+                        _ => "static __attribute__((unused)) ",
+                    };
+                    let _ = writeln!(protos, "{linkage}{};", self.header(f));
                 }
                 Decl::Const(v) => {
                     let (t, name) = self.names.consts[v.name.as_str()].clone();
@@ -1613,6 +1618,15 @@ impl<'a> Emitter<'a> {
         f.mut_self.is_some()
     }
 
+    /// `static` lets the C compiler reshape a function. Not for `main`: gcc would put it into C's
+    /// `main` and optimise all that only it calls as code that runs once.
+    fn linkage(&self, f: &Func) -> &'static str {
+        match f.name == "main" && f.recv.is_none() {
+            true => "",
+            false => "static ",
+        }
+    }
+
     fn header(&self, f: &Func) -> String {
         let mut params: Vec<String> = Vec::new();
         if let Some(r) = &f.recv {
@@ -1706,7 +1720,7 @@ impl<'a> Emitter<'a> {
             self.line(1, &format!("(void)d_{};", p.name));
         }
         self.block_body(&f.body, 1);
-        let mut c = format!("{} {{\n", self.header(f));
+        let mut c = format!("{}{} {{\n", self.linkage(f), self.header(f));
         let tail = self.fn_tail(&f.body, ret != Ty::Void);
         c.push_str(&self.temp_decls());
         c.push_str(&self.out);

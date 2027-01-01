@@ -1090,7 +1090,7 @@ DIF_HOT const void *dif_list_at(const dif_ty *et, const dif_list *l, int64_t i, 
 // write access (`xs[i].f = v`, `xs[i] += v`): unshared pointer to element i
 DIF_HOT void *dif_list_wat(const dif_ty *et, dif_list **lp, int64_t i, int line, int col) {
     dif_idx(i, dif_list_len(*lp), line, col);
-    dif_list_own(et, lp, 0);
+    if (!*lp || (*lp)->rc > 1) dif_list_own(et, lp, 0);
     return DIF_AT(et, DIF_LDATA(*lp), i);
 }
 // `xs[i] = v`: takes *x, releases the old element
