@@ -16,6 +16,7 @@
 use std.os
 
 // Spans in nanoseconds: `20 * time.MILLISECOND`.
+// `span / time.MILLISECOND` is a span in milliseconds.
 pub const int MILLISECOND = 1_000_000
 pub const int SECOND = 1000 * MILLISECOND
 pub const int MINUTE = 60 * SECOND
