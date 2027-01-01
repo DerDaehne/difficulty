@@ -394,11 +394,14 @@ fn check_modules(
     let decls: Vec<Vec<ast::Decl>> = templates.iter().map(|t| t.decls.clone()).collect();
     let mut done = std::collections::HashSet::new();
     let mut serial = 0u32;
-    let mut copies = Vec::new();
+    let mut copies: Vec<generics::Written> = Vec::new();
     let mut growth = generics::Growth::default();
     let mut text = Text::default();
     // the module and the declaration of each copy
     let mut written: Vec<(usize, String)> = Vec::new();
+    // where each copy was asked for
+    let mut asked_at: Vec<diag::Pos> = Vec::new();
+    let mut without_form: Vec<Diag> = Vec::new();
     loop {
         let whole = checker::Whole {
             files,
@@ -433,6 +436,7 @@ fn check_modules(
             info.hints = generics::map_diags(std::mem::take(&mut info.hints), stride, false);
             let mut cdiags = generics::map_diags(cdiags, stride, !endless.is_empty());
             cdiags.extend(endless);
+            cdiags.append(&mut without_form);
             cdiags.sort_by_key(|d| d.pos.offset);
             if cdiags.is_empty() {
                 return Ok((modules, info));
@@ -443,9 +447,18 @@ fn check_modules(
         for r in fresh {
             let module = r.module;
             serial += 1;
+            let spread = generics::Spread {
+                start: files.start(module),
+                room: files.text(module).len() as u32 + 1,
+                stride,
+            };
+            let more = match &r.derived {
+                Some(generics::Derived::Body { text, .. }) => spread.copies(text) - 1,
+                _ => 0,
+            };
             let shift = serial
                 .checked_mul(stride)
-                .filter(|_| serial <= MAX_INSTANCES);
+                .filter(|_| serial + more <= MAX_INSTANCES);
             let Some(shift) = shift else {
                 return Err(vec![too_many(&r, files, stride)]);
             };
@@ -453,7 +466,35 @@ fn check_modules(
                 let (generic, pos, _) = text.longest;
                 return Err(vec![too_much_text(&generic, pos, stride)]);
             }
-            copies.push(templates[module].opaque_args(&r));
+            if let Some(generics::Derived::Body { text, env }) = &r.derived {
+                // the offsets of a long text go on into the next copies
+                for _ in 0..=more {
+                    copies.push(generics::Written {
+                        types: env.clone(),
+                        derived: true,
+                    });
+                    written.push((module, r.generic.clone()));
+                    asked_at.push(r.pos);
+                }
+                serial += more;
+                let f = generics::derived_func(&r.key, text, env, (shift, spread));
+                modules[module].decls.push(f);
+                continue;
+            }
+            if let Some(generics::Derived::NoForm(no_form)) = &r.derived {
+                let mut at = r.pos;
+                // the place in the text of the program that the chain of copies started from
+                while let Some(copy) = (at.offset / stride).checked_sub(1) {
+                    at = asked_at[copy as usize];
+                }
+                let d = Diag::new("R28.no_json_form", at, no_form.msg.clone());
+                without_form.push(d.hint(no_form.hint.clone()));
+            }
+            copies.push(generics::Written {
+                types: templates[module].opaque_args(&r),
+                derived: false,
+            });
+            asked_at.push(r.pos);
             modules[module]
                 .decls
                 .extend(templates[module].instance(&r, shift));

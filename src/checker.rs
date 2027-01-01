@@ -21,6 +21,7 @@ use crate::parser::written_as;
 mod extern_fn;
 mod forms;
 mod generic;
+mod json;
 pub(crate) mod lit;
 mod missing;
 mod modules;

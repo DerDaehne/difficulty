@@ -2,7 +2,8 @@
 //! uses, and a name of another module is `bound.name`, resolved by the file `use` names.
 
 use super::*;
-use crate::files::IO_ERR;
+use crate::files::{foreign_key, IO_ERR};
+use crate::generics::Written;
 
 /// A program as the checker reads it.
 pub struct Whole<'a> {
@@ -11,9 +12,8 @@ pub struct Whole<'a> {
     pub modules: &'a [Module],
     /// The generic declarations by file index.
     pub templates: &'a [Vec<Decl>],
-    /// By copy, in the order they were written: what the opaque types of the generic declaration
-    /// stand for (`Templates::opaque_args`).
-    pub copies: &'a [Vec<(String, String)>],
+    /// By copy, in the order they were written.
+    pub copies: &'a [Written],
     /// The `pub` names each file may write, by file index.
     pub imports: &'a [Vec<Import>],
     /// The file indices, every module before the files that use it.
@@ -323,6 +323,23 @@ impl<'a> Checker<'a> {
             }
             if let Some(state) = names.consts.get(name) {
                 self.consts.insert(&import.qualified, state.clone());
+            }
+        }
+        self.name_types_of_derived();
+    }
+
+    /// The bodies that the compiler writes for `std.json` name types by their keys.
+    fn name_types_of_derived(&mut self) {
+        let whole = self.whole;
+        if whole.files.list[self.cur_mod].std != Some("json") {
+            return;
+        }
+        let derived = whole.copies.iter().filter(|c| c.derived);
+        for (_, key) in derived.flat_map(|c| &c.types) {
+            let named = foreign_key(&mut key.as_str());
+            let id = named.and_then(|(k, name)| self.type_of_key(k, name));
+            if let Some(id) = id {
+                self.type_ids.entry(key).or_insert(id);
             }
         }
     }

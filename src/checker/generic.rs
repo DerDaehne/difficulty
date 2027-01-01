@@ -6,7 +6,7 @@
 //! (`copied_args`); a function value has the exact type of its place and is read again.
 
 use super::*;
-use crate::generics::{self, Flow, Request, MAX_TEXT};
+use crate::generics::{self, Flow, Request, Written, MAX_TEXT};
 use crate::parser::type_written;
 
 /// A written type with holes: the type parameters of a generic declaration are `Param(i)`.
@@ -793,6 +793,7 @@ impl<'a> Checker<'a> {
             display,
             args,
             pos,
+            derived: None,
         });
         Ty::Err
     }
@@ -823,6 +824,17 @@ impl<'a> Checker<'a> {
         e.pos.offset >= self.stride
     }
 
+    fn copy_of(&self, pos: Pos) -> Option<&'a Written> {
+        let index = (pos.offset / self.stride).checked_sub(1)?;
+        self.whole.copies.get(index as usize)
+    }
+
+    /// Is `e` in a copy of a generic declaration? That one has chosen the type arguments already;
+    /// a derived text has no declaration behind it.
+    fn in_template_copy(&self, e: &Expr) -> bool {
+        self.copy_of(e.pos).is_some_and(|c| !c.derived)
+    }
+
     /// Keeps the type arguments chosen at `e` for the copies of the text around it.
     fn choose(&mut self, e: &Expr, tys: &[Ty]) {
         let keys = tys.iter().map(|t| self.tk(*t)).collect();
@@ -833,8 +845,7 @@ impl<'a> Checker<'a> {
     /// types for the type parameters. Inferring them again would read a `T` that is `?int` as a
     /// `?U`. `None` while the declaration has none or an instance is still to be written.
     fn copied_args(&mut self, e: &Expr, name: &str, pos: Pos) -> Option<Vec<Ty>> {
-        let whole = self.whole;
-        let env = &whole.copies[(e.pos.offset / self.stride) as usize - 1];
+        let env = &self.copy_of(e.pos)?.types;
         let at = (e.pos.offset % self.stride, e.end % self.stride);
         let Some(keys) = self.chosen.get(&at).cloned() else {
             // counts only if the declaration has no message of its own
@@ -1415,7 +1426,7 @@ impl<'a> Checker<'a> {
             ExprKind::TypeApp(b, _) => &**b,
             _ => f,
         };
-        if self.in_copy(e) {
+        if self.in_template_copy(e) {
             return match self.copied_args(e, name, base.pos) {
                 Some(tys) => self.call_instance(e, name, tys, args, base.pos),
                 None => (Ty::Err, Val::Runtime),
@@ -1572,10 +1583,15 @@ impl<'a> Checker<'a> {
         let args = self.arg_keys((module, &name), tys, pos)?;
         let key = format!("{name}[{}]", args.join(","));
         let found = self.fn_of_key(module, &key);
+        if found.is_none() && self.is_json_work(module, &name) && self.has_open_part(tys[0]) {
+            return None;
+        }
         if found.is_none() && !self.void_type_arg(&name, tparams, tys, pos) {
             let shown: Vec<String> = tys.iter().map(|t| self.tn(*t)).collect();
+            let derived = self.derived(module, &name, tys[0]);
             self.want(Request {
                 is_type: false,
+                derived,
                 module,
                 display: format!("{name}[{}]", shown.join(", ")),
                 generic: name,
@@ -1634,7 +1650,7 @@ impl<'a> Checker<'a> {
         place: Ty,
     ) -> Option<(Ty, Val)> {
         let name = self.generic_enum_name(base)?;
-        if self.in_copy(e) {
+        if self.in_template_copy(e) {
             return Some(match self.copied_args(e, name, base.pos) {
                 Some(tys) => self.variant_instance(e, base, (name, m), tys, args, place),
                 None => (Ty::Err, Val::Runtime),

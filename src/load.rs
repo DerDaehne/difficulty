@@ -125,6 +125,7 @@ pub(crate) fn load(start: &Start, source: &dyn Source) -> Program {
     loader.follow_uses();
     loader.add_standard_files();
     loader.reread();
+    loader.trim_json();
     value_hint::fill(&mut loader.out.files);
     let diags = loader.out.files.iter_mut();
     let diags = diags.flat_map(|f| std::mem::take(&mut f.diags));
@@ -237,6 +238,18 @@ impl Loader<'_> {
             let (path, dotted) = (format!("<std.{std}>"), format!("std.{std}"));
             self.add(path, dotted, text.as_bytes(), None);
             self.out.files[index].std = Some(std);
+        }
+    }
+
+    /// Only after `reread`, which takes each module from its text again.
+    fn trim_json(&mut self) {
+        let typed = |f: &File| std_text::names_typed_json(&f.module, &f.src);
+        if self.out.files.iter().any(typed) {
+            return;
+        }
+        let json = self.out.files.iter_mut().find(|f| f.std == Some("json"));
+        if let Some(file) = json {
+            std_text::without_typed_json(&mut file.module, &file.src);
         }
     }
 

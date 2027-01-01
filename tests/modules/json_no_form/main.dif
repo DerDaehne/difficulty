@@ -1,0 +1,35 @@
+use std.json
+
+struct Button {
+	str label
+	void(int) on_click
+}
+
+enum Event {
+	Key(map[int]str names)
+	None
+}
+
+struct Window {
+	[]Button buttons
+}
+
+struct Maybe {
+	?json.Value extra
+}
+
+T!json.Err load[T](str text): try json.decode(text)
+
+void!json.Err main() {
+	Window w = try json.decode("\{\}")
+	Event e = try load("\{\}")
+	print(json.encode(e))
+	Maybe m = try json.decode("\{\}")
+	map[bool]int keys = {true: 1}
+	print(json.encode(keys))
+	print(json.encode(load))
+	print(json.encode(w.buttons[0].on_click))
+	_ = m
+	[](int!str) results = []
+	print(json.encode(results))
+}

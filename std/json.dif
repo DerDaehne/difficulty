@@ -4,6 +4,7 @@ use std.os
 
 const int MAX_DEPTH = 256
 const str BOM = "\u{FEFF}"
+const u64 MAX_U64 = 18_446_744_073_709_551_615
 
 pub enum Value {
 	Null
@@ -40,17 +41,42 @@ void Reader.go_to(mut self, int at) {
 	self.next = if at < self.text.len(): self.text[at] else: '\0'
 }
 
-pub Value!Err parse(str text) {
+pub Value!Err parse(str text): whole(text)
+
+// The place tells `T`: `User user = try json.decode(text)`.
+pub T!Err decode[T](str text) {
+	T!Err result = whole(text)
+	return switch result {
+	case ok value: value
+	case err e: err at_path(text, e)
+	}
+}
+
+pub str encode[T](T value) {
+	str out = ""
+	put(mut out, value)
+	return out
+}
+
+T!Err whole[T](str text) {
 	Reader reader = reader_of(text)
 	if text.starts_with(BOM) {
 		return err reader.error("a byte order mark (BOM) in front: save the text as UTF-8 without BOM")
 	}
 	reader.skip_space()
-	Value value = try reader.value(0)
+	T value = try read(mut reader, 0)
 	reader.skip_space()
 	if reader.at < text.len(): return err reader.expected("the end after the value")
 	return value
 }
+
+// The compiler writes the body of `read` and `put` for each type of a program (`checker/json.rs`).
+T!Err read[T](mut Reader reader, int depth) {
+	_ = try reader.value(depth)
+	return err reader.error("a value of an unknown type")
+}
+
+void put[T](mut str out, T value): out += "{value}"
 
 // `depth`: how many lists and objects are open around the value.
 Value!Err Reader.value(mut self, int depth) {
@@ -81,11 +107,7 @@ Value!Err Reader.list(mut self, int depth) {
 	if self.skip(']'): return List(items)
 	while true {
 		items.push(try self.value(depth))
-		self.skip_space()
-		if self.skip(']'): return List(items)
-		if !self.skip(','): return err self.expected("`,` or `]`")
-		self.skip_space()
-		if self.next == ']': return err self.error("a comma in front of `]`")
+		if !try self.another(']'): return List(items)
 	}
 }
 
@@ -97,17 +119,28 @@ Value!Err Reader.object(mut self, int depth) {
 		if self.next != '"': return err self.expected("a key in double quotes")
 		int start = self.at
 		str key = try self.string()
-		if fields.has(key): return err error_at(self.text, start, "the key {quoted(key)} is there twice")
-		self.skip_space()
-		if !self.skip(':'): return err self.expected("`:` after the key")
-		self.skip_space()
+		try self.colon(key, start, fields.has(key))
 		fields[key] = try self.value(depth)
-		self.skip_space()
-		if self.skip('}'): return Object(fields)
-		if !self.skip(','): return err self.expected("`,` or `\}`")
-		self.skip_space()
-		if self.next == '}': return err self.error("a comma in front of `\}`")
+		if !try self.another('}'): return Object(fields)
 	}
+}
+
+// Goes on to the value of `key`, which starts at the byte `start`; `again`: it was there before.
+void!Err Reader.colon(mut self, str key, int start, bool again) {
+	if again: return err error_at(self.text, start, "the key {quoted(key)} is there twice")
+	self.skip_space()
+	if !self.skip(':'): return err self.expected("`:` after the key")
+	self.skip_space()
+}
+
+// Does another item follow, or the `end` of the list or object?
+bool!Err Reader.another(mut self, rune end) {
+	self.skip_space()
+	if self.skip(end): return false
+	if !self.skip(','): return err self.expected("`,` or `{end}`")
+	self.skip_space()
+	if self.next == end: return err self.error("a comma in front of `{end}`")
+	return true
 }
 
 void!Err Reader.open(mut self, int depth) {
@@ -120,18 +153,22 @@ void!Err Reader.open(mut self, int depth) {
 
 str!Err Reader.number(mut self) {
 	int start = self.at
-	_ = self.skip('-')
-	int first = self.at
-	try self.digits()
-	if self.at > first + 1 && self.text[first] == '0' {
-		return err error_at(self.text, first, "a number with a zero in front")
-	}
+	try self.whole_part()
 	if self.skip('.'): try self.digits()
 	if self.skip('e') || self.skip('E') {
 		_ = self.skip('-') || self.skip('+')
 		try self.digits()
 	}
 	return self.text.slice(start, self.at)
+}
+
+void!Err Reader.whole_part(mut self) {
+	_ = self.skip('-')
+	int first = self.at
+	try self.digits()
+	if self.at > first + 1 && self.text[first] == '0' {
+		return err error_at(self.text, first, "a number with a zero in front")
+	}
 }
 
 void!Err Reader.digits(mut self) {
@@ -417,4 +454,283 @@ bool Value.set(mut self, []str path, Value value) {
 ?int index([]Value items, str name) {
 	int i = try name.parse_int()
 	return if "{i}" == name && 0 <= i < items.len(): i else: none
+}
+
+// ---- reading into a type: what the bodies of `read` are made of ----
+
+[]T!Err read_list[T](mut Reader reader, int depth) {
+	[]T items = []
+	bool more = try reader.enter('[', ']', "a list", depth + 1)
+	while more {
+		items.push(try read(mut reader, depth + 1))
+		more = try reader.another(']')
+	}
+	return items
+}
+
+map[str]T!Err read_map[T](mut Reader reader, int depth) {
+	map[str]T fields = {}
+	bool more = try reader.enter('{', '}', "an object", depth + 1)
+	while more {
+		int start = reader.at
+		str key = try reader.key()
+		try reader.colon(key, start, fields.has(key))
+		fields[key] = try read(mut reader, depth + 1)
+		more = try reader.another('}')
+	}
+	return fields
+}
+
+?T!Err read_optional[T](mut Reader reader, int depth) {
+	if reader.next == 'n' && reader.letters() == "null" {
+		reader.go_to(reader.at + 4)
+		return none
+	}
+	T value = try read(mut reader, depth)
+	return value
+}
+
+// Reads the value of the field `key`; `has`: it was there before.
+bool!Err read_field[T](mut Reader reader, mut ?T field, mut bool has, str key, int start, int depth) {
+	try reader.colon(key, start, has)
+	has = true
+	T value = try read(mut reader, depth)
+	field = value
+	return true
+}
+
+bool!Err read_optional_field[T](mut Reader reader, mut ?T field, mut bool has, str key, int start, int depth) {
+	try reader.colon(key, start, has)
+	has = true
+	field = try read_optional(mut reader, depth)
+	return true
+}
+
+// The value of a field that is known to be there; else the index aborts.
+T present[T](?T value) {
+	[]T nothing = []
+	return value ?? nothing[0]
+}
+
+// Is there something in the list or object that starts here?
+bool!Err Reader.enter(mut self, rune start, rune end, str what, int depth) {
+	if self.next != start: return err self.wrong(what)
+	try self.open(depth)
+	return !self.skip(end)
+}
+
+str!Err Reader.key(mut self) {
+	if self.next != '"': return err self.expected("a key in double quotes")
+	return self.string()
+}
+
+// A field that the type does not have: `seen` are those before it.
+bool!Err Reader.unknown(mut self, str key, int start, mut map[str]bool seen, int depth) {
+	try self.colon(key, start, seen.has(key))
+	seen[key] = true
+	_ = try self.value(depth)
+	return true
+}
+
+// The name in `"Red"` or in front of the values in `{"Circle": {"radius": 2}}`.
+str!Err Reader.variant(mut self, str what, int depth) {
+	if self.next == '"': return self.string()
+	if self.next != '{': return err self.wrong(what)
+	try self.open(depth)
+	int start = self.at
+	str name = try self.key()
+	try self.colon(name, start, false)
+	return name
+}
+
+void!Err Reader.end_variant(mut self) {
+	self.skip_space()
+	if !self.skip('}'): return err self.expected("`\}` after the values of the variant")
+}
+
+bool!Err Reader.flag(mut self) {
+	str word = self.letters()
+	if word != "true" && word != "false": return err self.wrong("true or false")
+	self.go_to(self.at + word.len())
+	return word == "true"
+}
+
+str!Err Reader.words(mut self) {
+	if self.next != '"': return err self.wrong("a text")
+	return self.string()
+}
+
+rune!Err Reader.character(mut self) {
+	Err wrong = self.wrong("a text of one character")
+	if self.next != '"': return err wrong
+	str text = try self.string()
+	if text == "" || text.len() != width(text[0]): return err wrong
+	return text[0]
+}
+
+f64!Err Reader.float(mut self) {
+	int start = self.at
+	if !self.at_number(): return err self.wrong("a number")
+	str text = try self.number()
+	return try text.parse_f64() or error_at(self.text, start, "{text} does not fit into f64")
+}
+
+int!Err Reader.int_in(mut self, int low, int high) {
+	int start = self.at
+	str text = try self.whole_number()
+	int value = try text.parse_int() or self.too_large(start, text, "{low}", "{high}")
+	if low <= value <= high: return value
+	return err self.too_large(start, text, "{low}", "{high}")
+}
+
+u64!Err Reader.large(mut self) {
+	int start = self.at
+	str text = try self.whole_number()
+	u64 value = 0
+	for rune c in text.runes() {
+		u64 digit = u64(c.to_digit() ?? 0)
+		if value > (MAX_U64 - digit) / 10 || (c == '-' && text != "-0") {
+			return err self.too_large(start, text, "0", "{MAX_U64}")
+		}
+		value = value * 10 + digit
+	}
+	return value
+}
+
+str!Err Reader.whole_number(mut self) {
+	Reader before = self
+	if !self.at_number(): return err self.wrong("a whole number")
+	try self.whole_part()
+	if self.next == '.' || self.next == 'e' || self.next == 'E' {
+		return err before.wrong("a whole number")
+	}
+	return self.text.slice(before.at, self.at)
+}
+
+Err Reader.too_large(int start, str text, str low, str high) {
+	return error_at(self.text, start, "expected a whole number from {low} to {high}, found {text}")
+}
+
+bool Reader.at_number(): self.next == '-' || '0' <= self.next <= '9'
+
+Err Reader.wrong(str what): self.error("expected {what}, found {self.found_value()}")
+
+str Reader.found_value() {
+	Reader ahead = self
+	if self.next == '{': return "an object"
+	if self.next == '[': return "a list"
+	if self.next == '"': return quoted(beginning(ahead.string() ?? "\""))
+	if self.at_number(): return beginning(ahead.number() ?? self.found())
+	return self.found()
+}
+
+str beginning(str text) {
+	[]rune all = text.runes()
+	return if all.len() <= 30: text else: all.slice(0, 30).map(rune c: str(c)).join("") + "…"
+}
+
+// ---- where an error is ----
+
+// An open list or object: `index` is the place in the list, `name` the key in the object, if the
+// reader is behind it.
+struct Step {
+	int index
+	?str name
+}
+
+Err at_path(str text, Err e) {
+	str path = path_to(text, byte_at(text, e))
+	return if path == "": e else: Err{line: e.line, column: e.column, reason: "{path}: {e.reason}"}
+}
+
+int byte_at(str text, Err e) {
+	[]str lines = text.split("\n").slice(0, e.line)
+	int at = 0
+	for str line in lines: at += line.len() + 1
+	str last = lines.last() ?? ""
+	at -= last.len() + 1
+	for rune c in last.runes().slice(0, e.column - 1): at += width(c)
+	return at
+}
+
+// `users[2].age` for the value at the byte `end`; up to there the text is right.
+str path_to(str text, int end) {
+	Reader reader = reader_of(text)
+	[]Step steps = []
+	while reader.at < end {
+		rune c = reader.next
+		str words = if c == '"': reader.string() ?? "" else: ""
+		if reader.at > end: break
+		step(mut steps, c, words)
+		if c != '"': reader.go_to(reader.at + 1)
+	}
+	str path = ""
+	for Step open in steps: path += open.text(path == "")
+	return path
+}
+
+void step(mut []Step steps, rune c, str words) {
+	int top = steps.len() - 1
+	switch c {
+	case '{': steps.push(Step{index: -1, name: none})
+	case '[': steps.push(Step{index: 0, name: none})
+	case '}', ']': _ = steps.pop()
+	case ',':
+		if steps[top].index >= 0: steps[top].index += 1
+		steps[top].name = none
+	case '"':
+		if top >= 0 && steps[top] == (Step{index: -1, name: none}): steps[top].name = words
+	default:
+	}
+}
+
+str Step.text(bool first) {
+	if self.index >= 0: return "[{self.index}]"
+	switch self.name {
+	case some name:
+		if !is_name(name): return "[{quoted(name)}]"
+		return if first: name else: ".{name}"
+	case none: return ""
+	}
+}
+
+bool is_name(str text) {
+	if text == "" || '0' <= text[0] <= '9': return false
+	return text.runes().all(rune c: c == '_' || is_ascii_letter(c) || '0' <= c <= '9')
+}
+
+// ---- writing a type: what the bodies of `put` are made of ----
+
+void put_list[T](mut str out, []T items) {
+	out += "["
+	for int i, T item in items {
+		if i > 0: out += ","
+		put(mut out, item)
+	}
+	out += "]"
+}
+
+void put_map[T](mut str out, map[str]T fields) {
+	out += "\{"
+	bool first = true
+	for str key, T value in fields {
+		if !first: out += ","
+		first = false
+		write_string(mut out, key)
+		out += ":"
+		put(mut out, value)
+	}
+	out += "\}"
+}
+
+void put_optional[T](mut str out, ?T value) {
+	switch value {
+	case some found: put(mut out, found)
+	case none: out += "null"
+	}
+}
+
+void put_f64(mut str out, f64 value) {
+	if value - value != 0.0: os.panic("encode: {value} is not a JSON number")
+	out += "{value}"
 }

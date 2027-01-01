@@ -1,0 +1,79 @@
+err(Err{line: 1, column: 1, reason: "the field `next` is missing"})
+err(Err{line: 1, column: 263, reason: "new[0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0][0]: more than 256 lists and objects inside each other"})
+1153 1153
+1789 1789
+true {"a b":[1,null],"":[],"\"":[2]}
+true {"Node":{"left":"Leaf","value":1,"right":{"Many":{"all":["Leaf",{"Node":{"left":"Leaf","value":2,"right":"Leaf"}}]}}}}
+true {}
+true {"street":"A","number":null}
+true "ä"
+true "\"\\\n\u0000"
+true [0.1,-0,1e300,5e-324,1.7976931348623157e308,123456789012345680,1e21,1e-7]
+true 18446744073709551615
+true -9223372036854775808
+true -128
+true [[true],[],[false,true]]
+true null
+ok(0)
+ok(255)
+err(Err{line: 1, column: 1, reason: "expected a whole number from 0 to 255, found 256"})
+err(Err{line: 1, column: 1, reason: "expected a whole number from 0 to 255, found -1"})
+err(Err{line: 1, column: 1, reason: "expected a whole number, found 1.0"})
+err(Err{line: 1, column: 1, reason: "expected a whole number, found 1e2"})
+err(Err{line: 1, column: 1, reason: "expected a whole number, found \"12\""})
+err(Err{line: 1, column: 1, reason: "expected a whole number, found `null`"})
+err(Err{line: 1, column: 1, reason: "a number with a zero in front"})
+err(Err{line: 1, column: 2, reason: "expected a digit, found the end"})
+ok(18446744073709551615)
+err(Err{line: 1, column: 1, reason: "expected a whole number from 0 to 18446744073709551615, found 18446744073709551616"})
+err(Err{line: 1, column: 1, reason: "expected a whole number from 0 to 18446744073709551615, found 99999999999999999999"})
+ok(0)
+err(Err{line: 1, column: 1, reason: "expected a whole number from 0 to 18446744073709551615, found -1"})
+ok(9223372036854775807)
+err(Err{line: 1, column: 1, reason: "expected a whole number from -9223372036854775808 to 9223372036854775807, found 9223372036854775808"})
+ok(5)
+ok(-0.25)
+err(Err{line: 1, column: 1, reason: "1e999 does not fit into f64"})
+err(Err{line: 1, column: 1, reason: "expected a number, found `true`"})
+ok('ß')
+err(Err{line: 1, column: 1, reason: "expected a text of one character, found \"ab\""})
+err(Err{line: 1, column: 1, reason: "expected a text of one character, found \"\""})
+err(Err{line: 1, column: 1, reason: "expected a text of one character, found 1"})
+ok(true)
+ok(false)
+err(Err{line: 1, column: 1, reason: "expected true or false, found 1"})
+err(Err{line: 1, column: 1, reason: "expected true or false, found `truer`"})
+err(Err{line: 1, column: 8, reason: "the key \"a\" is there twice"})
+err(Err{line: 1, column: 1, reason: "expected an object, found a list"})
+err(Err{line: 1, column: 8, reason: "[\"a b\"]: expected a whole number, found \"x\""})
+User{name: "Ada", age: 36, mail: none, admin: false, level: some(3), homes: [], points: {}, mark: 'x', other: Value.Null}
+User{name: "Ada", age: 36, mail: none, admin: true, level: none, homes: [], points: {}, mark: 'x', other: Value.List([Value.Number("1.50")])}
+line 1, column 11: homes[0]: the field `street` is missing
+line 1, column 1: the field `name` is missing
+line 1, column 9: name: expected a text, found `null`
+line 1, column 10: admin: expected true or false, found `null`
+line 1, column 13: the key "name" is there twice
+line 1, column 10: the key "new" is there twice
+line 2, column 11: homes[1].street: expected a text, found a list
+line 1, column 24: points["max-files"]: expected a whole number, found "\""
+line 1, column 60: age: expected a whole number, found "a name that is much too long f…"
+line 1, column 1: the field `name` is missing
+line 1, column 1: expected an object, found a list
+line 1, column 22: expected the end after the value, found "2"
+line 1, column 13: a comma in front of `}`
+line 1, column 15: no such escape in JSON
+line 1, column 19: age: expected a whole number, found a list
+line 1, column 10: level: expected a whole number, found `nope`
+line 1, column 1: `Node` has values: write {"Node": {…}}
+line 1, column 1: `Leaf` has no values: write "Leaf"
+line 1, column 1: expected one of `Leaf`, `Node`, `Many`, found "leaf"
+line 1, column 1: expected one of `Leaf`, `Node`, `Many`, found 3
+line 1, column 65: Node.right.Many.all[1]: expected one of `Leaf`, `Node`, `Many`, found 7
+line 1, column 9: Node: the field `right` is missing
+line 1, column 19: Many: expected `}` after the values of the variant, found ","
+line 1, column 2: expected a key in double quotes, found "}"
+128 true
+129 column 1153
+2000 column 1153
+128 true
+129 column 2177

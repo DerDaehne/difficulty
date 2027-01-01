@@ -1,0 +1,5 @@
+{"item":"a","inner":[{"item":null,"inner":[]}]}
+true
+{"secret":{"start":1,"reader":"r","value":2,"depth":true},"hidden":[{"Value":{"x":1}},{"Err":{"text":"e"}},"T0",{"Reader":{"start":1,"more":2.5,"key":null}},{"Reader":{"start":3,"more":4,"key":5}}]}
+true
+true {"key":"k","more":["A",{"B":{"start":"s","mark":"ß"}}]}

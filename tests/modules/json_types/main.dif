@@ -1,0 +1,23 @@
+use std.json as j
+use shapes
+
+typedef shapes.Box[?str] Texts
+
+void main() {
+	Texts box = shapes.Box{item: "a", inner: [shapes.Box{item: none}]}
+	str text = j.encode(box)
+	print(text)
+	Texts!j.Err again = j.decode(text)
+	switch again {
+	case ok found: print(found == box)
+	case err e: print(e.text())
+	}
+	shapes.Public all = shapes.Public{}
+	shapes.Public!j.Err read = j.decode(j.encode(all))
+	print(j.encode(all))
+	switch read {
+	case ok found: print(found == all)
+	case err e: print(e.text())
+	}
+	print(shapes.own())
+}

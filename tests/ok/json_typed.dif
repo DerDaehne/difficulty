@@ -1,0 +1,205 @@
+use std.json
+
+typedef map[str][]?int Table
+
+enum Tree {
+	Leaf
+	Node(Tree left, int value, Tree right)
+	Many([]Tree all)
+}
+
+struct Nothing {
+}
+
+struct Address {
+	str street
+	?int number
+}
+
+struct User {
+	str name
+	u8 age
+	?str mail
+	bool admin = false
+	?int level = 3
+	[]Address homes = []
+	map[str]int points = {}
+	rune mark = 'x'
+	json.Value other = Null
+}
+
+struct Nested {
+	map[str]Nested inner
+}
+
+struct Chain {
+	[]Chain next
+}
+
+enum Wrap {
+	End
+	More(Wrap inner)
+}
+
+T!json.Err load[T](str text): try json.decode(text)
+
+void back[T](T value) {
+	str text = json.encode(value)
+	T!json.Err again = load(text)
+	switch again {
+	case ok found: print("{found == value} {text}")
+	case err e: print("{e.text()} {text}")
+	}
+}
+
+void user(str text) {
+	User!json.Err read = json.decode(text)
+	switch read {
+	case ok found: print(found)
+	case err e: print(e.text())
+	}
+}
+
+void tree(str text) {
+	Tree!json.Err read = json.decode(text)
+	switch read {
+	case ok found: print(found)
+	case err e: print(e.text())
+	}
+}
+
+Chain chain(int depth) {
+	Chain node = Chain{next: []}
+	for int _ in range(depth - 1): node = Chain{next: [node]}
+	return node
+}
+
+Wrap wrapped(int depth) {
+	Wrap value = End
+	for int _ in range(depth): value = More(value)
+	return value
+}
+
+void round_trips() {
+	Table table = {"a b": [1, none], "": [], "\"": [2]}
+	back(table)
+	back(Tree.Node(Leaf, 1, Many([Leaf, Node(Leaf, 2, Leaf)])))
+	back(Nothing{})
+	back(Address{street: "A", number: none})
+	back('ä')
+	back("\"\\\n\0")
+	[]f64 floats = [0.1, -0.0, 1e300, 5e-324, 1.7976931348623157e308, 123456789012345678, 1e21, 1e-7]
+	back(floats)
+	u64 big = 18_446_744_073_709_551_615
+	back(big)
+	back(-9_223_372_036_854_775_807 - 1)
+	i8 small = -128
+	back(small)
+	[][]bool nested = [[true], [], [false, true]]
+	back(nested)
+	?int no = none
+	back(no)
+}
+
+void numbers() {
+	for str text in ["0", "255", "256", "-1", "1.0", "1e2", "\"12\"", "null", "01", "-"] {
+		u8!json.Err a = json.decode(text)
+		print(a)
+	}
+	for str text in ["18446744073709551615", "18446744073709551616", "99999999999999999999", "-0", "-1"] {
+		u64!json.Err b = json.decode(text)
+		print(b)
+	}
+	for str text in ["9223372036854775807", "9223372036854775808"] {
+		int!json.Err c = json.decode(text)
+		print(c)
+	}
+	for str text in ["5", "-0.25", "1e999", "true"] {
+		f64!json.Err f = json.decode(text)
+		print(f)
+	}
+}
+
+void other_types() {
+	for str text in ["\"ß\"", "\"ab\"", "\"\"", "1"] {
+		rune!json.Err r = json.decode(text)
+		print(r)
+	}
+	for str text in ["true", "false", "1", "truer"] {
+		bool!json.Err b = json.decode(text)
+		print(b)
+	}
+	for str text in ["\{\"a\":1,\"a\":2\}", "[]", "\{\"a b\":\"x\"\}"] {
+		map[str]int!json.Err m = json.decode(text)
+		print(m)
+	}
+}
+
+void levels() {
+	for int depth in [255, 256] {
+		str text = "\{\"new\":" + "[".repeat(depth) + "]".repeat(depth) + "\}"
+		Chain!json.Err found = json.decode(text)
+		print(found)
+	}
+	Nested nested = Nested{inner: {}}
+	for int _ in range(127): nested = Nested{inner: {"a": nested}}
+	for str text in [json.encode([chain(128)]), json.encode([nested])] {
+		[]Chain!json.Err chains = json.decode(text)
+		[]Nested!json.Err maps = json.decode(text)
+		print("{column(chains)} {column(maps)}")
+	}
+}
+
+int column[T](T!json.Err read) {
+	switch read {
+	case ok: return 0
+	case err e: return e.column
+	}
+}
+
+void main() {
+	levels()
+	round_trips()
+	numbers()
+	other_types()
+	user("\{\"age\":36,\"name\":\"Ada\"\}")
+	user("\{\"name\":\"Ada\",\"age\":36,\"mail\":null,\"level\":null,\"admin\":true,\"new\":[1,\{\}],\"other\":[1.50]\}")
+	user("\{\"homes\":[\{\"number\":1\}],\"age\":1,\"name\":\"\"\}")
+	user("\{\n\"age\":1,\n  \"homes\":[]\}")
+	user("\{\"name\":null\}")
+	user("\{\"admin\":null\}")
+	user("\{\"name\":\"a\",\"name\":\"b\"\}")
+	user("\{\"new\":1,\"new\":2\}")
+	user("\{\"homes\":[\{\"street\":\"a\"\},\n\{\"street\":[]\}]\}")
+	user("\{\"points\":\{\"max-files\":\"\n\"\}\}")
+	user("\{\"name\":\"a name that is much too long for a message\",\"age\":\"a name that is much too long for a message\"\}")
+	user("\{\"Name\":\"a\",\"age\":1\}")
+	user("[]")
+	user("\{\"name\":\"a\",\"age\":1\} 2")
+	user("\{\"name\":\"a\",\}")
+	user("\{\"name\":\"a\",\"x\\q\":1\}")
+	user("\{\"näme\":\"ß\",\"age\":[]\}")
+	user("\{\"level\":nope\}")
+	tree("\"Node\"")
+	tree("\{\"Leaf\":\{\}\}")
+	tree("\"leaf\"")
+	tree("3")
+	tree("\{\"Node\":\{\"left\":\"Leaf\",\"value\":1,\"right\":\{\"Many\":\{\"all\":[\"Leaf\",7]\}\}\}\}")
+	tree("\{\"Node\":\{\"left\":\"Leaf\",\"value\":1\}\}")
+	tree("\{\"Many\":\{\"all\":[]\},\"x\":1\}")
+	tree("\{\}")
+	for int depth in [128, 129, 2_000] {
+		Chain!json.Err node = json.decode(json.encode(chain(depth)))
+		switch node {
+		case ok found: print("{depth} {found == chain(depth)}")
+		case err e: print("{depth} column {e.column}")
+		}
+	}
+	for int depth in [128, 129] {
+		Wrap!json.Err wrap = json.decode(json.encode(wrapped(depth)))
+		switch wrap {
+		case ok found: print("{depth} {found == wrapped(depth)}")
+		case err e: print("{depth} column {e.column}")
+		}
+	}
+}

@@ -1,0 +1,52 @@
+// Reads what a language model service answers. Only the fields that the program needs stand in the
+// structs, the others are skipped.
+use std.json
+
+struct Message {
+	str role
+	str content
+}
+
+struct Choice {
+	Message message
+}
+
+struct Usage {
+	int total_tokens = 0
+}
+
+struct Answer {
+	[]Choice choices
+	Usage usage = Usage{}
+}
+
+const str ANSWER = `
+	{
+		"id": "answer-1",
+		"object": "chat.completion",
+		"created": 1767225600,
+		"choices": [
+			{
+				"index": 0,
+				"message": {"role": "assistant", "content": "A rover has six wheels."},
+				"finish_reason": "stop"
+			}
+		],
+		"usage": {"prompt_tokens": 14, "completion_tokens": 7, "total_tokens": 21}
+	}
+	`
+
+void show(str text) {
+	Answer!json.Err answer = json.decode(text)
+	switch answer {
+	case ok found:
+		for Choice choice in found.choices: print("{choice.message.role}: {choice.message.content}")
+		print("{found.usage.total_tokens} tokens")
+	case err e: print("error in the answer: {e.text()}")
+	}
+}
+
+void main() {
+	show(ANSWER)
+	show("\{\"choices\":null\}")
+}

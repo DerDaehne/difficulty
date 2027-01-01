@@ -460,6 +460,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R27.type_arg_missing` |  | cannot infer `…` for `…`: no place names the type |
 | `R27.type_param_unused` |  | type parameter `…` is never used |
 | `R27.void_type_arg` |  | `…` of `…` cannot be …: `…` is only a return type |
+| `R28.no_json_form` |  | `…` has no JSON form: … |
 | `R28.ordered_missing` |  | `…` needs `…` to be ordered, found … |
 | `R28.ordered_needed` | ja | `…` needs `…` to be ordered |
 | `R28.sort_unordered` |  | `sort` needs an ordered element type, found … |
@@ -5129,7 +5130,7 @@ main.dif:4:2: error[R13]: result of `process.run(["true"])` is never used
 
 ### 4.6f `json`
 
-`use std.json` lädt das Modul, das JSON liest und schreibt (R16): Text wird ein Baum aus `json.Value`, und umgekehrt.
+`use std.json` lädt das Modul, das JSON liest und schreibt (R16): Text wird ein Wert eines Typs aus dem Programm (`decode`, `encode`) oder ein Baum aus `json.Value` (`parse`, `write`), und umgekehrt.
 
 ```text
 enum Value {
@@ -5150,6 +5151,8 @@ struct Err {
 
 | Signatur | Verhalten | Wirkung |
 |---|---|---|
+| `T!json.Err json.decode[T](str text)` | liest genau einen Wert vom Typ der Stelle (R27): `User u = try json.decode(text)`, `[]User users = json.decode(text) ?? []` | |
+| `str json.encode[T](T value)` | schreibt ihn ohne Leerraum | |
 | `json.Value!json.Err json.parse(str text)` | liest genau einen Wert | |
 | `str json.write(json.Value value)` | schreibt ihn ohne Leerraum: `{"a":1,"b":[true,null]}` | |
 | `?json.Value Value.at([]str path)` | der Wert am Ende des Wegs: ein Name für ein Feld, eine Zahl ab 0 für eine Stelle in einer Liste (`["choices", "0", "text"]`). `none`, wenn es ihn nicht gibt; der leere Weg ist der Wert selbst | |
@@ -5213,6 +5216,101 @@ false
 {"choices":[{"message":{"role":"assistant","content":"Hi ä"}}],"usage":{"total":7}}
 err(Err{line: 1, column: 7, reason: "a comma in front of `]`"})
 err(Err{line: 2, column: 2, reason: "the key \"a\" is there twice"})
+```
+
+#### Typisiert lesen und schreiben
+
+| Typ | JSON |
+|---|---|
+| `bool` | `true`, `false` |
+| `int`, `i8` … `u64` | eine Zahl ohne Punkt und Exponent, im Bereich des Typs |
+| `f64` | eine Zahl; geschrieben in der Textform (R29), die genau denselben Wert ergibt |
+| `str` | ein Text |
+| `rune` | ein Text aus genau einem Zeichen |
+| `?T` | `null` für `none`, sonst `T` |
+| `[]T` | eine Liste |
+| `map[str]T` | ein Objekt, in der Reihenfolge der Map |
+| `struct` | ein Objekt; die Schlüssel sind die Feldnamen, wie sie im Programm stehen, geschrieben in ihrer Reihenfolge |
+| `enum` | eine Variante ohne Werte ist ihr Name als Text, `"Red"`; eine mit Werten ein Objekt mit dem Namen als einzigem Schlüssel, `{"Circle": {"radius": 2}}` |
+| `json.Value` | jedes JSON; so bleibt ein Teil ohne feste Form lesbar |
+
+Ein `typedef` zählt als sein Typ (R2), ein generischer Typ mit seinen Argumenten, und ob ein Typ `pub` ist, spielt keine Rolle. `decode` nach `encode` ergibt denselben Wert, solange er höchstens 256 Ebenen hat.
+
+**Lesen.** Es gelten alle Regeln von `parse`, dazu:
+
+- **Ein Feld fehlt:** `?T` ohne Standardwert ist `none`, ein Feld mit Standardwert bekommt ihn. Sonst ist es ein Fehler am Anfang des Objekts, `` the field `age` is missing ``. Werte einer Variante haben keinen Standardwert.
+- **Ein Schlüssel ohne Feld** wird übersprungen, auch sein Wert muss aber gültiges JSON sein. Ein Dienst darf so Felder ergänzen, ohne dass das Programm bricht. Der Preis: beim Zurückschreiben fehlen sie, und ein Tippfehler in einer Datei fällt nicht auf. Groß- und Kleinschreibung zählt.
+- **`null`** passt nur zu `?T` und `json.Value`, auch wenn das Feld einen Standardwert hat. Ganz außen zählt an einer Stelle `?T` nur `T` (R27): `?int n = try json.decode("null")` ist ein Fehler.
+- **Nichts wird umgedeutet:** `"12"`, `1.0` und `1e3` sind keine ganzen Zahlen; eine Zahl, die nicht in den Typ passt, ist ein Fehler.
+- **Der Grund nennt den Weg** zur Stelle, wenn sie nicht ganz außen liegt: `users[2].age: expected a whole number, found "x"`. Ein Schlüssel, der kein Name sein könnte, steht so da: `limits["max-files"]`.
+
+Schlüssel, die keine Feldnamen sein können (`max-tokens`, `type`), liest man als `map[str]json.Value` oder mit `parse` und `at`. Eine Umbenennung am Feld gibt es nicht.
+
+**Schreiben.** Ein `f64`, der `NaN` oder unendlich ist, bricht ab: `encode: NaN is not a JSON number` (R14), wie bei `write`. `none` wird als `null` geschrieben, auch in einem Feld. Ein `enum` oder `struct`, das sich selbst enthält, schreibt `encode` rekursiv; sehr tiefe Werte beendet `stack overflow` (R14).
+
+**Ohne Form.** Funktionen, `T!E`, Maps mit anderen Schlüsseln als `str`, `??T` und `?json.Value` (in beiden hieße `null` zweierlei), die Zahlen von C (R17) und `io.IoErr` sind kein JSON. Kommt so ein Typ irgendwo in `T` vor, ist das `R28.no_json_form` am Aufruf. Die Meldung nennt den Typ und sein Feld. Steht der Aufruf in einer generischen Funktion, steht sie dort, wo das Programm diese mit dem Typ aufruft.
+
+Die Umwandlung schreibt der Compiler für jeden Typ, den ein Programm liest oder schreibt, in difficulty. Zur Laufzeit gibt es keine Beschreibung der Typen.
+
+```dif
+use std.json
+
+enum Access {
+	Everyone
+	Group(str name, int level)
+}
+
+struct Editor {
+	int tab = 4
+	?str font
+}
+
+struct Settings {
+	str name
+	Editor editor
+	[]Access access = []
+}
+
+const str FILE = `
+	{
+		"name": "work",
+		"editor": {"font": "Mono"},
+		"access": ["Everyone", {"Group": {"name": "staff", "level": 2}}],
+		"version": 3
+	}
+	`
+
+void!json.Err main() {
+	Settings settings = try json.decode(FILE)
+	print(settings.editor.tab)
+	print(json.encode(settings))
+	Settings!json.Err wrong = json.decode(FILE.replace("2", "\"two\""))
+	print(wrong)
+}
+```
+
+```
+4
+{"name":"work","editor":{"tab":4,"font":"Mono"},"access":["Everyone",{"Group":{"name":"staff","level":2}}]}
+err(Err{line: 4, column: 57, reason: "access[1].Group.level: expected a whole number, found \"two\""})
+```
+
+```dif error R28
+use std.json
+
+struct Button {
+	str label
+	void() on_click
+}
+
+str saved(Button button) {
+	return json.encode(button)
+}
+```
+
+```
+main.dif:9:9: error[R28]: `Button` has no JSON form: its field `on_click` is `void()`, and a function is no data
+  hint: give the data a struct of its own, with only what JSON can hold
 ```
 
 ### 4.7 Listen mit Funktionsargument (Teil 2d)

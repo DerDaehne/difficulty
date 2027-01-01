@@ -1,0 +1,8 @@
+R28.no_json_form main.dif:24:17 | give the data a struct of its own, with only what JSON can hold
+R28.no_json_form main.dif:25:16 | use str for the keys: `map[str]str`
+R28.no_json_form main.dif:26:8 | use str for the keys: `map[str]str`
+R28.no_json_form main.dif:27:16 | use `json.Value`: it can be Null
+R28.no_json_form main.dif:29:8 | use str for the keys: `map[str]int`
+R27.type_arg_missing main.dif:30:8 | declare a variable with the type first, for example int!json.Err(str) f = load
+R28.no_json_form main.dif:31:8 | give the data a struct of its own, with only what JSON can hold
+R28.no_json_form main.dif:34:8 | give the data a struct of its own, with only what JSON can hold

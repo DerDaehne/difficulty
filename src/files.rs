@@ -1,7 +1,7 @@
 //! The files of a program laid out one after another, so that a byte offset and a line number
 //! each belong to exactly one file. The start file is first: its positions are its own.
 
-use crate::diag::Diag;
+use crate::diag::{Diag, Pos};
 
 pub struct FileAt {
     /// As built, and as messages name it.
@@ -79,6 +79,15 @@ impl Files {
         let start = line.checked_sub(1).map_or(0, |k| self.breaks[k] + 1);
         let col = self.src[start as usize..offset as usize].chars().count();
         (line as u32 + 1, col as u32 + 1)
+    }
+
+    /// The first place of file `k`.
+    pub fn start(&self, k: usize) -> Pos {
+        Pos {
+            line: self.list[k].line + 1,
+            col: 1,
+            offset: self.list[k].offset,
+        }
     }
 
     /// The text of file `k` as it was added.

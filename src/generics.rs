@@ -10,6 +10,7 @@ use std::hash::Hash;
 
 use crate::ast::*;
 use crate::diag::{Diag, Pos};
+use crate::{lexer, parser};
 
 /// An instance the checker asks for.
 #[derive(Debug, Clone)]
@@ -28,6 +29,34 @@ pub struct Request {
     pub args: Vec<String>,
     /// Where the instance was asked for.
     pub pos: Pos,
+    /// What the compiler writes instead of a copy of the declaration.
+    pub derived: Option<Derived>,
+}
+
+/// An instance that depends on what its type is made of (`checker/json.rs`).
+#[derive(Debug, Clone)]
+pub enum Derived {
+    /// A function in difficulty, and the keys of the types that it calls `T0`, `T1`, ….
+    Body {
+        text: String,
+        env: Vec<(String, String)>,
+    },
+    NoForm(NoForm),
+}
+
+/// The message for a type without a form in JSON.
+#[derive(Debug, Clone)]
+pub struct NoForm {
+    pub msg: String,
+    pub hint: String,
+}
+
+/// A declaration that was written for an instance.
+pub struct Written {
+    /// What the opaque types of the generic declaration stand for (`Templates::opaque_args`), or
+    /// the types of a derived text.
+    pub types: Vec<(String, String)>,
+    pub derived: bool,
 }
 
 /// The type arguments at a place in the text of the program, where the type parameters around it
@@ -472,6 +501,46 @@ impl Templates {
     }
 }
 
+/// Where a derived text goes: `room` of its offsets into each copy, from `start` on, which is the
+/// place of its module. So every offset is in the range of that module and of no other copy.
+pub struct Spread {
+    pub start: Pos,
+    pub room: u32,
+    pub stride: u32,
+}
+
+impl Spread {
+    /// The number of copies that `text` needs.
+    pub fn copies(&self, text: &str) -> u32 {
+        text.len() as u32 / self.room + 1
+    }
+}
+
+/// The function `key` of a derived text; `shift` is the offset of its first copy.
+pub fn derived_func(
+    key: &str,
+    text: &str,
+    env: &[(String, String)],
+    (shift, spread): (u32, Spread),
+) -> Decl {
+    let (toks, mut diags) = lexer::lex(text);
+    let (module, more, _) = parser::parse_in(text, &toks, &diags, None);
+    diags.extend(more);
+    let func = module.decls.into_iter().find_map(|d| match d {
+        Decl::Func(f) => Some(f),
+        _ => None,
+    });
+    let (Some(mut f), true) = (func, diags.is_empty()) else {
+        panic!("internal error: derived text: {diags:?}\n{text}");
+    };
+    let mut walk = Walk::new(env, shift);
+    walk.spread = Some(spread);
+    walk.func(&mut f);
+    f.name = key.to_string();
+    f.inst = Inst { copy: true };
+    Decl::Func(f)
+}
+
 pub fn type_name(d: &Decl) -> &str {
     match d {
         Decl::Struct(s) => &s.name,
@@ -625,6 +694,8 @@ struct Walk<'e> {
     env: &'e [(String, String)],
     shift: u32,
     lines: u32,
+    /// For a derived text, whose offsets have no place in a file.
+    spread: Option<Spread>,
     /// Only collect the names the types mention.
     collect: bool,
     seen: Vec<String>,
@@ -636,6 +707,7 @@ impl<'e> Walk<'e> {
             env,
             shift,
             lines: 0,
+            spread: None,
             collect: false,
             seen: Vec::new(),
         }
@@ -667,9 +739,26 @@ impl<'e> Walk<'e> {
         }
     }
 
+    fn offset(&self, offset: u32) -> u32 {
+        match &self.spread {
+            Some(s) => self.shift + offset / s.room * s.stride + s.start.offset + offset % s.room,
+            None => self.shift + offset,
+        }
+    }
+
     fn pos(&self, p: &mut Pos) {
-        p.offset += self.shift;
-        p.line += self.lines;
+        p.offset = self.offset(p.offset);
+        match &self.spread {
+            Some(s) => (p.line, p.col) = (s.start.line, s.start.col),
+            None => p.line += self.lines,
+        }
+    }
+
+    /// The name of a type in front of `{` or `.`; only a derived text has a placeholder there.
+    fn type_word(&self, name: &mut String) {
+        if self.spread.is_some() {
+            *name = subst_text(name, self.env);
+        }
     }
 
     fn opt_pos(&self, p: &mut Option<Pos>) {
@@ -862,7 +951,8 @@ impl<'e> Walk<'e> {
             Pattern::Int(_, p) | Pattern::Str(_, p) | Pattern::Rune(_, p) | Pattern::Name(_, p) => {
                 self.pos(p)
             }
-            Pattern::Variant { binds, pos, .. } => {
+            Pattern::Variant { ty, binds, pos, .. } => {
+                self.type_word(ty);
                 for b in binds.iter_mut().flatten().flatten() {
                     self.bind(b);
                 }
@@ -900,17 +990,17 @@ impl<'e> Walk<'e> {
 
     fn expr(&mut self, e: &mut Expr) {
         self.pos(&mut e.pos);
-        e.end += self.shift;
+        e.end = self.offset(e.end);
         match &mut e.kind {
             ExprKind::Int(_)
             | ExprKind::Float(_)
             | ExprKind::Rune(_)
             | ExprKind::Bool(_)
-            | ExprKind::Ident(_)
             | ExprKind::SelfRef
             | ExprKind::NoneVal
             | ExprKind::Missing
             | ExprKind::BlockAfterCall => {}
+            ExprKind::Ident(name) => self.type_word(name),
             ExprKind::Str(segs) => {
                 for s in segs {
                     match s {
@@ -942,7 +1032,8 @@ impl<'e> Walk<'e> {
                 self.expr(i);
                 self.pos(p);
             }
-            ExprKind::StructLit(_, inits) => {
+            ExprKind::StructLit(name, inits) => {
+                self.type_word(name);
                 for i in inits {
                     self.pos(&mut i.pos);
                     self.expr(&mut i.value);

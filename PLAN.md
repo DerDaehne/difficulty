@@ -824,7 +824,7 @@ test "leere Eingabe" {
 
 ### 4.12 Später
 
-JSON typisiert: `User.from_json(text)` und `json.encode(u)`, die Umwandlung leitet der Compiler für structs, enums, Listen, Maps und `?T` ab; fehlende Pflichtfelder und falsche Typen werden Fehlerwerte (`json.Err.Missing("User.name")`).
+JSON typisiert gibt es: `User u = try json.decode(text)` und `json.encode(u)` (docs/spec.md §4.6f). Der Typ kommt von der Stelle, wie bei jedem generischen Aufruf; so gehen auch Listen und Maps, ohne neue Syntax und ohne abgeleitete Methode an jedem Typ. Die Umwandlung schreibt der Compiler je Typ in difficulty. Offen: eine strenge Form für Konfigdateien, eingerückte Ausgabe.
 
 ---
 
@@ -1223,7 +1223,6 @@ Makros · Klassen, Vererbung, Objekte · Exceptions · Operator-Überladung (v0)
 | v0.3 | M7 „UI“ | rekta-Modul mit der Oberfläche als Baum aus Werten (`ui.column([ui.label("Today"), …])`, vergleichbar in Tests) statt Builder-Griff und Block-Argument |
 | v0.4 | M8 „Selbst geschrieben“ | die std und danach der Compiler in difficulty; erste Probe ist der Lexer |
 | später | M6 „Werkzeugkasten“ | Doc-Tests (aus dem `//`-Block über der Deklaration), `doc`, `llms`, `explain` |
-| später | – | JSON als abgeleitete Methoden `User.from_json(text)` und `u.to_json()` (keine Typargumente am Aufruf); fehlende Felder nehmen die Standardwerte des structs |
 | später | – | Listen parallel abarbeiten: `xs.par_map(f)` (§4.9) |
 
 **Gestrichen am 2026-12-31** (Entscheidung des Menschen; Ziele bleiben Tempo, einfache Handhabung auch für Menschen und Eleganz): Kanäle, Tasks, geteilte Werte und eigene Thread-Verwaltung · C-Bibliotheken erst zur Laufzeit laden, `dif bindgen` · dif-Code als `.so`/`.dll` für andere Sprachen · deutsche Compiler-Meldungen · eigene Schalter für Testabdeckung und Speicherprüfung, Benchmarks in der Sprache · unveränderte Tests überspringen, Dateien im Speicher für Tests · Zed-Erweiterung und ein zweiter Emacs-Modus.
@@ -1251,7 +1250,7 @@ M3b, gebaute Formen (alt → neu):
 | 13 | lange Funktionstypen `map[str](void(mut Ed, []str))` | neues Wort `typedef` wie in C, für jeden Typ: `typedef void(mut Ed, []str) Command`, dann `map[str]Command` |
 | 14 | `pub` vor Typen, Funktionen, Feldern und Methoden (R16) | `pub` nur vor Deklarationen auf oberster Ebene; Felder und Methoden eines `pub`-Typs sind sichtbar |
 
-Geplante Formen, die so nicht kommen: `use c … link … pkg … source … impl … load … strip … release … with … send` (→ `use "x.h"` und `dif.build`, M5), `unsafe`, `*T`, `p.is_null()`, `xs.ptr()` (→ Abbildung im Import, M5), `user: mut app` im struct-Literal (→ Parameterpaar, M5), `export`, `json.decode[T]` (→ `T.from_json`, später), `spawn`, `parallel for … yield` (→ `par_map`, später), Builder-Griff mit Block-Argument für UI (→ Baum aus Werten, M7). `defer` wertet seine Argumente sofort aus (M4).
+Geplante Formen, die so nicht kommen: `use c … link … pkg … source … impl … load … strip … release … with … send` (→ `use "x.h"` und `dif.build`, M5), `unsafe`, `*T`, `p.is_null()`, `xs.ptr()` (→ Abbildung im Import, M5), `user: mut app` im struct-Literal (→ Parameterpaar, M5), `export`, `json.decode[T]` (→ `json.decode`, der Typ kommt von der Stelle), `spawn`, `parallel for … yield` (→ `par_map`, später), Builder-Griff mit Block-Argument für UI (→ Baum aus Werten, M7). `defer` wertet seine Argumente sofort aus (M4).
 
 Entschieden (2026-12-23): Am Methodenaufruf steht kein `mut`; `b.scale(2)` bleibt. Dass eine Methode ändert, zeigt `mut self` in ihrer Signatur, so sagt es auch das README.
 

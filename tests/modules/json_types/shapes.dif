@@ -1,0 +1,45 @@
+use std.json
+
+pub enum Hidden {
+	Value(int x)
+	Err(str text)
+	T0
+	Reader(f64 start, f64 more, ?int key)
+}
+
+pub struct Secret {
+	int start
+	str reader
+	?int value
+	bool depth = true
+}
+
+pub struct Box[T] {
+	T item
+	[]Box[T] inner = []
+}
+
+pub struct Public {
+	Secret secret = Secret{start: 1, reader: "r", value: 2}
+	[]Hidden hidden = [Value(1), Err("e"), T0, Reader(1, 2.5, none), Reader(3, 4, 5)]
+}
+
+struct Own {
+	str key
+	[]Inner more
+}
+
+enum Inner {
+	A
+	B(str start, rune mark)
+}
+
+pub str own() {
+	Own!json.Err o = json.decode("\{\"key\":\"k\",\"more\":[\"A\",\{\"B\":\{\"mark\":\"ß\",\"start\":\"s\"\}\}]\}")
+	switch o {
+	case ok v:
+		bool same = v == (Own{key: "k", more: [A, B("s", 'ß')]})
+		return "{same} {json.encode(v)}"
+	case err e: return e.text()
+	}
+}

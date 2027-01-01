@@ -61,30 +61,61 @@ impl<'a> Text<'a> {
         functions.filter(public).map(|f| f.name.as_str())
     }
 
-    /// Drops the functions that neither `called` nor any other declaration needs.
     fn keep(&mut self, called: HashSet<String>) {
-        let (toks, _) = lexer::lex(self.src);
-        let mut names = Vec::new();
-        flatten(&toks, &mut names);
-        let mut open: Vec<&str> = called.iter().map(String::as_str).collect();
-        let mut users: Vec<(&str, &str)> = Vec::new();
-        for t in names {
-            let Tok::Ident(name) = &t.tok else { continue };
-            let before = |d: &&Decl| start(d) <= t.pos.offset;
-            match self.module.decls.iter().rfind(before).and_then(function) {
-                Some(user) => users.push((&user.name, name)),
-                None => open.push(name),
-            }
-        }
-        let mut needed = HashSet::new();
-        while let Some(name) = open.pop() {
-            if needed.insert(name.to_string()) {
-                open.extend(users.iter().filter(|u| u.0 == name).map(|u| u.1));
-            }
-        }
-        let unused = |d: &Decl| function(d).is_some_and(|f| !needed.contains(&f.name));
-        self.module.decls.retain(|d| !unused(d));
+        keep(&mut self.module, self.src, called);
     }
+}
+
+/// Drops the functions that neither `called` nor any other declaration needs.
+fn keep(module: &mut Module, src: &str, called: HashSet<String>) {
+    let (toks, _) = lexer::lex(src);
+    let mut names = Vec::new();
+    flatten(&toks, &mut names);
+    let mut open: Vec<&str> = called.iter().map(String::as_str).collect();
+    let mut users: Vec<(&str, &str)> = Vec::new();
+    for t in names {
+        let Tok::Ident(name) = &t.tok else { continue };
+        let before = |d: &&Decl| start(d) <= t.pos.offset;
+        match module.decls.iter().rfind(before).and_then(function) {
+            Some(user) => users.push((&user.name, name)),
+            None => open.push(name),
+        }
+    }
+    let mut needed = HashSet::new();
+    while let Some(name) = open.pop() {
+        if needed.insert(name.to_string()) {
+            open.extend(users.iter().filter(|u| u.0 == name).map(|u| u.1));
+        }
+    }
+    let unused = |d: &Decl| function(d).is_some_and(|f| !needed.contains(&f.name));
+    module.decls.retain(|d| !unused(d));
+}
+
+/// What a program can do with `std.json` without `decode` and `encode`; the end of `main` calls
+/// `text`.
+const TREE: [&str; 5] = ["parse", "write", "at", "set", "text"];
+
+/// Drops what only `decode` and `encode` need: it is half of the module, and every program with
+/// `parse` would compile it.
+pub(crate) fn without_typed_json(module: &mut Module, src: &str) {
+    keep(module, src, TREE.map(String::from).into());
+}
+
+/// Does a file name anything of `std.json` but the tree? A name that is wrong counts, its message
+/// may be about `decode`.
+pub(crate) fn names_typed_json(module: &Module, src: &str) -> bool {
+    let bound = module.decls.iter().find_map(|d| match d {
+        Decl::Use(u) if u.std_file() == Some("json") => Some(u.bound().0),
+        _ => None,
+    });
+    let Some(bound) = bound else { return false };
+    let (toks, _) = lexer::lex(src);
+    let mut flat = Vec::new();
+    flatten(&toks, &mut flat);
+    let of_json =
+        |w: &[&Token]| matches!(&w[0].tok, Tok::Ident(n) if n == bound) && w[1].tok == Tok::Op(".");
+    let tree = |t: &Token| matches!(&t.tok, Tok::Ident(n) if TREE.contains(&n.as_str()) || n == "Value" || n == "Err");
+    flat.windows(3).any(|w| of_json(w) && !tree(w[2]))
 }
 
 fn function(d: &Decl) -> Option<&Func> {

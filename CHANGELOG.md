@@ -3,6 +3,15 @@
 Before 1.0, a new version may ask you to change your code. `dif fix` makes many of these changes for
 you; what is left, the compiler reports with a hint.
 
+## Unreleased
+
+**The standard library**
+
+- `json.decode` reads JSON straight into a type of your program, and `json.encode` writes it: `User user = try json.decode(text)`.
+  Structs, enums, lists, maps and `?T` work, nested as you like. A missing field takes its default value, unknown fields are
+  skipped, and an error names the place: `users[2].age: expected a whole number, found "x"`. A type that cannot be JSON, like
+  a struct with a function in it, is an error when you compile.
+
 ## 0.2.0
 
 **The standard library**
