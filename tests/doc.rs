@@ -132,6 +132,7 @@ fn an_unknown_name_ends_with_a_suggestion_and_exit_code_2() {
         ("tiem", "there is no `tiem`; did you mean `time`?"),
         ("proces", "there is no `proces`; did you mean `process`?"),
         ("strr", "there is no `strr`; did you mean `str`?"),
+        ("mep", "there is no `mep`; did you mean `map`?"),
         ("lizt", "there is no `lizt`; did you mean `list`?"),
         ("str.splt", "`str` has no `splt`; did you mean `str.split`?"),
         ("list.psh", "`list` has no `psh`; did you mean `list.push`?"),
@@ -149,6 +150,9 @@ fn an_unknown_name_ends_with_a_suggestion_and_exit_code_2() {
             "there is no `whatever`; `dif doc` lists what there is",
         ),
         ("xyz", "there is no `xyz`; `dif doc` lists what there is"),
+        // two letters away from `json`: changed, missing
+        ("jzzn", "there is no `jzzn`; `dif doc` lists what there is"),
+        ("jn", "there is no `jn`; `dif doc` lists what there is"),
         // a helper that is not public
         (
             "fs.kind_of",
