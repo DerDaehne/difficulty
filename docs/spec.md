@@ -2036,7 +2036,7 @@ Teil 2b legt fest:
 - **`a ?? b`** ist `a`, wenn `a` einen Wert hat, sonst `b`; `a` ist ein `?T` oder `T!E`, `b` und das Ergebnis sind `T`. `b` wird nur ausgewertet, wenn es gebraucht wird. `??` bindet am schwächsten und ist rechtsassoziativ: `a ?? b ?? c` ist `a ?? (b ?? c)`. Ist `a` weder `?T` noch `T!E`, ist es `R12` am `??`, Meldung `` `??` needs a ?T or T!E on the left, found int ``, Hinweis `remove the ?? and its default`. Ein `b` anderen Typs ist `R8`. Ein generischer Aufruf als `a` bekommt die Stelle von `a ?? b` wie hinter `try` (`[]User us = decode(s) ?? []`); ob er ein `?T` oder `T!E` gibt, sagt seine Signatur, und `b` legt für ihn nichts fest.
 - **`try` an einer Schleife.** `for T x in try xs` (R11) wendet `try` auf jedes Element einer Folge von Ergebnissen an (Liste `[](T!E)` oder `[](?T)`, `io.lines()`): `x` hat den Typ `T`, ein Element, das ein Fehler oder `none` ist, beendet die Schleife und kehrt aus der Funktion zurück, genau wie `try` an einem Einzelwert. Für Fehlertyp der Funktion, `or` und die Tabelle oben gilt jeweils das Element als `x`; alle Meldungen von `try` stehen unverändert an dem `try` vor der Quelle. Ist die Quelle selbst ein `T!E` oder `?T`, gilt `try` ihr und nicht den Elementen: es wird einmal vor der Schleife ausgewertet (R11, „Ergebnis mit Liste oder Map“). Jede andere Quelle ist `R12`, Meldung `` `try` needs a result of type T!E or ?T, found []int ``, Hinweis `remove try`. Eine Schleife mit `try` darf nur in einer Funktion oder einem `test`-Block stehen (wie `try`).
 - **`void!E main()`** ist neben `void main()` erlaubt; `E` ist jeder Typ; jede andere Form von `main` der Startdatei ist bei `dif run`/`dif build` `R1`, Meldung `` `main` returns …, but must return void or void!E ``. Kommt ein Fehler aus `main` heraus, schreibt das Programm `error: ` und den Text des Fehlers mit einem Zeilenumbruch auf stderr und endet mit Exit-Code 1; was vorher auf stdout stand, bleibt erhalten. Hat `E` eine Methode `str E.text()`, ist der Text ihr Ergebnis, sonst die Textform (R28; ein `str` unverändert, wie bei `print`). Einen Fehler gibt `main` an die Umgebung, ein Panic (R14) endet mit Exit-Code 2.
-- **`str E.text()`** ist eine gewöhnliche Methode (R7), die auch das Programm selbst aufrufen kann; nur das Ende von `main` ruft sie von sich aus auf. Es zählt genau diese Form: ohne Parameter, ohne `mut self`, Ergebnis `str`. Eine Methode `text` mit anderer Signatur bleibt ohne Meldung eine Methode wie jede andere, und am Ende steht die Textform. Eine Methode gehört zu ihrem Typ (R16), darum gilt sie auch für den Typ eines Moduls, für einen `typedef` auf den Typ und für einen generischen Typ. `io.IoErr` (§4.6) und `process.Err` (§4.6e) haben sie. Enthält ein Fehler einen anderen, ruft seine Methode dessen `text()` selbst auf; ohne eigene Methode bleibt die ganze Textform, denn der Compiler kennt keinen Satz dafür, ohne zu raten. Bricht `text()` ab, gilt der gewöhnliche Abbruch.
+- **`str E.text()`** ist eine gewöhnliche Methode (R7), die auch das Programm selbst aufrufen kann; nur das Ende von `main` ruft sie von sich aus auf. Es zählt genau diese Form: ohne Parameter, ohne `mut self`, Ergebnis `str`. Eine Methode `text` mit anderer Signatur bleibt ohne Meldung eine Methode wie jede andere, und am Ende steht die Textform. Eine Methode gehört zu ihrem Typ (R16), darum gilt sie auch für den Typ eines Moduls, für einen `typedef` auf den Typ und für einen generischen Typ. `io.IoErr` (§4.6), `process.Err` (§4.6e) und `json.Err` (§4.6f) haben sie. Enthält ein Fehler einen anderen, ruft seine Methode dessen `text()` selbst auf; ohne eigene Methode bleibt die ganze Textform, denn der Compiler kennt keinen Satz dafür, ohne zu raten. Bricht `text()` ab, gilt der gewöhnliche Abbruch.
 - **Warum nur dort.** Die Zeile am Ende von `main` liest meist jemand, der das Programm benutzt und nicht schreibt; er braucht einen Satz. `print`, `"{err}"`, `assert`, `expect` und ein Test, der mit dem Fehler endet, zeigen weiter die Textform: wer einen Fehler sucht, braucht die Variante und ihre Werte, und die Textform bleibt so für jeden Typ dieselbe Regel.
 - `switch` über `T!E` und `?T` steht in R10, Verwendungspflicht in R13, Gleichheit und Textform in R28.
 
@@ -2698,10 +2698,10 @@ use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;
 
 **Standardbibliothek.**
 
-- `use std.io`, `std.os`, `std.fs`, `std.math`, `std.process`, `std.random` und `std.time` machen den Namen `io`, `os`, `fs`, `math`, `process`, `random` bzw. `time` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.IoErr`, `io.IoErr.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.IoErr` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.IoErr`; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `IoErr`, heißt der Standardtyp in Meldungen `std.io.IoErr`; in einer Datei mit `use std.io` ist `io.IoErr` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
-- Ein Modul, das nicht existiert (`use std.json`), ist `R16` am Namen, Meldung `` unknown standard module `json` ``, Hinweis `available: c, fs, io, math, os, process, random, time`. Die Platte wird für `std.…` nie gelesen.
-- Ein Teil der Funktionen ist selbst in difficulty geschrieben (`std/*.dif` im Compiler). Das ist nirgends zu sehen: Meldungen stehen am Aufruf, und ein Abbruch in einer solchen Funktion nennt die Stelle, an der das Programm sie aufruft (R14). Ganz so geschrieben sind `std.fs`, `std.math`, `std.process`, `std.random` und `std.time`: ihre Namen gelten wie die eines eigenen Moduls (`fs.join` ist auch ein Funktionswert, Meldungen nennen den Typ `std.fs.Info`); was sie nicht zeigen, gibt es für ein Programm nicht (`R4`).
-- Die Benutzung von `io.…`, `os.…`, `fs.…`, `math.…`, `process.…`, `random.…` oder `time.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file` (nach einem Alias `` `io` is imported as `sio` ``). `use std.c` bringt nur Typen und keine Funktionen (R17). Ein solcher Name oder `c` als Variable, Parameter oder Funktion ist `R4`, sobald das passende `use std.…` ohne `as` in der Datei steht.
+- `use std.io`, `std.os`, `std.fs`, `std.json`, `std.math`, `std.process`, `std.random` und `std.time` machen den Namen `io`, `os`, `fs`, `json`, `math`, `process`, `random` bzw. `time` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.IoErr`, `io.IoErr.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.IoErr` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.IoErr`; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `IoErr`, heißt der Standardtyp in Meldungen `std.io.IoErr`; in einer Datei mit `use std.io` ist `io.IoErr` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
+- Ein Modul, das nicht existiert (`use std.net`), ist `R16` am Namen, Meldung `` unknown standard module `net` ``, Hinweis `available: c, fs, io, json, math, os, process, random, time`. Die Platte wird für `std.…` nie gelesen.
+- Ein Teil der Funktionen ist selbst in difficulty geschrieben (`std/*.dif` im Compiler). Das ist nirgends zu sehen: Meldungen stehen am Aufruf, und ein Abbruch in einer solchen Funktion nennt die Stelle, an der das Programm sie aufruft (R14). Ganz so geschrieben sind `std.fs`, `std.json`, `std.math`, `std.process`, `std.random` und `std.time`: ihre Namen gelten wie die eines eigenen Moduls (`fs.join` ist auch ein Funktionswert, Meldungen nennen den Typ `std.fs.Info`); was sie nicht zeigen, gibt es für ein Programm nicht (`R4`).
+- Die Benutzung von `io.…`, `os.…`, `fs.…`, `json.…`, `math.…`, `process.…`, `random.…` oder `time.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file` (nach einem Alias `` `io` is imported as `sio` ``). `use std.c` bringt nur Typen und keine Funktionen (R17). Ein solcher Name oder `c` als Variable, Parameter oder Funktion ist `R4`, sobald das passende `use std.…` ohne `as` in der Datei steht.
 - Die Textform eines Typs aus einem Modul nennt ihn ohne Modul (`IoErr.NotFound("a.txt")`, R28).
 
 **Laden.**
@@ -5125,6 +5125,94 @@ void main() {
 ```
 main.dif:4:2: error[R13]: result of `process.run(["true"])` is never used
   hint: use it with try, ?? or switch, or discard it explicitly with `_ = process.run(["true"])`
+```
+
+### 4.6f `json`
+
+`use std.json` lädt das Modul, das JSON liest und schreibt (R16): Text wird ein Baum aus `json.Value`, und umgekehrt.
+
+```text
+enum Value {
+    Null
+    Flag(bool on)
+    Number(str text)
+    Text(str text)
+    List([]Value items)
+    Object(map[str]Value fields)
+}
+
+struct Err {
+    int line
+    int column
+    str reason
+}
+```
+
+| Signatur | Verhalten | Wirkung |
+|---|---|---|
+| `json.Value!json.Err json.parse(str text)` | liest genau einen Wert | |
+| `str json.write(json.Value value)` | schreibt ihn ohne Leerraum: `{"a":1,"b":[true,null]}` | |
+| `?json.Value Value.at([]str path)` | der Wert am Ende des Wegs: ein Name für ein Feld, eine Zahl ab 0 für eine Stelle in einer Liste (`["choices", "0", "text"]`). `none`, wenn es ihn nicht gibt; der leere Weg ist der Wert selbst | |
+| `bool Value.set(mut self, []str path, json.Value value)` | setzt den Wert am Ende des Wegs. Nur das letzte Feld darf neu sein, es kommt hinten an; eine Stelle in einer Liste muss es geben. Sonst `false`, und nichts ist geändert | ändert |
+| `str Err.text()` | `line 3, column 5: expected a value, found "]"` | |
+
+**Werte.** `Number` enthält die Zahl, wie sie im Text steht: `0.10`, `1E400` und 30 Ziffern bleiben erhalten, gerundet wird nichts. Rechnen kann man damit nach `text.parse_int()` oder `text.parse_f64()` (§4.2). `Text` und die Schlüssel enthalten die Zeichen selbst, nicht ihre Escapes. Die Felder behalten die Reihenfolge des Textes (R30). Als Stelle in einer Liste gilt nur die kürzeste Schreibweise: `"01"` und `"+1"` sind keine.
+
+**Lesen ist streng** nach RFC 8259. Ein Fehler nennt die erste Stelle, an der der Text kein JSON mehr ist; Zeile und Spalte zählen ab 1, eine Zeile endet mit `\n`, und Spalten zählen Zeichen wie in den Meldungen des Compilers (§0.1). Fehler sind auch:
+
+| Text | Stelle |
+|---|---|
+| ein Schlüssel, der im selben Objekt schon steht (nach dem Auflösen der Escapes verglichen) | der zweite Schlüssel |
+| ein Komma vor `]` oder `}` | die Klammer |
+| eine Zahl mit einer Null vorn (`01`), ohne Ziffer vor oder hinter dem Punkt, mit `+` davor; `NaN`, `Infinity` | die Null, die fehlende Ziffer, das Zeichen |
+| ein Kommentar, ein Text oder Schlüssel ohne doppelte Anführungszeichen | sein Anfang |
+| eine Hälfte eines Surrogatpaars (`\ud800` ohne `\udc00` … `\udfff` dahinter) | das `\` der ersten |
+| ein Escape, das JSON nicht kennt | sein `\` |
+| ein Zeichen unter U+0020 in einem Text, das nicht als Escape geschrieben ist | das Zeichen |
+| etwas hinter dem Wert | sein Anfang |
+| ein leerer Text oder einer nur aus Leerraum | das Ende |
+| mehr als 256 Listen und Objekte ineinander | die 257. Klammer |
+| eine BOM am Anfang, Grund `a byte order mark (BOM) in front: save the text as UTF-8 without BOM` | 1:1 |
+
+**Schreiben.** In Texten und Schlüsseln werden `"` und `\` zu `\"` und `\\`, U+0008, U+0009, U+000A, U+000C und U+000D zu `\b`, `\t`, `\n`, `\f` und `\r`, die übrigen Zeichen unter U+0020 zu `\u` mit vier Ziffern (`\u001f`). Alle anderen stehen da, wie sie sind, auch `/` und Zeichen außerhalb von ASCII. Was `parse` lieferte, liest `parse` nach `write` wieder als denselben Wert. Leerraum, Einrückung und die Schreibweise der Escapes des gelesenen Textes gehen verloren.
+
+Ein Programm kann Werte bauen, die `parse` nie liefert:
+
+- Eine `Number`, deren Text keine JSON-Zahl ist (`Number("NaN")`, `Number("")`, `Number("+1")`), bricht ab: `write: "NaN" is not a JSON number` (R14). Ungültiges JSON entsteht nie. Ein `f64` prüft man also vorher auf `NaN` und `inf`.
+- Ein Wert mit mehr als 256 Ebenen wird geschrieben, gleich wie tief er ist. `parse` liest ihn nicht wieder.
+
+```dif
+use std.json
+
+const str ANSWER = `
+	{"choices": [
+		{"message": {"role": "assistant", "content": "Hi \u00e4"}}
+	], "usage": {"total": 12345678901234567890}}
+	`
+
+void!json.Err main() {
+	json.Value answer = try json.parse(ANSWER)
+	switch answer.at(["choices", "0", "message", "content"]) {
+	case some Text(content): print(content)
+	default: print("no content")
+	}
+	print(answer.at(["usage", "total"]))
+	print(answer.set(["usage", "total"], Number("7")))
+	print(answer.set(["usage", "by", "day"], Null))
+	print(json.write(answer))
+	print(json.parse("[1, 2,]"))
+	print(json.parse("\{\"a\": 1,\n \"a\": 2\}"))
+}
+```
+
+```
+Hi ä
+some(Value.Number("12345678901234567890"))
+true
+false
+{"choices":[{"message":{"role":"assistant","content":"Hi ä"}}],"usage":{"total":7}}
+err(Err{line: 1, column: 7, reason: "a comma in front of `]`"})
+err(Err{line: 2, column: 2, reason: "the key \"a\" is there twice"})
 ```
 
 ### 4.7 Listen mit Funktionsargument (Teil 2d)

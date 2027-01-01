@@ -656,8 +656,8 @@ fn std_modules() {
         ["2:1 R16 `std.io` is already used | remove this line"]
     );
     assert_eq!(
-        diags("use std.json\n"),
-        ["1:9 R16 unknown standard module `json` | available: c, fs, io, math, os, process, random, time"]
+        diags("use std.net\n"),
+        ["1:9 R16 unknown standard module `net` | available: c, fs, io, json, math, os, process, random, time"]
     );
     assert_eq!(
         diags("void main() {\n    for str line in io.lines() {\n        print(line)\n    }\n}\n"),

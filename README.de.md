@@ -322,14 +322,14 @@ macht `dif fix`. Was da ist, steht im [Changelog](CHANGELOG.md) (auf Englisch).
 
 - **Sprache:** alles aus dem Rundgang, dazu Listen, Maps, Ganzzahlen von `i8` bis `u64`, `f64`, Text mit
   Unicode, eigene Generics, Funktionen als Werte, Module und einfache C-Funktionen mit `extern`.
-- **Standardbibliothek:** Dateien und Standardeingabe (`io`, `os`), Ordner (`fs`), andere Programme (`process`), Uhrzeit und Datum
-  (`time`), Zufall (`random`), Mathematik (`math` und die Methoden von `f64`).
-- **Es fehlen:** JSON, Netzwerk, das Starten anderer Programme, Threads und C-Bibliotheken, die mit
+- **Standardbibliothek:** Dateien und Standardeingabe (`io`, `os`), Ordner (`fs`), andere Programme (`process`), JSON (`json`),
+  Uhrzeit und Datum (`time`), Zufall (`random`), Mathematik (`math` und die Methoden von `f64`).
+- **Es fehlen:** Netzwerk, Threads und C-Bibliotheken, die mit
   Zeigern arbeiten.
 - **Systeme:** Linux auf x86_64 und aarch64. Andere hat niemand geprüft.
 
-Als Nächstes kommen das Starten anderer Programme und die Tasten des Terminals, danach C-Bibliotheken
-über ihre Header-Dateien. Verbindlich ist die [Spezifikation](docs/spec.md), der Fahrplan steht in
+Als Nächstes kommen die Tasten des Terminals, danach C-Bibliotheken über ihre Header-Dateien.
+Verbindlich ist die [Spezifikation](docs/spec.md), der Fahrplan steht in
 [PLAN.md](PLAN.md).
 
 ## Entwickeln

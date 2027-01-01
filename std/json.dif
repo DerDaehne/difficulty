@@ -1,0 +1,421 @@
+use std.os
+
+// JSON as RFC 8259 has it, read strictly: what two programs could read differently is an error.
+
+const int MAX_DEPTH = 256
+const str BOM = "\u{FEFF}"
+
+pub enum Value {
+	Null
+	Flag(bool on)
+	Number(str text)
+	Text(str text)
+	List([]Value items)
+	Object(map[str]Value fields)
+}
+
+pub struct Err {
+	int line
+	int column
+	str reason
+}
+
+str Err.text(): "line {self.line}, column {self.column}: {self.reason}"
+
+// `next` is the character at the byte `at`, NUL at the end: JSON has that one nowhere as it is.
+struct Reader {
+	str text
+	int at = 0
+	rune next = '\0'
+}
+
+Reader reader_of(str text) {
+	Reader reader = Reader{text}
+	reader.go_to(0)
+	return reader
+}
+
+void Reader.go_to(mut self, int at) {
+	self.at = at
+	self.next = if at < self.text.len(): self.text[at] else: '\0'
+}
+
+pub Value!Err parse(str text) {
+	Reader reader = reader_of(text)
+	if text.starts_with(BOM) {
+		return err reader.error("a byte order mark (BOM) in front: save the text as UTF-8 without BOM")
+	}
+	reader.skip_space()
+	Value value = try reader.value(0)
+	reader.skip_space()
+	if reader.at < text.len(): return err reader.expected("the end after the value")
+	return value
+}
+
+// `depth`: how many lists and objects are open around the value.
+Value!Err Reader.value(mut self, int depth) {
+	switch self.next {
+	case '{': return self.object(depth + 1)
+	case '[': return self.list(depth + 1)
+	case '"': return Text(try self.string())
+	case '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9': return Number(try self.number())
+	default: return self.word()
+	}
+}
+
+Value!Err Reader.word(mut self) {
+	str word = self.letters()
+	Value!Err value = switch word {
+	case "null": Null
+	case "true": Flag(true)
+	case "false": Flag(false)
+	default: err self.expected("a value")
+	}
+	self.go_to(self.at + word.len())
+	return value
+}
+
+Value!Err Reader.list(mut self, int depth) {
+	try self.open(depth)
+	[]Value items = []
+	if self.skip(']'): return List(items)
+	while true {
+		items.push(try self.value(depth))
+		self.skip_space()
+		if self.skip(']'): return List(items)
+		if !self.skip(','): return err self.expected("`,` or `]`")
+		self.skip_space()
+		if self.next == ']': return err self.error("a comma in front of `]`")
+	}
+}
+
+Value!Err Reader.object(mut self, int depth) {
+	try self.open(depth)
+	map[str]Value fields = {}
+	if self.skip('}'): return Object(fields)
+	while true {
+		if self.next != '"': return err self.expected("a key in double quotes")
+		int start = self.at
+		str key = try self.string()
+		if fields.has(key): return err error_at(self.text, start, "the key {quoted(key)} is there twice")
+		self.skip_space()
+		if !self.skip(':'): return err self.expected("`:` after the key")
+		self.skip_space()
+		Value value = try self.value(depth)
+		fields[key] = value
+		self.skip_space()
+		if self.skip('}'): return Object(fields)
+		if !self.skip(','): return err self.expected("`,` or `\}`")
+		self.skip_space()
+		if self.next == '}': return err self.error("a comma in front of `\}`")
+	}
+}
+
+void!Err Reader.open(mut self, int depth) {
+	if depth > MAX_DEPTH {
+		return err self.error("more than {MAX_DEPTH} lists and objects inside each other")
+	}
+	self.go_to(self.at + 1)
+	self.skip_space()
+}
+
+str!Err Reader.number(mut self) {
+	int start = self.at
+	_ = self.skip('-')
+	int first = self.at
+	try self.digits()
+	if self.at > first + 1 && self.text[first] == '0' {
+		return err error_at(self.text, first, "a number with a zero in front")
+	}
+	if self.skip('.'): try self.digits()
+	if self.skip('e') || self.skip('E') {
+		_ = self.skip('-') || self.skip('+')
+		try self.digits()
+	}
+	return self.text.slice(start, self.at)
+}
+
+void!Err Reader.digits(mut self) {
+	int start = self.at
+	while '0' <= self.next <= '9': self.go_to(self.at + 1)
+	if self.at == start: return err self.expected("a digit")
+}
+
+str!Err Reader.string(mut self) {
+	self.go_to(self.at + 1)
+	str text = ""
+	while true {
+		int start = self.at
+		self.go_to(plain_end(self.text, start))
+		str plain = self.text.slice(start, self.at)
+		if self.next == '"' {
+			self.go_to(self.at + 1)
+			return if text == "": plain else: text + plain
+		}
+		if self.next != '\\': return err self.control()
+		text += plain
+		text += str(try self.escape())
+	}
+}
+
+// The end of the characters from `start` on that stand for themselves in a string.
+int plain_end(str text, int start) {
+	int at = start
+	while at < text.len() {
+		rune c = text[at]
+		if c < ' ' || c == '"' || c == '\\': return at
+		at += width(c)
+	}
+	return at
+}
+
+int width(rune c) {
+	if c < '\u{80}': return 1
+	if c < '\u{800}': return 2
+	return if c < '\u{10000}': 3 else: 4
+}
+
+Err Reader.control() {
+	if self.at == self.text.len(): return self.error("the text ends inside a string")
+	return self.error("{quoted(str(self.next))} in a string has to be written as an escape")
+}
+
+rune!Err Reader.escape(mut self) {
+	int start = self.at
+	self.go_to(self.at + 1)
+	rune c = self.next
+	if c == 'u': return self.unicode(start)
+	rune meant = switch c {
+	case '"', '\\', '/': c
+	case 'b': '\u{8}'
+	case 'f': '\u{C}'
+	case 'n': '\n'
+	case 'r': '\r'
+	case 't': '\t'
+	default: return err error_at(self.text, start, "no such escape in JSON")
+	}
+	self.go_to(self.at + 1)
+	return meant
+}
+
+// Above U+FFFF a character is a pair of escapes, the first from D800 on, the second from DC00 on.
+rune!Err Reader.unicode(mut self, int start) {
+	int first = try self.code()
+	if first < 0xD800 || first > 0xDFFF: return rune(first)
+	int second = if first < 0xDC00 && self.text.slice(self.at).starts_with("\\u") {
+		try self.second_code()
+	} else {
+		0
+	}
+	if second < 0xDC00 || second > 0xDFFF {
+		return err error_at(self.text, start, "half of a surrogate pair")
+	}
+	return rune(0x10000 + (first - 0xD800) * 0x400 + second - 0xDC00)
+}
+
+int!Err Reader.second_code(mut self) {
+	self.go_to(self.at + 1)
+	return self.code()
+}
+
+int!Err Reader.code(mut self) {
+	self.go_to(self.at + 1)
+	int code = 0
+	for int _ in range(4): code = code * 16 + (try self.hex_digit())
+	return code
+}
+
+int!Err Reader.hex_digit(mut self) {
+	rune c = self.next
+	int digit = if '0' <= c <= '9' {
+		int(c) - int('0')
+	} else if 'a' <= c <= 'f' {
+		int(c) - int('a') + 10
+	} else if 'A' <= c <= 'F' {
+		int(c) - int('A') + 10
+	} else {
+		return err self.expected("four hex digits after `\\u`")
+	}
+	self.go_to(self.at + 1)
+	return digit
+}
+
+void Reader.skip_space(mut self) {
+	while true {
+		rune c = self.next
+		if c != ' ' && c != '\n' && c != '\t' && c != '\r': return
+		self.go_to(self.at + 1)
+	}
+}
+
+bool Reader.skip(mut self, rune c) {
+	if self.next != c: return false
+	self.go_to(self.at + 1)
+	return true
+}
+
+// The ASCII letters that stand here, as many as a message can show.
+str Reader.letters() {
+	int end = self.at
+	while end < self.text.len() && end < self.at + 20 && is_ascii_letter(self.text[end]): end += 1
+	return self.text.slice(self.at, end)
+}
+
+bool is_ascii_letter(rune c): 'a' <= c <= 'z' || 'A' <= c <= 'Z'
+
+Err Reader.expected(str what): self.error("expected {what}, found {self.found()}")
+
+str Reader.found() {
+	if self.at == self.text.len(): return "the end"
+	str word = self.letters()
+	return if word != "": "`{word}`" else: quoted(str(self.text[self.at]))
+}
+
+Err Reader.error(str reason): error_at(self.text, self.at, reason)
+
+Err error_at(str text, int at, str reason) {
+	[]str lines = text.slice(0, at).split("\n")
+	str before = lines.last() ?? ""
+	return Err{line: lines.len(), column: before.runes().len() + 1, reason}
+}
+
+// A list or object that is being written: `keys` is empty for a list.
+struct Level {
+	[]Value items
+	[]str keys = []
+	int next = 0
+	str end = ""
+}
+
+// Without recursion: a value that a program built can be deeper than one that was read.
+pub str write(Value value) {
+	str out = ""
+	[]Level levels = [Level{items: [value]}]
+	while !levels.is_empty() {
+		int top = levels.len() - 1
+		int i = levels[top].next
+		if i == levels[top].items.len() {
+			out += levels[top].end
+			_ = levels.pop()
+			continue
+		}
+		levels[top].next += 1
+		if i > 0: out += ","
+		if !levels[top].keys.is_empty() {
+			write_string(mut out, levels[top].keys[i])
+			out += ":"
+		}
+		write_start(mut out, mut levels, levels[top].items[i])
+	}
+	return out
+}
+
+// The whole value, or the start of a list or object and a new level for what is in it.
+void write_start(mut str out, mut []Level levels, Value value) {
+	switch value {
+	case Null: out += "null"
+	case Flag(on): out += if on: "true" else: "false"
+	case Number(text): out += checked_number(text)
+	case Text(text): write_string(mut out, text)
+	case List(items):
+		out += "["
+		levels.push(Level{items, end: "]"})
+	case Object(fields):
+		out += "\{"
+		levels.push(Level{items: fields.values(), keys: fields.keys(), end: "\}"})
+	}
+}
+
+str checked_number(str text) {
+	Reader reader = reader_of(text)
+	str number = reader.number() ?? ""
+	if text == "" || number != text: os.panic("write: {quoted(text)} is not a JSON number")
+	return text
+}
+
+void write_string(mut str out, str text) {
+	out += "\""
+	int start = 0
+	int end = plain_end(text, 0)
+	while end < text.len() {
+		out += text.slice(start, end)
+		out += escaped(text[end])
+		start = end + 1
+		end = plain_end(text, start)
+	}
+	out += text.slice(start)
+	out += "\""
+}
+
+str escaped(rune c) {
+	switch c {
+	case '"': return "\\\""
+	case '\\': return "\\\\"
+	case '\n': return "\\n"
+	case '\r': return "\\r"
+	case '\t': return "\\t"
+	case '\u{8}': return "\\b"
+	case '\u{C}': return "\\f"
+	default: return "\\u00{hex(int(c) / 16)}{hex(int(c) % 16)}"
+	}
+}
+
+str hex(int digit): "0123456789abcdef".slice(digit, digit + 1)
+
+str quoted(str text) {
+	str out = ""
+	write_string(mut out, text)
+	return out
+}
+
+?Value Value.at([]str path) {
+	Value here = self
+	for str name in path: here = try inner(here, name)
+	return here
+}
+
+bool Value.set(mut self, []str path, Value value) {
+	[]Value around = []
+	Value here = self
+	for str name in path {
+		around.push(here)
+		here = inner(here, name) ?? Null
+	}
+	here = value
+	for int back in range(1, path.len() + 1) {
+		int i = path.len() - back
+		switch with_inner(around[i], path[i], here) {
+		case some changed: here = changed
+		case none: return false
+		}
+	}
+	self = here
+	return true
+}
+
+?Value inner(Value value, str name) {
+	switch value {
+	case Object(fields): return fields[name]
+	case List(items): return items[try index(items, name)]
+	default: return none
+	}
+}
+
+?Value with_inner(Value value, str name, Value new) {
+	switch value {
+	case Object(fields):
+		map[str]Value changed = fields
+		changed[name] = new
+		return Object(changed)
+	case List(items):
+		[]Value changed = items
+		changed[try index(items, name)] = new
+		return List(changed)
+	default: return none
+	}
+}
+
+?int index([]Value items, str name) {
+	int i = try name.parse_int()
+	return if "{i}" == name && 0 <= i < items.len(): i else: none
+}

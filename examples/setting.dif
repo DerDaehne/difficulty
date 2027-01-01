@@ -1,0 +1,64 @@
+// Shows or changes one setting in a JSON file:
+//   dif run setting.dif app.json server.port
+//   dif run setting.dif app.json server.port 8081
+// The path names fields, and places in a list from 0 on: servers.0.name
+use std.io
+use std.json
+use std.os
+
+enum Err {
+	File(io.IoErr cause)
+	NotJson(str file, json.Err cause)
+	NoSetting(str path)
+}
+
+str Err.text() {
+	switch self {
+	case File(cause): return cause.text()
+	case NotJson(file, cause): return "{file}: {cause.text()}"
+	case NoSetting(path): return "there is no setting {path}"
+	}
+}
+
+json.Value!Err settings(str file) {
+	switch json.parse(try io.read_file(file) or File) {
+	case ok value: return value
+	case err e: return err NotJson(file, e)
+	}
+}
+
+// A text is shown without quotes, anything else as it stands in the file.
+str shown(json.Value value) {
+	switch value {
+	case Text(text): return text
+	default: return json.write(value)
+	}
+}
+
+// `8081`, `true` and `["a"]` are what they look like, any other word is a text.
+json.Value meant(str word): json.parse(word) ?? Text(word)
+
+void!Err main() {
+	[]str args = os.args()
+	if args.len() < 2 || args.len() > 3 {
+		io.eprint("usage: setting <file> <path> [new value]")
+		os.exit(1)
+	}
+	json.Value all = try settings(args[0])
+	[]str path = args[1].split(".")
+	if args.len() == 2 {
+		switch all.at(path) {
+		case some value: print(shown(value))
+		case none: return err NoSetting(args[1])
+		}
+		return
+	}
+	if !all.set(path, meant(args[2])): return err NoSetting(args[1])
+	try io.write_file(args[0], json.write(all) + "\n") or File
+}
+
+test "a word is the JSON it looks like, or a text" {
+	expect(meant("8081") == Number("8081"))
+	expect(meant("dark") == Text("dark"))
+	expect(shown(meant("\"8081\"")) == "8081")
+}

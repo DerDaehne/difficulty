@@ -9,6 +9,8 @@ you; what is left, the compiler reports with a hint.
 
 - `process` starts other programs: `process.run(["git", "status"])` gives the output. `process.Command` also takes
   a text as input and a time limit. Every way to fail is an error value of its own, and there is no shell in between.
+- `json` reads and writes JSON: `json.parse(text)` gives a `json.Value`, `json.write(value)` the text. `value.at(["user", "name"])`
+  reads a value deep inside, `value.set(…)` changes it. Reading is strict, and an error names line, column and reason.
 
 **The language**
 
@@ -28,7 +30,7 @@ you; what is left, the compiler reports with a hint.
 - An `io.IoErr` that ends `main` is a sentence: `error: memory.txt was not found: no such file or folder`. So is
   a `process.Err`: `error: git ended with exit code 3: no such branch`.
 - Your own error types can do the same: with a method `str E.text()`, `main` ends with its text. Without one, the
-  source form stays, as it does for `print` and `"{err}"`. `io.IoErr` and `process.Err` have `text()` too.
+  source form stays, as it does for `print` and `"{err}"`. `io.IoErr`, `process.Err` and `json.Err` have `text()` too.
 
 ## 0.1.0
 

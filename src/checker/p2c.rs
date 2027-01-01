@@ -7,7 +7,9 @@ use crate::files::{foreign_key, C_KEY, IO_ERR, IO_ERR_KEY};
 use missing::interpolatable;
 
 /// The standard modules (R16).
-pub const STD_MODULES: &[&str] = &["c", "fs", "io", "math", "os", "process", "random", "time"];
+pub const STD_MODULES: &[&str] = &[
+    "c", "fs", "io", "json", "math", "os", "process", "random", "time",
+];
 
 /// Signature of a builtin method or function (§4).
 struct Sig {

@@ -1,7 +1,7 @@
 # difficulty
 
 > A compiled language like a more pleasant C: simple as Python, one way to write
-> each thing, no silent fallbacks, diagnostics that say how to fix them.
+> each thing, no silent fallbacks, messages with the fix.
 > Binding: docs/spec.md; codes are rule numbers (R1–R31) or lexical/syntax (L, S).
 
 ## Tools
@@ -52,7 +52,7 @@ statement on the same line: `if n < 0: return none`, `for int x in xs: if x > 3:
 `void hi(str s): print(s)`. A function that returns a value takes it without `return`:
 `int square(int n): n * n`. Never `:` and `{` together. No `else` behind a one-line `if`:
 use braces for all branches.
-Conditions need no parentheses. `else if`, never `elif`.
+Conditions need no parentheses. `else if`, never `elif` (R3).
 Indent with one tab per level.
 
 **Declarations name their type first** and always have a value (R2):
@@ -200,21 +200,6 @@ Output: `Point{x: 1, y: 2} Point{x: 12, y: 4} Point{x: 13, y: 4} 9 Shape.Rect(3,
 - **Equality and text (R28).** `==` compares by field and variant; text looks like
   the literal, `str` inside is quoted. No `<`.
 
-```dif error R6
-struct Point {
-	int x
-	int y
-}
-
-void shift(mut Point p, int dx): p.x += dx
-
-void main() {
-	Point b = Point{x: 1, y: 2}
-	shift(b, 5)
-	print(b)
-}
-```
-
 ## Part 2b: failure in the type, `try`, tests
 
 ```dif
@@ -270,7 +255,7 @@ Output: `some(4)`, `-1`, `err(AgeErr.Negative)`, `ok 8`
 - **Use (R13).** `T!E` and `?T` too are used (`try`, `??`, `switch`, argument, `return`) or discarded.
 - **Text (R28)** is `some(4)`, `none`, `ok(30)`, `err(AgeErr.Negative)`, `ok` for `void!E`.
 - **`void!E main()`**: an error ends the program with `error: <text>` on stderr, exit code 1 (a panic: 2).
-  The text: `e.text()` if `E` has `str E.text()` (`io.IoErr`, `process.Err` do), else as `print` shows it.
+  The text: `e.text()` if `E` has `str E.text()` (`io.IoErr`, `process.Err`, `json.Err` do), else as `print` shows it.
 
 ```dif fails "HallErr.NoSeat(7)"
 enum HallErr {
@@ -392,6 +377,9 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
   `process.run(["git", "log"])` gives stdout, a `str!process.Err`: waits, no shell, empty stdin. With input or a limit:
   `process.Command{args, input: text, limit: 5 * time.SECOND}.run()` gives a `process.Output` (`stdout stderr`). Errors: `NotFound(program)
   NoPermission(program) Failed(program, code, output) Killed(program, signal, output) TimedOut(program, output) InvalidUtf8(program) Other(program, reason)`. Secrets go into `input`, not `args`.
+  `json.parse(text)` is a `json.Value!json.Err` (`line column reason`): `Null Flag(on) Number(text) Text(text) List(items)
+  Object(fields)`; a key twice is an error. `json.write(v)` is a `str`, `v.at(["users", "0", "name"])` a `?json.Value`,
+  `v.set(path, Number("5"))` a `bool`: was there a place?
   `time.` in ns: `now()` since 1970, `ticks()` for spans, `sleep(20 * time.MILLISECOND)` (`SECOND` … `DAY`),
   `utc(ns)` a `time.Date` (`year month day hour minute second`, UTC only), `d.text()` `2026-12-31T18:05:09Z`, `d.nanoseconds()` `?int`.
   `random.Source r = random.seeded(42)` (always the same) or `random.source()`; `r.between(1, 6)` with both ends, `r.fraction()` below 1,
@@ -521,7 +509,7 @@ Output: `Pair{first: 5, second: "a"}`, `Tree.Leaf(5)`
 
 ## std v0 at a glance
 
-Built in. `f` is a function type.
+`f` is a function type.
 
 - **Functions:** `print(x)`, `range(a, b)` (`[]int`), `repeat(x, n)`, `expect(c)`, `expect_panic(text, f)` (tests),
   `assert(c)`, conversions `int(x) f64(x) str(r) u8(x) rune(n) …`.
@@ -547,11 +535,10 @@ void main() {
 	people.sort_by(Person a, Person b: a.age < b.age)
 	print(people.map(Person p: p.name).join(" "))
 	print(people.any(Person p: p.age < limit))
-	print(people.all(Person p: p.age >= limit))
 }
 ```
 
-Output: `["Ada"]`, `Bo Ada`, `true`, `false`
+Output: `["Ada"]`, `Bo Ada`, `true`
 
 ## Habits from other languages and their fixes
 
@@ -561,8 +548,6 @@ Output: `["Ada"]`, `Bo Ada`, `true`, `false`
 | `def f():`, `fn f(a: int) -> int`, `function f()` | R2 | `int f(int a): …` or `int f(int a) { … }` |
 | `for i in range(10)` | R2 | `for int i in range(10)` |
 | `for (int i = 0; i < n; i++)` | R11 | `for int i in range(n)` |
-| `elif`, `elsif` | R3 | `} else if … {` |
-| `"n = " + n` | R8 | `"n = {n}"` |
 | `int *p`, `f(&n)` | R17 | `mut int p`, `f(mut n)` |
 | `int a[10]`, `str[] xs` | R5 | `[]int a = repeat(0, 10)`, `[]str xs` |
 | prototype `int f();`, nested function | R3, S1 | one top-level function, any order |

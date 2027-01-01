@@ -317,12 +317,12 @@ these changes. The [changelog](CHANGELOG.md) lists what is there.
 
 - **The language:** everything in the tour, and lists, maps, integers from `i8` to `u64`, `f64`, Unicode
   text, generics, functions as values, modules, and simple C functions through `extern`.
-- **The standard library:** files and standard input (`io`, `os`), folders (`fs`), other programs (`process`), clock and dates
-  (`time`), random numbers (`random`), maths (`math` and the methods of `f64`).
-- **Missing:** JSON, network, starting other programs, threads, and C libraries that work with pointers.
+- **The standard library:** files and standard input (`io`, `os`), folders (`fs`), other programs (`process`), JSON (`json`),
+  clock and dates (`time`), random numbers (`random`), maths (`math` and the methods of `f64`).
+- **Missing:** network, threads, and C libraries that work with pointers.
 - **Systems:** Linux on x86_64 and aarch64. Nobody has checked others.
 
-Next come starting other programs and the keys of the terminal, then C libraries through their header
+Next come the keys of the terminal, then C libraries through their header
 files. The specification ([docs/spec.md](docs/spec.md)) and the roadmap ([PLAN.md](PLAN.md)) are in German.
 
 ## Editors
