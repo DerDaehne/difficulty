@@ -331,6 +331,8 @@ pub fn closing(good: bool, facts: &[(Style, String)]) {
     };
     let mut text = Text::new(look);
     text.mark(good).facts(facts).end_line();
+    // a frame must never follow the result
+    status_line::end();
     print(Stream::Err, text);
 }
 

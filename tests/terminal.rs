@@ -652,6 +652,80 @@ fn a_long_step_shows_a_line_that_is_gone_at_the_end() {
     );
 }
 
+/// Preloaded into `dif`: after the result line it holds the main thread back until the status
+/// line draws again, at most for a second.
+const STALL: &str = r#"#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <stdatomic.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+extern void __libc_free(void *);
+static atomic_int frames;
+static _Thread_local int is_result_written;
+
+ssize_t write(int fd, const void *buf, size_t n) {
+	ssize_t (*real)(int, const void *, size_t) = dlsym(RTLD_NEXT, "write");
+	const char *mark = getenv("RESULT_MARK");
+	ssize_t done = real(fd, buf, n);
+	if (fd == 2 && mark && memmem(buf, n, " compiling ", 11))
+		atomic_fetch_add(&frames, 1);
+	if (fd == 2 && mark && memmem(buf, n, mark, strlen(mark)))
+		is_result_written = 1;
+	return done;
+}
+
+/* the first free after the result line comes when the status line's lock is open again */
+void free(void *p) {
+	if (is_result_written) {
+		is_result_written = 0;
+		int before = atomic_load(&frames);
+		for (int k = 0; k < 100 && atomic_load(&frames) == before; k++)
+			usleep(10000);
+	}
+	__libc_free(p);
+}
+"#;
+
+/// Builds with a long step and a stall behind the result line; returns what follows its mark.
+fn after_the_result(name: &str, compiler: &str, mark: &str) -> String {
+    let d = Dir::new(name);
+    d.file("kino.dif", HELLO).file("stall.c", STALL);
+    let library = d.0.join("stall.so");
+    let made = Command::new(std::env::var("CC").unwrap_or("cc".into()))
+        .args(["-shared", "-fPIC", "-o"])
+        .args([&library, &d.0.join("stall.c")])
+        .arg("-ldl")
+        .status();
+    assert!(made.unwrap().success());
+    let mut command = d.dif(&["build", "kino.dif"]);
+    command.env("CC", d.script("cc-stalled", compiler));
+    command.env("LD_PRELOAD", &library).env("RESULT_MARK", mark);
+    let mut terminal = Terminal::start(&mut command, 100, Shown::Both);
+    terminal.wait_for(" compiling kino.dif");
+    d.file("go", "");
+    let (text, _) = terminal.finish();
+    let at = text.find(mark);
+    text[at.unwrap_or_else(|| panic!("no {mark} in {text:?}"))..].to_string()
+}
+
+#[test]
+fn no_frame_is_drawn_after_the_result_line() {
+    let after = after_the_result("late-frame", HELD, "✓");
+    assert!(!after.contains(spins), "{after:?}");
+}
+
+#[test]
+fn no_frame_is_drawn_after_the_message_of_a_failed_compiler() {
+    let failing = HELD.replace(
+        "exec \"$REAL_CC\" \"$@\"",
+        "case \"$*\" in *-o*) exit 1 ;; esac",
+    );
+    let after = after_the_result("late-frame-failed", &failing, "✗");
+    assert!(!after.contains(spins), "{after:?}");
+}
+
 #[test]
 fn the_line_is_gone_before_the_program_writes() {
     let d = Dir::new("live-run");

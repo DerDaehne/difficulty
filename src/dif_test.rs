@@ -170,6 +170,7 @@ pub fn run(
                 errors += diags.len();
             }
             Err(e) => {
+                status_line::end();
                 failure(&e.message);
                 work::remove_dir();
                 return Err(ExitCode::from(3));

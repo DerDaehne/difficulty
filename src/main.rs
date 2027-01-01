@@ -660,6 +660,7 @@ fn compile(
     let built = compiler.compile(code, &c_files.join("main"), out);
     work::remove(&c_files);
     built.map_err(|failure| {
+        status_line::end();
         if failure.diags.is_empty() {
             term::failure(&failure.message);
         } else {
@@ -700,6 +701,7 @@ fn find_cc() -> Result<String, ExitCode> {
     if let Some(cc) = answering.find(|cc| answer_of(cc, &["--version"]).is_some()) {
         return Ok(cc.clone());
     }
+    status_line::end();
     failure(&match candidates.as_slice() {
         [chosen] => format!(
             "no C compiler found: the variable CC names `{chosen}`, which does not start\n  \
