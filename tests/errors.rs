@@ -244,14 +244,14 @@ fn try_r12() {
         "R12",
         "13:12",
         "`try` gives E, but the function returns int!F",
-        "translate it with try … or F.V(…)",
+        "translate it with try get() or F.Worse",
     );
     bad(
         &format!("{PRE}int!F f() {{\n    return try opt()\n}}\n"),
         "R12",
         "13:12",
         "`try` gives none, but the function returns int!F",
-        "translate it with try … or F.V(…)",
+        "translate it with try opt() or F.Worse",
     );
     bad(
         &format!("{PRE}?int f() {{\n    return try get()\n}}\n"),
@@ -348,7 +348,7 @@ fn try_r12() {
         "S1",
         "2:15",
         "unexpected `or` after number `1`",
-        "or belongs to try: try f() or E.V(…)",
+        "or belongs to try: write try before the call that can fail",
     );
     // `try` of a call as a statement is the call (R3); its result still counts (R13)
     bad(

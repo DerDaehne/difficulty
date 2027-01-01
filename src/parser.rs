@@ -728,7 +728,9 @@ impl<'a> Parser<'a> {
                         Tok::Op(")" | "]") => {
                             Some("it has no matching opening bracket; remove it".into())
                         }
-                        Tok::Kw("or") => Some("or belongs to try: try f() or E.V(…)".into()),
+                        Tok::Kw("or") => Some(
+                            "or belongs to try: write try before the call that can fail".into(),
+                        ),
                         _ => None,
                     };
                     self.err(

@@ -24,6 +24,74 @@ impl<'a> Checker<'a> {
         matches!(&self.types[id as usize].kind, Kind::Enum(vs) if vs.iter().any(|v| v.name == name))
     }
 
+    /// The hint of `R12.try_error_mismatch` (R12): the `try` written as `tried` with an `or`
+    /// that gives the error type `f` instead of the cause `c` (`None` for `none`).
+    pub(super) fn translate_hint(&self, tried: &str, c: Option<Ty>, f: Ty) -> String {
+        let tried = if tried.contains('\n') {
+            "try …"
+        } else {
+            tried
+        };
+        let found = match f {
+            Ty::Named(id) => match &self.types[id as usize].kind {
+                Kind::Enum(vs) => Some((id, vs)),
+                _ => None,
+            },
+            _ => None,
+        };
+        let Some((id, vs)) = found else {
+            return match f {
+                Ty::Str => format!("translate it with {tried} or \"what went wrong\""),
+                _ => format!(
+                    "translate it with a value of {}: {tried} or …",
+                    self.code_ty(f)
+                ),
+            };
+        };
+        // a variant that keeps the cause, else one that holds nothing
+        let mut fit: Vec<_> = (vs.iter())
+            .filter(|v| matches!(v.fields[..], [(t, _)] if Some(t) == c))
+            .collect();
+        if fit.is_empty() {
+            fit = vs.iter().filter(|v| v.fields.is_empty()).collect();
+        }
+        let name = self.pasted(id);
+        match fit[..] {
+            [v] => format!("translate it with {tried} or {name}.{}", v.name),
+            [v, ..] => format!(
+                "translate it with a variant of {name} that fits, for example {tried} or {name}.{}",
+                v.name
+            ),
+            [] => self.missing_variant(tried, c, id),
+        }
+    }
+
+    /// No variant of the enum `id` can stand for the cause `c`: which one to add.
+    fn missing_variant(&self, tried: &str, c: Option<Ty>, id: u32) -> String {
+        let name = self.pasted(id);
+        let none = format!("`{name}` has no variant for it");
+        let file = &self.whole.files.list[self.module_of_type(id)];
+        if self.is_standard(id) || file.std.is_some() {
+            return format!("{none}: return an error type of your own");
+        }
+        if self.foreign(id).is_some() {
+            return format!("{none}: add one where it is declared");
+        }
+        let base = if c.is_some() { "Cause" } else { "Missing" };
+        let mut new = base.to_string();
+        for n in 2.. {
+            if !self.has_variant(id, &new) {
+                break;
+            }
+            new = format!("{base}{n}");
+        }
+        let line = match c {
+            Some(t) => format!("{new}({} cause)", self.code_ty(t)),
+            None => new.clone(),
+        };
+        format!("{none}: add `{line}` to enum {name}, then {tried} or {name}.{new}")
+    }
+
     /// The enum at the place `want`, below `?` and `!`.
     pub(super) fn enum_at(&self, want: Ty) -> Option<u32> {
         match self.peeled(want) {

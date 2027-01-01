@@ -867,7 +867,7 @@ fn messages_behind_try_name_the_unpacked_type() {
         ("int!E", "for str v in try ages()", "R11 `try ages()` is a map, but this loop has only one variable for key and value | for str v, int value in try ages()"),
         ("int!E", "for int x in try one()", "R11 cannot loop over int | for int i in range(n)"),
         ("int!E", "for rune r in try text()", "R11 cannot loop over str | for rune r in s.runes()"),
-        ("int!E", "for str s in try maybe()", "R12 `try` gives none, but the function returns int!E | translate it with try … or E.V(…)"),
+        ("int!E", "for str s in try maybe()", "R12 `try` gives none, but the function returns int!E | translate it with try maybe() or E.Bad"),
         ("void", "for str s in try names()", "R12 `try` hands a failure to the caller, but this function returns nothing | change the return type to void!E, or use ?? or switch"),
         ("int!E", "for int x in try range(3)", "R12 `try` needs a result of type T!E or ?T, found []int | remove try"),
         ("int!E", "for str k, int n in try ({\"a\": 1})", "R12 `try` needs a result of type T!E or ?T, found map[str]int | remove try"),

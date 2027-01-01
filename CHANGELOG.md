@@ -8,6 +8,7 @@ you; what is left, the compiler reports with a hint.
 **Messages**
 
 - `elif` in an `if` used as a value now gets the same message as in a statement, and `dif fix` writes `else if`.
+- Where `try` cannot pass an error on, the hint now names a variant of your error type and the line to write, instead of `E.V(…)`; without a fitting variant it says what to add.
 
 **Speed**
 

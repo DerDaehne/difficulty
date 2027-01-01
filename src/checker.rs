@@ -5225,14 +5225,11 @@ impl<'a> Checker<'a> {
                             "`try` gives {from}, but the function returns {}",
                             self.tn(ret)
                         );
-                        let hint = match f {
-                            Ty::Named(id)
-                                if matches!(self.types[id as usize].kind, Kind::Enum(_)) =>
-                            {
-                                format!("translate it with try … or {}.V(…)", self.code_ty(f))
-                            }
-                            _ => format!("translate it with try … or <a {}>", self.code_ty(f)),
+                        let cause = match xt {
+                            Ty::Res(i) => Some(self.ress[i as usize].1),
+                            _ => None,
                         };
+                        let hint = self.translate_hint(self.text(e), cause, f);
                         self.err("R12.try_error_mismatch", e.pos, msg, Some(hint));
                         return (Ty::Err, Val::Runtime);
                     }

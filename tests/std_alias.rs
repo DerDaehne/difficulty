@@ -345,7 +345,7 @@ fn a_try_between_failure_types_names_the_enum_under_the_alias() {
             "try",
             "R12.try_error_mismatch",
             "`try` gives str, but the function returns int!io.IoErr",
-            Some("translate it with try … or {s}.IoErr.V(…)"),
+            Some("translate it with a variant of {s}.IoErr that fits, for example try g() or {s}.IoErr.NotFound"),
         );
     }
 }
