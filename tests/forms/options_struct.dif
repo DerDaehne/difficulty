@@ -1,4 +1,4 @@
-// options are a struct with field defaults (R25, R5)
+// settings that go through several functions are a struct with field defaults (R25, R5)
 struct Conn {
 	str host
 	int port = 80
