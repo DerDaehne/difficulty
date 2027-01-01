@@ -92,8 +92,9 @@ enum Check {
 
 /// The program with one line for each check in place of the wrappers.
 pub struct Probe {
-    pub c: String,
-    lines: Vec<Option<Check>>,
+    /// What stands before the lines.
+    head: String,
+    lines: Vec<(Option<Check>, String)>,
 }
 
 impl Emitter<'_> {
@@ -489,6 +490,45 @@ impl Said {
 }
 
 impl Probe {
+    pub fn c(&self) -> String {
+        self.c_with(|_| true)
+    }
+
+    /// The probe for a compiler that stops at the first error, without the lines that failed in
+    /// `stderr`, the answers so far. A function
+    /// that is right needs no search.
+    // ponytail: one call for each wrong line; tcc takes a few ms, a function about 40 calls
+    pub fn rest(&self, stderr: &str) -> String {
+        let failed = self.read(stderr).failed;
+        let is_searched = |f| {
+            let fails = |check: Check| failed.contains(&check);
+            let no_function = fails(Check::Declared(f)) || fails(Check::IsFunction(f));
+            fails(Check::Signature(f)) && !no_function && !fails(Check::ParamCount(f))
+        };
+        let stays = |check: Check| match check {
+            _ if failed.contains(&check) => false,
+            Check::Returns(f, _) | Check::Takes(f, _) => is_searched(f),
+            _ => true,
+        };
+        self.c_with(stays)
+    }
+
+    pub fn failures(&self, stderr: &str) -> usize {
+        self.read(stderr).failed.len()
+    }
+
+    /// A line that is left out stays empty: the others keep their numbers.
+    fn c_with(&self, stays: impl Fn(Check) -> bool) -> String {
+        let mut c = format!("{}#line 1 \"{PROBE}\"\n", self.head);
+        for (check, line) in &self.lines {
+            if check.is_none_or(&stays) {
+                c.push_str(line);
+            }
+            c.push('\n');
+        }
+        c
+    }
+
     /// Did the C compiler read the lines of the probe? One of the checks fails for every function,
     /// because no function returns two types.
     pub fn is_read(&self, stderr: &str) -> bool {
@@ -531,7 +571,7 @@ impl Probe {
         let digits = rest.strip_prefix(':')?;
         let end = digits.find(|c: char| !c.is_ascii_digit());
         let number: usize = digits[..end.unwrap_or(digits.len())].parse().ok()?;
-        *self.lines.get(number.checked_sub(1)?)?
+        self.lines.get(number.checked_sub(1)?)?.0
     }
 }
 
@@ -547,10 +587,8 @@ impl Code {
     }
 
     pub fn extern_probe(&self) -> Probe {
-        let (lines, texts): (Vec<_>, Vec<String>) = self.externs.probe_lines().into_iter().unzip();
-        let start = format!("#line 1 \"{PROBE}\"\n");
-        let c = [self.without_externs(), start, texts.join("\n"), "\n".into()].concat();
-        Probe { c, lines }
+        let (head, lines) = (self.without_externs(), self.externs.probe_lines());
+        Probe { head, lines }
     }
 
     /// The messages for what the C compiler said about `probe`; none: the declarations are right.

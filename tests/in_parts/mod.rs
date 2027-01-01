@@ -16,8 +16,10 @@ fn call(cc: &str, flags: &[&str], args: &[&Path], what: &str) {
     assert!(r.status.success(), "{what}: {errors}");
 }
 
-/// The runtime as an object file in `dir`, made with `flags`.
+/// The runtime as an object file in `dir`, made with `flags`; for tcc by another compiler, as in
+/// `build.rs`.
 pub fn runtime(cc: &str, flags: &[&str], dir: &Path) -> PathBuf {
+    let cc = if cc.ends_with("tcc") { "cc" } else { cc };
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("rt/dif_rt.c");
     let object = dir.join("dif_rt.o");
     let output = [

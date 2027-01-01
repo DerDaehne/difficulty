@@ -25,6 +25,7 @@ mod names;
 mod parts;
 mod types;
 
+pub use externs::Probe;
 pub use parts::Code;
 
 const RT: &str = include_str!("../rt/dif_rt.h");

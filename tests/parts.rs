@@ -63,7 +63,8 @@ impl Drop for Dir {
 
 fn compilers() -> Vec<&'static str> {
     let works = |cc: &&str| Command::new(cc).arg("--version").output().is_ok();
-    let found: Vec<_> = ["gcc", "clang"].into_iter().filter(works).collect();
+    let (found, missing): (Vec<_>, Vec<_>) = ["gcc", "clang", "tcc"].into_iter().partition(works);
+    eprintln!("not installed, skipped: {missing:?}");
     assert!(!found.is_empty(), "gcc or clang is needed for these tests");
     found
 }

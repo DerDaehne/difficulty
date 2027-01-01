@@ -98,7 +98,8 @@ fn compilers() -> Vec<&'static str> {
         let version = version.arg("--version").stdout(Stdio::null()).status();
         version.is_ok_and(|s| s.success())
     };
-    let found: Vec<_> = ["gcc", "clang"].into_iter().filter(works).collect();
+    let (found, missing): (Vec<_>, Vec<_>) = ["gcc", "clang", "tcc"].into_iter().partition(works);
+    eprintln!("not installed, skipped: {missing:?}");
     assert!(!found.is_empty(), "gcc or clang is needed for these tests");
     found
 }
@@ -302,7 +303,7 @@ fn another_error_of_the_c_compiler_stays_an_internal_error() {
     for cc in compilers() {
         let dir = Dir::new(cc);
         for broken in [
-            &format!("exec {cc} -Ddif_put_f64=+ \"$@\""),
+            &format!("case \"$1\" in --version) exec {cc} \"$@\";; esac; exec {cc} -Ddif_put_f64=+ \"$@\""),
             "case \"$*\" in *\" -o \"*|*-fsyntax-only*) echo boom >&2; exit 1;; esac",
         ] {
             dir.compiler(broken);
@@ -367,7 +368,7 @@ fn a_header_that_does_not_fit_the_generated_c_is_named() {
         let want =
             "main.dif:3:8: error[R17]: the C compiler finds an error in `clash.h`, first at ";
         assert!(
-            err.starts_with(want) && err.contains("clash.h:1:"),
+            err.starts_with(want) && err.contains("clash.h:1"), // tcc names no column
             "{cc}: {err}"
         );
         assert_eq!(code, Some(1));

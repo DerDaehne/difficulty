@@ -121,6 +121,15 @@ fn strict_clang() {
     }
 }
 
+#[test]
+fn strict_tcc() {
+    if works("tcc") {
+        run_all("tcc", "tcc", &[], false);
+    } else {
+        eprintln!("tcc not found, skipped (nix shell nixpkgs#tinycc)");
+    }
+}
+
 const QUICK_BUILD: &[&str] = &["-O1", "-DDIF_QUICK_BUILD"];
 
 #[test]
@@ -175,6 +184,11 @@ fn linked_runtime_gcc_into_gcc() {
 #[test]
 fn linked_runtime_gcc_into_clang() {
     run_linked("gcc", "clang");
+}
+
+#[test]
+fn linked_runtime_gcc_into_tcc() {
+    run_linked("gcc", "tcc");
 }
 
 #[test]

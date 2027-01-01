@@ -8,12 +8,25 @@ use crate::c_compiler::{with_suffix, Compiler, Failure, LANGUAGE, LIBRARIES};
 use crate::dif_test::par_map;
 use crate::work;
 use dif::diag::Diag;
-use dif::Code;
+use dif::{Code, Probe};
 
-/// No warnings, no program.
-const ONLY_ERRORS: &[&str] = &["-w", "-fsyntax-only"];
-/// All errors: for clang and for gcc, which rejects the first one.
+/// No warnings, no program; tcc does not know `-fsyntax-only` and writes the object file.
+const ONLY_ERRORS: &[&str] = &["-w", "-fsyntax-only", "-c", "-o"];
+/// All errors: for clang and for gcc, which rejects the first one. tcc always stops at the first.
 const WITHOUT_LIMIT: &[&str] = &["-ferror-limit=0", "-fmax-errors=0"];
+
+/// A wrong function fails several checks, and a right one too: a compiler that names one error
+/// stopped there. It is asked again without the lines that failed, until it finds no more.
+fn every_error(probe: &Probe, first: String, ask: impl Fn(String) -> Option<String>) -> String {
+    let mut said = first;
+    let mut found = 0;
+    let stopped_early = probe.failures(&said) == 1;
+    while stopped_early && probe.failures(&said) > found {
+        found = probe.failures(&said);
+        said += &ask(probe.rest(&said)).unwrap_or_default();
+    }
+    said
+}
 
 impl Compiler<'_> {
     /// `Err` with the messages for the `extern` blocks, if they are the reason.
@@ -36,14 +49,17 @@ impl Compiler<'_> {
     fn wrong_declarations(&self, code: &Code, base: &Path) -> Option<Vec<Diag>> {
         let probe = code.extern_probe();
         let file = with_suffix(base, "_extern.c");
-        work::write(&file, probe.c.as_bytes()).ok()?;
-        let mut said = WITHOUT_LIMIT.iter().filter_map(|limit| {
+        let ask = |c: String, limit: &str| {
+            work::write(&file, c.as_bytes()).ok()?;
             let mut command = Command::new(self.cc);
             command.arg(LANGUAGE).args(self.flags).args(ONLY_ERRORS);
-            let said = work::output(command.args([*limit]).arg(&file).env("LC_ALL", "C"));
+            command.arg(with_suffix(base, "_extern.o")).arg(limit);
+            let said = work::output(command.arg(&file).env("LC_ALL", "C"));
             Some(String::from_utf8_lossy(&said.ok()?.stderr).into_owned())
-        });
+        };
+        let mut said = WITHOUT_LIMIT.iter().filter_map(|l| ask(probe.c(), l));
         let said = said.find(|said| probe.is_read(said))?;
+        let said = every_error(&probe, said, |c| ask(c, WITHOUT_LIMIT[0]));
         let diags = code.extern_diags(&probe, &said);
         Some(match diags.is_empty() {
             true => self.not_linked(code, base),

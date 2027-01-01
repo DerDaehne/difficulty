@@ -22,7 +22,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
 use diag::Diag;
-pub use emit_c::Code;
+pub use emit_c::{Code, Probe};
 pub use load::{Disk, Memory, Source, Start};
 
 /// Checks one source file; returns all diagnostics in source order. Names and
