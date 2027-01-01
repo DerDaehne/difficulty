@@ -3005,3 +3005,21 @@ void main() {
 	js.Value v = js.parse("1") ?? js.Value.Null
 	print(v)
 }
+
+==
+int!str f() { return 3 }
+
+test "t" {
+	assert(f() != ok 3)
+}
+-- 4:16 R12.ok_pattern: `ok 3` is used as a value, but `ok` works only in a case of a switch
+   there is no short form: use switch f(), where case ok(n) gives n != 3 and case err(_) gives true
+->
+int!str f() { return 3 }
+
+test "t" {
+	assert(switch f() {
+		case ok(n): n != 3
+		case err(_): true
+	})
+}

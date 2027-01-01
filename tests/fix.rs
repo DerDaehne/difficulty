@@ -69,6 +69,14 @@ fn a_diagnostic_without_fix_stays() {
 }
 
 #[test]
+fn assert_with_a_message_argument_gets_no_fix() {
+    let src = "void main() {\n\tint n = 3\n\tassert n == 3, \"three\"\n}\n";
+    let (out, diags, n) = dif::fix_source("main.dif", src, false);
+    assert_eq!((out.as_str(), n), (src, 0));
+    assert_eq!(ids(&diags), ["S1.assert_parens"]);
+}
+
+#[test]
 fn notes_only_with_hints() {
     assert_eq!(
         dif::fix_source("main.dif", HINT, false),
