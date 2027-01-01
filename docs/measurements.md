@@ -157,6 +157,28 @@ Aufrufer die Liste weiter, die er danach noch liest, kopiert `bump` weiter (`dif
 nennt den Parameter). Der Test `tests/copies.rs` hält beides fest (Bewegung unter 40 ms,
 Kopie mehr als dreimal so langsam).
 
+## Nur gelesene Parameter ohne Zähler
+
+Vorher zählte jeder Aufruf jeden Text, jede Liste und jede Map in einem Argument ohne `mut` hoch und
+am Ende wieder herunter, auch in `self`. Jetzt leiht der Aufgerufene, was er nur liest (Spec R5,
+„Nur gelesene Parameter“). AMD Ryzen 7 7800X3D unter Last, gcc, `dif` als Release-Build, Zeiten
+innerhalb des Programms in ms, beide Fassungen abwechselnd, Median aus drei Läufen:
+
+| Programm | vorher | nachher |
+|---|---|---|
+| zwei Aufrufe einer Methode `peek()` je Zeichen, 10 MB, Struct mit zwei Texten und einer Liste | 250 | 8,4 |
+| 20 Mio. Aufrufe mit einem `str` | 8,8 | 4,5 |
+| mit einer `[]int` | 25,7 | 10,9 |
+| mit einer `map[str]int` | 34,7 | 8,7 |
+| mit einem Struct aus Text, Liste und Map, als Parameter | 58,4 | 28,0 |
+| derselbe Struct als `self` | 63,4 | 27,7 |
+| 20 000 Rekursionen der Tiefe 1000, die einen `str` weitergeben | 94,5 | 54,2 |
+| 2 Mio. Aufrufe mit einem frisch gebauten `str` | 63,2 | 63,1 |
+
+Ein Struct kommt weiter als Ganzes über den Stapel, nicht als Zeiger. Wortzählung, `push`, `fib` und
+die Größe der erzeugten Programme ändern sich nicht messbar; ein Programm mit `std.json` wird 4 KB
+kleiner.
+
 ## Agenten-Messung 1 (Stand M2)
 
 Erster Lauf des Messgerüsts aus `eval/` (Aufgaben, Protokoll und Kosten: [eval/README.md](../eval/README.md)).

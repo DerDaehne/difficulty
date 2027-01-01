@@ -1,0 +1,51 @@
+text1 new5
+new5
+a1 ["new0", "b2", "more1"]
+["new0", "b2", "more1"] ["other0", "b2"]
+["new0", "b2", "more1"] ["other0", "b2"]
+["other0", "b2"] ["other0", "b2"]
+note0 {"k": "note1"}
+b! ["b1", "b2"] swapped1
+old swapped1 [] {} / new z! ["z1", "z2"] {"k": "zn"}
+old q! ["q1", "q2"] {"k": "qn"} / new z! ["z1", "z2"] {"k": "zn"}
+p! ["p1", "p2"] swapped1
+new5,replaced4+,replaced4
+other0,replaced6+,replaced6
+z!,replaced2+,end1
+replaced2+ z! ["z1", "z2"] {"k": "zn"}
+replaced4x ["replaced6", "b2", "replaced4x"] changed replaced4x ["replaced4x", "z2"] {"k": "zn"}
+replaced4 ["replaced6", "b2"] kept replaced2 ["z1", "z2"] {"k": "zn"}
+renamed newr ["z1", "z2"] {"k": "zn"}
+kept replaced2 ["z1", "z2"] {"k": "zn"}
+replaced4
+9
+replaced2 ["z1", "z2"] twin replaced2 ["z1", "z2"] {"k": "zn"}
+11
+made replaced2 ["z1", "z2"] {"replaced2": "replaced2"}
+["w", "z2", "replaced4"] stored replaced4 ["z1", "z2"] {"replaced2": "replaced2", "replaced4": "replaced4"}
+5
+kept1-o1
+kept1-o2kept1-o2
+o3o3
+<o5><o5>
+o4,,replaced4o4,,replaced4
+deferred c! ["c1", "c2"] {"k": "cn"}
+bye c!
+c!
+deferred temporary! ["temporary1", "temporary2"] {"k": "temporaryn"}
+bye temporary!
+temporary!
+t1 fits
+left
+left
+s? ["sa", "sb"] s?,sa,sb dot
+dot,t?,ta,tb,dot
+104
+7
+replaced6,replaced6,i0
+b2,b2,i0
+g0,g0,i0
+g1,g1,i1
+g2,g2,i2
+m1,w1,nothingfixed
+ok(1) 2

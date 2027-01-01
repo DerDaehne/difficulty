@@ -250,10 +250,15 @@ impl<'a> Emitter<'a> {
                 .map(|((t, m), n)| format!(", {}{}{n}", self.c_ty(*t), if *m { " *" } else { " " }))
                 .collect();
             let call = format!("{}({})", self.cname(f), names.join(", "));
-            let body = if ret == Ty::Void {
-                format!("{call};")
-            } else {
-                format!("return {call};")
+            // the wrapper owns its arguments, like every function value
+            let release: String = (ps.iter().zip(&names).enumerate())
+                .filter(|(k, ((t, m), _))| !m && self.managed(*t) && self.borrows(f, k + 1))
+                .map(|(_, ((t, _), n))| format!(" {};", self.drop_e(*t, n)))
+                .collect();
+            let body = match (ret, release.is_empty()) {
+                (Ty::Void, _) => format!("{call};{release}"),
+                (_, true) => format!("return {call};"),
+                _ => format!("{} r_ = {call};{release} return r_;", self.c_ty(ret)),
             };
             let header = format!(
                 "static {} {name}(void *e_{})",

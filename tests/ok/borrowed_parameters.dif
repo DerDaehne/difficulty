@@ -1,0 +1,237 @@
+// A parameter that is only read is not counted. Each case here changes, keeps or frees the value
+// of the caller while or after the call reads it; every text is built at run time, so that a
+// missing copy reads freed memory.
+
+struct Box {
+	str name
+	[]str words
+	map[str]str notes
+}
+
+enum Shape {
+	Dot
+	Label(str text, []str lines)
+}
+
+Box box_of(str name) {
+	return Box{name: name + "!", words: [name + "1", name + "2"], notes: {"k": name + "n"}}
+}
+
+Shape label_of(str text): Label(text + "?", [text + "a", text + "b"])
+
+str fresh(str a, int n): "{a}{n}"
+
+// ---- a `mut` operand of the same call changes the value ----
+
+str text_and_mut(str text, mut str place) {
+	place = fresh("new", place.len())
+	return "{text} {place}"
+}
+
+str element_and_mut(str text, mut []str list) {
+	list[0] = fresh("new", 0)
+	list.push(fresh("more", 1))
+	return "{text} {list}"
+}
+
+str list_and_mut([]str list, mut []str other) {
+	other[0] = fresh("other", 0)
+	_ = other.pop()
+	return "{list} {other}"
+}
+
+str note_and_mut(?str note, mut map[str]str notes) {
+	notes["k"] = fresh("note", 1)
+	return (note ?? "none") + " {notes}"
+}
+
+str Box.read(str prefix): "{prefix} {self.name} {self.words} {self.notes}"
+
+str Box.swap(mut self, str old, []str words) {
+	self.name = fresh("swapped", 1)
+	self.words = []
+	self.notes = {}
+	return "{old} {words} {self.name}"
+}
+
+str box_and_mut(Box box, mut Box place) {
+	place = box_of("z")
+	return box.read("old") + " / " + place.read("new")
+}
+
+str replaced(mut str place) {
+	place = fresh("replaced", place.len())
+	return place + "+"
+}
+
+str join3(str a, str b, str c): "{a},{b},{c}"
+
+// ---- what the callee does with it ----
+
+str own_change(str text, []str list, Box box) {
+	text += "x"
+	list.push(text)
+	box.name = text
+	box.words[0] = text
+	return "{text} {list} " + box.read("changed")
+}
+
+Box Box.renamed(str name) {
+	self.name = name + "r"
+	return self
+}
+
+str whole(str text): text
+
+str framed(str text): "<{text}>"
+
+str part(Box box): box.name
+
+[]str list_part(Box box): box.words
+
+Box same(Box box) {
+	print(box.name.len())
+	return box
+}
+
+Box wrapped([]str words, str name) {
+	print(words.len() + name.len())
+	return Box{name, words, notes: {name: name}}
+}
+
+void store(str text, mut []str list, mut Box box) {
+	list.push(text)
+	box.notes[text] = text
+	box.name = text
+}
+
+str(str) keeper(str text) {
+	print(text.len())
+	return str other: "{text}-{other}"
+}
+
+str through(str(str) f, str text): f(text) + f(text)
+
+str deferred(Box box) {
+	defer print("bye {box.name}")
+	defer print(box.read("deferred"))
+	return box.name
+}
+
+void!str check(str text) {
+	if text.len() > 4: return err text
+}
+
+str!str leaves(str text, Box box) {
+	try check(box.name)
+	try check(text)
+	return "{text} fits"
+}
+
+str shown(Shape shape): switch shape {
+case Dot: "dot"
+case Label(text, lines): join3(text, lines[0], lines[1])
+}
+
+str relabel(Shape shape, mut Shape place) {
+	switch place {
+	case Label(text, lines):
+		place = Dot
+		return "{text} {lines} {shown(shape)} {shown(place)}"
+	case Dot: return shown(shape)
+	}
+}
+
+int depth(str text, []str list, int n) {
+	if n == 0: return text.len() + list.len()
+	return 1 + depth(text + "x", list, n - 1)
+}
+
+int down(Box box, int n): if n == 0: box.name.len() else: down(box, n - 1)
+
+[]str grown([]str list, str text) {
+	list.push(text)
+	return list
+}
+
+?str maybe(?str text): text
+
+str either(int!str number, str other): "{number} {other}"
+
+str counted(mut int n) {
+	n += 1
+	return "{n}"
+}
+
+str wide(?str text): text ?? "nothing"
+
+void main() {
+	str text = fresh("text", 1)
+	print(text_and_mut(text, mut text))
+	print(text)
+	[]str list = [fresh("a", 1), fresh("b", 2)]
+	print(element_and_mut(list[0], mut list))
+	[]str other = list
+	print(list_and_mut(list, mut other))
+	print(list_and_mut(list, mut list))
+	print("{list} {other}")
+	map[str]str notes = {"k": fresh("note", 0)}
+	print(note_and_mut(notes["k"], mut notes))
+	Box box = box_of("b")
+	print(box.swap(box.name, box.words))
+	print(box_and_mut(box, mut box))
+	[]Box boxes = [box_of("p"), box_of("q")]
+	print(box_and_mut(boxes[1], mut boxes[1]))
+	print(boxes[0].swap(boxes[0].name, boxes[0].words))
+	print(join3(text, replaced(mut text), text))
+	print(join3(list[0], replaced(mut list[0]), list[0]))
+	print(join3(boxes[1].name, replaced(mut boxes[1].name), fresh("end", 1)))
+	print(box.read(replaced(mut box.name)))
+
+	print(own_change(text, list, box))
+	print("{text} {list} " + box.read("kept"))
+	print(box.renamed("new").read("renamed"))
+	print(box.read("kept"))
+	str again = whole(text)
+	text = ""
+	print(again + text)
+	str name = part(box)
+	[]str words = list_part(box)
+	Box twin = same(box)
+	box = box_of("c")
+	print("{name} {words} " + twin.read("twin"))
+	Box made = wrapped(words, name)
+	words[0] = "w"
+	name = ""
+	print(made.read("made"))
+	store(again, mut words, mut made)
+	again = ""
+	print("{words}{again} " + made.read("stored"))
+	str(str) keep = keeper(fresh("kept", 1))
+	print(keep(fresh("o", 1)))
+	print(through(keep, fresh("o", 2)))
+	print(through(whole, fresh("o", 3)))
+	print(through(framed, fresh("o", 5)))
+	print(through(str s: join3(s, name, made.name), fresh("o", 4)))
+	print(deferred(box))
+	print(deferred(box_of("temporary")))
+	print(leaves(fresh("t", 1), box) ?? "left")
+	print(leaves(fresh("long text", 1), box) ?? "left")
+	print(leaves(fresh("t", 1), box_of("long name")) ?? "left")
+	Shape shape = label_of("s")
+	print(relabel(shape, mut shape))
+	print(join3(shown(shape), shown(label_of("t")), shown(Dot)))
+	print(depth(fresh("d", 1), list, 50))
+	print(down(box, 50) + down(box_of("down"), 50))
+	for int i in range(3) {
+		list = grown(list, fresh("g", i))
+		for str s in list {
+			list = []
+			print(join3(s, whole(s), fresh("i", i)))
+		}
+	}
+	?str some_text = maybe(fresh("m", 1))
+	print(join3(wide(some_text), wide(fresh("w", 1)), wide(none)) + wide("fixed"))
+	int n = 1
+	print(either(n, counted(mut n)))
+}

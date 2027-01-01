@@ -12,6 +12,11 @@ you; what is left, the compiler reports with a hint.
   skipped, and an error names the place: `users[2].age: expected a whole number, found "x"`. A type that cannot be JSON, like
   a struct with a function in it, is an error when you compile.
 
+**Speed**
+
+- A method or function that only reads `self` or a parameter no longer pays for a copy: a call used to count every text, list
+  and map in the value up and down. A `peek()` for each character of a text of 10 MB is now about 30 times faster.
+
 ## 0.2.0
 
 **The standard library**

@@ -779,7 +779,7 @@ impl<'a> Emitter<'a> {
     }
 
     /// The function `name` of a standard module, if it is written in difficulty.
-    fn std_function(&self, module: &str, name: &str) -> Option<&'a Func> {
+    pub(super) fn std_function(&self, module: &str, name: &str) -> Option<&'a Func> {
         let k = self.files.standard(module)?;
         self.stored[k].funcs.get(name).copied()
     }

@@ -62,6 +62,31 @@ fn gcc_and_clang_run_the_operands_in_the_same_order() {
     }
 }
 
+/// `show` borrows its first parameter: the lookup still comes before the call in the second.
+#[test]
+fn the_lookup_of_a_borrowed_argument_aborts_before_the_next_argument_runs() {
+    let src = "int say(int x) {
+	print(\"say {x}\")
+	return x
+}
+
+void show(str text, int x): print(\"{text} {x}\")
+
+void main() {
+	[]str names = [\"a\"]
+	show(names[say(0)], say(1))
+	show(names[9], say(2))
+}
+";
+    for compiler in ["gcc", "clang"] {
+        if let Some((out, err, _)) = sanitized("borrowed", compiler, &c_of(src)) {
+            assert_eq!(out, "say 0\nsay 1\na 1\n", "{compiler}");
+            let want = "panic: index 9 out of bounds for length 1 (main.dif:11:12)";
+            assert!(err.starts_with(want), "{compiler}: {err}");
+        }
+    }
+}
+
 #[test]
 fn every_index_runs_before_the_first_lookup_aborts() {
     let src = "int say(int x) {

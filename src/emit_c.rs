@@ -19,6 +19,7 @@ use names::{Places, Taken};
 
 mod builtins;
 pub mod externs;
+mod lend;
 mod lit;
 mod names;
 mod parts;
@@ -271,9 +272,10 @@ static void dif_expect_panic(int line, int col, int64_t off, const char *text, i
 // - Ownership (the rules of rt/dif_rt.h): `expr` gives an owned value (a place is copied:
 //   one more owner), `bor` a borrowed one (valid until the next write; a value that is not
 //   in a place goes into a temporary that is released at the end of the statement). A
-//   parameter without `mut` is owned by the callee, which releases it when it ends; a
-//   variable is released at the end of its block, before `return`, `break` and `continue`
-//   leave it, and when `try` leaves the function. Writes (`push`, `xs[i] = v`) go through
+//   parameter without `mut` is borrowed if the callee only reads it, else owned by the callee,
+//   which releases it when it ends (emit_c/lend.rs); a variable is released at the end of its
+//   block, before `return`, `break` and `continue` leave it, and when `try` leaves the
+//   function. Writes (`push`, `xs[i] = v`) go through
 //   `lvalue`, which makes the memory unshared first (copy-on-write in the runtime).
 // - Temporaries of counted values live at the top of the function, empty at the start; a
 //   temporary releases its old value when it is set again, and every exit releases them all.
@@ -336,6 +338,7 @@ fn emitter<'a>(unit: &Unit<'a>) -> Emitter<'a> {
         cur: 0,
         names: Names::default(),
         methods: HashMap::new(),
+        kept: HashSet::new(),
         structs: HashMap::new(),
         stored: unit.modules.iter().map(|_| Names::default()).collect(),
         instances: HashMap::new(),
@@ -397,6 +400,8 @@ struct Emitter<'a> {
     structs: HashMap<usize, &'a StructDecl>,
     /// By the type, not its name: the types of two files may be called alike.
     methods: HashMap<(usize, &'a str), &'a Func>,
+    /// The parameters that the callee owns; it borrows every other one (emit_c/lend.rs).
+    kept: HashSet<lend::Slot>,
     stored: Vec<Names<'a>>,
     /// The instances of generic functions, by `Info::callees`.
     instances: HashMap<String, &'a Func>,
@@ -690,12 +695,14 @@ enum AtEnd<'a> {
 
 /// An operand of a call: an owned value (with the type of its place, so `T` becomes
 /// `?T`/`T!E` there), a borrowed one (read only; `RefAt` adapts it to its place like `Val`),
+/// the same for a parameter that the callee borrows (`Lend`),
 /// or the address of a place (`mut`, a receiver that is changed).
 #[derive(Clone, Copy)]
 enum Arg<'a> {
     Val(&'a Expr, Ty),
     Ref(&'a Expr),
     RefAt(&'a Expr, Ty),
+    Lend(&'a Expr, Ty),
     Addr(&'a Expr),
 }
 
@@ -703,7 +710,7 @@ impl<'a> Arg<'a> {
     /// The operand if the call takes its value.
     fn value(&self) -> Option<&'a Expr> {
         match *self {
-            Arg::Val(e, _) | Arg::Ref(e) | Arg::RefAt(e, _) => Some(e),
+            Arg::Val(e, _) | Arg::Ref(e) | Arg::RefAt(e, _) | Arg::Lend(e, _) => Some(e),
             Arg::Addr(_) => None,
         }
     }
@@ -1396,6 +1403,7 @@ impl<'a> Emitter<'a> {
         let decls: Vec<(usize, &'a Decl)> = (unit.order.iter())
             .flat_map(|&k| unit.modules[k].decls.iter().map(move |d| (k, d)))
             .collect();
+        self.find_kept(&decls);
         // prototypes, so the order of declarations does not matter
         let mut protos = String::new();
         for &(k, d) in &decls {
@@ -1500,7 +1508,11 @@ impl<'a> Emitter<'a> {
     /// `b`, and the one that releases what is left: the method `str E.text()` takes the error.
     fn end_of_main(&self, e: Ty) -> (String, String) {
         if let Some(text) = self.text_method(e) {
-            let call = format!("dif_str t = {}(r.e);", self.cname(text));
+            let release = match self.borrows(text, 0) && self.managed(e) {
+                true => format!(" {};", self.drop_e(e, "r.e")),
+                false => String::new(),
+            };
+            let call = format!("dif_str t = {}(r.e);{release}", self.cname(text));
             let put = format!("{call}\n        dif_put_str(&b, t);");
             return (put, "dif_str_dec(t)".into());
         }
@@ -1679,15 +1691,15 @@ impl<'a> Emitter<'a> {
             let st = self.ty_named(&r.name);
             if self.changes_self(f) {
                 self.derefs.insert("self");
-            } else {
+            } else if !self.borrows(f, 0) {
                 self.own_local(st, "d_self".into());
             }
             self.line(1, "(void)d_self;");
         }
-        for p in &f.params {
+        for (k, p) in f.params.iter().enumerate() {
             if p.mut_pos.is_some() {
                 self.derefs.insert(&p.name);
-            } else {
+            } else if !self.borrows(f, k + 1) {
                 let t = self.ty_of(&p.ty);
                 self.own_local(t, format!("d_{}", p.name));
             }
@@ -3112,6 +3124,11 @@ impl<'a> Emitter<'a> {
                         vals.push(t);
                     }
                 }
+                Arg::Lend(e, want) => {
+                    let (step, v) = self.lend(e, want, early, items);
+                    pre += &step;
+                    vals.push(v);
+                }
                 Arg::Ref(e) | Arg::RefAt(e, _) => {
                     let t = self.ty(e);
                     let v = if early && !self.plain(e) {
@@ -3297,7 +3314,7 @@ impl<'a> Emitter<'a> {
         let recv = if self.changes_self(func) {
             Arg::Addr(base)
         } else {
-            Arg::Val(base, self.ty(base))
+            self.operand_for(func, 0, base, self.ty(base))
         };
         let items = self.args_of(func, args, Some(recv));
         let at = self.name_pos(base);
@@ -3307,13 +3324,21 @@ impl<'a> Emitter<'a> {
     /// The operands of a call, by position (R25): `mut` parameters take the place after `mut`.
     fn args_of(&self, func: &'a Func, args: &'a [Expr], recv: Option<Arg<'a>>) -> Vec<Arg<'a>> {
         let mut items: Vec<Arg<'a>> = recv.into_iter().collect();
-        for (p, a) in func.params.iter().zip(args) {
+        for (k, (p, a)) in func.params.iter().zip(args).enumerate() {
             items.push(match (&a.kind, p.mut_pos) {
                 (ExprKind::Mut(x), Some(_)) => Arg::Addr(x),
-                _ => Arg::Val(a, self.ty_of(&p.ty)),
+                _ => self.operand_for(func, k + 1, a, self.ty_of(&p.ty)),
             });
         }
         items
+    }
+
+    /// `e` for the parameter `slot` (0 is `self`) of `func`, which has no `mut`.
+    fn operand_for(&self, func: &Func, slot: usize, e: &'a Expr, want: Ty) -> Arg<'a> {
+        match self.managed(want) && self.borrows(func, slot) {
+            true => Arg::Lend(e, want),
+            false => Arg::Val(e, want),
+        }
     }
 
     fn apply(&mut self, name: &str, items: &[Arg<'a>], at: Pos) -> String {

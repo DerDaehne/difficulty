@@ -64,6 +64,23 @@ fn last_use_does_not_copy() {
     assert_eq!(out, "1000002\n"); // xs[0] 1 + xs[999] 1 + len
                                   // before the move this took ~150 ms (every call copied 8 MB); allow a loaded machine
     assert!(ms < 40.0, "1000 x bump on 1 000 000 ints took {ms} ms");
+    // the same if `bump` moves the list into a variable and changes that one
+    let moved = BUMP.replacen(
+        "    xs[k] = xs[k] + 1\n    return xs",
+        "    []int ys = xs\n    ys[k] = ys[k] + 1\n    return ys",
+        1,
+    );
+    let (ms_moved, _) = time("moved", &moved);
+    assert!(ms_moved < 40.0, "through a variable it took {ms_moved} ms");
+    // the same through a function that only passes it on
+    let passed = BUMP
+        .replace("xs = bump(xs, i)", "xs = pass(xs, i)")
+        .replace(
+            "void bump_mut",
+            "[]int pass([]int xs, int k): bump(xs, k)\n\nvoid bump_mut",
+        );
+    let (ms_passed, _) = time("passed", &passed);
+    assert!(ms_passed < 40.0, "through `pass` it took {ms_passed} ms");
     // a caller that still needs the list pays the copy: the hint is about this case
     let keep = BUMP.replace(
         "xs = bump(xs, i)",
@@ -278,4 +295,58 @@ fn json_carries_the_hint_and_a_plain_check_is_silent() {
         "{plain:?}"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The lines of the C function `name`, from its header on.
+fn c_function<'c>(c: &'c str, name: &str) -> Vec<&'c str> {
+    let body = |l: &&str| !l.starts_with('}');
+    c.lines()
+        .skip_while(|l| !(l.contains(name) && l.ends_with('{')))
+        .take_while(body)
+        .collect()
+}
+
+/// A call that only reads its operands counts nothing, neither in the caller nor in the callee.
+#[test]
+fn a_read_parameter_is_not_counted() {
+    let src = "struct Reader {
+	str text
+	[]int marks
+	map[str]int names
+	int at = 0
+}
+
+rune Reader.peek(int ahead): self.text[self.at + ahead]
+
+int size(Reader reader, str text, []int marks, map[str]int names) {
+	return reader.names.len() + text.len() + marks.len() + names.len()
+}
+
+int passed_on(Reader reader, int n) {
+	if n == 0: return size(reader, reader.text, reader.marks, reader.names)
+	return passed_on(reader, n - 1)
+}
+
+int loop(mut Reader reader) {
+	int sum = passed_on(reader, 3)
+	while reader.peek(0) != 'c' {
+		sum += size(reader, reader.text, reader.marks, reader.names)
+		reader.at += 1
+	}
+	return sum
+}
+
+void main() {
+	Reader reader = Reader{text: \"abc\", marks: [1], names: {\"a\": 1}}
+	print(loop(mut reader))
+}
+";
+    let c = dif::compile("main.dif", src.as_bytes()).unwrap_or_else(|d| panic!("{d:#?}"));
+    for name in ["Reader_peek(", "d_size(", "d_passed_on(", "d_loop("] {
+        let lines = c_function(&c, name);
+        assert!(lines.len() > 2, "{name} not found");
+        let counted = |l: &&str| l.contains("_inc(") || l.contains("_dec(");
+        let counts: Vec<_> = lines.into_iter().filter(counted).collect();
+        assert!(counts.is_empty(), "{name}: {counts:#?}");
+    }
 }
