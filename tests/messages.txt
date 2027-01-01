@@ -2854,3 +2854,154 @@ void main() {
 	git.limit = 0x5 * time.MILLISECOND
 	print(git)
 }
+
+==
+struct O {
+	int limit
+}
+
+void main() {
+	O o = O{limit: 3}
+	assert o.limit == 3
+}
+-- 7:2 S1.assert_parens: `assert` needs parentheses around its condition
+   assert(o.limit == 3)
+->
+struct O {
+	int limit
+}
+
+void main() {
+	O o = O{limit: 3}
+	assert(o.limit == 3)
+}
+
+==
+int f() { return 1 }
+
+void main() {
+	if true: assert f() == 1
+}
+
+test "t" {
+	assert !(f() == 2)
+}
+-- 4:11 S1.assert_parens: `assert` needs parentheses around its condition
+   assert(f() == 1)
+-- 8:2 S1.assert_parens: `assert` needs parentheses around its condition
+   assert(!(f() == 2))
+->
+int f() { return 1 }
+
+void main() {
+	if true: assert(f() == 1)
+}
+
+test "t" {
+	assert(!(f() == 2))
+}
+
+==
+int!str f() { return 3 }
+
+void main() {
+	int n = 3
+	assert(f() != ok n)
+}
+-- 5:16 R12.ok_pattern: `ok n` is used as a value, but `ok` works only in a case of a switch
+   there is no short form: use switch f(), where case ok(n2) gives n2 != n and case err(_) gives true
+->
+int!str f() { return 3 }
+
+void main() {
+	int n = 3
+	assert(switch f() {
+		case ok(n2): n2 != n
+		case err(_): true
+	})
+}
+
+==
+int!str f() { return 3 }
+
+void main() {
+	print(ok(1 + 2) == f())
+}
+-- 4:8 R12.ok_pattern: `ok(1 + 2)` is used as a value, but `ok` works only in a case of a switch
+   there is no short form: use switch f(), where case ok(n) gives n == (1 + 2) and case err(_) gives false
+->
+int!str f() { return 3 }
+
+void main() {
+	print(switch f() {
+		case ok(n): n == (1 + 2)
+		case err(_): false
+	})
+}
+
+==
+int!str f() { return 3 }
+
+test "t" {
+	assert(f() == ok 3)
+	expect(ok 3 == f())
+}
+-- 4:16 R12.ok_pattern: `ok 3` is used as a value, but `ok` works only in a case of a switch
+   an error may fail this test, so write assert(try f() == 3)
+-- 5:9 R12.ok_pattern: `ok 3` is used as a value, but `ok` works only in a case of a switch
+   an error may fail this test, so write expect(3 == try f())
+->
+int!str f() { return 3 }
+
+test "t" {
+	assert(try f() == 3)
+	expect(3 == try f())
+}
+
+==
+void main() {
+	?int m = 3
+	print(m != ok 3)
+}
+-- 3:13 R12.ok_pattern: `ok 3` is used as a value, but `ok` works only in a case of a switch
+   a ?T with a value is written `some`: print(m != some 3)
+->
+void main() {
+	?int m = 3
+	print(m != some 3)
+}
+
+==
+int!str f() { return 3 }
+
+void main() {
+	print(f() == 3)
+}
+-- 4:12 R8.binary_types: cannot apply `==` to int!str and int
+   there is no short form: use switch f(), where case ok(n) gives n == 3 and case err(_) gives false
+->
+int!str f() { return 3 }
+
+void main() {
+	print(switch f() {
+		case ok(n): n == 3
+		case err(_): false
+	})
+}
+
+==
+use std.json as js
+
+void main() {
+	js.Value v = js.parse("1")
+	print(v)
+}
+-- 4:15 R8.type_mismatch: expected js.Value, found js.Value!js.Err
+   a value may be missing: js.parse("1") ?? …, or switch
+->
+use std.json as js
+
+void main() {
+	js.Value v = js.parse("1") ?? js.Value.Null
+	print(v)
+}

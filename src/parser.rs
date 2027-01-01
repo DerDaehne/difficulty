@@ -578,6 +578,20 @@ impl<'a> Parser<'a> {
         matches!(self.peek_n(n), Tok::Ident(w) if words.contains(&w.as_str()))
     }
 
+    /// Whether the token behind this one starts an expression that no `(` opens.
+    fn condition_follows(&self) -> bool {
+        matches!(
+            self.peek_n(1),
+            Tok::Ident(_)
+                | Tok::Int(..)
+                | Tok::Float(..)
+                | Tok::Str(..)
+                | Tok::Rune(..)
+                | Tok::Op("!")
+                | Tok::Kw("true" | "false" | "some" | "err" | "none" | "try")
+        )
+    }
+
     fn skip_nl(&mut self) {
         while *self.peek() == Tok::Nl {
             self.bump();
@@ -1166,7 +1180,12 @@ impl<'a> Parser<'a> {
     /// `T name` at the start of a statement: a declaration.
     fn decl_start(&self) -> bool {
         let k = self.type_len();
-        k > 0 && self.name_at(k)
+        k > 0 && self.name_at(k) && !self.assert_unopened()
+    }
+
+    /// `assert x`, where no type of the program is called `assert`.
+    fn assert_unopened(&self) -> bool {
+        self.word_at(0, &["assert"]) && !self.types.contains("assert") && self.condition_follows()
     }
 
     /// `T name(` starts a function; inside a block that means a missing `}`.
@@ -1174,6 +1193,7 @@ impl<'a> Parser<'a> {
         let k = self.type_len();
         k > 0
             && !self.word_at(0, FOREIGN_FUNC)
+            && !self.assert_unopened()
             && matches!(self.peek_n(k), Tok::Ident(_))
             && *self.peek_n(k + 1) == Tok::Op("(")
     }
@@ -2962,6 +2982,36 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// `assert x == 1`, as Python writes it: reported and read as the call.
+    fn bare_assert(&mut self) -> Option<Stmt> {
+        let start = self.pos();
+        self.bump();
+        let cond = self.expr();
+        let end = self.last_end;
+        let call = format!("assert({})", one_line(self.expr_text(&cond)));
+        let msg = "`assert` needs parentheses around its condition";
+        let mut d = Diag::new("S1.assert_parens", start, msg.to_string()).hint(call);
+        // anything more on the line, as Python's message, leaves nothing safe to write
+        if matches!(self.peek(), Tok::Nl | Tok::Eof | Tok::Semi | Tok::Op("}")) {
+            let text = self.text(cond.pos.offset, end);
+            d = d.fix(start.offset, end, format!("assert({text})"));
+        } else if self.is_op(",") {
+            self.bump();
+            self.expr();
+        }
+        self.report(d);
+        let callee = Expr {
+            kind: ExprKind::Ident("assert".into()),
+            pos: start,
+            end: start.offset + "assert".len() as u32,
+        };
+        Some(Stmt::Call(Expr {
+            kind: ExprKind::Call(Box::new(callee), vec![cond]),
+            pos: start,
+            end,
+        }))
+    }
+
     /// `var/let/auto x = v`: R2 with the derived type; it still counts as a declaration.
     fn foreign_var(&mut self, top: bool) -> Option<VarDecl> {
         let start = self.pos();
@@ -3188,6 +3238,7 @@ impl<'a> Parser<'a> {
                 let _ = self.test_decl();
                 None
             }
+            _ if self.assert_unopened() => self.bare_assert(),
             _ if self.decl_start() => self.var_decl(false).map(Stmt::Var),
             _ => self.expr_stmt(),
         }

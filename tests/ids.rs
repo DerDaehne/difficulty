@@ -203,6 +203,7 @@ fn fix_examples() {
         ("R3.prototype", "int one();\n\nint one() {\n    return 1\n}\n", "\nint one() {\n    return 1\n}\n"),
         ("R5.list_form", "void show([int] xs) {\n    print(xs)\n}\n", "void show([]int xs) {\n    print(xs)\n}\n"),
         ("S1.assign_in_cond", "void main() {\n    int n = 3\n    if n = 3 {\n        print(n)\n    }\n}\n", "void main() {\n    int n = 3\n    if n == 3 {\n        print(n)\n    }\n}\n"),
+        ("S1.assert_parens", "void main() {\n    int n = 3\n    assert n == 3\n}\n", "void main() {\n    int n = 3\n    assert(n == 3)\n}\n"),
     ];
     for (id, src, want) in cases {
         let d = dif::check_source(src)

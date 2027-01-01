@@ -3140,16 +3140,20 @@ impl<'a> Checker<'a> {
 
     /// The line of `e` with `inner` in its place; `inner` alone where `e` has several lines.
     fn line_with(&self, e: &Expr, inner: &Expr) -> String {
-        let (from, to) = (self.off(e.pos.offset), self.off(e.end));
+        self.line_replaced(e.pos.offset, e.end, self.text(inner))
+    }
+
+    /// The line of `from..to` with `new` there; `new` alone where that has several lines.
+    fn line_replaced(&self, from: u32, to: u32, new: &str) -> String {
+        let (from, to) = (self.off(from), self.off(to));
         let src = &self.whole.files.src;
-        let inner = self.text(inner);
         if src[from..to].contains('\n') {
-            return flat(inner);
+            return flat(new);
         }
         let start = src[..from].rfind('\n').map_or(0, |i| i + 1);
         let end = src[to..].find('\n').map_or(src.len(), |i| to + i);
         format!(
-            "{}{inner}{}",
+            "{}{new}{}",
             src[start..from].trim_start(),
             src[to..end].trim_end()
         )
@@ -3331,11 +3335,7 @@ impl<'a> Checker<'a> {
                     Some(x) => format!("write the value itself: {}", self.line_with(e, x)),
                     None => "end the function, or write return".to_string(),
                 };
-                let msg = format!(
-                    "`{}` is used as a value, but `ok` works only in a case of a switch",
-                    flat(self.text(e))
-                );
-                self.err("R12.ok_pattern", e.pos, msg, Some(hint));
+                self.ok_pattern(e, hint);
                 (Ty::Err, Val::Runtime)
             }
             ExprKind::Try(x, or) => self.try_expr(e, x, or.as_ref(), place),
@@ -3429,6 +3429,24 @@ impl<'a> Checker<'a> {
             }
             matches!(e.kind, ExprKind::NoneVal | ExprKind::ErrVal(_))
         };
+        if matches!(op, "==" | "!=") {
+            let ok_value = |e: &'a Expr| match &e.without_parens().kind {
+                ExprKind::OkVal(Some(x)) => Some(&**x),
+                _ => None,
+            };
+            let found = match (ok_value(l), ok_value(r)) {
+                (Some(x), None) => Some((x, r, false)),
+                (None, Some(x)) => Some((x, l, true)),
+                _ => None,
+            };
+            // an operand that takes its type from `ok …` has nothing to take
+            if let Some((x, other, other_left)) = found.filter(|&(_, o, _)| {
+                !placeless(o) && !self.types_from_other_operand(o) && !self.names_a_variant(o)
+            }) {
+                let ok = if other_left { r } else { l };
+                return self.compared_with_ok(op, (l, r), ok, x, other, other_left);
+            }
+        }
         if matches!(op, "==" | "!=") && (placeless(l) || placeless(r)) {
             // `none` and `err(e)` take their type from the other operand
             if placeless(l) && placeless(r) {
@@ -3454,6 +3472,67 @@ impl<'a> Checker<'a> {
         let (lt, lv) = self.expr(l);
         let (rt, rv) = self.expr(r);
         self.arith(op, op, (l, lt, lv), (r, rt, rv), opos)
+    }
+
+    /// `f() == ok 3`: the hint depends on what `ok 3` is compared with.
+    fn compared_with_ok(
+        &mut self,
+        op: &str,
+        sides: (&'a Expr, &'a Expr),
+        ok: &'a Expr,
+        x: &'a Expr,
+        other: &'a Expr,
+        other_left: bool,
+    ) -> (Ty, Val) {
+        self.uses_2b = true;
+        let (t, _) = self.rvalue(other);
+        let hint = match t {
+            Ty::Res(_) => self.result_compare_hint(op, sides, x, other_left),
+            Ty::Opt(_) => {
+                let some = format!("some {}", self.operand_text(x));
+                let line = self.line_replaced(ok.pos.offset, ok.end, &some);
+                format!("a ?T with a value is written `some`: {line}")
+            }
+            _ => format!("write the value itself: {}", self.line_with(ok, x)),
+        };
+        self.ok_pattern(ok, hint);
+        (Ty::Err, Val::Runtime)
+    }
+
+    fn ok_pattern(&mut self, e: &Expr, hint: String) {
+        let msg = format!(
+            "`{}` is used as a value, but `ok` works only in a case of a switch",
+            flat(self.text(e))
+        );
+        self.err("R12.ok_pattern", e.pos, msg, Some(hint));
+    }
+
+    /// How to ask whether a `T!E` is ok with a value: no expression says that, outside a test.
+    fn result_compare_hint(
+        &self,
+        op: &str,
+        (l, r): (&Expr, &Expr),
+        value: &Expr,
+        result_left: bool,
+    ) -> String {
+        let result = if result_left { l } else { r };
+        let value = self.operand_text(value);
+        if op == "==" && matches!(self.around(), missing::Around::Test) {
+            let tried = format!("try {}", self.operand_text(result));
+            let (a, b) = match result_left {
+                true => (tried, value),
+                false => (value, tried),
+            };
+            let line = self.line_replaced(l.pos.offset, r.end, &format!("{a} == {b}"));
+            return format!("an error may fail this test, so write {line}");
+        }
+        let n = self.unused_name("n");
+        format!(
+            "there is no short form: use switch {}, where case ok({n}) gives {n} {op} {value} \
+             and case err(_) gives {}",
+            flat(self.text(result)),
+            op == "!="
+        )
     }
 
     /// `t == Tree.Empty`: a generic operand takes its type parameters from the other operand,
@@ -5057,10 +5136,10 @@ impl<'a> Checker<'a> {
                 Some(format!("some({}) {op} {}", self.text(l), self.text(r)))
             }
             (Ty::Res(_), t) if self.inner(lt) == Some(t) => {
-                Some("use switch to look at the value".into())
+                Some(self.result_compare_hint(op, (l, r), r, true))
             }
             (t, Ty::Res(_)) if self.inner(rt) == Some(t) => {
-                Some("use switch to look at the value".into())
+                Some(self.result_compare_hint(op, (l, r), l, false))
             }
             _ => None,
         }

@@ -183,7 +183,7 @@ fn equality_r28() {
         "R8",
         "14:13",
         "cannot apply `==` to int!E and int",
-        "use switch to look at the value",
+        "there is no short form: use switch r, where case ok(n) gives n == 3 and case err(_) gives false",
     );
     bad(
         &in_main("?int x = 4\nprint(x < x)"),

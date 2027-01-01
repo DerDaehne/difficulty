@@ -475,10 +475,16 @@ impl<'a> Checker<'a> {
 
     /// The module path of the file a type is from, or in a hint the name the file binds it to.
     fn owner(&self, k: usize, pasted: bool) -> &str {
+        let files = &self.whole.files.list;
         let bound = self.uses.iter().find(|u| u.target == Some(k));
-        match bound.filter(|_| pasted) {
-            Some(u) => u.bound().0,
-            None => &self.whole.files.list[k].dotted,
+        // a standard module is written as the program binds it, unless a module of its own
+        // has that name
+        let standard = |name: &str| {
+            files[k].dotted.starts_with("std.") && files.iter().all(|f| f.dotted != name)
+        };
+        match bound.map(|u| u.bound().0) {
+            Some(name) if pasted || standard(name) => name,
+            _ => &files[k].dotted,
         }
     }
 
