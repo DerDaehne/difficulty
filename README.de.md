@@ -327,6 +327,7 @@ macht `dif fix`. Was da ist, steht im [Changelog](CHANGELOG.md) (auf Englisch).
 - **Sprache:** alles aus dem Rundgang, dazu Listen, Maps, Ganzzahlen von `i8` bis `u64`, `f64`, Text mit
   Unicode, eigene Generics, Funktionen als Werte, Module und einfache C-Funktionen mit `extern`.
 - **Standardbibliothek:** Dateien und Standardeingabe (`io`, `os`), Ordner (`fs`), andere Programme (`process`), JSON (`json`),
+  Optionen und Hilfe eines Programms (`cli`),
   Uhrzeit und Datum (`time`), Zufall (`random`), Mathematik (`math` und die Methoden von `f64`).
 - **Es fehlen:** Netzwerk, Threads und C-Bibliotheken, die mit
   Zeigern arbeiten.
