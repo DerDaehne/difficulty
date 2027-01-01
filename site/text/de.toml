@@ -85,9 +85,9 @@ p1 = 'Bis zur Version 1.0 kann es sein, dass du deinen Code für eine neue Versi
 heading2 = 'Nur Linux'
 p2 = 'Dort wird getestet. Vielleicht läuft difficulty auch auf anderen Systemen, geprüft hat das noch niemand.'
 heading3 = 'Eine kleine Bibliothek'
-p3 = 'Text, Listen, Maps, Dateien, Ordner, Zeit, Zufallszahlen und Mathematik sind da. JSON und Netzwerk fehlen.'
-heading4 = 'Keine anderen Programme'
-p4 = 'Die Bibliothek kann noch keine anderen Programme starten.'
+p3 = 'Text, Listen, Maps, Dateien, Ordner, Zeit, Zufallszahlen, Mathematik, JSON und das Starten anderer Programme sind da. Netzwerk fehlt.'
+heading4 = 'Keine Threads'
+p4 = 'Ein Programm rechnet auf einem Kern. Eine Liste auf mehreren Kernen zu bearbeiten ist geplant.'
 
 [tutorial.head]
 title = 'Ein kleiner Roboter, ein Tutorial für difficulty'
@@ -199,13 +199,13 @@ p2 = 'Bis dahin: <a href="{{source}}/blob/main/llms.txt">llms.txt</a> beschreibt
 
 [get]
 title = 'Installieren'
-p1 = 'Version 0.1.0 ist die erste Veröffentlichung. Sie läuft unter Linux, auf x86_64 und auf ARM64.'
+p1 = 'Version 0.2.0 läuft unter Linux, auf x86_64 und auf ARM64.'
 p2 = 'difficulty gibt dein Programm an den C-Compiler auf deinem Rechner weiter. Du brauchst also gcc oder clang.'
 p3 = 'Findet das Terminal <code>dif</code> danach nicht, nimm <code>~/.local/bin</code> in deinen <code>PATH</code> auf.'
 p4 = '<a href="{{source}}">Quellcode auf GitHub</a>, unter der MIT-Lizenz.'
 heading1 = 'Herunterladen'
 label1 = 'Herunterladen und entpacken'
-p5 = 'Auf ARM64 schreibst du <code>aarch64</code> statt <code>x86_64</code>, oder du nimmst <a href="{{source}}/releases/download/v0.1.0/dif-0.1.0-aarch64-linux.tar.gz">das Archiv für ARM64</a>.'
+p5 = 'Auf ARM64 schreibst du <code>aarch64</code> statt <code>x86_64</code>, oder du nimmst <a href="{{source}}/releases/download/v0.2.0/dif-0.2.0-aarch64-linux.tar.gz">das Archiv für ARM64</a>.'
 heading2 = 'Ein C-Compiler, falls du keinen hast'
 label2 = 'Einen C-Compiler installieren'
 heading3 = 'Dein erstes Programm'

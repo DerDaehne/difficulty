@@ -3,7 +3,7 @@
 Before 1.0, a new version may ask you to change your code. `dif fix` makes many of these changes for
 you; what is left, the compiler reports with a hint.
 
-## Unreleased
+## 0.2.0
 
 **The standard library**
 

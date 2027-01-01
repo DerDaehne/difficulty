@@ -33,11 +33,11 @@ difficulty runs on Linux. It turns your program into C, so it needs gcc or clang
 For x86_64; on a 64-bit ARM machine write `aarch64` in place of `x86_64`.
 
 ```sh
-curl -LO https://github.com/DerDaehne/difficulty/releases/download/v0.1.0/dif-0.1.0-x86_64-linux.tar.gz
-curl -LO https://github.com/DerDaehne/difficulty/releases/download/v0.1.0/SHA256SUMS
+curl -LO https://github.com/DerDaehne/difficulty/releases/download/v0.2.0/dif-0.2.0-x86_64-linux.tar.gz
+curl -LO https://github.com/DerDaehne/difficulty/releases/download/v0.2.0/SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
-tar xzf dif-0.1.0-x86_64-linux.tar.gz
-install -D dif-0.1.0-x86_64-linux/dif ~/.local/bin/dif
+tar xzf dif-0.2.0-x86_64-linux.tar.gz
+install -D dif-0.2.0-x86_64-linux/dif ~/.local/bin/dif
 ```
 
 `dif` is a single file. If the terminal does not find it afterwards, add `~/.local/bin` to your `PATH`:
