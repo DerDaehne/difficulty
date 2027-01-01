@@ -600,6 +600,15 @@ fn the_fix_turns_each_old_command_into_a_call_that_does_the_same() {
     assert_eq!(out, (OLD_PRINTED.into(), String::new(), Some(0)));
 }
 
+/// The fix alone is right: `dif fix` would hide a missing name, as another fix adds it.
+#[test]
+fn the_fix_writes_the_name_of_a_field_from_a_variable() {
+    let src = "use std.process\n\nvoid main() {\n\t[]str args = [\"cat\"]\n\tstr input = \"x\"\n\tprint(process.Command{args, input}.run())\n}\n";
+    let diags = dif::check_source(src);
+    let fix = diags[0].fix.as_ref().unwrap();
+    assert_eq!(fix.text, "process.output(args, input: input)");
+}
+
 /// What the fix would change or lose: only the message.
 #[test]
 fn an_old_command_that_the_fix_would_change_keeps_its_form() {
