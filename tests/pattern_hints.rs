@@ -114,7 +114,7 @@ fn test_a_pattern_inside_a_pattern_takes_the_value_of_its_variant() {
 
 #[test]
 fn test_a_hint_for_a_pattern_inside_a_pattern_keeps_what_stands_before_it() {
-    let nothing = "R10.nothing_bound 14:11: this pattern names none of the values of `E.Two`";
+    let nothing = "R10.nothing_bound 14:11: this pattern names none of the values of `E.Two`, so it needs no `(_, _)`";
     let ok = case("ok v", "print(v)");
     let rest = case("err e", "print(e)");
     let result = |pattern: &str| {

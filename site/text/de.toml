@@ -125,7 +125,7 @@ p3 = '<code>print</code> zeigt jeden Wert, auch einen ganzen Roboter. In einem T
 p4 = 'Blöcke sind mit Tabs eingerückt. Darum musst du dich nicht kümmern: <code>dif fmt robot.dif</code> bringt jedes Programm in diese Form.'
 heading1 = 'Wenn der Typ fehlt'
 p5 = 'In manchen Sprachen entsteht eine Variable bei der ersten Zuweisung. Vertippst du dich dann im Namen, hast du zwei. Hier entsteht eine Variable nur, wenn du sie mit ihrem Typ anlegst.'
-p6 = 'Der Hinweis ist genau die Zeile, die du brauchst. Die zweite Meldung folgt nur aus der ersten. Behebe also die erste und starte noch einmal.'
+p6 = 'Der Hinweis ist genau die Zeile, die du brauchst. Setz sie ein und starte noch einmal.'
 heading2 = 'Probier es aus'
 p7 = 'Mach einen zweiten Roboter: <code>Robot{name: "Ada", battery: 3}</code>. Gib aus, ob die beiden gleich sind. <code>==</code> vergleicht jedes Feld.'
 

@@ -433,6 +433,15 @@ impl<'a> Emitter<'a> {
         )
     }
 
+    /// A statement appending the `io.IoErr` `v` to buffer `b` as the sentence that ends `main`.
+    pub(super) fn put_io_sentence(&self, b: &str, v: &str) -> String {
+        let path = |variant: usize| format!("{v}.u.v{variant}.f0");
+        let (missing, denied, text, other) = (path(0), path(1), path(2), path(3));
+        format!(
+            "switch ({v}.tag) {{\n        case DIF_IO_NOTFOUND: dif_put_missing({b}, {missing}); break;\n        case DIF_IO_NOPERM: dif_put_denied({b}, {denied}); break;\n        case DIF_IO_INVALID_UTF8: dif_put_not_utf8({b}, {text}); break;\n        default: dif_put_io_other({b}, {other}, {v}.u.v3.f1);\n        }}"
+        )
+    }
+
     /// `a == b` for values of type `t` (borrowed operands, each used once).
     pub(super) fn eq(&self, t: Ty, a: &str, b: &str) -> String {
         match t {

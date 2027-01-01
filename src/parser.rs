@@ -2931,6 +2931,35 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// The type a value shows by itself: a literal, `Point{…}`, `Shape.Rect(1, 2)`. `Shape.Rect`
+    /// without values may also be the function that makes one.
+    fn shown_type(&self, value: &Expr) -> Option<String> {
+        let name = match &value.kind {
+            ExprKind::Int(_) => "int",
+            ExprKind::Float(_) => "f64",
+            ExprKind::Bool(_) => "bool",
+            ExprKind::Str(_) => "str",
+            ExprKind::StructLit(name, _) => name,
+            ExprKind::Call(f, _) => self.enum_before(f)?,
+            _ => return None,
+        };
+        // a generic type does not show its type arguments, and only a loaded module tells
+        // whether its type is generic
+        let unsure = self.generics.contains(name) || name.contains('.') && !self.loaded;
+        (!unsure).then(|| self.written(name))
+    }
+
+    /// `Shape` of `Shape.Rect`.
+    fn enum_before<'e>(&self, f: &'e Expr) -> Option<&'e str> {
+        let ExprKind::Field(of, _) = &f.kind else {
+            return None;
+        };
+        match &of.kind {
+            ExprKind::Ident(name) if self.types.contains(name) => Some(name),
+            _ => None,
+        }
+    }
+
     /// `var/let/auto x = v`: R2 with the derived type; it still counts as a declaration.
     fn foreign_var(&mut self, top: bool) -> Option<VarDecl> {
         let start = self.pos();
@@ -2941,30 +2970,28 @@ impl<'a> Parser<'a> {
             return None;
         }
         let value = self.expr();
-        let ty = match &value.kind {
-            ExprKind::Int(_) => Some("int"),
-            ExprKind::Float(_) => Some("f64"),
-            ExprKind::Bool(_) => Some("bool"),
-            ExprKind::Str(_) => Some("str"),
-            _ => None,
-        };
+        let ty = self.shown_type(&value);
         let c = if top { "const " } else { "" };
         let v = self.expr_text(&value);
-        let hint = match ty {
+        // a const holds no struct
+        let in_main = top && matches!(value.kind, ExprKind::StructLit(..));
+        let hint = match &ty {
+            Some(t) if in_main => format!("declare it in main: {t} {name} = {v}"),
             Some(t) => {
-                let a = if t == "int" || t == "f64" { "an" } else { "a" };
+                let vowel = t.to_lowercase().starts_with(['a', 'e', 'i', 'o']);
+                let a = if vowel || t == "f64" { "an" } else { "a" };
                 format!("the value is {a} {t}, so write {c}{t} {name} = {v}")
             }
             None => format!("write its type: {c}T {name} = {v}"),
         };
         let msg = format!("`{name}` has no type: `{word}` does not say which one");
         let mut d = Diag::new("R2.decl_needs_type", start, msg).hint(hint);
-        if let Some(t) = ty {
+        if let Some(t) = ty.as_ref().filter(|_| !in_main) {
             d = d.fix(start.offset, value.pos.offset, format!("{c}{t} {name} = "));
         }
         self.report(d);
         let ty = TypeRef {
-            name: ty.unwrap_or("?").into(),
+            name: ty.unwrap_or("?".into()),
             pos: start,
         };
         Some(VarDecl {

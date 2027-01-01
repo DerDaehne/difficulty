@@ -768,7 +768,7 @@ void f(Shape s) {
 }
 -- 9:7 R10.case_multi_bind: this case has several values, so it cannot name what `Shape.Circle` holds
    write a case of its own for Shape.Circle
--- 11:7 R10.nothing_bound: this pattern names none of the values of `Shape.Square`
+-- 11:7 R10.nothing_bound: this pattern names none of the values of `Shape.Square`, so it needs no `(_)`
    case Shape.Square:
 ->
 enum Shape {

@@ -125,7 +125,7 @@ p3 = '<code>print</code> shows any value, also a whole robot. Inside a string, <
 p4 = 'Blocks are indented with tabs. You do not have to think about it: <code>dif fmt robot.dif</code> brings any program into this layout.'
 heading1 = 'If you leave out the type'
 p5 = 'In some languages the first assignment makes the variable. A typing mistake in a name then makes a second one. Here only a declaration makes a variable, and it names the type.'
-p6 = 'The hint is the line you need. The second message only follows from the first, so repair the first and run again.'
+p6 = 'The hint is the line you need. Put it in and run again.'
 heading2 = 'Try it'
 p7 = 'Make a second robot, <code>Robot{name: "Ada", battery: 3}</code>. Print whether the two are equal with <code>==</code>. It compares every field.'
 

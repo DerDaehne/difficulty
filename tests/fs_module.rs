@@ -89,7 +89,7 @@ fn assert_prints(dir: &Path, args: &[&str], want: &str) {
 }
 
 fn assert_fails(dir: &Path, args: &[&str], error: &str) {
-    let want = (String::new(), format!("error: IoErr.{error}\n"), Some(1));
+    let want = (String::new(), dif_command::io_error_line(error), Some(1));
     assert_eq!(run(dir, args), want, "{args:?}");
 }
 
@@ -349,7 +349,7 @@ fn the_example_shows_the_largest_files_first() {
     let want = "         300  t/sub/large\n          20  t/middle\n";
     let out = example(&dir, "largest", &["t", "2"]);
     assert_eq!(out, (want.into(), String::new(), Some(0)));
-    let gone = "error: IoErr.NotFound(\"gone\")\n";
+    let gone = "error: gone was not found: no such file or folder\n";
     let out = example(&dir, "largest", &["gone"]);
     assert_eq!(out, (String::new(), gone.into(), Some(1)));
 }

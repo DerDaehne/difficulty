@@ -419,7 +419,7 @@ void!io.IoErr main() {
 "#;
     let r = run_with("badline2", src, b"ok\n\xff\n", &[], &[]);
     assert_eq!(r.out, "ok\n");
-    assert_eq!(r.err, "error: IoErr.InvalidUtf8(\"<stdin>\")\n");
+    assert_eq!(r.err, "error: <stdin> holds text that is not UTF-8\n");
     assert_eq!(r.code, 1);
 }
 

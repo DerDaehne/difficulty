@@ -1900,6 +1900,38 @@ DIF_FN(bool, dif_parse_f64, (dif_str s, double *out)) {
 enum { DIF_IO_NOTFOUND, DIF_IO_NOPERM, DIF_IO_INVALID_UTF8, DIF_IO_OTHER }; // variant order of IoErr
 typedef struct { int kind; dif_str path, reason; } dif_ioerr; // owned: release with dif_ioerr_dec
 
+// The sentences of an IoErr that ends main. A name stands there as it is, in quotes if it is empty
+// or has characters that the text form escapes.
+DIF_COLD(void, dif_put_name, (dif_buf *b, dif_str s)) {
+    int64_t start = b->n;
+    dif_put_quoted(b, s);
+    if (s.n == 0 || b->n != start + s.n + 2) return;
+    b->n = start;
+    dif_put_str(b, s);
+}
+
+DIF_COLD(void, dif_put_missing, (dif_buf *b, dif_str path)) {
+    dif_put_name(b, path);
+    dif_put_c(b, " was not found: no such file or folder");
+}
+
+DIF_COLD(void, dif_put_denied, (dif_buf *b, dif_str path)) {
+    dif_put_c(b, "no permission to use ");
+    dif_put_name(b, path);
+}
+
+DIF_COLD(void, dif_put_not_utf8, (dif_buf *b, dif_str path)) {
+    dif_put_name(b, path);
+    dif_put_c(b, " holds text that is not UTF-8");
+}
+
+DIF_COLD(void, dif_put_io_other, (dif_buf *b, dif_str path, dif_str reason)) {
+    dif_put_c(b, "cannot use ");
+    dif_put_name(b, path);
+    dif_put_c(b, ": ");
+    dif_put_name(b, reason);
+}
+
 DIF_FN(void, dif_ioerr_dec, (dif_ioerr *e)) {
     dif_str_dec(e->path);
     dif_str_dec(e->reason);

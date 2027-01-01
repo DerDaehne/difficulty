@@ -1262,6 +1262,12 @@ impl<'a> Checker<'a> {
         self.report_old_form(id, span, hint);
     }
 
+    /// Is `e` a place in a variable whose type is unknown? That was reported where it is declared.
+    pub(super) fn reported_root(&self, e: &Expr) -> bool {
+        let root = self.root_of(e).and_then(|(name, _)| self.local(&name));
+        root.is_some_and(|l| l.ty == Ty::Err)
+    }
+
     /// Reports the errors of an argument that no type could cure (an unknown name, an old form,
     /// `some` of a `?T`) instead of the type parameter it leaves open.
     fn argument_errors(&mut self, pats: &[Pat], pairs: &[(usize, &'a Expr)], open: usize) -> bool {
@@ -1278,6 +1284,9 @@ impl<'a> Checker<'a> {
                 continue;
             }
             let a = strip(a);
+            if self.reported_root(a) {
+                return true;
+            }
             let found = self.looks.get(&(a.pos.offset, a.end)).map(|l| &l.errors);
             let Some(found) = found.filter(|f| !f.is_empty() && f.iter().all(incurable)) else {
                 continue;

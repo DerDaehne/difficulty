@@ -66,7 +66,7 @@ fn assert_prints(out: &Output, line: &str) {
 }
 
 fn assert_io_error(out: &Output, error: &str) {
-    assert_eq!(text(&out.stderr), format!("error: IoErr.{error}\n"));
+    assert_eq!(text(&out.stderr), dif_command::io_error_line(error));
     assert_eq!(text(&out.stdout), "");
     assert_eq!(out.status.code(), Some(1));
 }

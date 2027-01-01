@@ -250,7 +250,7 @@ fn built_in_and_written_functions_of_one_module_work_side_by_side() {
     dir.file("own.dif", COUNT);
     let expected = (
         "[\"a\", \"\", \"c\"]\n3\n".to_string(),
-        "error: IoErr.NotFound(\"l.txt.missing\")\n".to_string(),
+        "error: l.txt.missing was not found: no such file or folder\n".to_string(),
         Some(1),
     );
     assert_eq!(dir.dif(&["run", "main.dif", "l.txt"]), expected);

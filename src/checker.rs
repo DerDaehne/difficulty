@@ -576,6 +576,8 @@ struct Local {
     val: Val,
     pos: Pos,
     slot: Option<Slot>,
+    /// Assigned without a declaration, which was reported: a later declaration of it is fine.
+    assumed: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -1871,7 +1873,41 @@ impl<'a> Checker<'a> {
                 val: Val::Runtime,
                 pos,
                 slot: None,
+                assumed: false,
             });
+        }
+    }
+
+    /// Drops what diagnostic `from` and later say about values that only lack a type from their
+    /// place: the unknown type of the place was reported.
+    fn drop_placeless(&mut self, from: usize) {
+        const PLACELESS: [&str; 6] = [
+            "R8.empty_list_place",
+            "R8.empty_map_place",
+            "R12.none_place",
+            "R12.err_place",
+            "R27.type_arg_missing",
+            "R27.struct_needs_type",
+        ];
+        let later = self.diags.split_off(from);
+        let placeless = |d: &Diag| {
+            let hint = d.hint.as_deref().unwrap_or("");
+            PLACELESS.contains(&d.id) || hint.ends_with(variant::NO_ENUM_HERE)
+        };
+        self.diags
+            .extend(later.into_iter().filter(|d| !placeless(d)));
+    }
+
+    /// After `R2.not_declared` the name stands for a variable of the hinted type, so its uses add
+    /// no second message.
+    fn declare_as_hinted(&mut self, name: &str, pos: Pos, ty: Ty) {
+        let ty = if ty == Ty::Void { Ty::Err } else { ty };
+        let before = self.diags.len();
+        self.declare(name, pos, ty, false, Val::Runtime, None);
+        // whether the name is free is said once it has a type
+        self.diags.truncate(before);
+        if let Some(local) = self.scopes.last_mut().and_then(|s| s.last_mut()) {
+            local.assumed = true;
         }
     }
 
@@ -1893,7 +1929,7 @@ impl<'a> Checker<'a> {
             .scopes
             .iter()
             .flatten()
-            .find(|l| l.name == name)
+            .find(|l| l.name == name && !l.assumed)
             .map(|l| l.pos)
             .or_else(|| self.module_pos(name));
         let used = self.uses.iter().find(|u| u.bound().0 == name);
@@ -1918,6 +1954,7 @@ impl<'a> Checker<'a> {
             val: if is_const { val } else { Val::Runtime },
             pos,
             slot,
+            assumed: false,
         };
         if self.cur.is_some() || self.in_test {
             self.fn_locals.insert(name.to_string());
@@ -2424,6 +2461,7 @@ impl<'a> Checker<'a> {
                         format!("`{name}` is not declared"),
                         Some(hint),
                     );
+                    self.declare_as_hinted(name, place.pos, t);
                 }
                 return;
             }
@@ -2491,7 +2529,11 @@ impl<'a> Checker<'a> {
         }
         self.changed(place);
         if op == "=" {
+            let before = self.diags.len();
             self.at_place(want, value, None);
+            if want == Ty::Err && self.reported_root(place) {
+                self.drop_placeless(before);
+            }
             return;
         }
         let (rt, rv) = self.expr(value);
@@ -2816,7 +2858,10 @@ impl<'a> Checker<'a> {
                         return Some((key, *pos));
                     }
                     if bs.iter().all(|b| b.is_none()) {
-                        let msg = format!("this pattern names none of the values of `{key}`");
+                        let unused = vec!["_"; bs.len()].join(", ");
+                        let msg = format!(
+                            "this pattern names none of the values of `{key}`, so it needs no `({unused})`"
+                        );
                         self.err(
                             "R10.nothing_bound",
                             *pos,
@@ -3333,6 +3378,21 @@ impl<'a> Checker<'a> {
     }
 
     fn binary(&mut self, op: &'static str, l: &'a Expr, r: &'a Expr, opos: Pos) -> (Ty, Val) {
+        let before = self.diags.len();
+        let found = self.both_operands(op, l, r, opos);
+        if self.reported_root(l) || self.reported_root(r) {
+            self.drop_placeless(before);
+        }
+        found
+    }
+
+    fn both_operands(
+        &mut self,
+        op: &'static str,
+        l: &'a Expr,
+        r: &'a Expr,
+        opos: Pos,
+    ) -> (Ty, Val) {
         if op == "&&" || op == "||" {
             let known = self.cond(l, op) != Val::Runtime;
             let known = self.cond(r, op) != Val::Runtime && known;

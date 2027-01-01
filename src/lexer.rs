@@ -815,11 +815,10 @@ impl<'a> Lexer<'a> {
                 let msg = "`''` holds no character, but a rune is exactly one";
                 self.err("L9.rune_empty", p, msg, Some(hint));
             }
-        } else if self.rest_of_line_has('\'') {
-            while self.peek() != Some('\'') {
+        } else if let Some(inside) = self.to_closing_quote() {
+            for _ in 0..=inside {
                 self.adv();
             }
-            self.adv();
             let raw = self.text_from(p.offset);
             let hint = format!("write a string: {}", as_string(&raw[1..raw.len() - 1]));
             let msg = format!("`{raw}` holds more than one character, but a rune is exactly one");
@@ -833,6 +832,19 @@ impl<'a> Lexer<'a> {
         }
         let v = lit.chars().next().map_or(0, |c| c as u32);
         self.push(Tok::Rune(v), p);
+    }
+
+    /// How many characters stand before the `'` that closes the rune literal on this line.
+    fn to_closing_quote(&self) -> Option<usize> {
+        let mut escaped = false;
+        self.chars[self.i..]
+            .iter()
+            .take_while(|(_, c)| *c != '\n')
+            .position(|&(_, c)| {
+                let closes = c == '\'' && !escaped;
+                escaped = c == '\\' && !escaped;
+                closes
+            })
     }
 
     fn escape(&mut self, lit: &mut String) {
@@ -1077,27 +1089,44 @@ fn is_invisible(c: char) -> bool {
             || matches!(c, '\u{200B}'..='\u{200F}' | '\u{2060}' | '\u{FEFF}'))
 }
 
-/// The text between the quotes of a rune literal as a string literal.
+/// The text between the quotes of a rune literal as a string literal. `{expr}` keeps its braces
+/// and inserts the value; every other brace is a character.
 fn as_string(inner: &str) -> String {
     let mut out = String::from('"');
-    let mut chars = inner.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c == '\\' {
-            out.push(c);
-            out.extend(chars.next());
-            if out.ends_with('u') && chars.peek() == Some(&'{') {
-                out.extend(chars.by_ref().take_while(|&c| c != '}'));
-                out.push('}');
-            }
-            continue;
-        }
-        if matches!(c, '"' | '{' | '}') {
+    let mut rest = inner;
+    while let Some(c) = rest.chars().next() {
+        let kept = match c {
+            '\\' => escape_len(rest),
+            '{' => interpolation_len(rest),
+            _ => None,
+        };
+        if kept.is_none() && matches!(c, '"' | '{' | '}') {
             out.push('\\');
         }
-        out.push(c);
+        let (text, behind) = rest.split_at(kept.unwrap_or(c.len_utf8()));
+        out.push_str(text);
+        rest = behind;
     }
     out.push('"');
     out
+}
+
+/// The length of the escape `text` starts with: `\n`, `\u{41}`.
+fn escape_len(text: &str) -> Option<usize> {
+    if text.starts_with("\\u{") {
+        return text.find('}').map(|end| end + 1);
+    }
+    let escaped = text.chars().nth(1)?;
+    Some(1 + escaped.len_utf8())
+}
+
+/// The length of the `{expr}` `text` starts with, if a string can hold it.
+fn interpolation_len(text: &str) -> Option<usize> {
+    let len = text.find('}')? + 1;
+    let program = format!("void main(): print(\"{}\")", &text[..len]);
+    let (toks, lexical) = lex(&program);
+    let syntax = crate::parser::marks(&program, &toks, &lexical).diags;
+    (lexical.is_empty() && syntax.is_empty()).then_some(len)
 }
 
 /// The indentation in words: `1 tab`, `2 tabs`, `4 spaces`, `1 tab and 2 spaces`.

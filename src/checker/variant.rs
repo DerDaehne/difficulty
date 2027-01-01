@@ -16,6 +16,9 @@ fn short_form(e: &Expr) -> Option<(&Expr, &str, Option<&[Expr]>)> {
     }
 }
 
+/// Why a variant needs its enum: the end of a hint.
+pub(super) const NO_ENUM_HERE: &str = "nothing at this place tells the enum";
+
 impl<'a> Checker<'a> {
     fn has_variant(&self, id: u32, name: &str) -> bool {
         matches!(&self.types[id as usize].kind, Kind::Enum(vs) if vs.iter().any(|v| v.name == name))
@@ -125,7 +128,7 @@ impl<'a> Checker<'a> {
         let id = ids.into_iter().find(|id| self.has_variant(*id, name))?;
         let full = format!("{}.{name}", self.pasted(id));
         let why = match could_be_variant(name) {
-            true => "nothing at this place tells the enum",
+            true => NO_ENUM_HERE,
             false => "only a variant with an upper case letter goes without its enum",
         };
         Some(format!("write {full}: {why}"))

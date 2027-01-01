@@ -3,6 +3,17 @@
 Before 1.0, a new version may ask you to change your code. `dif fix` makes many of these changes for
 you; what is left, the compiler reports with a hint.
 
+## Unreleased
+
+**Messages**
+
+- After `rob = Robot{…}` without a type, only the missing type is reported, no longer every use of `rob`.
+- `var rob = Robot{…}` gets the hint with its type, and `dif fix` writes it.
+- The hint for a text in single quotes keeps `{w}` as an inserted value: `'say "{w}"'` becomes `"say \"{w}\""`.
+- `case NotFound(_)` says that the `(_)` is not needed.
+- An `io.IoErr` that ends `main` is a sentence: `error: memory.txt was not found: no such file or folder`. Your own
+  error types, `print` and `"{err}"` show the source form as before.
+
 ## 0.1.0
 
 The first release.

@@ -71,7 +71,7 @@ fn assert_ok(out: &Output) {
 
 fn assert_io_error(out: &Output, error: &str) {
     assert_eq!(out.status.code(), Some(1), "{}", text(&out.stderr));
-    assert_eq!(text(&out.stderr), format!("error: IoErr.{error}\n"));
+    assert_eq!(text(&out.stderr), dif_command::io_error_line(error));
 }
 
 fn set_mode(path: &Path, mode: u32) {

@@ -16,6 +16,24 @@ pub fn dif() -> Command {
     command
 }
 
+/// The line on stderr when `main` ends with the `io.IoErr` whose text form is `IoErr.{error}`.
+#[allow(dead_code)]
+pub fn io_error_line(error: &str) -> String {
+    let (variant, values) = error.split_once("(\"").unwrap();
+    let values: Vec<&str> = values.trim_end_matches("\")").split("\", \"").collect();
+    let path = if values[0].is_empty() {
+        "\"\""
+    } else {
+        values[0]
+    };
+    match variant {
+        "NotFound" => format!("error: {path} was not found: no such file or folder\n"),
+        "NoPermission" => format!("error: no permission to use {path}\n"),
+        "InvalidUtf8" => format!("error: {path} holds text that is not UTF-8\n"),
+        _ => format!("error: cannot use {path}: {}\n", values[1]),
+    }
+}
+
 /// An empty folder that is gone when the test ends.
 pub fn new_cache_folder() -> PathBuf {
     static COUNT: AtomicUsize = AtomicUsize::new(0);
