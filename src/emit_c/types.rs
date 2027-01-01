@@ -37,6 +37,8 @@ pub(super) enum Helper {
     Descriptor(Ty),
     /// `dif_ioerr_val`: the `io.IoErr` of the runtime's error record.
     IoErr,
+    /// `dif_ioerr_text`: `io.IoErr.text()`.
+    IoErrText,
 }
 
 impl<'a> Emitter<'a> {
@@ -90,6 +92,7 @@ impl<'a> Emitter<'a> {
             Helper::Print(t) => format!("dif_print_{}", self.sfx(t)),
             Helper::Descriptor(t) => format!("dty_{}", self.sfx(t)),
             Helper::IoErr => "dif_ioerr_val".into(),
+            Helper::IoErrText => "dif_ioerr_text".into(),
         }
     }
 
@@ -99,7 +102,7 @@ impl<'a> Emitter<'a> {
             Helper::Eq(t) | Helper::Put(t) | Helper::Print(t) | Helper::Descriptor(t) => {
                 self.sfx(t)
             }
-            Helper::IoErr => IO_ERR.into(),
+            Helper::IoErr | Helper::IoErrText => IO_ERR.into(),
         }
     }
 
@@ -399,6 +402,9 @@ impl<'a> Emitter<'a> {
                 "static inline {} {n}(dif_ioerr e)",
                 self.c_ty(self.io_err())
             ),
+            Helper::IoErrText => {
+                format!("static inline dif_str {n}({} v)", self.c_ty(self.io_err()))
+            }
         }
     }
 
@@ -423,6 +429,10 @@ impl<'a> Emitter<'a> {
             }
             Helper::Descriptor(t) => self.composite_descriptor(t, &head),
             Helper::IoErr => self.io_err_definition(&head),
+            Helper::IoErrText => format!(
+                "{head} {{\n    dif_buf b = dif_buf_new();\n    {}\n    return dif_take(&b);\n}}\n",
+                self.put_io_sentence("&b", "v")
+            ),
         }
     }
 
@@ -433,7 +443,7 @@ impl<'a> Emitter<'a> {
         )
     }
 
-    /// A statement appending the `io.IoErr` `v` to buffer `b` as the sentence that ends `main`.
+    /// A statement appending `v.text()` of the `io.IoErr` `v` to buffer `b`.
     pub(super) fn put_io_sentence(&self, b: &str, v: &str) -> String {
         let path = |variant: usize| format!("{v}.u.v{variant}.f0");
         let (missing, denied, text, other) = (path(0), path(1), path(2), path(3));

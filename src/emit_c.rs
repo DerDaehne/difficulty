@@ -1425,21 +1425,39 @@ impl<'a> Emitter<'a> {
         let start = self.mark(&c);
         if let Ty::Res(i) = main_ty {
             let e = self.info.ress[i as usize].1;
-            let text = match e == self.io_err() {
-                true => self.put_io_sentence("&b", "r.e"),
-                false => self.put(e, "&b", "r.e", false),
-            };
+            let (text, release) = self.end_of_main(e);
             let _ = write!(
                 c,
-                "int main(int argc, char **argv) {{\n    dif_init(argc, argv);\n    {} r = d_main();\n    if (!r.ok) {{\n        dif_buf b = dif_buf_new();\n        {text}\n        fflush(stdout);\n        fputs(dif_err_color() ? \"\\033[1;31merror\\033[0m: \" : \"error: \", stderr);\n        fwrite(b.p, 1, (size_t)b.n, stderr);\n        fputc('\\n', stderr);\n        dif_buf_free(&b);\n        {};\n        return 1;\n    }}\n    return 0;\n}}\n",
-                self.c_ty(main_ty),
-                self.drop_e(e, "r.e")
+                "int main(int argc, char **argv) {{\n    dif_init(argc, argv);\n    {} r = d_main();\n    if (!r.ok) {{\n        dif_buf b = dif_buf_new();\n        {text}\n        fflush(stdout);\n        fputs(dif_err_color() ? \"\\033[1;31merror\\033[0m: \" : \"error: \", stderr);\n        fwrite(b.p, 1, (size_t)b.n, stderr);\n        fputc('\\n', stderr);\n        dif_buf_free(&b);\n        {release};\n        return 1;\n    }}\n    return 0;\n}}\n",
+                self.c_ty(main_ty)
             );
         } else {
             c.push_str("int main(int argc, char **argv) {\n    dif_init(argc, argv);\n    d_main();\n    return 0;\n}\n");
         }
         self.item("main".into(), start, &c);
         self.finish(false, protos, c)
+    }
+
+    /// The statement that appends what the error `r.e` says at the end of `main` to the buffer
+    /// `b`, and the one that releases what is left: the method `str E.text()` takes the error.
+    fn end_of_main(&self, e: Ty) -> (String, String) {
+        if let Some(text) = self.text_method(e) {
+            let call = format!("dif_str t = {}(r.e);", self.cname(text));
+            let put = format!("{call}\n        dif_put_str(&b, t);");
+            return (put, "dif_str_dec(t)".into());
+        }
+        let put = match e == self.io_err() {
+            true => self.put_io_sentence("&b", "r.e"),
+            false => self.put(e, "&b", "r.e", false),
+        };
+        (put, self.drop_e(e, "r.e"))
+    }
+
+    fn text_method(&self, t: Ty) -> Option<&'a Func> {
+        let Ty::Named(id) = t else { return None };
+        let f = *self.methods.get(&(id as usize, "text"))?;
+        let plain = f.params.is_empty() && f.tparams.is_empty() && !self.changes_self(f);
+        (plain && self.ty_of(&f.ret) == Ty::Str).then_some(f)
     }
 
     /// The function `name` that starts now numbers what belongs to it on its own.
@@ -3176,8 +3194,9 @@ impl<'a> Emitter<'a> {
 
     /// A method of a `struct` or `enum`, or a builtin method.
     fn method_call(&mut self, e: &'a Expr, base: &'a Expr, m: &str, args: &'a [Expr]) -> String {
-        let Ty::Named(id) = self.ty(base) else {
-            return self.builtin_method(e, base, m, args);
+        let id = match self.ty(base) {
+            Ty::Named(id) if self.ty(base) != self.io_err() => id,
+            _ => return self.builtin_method(e, base, m, args),
         };
         let Some(&func) = self.methods.get(&(id as usize, m)) else {
             unreachable!("unknown method `{m}`");

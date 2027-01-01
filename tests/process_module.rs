@@ -131,15 +131,15 @@ fn run_gives_the_output_or_an_error_of_its_own_for_every_end() {
         (&["echo", "hi"][..], r#"ok("hi\n")"#),
         (
             &["sh", "-c", "echo out; echo why >&2; exit 3"],
-            r#"err(Err.Failed(3, Output{stdout: "out\n", stderr: "why\n"}))"#,
+            r#"err(Err.Failed("sh", 3, Output{stdout: "out\n", stderr: "why\n"}))"#,
         ),
         (
             &["sh", "-c", "exit 127"],
-            r#"err(Err.Failed(127, Output{stdout: "", stderr: ""}))"#,
+            r#"err(Err.Failed("sh", 127, Output{stdout: "", stderr: ""}))"#,
         ),
         (
             &["sh", "-c", "echo out; kill -TERM $$"],
-            r#"err(Err.Killed(15, Output{stdout: "out\n", stderr: ""}))"#,
+            r#"err(Err.Killed("sh", 15, Output{stdout: "out\n", stderr: ""}))"#,
         ),
         (
             &["no-such-program"],
@@ -293,12 +293,12 @@ fn run_out_of_time(args: &[&str], enough: impl Fn(&str) -> bool) -> Ended {
 fn a_limit_ends_the_program_and_keeps_what_it_wrote() {
     // the last character came only in part
     let script = r"printf 'so far \303'; echo note >&2; exec sleep 30";
-    let want = r#"err(Err.TimedOut(Output{stdout: "so far ", stderr: "note\n"}))"#;
+    let want = r#"err(Err.TimedOut("sh", Output{stdout: "so far ", stderr: "note\n"}))"#;
     let out = run_out_of_time(&["sh", "-c", script], |out| out.contains("note"));
     assert_eq!(out, printed(want));
     let start = Instant::now();
     let stopped = ["for", "500", "sh", "-c", "kill -STOP $$; exec sleep 30"];
-    let want = r#"err(Err.TimedOut(Output{stdout: "", stderr: ""}))"#;
+    let want = r#"err(Err.TimedOut("sh", Output{stdout: "", stderr: ""}))"#;
     assert_eq!(run(&stopped), printed(want));
     let took = start.elapsed();
     assert!(took >= Duration::from_millis(500), "{took:?}");
@@ -306,7 +306,7 @@ fn a_limit_ends_the_program_and_keeps_what_it_wrote() {
     // output without end, while the limit passes; `yes` would fill the memory
     let endless = ["sh", "-c", "while :; do echo no end; done"];
     let (out, err, code) = run_out_of_time(&endless, |out| out.contains("no end"));
-    assert!(out.starts_with("err(Err.TimedOut(Output{stdout: \"no end\\n"));
+    assert!(out.starts_with("err(Err.TimedOut(\"sh\", Output{stdout: \"no end\\n"));
     assert_eq!((err.as_str(), code), ("", Some(0)));
     let want = r#"ok(Output{stdout: "quick\n", stderr: ""})"#;
     assert_eq!(run(&["for", "20000", "echo", "quick"]), printed(want));
@@ -403,7 +403,7 @@ fn a_limit_ends_the_whole_group() {
             sleep(Duration::from_millis(2));
         }
         let out = child.wait_with_output().unwrap();
-        let want = "err(Err.TimedOut(Output{stdout: \"\", stderr: \"\"}))\n";
+        let want = "err(Err.TimedOut(\"sh\", Output{stdout: \"\", stderr: \"\"}))\n";
         assert_eq!(text(&out.stdout), want);
         if held.is_some() {
             break;
@@ -550,9 +550,12 @@ fn the_example_measures_a_program_or_says_why_not() {
     for (args, want) in [
         (
             &["no-such-program"][..],
-            "there is no program no-such-program",
+            "error: no-such-program was not found: no such program",
         ),
-        (&["2", "sh", "-c", "echo no >&2; exit 4"], "exit code 4\nno"),
+        (
+            &["2", "sh", "-c", "echo no >&2; exit 4"],
+            "error: sh ended with exit code 4: no",
+        ),
         (&[], "usage: howlong [times] <program> [arguments…]"),
     ] {
         let want = (String::new(), format!("{want}\n"), Some(1));

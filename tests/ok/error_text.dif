@@ -1,0 +1,24 @@
+// `text()` of a file error, also in a file without `use std.io`, and of an error that holds one.
+use std.fs
+use std.process
+
+enum SaveErr {
+	Full(int free)
+	Start(process.Err cause)
+}
+
+str SaveErr.text() {
+	switch self {
+	case Full(free): return "only {free} bytes are free"
+	case Start(cause): return "cannot save: {cause.text()}"
+	}
+}
+
+void main() {
+	switch fs.list("no-such-folder") {
+	case ok names: print(names)
+	case err e: print(e.text())
+	}
+	[]SaveErr all = [Full(3), Start(NotFound("gti"))]
+	for SaveErr e in all: print("{e}: {e.text()}")
+}

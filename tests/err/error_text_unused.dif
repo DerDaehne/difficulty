@@ -1,0 +1,7 @@
+// expect: error[R13] 6:2
+use std.io
+
+void main() {
+	io.IoErr e = NotFound("a")
+	e.text()
+}

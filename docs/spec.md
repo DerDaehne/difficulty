@@ -2033,7 +2033,9 @@ Teil 2b legt fest:
 - **Die entfallene Form `or err(E e): w`** ist `R12` am `err`, Meldung `` `or err(…): …` does not exist ``. Steht als `w` genau `F.V(e)`, ein Varianten-Konstruktor mit dem gebundenen Namen als einzigem Argument, ist der Hinweis `or F.V` und `dif fix` ersetzt `err(E e): F.V(e)` durch `F.V`; ob die Variante passt, prüft danach die Regel oben. Sonst, auch bei einer Methode oder Funktion, die die Ursache nimmt (`w.make(e)`, `wrap(e)`), ist der Hinweis `handle the error with switch: case ok(…): … case err(…): …`, ohne Fix. Der Checker meldet die Form (der Fix braucht die Typen); `w` wird nicht weiter geprüft. Ob hinter `or` diese Form oder ein Wert `err(x)` steht, entscheidet das `:` hinter der schließenden Klammer.
 - **`a ?? b`** ist `a`, wenn `a` einen Wert hat, sonst `b`; `a` ist ein `?T` oder `T!E`, `b` und das Ergebnis sind `T`. `b` wird nur ausgewertet, wenn es gebraucht wird. `??` bindet am schwächsten und ist rechtsassoziativ: `a ?? b ?? c` ist `a ?? (b ?? c)`. Ist `a` weder `?T` noch `T!E`, ist es `R12` am `??`, Meldung `` `??` needs a ?T or T!E on the left, found int ``, Hinweis `remove the ?? and its default`. Ein `b` anderen Typs ist `R8`.
 - **`try` an einer Schleife.** `for T x in try xs` (R11) wendet `try` auf jedes Element einer Folge von Ergebnissen an (Liste `[](T!E)` oder `[](?T)`, `io.lines()`): `x` hat den Typ `T`, ein Element, das ein Fehler oder `none` ist, beendet die Schleife und kehrt aus der Funktion zurück, genau wie `try` an einem Einzelwert. Für Fehlertyp der Funktion, `or` und die Tabelle oben gilt jeweils das Element als `x`; alle Meldungen von `try` stehen unverändert an dem `try` vor der Quelle. Ist die Quelle selbst ein `T!E` oder `?T`, gilt `try` ihr und nicht den Elementen: es wird einmal vor der Schleife ausgewertet (R11, „Ergebnis mit Liste oder Map“). Jede andere Quelle ist `R12`, Meldung `` `try` needs a result of type T!E or ?T, found []int ``, Hinweis `remove try`. Eine Schleife mit `try` darf nur in einer Funktion oder einem `test`-Block stehen (wie `try`).
-- **`void!E main()`** ist neben `void main()` erlaubt; `E` ist jeder Typ; jede andere Form von `main` der Startdatei ist bei `dif run`/`dif build` `R1`, Meldung `` `main` returns …, but must return void or void!E ``. Kommt ein Fehler aus `main` heraus, schreibt das Programm eine Zeile `error: ` und die Textform des Fehlers (R28; ein `str` unverändert, wie bei `print`) auf stderr und endet mit Exit-Code 1; was vorher auf stdout stand, bleibt erhalten. Ist `E` der `io.IoErr` der Standardbibliothek, steht dort statt der Textform ein Satz (§4.6). Ein eigener Fehlertyp behält die Textform, auch wenn er einen `io.IoErr` enthält: seine Namen und Werte stammen aus dem Programm, und der Compiler kennt keinen Satz dafür, ohne zu raten. Wer einen anderen Text will, behandelt den Fehler in `main` mit `switch` oder gibt einen `str` zurück. Einen Fehler gibt `main` an die Umgebung, ein Panic (R14) endet mit Exit-Code 2.
+- **`void!E main()`** ist neben `void main()` erlaubt; `E` ist jeder Typ; jede andere Form von `main` der Startdatei ist bei `dif run`/`dif build` `R1`, Meldung `` `main` returns …, but must return void or void!E ``. Kommt ein Fehler aus `main` heraus, schreibt das Programm `error: ` und den Text des Fehlers mit einem Zeilenumbruch auf stderr und endet mit Exit-Code 1; was vorher auf stdout stand, bleibt erhalten. Hat `E` eine Methode `str E.text()`, ist der Text ihr Ergebnis, sonst die Textform (R28; ein `str` unverändert, wie bei `print`). Einen Fehler gibt `main` an die Umgebung, ein Panic (R14) endet mit Exit-Code 2.
+- **`str E.text()`** ist eine gewöhnliche Methode (R7), die auch das Programm selbst aufrufen kann; nur das Ende von `main` ruft sie von sich aus auf. Es zählt genau diese Form: ohne Parameter, ohne `mut self`, Ergebnis `str`. Eine Methode `text` mit anderer Signatur bleibt ohne Meldung eine Methode wie jede andere, und am Ende steht die Textform. Eine Methode gehört zu ihrem Typ (R16), darum gilt sie auch für den Typ eines Moduls, für einen `typedef` auf den Typ und für einen generischen Typ. `io.IoErr` (§4.6) und `process.Err` (§4.6e) haben sie. Enthält ein Fehler einen anderen, ruft seine Methode dessen `text()` selbst auf; ohne eigene Methode bleibt die ganze Textform, denn der Compiler kennt keinen Satz dafür, ohne zu raten. Bricht `text()` ab, gilt der gewöhnliche Abbruch.
+- **Warum nur dort.** Die Zeile am Ende von `main` liest meist jemand, der das Programm benutzt und nicht schreibt; er braucht einen Satz. `print`, `"{err}"`, `assert`, `expect` und ein Test, der mit dem Fehler endet, zeigen weiter die Textform: wer einen Fehler sucht, braucht die Variante und ihre Werte, und die Textform bleibt so für jeden Typ dieselbe Regel.
 - `switch` über `T!E` und `?T` steht in R10, Verwendungspflicht in R13, Gleichheit und Textform in R28.
 
 ```dif
@@ -2161,6 +2163,20 @@ void!HallErr main() {
 ```
 
 Ausgabe: `booked 3` auf stdout; auf stderr `error: HallErr.NoSeat(7)`; Exit-Code 1.
+
+```dif fails "seat 7 is taken"
+enum HallErr {
+	NoSeat(int n)
+}
+
+str HallErr.text() {
+	switch self {
+	case NoSeat(n): return "seat {n} is taken"
+	}
+}
+
+void!HallErr main(): err NoSeat(7)
+```
 
 ```dif error R12
 enum E { Bad }
@@ -4602,7 +4618,7 @@ enum IoErr {
 
 `reason` ist der Text des Betriebssystems; er ist nicht festgelegt. `path` ist bei stdin `"<stdin>"`. Von außen heißt der Typ `io.IoErr`. Auch `os.cache_dir` und die Funktionen von `fs` (§4.6a) liefern ihn; `use std.io` braucht eine Datei dafür nur, wenn sie seinen Namen schreibt (sonst `R16`).
 
-Endet `main` mit einem `io.IoErr` (R12), liest meist jemand die Zeile, der das Programm benutzt und nicht schreibt. Darum steht hinter `error: ` ein Satz:
+`str io.IoErr.text()` gibt den Fehler als Satz; am Ende von `main` steht er hinter `error: ` (R12). Die Methode gehört zum Typ: ein Wert aus `fs` oder `os` hat sie auch in einer Datei ohne `use std.io`.
 
 | Fehler | Satz |
 |---|---|
@@ -4987,9 +5003,9 @@ struct Output {
 enum Err {
     NotFound(str program)
     NoPermission(str program)
-    Failed(int code, Output output)
-    Killed(int signal, Output output)
-    TimedOut(Output output)
+    Failed(str program, int code, Output output)
+    Killed(str program, int signal, Output output)
+    TimedOut(str program, Output output)
     InvalidUtf8(str program)
     Other(str program, str reason)
 }
@@ -5008,13 +5024,35 @@ enum Err {
 
 | Fehler | Ursache |
 |---|---|
-| `NotFound(program)` | es gibt das Programm nicht. Das meldet der Start selbst; ein Programm, das mit 127 endet, ist `Failed(127, …)` |
+| `NotFound(program)` | es gibt das Programm nicht. Das meldet der Start selbst; ein Programm, das mit 127 endet, ist `Failed(program, 127, …)` |
 | `NoPermission(program)` | das Betriebssystem erlaubt den Start nicht, oder es ist ein Ordner |
-| `Failed(code, output)` | Exit-Code ungleich 0, mit beiden Ausgaben |
-| `Killed(signal, output)` | ein Signal beendete das Programm |
-| `TimedOut(output)` | die Frist lief ab; `output` ist, was bis dahin kam |
+| `Failed(program, code, output)` | Exit-Code ungleich 0, mit beiden Ausgaben |
+| `Killed(program, signal, output)` | ein Signal beendete das Programm |
+| `TimedOut(program, output)` | die Frist lief ab; `output` ist, was bis dahin kam |
 | `InvalidUtf8(program)` | eine der Ausgaben ist kein gültiges UTF-8, gleich wie das Programm endete. Ein letztes Zeichen, das durch `Killed` oder `TimedOut` nur zum Teil ankam, fehlt dagegen ohne Fehler |
 | `Other(program, reason)` | alles andere: eine leere Liste (`program` ist dann leer), ein NUL-Zeichen in einem Argument (nie ein Abschneiden), ein fehlender Interpreter hinter `#!`, zu viele Prozesse oder offene Dateien |
+
+`program` ist in jedem Fehler `args[0]`, wie es im Aufruf steht.
+
+**Der Fehler als Satz.** `str process.Err.text()` gibt den Satz, der auch am Ende von `main` steht (R12):
+
+| Fehler | Satz |
+|---|---|
+| `NotFound("gti")` | `gti was not found: no such program` |
+| `NoPermission("gti")` | `no permission to run gti` |
+| `Failed("git", 3, output)` | `git ended with exit code 3: no such branch`; hinter dem `:` steht die letzte nicht leere Zeile von `output.stderr` ohne Leerraum am Rand, ohne eine solche Zeile fehlt der Teil ab dem `:` |
+| `Killed("git", 15, output)` | `git was ended by signal 15` |
+| `TimedOut("git", output)` | `git was stopped at its time limit` |
+| `InvalidUtf8("git")` | `the output of git is not UTF-8` |
+| `Other("git", "Exec format error")` | `cannot run git: Exec format error` |
+
+`program` und `reason` stehen ohne Anführungszeichen oder in der Textform, nach derselben Regel wie `path` in §4.6. Die Zeile von stderr bleibt auch mit `"` und `\` wie sie ist und steht nur mit einem Steuerzeichen in der Textform. `input` und die Argumente hinter dem Programm kommen in keinem Satz vor: dort kann ein Geheimnis stehen.
+
+```dif fails "sh ended with exit code 3: broken"
+use std.process
+
+void!process.Err main(): print(try process.run(["sh", "-c", "echo broken >&2; exit 3"]))
+```
 
 **Frist.** `limit` ist eine Zeit in Nanosekunden (§4.6b) ab dem Start; 0 heißt ohne Frist, negativ bricht ab: `run: a limit of -1 nanoseconds is less than 0`. Mit Frist läuft das Programm in einer eigenen Prozessgruppe. Läuft sie ab, beendet `SIGKILL` die ganze Gruppe, also auch, was das Programm gestartet hat; nur wer sich selbst eine andere Gruppe gegeben hat, bleibt. Endet das Programm vor der Frist, wird nichts beendet. Ohne Frist bleibt das Programm in der Gruppe des eigenen: Strg+C erreicht beide, und es kann am Terminal nach einem Passwort fragen. Mit Frist kann es das nicht.
 
@@ -5033,7 +5071,7 @@ void main() {
 	print(process.run(["no-such-program"]))
 	switch process.run(["sh", "-c", "echo broken >&2; exit 3"]) {
 	case ok text: print(text)
-	case err Failed(code, output): print("{code}: {output.stderr.trim_end()}")
+	case err Failed(_, code, output): print("{code}: {output.stderr.trim_end()}")
 	case err e: print(e)
 	}
 }

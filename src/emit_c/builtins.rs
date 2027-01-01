@@ -301,6 +301,10 @@ impl<'a> Emitter<'a> {
             }
             Ty::List(_) => self.seq_method(e, base, m, args, at),
             Ty::Map(_) => self.map_method(base, m, args, at),
+            t if t == self.io_err() => {
+                let v = self.bor(base);
+                format!("{}({v})", self.helper(Helper::IoErrText))
+            }
             t => self.int_method(e, base, t, m, args, at),
         }
     }

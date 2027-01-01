@@ -52,7 +52,7 @@ DIF
 dif run start.dif > ended
 cat > want <<'TEXT'
 ok(Output{stdout: "in", stderr: ""})
-err(Err.Failed(3, Output{stdout: "", stderr: ""}))
+err(Err.Failed("sh", 3, Output{stdout: "", stderr: ""}))
 err(Err.NotFound("no-such-program"))
 TEXT
 cmp ended want

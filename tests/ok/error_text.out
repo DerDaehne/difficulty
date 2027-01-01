@@ -1,0 +1,3 @@
+no-such-folder was not found: no such file or folder
+SaveErr.Full(3): only 3 bytes are free
+SaveErr.Start(Err.NotFound("gti")): cannot save: gti was not found: no such program

@@ -20,19 +20,7 @@ const int TIMES = 10
 
 str milliseconds(int ns): "{(f64(ns) / f64(time.MILLISECOND)).fixed(1)} ms"
 
-str reason(process.Err e) {
-	switch e {
-	case NotFound(program): return "there is no program {program}"
-	case NoPermission(program): return "{program} may not be run"
-	case Failed(code, output): return "exit code {code}\n{output.stderr.trim_end()}"
-	case Killed(signal, _): return "ended by signal {signal}"
-	case TimedOut: return "still running after a minute"
-	case InvalidUtf8(program): return "the output of {program} is not text"
-	case Other(program, why): return "cannot run {program}: {why}"
-	}
-}
-
-void main() {
+void!process.Err main() {
 	[]str args = os.args()
 	?int times = if args.len() > 1: args[0].parse_int() else: none
 	if times != none: args = args.slice(1)
@@ -40,13 +28,8 @@ void main() {
 		io.eprint("usage: howlong [times] <program> [arguments…]")
 		os.exit(1)
 	}
-	switch durations(args, (times ?? TIMES).max(1)) {
-	case ok found:
-		print("fastest {milliseconds(found[0])}")
-		print("middle  {milliseconds(found[found.len() / 2])}")
-		print("slowest {milliseconds(found[found.len() - 1])}")
-	case err e:
-		io.eprint(reason(e))
-		os.exit(1)
-	}
+	[]int found = try durations(args, (times ?? TIMES).max(1))
+	print("fastest {milliseconds(found[0])}")
+	print("middle  {milliseconds(found[found.len() / 2])}")
+	print("slowest {milliseconds(found[found.len() - 1])}")
 }

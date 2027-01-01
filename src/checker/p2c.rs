@@ -66,6 +66,7 @@ const LIST_METHODS: &[&str] = &[
     "count", "sort", "reverse", "swap", "slice", "join", "filter", "map", "sort_by", "any", "all",
 ];
 const MAP_METHODS: &[&str] = &["len", "has", "remove", "add", "keys", "values"];
+const IO_ERR_METHODS: &[&str] = &["text"];
 /// Functions of `io` and `os` that the compiler and the runtime provide; `std_text` has the rest.
 const IO_FUNCS: &[&str] = &[
     "lines",
@@ -1116,7 +1117,7 @@ impl<'a> Checker<'a> {
 
     // ---- builtin methods (§4) ----
 
-    pub(super) fn method_names(bt: Ty) -> &'static [&'static str] {
+    pub(super) fn method_names(&self, bt: Ty) -> &'static [&'static str] {
         match bt {
             Ty::Str => STR_METHODS,
             Ty::Rune => RUNE_METHODS,
@@ -1124,6 +1125,7 @@ impl<'a> Checker<'a> {
             t if t.is_int() => INT_METHODS,
             Ty::List(_) => LIST_METHODS,
             Ty::Map(_) => MAP_METHODS,
+            Ty::Named(id) if self.is_standard(id) => IO_ERR_METHODS,
             _ => &[],
         }
     }
@@ -1225,6 +1227,7 @@ impl<'a> Checker<'a> {
                     _ => return None,
                 })
             }
+            Ty::Named(id) if self.is_standard(id) && m == "text" => Some(sig(&[], st, false)),
             _ => None,
         }
     }
@@ -1243,7 +1246,7 @@ impl<'a> Checker<'a> {
             for a in args {
                 self.rvalue(a);
             }
-            let names = Self::method_names(bt);
+            let names = self.method_names(bt);
             let msg = format!("`{}` has no method `{m}`", self.tn(bt));
             let near = || match (bt, m) {
                 (Ty::Num(Num::F64), "log") => Some("did you mean ln, log2 or log10?".into()),

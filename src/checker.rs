@@ -2048,10 +2048,10 @@ impl<'a> Checker<'a> {
         }
         let bt = self.rvalue(a).0;
         let is_method = match bt {
-            Ty::Named(t) if self.types[t as usize].opaque.is_none() => {
+            Ty::Named(t) if self.types[t as usize].opaque.is_none() && !self.is_standard(t) => {
                 self.types[t as usize].methods.contains_key(name)
             }
-            _ => Self::method_names(bt).contains(&name),
+            _ => self.method_names(bt).contains(&name),
         };
         if !is_method {
             return false;
@@ -4346,6 +4346,9 @@ impl<'a> Checker<'a> {
             }
         }
         let tid = match bt {
+            Ty::Named(tid) if self.is_standard(tid) => {
+                return self.builtin_method(e, base, bt, m, args)
+            }
             Ty::Named(tid) if self.types[tid as usize].opaque.is_none() => tid,
             Ty::Str | Ty::Rune | Ty::List(_) | Ty::Map(_) => {
                 return self.builtin_method(e, base, bt, m, args)
