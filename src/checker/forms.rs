@@ -238,7 +238,7 @@ impl<'a> Checker<'a> {
     }
 
     /// Literals, names, fields and literals of them: they neither do anything nor abort.
-    fn has_no_effect(&self, e: &Expr) -> bool {
+    pub(super) fn has_no_effect(&self, e: &Expr) -> bool {
         match &e.kind {
             ExprKind::Int(..)
             | ExprKind::Float(_)

@@ -10,17 +10,16 @@ fn ids(src: &str) -> Vec<&'static str> {
     dif::check_source(src).iter().map(|d| d.id).collect()
 }
 
-const SLEEP: &str =
-    "\ttime.sleep(N)\n\tprocess.Command c = process.Command{args: [\"true\"]}\n\tprint(c)";
-const LIMIT: &str = "\tprint(process.Command{args: [\"true\"], limit: N})\n\ttime.sleep(0)";
-const ASSIGN: &str = "\tprocess.Command c = process.Command{args: [\"true\"]}\n\tc.limit = N\n\tprint(c)\n\ttime.sleep(0)";
+const SLEEP: &str = "\ttime.sleep(N)\n\tprint(process.run([\"true\"]))";
+const RUN: &str = "\tprint(process.run([\"true\"], limit: N))\n\ttime.sleep(0)";
+const OUTPUT: &str = "\tprint(process.output([\"true\"], limit: N))\n\ttime.sleep(0)";
 
 #[test]
 fn a_literal_under_a_millisecond_is_refused_in_all_three_places() {
     let places = [
         (SLEEP, "R29.sleep_unit"),
-        (LIMIT, "R29.limit_unit"),
-        (ASSIGN, "R29.limit_unit"),
+        (RUN, "R29.limit_unit"),
+        (OUTPUT, "R29.limit_unit"),
     ];
     for (place, id) in places {
         for n in ["1", "5", "999_999", "(5)", "((5))", "0x5", "0b101", "5_0"] {
@@ -46,7 +45,7 @@ fn zero_a_millisecond_negatives_units_names_and_expressions_are_accepted() {
         "999_999ns",
         "5 + 0",
     ];
-    for place in [SLEEP, LIMIT, ASSIGN] {
+    for place in [SLEEP, RUN, OUTPUT] {
         for n in valid {
             let body = format!("\tint n = 5\n{}", place.replace('N', n));
             let src = format!("{}\nconst int NAPPING = 5\n", program(&body));
@@ -63,7 +62,7 @@ fn both_readings_of_the_hint_compile_without_std_time() {
         ("0x10", ["16s", "16ms"]),
     ] {
         let with = |n: &str| {
-            format!("use std.process\n\nvoid main() {{\n\tprint(process.Command{{args: [\"true\"], limit: {n}}})\n}}\n")
+            format!("use std.process\n\nvoid main() {{\n\tprint(process.run([\"true\"], limit: {n}))\n}}\n")
         };
         let hint = dif::check_source(&with(n)).remove(0).hint;
         let want = format!(

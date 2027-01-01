@@ -235,7 +235,7 @@ p3 = 'The request is a struct too. <code>json.encode</code> makes JSON of it and
 p4 = 'Every user of a machine can see the arguments of a running program. So the arguments of <code>curl</code> say only how it should work. Address, key and question go into its input: <code>--config -</code> tells <code>curl</code> to read more options from there.'
 p5 = 'Each of these options is one line with its value in quotes. Inside the quotes, <code>curl</code> reads <code>\"</code>, <code>\\</code> and <code>\n</code> as JSON does, so <code>option</code> can use <code>json.encode</code> for this as well.'
 p6 = 'The key is not a field of Rob. <code>print(rob)</code> shows every field, and the key should never appear there.'
-p7 = '<code>limit</code> stops <code>curl</code> after a minute. <code>try … or NoAnswer</code> makes one trouble of everything that can go wrong. Chapter 9 looks closer.'
+p7 = '<code>process.output</code> starts the program and gives what it wrote. <code>input</code> and <code>limit</code> are options: they stand behind the arguments, each with its name, and you can leave them out. <code>limit</code> stops <code>curl</code> after a minute. <code>try … or NoAnswer</code> makes one trouble of everything that can go wrong. Chapter 9 looks closer.'
 p8 = 'The answer comes from outside, and for Rob it is only text. He prints it. He never takes a command from it. <code>plain</code> also removes control characters, which could clear your terminal or change its colours. It takes the text apart into characters, its <code>runes</code>, keeps those for which <code>is_plain</code> is true, and joins them again. <code>rune r: str(r)</code> is a small function without a name: it takes <code>r</code> and gives <code>str(r)</code>. <code>a &lt;= r &lt;= b</code> asks whether <code>r</code> lies between the two.'
 heading1 = 'If you forget the unit'
 p9 = 'Write <code>limit: 60</code>. That looks like a minute.'
@@ -249,7 +249,7 @@ p13 = 'Rob sends only your question, so the service does not know who it speaks 
 
 [ask.failures]
 title = '9. Rob says what went wrong'
-p1 = '“I got no answer” does not help you much. Is the key wrong, or the network down? <code>curl_trouble</code> looks at the error of <code>curl.run()</code> and picks the trouble that fits.'
+p1 = '“I got no answer” does not help you much. Is the key wrong, or the network down? <code>curl_trouble</code> looks at the error of <code>process.output</code> and picks the trouble that fits.'
 p2 = '<code>--fail</code> makes <code>curl</code> end with an error when the service refuses. The reason is then in <code>output.stderr</code>, and 401 is the number for a key that is not accepted. <code>Failed</code> holds the program, its exit code and its output; <code>_</code> skips what we do not need. Everything without a sentence of its own keeps the one from <code>e.text()</code>.'
 p3 = 'What the service itself writes about an error, Rob does not show. Some services repeat a part of the key there.'
 p4 = 'The tests need no network. They check the parts around <code>curl</code>: what goes in, what comes out, and which trouble an error becomes. In a text with quotes around it, <code>{</code> starts an inserted value, so a brace that is meant as a brace is written <code>\{</code>. Below the tests, two things go wrong, and Rob goes on both times.'

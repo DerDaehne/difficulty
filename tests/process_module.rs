@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 mod dif_command;
 
-/// `p run <args…>` is `process.run`; `p for <ms> <args…>` has a limit and no input; `p input
+/// `p run <args…>` is `process.run`; `p for <ms> <args…>` has a limit and no input, `p run-for` the same with `process.run`; `p input
 /// <args…>` passes its own input on and prints the sizes, `p same <args…>` whether both outputs are
 /// the input; `p status <file>` compares its own signals before and after a call.
 const PROGRAM: &str = r#"use std.io
@@ -42,24 +42,26 @@ void!io.IoErr main() {
 		print(process.run(args))
 	case "for":
 		int limit = (args[0].parse_int() ?? 0) * 1ms
-		print(process.Command{args: args.slice(1), limit}.run())
+		print(process.output(args.slice(1), limit: limit))
+	case "run-for": print(process.run(args.slice(1), limit: (args[0].parse_int() ?? 0) * 1ms))
+	case "run-input": print(process.run(args, input: try own_input()))
 	case "input":
-		switch (process.Command{args, input: try own_input()}).run() {
+		switch process.output(args, input: try own_input()) {
 		case ok output: print("{output.stdout.len()} {output.stderr.len()}")
 		case err e: print(e)
 		}
 	case "same":
 		str input = try own_input()
 		process.Output both = process.Output{stdout: input, stderr: input}
-		print((process.Command{args, input}.run() ?? process.Output{stdout: "", stderr: ""}) == both)
+		print((process.output(args, input: input) ?? process.Output{stdout: "", stderr: ""}) == both)
 	case "file":
-		process.Output!process.Err result = process.Command{args: args.slice(1), input: "in"}.run()
+		process.Output!process.Err result = process.output(args.slice(1), input: "in")
 		try io.write_file(args[0], "{result}")
 	case "nul": print(process.run(["printf", "a\0b"]))
 	case "none": print(process.run([]))
 	case "signals":
 		str before = try own_signals()
-		print(process.Command{args: ["true"], input: "x"}.run())
+		print(process.output(["true"], input: "x"))
 		print(before == try own_signals())
 	default: print(process.run(["cat"]))
 	}
@@ -313,11 +315,29 @@ fn a_limit_ends_the_program_and_keeps_what_it_wrote() {
 }
 
 #[test]
-fn a_limit_below_zero_stops_the_program_at_the_call() {
-    let (out, err, code) = run(&["for", "-1", "true"]);
-    let want = "panic: run: a limit of -1000000 nanoseconds is less than 0 (main.dif:25:";
-    assert!(err.starts_with(want), "{err}");
-    assert_eq!((out.as_str(), code), ("", Some(2)));
+fn a_limit_of_zero_or_less_stops_the_program_at_the_call() {
+    for (function, limit, want) in [
+        ("for", "-1", "output: a limit of -1000000 nanoseconds"),
+        ("for", "0", "output: a limit of 0 nanoseconds"),
+        ("run-for", "0", "run: a limit of 0 nanoseconds"),
+    ] {
+        let (out, err, code) = run(&[function, limit, "true"]);
+        let want = format!("panic: {want} is not more than 0 (main.dif:");
+        assert!(err.starts_with(&want), "{err}");
+        assert_eq!((out.as_str(), code), ("", Some(2)));
+    }
+}
+
+#[test]
+fn run_takes_the_same_options_as_output() {
+    let limited = run(&["run-for", "500", "sleep", "30"]);
+    let want = r#"err(Err.TimedOut("sleep", Output{stdout: "", stderr: ""}))"#;
+    assert_eq!(limited, printed(want));
+    let quick = run(&["run-for", "20000", "echo", "quick"]);
+    assert_eq!(quick, printed(r#"ok("quick\n")"#));
+    let (out, err, code) = run(&["run-input", "sh", "-c", "cat; echo note >&2"]);
+    assert_eq!(out, "ok(\"own input\\n\")\n");
+    assert_eq!((err.as_str(), code), ("note\n", Some(0)));
 }
 
 /// A named pipe: whoever reads from it lives as long as the test holds it, and no longer.
@@ -522,10 +542,119 @@ fn messages_about_the_module_are_those_of_any_module() {
     assert_eq!(diags("use std.process", "_ = process.not_run(1)"), [inner]);
 }
 
+/// A program as it was written with the struct `process.Command`, and what it printed then.
+const OLD: &str = r#"use std.process as sh
+
+const int WAIT = 5s
+
+str text(): "b\na\n"
+
+void!sh.Err main() {
+	[]str args = ["sort"]
+	str input = "d\nc\n"
+	print(try sh.Command{args: ["sort", "-r"], input: text(), limit: WAIT}.run())
+	print(sh.Command{args}.run() ?? sh.Output{stdout: "none", stderr: ""})
+	print(sh.Command{args, input}.run())
+	print(sh.Command{input, args}.run())
+	print(sh.Command{limit: 2min, input: "x", args: ["cat"]}.run())
+	print(sh.Command{input: "y", args: ["cat"], limit: 0}.run())
+	switch (sh.Command{args, input: text()}).run() {
+	case ok o: print(o.stdout.len())
+	case err e: print(e)
+	}
+	sh.Output sorted = try sh.Command{
+		args: ["sort", "-r"], // down
+		// what it sorts
+		input,
+		limit: 20s,
+	}.run()
+	print(sorted.stdout)
+	print(sh.Command{args: ["sh", "-c", "exit 3"]}.run())
+}
+"#;
+
+const OLD_PRINTED: &str = r#"Output{stdout: "b\na\n", stderr: ""}
+Output{stdout: "", stderr: ""}
+ok(Output{stdout: "c\nd\n", stderr: ""})
+ok(Output{stdout: "c\nd\n", stderr: ""})
+ok(Output{stdout: "x", stderr: ""})
+ok(Output{stdout: "y", stderr: ""})
+4
+d
+c
+
+err(Err.Failed("sh", 3, Output{stdout: "", stderr: ""}))
+"#;
+
+/// The fixed program runs as before, with its comments and lines.
+#[test]
+fn the_fix_turns_each_old_command_into_a_call_that_does_the_same() {
+    let (fixed, diags, _) = dif::fix_source("main.dif", OLD, false);
+    assert_eq!(diags, [], "{fixed}");
+    assert!(!fixed.contains("Command"), "{fixed}");
+    let call = "try sh.output(\n\t\t[\"sort\", \"-r\"], // down\n\t\t// what it sorts\n\t\tinput: input,\n\t\tlimit: 20s,\n\t)";
+    assert!(fixed.contains(call), "{fixed}");
+    let file = dif_command::new_cache_folder().join("main.dif");
+    fs::write(&file, fixed).unwrap();
+    let out = ended(dif_command::dif().arg("run").arg(&file), b"");
+    assert_eq!(out, (OLD_PRINTED.into(), String::new(), Some(0)));
+}
+
+/// What the fix would change or lose: only the message.
+#[test]
+fn an_old_command_that_the_fix_would_change_keeps_its_form() {
+    let pattern =
+        "write process.output(args, input: text, limit: 5s); both options can be left out";
+    for (literal, hint) in [
+        // the values are computed in another order
+        (
+            "{input: text(), args}",
+            "process.output(args, input: text())",
+        ),
+        (
+            "{input, args: args.slice(0)}",
+            "process.output(args.slice(0), input: input)",
+        ),
+        // 0 was no limit
+        (
+            "{args, limit}",
+            "process.output(args, limit: limit); a `limit` of 0 aborts, leave it out for no limit",
+        ),
+        // a comment or a line would be lost
+        (
+            "{\n\t\tinput, // why\n\t\targs,\n\t}",
+            "process.output(args, input: input)",
+        ),
+        (
+            "{\n\t\tinput,\n\t\targs,\n\t}",
+            "process.output(args, input: input)",
+        ),
+        ("{\n\t\targs,\n\t\tlimit: 0,\n\t}", "process.output(args)"),
+        // it never compiled
+        ("{input}", pattern),
+        ("{args, folder: \"/\"}", pattern),
+        ("{args, args}", pattern),
+    ] {
+        let src = format!("use std.process\n\nstr text(): \"x\"\n\nvoid main() {{\n\t[]str args = [\"cat\"]\n\tstr input = \"\"\n\tint limit = 5s\n\tprint(process.Command{literal}.run())\n\tprint(\"{{input}}{{limit}}{{args}}\")\n}}\n");
+        let found = dif::check_source(&src);
+        let found: Vec<_> = (found.iter())
+            .map(|d| (d.id, d.hint.as_deref(), d.fix.is_some()))
+            .collect();
+        assert_eq!(found, [("R4.process_command", Some(hint), false)], "{src}");
+    }
+}
+
+/// A struct of that name in the program, also in a module `process`, is its own.
+#[test]
+fn a_command_of_the_program_is_not_the_old_one() {
+    let src = "use std.process\n\nstruct Command {\n\t[]str args\n}\n\nint Command.run(): self.args.len()\n\nvoid main() {\n\tprint(Command{args: [\"a\"]}.run())\n\tprint(process.run([\"true\"]))\n}\n";
+    assert_eq!(dif::check_source(src), []);
+}
+
 /// Starting a program is an effect (R13): a function that only does that may be called alone.
 #[test]
 fn a_function_that_starts_a_program_has_an_effect() {
-    let src = "use std.process\n\nvoid one() {\n\t_ = process.run([\"true\"])\n}\n\nvoid two() {\n\t_ = process.Command{args: [\"true\"]}.run()\n}\n\nvoid main() {\n\tone()\n\ttwo()\n}\n";
+    let src = "use std.process\n\nvoid one() {\n\t_ = process.run([\"true\"])\n}\n\nvoid two() {\n\t_ = process.output([\"true\"])\n}\n\nvoid main() {\n\tone()\n\ttwo()\n}\n";
     assert_eq!(dif::check_source(src), []);
 }
 

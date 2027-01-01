@@ -89,7 +89,7 @@ fn a_module_shows_what_is_public_and_nothing_else() {
     let json = "Value Err Err.text parse decode encode write Value.at Value.set";
     assert_eq!(of("json").join(" "), json);
     assert_eq!(of("cli").join(" "), "Err options parse Err.text");
-    let process = "Command Output Err run Command.run Err.text";
+    let process = "Output Err run output Err.text";
     assert_eq!(of("process").join(" "), process);
     let fs = "Kind Info list info make_dir remove rename join";
     assert_eq!(of("fs").join(" "), fs);

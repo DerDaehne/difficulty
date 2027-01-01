@@ -54,12 +54,12 @@ fn quoted<'n>(names: impl Iterator<Item = &'n str>) -> String {
     names.join(", ")
 }
 
-fn has_comment(text: &str) -> bool {
+pub(super) fn has_comment(text: &str) -> bool {
     text.contains("//")
 }
 
 /// Would a text that is written anew lose a comment or a line break?
-fn has_layout(text: &str) -> bool {
+pub(super) fn has_layout(text: &str) -> bool {
     text.contains('\n') || has_comment(text)
 }
 

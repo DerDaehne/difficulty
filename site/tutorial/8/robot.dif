@@ -98,12 +98,9 @@ str!Trouble ask(str question) {
 	str model = try os.env("ROB_MODEL") or NoBrain
 	str key = os.env("ROB_KEY") ?? ""
 	print("Let me think.")
-	process.Command curl = process.Command{
-		args: ["curl", "--silent", "--show-error", "--fail", "--config", "-"],
-		input: curl_options(address, model, key, question),
-		limit: 60s,
-	}
-	process.Output output = try curl.run() or NoAnswer
+	[]str curl = ["curl", "--silent", "--show-error", "--fail", "--config", "-"]
+	str options = curl_options(address, model, key, question)
+	process.Output output = try process.output(curl, input: options, limit: 60s) or NoAnswer
 	return read_answer(output.stdout)
 }
 

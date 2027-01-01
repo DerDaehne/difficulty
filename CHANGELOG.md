@@ -41,6 +41,11 @@ you; what is left, the compiler reports with a hint.
   text of `--help`. A wrong call ends with exit code 2 and one line that names the way out: ``there is no option `--lmit`; did
   you mean `--limit`?`` With an enum, each variant is a command with options of its own:
   `tasks add "buy milk" --urgent`. A field that no command line can fill is an error when you compile.
+- `process.run` takes an input and a time limit: `try process.run(["sort"], input: text, limit: 5s)`. `process.output` takes the
+  same and gives both outputs, stdout and stderr.
+- **Change your code:** `process.Command` is gone. `dif fix` writes `process.output(["sort"], input: text)` for
+  `process.Command{args: ["sort"], input: text}.run()`. Where it cannot tell that both do the same, for example with a
+  `limit` from a variable, the message shows the new call. No limit is now no `limit`; 0 ends the program with an error.
 
 **Messages**
 

@@ -1,3 +1,7 @@
 pub struct Command {
 	int limit = 0
 }
+
+str Command.run(): "ran {self.limit}"
+
+pub str run(int limit = 0): "stopped after {limit}"

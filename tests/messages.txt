@@ -3554,24 +3554,54 @@ use std.time as t
 void main(): t.sleep((1ms))
 
 ==
+use std.process as p
+
+p.Output!p.Err sorted(str input, []str args): p.Command{input, args, limit: 1s}.run()
+
+void main(): print(sorted("b\na", ["sort"]))
+-- 3:47 R4.process_command: `p.Command` does not exist: `p.output` takes `input` and `limit` in the call
+   p.output(args, input: input, limit: 1s)
+->
+use std.process as p
+
+p.Output!p.Err sorted(str input, []str args): p.output(args, input: input, limit: 1s)
+
+void main(): print(sorted("b\na", ["sort"]))
+
+==
 use std.process
 
 void main() {
-	process.Command git = process.Command{args: ["git"], limit: 5}
-	git.limit = 0x5
-	print(git)
+	process.Command git = process.Command{args: ["git", "log"]}
+	git.limit = 5
+	print(git.run())
 }
--- 4:62 R29.limit_unit: `5` is 5 nanoseconds here, so `limit` stops the program at once
+-- 4:2 R4.process_command: `process.Command` does not exist: a call of `process.output` runs a program
+   write process.output(args, input: text, limit: 5s); both options can be left out
+->
+use std.process
+
+void main() {
+	print(process.output(["git", "log"], limit: 5s))
+}
+
+==
+use std.process
+
+void main() {
+	print(process.run(["git"], limit: 5))
+	print(process.output(["git"], limit: 0x5))
+}
+-- 4:36 R29.limit_unit: `5` is 5 nanoseconds here, so `limit` stops the program at once
    write 5s for seconds or 5ms for milliseconds
--- 5:14 R29.limit_unit: `0x5` is 5 nanoseconds here, so `limit` stops the program at once
+-- 5:39 R29.limit_unit: `0x5` is 5 nanoseconds here, so `limit` stops the program at once
    write 5s for seconds or 5ms for milliseconds
 ->
 use std.process
 
 void main() {
-	process.Command git = process.Command{args: ["git"], limit: 5s}
-	git.limit = 5ms
-	print(git)
+	print(process.run(["git"], limit: 5s))
+	print(process.output(["git"], limit: 5ms))
 }
 
 ==

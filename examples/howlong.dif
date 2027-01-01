@@ -11,7 +11,7 @@ const int TIMES = 10
 	[]int found = []
 	for int i in range(times) {
 		int start = time.ticks()
-		_ = try process.Command{args, limit: 1min}.run()
+		_ = try process.output(args, limit: 1min)
 		found.push(time.ticks() - start)
 	}
 	found.sort()

@@ -436,6 +436,7 @@ impl<'a> Checker<'a> {
                 let pos = self.word_from(pos, bound);
                 self.not_public(target, name, at, pos);
             }
+            None if self.is_removed_command(target, name) => self.removed_command(written, pos),
             None => self.unknown_module_type(target, written, pos),
         }
         true

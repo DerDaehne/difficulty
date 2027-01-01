@@ -19,6 +19,7 @@ use crate::live::{self, CallChanges};
 use crate::parser::written_as;
 
 mod cli;
+mod command;
 mod csv;
 mod derive;
 mod extern_fn;
@@ -2523,7 +2524,6 @@ impl<'a> Checker<'a> {
             if want == Ty::Err && self.reported_root(place) {
                 self.drop_placeless(before);
             }
-            self.assigned_unit(place, value);
             return;
         }
         let (rt, rv) = self.expr(value);
@@ -4025,7 +4025,6 @@ impl<'a> Checker<'a> {
             }
             let (_, v) = self.at_place(fty, &i.value, None);
             known &= v != Val::Runtime;
-            self.limit_unit(id, &i.name, &i.value);
         }
         let missing: Vec<(&str, Ty)> = fields
             .iter()
@@ -4201,6 +4200,9 @@ impl<'a> Checker<'a> {
                 if let Some(r) = self.typedef_variant(e, base, m, Some(args), place) {
                     self.last_callee = None;
                     self.last_effect = Some(false);
+                    return r;
+                }
+                if let Some(r) = self.removed_command_run(e, base, m, args) {
                     return r;
                 }
                 self.method_call(e, f, base, m, args, place)
@@ -4639,7 +4641,13 @@ impl<'a> Checker<'a> {
         let Some(map) = self.given_by_call(e, &name, decl, args, &ps) else {
             return false;
         };
-        self.args_map(e, &name, ps, Some(id), map, changeable)
+        let limit = map.iter().find(|(k, _)| ps[*k].2 == "limit");
+        let limit = limit.map(|(_, value)| *value);
+        let ok = self.args_map(e, &name, ps, Some(id), map, changeable);
+        if let Some(value) = limit {
+            self.limit_unit(id, value);
+        }
+        ok
     }
 
     /// Arguments for parameters `(type, mut, name)`; `callee` is the function, or `None` for a

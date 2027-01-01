@@ -320,6 +320,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R4.no_variant` |  | `…` has no variant `…` |
 | `R4.pass_const_mut` |  | cannot pass const `…` as mut |
 | `R4.predefined_name` |  | `…` is a predefined name |
+| `R4.process_command` | ja | `…` does not exist: `…` takes `input` and `limit` in the call (a call of `…` runs a program) |
 | `R4.time_constant` | ja | `…` does not exist: a span of time is a number with a unit |
 | `R4.unknown_name` | ja | unknown name `…` (`…` is not a const, and … has no variants; the field `…` has no value, and there is no variable `…`) |
 | `R4.unknown_type` |  | unknown type `…` |
@@ -2463,7 +2464,7 @@ Teil 2b legt fest:
 
 Teil 2c legt fest:
 
-- Eine eingebaute Methode hat eine Wirkung, wenn die Tabellen in §4 sie als „ändert“ führen (`push`, `sort`, `remove` …); ebenso `print`, `io.eprint`, `io.write`, `io.write_file`, `io.copy_file`, `os.cache_dir`, `fs.make_dir`, `fs.remove`, `fs.rename`, `process.run`, `process.Command.run`, `time.sleep`, `cli.options` und `os.exit`. Alle anderen (`len`, `trim`, `slice`, …) haben keine: ein Aufruf als Anweisung ohne Verwendung des Ergebnisses ist `R13`. Ergebnisse vom Typ `?T` (`xs.pop()`, `s.find("x")`) und `T!E` (`io.read_file`, `fs.info`) werden immer verwendet (Teil 2b), auch wenn die Methode `self` ändert: `_ = xs.pop()`.
+- Eine eingebaute Methode hat eine Wirkung, wenn die Tabellen in §4 sie als „ändert“ führen (`push`, `sort`, `remove` …); ebenso `print`, `io.eprint`, `io.write`, `io.write_file`, `io.copy_file`, `os.cache_dir`, `fs.make_dir`, `fs.remove`, `fs.rename`, `process.run`, `process.output`, `time.sleep`, `cli.options` und `os.exit`. Alle anderen (`len`, `trim`, `slice`, …) haben keine: ein Aufruf als Anweisung ohne Verwendung des Ergebnisses ist `R13`. Ergebnisse vom Typ `?T` (`xs.pop()`, `s.find("x")`) und `T!E` (`io.read_file`, `fs.info`) werden immer verwendet (Teil 2b), auch wenn die Methode `self` ändert: `_ = xs.pop()`.
 
 Teil 2d legt fest (Funktionsliterale, R26):
 
@@ -5102,12 +5103,6 @@ void main() {
 `use std.process` lädt das Modul, das andere Programme startet (R16). Ein Aufruf startet das Programm, wartet auf sein Ende und liefert seine Ausgabe als Text. Programme im Hintergrund und Ausgabe, während das Programm noch läuft, gibt es nicht.
 
 ```text
-struct Command {
-    []str args
-    str input = ""
-    int limit = 0
-}
-
 struct Output {
     str stdout
     str stderr
@@ -5126,8 +5121,8 @@ enum Err {
 
 | Signatur | Verhalten | Wirkung |
 |---|---|---|
-| `str!process.Err process.run([]str args)` | startet `args[0]` mit den übrigen Argumenten, ohne Eingabe und ohne Frist, und liefert, was es auf stdout schrieb. Was ein erfolgreiches Programm auf stderr schrieb, steht danach auf dem eigenen stderr, mit einem Zeilenumbruch am Ende | startet ein Programm |
-| `process.Output!process.Err Command.run()` | dasselbe mit Eingabe und Frist; liefert beide Ausgaben | startet ein Programm |
+| `str!process.Err process.run([]str args, str input = "", ?int limit = none)` | startet `args[0]` mit den übrigen Argumenten und liefert, was es auf stdout schrieb. Was ein erfolgreiches Programm auf stderr schrieb, steht danach auf dem eigenen stderr, mit einem Zeilenumbruch am Ende | startet ein Programm |
+| `process.Output!process.Err process.output([]str args, str input = "", ?int limit = none)` | dasselbe, liefert aber beide Ausgaben und schreibt selbst nichts | startet ein Programm |
 
 **Das Programm.** `args[0]` ohne `/` wird in den Ordnern von `PATH` gesucht (ohne `PATH` in `/bin` und `/usr/bin`; ein leerer Eintrag ist der Arbeitsordner), sonst ist es ein Pfad. Die Argumente kommen an, wie sie sind: keine Shell liest sie, auch nicht ersatzweise für eine Datei ohne `#!`-Zeile. Umgebung und Arbeitsordner sind die eigenen. Argumente kann jeder auf dem Rechner lesen; ein Geheimnis gehört in `input`.
 
@@ -5167,9 +5162,30 @@ use std.process
 void!process.Err main(): print(try process.run(["sh", "-c", "echo broken >&2; exit 3"]))
 ```
 
-**Frist.** `limit` ist eine Zeit in Nanosekunden (§4.6b) ab dem Start; 0 heißt ohne Frist, negativ bricht ab: `run: a limit of -1 nanoseconds is less than 0`. Mit Frist läuft das Programm in einer eigenen Prozessgruppe. Läuft sie ab, beendet `SIGKILL` die ganze Gruppe, also auch, was das Programm gestartet hat; nur wer sich selbst eine andere Gruppe gegeben hat, bleibt. Endet das Programm vor der Frist, wird nichts beendet. Ohne Frist bleibt das Programm in der Gruppe des eigenen: Strg+C erreicht beide, und es kann am Terminal nach einem Passwort fragen. Mit Frist kann es das nicht.
+**Frist.** `limit` ist eine Zeit in Nanosekunden (§4.6b) ab dem Start. Ohne die Option gibt es keine; 0 und weniger bricht ab: `run: a limit of 0 nanoseconds is not more than 0` (R14). Mit Frist läuft das Programm in einer eigenen Prozessgruppe. Läuft sie ab, beendet `SIGKILL` die ganze Gruppe, also auch, was das Programm gestartet hat; nur wer sich selbst eine andere Gruppe gegeben hat, bleibt. Endet das Programm vor der Frist, wird nichts beendet. Ohne Frist bleibt das Programm in der Gruppe des eigenen: Strg+C erreicht beide, und es kann am Terminal nach einem Passwort fragen. Mit Frist kann es das nicht.
 
-Ein ganzzahliges Literal von 1 bis 999 999 direkt als `limit`, in `process.Command{…}` oder in einer Zuweisung `command.limit = 5`, ist `R29.limit_unit` (wie bei `time.sleep`, §4.6b): `` `5` is 5 nanoseconds here, so `limit` stops the program at once ``, Hinweis `write 5s for seconds or 5ms for milliseconds`. Konstanten, Variablen, Ausdrücke und `+=` werden nicht geprüft.
+Ein ganzzahliges Literal von 1 bis 999 999 direkt als `limit` ist `R29.limit_unit` (wie bei `time.sleep`, §4.6b): `` `5` is 5 nanoseconds here, so `limit` stops the program at once ``, Hinweis `write 5s for seconds or 5ms for milliseconds`. Konstanten, Variablen und Ausdrücke werden nicht geprüft.
+
+**Entfallen: `process.Command`.** Das struct für Eingabe und Frist gibt es nicht mehr, es ist `R4.process_command`. An `process.Command{args: …, input: …, limit: …}.run()` ist der Hinweis der neue Aufruf, `process.output(…, input: …, limit: …)`, mit Fix, wenn er dasselbe tut. Ohne Fix bleibt es, wenn
+
+- `args` nicht als erstes Feld steht und einer der Werte bis dort mehr ist als Literal, Name oder Feld: die Werte würden in anderer Reihenfolge berechnet;
+- der Wert von `limit` beim Übersetzen nicht bekannt ist: 0 hieß ohne Frist und bricht jetzt ab. Ein bekanntes 0 entfällt;
+- Kommentare oder Zeilen verloren gingen. Steht `args` vorn, bleiben sie erhalten.
+
+An jeder anderen Stelle, etwa einer Variable dieses Typs, nennt der Hinweis nur die Form des Aufrufs.
+
+```dif error R4
+use std.process
+
+void main() {
+	print(process.Command{args: ["sort"], input: "b\na\n", limit: 10s}.run())
+}
+```
+
+```
+main.dif:4:8: error[R4]: `process.Command` does not exist: `process.output` takes `input` and `limit` in the call
+  hint: process.output(["sort"], input: "b\na\n", limit: 10s)
+```
 
 **Stirbt das eigene Programm**, auch durch einen Abbruch oder `SIGKILL`, beendet Linux das gestartete mit `SIGKILL`. Das gilt nicht für Programme, die das gestartete selbst gestartet hat, und nicht für solche, die beim Start andere Rechte bekommen (`sudo` und andere mit setuid, setgid oder Capabilities). Auf anderen Systemen gilt es gar nicht.
 
@@ -5179,8 +5195,7 @@ Ein ganzzahliges Literal von 1 bis 999 999 direkt als `limit`, in `process.Comma
 use std.process
 
 void main() {
-	process.Command sort = process.Command{args: ["sort", "-r"], input: "b\na\nc\n", limit: 10s}
-	print(sort.run())
+	print(process.output(["sort", "-r"], input: "b\na\nc\n", limit: 10s))
 	print(process.run(["printf", "%s|", "a b", "$HOME"]))
 	print(process.run(["no-such-program"]))
 	switch process.run(["sh", "-c", "echo broken >&2; exit 3"]) {

@@ -1599,21 +1599,11 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `process.Command{limit: 5}` and `command.limit = 5` stop the program after 5 nanoseconds.
-    pub(super) fn limit_unit(&mut self, id: u32, field: &str, value: &'a Expr) {
-        let ty = &self.types[id as usize];
-        let file = &self.whole.files.list[self.module_at(ty.pos)];
-        if field == "limit" && ty.name == "Command" && file.std == Some("process") {
+    /// `process.run(args, limit: 5)` stops the program after 5 nanoseconds.
+    pub(super) fn limit_unit(&mut self, id: usize, value: &'a Expr) {
+        let file = &self.whole.files.list[self.module_at(self.fns[id].decl.pos)];
+        if file.std == Some("process") {
             self.time_unit("R29.limit_unit", value, "`limit` stops the program at once");
-        }
-    }
-
-    pub(super) fn assigned_unit(&mut self, place: &'a Expr, value: &'a Expr) {
-        let ExprKind::Field(base, field) = &place.kind else {
-            return;
-        };
-        if let Some(&Ty::Named(id)) = self.exprs.get(&(base.pos.offset, base.end)) {
-            self.limit_unit(id, field, value);
         }
     }
 

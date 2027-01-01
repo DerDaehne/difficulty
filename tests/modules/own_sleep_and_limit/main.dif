@@ -7,4 +7,6 @@ void main() {
 	print(c.limit)
 	c.limit = 7
 	print(c.limit)
+	print(process.Command{limit: 6}.run())
+	print(process.run(limit: 5))
 }

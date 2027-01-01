@@ -375,7 +375,7 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
 - `json`: into your types and back, or any JSON as a tree: `User u = try json.decode(text)`, `json.encode(u)`.
 - `math`: pi; `sin`, `sqrt` and so on are methods of `f64`: `2.0 * math.PI`.
 - `os`: arguments, environment, exit code: `[]str args = os.args()`, `os.exit(1)`.
-- `process`: runs a program and gives its output: `str log = try process.run(["git", "log"])`.
+- `process`: runs a program: `str log = try process.run(["git", "log"], limit: 5s)`.
 - `random`: numbers, choices, shuffling: `random.Source r = random.source()`, `r.between(1, 6)`.
 - `time`: clock, UTC dates: `int t = time.ticks()`, `time.sleep(2s)`.
 

@@ -44,7 +44,7 @@ cat > start.dif <<'DIF'
 use std.process
 
 void main() {
-	print(process.Command{args: ["cat"], input: "in", limit: 20_000_000_000}.run())
+	print(process.output(["cat"], input: "in", limit: 20s))
 	print(process.run(["sh", "-c", "exit 3"]))
 	print(process.run(["no-such-program"]))
 }

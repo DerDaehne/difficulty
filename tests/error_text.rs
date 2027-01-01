@@ -282,7 +282,7 @@ fn every_error_of_a_started_program_is_a_sentence() {
 
 #[test]
 fn a_started_program_that_fails_ends_main_without_its_input_and_arguments() {
-    let call = "process.Command{args: [\"sh\", \"-c\", \"cat >/dev/null; echo broken >&2; exit 3\", \"key1\"], input: \"key2\"}.run()";
+    let call = "process.output([\"sh\", \"-c\", \"cat >/dev/null; echo broken >&2; exit 3\", \"key1\"], input: \"key2\")";
     let main = format!("use std.process\n\nvoid!process.Err main(): print(try {call})\n");
     ends_with(&main, &[], "sh ended with exit code 3: broken");
 }
