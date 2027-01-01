@@ -72,7 +72,7 @@ rows = [
 	['1.000.000 Zahlen an eine Liste anhängen', 'unter 50 ms', '7,2 ms'],
 	['Wörter in 10 MB zählen, gegen Python', 'höchstens die halbe Zeit', 'das 0,26-Fache'],
 	['Wörter in 10 MB zählen, gegen C', 'höchstens das 2-Fache von C', 'das 2,3- bis 2,7-Fache'],
-	['fib(38), gegen C ohne Prüfung auf Überlauf', 'höchstens das 1,5-Fache von C', 'das 1,7-Fache (77 ms, C 46 ms)'],
+	['fib(38), gegen C ohne Prüfung auf Überlauf', 'höchstens das 1,5-Fache von C', 'mit gcc das 0,5-Fache (21 ms, C 41 ms), mit clang das 1,5- bis 1,7-Fache'],
 ]
 
 [front.get]

@@ -63,7 +63,7 @@ NUMBERS = [
     (True, "< 50 ms | 7,2 ms"),
     (True, "Python 0,26×"),
     (False, "2,3 bis 2,7× C"),
-    (False, "77 ms gegen 46 ms = 1,7×"),
+    (False, "21 ms gegen 41 ms = 0,5×"),
 ]
 
 LANGUAGES = {".dif": "dif", ".c": "c", ".rs": "rust"}

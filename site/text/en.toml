@@ -72,7 +72,7 @@ rows = [
 	['Add 1,000,000 numbers to a list', 'under 50 ms', '7.2 ms'],
 	['Count words in 10 MB, against Python', 'half the time or less', '0.26 times'],
 	['Count words in 10 MB, against C', '2 times C or less', '2.3 to 2.7 times'],
-	['fib(38), against C without overflow checks', '1.5 times C or less', '1.7 times (77 ms, C 46 ms)'],
+	['fib(38), against C without overflow checks', '1.5 times C or less', '0.5 times with gcc (21 ms, C 41 ms), 1.5 to 1.7 times with clang'],
 ]
 
 [front.get]
