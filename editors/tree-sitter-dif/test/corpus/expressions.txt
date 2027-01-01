@@ -729,3 +729,78 @@ void main() {
             (integer)
             (identifier))
           (identifier))))))
+
+================================================================================
+Options in a declaration and in calls
+================================================================================
+
+int apply(int x, int(int) f = int y: y + 1, []int more = []): f(x)
+
+void main() {
+	apply(1, f: int y: y, more: [2])
+	p.move(step: 2)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (primitive_type)
+    (identifier)
+    (parameters
+      (parameter
+        (primitive_type)
+        (identifier))
+      (parameter
+        (function_type
+          (primitive_type)
+          (parameter_types
+            (primitive_type)))
+        (identifier)
+        (short_function_literal
+          (parameters
+            (parameter
+              (primitive_type)
+              (identifier)))
+          (binary_expression
+            (identifier)
+            (integer))))
+      (parameter
+        (list_type
+          (primitive_type))
+        (identifier)
+        (list_literal)))
+    (call_expression
+      (identifier)
+      (arguments
+        (identifier))))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (integer)
+            (named_argument
+              (identifier)
+              (short_function_literal
+                (parameters
+                  (parameter
+                    (primitive_type)
+                    (identifier)))
+                (identifier)))
+            (named_argument
+              (identifier)
+              (list_literal
+                (integer))))))
+      (expression_statement
+        (call_expression
+          (field_expression
+            (identifier)
+            (field_identifier))
+          (arguments
+            (named_argument
+              (identifier)
+              (integer))))))))

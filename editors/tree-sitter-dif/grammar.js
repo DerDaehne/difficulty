@@ -222,11 +222,28 @@ module.exports = grammar({
 			seq(field("constraint", optional($.identifier)), field("name", type_name($))),
 
 		parameters: ($) =>
-			seq("(", optional(comma_separated(choice($.self_parameter, $.parameter))), ")"),
+			seq(
+				"(",
+				optional(
+					comma_separated(
+						choice($.self_parameter, $.parameter, alias($._option, $.parameter)),
+					),
+				),
+				")",
+			),
 
 		self_parameter: ($) => seq("mut", $.self),
 
 		parameter: ($) => seq(optional("mut"), field("type", $._type), field("name", $.identifier)),
+
+		// A parameter with a default: a call leaves it out or writes it with its name.
+		_option: ($) =>
+			seq(
+				field("type", $._type),
+				field("name", $.identifier),
+				"=",
+				field("default", $._expression),
+			),
 
 		// ---- types ----
 
@@ -501,7 +518,14 @@ module.exports = grammar({
 		type_instance: ($) => instance($, $._postfix),
 		_header_instance: ($) => instance($, $._header_postfix),
 
-		arguments: ($) => seq("(", optional(comma_separated(choice($._expression, $.mut_argument))), ")"),
+		arguments: ($) =>
+			seq(
+				"(",
+				optional(comma_separated(choice($._expression, $.mut_argument, $.named_argument))),
+				")",
+			),
+
+		named_argument: ($) => seq(field("name", $.identifier), ":", field("value", $._expression)),
 
 		mut_argument: ($) => seq("mut", $._expression),
 

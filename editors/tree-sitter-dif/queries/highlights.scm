@@ -51,6 +51,7 @@
 (field_identifier) @property
 
 (parameter name: (identifier) @variable.parameter)
+(named_argument name: (identifier) @variable.parameter)
 
 ((field_expression field: (field_identifier) @constant.variant)
 	(#match? @constant.variant "^[A-Z]"))
