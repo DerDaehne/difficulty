@@ -1,0 +1,55 @@
+["open"] Command.Open
+["put-in"] Command.PutIn(Things{things: [], gently: false})
+["put-in", "a", "--gently", "--", "-b"] Command.PutIn(Things{things: ["a", "-b"], gently: true})
+["count", "--from", "-3"] Command.Count(Counting{from: -3})
+["empty"] Command.Empty(Counting{from: 0})
+[] a command is missing: open, put-in, count or empty
+[""] there is no command `""`; the commands are open, put-in, count, empty
+["Open"] there is no command `Open`; did you mean `open`?
+["opne"] there is no command `opne`; the commands are open, put-in, count, empty
+["close\u{1b}"] there is no command `"close\u{1b}"`; the commands are open, put-in, count, empty
+["--gently", "put-in"] there is no command `--gently`; the commands are open, put-in, count, empty
+["--", "open"] there is no command `--`; the commands are open, put-in, count, empty
+["open", "x"] `x` is one argument too many; usage: main open
+["open", "--from", "1"] there is no option `--from`; `main open --help` shows all options
+["put-in", "--gentle"] there is no option `--gentle`; did you mean `--gently`?
+["--nothing", "--help"] Usage: main <command>
+
+Keeps a box.
+
+Commands:
+  open
+  put-in      put things into it
+  count       the comment of the struct wins in the help of the command
+  empty       Counts what is in the box.
+
+Options:
+  -h, --help  show this help
+
+`main <command> --help` shows what a command takes.
+
+["open", "--help"] Usage: main open
+
+Options:
+  -h, --help  show this help
+
+["put-in", "--help"] Usage: main put-in [options] [things...]
+
+put things into it
+
+Arguments:
+  [things...]
+
+Options:
+  --gently
+  -h, --help   show this help
+
+["count", "-h"] Usage: main count [options]
+
+Counts what is in the box.
+
+Options:
+  --from <number>  (default 0)
+  -h, --help       show this help
+
+["cuont", "-h"] there is no command `cuont`; did you mean `count`?

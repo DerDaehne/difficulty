@@ -4,7 +4,6 @@
 use super::derive::Writer;
 use super::*;
 use crate::generics::NoForm;
-use crate::lexer;
 
 /// How a field takes its value, by its type without `?` and `[]`.
 #[derive(Clone, Copy, PartialEq)]
@@ -53,18 +52,28 @@ impl<'a> Checker<'a> {
     // ---- what no command line can fill ----
 
     pub(super) fn no_cli_form(&self, t: Ty) -> Vec<NoForm> {
-        let fields = match t {
-            Ty::Named(id) => match &self.types[id as usize].kind {
-                Kind::Struct(_) => Some(self.parts(id)),
-                Kind::Enum(_) => None,
-            },
-            _ => None,
+        let Ty::Named(id) = t else {
+            return vec![self.no_options(t)];
         };
-        let Some(parts) = fields else {
-            let msg = format!("a command line cannot fill `{}`", self.tn(t));
-            let hint = "declare a struct with a field for each argument and option";
-            return vec![no_form(None, msg, hint)];
+        let mut found = match &self.types[id as usize].kind {
+            Kind::Struct(_) => self.bad_fields(self.parts(id)),
+            Kind::Enum(_) if self.is_standard(id) => vec![self.no_options(t)],
+            Kind::Enum(variants) => self.bad_commands(variants),
         };
+        if self.place_in_program(self.types[id as usize].pos).is_none() {
+            // all of them would stand at the call
+            found.truncate(1);
+        }
+        found
+    }
+
+    fn no_options(&self, t: Ty) -> NoForm {
+        let msg = format!("a command line cannot fill `{}`", self.tn(t));
+        let hint = "declare a struct with a field for each argument and option";
+        no_form(None, msg, hint)
+    }
+
+    fn bad_fields(&self, parts: Vec<Part>) -> Vec<NoForm> {
         let mut found = Vec::new();
         let mut good = Vec::new();
         for p in parts {
@@ -76,6 +85,49 @@ impl<'a> Checker<'a> {
         found.extend(self.bad_order(&good));
         found.extend(self.same_option(&good));
         found
+    }
+
+    fn bad_commands(&self, variants: &[VariantInfo]) -> Vec<NoForm> {
+        let mut found = Vec::new();
+        for v in variants.iter().filter(|v| !self.is_command(v)) {
+            let msg = format!(
+                "the command `{}` holds `{}`, but a command holds nothing or one struct",
+                v.name,
+                (v.fields.iter().map(|f| self.tn(f.0)))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+            let hint = "give it a struct with a field for each argument and option";
+            found.push(no_form(self.place_in_program(v.pos), msg, hint));
+        }
+        if let Some((a, b)) = same_word(variants) {
+            let msg = format!(
+                "the commands `{}` and `{}` look alike: `{}` and `{}`",
+                a.name,
+                b.name,
+                word(a.name),
+                word(b.name)
+            );
+            found.push(no_form(
+                self.place_in_program(b.pos),
+                msg,
+                "rename one of them",
+            ));
+        }
+        found
+    }
+
+    /// Nothing, or the struct with the options of the command.
+    fn is_command(&self, v: &VariantInfo) -> bool {
+        let is_struct = |t: Ty| match t {
+            Ty::Named(id) => matches!(self.types[id as usize].kind, Kind::Struct(_)),
+            _ => false,
+        };
+        match v.fields[..] {
+            [] => true,
+            [(t, _)] => is_struct(t),
+            _ => false,
+        }
     }
 
     fn parts(&self, id: u32) -> Vec<Part<'a>> {
@@ -165,7 +217,10 @@ impl<'a> Checker<'a> {
             return Some((why, "use an enum whose variants hold no values"));
         }
         let (a, b) = same_word(variants)?;
-        let why = format!("and its variants `{a}` and `{b}` would be the same word");
+        let why = format!(
+            "and its variants `{}` and `{}` look alike on a command line",
+            a.name, b.name
+        );
         Some((why, "rename one of them"))
     }
 
@@ -173,17 +228,62 @@ impl<'a> Checker<'a> {
 
     pub(super) fn write_fill(&self, w: &mut Writer, t: Ty) {
         let Ty::Named(id) = t else { return };
+        let about = literal(&self.comment_above(self.types[id as usize].pos));
+        match &self.types[id as usize].kind {
+            Kind::Struct(_) => self.write_fill_struct(w, id, &about),
+            Kind::Enum(variants) => self.write_fill_enum(w, variants, &about),
+        }
+    }
+
+    fn write_fill_enum(&self, w: &mut Writer, variants: &[VariantInfo], about: &str) {
+        w.line(1, format!("line.describe({about})"));
+        for v in variants {
+            let (name, help) = (word(v.name), literal(&self.about_command(v)));
+            let command = format!("Command{{name: \"{name}\", help: {help}}}");
+            w.line(1, format!("line.commands.push({command})"));
+        }
+        w.line(1, "switch try line.take_command() {");
+        for (i, v) in variants.iter().enumerate() {
+            // `take_command` gives no other name
+            match i + 1 == variants.len() {
+                true => w.line(1, "default:"),
+                false => w.line(1, format!("case \"{}\":", word(v.name))),
+            }
+            let Some(&(ty, _)) = v.fields.first() else {
+                w.line(2, "try line.read()");
+                w.line(2, format!("return T0.{}", v.name));
+                continue;
+            };
+            let options = w.name(self.tk(ty));
+            w.line(2, format!("{options} options{i} = try fill(mut line)"));
+            w.line(2, format!("return T0.{}(options{i})", v.name));
+        }
+        w.line(1, "}");
+    }
+
+    /// The comment of a command, else the first paragraph of the one of its struct.
+    fn about_command(&self, v: &VariantInfo) -> String {
+        let own = self.comment_above(v.pos);
+        match v.fields.first() {
+            Some(&(Ty::Named(id), _)) if own.is_empty() => {
+                let pos = self.types[id as usize].pos;
+                let about = self.comment_above(pos);
+                about.split("\n\n").next().unwrap_or_default().to_string()
+            }
+            _ => own,
+        }
+    }
+
+    fn write_fill_struct(&self, w: &mut Writer, id: u32, about: &str) {
         let parts = self.parts(id);
         let needed = parts.iter().filter(|p| !p.is_option());
         let needed: Vec<String> = needed
             .map(|p| format!("{}: {}", p.name, self.start_value(w, p)))
             .collect();
         w.line(1, format!("T0 value = T0{{{}}}", needed.join(", ")));
-        let comments = Comments::new(self, self.types[id as usize].pos);
-        let about = literal(&comments.above(self.types[id as usize].pos));
         w.line(1, format!("line.describe({about})"));
         for p in &parts {
-            let help = literal(&comments.above(p.pos));
+            let help = literal(&self.comment_above(p.pos));
             w.line(1, format!("line.fields.push({})", self.described(p, &help)));
         }
         w.line(1, "try line.read()");
@@ -325,11 +425,13 @@ fn word(variant: &str) -> String {
 }
 
 /// Two variants with one word, or with words that only differ in dashes.
-fn same_word<'v>(variants: &[VariantInfo<'v>]) -> Option<(&'v str, &'v str)> {
-    let mut seen: HashMap<String, &str> = HashMap::new();
+fn same_word<'v, 'a>(
+    variants: &'v [VariantInfo<'a>],
+) -> Option<(&'v VariantInfo<'a>, &'v VariantInfo<'a>)> {
+    let mut seen: HashMap<String, &VariantInfo> = HashMap::new();
     variants.iter().find_map(|v| {
-        let before = seen.insert(word(v.name).replace('-', ""), v.name)?;
-        Some((before, v.name))
+        let before = seen.insert(word(v.name).replace('-', ""), v)?;
+        Some((before, v))
     })
 }
 
@@ -387,52 +489,24 @@ impl<'a> Checker<'a> {
     }
 }
 
-/// The comments of the file with a declaration.
-struct Comments<'t> {
-    text: &'t str,
-    /// The offset of the file.
-    start: u32,
-    stride: u32,
-    starts: Vec<usize>,
-}
-
-impl<'t> Comments<'t> {
-    fn new(checker: &Checker<'t>, pos: Pos) -> Self {
-        let files = checker.whole.files;
-        let file = files.of_offset(pos.offset % checker.stride);
-        let text = files.text(file);
-        let spans = lexer::comments(text);
-        Comments {
-            text,
-            start: files.list[file].offset,
-            stride: checker.stride,
-            starts: spans.into_iter().map(|(from, _)| from).collect(),
-        }
-    }
-
+impl<'a> Checker<'a> {
     /// The `//` lines directly above the line of `pos`, without their slashes. What shares its
     /// line with the start of its declaration has none: they belong to the declaration.
-    fn above(&self, pos: Pos) -> String {
-        let at = (pos.offset % self.stride - self.start) as usize;
-        let mut lines: Vec<&str> = self.text[..at].split('\n').collect();
-        if lines.pop().is_some_and(|before| before.contains('{')) {
+    fn comment_above(&self, pos: Pos) -> String {
+        let files = self.whole.files;
+        let offset = pos.offset % self.stride;
+        let file = files.of_offset(offset);
+        let before = &files.text(file)[..(offset - files.list[file].offset) as usize];
+        let mut lines = before.rsplit('\n');
+        if lines.next().is_some_and(|line| line.contains('{')) {
             return String::new();
         }
-        let mut end = self.text[..at].rfind('\n').map_or(0, |n| n + 1);
-        let mut found = Vec::new();
-        while let Some(line) = lines.pop() {
-            let start = end - line.len() - 1;
-            let words = line.trim_start();
-            let first = start + line.len() - words.len();
-            if !words.starts_with("//") || self.starts.binary_search(&first).is_err() {
-                break;
-            }
-            let words = words[2..].trim_end();
-            found.push(words.strip_prefix(' ').unwrap_or(words));
-            end = start;
-        }
-        found.reverse();
-        found.join("\n")
+        let comments = lines.map_while(|line| line.trim().strip_prefix("//"));
+        let mut words: Vec<&str> = comments
+            .map(|line| line.strip_prefix(' ').unwrap_or(line))
+            .collect();
+        words.reverse();
+        words.join("\n")
     }
 }
 

@@ -826,6 +826,8 @@ test "leere Eingabe" {
 
 JSON typisiert gibt es: `User u = try json.decode(text)` und `json.encode(u)` (docs/spec.md §4.6f). Der Typ kommt von der Stelle, wie bei jedem generischen Aufruf; so gehen auch Listen und Maps, ohne neue Syntax und ohne abgeleitete Methode an jedem Typ. Die Umwandlung schreibt der Compiler je Typ in difficulty. Offen: eine strenge Form für Konfigdateien, eingerückte Ausgabe.
 
+Optionen eines Programms gibt es: `Options options = cli.options()` füllt ein struct aus der Kommandozeile (docs/spec.md §4.6g). Ein Feld ohne Vorgabe ist ein Argument, eines mit Vorgabe eine Option: so braucht kein Feld eine Markierung, und der Kommentar darüber ist der Hilfetext. Bewusst ohne Kurzformen und ohne Abkürzungen.
+
 ---
 
 ## 5. Komplettes Beispiel: `kino.dif`

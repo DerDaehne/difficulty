@@ -32,11 +32,17 @@ struct Field {
 	[]str given = []
 }
 
+struct Command {
+	str name
+	str help
+}
+
 struct Line {
 	str program
 	[]str args
 	str about = ""
 	[]Field fields = []
+	[]Command commands = []
 }
 
 // A line of the help: a name and what it means.
@@ -261,6 +267,26 @@ str Field.option(): "--" + self.name
 	return if self.both: [self.option(), "--no-" + self.name] else: [self.option()]
 }
 
+// ---- commands ----
+
+// Takes the command in front of the other arguments; the line is then about this command.
+str!Err Line.take_command(mut self) {
+	str name = self.args.first() ?? ""
+	if self.asks_for_help() && name.starts_with("-"): return err Help(self.help_text())
+	[]str names = self.commands.map(Command c: c.name)
+	if self.args.is_empty(): return err Wrong("a command is missing: {listed(names)}")
+	int k = names.index_of(name) ?? -1
+	if k < 0 {
+		str way = did_you_mean(name, names) ?? "the commands are " + names.join(", ")
+		return err Wrong("there is no command {code(name)}; {way}")
+	}
+	self.about = self.commands[k].help
+	self.program += " " + name
+	self.args = self.args.slice(1)
+	self.commands = []
+	return name
+}
+
 // ---- messages ----
 
 str Field.label(): if self.is_option: "`{self.option()}`" else: "the argument `{self.name}`"
@@ -369,7 +395,7 @@ str Line.usage() {
 	str text = self.program
 	if self.fields.any(Field f: f.is_option): text += " [options]"
 	for Field field in self.fields: if !field.is_option: text += " " + field.place()
-	return text
+	return if self.commands.is_empty(): text else: text + " <command>"
 }
 
 // An argument in the usage: `<name>`, `[name]` if it may be missing, `[name...]` for the rest.
@@ -382,11 +408,16 @@ str Line.help_text() {
 	[]Row arguments = self.fields.filter(Field f: !f.is_option).map(Field f: f.row())
 	[]Row named = self.fields.filter(Field f: f.is_option).map(Field f: f.row())
 	named.push(Row{name: "-h, --help", help: "show this help"})
-	int width = column([arguments, named])
+	[]Row commands = self.commands.map(Command c: Row{name: c.name, help: c.help})
+	int width = column([arguments, named, commands])
 	str text = wrapped("Usage: " + self.usage(), WIDTH - 7).join("\n       ") + "\n"
 	if self.about != "": text += "\n" + wrapped(self.about, WIDTH).join("\n") + "\n"
 	text += section("Arguments", arguments, width)
+	text += section("Commands", commands, width)
 	text += section("Options", named, width)
+	if !commands.is_empty() {
+		text += "\n`{self.program} <command> --help` shows what a command takes.\n"
+	}
 	return text
 }
 

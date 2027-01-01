@@ -1,0 +1,62 @@
+// A list of things to do in the file tasks.txt:
+//   dif run examples/tasks.dif add "water the plants" --urgent
+//   dif run examples/tasks.dif --help
+use std.cli
+use std.io
+use std.os
+
+const str FILE = "tasks.txt"
+
+// Keeps a list of things to do in tasks.txt.
+enum Command {
+	// add a task to the end
+	Add(New task)
+	// show the tasks with their numbers
+	List(Filter filter)
+	// remove a finished task
+	Done(Finished finished)
+}
+
+struct New {
+	// what to do
+	str text
+	// put an exclamation mark in front
+	bool urgent = false
+}
+
+struct Filter {
+	// show only tasks with this word
+	?str word
+}
+
+struct Finished {
+	// the number that `list` shows
+	int number
+}
+
+[]str!io.IoErr tasks() {
+	[]str!io.IoErr found = io.read_lines(FILE)
+	if found == err io.IoErr.NotFound(FILE): return []
+	return found
+}
+
+void!io.IoErr main() {
+	Command command = cli.options()
+	[]str all = try tasks()
+	switch command {
+	case Add(task):
+		all.push(if task.urgent: "! " + task.text else: task.text)
+		try io.write_lines(FILE, all)
+	case List(filter):
+		for int i, str task in all {
+			if task.contains(filter.word ?? ""): print("{i + 1} {task}")
+		}
+	case Done(finished):
+		if !(1 <= finished.number <= all.len()) {
+			io.eprint("there is no task {finished.number}")
+			os.exit(1)
+		}
+		print("done: {all.remove(finished.number - 1)}")
+		try io.write_lines(FILE, all)
+	}
+}

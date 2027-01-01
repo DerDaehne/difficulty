@@ -432,6 +432,7 @@ struct FieldInfo<'a> {
 
 struct VariantInfo<'a> {
     name: &'a str,
+    pos: Pos,
     fields: Vec<(Ty, &'a str)>,
 }
 
@@ -1285,6 +1286,7 @@ impl<'a> Checker<'a> {
                 .collect();
             variants.push(VariantInfo {
                 name: &v.name,
+                pos: v.pos,
                 fields,
             });
         }

@@ -154,18 +154,22 @@ impl<'a> Checker<'a> {
         let variants = vec![
             VariantInfo {
                 name: "NotFound",
+                pos,
                 fields: strs(&["path"]),
             },
             VariantInfo {
                 name: "NoPermission",
+                pos,
                 fields: strs(&["path"]),
             },
             VariantInfo {
                 name: "InvalidUtf8",
+                pos,
                 fields: strs(&["path"]),
             },
             VariantInfo {
                 name: "Other",
+                pos,
                 fields: strs(&["path", "reason"]),
             },
         ];

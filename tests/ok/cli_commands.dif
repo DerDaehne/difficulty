@@ -1,0 +1,61 @@
+use std.cli
+
+// Keeps a box.
+enum Command {
+	Open
+	// put things into it
+	PutIn(Things things)
+	// the comment of the struct wins in the help of the command
+	Count(Counting counting)
+	Empty(Counting counting)
+}
+
+struct Things {
+	[]str things
+	bool gently = false
+}
+
+// Counts what is in the box.
+struct Counting {
+	int from = 0
+}
+
+void show([]str args) {
+	Command!cli.Err read = cli.parse(args)
+	switch read {
+	case ok command: print("{args} {command}")
+	case err e: print("{args} {nameless(e.text())}")
+	}
+}
+
+// The program has another name in each test that runs it.
+str nameless(str text) {
+	Command!cli.Err help = cli.parse(["-h"])
+	switch help {
+	case err Help(own): return text.replace(own.split(" ")[1] + " ", "main ")
+	default: return text
+	}
+}
+
+void main() {
+	show(["open"])
+	show(["put-in"])
+	show(["put-in", "a", "--gently", "--", "-b"])
+	show(["count", "--from", "-3"])
+	show(["empty"])
+	show([])
+	show([""])
+	show(["Open"])
+	show(["opne"])
+	show(["close\u{1b}"])
+	show(["--gently", "put-in"])
+	show(["--", "open"])
+	show(["open", "x"])
+	show(["open", "--from", "1"])
+	show(["put-in", "--gentle"])
+	show(["--nothing", "--help"])
+	show(["open", "--help"])
+	show(["put-in", "--help"])
+	show(["count", "-h"])
+	show(["cuont", "-h"])
+}

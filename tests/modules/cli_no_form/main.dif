@@ -35,6 +35,14 @@ struct Order {
 	bool json = false
 }
 
+enum Command {
+	Start(int after)
+	Stop(Names names, Order order)
+	StartAll
+	Startall
+	Format(Color color)
+}
+
 struct Names {
 	bool cache = true
 	bool no_cache = false
@@ -46,8 +54,9 @@ void main() {
 	Types types = cli.options()
 	Order order = cli.options()
 	Names!cli.Err names = cli.parse([])
+	Command command = cli.options()
 	int number = cli.options()
 	process.Output output = cli.options()
 	process.Err other = cli.options()
-	print("{types} {order} {names} {number} {output} {other}")
+	print("{types} {order} {names} {command} {number} {output} {other}")
 }

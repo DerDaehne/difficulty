@@ -300,3 +300,59 @@ fn a_field_without_a_form_is_named_with_the_reason() {
         "`help` has the name of the option that shows the help"
     );
 }
+
+#[test]
+fn the_example_keeps_a_list_with_its_commands() {
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/tasks.dif");
+    let dir = folder("tasks");
+    let _ = std::fs::remove_file(dir.join("tasks.txt"));
+    let tasks = |args: &[&str]| {
+        let mut dif = dif_command::dif();
+        let dif = dif.arg("run").arg(&example).args(args);
+        result(dif.current_dir(&dir).output().unwrap())
+    };
+    let prints = |text: &str| (text.to_string(), String::new(), Some(0));
+    let fails = |text: &str, code| (String::new(), text.to_string(), Some(code));
+    assert_eq!(tasks(&["add", "buy milk"]), prints(""));
+    assert_eq!(tasks(&["add", "--urgent", "sleep"]), prints(""));
+    assert_eq!(tasks(&["list"]), prints("1 buy milk\n2 ! sleep\n"));
+    assert_eq!(tasks(&["done", "1"]), prints("done: buy milk\n"));
+    assert_eq!(tasks(&["list", "milk"]), prints(""));
+    assert_eq!(tasks(&["done", "2"]), fails("there is no task 2\n", 1));
+    let missing = "tasks: a command is missing: add, list or done\n";
+    assert_eq!(tasks(&[]), fails(missing, 2));
+    let usage = "tasks: the argument `text` is missing; usage: tasks add [options] <text>\n";
+    assert_eq!(tasks(&["add"]), fails(usage, 2));
+}
+
+#[test]
+fn the_help_of_an_enum_on_one_line_is_not_that_of_its_first_command() {
+    let declaration = "\n// Opens and closes.\nenum Options { Open, Close }";
+    let help = description("one-line", declaration);
+    assert!(
+        help.starts_with("\nOpens and closes.\n\nCommands:\n  open\n  close\n"),
+        "{help}"
+    );
+}
+
+#[test]
+fn a_line_of_the_help_holds_80_characters_and_not_81() {
+    let (full, long) = ("ä".repeat(39) + " " + &"b".repeat(40), "c".repeat(41));
+    let comment = format!(
+        "\n// {full} {} {long}\nstruct Options {{\n}}",
+        "d".repeat(39)
+    );
+    let help = description("width", &comment);
+    let want = format!("\n{full}\n{}\n{long}\n\nOptions:\n", "d".repeat(39));
+    assert!(help.starts_with(&want), "{help}");
+}
+
+#[test]
+fn values_from_the_command_line_replace_the_default_of_a_list() {
+    let (out, err, code) = run(
+        &program("list", FOLDERS),
+        &["--without", "a", "--without=b"],
+    );
+    assert_eq!((err.as_str(), code), ("", Some(0)));
+    assert!(out.contains("without: [\"a\", \"b\"]"), "{out}");
+}

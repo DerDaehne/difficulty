@@ -10,7 +10,11 @@ R28.no_cli_form main.dif:26:6 | give the field another name
 R28.no_cli_form main.dif:31:6 | move `second` in front of `first`, or give it a default, which makes it an option
 R28.no_cli_form main.dif:33:7 | move `rest` to the end
 R28.no_cli_form main.dif:34:6 | move `rest` to the end
-R28.no_cli_form main.dif:40:7 | give one of them another name
-R28.no_cli_form main.dif:42:6 | give one of them another name
-R28.no_cli_form main.dif:49:15 | declare a struct with a field for each argument and option
-R28.no_cli_form main.dif:51:22 | declare a struct with a field for each argument and option
+R28.no_cli_form main.dif:39:2 | give it a struct with a field for each argument and option
+R28.no_cli_form main.dif:40:2 | give it a struct with a field for each argument and option
+R28.no_cli_form main.dif:42:2 | rename one of them
+R28.no_cli_form main.dif:43:2 | give it a struct with a field for each argument and option
+R28.no_cli_form main.dif:48:7 | give one of them another name
+R28.no_cli_form main.dif:50:6 | give one of them another name
+R28.no_cli_form main.dif:58:15 | declare a struct with a field for each argument and option
+R28.no_cli_form main.dif:60:22 | give it a struct with a field for each argument and option
