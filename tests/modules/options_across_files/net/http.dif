@@ -1,0 +1,27 @@
+// the same names as in main.dif, with other values
+const int LIMIT = 30
+
+pub enum Mode {
+	Fast
+	Slow(int seconds)
+}
+
+pub struct Conn {
+	str host
+}
+
+int start(): 7
+
+int next_port(int base): base + 1
+
+pub str open(str host, int port = next_port(LIMIT), int limit = LIMIT, Mode mode = Slow(start())): "{host} {port} {limit} {mode}"
+
+str Conn.ask(str path = "/", int times = start()): "{self.host}{path} {times}"
+
+[]T none_yet[T](): []
+
+pub []T repeated[T](T x, int count = start() - 5, []T before = none_yet()) {
+	[]T xs = before
+	for int i in range(count): xs.push(x)
+	return xs
+}

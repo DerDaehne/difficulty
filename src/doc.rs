@@ -320,9 +320,9 @@ fn similar(name: &str) -> Option<String> {
     nearest(name, &known).map(|near| format!("`{near}`"))
 }
 
-/// `closest` is careful with names of three letters, a program has names of its own. Here every name
+/// `closest` is careful with names of three letters, a program has names of its own. Where every name
 /// is known, so one slip is enough for a suggestion at any length.
-fn nearest<'b>(name: &str, known: &[&'b str]) -> Option<&'b str> {
+pub(crate) fn nearest<'b>(name: &str, known: &[&'b str]) -> Option<&'b str> {
     let one_slip = known.iter().find(|k| is_one_slip(name, k));
     one_slip
         .copied()
@@ -342,5 +342,18 @@ fn is_one_slip(a: &str, b: &str) -> bool {
     match (&a[..], &b[..]) {
         ([a1, a2], [b1, b2]) => (a1, a2) == (b2, b1),
         _ => a.len() <= 1 && b.len() <= 1,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_signature_shows_the_defaults_of_its_options() {
+        let wait = "str wait(str host, int seconds = 5, int(int) next = int x: x + 1)";
+        let src = format!("struct Conn {{\n\tint n\n}}\n\npub {wait}: host\n");
+        let groups = public_groups(&src, &std_text::parsed("net", &src));
+        assert_eq!(groups[0].entries[0].signature, wait);
     }
 }

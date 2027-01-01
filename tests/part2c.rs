@@ -1035,7 +1035,7 @@ fn format_colon_outside_brackets_and_runes() {
     let prog = |line: &str| format!("{head}    {line}\n}}\n");
     assert_eq!(
         diags(&prog(r#"print("{f(a: n)}")"#)),
-        ["8:15 R25 `f` cannot take an argument by name (`a:`) | f(n)"]
+        ["8:15 R25 `a` is an argument of `f`, so its value stands without the name | f(n)"]
     );
     let methods = "format with methods: x.fixed(2), n.pad(3, '0'), s.pad_left(8); \
                    put other values in a str variable first";

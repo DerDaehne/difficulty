@@ -1792,6 +1792,10 @@ impl<'a> Parser<'a> {
             if !self.type_top(&mut t, nested) {
                 return false;
             }
+            self.no_default(
+                "a function type",
+                "remove the default; a function with options fits too, and they take their defaults",
+            );
             ps.push(format!("{}{t}", if m { "mut " } else { "" }));
             if !self.is_op(",") {
                 break;
@@ -3928,7 +3932,7 @@ impl<'a> Parser<'a> {
 
     fn primary(&mut self) -> Expr {
         let p = self.pos();
-        if self.short_lit_ahead() {
+        if self.short_lit_in_value() {
             return self.short_lit();
         }
         if let Some(name_only) = self.lit_ahead() {
@@ -4061,7 +4065,7 @@ impl<'a> Parser<'a> {
         e
     }
 
-    /// `= value` after a parameter name (R25).
+    /// `= value` behind a parameter makes it an option (R25).
     fn param_default(&mut self) -> Option<Box<Expr>> {
         if !self.is_op("=") {
             return None;
@@ -4226,6 +4230,10 @@ impl<'a> Parser<'a> {
                     let Some((n, p)) = self.name() else {
                         return self.bail();
                     };
+                    self.no_default(
+                        &format!("the variant `{vname}`"),
+                        "remove the default; a struct with field defaults can be the value of a variant",
+                    );
                     fields.push(Param {
                         ty,
                         name: n,
@@ -5580,7 +5588,7 @@ impl<'a> Parser<'a> {
         let empty = *self.peek_n(k + 1) == Tok::Op(")");
         let named = |j: usize| {
             matches!(self.peek_n(j), Tok::Ident(_))
-                && matches!(self.peek_n(j + 1), Tok::Op("," | ")"))
+                && matches!(self.peek_n(j + 1), Tok::Op("," | ")" | "="))
         };
         if !(empty
             || *self.peek_n(k + 1) == Tok::Kw("mut")
@@ -5698,6 +5706,7 @@ impl<'a> Parser<'a> {
             let Some((name, pos)) = self.name() else {
                 break;
             };
+            self.no_default_in_literal();
             params.push(Param {
                 ty,
                 name,

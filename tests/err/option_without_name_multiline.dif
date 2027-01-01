@@ -1,0 +1,11 @@
+// expect: error[R25] 8:3
+int f(int a, int b = 1, int c = 2) {
+	return a + b + c
+}
+void main() {
+	print(f(
+		1, // one
+		2, // two
+		c: 3, // three
+	))
+}

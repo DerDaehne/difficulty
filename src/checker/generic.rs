@@ -1029,6 +1029,8 @@ impl<'a> Checker<'a> {
 
     /// `(parameter, argument)` pairs of a call by position and name.
     fn arg_pairs(params: &[Param], args: &'a [Expr]) -> Vec<(usize, &'a Expr)> {
+        let arguments = (0..params.len()).filter(|&k| params[k].default.is_none());
+        let arguments: Vec<usize> = arguments.collect();
         let mut out = Vec::new();
         for (k, a) in args.iter().enumerate() {
             match &a.kind {
@@ -1037,8 +1039,7 @@ impl<'a> Checker<'a> {
                         out.push((j, &**v));
                     }
                 }
-                _ if k < params.len() => out.push((k, a)),
-                _ => {}
+                _ => out.extend(arguments.get(k).map(|&j| (j, a))),
             }
         }
         out
@@ -1499,6 +1500,9 @@ impl<'a> Checker<'a> {
             self.old_form(id, span, &shape, &pairs, &told, &binds);
         }
         let open = untold(&binds);
+        if !open.is_empty() && self.lacks_an_argument(e, g, args) {
+            return (Ty::Err, Val::Runtime);
+        }
         if let Some(&i) = open.first() {
             // the function literal for the block would tell it
             let func = matches!(pats.last(), Some(Pat::Func(..)));
@@ -1957,7 +1961,8 @@ impl<'a> Checker<'a> {
         };
         let names: Vec<&str> = g.tparams.iter().map(|p| p.name.as_str()).collect();
         let n = names.len();
-        let params: Vec<&str> = g.params.iter().map(|p| p.ty.name.as_str()).collect();
+        let arguments = g.params.iter().filter(|p| p.default.is_none());
+        let params: Vec<&str> = arguments.map(|p| p.ty.name.as_str()).collect();
         let fty = format!("{}({})", g.ret.name, params.join(","));
         let home = self.module_at(g.pos);
         let shape = Shape {

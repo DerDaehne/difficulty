@@ -42,6 +42,7 @@ fn ids_in_sources() -> BTreeSet<String> {
         "generics",
         "lib",
         "checker/modules",
+        "checker/options",
         "checker/typedef",
         "checker/extern_fn",
         "parser/extern_block",
@@ -290,30 +291,27 @@ fn named_argument_fixes_are_safe() {
             .map(|d| (d.id, d.fix.is_some()))
             .collect::<Vec<_>>()
     };
-    let head = "int f(int a, int b, int d) {\n    return a + b + d\n}\n";
+    let head = "int f(int a, int b, int d = 0) {\n    return a + b + d\n}\n";
     let call = |c: &str| format!("{head}void main() {{\n    print({c})\n}}\n");
-    // comments and line breaks between the arguments: no fix, the hint still shows the list
-    let multi = call("f(\n        1, // one\n        d: 7, // seven\n        b: 5 // five\n    )");
-    assert_eq!(ids(&multi), [("R25.named_argument", false)]);
-    let d = dif::check_source(&multi).remove(0);
-    assert_eq!(d.hint.as_deref(), Some("f(1, 5, 7)"));
-    assert_eq!(
-        ids(&call("f(1, d: 7, b: 5)")),
-        [("R25.named_argument", true)]
-    );
     assert_eq!(
         ids(&call("f(a: 4, b: 5, d: 6)")),
         [("R25.named_argument", true)]
     );
-    // a value given twice, an unknown name or a missing value: no fix
-    assert_eq!(ids(&call("f(1, a: 4)")), [("R25.named_argument", false)]);
+    // the fix takes only the name away: a comment behind the value stays
+    let multi = "f(\n        1, // one\n        b: 5, // five\n        d: 7 // seven\n    )";
+    assert_eq!(ids(&call(multi)), [("R25.named_argument", true)]);
+    let between = "f(1, b: // five\n        5)";
+    assert_eq!(ids(&call(between)), [("R25.named_argument", false)]);
+    // another order, a value given twice, a missing value: no fix
+    for unclear in ["f(b: 4, a: 5)", "f(1, a: 4)", "f(b: 4)"] {
+        assert_eq!(ids(&call(unclear)), [("R25.named_argument", false)]);
+    }
+    assert_eq!(ids(&call("f(1, 2, c: 4)")), [("R25.unknown_option", false)]);
+    // an argument goes in front of an option only where no comment is lost
+    assert_eq!(ids(&call("f(1, d: 4, 5)")), [("R25.option_first", true)]);
     assert_eq!(
-        ids(&call("f(1, c: 4, d: 5)")),
-        [("R25.named_argument", false)]
+        ids(&call("f(1, d: 4, // four\n        5)")),
+        [("R25.option_first", false)]
     );
-    assert_eq!(ids(&call("f(b: 4)")), [("R25.named_argument", false)]);
-    // a positional argument after a named one: no fix
-    assert_eq!(ids(&call("f(1, b: 4, 5)")), [("R25.named_argument", false)]);
-    // too few without names and without defaults is no R25
     assert_eq!(ids(&call("f(1)")), [("R8.arg_count", false)]);
 }

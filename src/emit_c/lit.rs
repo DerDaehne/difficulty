@@ -246,12 +246,22 @@ impl<'a> Emitter<'a> {
                 return String::new();
             };
             let (ret, ps) = self.info.ftys[fi as usize].clone();
-            let names: Vec<String> = (0..ps.len()).map(|k| format!("a{k}")).collect();
+            let mut names: Vec<String> = (0..ps.len()).map(|k| format!("a{k}")).collect();
             let params: Vec<String> = ps
                 .iter()
                 .zip(&names)
                 .map(|((t, m), n)| format!(", {}{}{n}", self.c_ty(*t), if *m { " *" } else { " " }))
                 .collect();
+            // the options take their defaults (R25)
+            let options: Vec<(Ty, String, String)> = (f.params.iter().enumerate().skip(ps.len()))
+                .map(|(k, p)| (self.ty_of(&p.ty), format!("a{k}"), self.default_value(f, k)))
+                .collect();
+            let given: String = (options.iter())
+                .map(|(t, n, v)| format!("{} {n} = {v}; ", self.c_ty(*t)))
+                .collect();
+            let mut ps = ps;
+            ps.extend(options.iter().map(|o| (o.0, false)));
+            names.extend(options.into_iter().map(|o| o.1));
             let call = format!("{}({})", self.cname(f), names.join(", "));
             // the wrapper owns its arguments, like every function value
             let release: String = (ps.iter().zip(&names).enumerate())
@@ -269,7 +279,7 @@ impl<'a> Emitter<'a> {
                 params.concat()
             );
             let _ = writeln!(self.lit_protos, "{header};");
-            let _ = writeln!(self.lit_defs, "{header} {{ (void)e_; {body} }}");
+            let _ = writeln!(self.lit_defs, "{header} {{ (void)e_; {given}{body} }}");
             self.static_env(&name, &c_string(f.name.as_bytes()));
             self.share(&name, start);
         }

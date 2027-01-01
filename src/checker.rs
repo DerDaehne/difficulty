@@ -28,6 +28,7 @@ mod json;
 pub(crate) mod lit;
 mod missing;
 mod modules;
+mod options;
 mod short;
 use modules::Names;
 mod p2c;
@@ -370,12 +371,6 @@ pub fn check(whole: &Whole, stride: u32) -> (Vec<Diag>, Info, Asked) {
         stride,
         statements: c.statements,
     };
-    // a declaration keeps its defaults while a call still needs them: the call is fixed first
-    for (key, i) in c.default_fixes {
-        if c.named_calls.contains(&key) {
-            c.diags[i].fix = None;
-        }
-    }
     let mut diags = c.diags;
     diags.extend(c.block_diags);
     diags.extend(c.const_diags);
@@ -619,6 +614,8 @@ struct Checker<'a> {
     const_depth: u32,
     const_too_deep: bool,
     in_default: bool,
+    /// The function and the option whose default is checked (R25).
+    option: Option<(usize, &'a Func, &'a Param)>,
     last_callee: Option<usize>,
     facts: Vec<Facts>,
     derived: Option<Vec<Derived>>,
@@ -635,10 +632,6 @@ struct Checker<'a> {
     /// Names declared in the function being checked (for lost changes, R6).
     fn_locals: HashSet<String>,
     diags: Vec<Diag>,
-    /// `R25.default_param` diagnostics with a fix, by declaration (offset of its name), and the
-    /// declarations a call still passes by name: their defaults must stay (R25).
-    default_fixes: Vec<(u32, usize)>,
-    named_calls: HashSet<u32>,
     /// `typedef T Name` (R2): the declarations, the types they stand for once resolved, and
     /// the names being resolved (a name met again there is a cycle).
     typedefs: HashMap<&'a str, &'a TypedefDecl>,
@@ -838,6 +831,7 @@ impl<'a> Checker<'a> {
             const_depth: 0,
             const_too_deep: false,
             in_default: false,
+            option: None,
             last_callee: None,
             facts: Vec::new(),
             derived,
@@ -848,8 +842,6 @@ impl<'a> Checker<'a> {
             complete: HashSet::new(),
             fn_locals: HashSet::new(),
             diags: Vec::new(),
-            default_fixes: Vec::new(),
-            named_calls: HashSet::new(),
             typedefs: HashMap::new(),
             typedef_tys: HashMap::new(),
             typedef_busy: Vec::new(),
@@ -1461,12 +1453,16 @@ impl<'a> Checker<'a> {
             })
             .collect();
         for (ty, d) in list {
-            self.in_default = true;
-            self.statement(false, |c| {
-                c.at_place(ty, d, None);
-            });
-            self.in_default = false;
+            self.default_value(ty, d);
         }
+    }
+
+    fn default_value(&mut self, ty: Ty, d: &'a Expr) {
+        self.in_default = true;
+        self.statement(false, |c| {
+            c.at_place(ty, d, None);
+        });
+        self.in_default = false;
     }
 
     fn cycle(&mut self, name: &str, pos: Pos) {
@@ -1594,7 +1590,14 @@ impl<'a> Checker<'a> {
             .enumerate()
             .map(|(k, p)| {
                 let m = p.mut_pos.is_some() != (Some(k) == toggle);
-                format!("{}{} {}", if m { "mut " } else { "" }, p.ty.name, p.name)
+                let default = (p.default.as_ref()).map(|d| format!(" = {}", flat(self.text(d))));
+                format!(
+                    "{}{} {}{}",
+                    if m { "mut " } else { "" },
+                    p.ty.name,
+                    p.name,
+                    default.unwrap_or_default()
+                )
             })
             .collect();
         let params: Vec<String> = if f.mut_self.is_some() != toggle.is_none() {
@@ -1714,6 +1717,7 @@ impl<'a> Checker<'a> {
         let Some(id) = self.fns.iter().position(|x| std::ptr::eq(x.decl, f)) else {
             return;
         };
+        self.declared_options(id, f);
         let ret = self.fns[id].ret;
         self.cur = Some(id);
         self.fn_locals.clear();
@@ -1728,7 +1732,6 @@ impl<'a> Checker<'a> {
         for (k, (t, name, pos)) in params.into_iter().enumerate() {
             self.declare(name, pos, t, false, Val::Runtime, Some(Slot::Param(k)));
         }
-        self.param_defaults(f);
         let outer = std::mem::take(&mut self.returns);
         self.block(&f.body);
         self.write_hints(Site::Return);
@@ -1789,36 +1792,6 @@ impl<'a> Checker<'a> {
             }
         }
         self.cur = None;
-    }
-
-    /// Parameters have no defaults (R25): one `R25.default_param` per declaration at the
-    /// first `=`, with the parameter list without its defaults as fix.
-    fn param_defaults(&mut self, f: &'a Func) {
-        let cut: Vec<(u32, u32)> = (f.params.iter())
-            .filter_map(|p| {
-                let d = p.default.as_ref()?;
-                Some((p.pos.offset + p.name.len() as u32, d.end))
-            })
-            .collect();
-        let (Some(&(from, _)), Some(&(_, to))) = (cut.first(), cut.last()) else {
-            return;
-        };
-        let mut text = String::new();
-        let mut at = from;
-        for (a, b) in &cut {
-            text.push_str(self.span(at, *a));
-            at = *b;
-        }
-        let eq = from + self.span(from, to).find('=').unwrap_or(0) as u32;
-        let hint = "remove the defaults; for options take a struct with field defaults";
-        let name = (f.params.iter().find(|p| p.default.is_some())).map_or("", |p| p.name.as_str());
-        let msg = format!("the parameter `{name}` has a default value, which does not exist");
-        let d = Diag::new("R25.default_param", self.pos_at(eq), msg)
-            .hint(hint)
-            .fix(from, to, text);
-        let key = self.off(f.pos.offset) as u32;
-        self.default_fixes.push((key, self.diags.len()));
-        self.diags.push(d);
     }
 
     fn lost_in(&self, body: &Block, escape: &[String]) -> Vec<(String, Pos)> {
@@ -2142,6 +2115,9 @@ impl<'a> Checker<'a> {
             } else {
                 self.not_imported(name, pos);
             }
+            return (Ty::Err, Val::Runtime);
+        }
+        if self.default_reads(name, pos) {
             return (Ty::Err, Val::Runtime);
         }
         if self.lacks_use(name) {
@@ -3246,6 +3222,7 @@ impl<'a> Checker<'a> {
                     self.capture_self(Ty::Named(t));
                     (Ty::Named(t), Val::Runtime)
                 }
+                None if self.default_reads("self", e.pos) => (Ty::Err, Val::Runtime),
                 None => {
                     let msg = match self.cur.filter(|_| !self.in_test) {
                         Some(id) => format!(
@@ -4612,7 +4589,7 @@ impl<'a> Checker<'a> {
             (Some(id), Some(d)) => d[id].effect,
             (Some(_), None) => false,
         };
-        if effect {
+        if effect && !self.effect_in_option(e) {
             let msg = format!(
                 "this field default calls `{}`, which has an effect",
                 flat(self.text(e))
@@ -4636,95 +4613,10 @@ impl<'a> Checker<'a> {
         let ps = self.fns[id].params.iter();
         let ps: Vec<_> = ps.map(|p| (p.ty, p.is_mut, p.name.to_string())).collect();
         let decl = self.fns[id].decl;
-        let Some(map) = self.named_args(e, &name, decl, args, &ps) else {
+        let Some(map) = self.given_by_call(e, &name, decl, args, &ps) else {
             return false;
         };
         self.args_map(e, &name, ps, Some(id), map, changeable)
-    }
-
-    /// The arguments of a call to `f`, by position (R25): `(parameter index, argument)`, or
-    /// `None` after an error. A `name: value` argument, or leaving out parameters that still
-    /// have defaults, is one `R25.named_argument` for the call; its fix is the positional list
-    /// in declaration order, with a default's text for a parameter left out.
-    fn named_args(
-        &mut self,
-        e: &'a Expr,
-        name: &str,
-        f: &'a Func,
-        args: &'a [Expr],
-        tys: &[(Ty, bool, String)],
-    ) -> Option<Vec<(usize, &'a Expr)>> {
-        let ps = &f.params;
-        let n = ps.len();
-        let named = |a: &Expr| matches!(a.kind, ExprKind::Named(..));
-        let positional = !args.iter().any(named);
-        let slot = tys.get(args.len()).map(|t| t.0);
-        let types: Vec<Ty> = tys.iter().map(|t| t.0).collect();
-        let is_param =
-            |a: &Expr| matches!(&a.kind, ExprKind::Named(n, _) if ps.iter().any(|p| p.name == *n));
-        if !args.iter().any(is_param) && self.literal_without_types(Ty::Err, name, &types, args) {
-            return None;
-        }
-        if positional && (args.len() == n || self.block_fills(args.len(), n, slot)) {
-            return Some(args.iter().enumerate().collect());
-        }
-        let left_out = args.len() < n && ps[args.len()..].iter().all(|p| p.default.is_some());
-        if positional && !left_out {
-            let s = if n == 1 { "" } else { "s" };
-            let msg = format!("`{name}` takes {n} argument{s}, found {}", args.len());
-            self.err("R8.arg_count", e.pos, msg, None);
-            return None;
-        }
-        // the removed forms: the values in declaration order, if each one is clear
-        let npos = args.iter().take_while(|a| !named(a)).count();
-        let mut vals: Vec<Option<&str>> = vec![None; n];
-        let mut clear = npos <= n;
-        for (k, a) in args.iter().take(npos.min(n)).enumerate() {
-            vals[k] = Some(self.text(a));
-        }
-        for a in &args[npos..] {
-            let ExprKind::Named(nm, v) = &a.kind else {
-                clear = false;
-                continue;
-            };
-            match ps.iter().position(|p| p.name == *nm) {
-                Some(k) if vals[k].is_none() => vals[k] = Some(self.text(v)),
-                _ => clear = false,
-            }
-        }
-        let list: Option<Vec<&str>> = (ps.iter().zip(&vals))
-            .map(|(p, v)| v.or_else(|| p.default.as_ref().map(|d| self.text(d))))
-            .collect();
-        let at = args.iter().find(|a| named(a)).map_or(e.pos, |a| a.pos);
-        let msg = match args.iter().find(|a| named(a)) {
-            Some(a) => by_name(&format!("`{name}`"), a),
-            None => format!(
-                "this call of `{name}` leaves out an argument, but default values do not exist"
-            ),
-        };
-        let d = Diag::new("R25.named_argument", at, msg);
-        let d = match list.filter(|_| clear) {
-            Some(list) => {
-                let list = list.join(", ");
-                let (from, to) = match (args.first(), args.last()) {
-                    (Some(a), Some(b)) => (a.pos.offset, b.end),
-                    _ => (e.end - 1, e.end - 1),
-                };
-                let head = self.span(e.pos.offset, from).trim_end();
-                let d = d.hint(format!("{head}{list})"));
-                // rewriting the list would lose comments and line breaks between the arguments
-                let between = self.span(from, to);
-                if between.contains('\n') || between.contains("//") {
-                    d
-                } else {
-                    d.fix(from, to, list)
-                }
-            }
-            None => d.hint("for options take a struct with field defaults"),
-        };
-        self.named_calls.insert(self.off(f.pos.offset) as u32);
-        self.diags.push(d);
-        None
     }
 
     /// Arguments for parameters `(type, mut, name)`; `callee` is the function, or `None` for a
@@ -4748,12 +4640,12 @@ impl<'a> Checker<'a> {
                 .collect();
             let head = self.span(e.pos.offset, args[0].pos.offset).trim_end();
             let hint = format!("{head}{})", vals.join(", "));
-            self.err(
-                "R25.named_argument",
-                a.pos,
-                by_name(&format!("`{name}`"), a),
-                Some(hint),
-            );
+            let hint = match args.len() == params.len() {
+                true => hint,
+                false => "leave it out, or call the function by its own name".to_string(),
+            };
+            let msg = by_name(&format!("`{name}` is a function value, which"), a);
+            self.err("R25.named_argument", a.pos, msg, Some(hint));
             return false;
         }
         let n = params.len();

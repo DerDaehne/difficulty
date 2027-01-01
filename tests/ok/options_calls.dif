@@ -1,0 +1,127 @@
+// Options of functions and methods (R25): forms of the declaration and of the call.
+const int PORT = 443
+const []str TAGS = ["a", "b"]
+
+enum Level {
+	Low
+	High(int by)
+}
+
+struct Server {
+	str name
+	int load = 0
+}
+
+str connect(str host, int port = PORT, bool tls = true): "{host}:{port} {tls}"
+
+str everything(int n = -1, ?str remark = none, []int xs = [], Level level = Low, []str tags = TAGS): "{n} {remark} {xs} {level} {tags}"
+
+int add(int x, int by = 1) {
+	return x + by
+}
+
+str Server.show(str mark = "-", int width = 3) {
+	return "{mark}{self.name.pad_left(width)}{mark}{self.load}"
+}
+
+void Server.grow(mut self, int by = 10, int times = 1) {
+	self.load += by * times
+}
+
+void fill(mut []int xs, int value = 7, int count = 2) {
+	for int i in range(count) {
+		xs.push(value + i)
+	}
+}
+
+// the option changes its own copy
+[]int longer([]int xs, []int more = [1, 2]) {
+	[]int all = xs
+	for int x in more: all.push(x)
+	return all
+}
+
+int count_down(int n, int step = 1, str trace = "") {
+	if n <= 0 {
+		return trace.len()
+	}
+	return count_down(n - step, step: step, trace: "{trace}.")
+}
+
+int!str parse(str text, int base = 10) {
+	if text == "" {
+		return err "empty"
+	}
+	return text.len() * base
+}
+
+int!str sum(str a, str b) {
+	return add(try parse(a), by: try parse(b, base: 2))
+}
+
+bool over(int n, int limit = 5): n > limit
+
+int apply(int x, int(int) f = int y: y + 1): f(x)
+
+void note(str what, int n = 0): print("note {what} {n}")
+
+void later() {
+	defer note("end", n: add(1))
+	defer note("end")
+	note("start")
+}
+
+void main() {
+	print(connect("a.de"))
+	print(connect("a.de", tls: false))
+	print(connect("a.de", tls: false, port: 80))
+	print(everything())
+	print(everything(xs: [1, 2], level: High(3), remark: "x", n: 4))
+	print(everything(level: Level.High(1), tags: []))
+	print(connect(
+		"b.de",
+		port: add(1, by: 2), // behind an option
+		tls: over(1),
+	))
+
+	Server s = Server{name: "s"}
+	s.grow()
+	s.grow(times: 3, by: 2)
+	print(s.show())
+	print(s.show(width: 1, mark: "*"))
+	print("in text {s.show(width: 4)} {add(1, by: 5)} {add(1)}")
+
+	[]int xs = []
+	fill(mut xs)
+	fill(mut xs, count: 1, value: 0)
+	print(xs)
+	print("{longer(xs)} {longer(xs, more: xs)} {xs}")
+
+	print("{count_down(5)} {count_down(5, step: 2)}")
+	print(sum("ab", "c"))
+	print(sum("ab", ""))
+	print(add(1, by: parse("") ?? 40))
+
+	if over(6) {
+		print("over")
+	}
+	if over(6, limit: 9): print("never")
+	while over(xs.len(), limit: 2) {
+		_ = xs.pop()
+	}
+	for int x in longer(xs, more: [9]) {
+		print(x)
+	}
+	switch add(1, by: 1) {
+		case 2: print("two")
+		default: print("other")
+	}
+	int chosen = if over(1, limit: 0): add(1, by: 9) else: add(1)
+	print(chosen)
+
+	print(apply(1))
+	print(apply(1, f: int y: y * 10))
+	print(apply(1, f: int y { return y - 1 }))
+	print(apply(1, f: add))
+	later()
+}

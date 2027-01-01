@@ -505,8 +505,13 @@ fn blocks(items: &mut [Item]) {
             items[open + 1].after_nl = true;
         }
     }
-    // inner bodies first
-    for chain in bodies.values().rev() {
+    // inner bodies first, also those in a header: the literal in `int f(int(int) g = int x: x): …`
+    let mut chains: Vec<&Vec<(usize, usize)>> = bodies.values().collect();
+    chains.sort_by_key(|chain| {
+        let open = &items[chain[0].0];
+        open.body().map_or(open.from, |b| b.head)
+    });
+    for chain in chains.into_iter().rev() {
         match items[chain[0].0].body() {
             Some(body) => note_chain(items, chain, body),
             None => note_case(items, chain[0]),
@@ -566,8 +571,9 @@ fn head_of_switch(items: &[Item], (open, close): (usize, usize), body: Body) -> 
 }
 
 fn header_breaks(items: &[Item], head: u32, open: usize) -> bool {
-    let header = items[..open].iter().rev().take_while(|i| i.from > head);
-    items[open].breaks > 0 || header.into_iter().any(|i| i.breaks > 0 || i.is_comment())
+    let starts = |i: &Item| i.from == head && i.end > i.from;
+    let start = items[..open].iter().rposition(starts);
+    items[open].breaks > 0 || !on_one_line(items, start.unwrap_or(0), open, |_| false)
 }
 
 /// A comment above the next case that does not stand in its column belongs to this case.

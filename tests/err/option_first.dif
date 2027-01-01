@@ -1,0 +1,6 @@
+// expect: error[R25] 5:16
+int f(int a, int b = 2): a * 10 + b
+
+void main() {
+	print(f(b: 3, 1))
+}

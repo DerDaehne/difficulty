@@ -341,7 +341,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R8.add_needs_number` |  | `add` needs number values, found … |
 | `R8.alt_holds` |  | `…` holds …, but the cause is … |
 | `R8.alt_values` |  | `…` has … values, but the cause is one |
-| `R8.arg_count` |  | `…` takes … argument(s), found … |
+| `R8.arg_count` |  | `…` takes … argument(s), found … (this call of `…` gives no value for `…`) |
 | `R8.assign_fn` |  | cannot assign to function `…` |
 | `R8.binary_types` | ja | cannot apply `…` to … and … |
 | `R8.branch_types` |  | the branches of if (the cases of switch) give … and … |
@@ -460,8 +460,16 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R28.no_text_value` |  | `…` has no value to put into text |
 | `R23.not_a_call` |  | defer takes a call, not … |
 | `R23.try` |  | defer cannot use `try`: `…` runs when the block ends and cannot leave the function there |
-| `R25.default_param` | ja | the parameter `…` has a default value, which does not exist |
-| `R25.named_argument` | ja | `…` cannot take an argument by name (`…:`) (this call of `…` leaves out an argument, but default values do not exist) |
+| `R25.default_effect` |  | the default of `…` calls `…`, which has an effect |
+| `R25.default_reads_param` |  | the default of `…` reads `…`, but a default sees no parameter |
+| `R25.mut_option` |  | `…` is `mut`, so every call gives a variable for it and it cannot have a default |
+| `R25.named_argument` | ja | `…` is an argument of `…`, so its value stands without the name (`…` is a function value, which cannot take an argument by name) (this call cannot take an argument by name) |
+| `R25.no_options` |  | `…` has a default, but … has no options |
+| `R25.option_first` | ja | `…` is an argument of `…`, but its value stands behind the option `…:` |
+| `R25.option_order` | ja | the argument `…` of `…` stands behind the option `…` |
+| `R25.option_twice` |  | the option `…` is given twice, first at … |
+| `R25.option_without_name` | ja | `…` is an option of `…`, so its value needs the name (this value is an option of `…`, so it needs the name of one) |
+| `R25.unknown_option` |  | `…` has no option `…` |
 | `R26.block_argument` | ja | the block after the call of `…` is not an argument |
 | `R26.function_not_value` |  | `…` is a function and can only be called or passed as an argument |
 | `R26.literal_return_type` | ja | this function literal names its return type `…`, but its place already tells it (oder: `the value it returns already tells it`, `it returns no value`) |
@@ -746,7 +754,8 @@ try_expr = "try" postfix [ try_or ] ;          (* R12 *)
 suffix   = "(" [ args ] ")" | "[" expr "]" | "." IDENT ;
 postfix  = primary { suffix } ;
 args     = arg { "," arg } [ "," ] ;
-arg      = [ "mut" ] expr | func_lit ;               (* nach mut steht ein Ort (place, R3); R6; func_lit: R26 *)
+arg      = [ "mut" ] expr | func_lit                 (* nach mut steht ein Ort (place, R3); R6; func_lit: R26 *)
+         | IDENT ":" ( expr | func_lit ) ;           (* eine Option, R25 *)
 primary  = INT | FLOAT | STRING | RUNE | "true" | "false" | IDENT | "self" | "(" expr ")"
          | struct_lit | variant_val | if_expr | switch_expr | "none" | err_val | some_val
          | list_lit | map_lit ;   (* R5, R7, R15, R12, R30 *)
@@ -800,7 +809,7 @@ elem_type  = [ "?" ] base_type | "(" type ")" ;         (* []?int: Liste von ?in
 func_decl  = type IDENT "(" [ params ] ")" func_body ;
 func_body  = block | ":" expr | ":" simple | ":" gives ;   (* expr: der Rückgabewert; simple bei void, R3; gives bei void!E, R26 *)
 params     = param { "," param } [ "," ] ;
-param      = [ "mut" ] type IDENT | func_type IDENT ;   (* mut: R6; func_type: R26 *)
+param      = [ "mut" ] type IDENT | type IDENT "=" expr ;   (* mut: R6; mit Vorgabe eine Option: R25 *)
 var_decl   = [ "const" ] type IDENT "=" expr ;
 typedef_decl = "typedef" type IDENT ;                 (* zweiter Name für einen Typ *)
 ```
@@ -3268,61 +3277,80 @@ main.dif:3:8: error[R6]: `xs` is changed but never read afterwards
 
 *Ausarbeitung mit v0.2.*
 
-### R25 — Argumente der Reihe nach
+### R25 — Argumente und Optionen
 
-**Regel.** Argumente stehen in der Reihenfolge der Parameter. Es gibt keine benannten Argumente und keine Defaults; Optionen sind ein struct mit Feld-Defaults (R5).
+**Regel.** Ein Parameter ohne Vorgabe ist ein Argument: Es steht im Aufruf an seinem Platz, ohne Namen. Ein Parameter mit Vorgabe (`int port = 443`) ist eine Option: Sie darf im Aufruf fehlen und steht sonst immer mit ihrem Namen, hinter den Argumenten, in beliebiger Reihenfolge. Es gibt je Parameter genau eine Schreibweise. Dieselbe Regel gilt für die Felder einer Kommandozeile (`std.cli`).
 
-**Grammatik:** `param` (R2) und `arg` (§2). Der Parser liest `name: wert` in einer Argumentliste und `= wert` hinter einem Parameter nur noch, damit der Checker sie melden kann.
+**Grammatik:** `param` (R2) und `arg` (§2).
 
-- **Optionen.** Wer einer Funktion viele Einstellungen mit sinnvollen Werten übergeben will, nimmt ein struct, dessen Felder Defaults haben, und nennt im Literal nur, was abweicht: `connect(Conn{host: "a.de", tls: true})`.
-- **Die entfallene Deklaration.** Ein Parameter mit Default ist `R25` am ersten `=`, ID `R25.default_param`, eine Meldung je Deklaration, Meldung `` the parameter `…` has a default value, which does not exist ``, Hinweis `remove the defaults; for options take a struct with field defaults`. Fix: die Parameterliste ohne Defaults.
-- **Der entfallene Aufruf.** Ein Argument `name: wert` oder, solange die Deklaration noch Defaults trägt, ein Aufruf, der Parameter am Ende weglässt, ist `R25` am ersten Namen bzw. am Aufruf, ID `R25.named_argument`, eine Meldung je Aufruf, Meldung `` `…` cannot take an argument by name (`…:`) ``. Steht jeder Wert fest, ist der Hinweis der Aufruf mit der positionalen Liste in der Reihenfolge der Deklaration, für einen weggelassenen Parameter mit dem Text seines Defaults (`connect("a.de", tls: true)` → `connect("a.de", PORT, true)`; Defaults waren Konstanten, ihr Text gilt an der Aufrufstelle). Diese Liste ist auch der Fix, außer die Argumente stehen über mehrere Zeilen oder enthalten einen Kommentar, der verloren ginge. Der Fix von `R25.default_param` gilt erst, wenn kein Aufruf der Funktion mehr `R25.named_argument` meldet; so gehen keine Defaults verloren, die ein Aufruf noch braucht (ein verschachtelter Aufruf folgt in der nächsten Runde von `dif fix`, ein Aufruf über mehrere Zeilen von Hand). Ein unbekannter Name, ein Wert für denselben Parameter zweimal, ein fehlender Wert ohne Default haben dieselbe ID ohne Fix, Hinweis `for options take a struct with field defaults`. Ein Name am Aufruf eines Funktionswerts (R26) oder einer eingebauten Funktion hat dieselbe ID ohne Fix; der Hinweis ist der Aufruf ohne Namen (`f(1, 2)`) bzw. der Wert (`pass it by position: 1`).
-- Nach einer dieser Meldungen gilt die Deklaration bzw. der Aufruf als aufgelöst: es folgt keine weitere Meldung daraus. `dif fix` wendet die Fixes in Runden an (erst die Aufrufe, dann die Deklaration); das Ergebnis ist ein gültiges positionales Programm mit derselben Ausgabe, außer ein Aufruf über mehrere Zeilen bleibt für die Hand stehen. Das Options-struct entwirft ein Mensch oder Agent (Name, Felder); der Hinweis nennt es nur.
+- **Wo.** Optionen haben Funktionen und Methoden mit eigenem Namen und Rumpf, auch generische und `pub`-Funktionen anderer Module. Funktionsliterale, Funktionstypen, Varianten und Funktionen in `extern` haben keine, ebenso die eingebauten Funktionen.
+- **Deklaration.** Optionen stehen hinter den Argumenten. Ein `mut`-Parameter ist immer ein Argument: Jeder Aufruf nennt den Ort, der sich ändert (R6).
+- **Vorgabe.** Was als Default eines Feldes erlaubt ist (R5), ist es auch hier: Konstanten und Aufrufe ohne Wirkung (R13). Die Stelle gibt den Typ (`none`, `[]`, eine Variante ohne ihren `enum`). Die Vorgabe wird mit den Namen der Datei der Deklaration gelesen, auch denen ohne `pub`, nie mit denen des Aufrufers. Sie sieht weder andere Parameter noch `self`; wer davon abhängt, nimmt `?T` mit `none` und wählt den Wert im Rumpf. In einer generischen Funktion passt die Vorgabe zu jedem `T` (`none`, `[]`); sie legt `T` nie fest, das tun die Argumente, die geschriebenen Optionen und die Stelle des Aufrufs (R27).
+- **Auswertung (R29).** Der Aufruf wertet aus, was er schreibt, von links nach rechts, so wie es dasteht; danach die Vorgaben der Optionen, die fehlen, in der Reihenfolge der Deklaration. Eine Vorgabe wird bei jedem Aufruf neu berechnet, der sie braucht, und bei keinem anderen. Bei `defer` (R23) gehört das Geschriebene zum `defer`, die Vorgaben werden berechnet, wenn der Aufruf läuft; weil sie keine Wirkung haben und nur Konstanten sehen, ist ihr Wert derselbe. Bricht eine Vorgabe ab, nennt die Meldung ihre Stelle in der Deklaration.
+- **Als Wert (R26).** Der Funktionstyp einer Funktion mit Optionen hat nur ihre Argumente: `twice` mit `int twice(int x, int by = 2)` ist ein `int(int)`. Jeder Aufruf des Werts nimmt die Vorgaben. Wer eine Option setzen will, schreibt ein Literal: `int x: twice(x, by: 3)`.
+- **Struct mit Optionen.** Ein struct mit Feld-Defaults als Argument bleibt erlaubt und lohnt sich, wo dieselben Einstellungen durch mehrere Funktionen gehen. Für eine einzelne Funktion sind Optionen der Weg.
+
+**Meldungen zur Deklaration**, je eine:
+
+- `R25.option_order` am Argument, das hinter einer Option steht. Hinweis und Fix: die Parameterliste mit den Argumenten zuerst.
+- `R25.mut_option` am `mut` eines Parameters mit Vorgabe. Aufrufe, die diese Option setzen, melden nichts weiter.
+- `R25.default_reads_param` am Namen eines Parameters oder an `self` in einer Vorgabe.
+- `R25.default_effect` an einem Aufruf mit Wirkung in einer Vorgabe.
+- `R25.no_options` am `=` hinter einem Parameter eines Funktionsliterals, eines Funktionstyps, einer Variante oder einer Funktion in `extern`.
+
+**Meldungen zum Aufruf**, höchstens eine je Aufruf:
+
+- `R25.option_without_name` am ersten Wert hinter den Argumenten, der keinen Namen hat. Passen alle diese Werte zu den Optionen, die in der Deklaration an ihrem Platz stehen, schreibt der Fix die Namen davor. Sonst nennt der Hinweis die Optionen, ohne Fix.
+- `R25.named_argument` am Namen eines Arguments. Steht jedes Argument an seinem Platz, entfernt der Fix die Namen; sonst ist der Hinweis der Aufruf in der richtigen Reihenfolge, ohne Fix. Dieselbe ID haben Namen am Aufruf eines Funktionswerts und einer eingebauten Funktion.
+- `R25.option_first` an einem Argument hinter einer Option. Hinweis und Fix: die Argumente zuerst.
+- `R25.unknown_option` an einem Namen, den kein Parameter hat, mit dem ähnlichsten Namen oder der Liste der Optionen als Hinweis.
+- `R25.option_twice` am zweiten Namen derselben Option.
+- Fehlt ein Argument, ist es `R8.arg_count` am Aufruf; hat die Funktion Optionen, nennt die Meldung das Argument, das fehlt.
+
+Ein Fix, der die Liste neu schreibt (`option_order`, `option_first`), fällt weg, wenn sie über mehrere Zeilen geht oder einen Kommentar enthält.
 
 ```dif
-struct Conn {
-	str host
-	int port = 80
-	bool tls = false
-}
+const int PORT = 443
 
-str connect(Conn c): "{c.host}:{c.port} tls={c.tls}"
-
-void main(): print(connect(Conn{host: "a.de", tls: true}))
-```
-
-Ausgabe: `a.de:80 tls=true`.
-
-```dif error R25
-str connect(str host, int port, bool tls) {
-	return "{host}:{port} {tls}"
-}
+str connect(str host, int port = PORT, bool tls = true): "{host}:{port} tls={tls}"
 
 void main() {
-	print(connect("a.de", port: 8080, tls: true))
+	print(connect("a.de"))
+	print(connect("a.de", tls: false))
+	print(connect("a.de", tls: false, port: 80))
+	print(["b.de", "c.de"].map(connect))
 }
 ```
 
+Ausgabe:
+
 ```
-main.dif:6:24: error[R25]: `connect` cannot take an argument by name (`port:`)
-  hint: connect("a.de", 8080, true)
+a.de:443 tls=true
+a.de:443 tls=false
+a.de:80 tls=false
+["b.de:443 tls=true", "c.de:443 tls=true"]
 ```
 
 ```dif error R25
-const int PORT = 80
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
 
-str connect(str host, int port = PORT, bool tls = false) {
-	return "{host}:{port} {tls}"
-}
-
-void main() {
-	print(connect("a.de", 8080, true))
-}
+void main(): print(connect("a.de", 8080))
 ```
 
 ```
-main.dif:3:32: error[R25]: the parameter `port` has a default value, which does not exist
-  hint: remove the defaults; for options take a struct with field defaults
+main.dif:3:36: error[R25]: `port` is an option of `connect`, so its value needs the name
+  hint: connect("a.de", port: 8080)
+```
+
+```dif error R25
+str connect(str host, int port = 443): "{host}:{port}"
+
+void main(): print(connect(host: "a.de"))
+```
+
+```
+main.dif:3:28: error[R25]: `host` is an argument of `connect`, so its value stands without the name
+  hint: connect("a.de")
 ```
 
 ### R26 — Funktionswerte

@@ -366,6 +366,16 @@ impl<'a> Parser<'a> {
     /// Is `T a, mut U b` or `()` here, with a `:` or a `{` behind it? A type and a name side by
     /// side are never a value, so nothing else can be meant.
     pub(super) fn short_lit_ahead(&self) -> bool {
+        self.short_params_ahead(false)
+    }
+
+    /// `short_lit_ahead` where no declaration can stand: there `int x = 5: …` is a literal too,
+    /// whose parameter has a default.
+    pub(super) fn short_lit_in_value(&self) -> bool {
+        self.short_params_ahead(true)
+    }
+
+    fn short_params_ahead(&self, defaults: bool) -> bool {
         if self.header {
             return false;
         }
@@ -397,11 +407,57 @@ impl<'a> Parser<'a> {
             if !matches!(self.peek_n(name), Tok::Ident(_)) {
                 return false;
             }
-            if *self.peek_n(name + 1) != Tok::Op(",") {
-                return body(name + 1);
+            let has_default = defaults && *self.peek_n(name + 1) == Tok::Op("=");
+            let end = match has_default {
+                true => self.default_end(name + 2),
+                false => name + 1,
+            };
+            match self.peek_n(end) {
+                Tok::Op(",") => k = end + 1,
+                Tok::Op(":") => return true,
+                _ => return !has_default && body(end),
             }
-            k = name + 2;
         }
+    }
+
+    /// The token that ends the default from token `k` on, as far as it stands on one line: a `:`
+    /// further on belongs to something else.
+    fn default_end(&self, mut k: usize) -> usize {
+        let line = self.tok(k).pos.line;
+        let mut depth = 0;
+        while self.tok(k).pos.line == line {
+            match self.peek_n(k) {
+                Tok::Op("(" | "[") => depth += 1,
+                Tok::Op(")" | "]") if depth > 0 => depth -= 1,
+                Tok::Op("," | ":") if depth == 0 => return k,
+                Tok::Op("{" | ")" | "]") | Tok::Kw("if" | "switch") => return k,
+                Tok::Nl | Tok::Semi | Tok::Eof => return k,
+                _ => {}
+            }
+            k += 1;
+        }
+        k
+    }
+
+    /// At the `=` behind a parameter of `owner`, which has no options (R25): reported and read.
+    pub(super) fn no_default(&mut self, owner: &str, hint: &str) {
+        if !self.is_op("=") {
+            return;
+        }
+        let at = self.pos();
+        let parameter = flat(self.text(self.t[self.i - 1].pos.offset, self.last_end));
+        let msg = format!("`{parameter}` has a default, but {owner} has no options");
+        self.err("R25.no_options", at, msg, Some(hint.to_string()));
+        self.bump();
+        let header = std::mem::replace(&mut self.header, true);
+        self.expr();
+        self.header = header;
+    }
+
+    /// `no_default` for a function literal.
+    pub(super) fn no_default_in_literal(&mut self) {
+        let hint = "remove the default, or declare a function with a name";
+        self.no_default("a function literal", hint);
     }
 
     pub(super) fn short_lit(&mut self) -> Expr {
@@ -461,6 +517,7 @@ impl<'a> Parser<'a> {
             let Some((name, pos)) = self.name() else {
                 return params;
             };
+            self.no_default_in_literal();
             params.push(Param {
                 ty,
                 name,

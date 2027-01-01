@@ -1664,22 +1664,485 @@ void main() {
 test "one" { expect(1 == 1) }
 
 ==
-int add(int a, int b = 1) { return a + b }
--- 1:22 R25.default_param: the parameter `b` has a default value, which does not exist
-   remove the defaults; for options take a struct with field defaults
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect("a", 80))
+-- 3:33 R25.option_without_name: `port` is an option of `connect`, so its value needs the name
+   connect("a", port: 80)
 ->
-int add(int a, int b) { return a + b }
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect("a", port: 80))
 
 ==
-int add(int a, int b) { return a + b }
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
 
-void main() { print(add(b: 1, a: 2)) }
--- 3:25 R25.named_argument: `add` cannot take an argument by name (`b:`)
+void main(): print(connect("a", 80, false))
+-- 3:33 R25.option_without_name: `port` is an option of `connect`, so its value needs the name
+   connect("a", port: 80, tls: false)
+->
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect("a", port: 80, tls: false))
+
+==
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect("a", false))
+-- 3:33 R25.option_without_name: this value is an option of `connect`, so it needs the name of one
+   an option is written with its name: `port: …`, `tls: …`
+->
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect("a", tls: false))
+
+==
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect("a", 80, false, 1))
+-- 3:20 R8.arg_count: `connect` takes 1 argument, found 4
+   an option is written with its name: `port: …`, `tls: …`
+->
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect("a", port: 80, tls: false))
+
+==
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect("a", port: 80, 81))
+-- 3:43 R25.option_without_name: this value is an option of `connect`, so it needs the name of one
+   an option is written with its name: `port: …`, `tls: …`
+->
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect("a", port: 80))
+
+==
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect(host: "a", tls: false))
+-- 3:28 R25.named_argument: `host` is an argument of `connect`, so its value stands without the name
+   connect("a", tls: false)
+->
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect("a", tls: false))
+
+==
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect(tls: false, host: "a"))
+-- 3:40 R25.named_argument: `host` is an argument of `connect`, so its value stands without the name
+   connect("a", tls: false)
+->
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect("a", tls: false))
+
+==
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect(port: 1, tls: true, "a"))
+-- 3:48 R25.option_first: `host` is an argument of `connect`, but its value stands behind the option `port:`
+   connect("a", port: 1, tls: true)
+->
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect("a", port: 1, tls: true))
+
+==
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect("a", tsl: true))
+-- 3:33 R25.unknown_option: `connect` has no option `tsl`
+   did you mean tls?
+->
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect("a", tls: true))
+
+==
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect("a", speed: 3))
+-- 3:33 R25.unknown_option: `connect` has no option `speed`
+   its options are `port`, `tls`
+->
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect("a", port: 3))
+
+==
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect("a", tls: true, tls: false))
+-- 3:44 R25.option_twice: the option `tls` is given twice, first at main.dif:3:33
+   remove one of the two `tls: …`
+->
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect("a", tls: false))
+
+==
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect(tls: true))
+-- 3:20 R8.arg_count: this call of `connect` gives no value for `host`
+   only options can be left out; the arguments are str host
+->
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect("a", tls: true))
+
+==
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect("a", port: "x"))
+-- 3:39 R8.type_mismatch: expected int, found str
+->
+str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+void main(): print(connect("a", port: 1))
+
+==
+int add(int a, int b): a + b
+
+void main(): print(add(a: 1, b: 2))
+-- 3:24 R25.named_argument: `a` is an argument of `add`, so its value stands without the name
+   add(1, 2)
+->
+int add(int a, int b): a + b
+
+void main(): print(add(1, 2))
+
+==
+int add(int a, int b): a + b
+
+void main(): print(add(b: 1, a: 2))
+-- 3:24 R25.named_argument: `b` is an argument of `add`, so its value stands without the name
    add(2, 1)
 ->
-int add(int a, int b) { return a + b }
+int add(int a, int b): a + b
 
-void main() { print(add(2, 1)) }
+void main(): print(add(2, 1))
+
+==
+int add(int a, int b): a + b
+
+void main(): print(add(b: 1))
+-- 3:24 R25.named_argument: `b` is an argument of `add`, so its value stands without the name
+   the order of the arguments is `a`, `b`
+->
+int add(int a, int b): a + b
+
+void main(): print(add(1, 1))
+
+==
+int add(int a, int b): a + b
+
+void main(): print(add(1, c: 2))
+-- 3:27 R25.unknown_option: `add` has no option `c`
+   `add` has no options; arguments stand in their order, without a name
+->
+int add(int a, int b): a + b
+
+void main(): print(add(1, 2))
+
+==
+int id[T](T x, int n = 1): n
+
+void main(): print(id("a", 2))
+-- 3:28 R25.option_without_name: `n` is an option of `id`, so its value needs the name
+   id("a", n: 2)
+->
+int id[T](T x, int n = 1): n
+
+void main(): print(id("a", n: 2))
+
+==
+int id[T](T x, int n = 1): n
+
+void main(): print(id(n: 2))
+-- 3:20 R8.arg_count: this call of `id` gives no value for `x`
+   only options can be left out; the arguments are T x
+->
+int id[T](T x, int n = 1): n
+
+void main(): print(id("a", n: 2))
+
+==
+struct P {
+	int x
+}
+
+int P.at(int a, int n = 2): self.x + a + n
+
+void main(): print(P{x: 1}.at(1, 2))
+-- 7:34 R25.option_without_name: `n` is an option of `P.at`, so its value needs the name
+   P{x: 1}.at(1, n: 2)
+->
+struct P {
+	int x
+}
+
+int P.at(int a, int n = 2): self.x + a + n
+
+void main(): print(P{x: 1}.at(1, n: 2))
+
+==
+struct P {
+	int x
+}
+
+int P.at(int a, int n = 2): self.x + a + n
+
+void main(): print(P{x: 1}.at(n: 2, 1))
+-- 7:37 R25.option_first: `a` is an argument of `P.at`, but its value stands behind the option `n:`
+   P{x: 1}.at(1, n: 2)
+->
+struct P {
+	int x
+}
+
+int P.at(int a, int n = 2): self.x + a + n
+
+void main(): print(P{x: 1}.at(1, n: 2))
+
+==
+struct P {
+	int x
+}
+
+int P.at(int a, int n = 2): self.x + a + n
+
+void main(): print(P{x: 1}.at(n: 2))
+-- 7:20 R8.arg_count: this call of `P.at` gives no value for `a`
+   only options can be left out; the arguments are int a
+->
+struct P {
+	int x
+}
+
+int P.at(int a, int n = 2): self.x + a + n
+
+void main(): print(P{x: 1}.at(1, n: 2))
+
+==
+int f(int a = 1, int b, int c): a + b + c
+
+void main(): print(f(1, 2))
+-- 1:22 R25.option_order: the argument `b` of `f` stands behind the option `a`
+   arguments come first: f(int b, int c, int a = 1)
+->
+int f(int b, int c, int a = 1): a + b + c
+
+void main(): print(f(1, 2))
+
+==
+void f(mut int a = 1) {
+	a = 2
+}
+
+void main() {
+	int x = 1
+	f(a: mut x)
+	print(x)
+}
+-- 1:8 R25.mut_option: `a` is `mut`, so every call gives a variable for it and it cannot have a default
+   remove `mut` or the default of `a`
+->
+void f(mut int a) {
+	a = 2
+}
+
+void main() {
+	int x = 1
+	f(mut x)
+	print(x)
+}
+
+==
+int f(int a, int b = a + 1): a + b
+
+void main(): print(f(1))
+-- 1:22 R25.default_reads_param: the default of `b` reads `a`, but a default sees no parameter
+   write `?int b = none` and choose the value in the body
+->
+int f(int a, ?int b = none): a + (b ?? a + 1)
+
+void main(): print(f(1))
+
+==
+int f(int a, ?int b = a): a + (b ?? 1)
+
+void main(): print(f(1))
+-- 1:23 R25.default_reads_param: the default of `b` reads `a`, but a default sees no parameter
+   choose the value in the body
+->
+int f(int a, ?int b = none): a + (b ?? a)
+
+void main(): print(f(1))
+
+==
+struct P {
+	int x
+}
+
+int P.f(int a = self.x): a + self.x
+
+void main(): print(P{x: 1}.f())
+-- 5:17 R25.default_reads_param: the default of `a` reads `self`, but a default sees no parameter
+   write `?int a = none` and choose the value in the body
+->
+struct P {
+	int x
+}
+
+int P.f(?int a = none): (a ?? self.x) + self.x
+
+void main(): print(P{x: 1}.f())
+
+==
+int now() {
+	print("now")
+	return 1
+}
+
+int f(int a = now()): a
+
+void main(): print(f())
+-- 6:15 R25.default_effect: the default of `a` calls `now()`, which has an effect
+   remove the default, and write the value of `a` in the call
+->
+int now() {
+	print("now")
+	return 1
+}
+
+int f(int a): a
+
+void main(): print(f(now()))
+
+==
+void main() {
+	int(int) f = int x = 5: x + 1
+	print(f(1))
+}
+-- 2:21 R25.no_options: `x` has a default, but a function literal has no options
+   remove the default, or declare a function with a name
+->
+int f(int x = 5): x + 1
+
+void main(): print(f())
+
+==
+void main() {
+	print([1].map(int x = 5: x + 1))
+	int(int) f = int(int x = 5) { return x }
+	print(f(1))
+}
+-- 2:22 R25.no_options: `x` has a default, but a function literal has no options
+   remove the default, or declare a function with a name
+-- 3:25 R25.no_options: `x` has a default, but a function literal has no options
+   remove the default, or declare a function with a name
+->
+void main() {
+	print([1].map(int x: x + 1))
+	int(int) f = int x: x
+	print(f(1))
+}
+
+==
+extern "math.h" {
+	f64 pow(f64 x, f64 y = 2.0)
+}
+
+void main(): print(pow(1.0, 2.0))
+-- 2:23 R25.no_options: `y` has a default, but the C function `pow` has no options
+   remove the default; a function of this file can have the option and call it
+->
+extern "math.h" {
+	f64 pow(f64 x, f64 y)
+}
+
+f64 power(f64 x, f64 y = 2.0): pow(x, y)
+
+void main(): print(power(1.0))
+
+==
+typedef int(int = 5) Fn
+
+void main() {
+	Fn f = int x: x
+	print(f(1))
+}
+-- 1:17 R25.no_options: `int` has a default, but a function type has no options
+   remove the default; a function with options fits too, and they take their defaults
+->
+typedef int(int) Fn
+
+void main() {
+	Fn f = int x: x
+	print(f(1))
+}
+
+==
+enum E {
+	A(int x = 5)
+	B
+}
+
+void main() {
+	E e = A(1)
+	print(e)
+}
+-- 2:10 R25.no_options: `x` has a default, but the variant `A` has no options
+   remove the default; a struct with field defaults can be the value of a variant
+->
+enum E {
+	A(int x)
+	B
+}
+
+void main() {
+	E e = A(1)
+	print(e)
+}
+
+==
+int twice(int x, int by = 2): x * by
+
+void main() {
+	int(int) f = twice
+	print(f(1, by: 3))
+}
+-- 5:13 R25.named_argument: `f` is a function value, which cannot take an argument by name (`by:`)
+   leave it out, or call the function by its own name
+->
+int twice(int x, int by = 2): x * by
+
+void main() {
+	int(int) f = twice
+	print(f(1))
+	print(twice(1, by: 3))
+}
+
+==
+int twice(int x, int by = 2): x * by
+
+void main() {
+	int(int, int) f = twice
+	print(f(1, 3))
+}
+-- 4:20 R8.type_mismatch: expected int(int, int), found int(int)
+->
+int twice(int x, int by = 2): x * by
+
+void main() {
+	int(int, int) f = int x, int by: twice(x, by: by)
+	print(f(1, 3))
+}
 
 ==
 void twice(void() f) {

@@ -1,0 +1,11 @@
+a.de 31 30 Mode.Slow(7)
+a.de 31 1 Mode.Slow(2)
+a.de 31 30 Mode.Fast
+a variable of the caller
+b.de/ 7
+b.de/x 2
+["x", "x"]
+[1]
+c.de 31 30 Mode.Slow(7)
+["y", "y"]
+38

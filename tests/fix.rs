@@ -20,8 +20,8 @@ fn fixed_before(file: &str) -> String {
 /// Only a hint remains in this program (`H1.param_copy`): it has no fix.
 const HINT: &str = "[]int bump([]int xs) {\n\txs[0] = xs[0] + 1\n\treturn xs\n}\n\nvoid main() {\n\t[]int xs = [1]\n\txs = bump(xs)\n\tprint(xs[0])\n}\n";
 
-/// `bump(x)` needs `mut`, but the error is only found once the arguments are positional.
-const CHAIN: &str = "int bump(mut int n) {\n\tn += 1\n\treturn n\n}\n\nint f(int a, int b = 2, int d = 3) {\n\treturn a + b + d\n}\n\nvoid main() {\n\tint x = 0\n\tprint(f(1, d: bump(x), b: 5))\n\tprint(x)\n}\n";
+/// `bump(x)` needs `mut`, but the error is only found once the options have their names.
+const CHAIN: &str = "int bump(mut int n) {\n\tn += 1\n\treturn n\n}\n\nint f(int a, int b = 2, int d = 3) {\n\treturn a + b + d\n}\n\nvoid main() {\n\tint x = 0\n\tprint(f(1, 5, bump(x)))\n\tprint(x)\n}\n";
 
 fn ids(diags: &[dif::diag::Diag]) -> Vec<&'static str> {
     diags.iter().map(|d| d.id).collect()
@@ -36,11 +36,10 @@ fn fixes_the_example_in_two_fixes() {
 
 #[test]
 fn rounds_until_stable() {
-    // round 1: no defaults, arguments by position; round 2: the `mut` round 1 had hidden
+    // round 1: the names of the options; round 2: the `mut` that round 1 had hidden
     let (out, diags, n) = dif::fix_source("main.dif", CHAIN, false);
-    assert_eq!(n, 3);
-    assert!(out.contains("int f(int a, int b, int d) {"), "{out}");
-    assert!(out.contains("print(f(1, 5, bump(mut x)))"), "{out}");
+    assert_eq!(n, 2);
+    assert!(out.contains("print(f(1, b: 5, d: bump(mut x)))"), "{out}");
     assert!(diags.is_empty(), "{diags:?}");
     // a fixed file is a fixed point
     assert_eq!(dif::fix_source("main.dif", &out, false), (out, vec![], 0));
@@ -303,13 +302,10 @@ fixed 5 in brace.dif
 fn command_shows_only_the_first_and_the_last_state_of_several_rounds() {
     let d = Dir::new("shown-rounds");
     d.file("main.dif", CHAIN.as_bytes());
-    let shown = "main.dif:6
-  - int f(int a, int b = 2, int d = 3) {
-  + int f(int a, int b, int d) {
-main.dif:12
-  - \tprint(f(1, d: bump(x), b: 5))
-  + \tprint(f(1, 5, bump(mut x)))
-fixed 3 in main.dif
+    let shown = "main.dif:12
+  - \tprint(f(1, 5, bump(x)))
+  + \tprint(f(1, b: 5, d: bump(mut x)))
+fixed 2 in main.dif
 ";
     assert_eq!(
         d.dif(&["fix", "main.dif"]),
@@ -692,34 +688,6 @@ fn wrapping_operators_become_methods() {
     }
 }
 
-/// A declaration with defaults and calls by name (R25): two rounds of fixes give the
-/// positional program, defaults written out at the calls that left them out.
-#[test]
-fn named_arguments_become_positional() {
-    let old = "const int PORT = 80\n\nstr connect(str host, int port = PORT, bool tls = false) {\n\treturn \"{host}:{port} tls={tls}\"\n}\n\nvoid main() {\n\tprint(connect(\"a.de\", port: 8080, tls: true))\n\tprint(connect(\"a.de\", tls: true))\n\tprint(connect(\"b.de\"))\n}\n";
-    let new = "const int PORT = 80\n\nstr connect(str host, int port, bool tls) {\n\treturn \"{host}:{port} tls={tls}\"\n}\n\nvoid main() {\n\tprint(connect(\"a.de\", 8080, true))\n\tprint(connect(\"a.de\", PORT, true))\n\tprint(connect(\"b.de\", PORT, false))\n}\n";
-    let ds = dif::check_source(old);
-    assert_eq!(
-        ids(&ds),
-        [
-            "R25.default_param",
-            "R25.named_argument",
-            "R25.named_argument",
-            "R25.named_argument"
-        ]
-    );
-    // the calls first; the declaration keeps its defaults until they are positional
-    assert!(
-        ds.iter()
-            .all(|d| d.fix.is_some() == (d.id == "R25.named_argument")),
-        "{ds:?}"
-    );
-    assert_eq!(
-        dif::fix_source("main.dif", old, false),
-        (new.to_string(), vec![], 4)
-    );
-}
-
 /// The removed `[N]T` (R5): `dif fix` makes it a list `[]T` where the values count the length.
 #[test]
 fn arrays_become_lists() {
@@ -756,37 +724,6 @@ fn an_array_of_another_length_keeps_its_line_next_to_other_fixes() {
     assert_eq!(code, 1, "{out}{err}");
     assert!(format!("{out}{err}").contains(message), "{out}{err}");
     assert_eq!(d.read("a.dif"), old.replace(';', "").into_bytes());
-}
-
-/// A declaration keeps its defaults while a call still passes names or leaves values out: a
-/// nested call is fixed in a later round, a call over several lines by hand (R25).
-#[test]
-fn defaults_stay_while_a_call_needs_them() {
-    let old = "const str DOT = \".\"\n\nstr tile(str s, int width = 3, str fill = DOT) {\n\treturn \"{s}/{width}/{fill}\"\n}\n\nvoid main() {\n\tprint(tile(\"a\", width: tile(\"b\", width: 1).len()))\n\tprint(tile(\"c\",\n\t\twidth: 2))\n}\n";
-    let (out, diags, _) = dif::fix_source("main.dif", old, false);
-    assert!(
-        out.contains("str tile(str s, int width = 3, str fill = DOT) {"),
-        "{out}"
-    );
-    assert!(
-        out.contains("print(tile(\"a\", tile(\"b\", 1, DOT).len(), DOT))"),
-        "{out}"
-    );
-    assert_eq!(ids(&diags), ["R25.default_param", "R25.named_argument"]);
-    assert!(diags.iter().all(|d| d.fix.is_none()), "{diags:?}");
-    // written out by hand, the last call frees the declaration: then its fix applies
-    let by_hand = out.replace("tile(\"c\",\n\t\twidth: 2)", "tile(\"c\", 2, DOT)");
-    let (done, diags, _) = dif::fix_source("main.dif", &by_hand, false);
-    assert!(diags.is_empty(), "{diags:?}");
-    assert!(
-        done.contains("str tile(str s, int width, str fill) {"),
-        "{done}"
-    );
-    // a positional value after a named one is not clear: no fix that would drop it
-    let src = "str connect(str host, int port = 80) {\n\treturn host\n}\n\nvoid main() {\n\tprint(connect(host: \"a.de\", 8080))\n}\n";
-    let ds = dif::check_source(src);
-    assert_eq!(ids(&ds), ["R25.default_param", "R25.named_argument"]);
-    assert!(ds.iter().all(|d| d.fix.is_none()), "{ds:?}");
 }
 
 /// A name at a builtin or at a function value: the hint shows the value by position (R25).
@@ -860,17 +797,6 @@ fn test_dif_fix_removes_the_types_without_hints_and_keeps_output_and_comments() 
     ];
     let want = bare.iter().fold(src.clone(), |s, (a, b)| s.replace(a, b));
     assert_eq!(out, want);
-}
-
-/// The same holds for a generic function, whose body is checked as copies at other offsets:
-/// a call over several lines still needs the default, so the declaration keeps it (R25).
-#[test]
-fn generic_defaults_stay_while_a_call_needs_them() {
-    let src = "T pick[T](T a, T b, bool first = true) {\n\tif first {\n\t\treturn a\n\t}\n\treturn b\n}\n\nvoid main() {\n\tprint(pick(1,\n\t\t2))\n}\n";
-    let ds = dif::check_source(src);
-    assert_eq!(ids(&ds), ["R25.default_param", "R25.named_argument"]);
-    assert!(ds.iter().all(|d| d.fix.is_none()), "{ds:?}");
-    assert_eq!(dif::fix_source("main.dif", src, false).0, src);
 }
 
 /// `type Op = T` (Go, Rust) becomes `typedef T Op`, and the program is then error-free (R2).

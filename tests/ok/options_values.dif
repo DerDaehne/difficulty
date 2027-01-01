@@ -1,0 +1,81 @@
+// A function with options as a value has only its arguments; generic functions have options (R25).
+struct Pair[A, B] {
+	A left
+	B right
+}
+
+A Pair[A, B].left_or(?A other = none, bool take = false) {
+	if take: return other ?? self.left
+	return self.left
+}
+
+str join(str a, str between = "-".repeat(2), int times = 1): "{a}{between}".repeat(times)
+
+int twice(int x, int by = 2): x * by
+
+int answer(int n = 42): n
+
+void hello(str who = "you"): print("hello {who}")
+
+[]T filled[T](T x, int count = 2, []T start = [], ?T last = none) {
+	[]T xs = start
+	for int i in range(count) {
+		xs.push(x)
+	}
+	switch last {
+		case some(l): xs.push(l)
+		case none: return xs
+	}
+	return xs
+}
+
+?T pick[T]([]T xs = [], ?T other = none): if other == none: xs.first() else: other
+
+[]T ends[ordered T]([]T xs, bool falling = false, int(T) weight = T t: 1) {
+	[]T sorted = xs
+	sorted.sort()
+	if falling {
+		sorted.reverse()
+	}
+	return sorted.filter(T t: weight(t) > 0)
+}
+
+void run(void() f): f()
+
+void show(): print("shown")
+
+// the default is called, so a call of `report` has an effect
+void report(void() how = show): how()
+
+void main() {
+	str(str) j = join
+	print(j("a"))
+	print(["a", "b"].map(join))
+	print([1, 2].map(twice))
+	int() a = answer
+	print(a())
+	run(hello)
+	[](int(int)) fs = [twice, int x: twice(x, by: 5)]
+	for int(int) f in fs {
+		print(f(3))
+	}
+
+	print(filled("x"))
+	print(filled(1.5, count: 1, last: some(2.5)))
+	print(filled(1, start: [7]))
+	[]?int maybe = filled(none, count: 1)
+	print(maybe)
+	?int p = pick()
+	print(p)
+	print(pick(other: "o"))
+	print(ends([2, 3, 1]))
+	print(ends([2, 3, 1], falling: true, weight: int x: x - 1))
+	[]str([]str) sorted = ends
+	print(sorted(["b", "a"]))
+	Pair[int, str] pair = Pair{left: 1, right: "r"}
+	print(pair.left_or())
+	print(pair.left_or(take: true, other: 5))
+	report()
+	report(how: (): print("own"))
+	run(report)
+}

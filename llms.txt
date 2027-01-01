@@ -436,10 +436,18 @@ void main() {
 }
 ```
 
-## Arguments by position (R25)
+## Options (R25)
 
-No named arguments or parameter defaults: options are a struct with field defaults, and a literal names
-only what differs: `connect(Conn{host: "a.de", tls: true})`.
+A parameter with a default is an option: left out or named, behind the arguments, in any order.
+Others are never named.
+
+```dif
+str connect(str host, int port = 443, bool tls = true): "{host}:{port}"
+
+void main(): print(connect("a.de", tls: false))
+```
+
+Defaults see no parameter, have no effect. As a value, `connect` is `str(str)`.
 
 ## Generics (R27)
 

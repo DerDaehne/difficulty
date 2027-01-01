@@ -5,6 +5,19 @@ you; what is left, the compiler reports with a hint.
 
 ## Unreleased
 
+**The language**
+
+- Functions have options: a parameter with a default may be left out of a call, or is written with its name.
+
+  ```dif
+  str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
+
+  connect("a.de")
+  connect("a.de", tls: false)
+  ```
+
+  Arguments come first and have no name, so there is one way to write each call; `dif fix` adds and removes names.
+
 **Looking things up**
 
 - `dif doc` lists the built-in types and the modules of the standard library, `dif doc json` shows all of one with signatures,

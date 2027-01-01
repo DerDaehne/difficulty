@@ -1,0 +1,60 @@
+// What a call evaluates, and when (R25): what it writes from left to right, then the defaults.
+struct Box {
+	[]int xs = [0]
+	str name = "box"
+}
+
+int seen(mut []str log, int n) {
+	log.push("{n}")
+	return n
+}
+
+int three(int a, int b = 0, int c = 0): a * 100 + b * 10 + c
+
+int inverse(int n): 10 / n
+
+[]int numbers(int n): range_of(n)
+
+[]int range_of(int n) {
+	[]int xs = []
+	for int i in range(n): xs.push(i)
+	return xs
+}
+
+int checked(int a, int b = inverse(0)): a + b
+
+Box change(Box box = Box{name: "new"}, []int more = numbers(3)) {
+	Box b = box
+	for int x in more: b.xs.push(x)
+	return b
+}
+
+str shown(str a, str b = "x".repeat(3), ?Box c = Box{}): "{a} {b} {c}"
+
+int even(int n, int next = odd(0)): n + next
+
+int odd(int n, int more = 1): n + more
+
+test "a default is computed only if the call leaves it out" {
+	expect(checked(1, b: 2) == 3)
+	expect_panic("division by zero", (): print(checked(1)))
+}
+
+void main() {
+	[]str log = []
+	print(three(seen(mut log, 1), c: seen(mut log, 2), b: seen(mut log, 3)))
+	print(log)
+
+	// each call has a value of its own
+	Box one = change()
+	Box two = change()
+	one.xs.push(99)
+	print("{one} {two}")
+	print(change(more: [5], box: two))
+
+	str a = "a"
+	print("{shown(a)} {shown(a, b: a)} {shown(a, c: none)}")
+	print("{even(1)} {even(1, next: odd(1, more: 5))}")
+	print(checked(1, b: seen(mut log, 4)))
+	print(log)
+}

@@ -1,0 +1,8 @@
+132
+["1", "2", "3"]
+Box{xs: [0, 0, 1, 2, 99], name: "new"} Box{xs: [0, 0, 1, 2], name: "new"}
+Box{xs: [0, 0, 1, 2, 5], name: "new"}
+a xxx some(Box{xs: [0], name: "box"}) a a some(Box{xs: [0], name: "box"}) a xxx none
+2 7
+5
+["1", "2", "3", "4"]

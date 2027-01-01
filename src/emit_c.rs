@@ -16,12 +16,14 @@ use crate::files::Files;
 use crate::live;
 use externs::Externs;
 use names::{Places, Taken};
+use options::{parameter_of, Operands};
 
 mod builtins;
 pub mod externs;
 mod lend;
 mod lit;
 mod names;
+mod options;
 mod parts;
 mod types;
 
@@ -737,6 +739,8 @@ enum Arg<'a> {
     RefAt(&'a Expr, Ty),
     Lend(&'a Expr, Ty),
     Addr(&'a Expr),
+    /// The default of this parameter, which the call leaves out (R25).
+    Default(&'a Func, usize),
 }
 
 impl<'a> Arg<'a> {
@@ -744,7 +748,7 @@ impl<'a> Arg<'a> {
     fn value(&self) -> Option<&'a Expr> {
         match *self {
             Arg::Val(e, _) | Arg::Ref(e) | Arg::RefAt(e, _) | Arg::Lend(e, _) => Some(e),
-            Arg::Addr(_) => None,
+            Arg::Addr(_) | Arg::Default(..) => None,
         }
     }
 
@@ -1180,6 +1184,7 @@ impl<'a> Emitter<'a> {
         };
         let arguments = args.iter().flat_map(|a| match &a.kind {
             ExprKind::Mut(x) => place_indices(x),
+            ExprKind::Named(_, x) => vec![&**x],
             _ => vec![a],
         });
         let operands = receiver.into_iter().chain(arguments);
@@ -1446,6 +1451,9 @@ impl<'a> Emitter<'a> {
                 Decl::Func(f) if f.header.is_some() => protos.push_str(&self.extern_fn(f)),
                 Decl::Func(f) => {
                     let _ = writeln!(protos, "{}{};", self.linkage(f), self.header(f));
+                    for (.., header) in self.default_headers(f) {
+                        let _ = writeln!(protos, "{header};");
+                    }
                 }
                 Decl::Const(v) => {
                     let (t, name) = self.names.consts[v.name.as_str()].clone();
@@ -1465,25 +1473,21 @@ impl<'a> Emitter<'a> {
                     self.own(name.clone());
                     self.start_fn(Ty::Void, false);
                     let t = self.ty_of(&v.ty);
-                    let value = self.at(t, &v.value);
-                    let rel = self.release_from(0, true, None);
-                    let ret = if rel.is_empty() {
-                        format!("return {value};")
-                    } else {
-                        format!("{} r_ = {value}; {rel}return r_;", self.c_ty(t))
-                    };
-                    let _ = writeln!(
-                        c,
-                        "static inline {} {name}(void) {{\n{}    {ret}\n}}",
-                        self.c_ty(t),
-                        self.temp_decls()
-                    );
+                    let body = self.single_value(t, &v.value);
+                    let c_ty = self.c_ty(t);
+                    let _ = writeln!(c, "static inline {c_ty} {name}(void) {{\n{body}\n}}");
                     self.item(name, start, &c);
                 }
                 Decl::Func(f) if hidden(f) || f.header.is_some() => {}
                 Decl::Func(f) => {
                     c.push_str(&self.func(f));
                     self.item(self.cname(f), start, &c);
+                    for computed in self.default_headers(f) {
+                        let start = self.mark(&c);
+                        let (name, code) = self.default_fn(f, computed);
+                        c.push_str(&code);
+                        self.item(name, start, &c);
+                    }
                 }
                 _ => {}
             }
@@ -1535,6 +1539,18 @@ impl<'a> Emitter<'a> {
         }
         self.item("main".into(), start, &c);
         self.finish(false, protos, c)
+    }
+
+    /// The body of a C function that returns the value `e` of type `t`.
+    fn single_value(&mut self, t: Ty, e: &'a Expr) -> String {
+        let value = self.at(t, e);
+        let rel = self.release_from(0, true, None);
+        let ret = if rel.is_empty() {
+            format!("return {value};")
+        } else {
+            format!("{} r_ = {value}; {rel}return r_;", self.c_ty(t))
+        };
+        format!("{}    {ret}", self.temp_decls())
     }
 
     /// The statement that appends what the error `r.e` says at the end of `main` to the buffer
@@ -3142,7 +3158,7 @@ impl<'a> Emitter<'a> {
         let open = self.place_is_early(items);
         let calls = items
             .iter()
-            .any(|a| a.value().is_some_and(|e| self.has_call(e)));
+            .any(|a| matches!(a, Arg::Default(..)) || a.value().is_some_and(|e| self.has_call(e)));
         let early = items.len() >= 2 && (calls || open || at.is_some() && self.shares(items));
         let outer = self.held.clone();
         let mut pre = String::new();
@@ -3169,6 +3185,11 @@ impl<'a> Emitter<'a> {
                         let _ = write!(pre, "{t} = {v}, ");
                         vals.push(t);
                     }
+                }
+                Arg::Default(f, k) => {
+                    let (step, v) = self.left_out(f, k, early);
+                    pre += &step;
+                    vals.push(v);
                 }
                 Arg::Lend(e, want) => {
                     let (step, v) = self.lend(e, want, early, items);
@@ -3367,18 +3388,6 @@ impl<'a> Emitter<'a> {
         self.func_call(func, &items, at, self.ty(e))
     }
 
-    /// The operands of a call, by position (R25): `mut` parameters take the place after `mut`.
-    fn args_of(&self, func: &'a Func, args: &'a [Expr], recv: Option<Arg<'a>>) -> Vec<Arg<'a>> {
-        let mut items: Vec<Arg<'a>> = recv.into_iter().collect();
-        for (k, (p, a)) in func.params.iter().zip(args).enumerate() {
-            items.push(match (&a.kind, p.mut_pos) {
-                (ExprKind::Mut(x), Some(_)) => Arg::Addr(x),
-                _ => self.operand_for(func, k + 1, a, self.ty_of(&p.ty)),
-            });
-        }
-        items
-    }
-
     /// `e` for the parameter `slot` (0 is `self`) of `func`, which has no `mut`.
     fn operand_for(&self, func: &Func, slot: usize, e: &'a Expr, want: Ty) -> Arg<'a> {
         match self.managed(want) && self.borrows(func, slot) {
@@ -3387,11 +3396,13 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    fn apply(&mut self, name: &str, items: &[Arg<'a>], at: Pos) -> String {
-        self.apply_with(name, None, items, at)
+    fn apply(&mut self, name: &str, operands: &Operands<'a>, at: Pos) -> String {
+        let (pre, values) = self.ordered_call(&operands.items, Some(at));
+        let values = operands.in_slots(values);
+        Self::with_pre(pre, format!("{name}({})", values.join(", ")))
     }
 
-    /// `apply` with a first operand that needs no ordering (the environment of a function value).
+    /// A call whose first operand `lead` needs no ordering (the environment of a function value).
     fn apply_with(
         &mut self,
         name: &str,

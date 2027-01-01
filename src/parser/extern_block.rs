@@ -182,6 +182,10 @@ impl Parser<'_> {
             return None;
         }
         let (name, pos) = self.name()?;
+        self.no_default(
+            &format!("the C function `{function}`"),
+            "remove the default; a function of this file can have the option and call it",
+        );
         Some(Param {
             ty,
             name,

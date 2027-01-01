@@ -102,7 +102,7 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 | R22 | *gestrichen am 2026-12-31 (§4.9)*; die Nummer bleibt frei | – |
 | R23 | `defer X` merkt den Aufruf X vor: Empfänger und Argumente werden sofort ausgewertet, der Aufruf läuft am Ende des umgebenden Blocks, auf jedem Weg hinaus (Ende, `return`, `try`, `break`, `continue`). Von einem Ort, den er ändert (`mut`, `mut self`), stehen sofort nur die Indizes fest; sein Wert ist der am Blockende. Mehrere `defer` laufen in umgekehrter Reihenfolge. Ein Ergebnis vom Typ `T!E` braucht `_ =`. Ein Abbruch (R14) beendet das Programm ohne `defer`. | `defer rk.ui_close()` · `defer _ = f.close()` |
 | R24 | Erwartet C ein Paar aus Funktion und `void *user`, übergibt man eine dif-Funktion und, wenn sie Zustand braucht, eine Variable; die Funktion bekommt die Variable als ersten Parameter, mit `mut`, wenn sie sie ändert (R6). Keine Funktion: `none`. Der Kontext gilt, solange der Aufruf läuft, in den die Variable mit `mut` hineinging; ein Callback außerhalb dieses Aufrufs oder aus einem anderen Thread bricht mit Meldung ab. | `rk.app_main(rk.app_desc{…, launch: launch, user: mut app})` |
-| R25 | Argumente stehen in der Reihenfolge der Parameter; keine benannten Argumente, keine Defaults. Optionen sind ein struct mit Feld-Defaults. | `ui.tile(Tile{value: "0.3", label: "notes"})` |
+| R25 | Ein Parameter ohne Vorgabe ist ein Argument und steht ohne Namen an seinem Platz; einer mit Vorgabe ist eine Option, darf fehlen und steht sonst mit Namen hinter den Argumenten. | `connect("a.de", tls: false)` |
 | R26 | Ein Funktionswert hat den Typ `R(T1, T2)` und wird geschrieben wie eine Funktion ohne Namen und Rückgabetyp: `T1 a, T2 b: wert` oder `T1 a, T2 b { … }`; den Rückgabetyp gibt die Stelle oder der Wert, und nur wo beide ihn nicht festlegen, steht er davor (`R26.literal_return_type`). Ein Literal ist ein Wert wie jeder andere: es steht als Argument, in einer Variable, einem Feld, einer Liste, einer Map oder als Rückgabewert und lebt, solange ein Wert es hält. Es nimmt beim Auswerten eine Momentaufnahme jedes Namens ringsum, den es benutzt, und ändert nie etwas ringsum (eine Änderung daran ist R6). `return` und `try` darin beenden das Literal. Benannte Funktionen und Varianten-Konstruktoren haben keine Umgebung und sind gewöhnliche Werte, die man speichern darf. Ändert ein Funktionswert einen Parameter, steht `mut` in seinem Typ. | `people.filter(Person p: p.age >= 18)` · `db.transaction(() { … })` · `on_change: Msg.Draft` · `void(mut A, M) update` |
 | R27 | Typparameter stehen in eckigen Klammern hinter dem Namen; die Argumente legen sie fest, was sie offenlassen, kommt aus der Stelle wie bei `none`, `[]`, `{}` (`[]int xs = empty()`). Typargumente stehen nur in Typen, nie am Aufruf; jede Instanz wird eigener Code. Die einzige Einschränkung ist `ordered`; sie steht vor dem Typparameter wie ein Typ vor dem Namen: `[ordered T]`; `==`, Text und Map-Schlüssel haben alle Typen (R28). | `[]B convert[A, B]([]A xs, B(A) f)` · `T max[ordered T](T a, T b)` · `struct Pair[A, B]` |
 | R28 | Jeder Typ ohne Funktionswert-Felder ist `equal` (`==`) und `text` (Ausgabe, `"{x}"`); `ordered` (`<`) sind Zahlen und `str`; `hashable` ist alles, was `equal` ist. Griffe vergleichen ihre Identität, Maps sind gleich, wenn ihre Einträge gleich sind. | `Point{x: 1, y: 2} == Point{x: 1, y: 2}` · `map[Point]str` |
@@ -568,7 +568,7 @@ ui.tile(Tile{value: "{n}"})
 ui.tile(Tile{value: "0.3", label: "release notes", on_press: Msg.OpenNotes})
 ```
 
-**Optionen als struct (R25):** Argumente stehen der Reihe nach; wer Einstellungen mit sinnvollen Werten will, übergibt ein struct mit Feld-Defaults und nennt nur, was abweicht. Benannte Argumente und Parameter-Defaults gibt es nicht (ADR 017 Punkt 2).
+**Optionen im Aufruf (R25):** Ein Parameter mit Vorgabe ist eine Option; der Aufruf nennt nur, was abweicht, und immer mit Namen: `connect("a.de", tls: false)`. Argumente stehen ohne Namen davor. Das ist dieselbe Regel wie bei einer Kommandozeile mit `std.cli`. Ein struct mit Feld-Defaults bleibt für Einstellungen, die durch mehrere Funktionen gehen (ADR 017 Punkt 2, geändert am 2027-01-01).
 
 ```dif
 []Person adults = people.filter(Person p: p.age >= 18)
@@ -1242,7 +1242,7 @@ M3b, gebaute Formen (alt → neu):
 | # | Alt | Neu |
 |---|---|---|
 | 1 | Block-Argument `times(3) { … }` | Literal als Argument `times(3, () { … })`; ein Literal ist nur `T x {` an Argument- oder Wertstelle, der Fall `Name() { }` verschwindet, der Parser braucht keine Namen |
-| 2 | benannte Parameter mit Defaults `connect("a.de", tls: true)` | Optionen als struct mit Feld-Defaults: `connect(Conn{host: "a.de", tls: true})` |
+| 2 | benannte Parameter mit Defaults `connect("a.de", tls: true)` | Optionen als struct mit Feld-Defaults: `connect(Conn{host: "a.de", tls: true})`. **Geändert am 2027-01-01:** ein Parameter mit Vorgabe ist eine Option und steht im Aufruf mit Namen, `connect("a.de", tls: true)` (R25). Grund: Optionen lesen sich im Aufruf besser als ein struct, und es ist dieselbe Regel wie für eine Kommandozeile mit `std.cli`; anders als in der alten Form gibt es je Parameter nur eine Schreibweise |
 | 3 | Typargumente am Aufruf, wenn nur der Rückgabetyp sie nennt: `Tree[int].Empty`, `empty[int]()`, `max[int]` als Wert | eine Regel „Typ aus der Stelle“ wie bei `none`, `[]`, `{}`: `Tree[int] t = Tree.Empty`, `[]int xs = empty()`, `int(int, int) f = max`; Typargumente stehen nur in Typen (`Pair[int, str]`) |
 | 4 | `try x or err(E e): F.V(e)` | entfällt; `try x or F.V` (Konstruktor als Wert) bleibt, sonst `switch` |
 | 5 | Formatangaben `{x:.2f}`, `{x:g}`, `{n:02}`, `{s:<10}` | Methoden: `{x.fixed(2)}`, `{n.pad(2, '0')}`, `{s.pad_right(10)}`, `{s.pad_left(8)}`; keine Mini-Sprache im String |
@@ -1294,7 +1294,7 @@ Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate)
 | Methoden | `Rückgabetyp Typ.name(…)`; `self` ist in jeder Methode der Ort, an dem sie aufgerufen wird; ändert sie ihn, steht `mut self` als erster Parameter |
 | Übergabe | `mut` in Signatur und Aufruf (`void shift(mut Point p, int dx)`, `shift(mut p, 5)`); Parameter ohne `mut` sind lokale Kopien wie in C; eine nie gelesene Änderung ist ein Fehler (R6) |
 | Methodenaufruf | `hall.book(3, 5)` ohne `mut` (auch bei `mut self`): `self` ist der Ort vor dem Punkt; ein Aufruf ohne Wirkung ist ein Fehler (R13); kein `mut` am Methodenaufruf (entschieden, ADR 017) |
-| Syntax-Umfang | ADR 017 (§10): eine Form je Sache, nichts, was C nicht braucht; Block-Argument, benannte Parameter, Formatangaben, `[N]T`, `///`, `+%`, Typen in Mustern, `unsafe`/`*T`, `export`, `spawn`/`parallel`/`yield` entfallen; neu ist nur `typedef` |
+| Syntax-Umfang | ADR 017 (§10): eine Form je Sache, nichts, was C nicht braucht; Block-Argument, Formatangaben, `[N]T`, `///`, `+%`, Typen in Mustern, `unsafe`/`*T`, `export`, `spawn`/`parallel`/`yield` entfallen; neu ist nur `typedef` |
 | Regeln | Design-Grundsätze und Regeln R1–R31 ohne Sonderfälle (§3); Fehlercodes = Regelnummern |
 | Fehler | `int!AgeErr parse_age(str s)`, `void!BookErr`, `?str`; `try`, `err(...)` |
 | Verzweigung | `switch`/`case`, kein Fallthrough, vollständig |
@@ -1320,7 +1320,7 @@ Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate)
 | Fehler mischen | `try x or E.V(…)` übersetzt, kein Sammeltyp `error` (R12) |
 | Zahl-Literale | passen sich ihrer Stelle an, auch Ausdrücke nur aus Literalen (`f64 h = 7 / 2` ist 3.5) (R8) |
 | Aufräumen | `defer X`: Argumente werden sofort ausgewertet, der Aufruf läuft auf jedem Weg aus dem Block; `T!E` braucht `_ =`; kein `defer` bei Abbruch (R23) |
-| Optionen an Funktionen | struct mit Feld-Defaults als Argument (R25, ADR 017 Punkt 2) |
+| Optionen an Funktionen | Parameter mit Vorgabe, im Aufruf mit Namen (R25, ADR 017 Punkt 2, geändert am 2027-01-01) |
 | Funktionswerte | Literal `Person p: p.age >= 18`, überall erlaubt, wo ein Wert steht, fängt Werte ein (Momentaufnahme) und ändert nie etwas ringsum (R26); keine impliziten Parameter wie `it` |
 | Blöcke | Kein Block hinter dem Aufruf, das Literal steht in den Klammern: `ui.tiles(() { … })` (UI als Baum: M7); Kopfzeile von `if`/`while`/`for`/`switch` endet am ersten `{` (R3, R26) |
 | Generics | vollständig in v0: Typparameter `[A, B]`, Funktionstypen `R(T)`, einzige Einschränkung `ordered` vor dem Parameter (`[ordered T]`), Typ aus Argumenten und Stelle, Typargumente nur in Typen (R27, ADR 017); Fähigkeiten automatisch nach fester Regel (R28) |

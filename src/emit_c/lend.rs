@@ -129,8 +129,10 @@ impl<'a> Emitter<'a> {
         live::walk(e, &mut |x| {
             looked_at.extend(self.looks_at(x).into_iter().map(|x| span(bare(x))));
             if let Some((to, args)) = self.passes(x) {
-                let slots = args.iter().enumerate();
-                arguments.extend(slots.map(|(k, a)| (span(bare(a)), (to, k + 1))));
+                for (k, a) in args.iter().enumerate() {
+                    let (k, a) = parameter_of(to, k, a);
+                    arguments.insert(span(bare(a)), (to.pos.offset, k + 1));
+                }
             }
             let ExprKind::Ident(n) = &x.kind else { return };
             let k = f.params.iter().position(|p| p.name == *n);
@@ -165,11 +167,11 @@ impl<'a> Emitter<'a> {
     }
 
     /// The function that the call `e` runs, if it names one, and its arguments.
-    fn passes<'e>(&self, e: &'e Expr) -> Option<(u32, &'e [Expr])> {
+    fn passes<'e>(&self, e: &'e Expr) -> Option<(&'a Func, &'e [Expr])> {
         let ExprKind::Call(g, args) = &e.kind else {
             return None;
         };
-        Some((self.callee(e, g)?.pos.offset, args))
+        Some((self.callee(e, g)?, args))
     }
 
     /// The function of the program or of `std` that the call `e` of `g` runs, if `g` names one.

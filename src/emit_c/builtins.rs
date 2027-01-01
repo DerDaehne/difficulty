@@ -3,6 +3,7 @@
 
 use std::fmt::Write;
 
+use super::options::Operands;
 use super::types::Helper;
 use super::{before_name, Arg, Emitter};
 use crate::ast::*;
@@ -791,7 +792,7 @@ impl<'a> Emitter<'a> {
     pub(super) fn func_call(
         &mut self,
         func: &'a Func,
-        items: &[Arg<'a>],
+        items: &Operands<'a>,
         at: Pos,
         result: Ty,
     ) -> String {

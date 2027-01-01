@@ -255,10 +255,14 @@ impl<'a> Checker<'a> {
 
     /// The type of the function `id` as a value.
     pub(super) fn fn_value_of(&mut self, id: usize) -> Ty {
-        if let Some(cur) = self.cur {
+        // a function that is the default of an option may be called like one in the body
+        if let Some(cur) = self.cur.or(self.option.map(|o| o.0)) {
             self.facts[cur].calls.push(id);
         }
-        let ps = (self.fns[id].params.iter())
+        // the options take their defaults (R25)
+        let arguments = self.fns[id].params.iter().zip(&self.fns[id].decl.params);
+        let ps = (arguments.filter(|(_, p)| p.default.is_none()))
+            .map(|(p, _)| p)
             .map(|p| (p.ty, p.is_mut))
             .collect();
         let r = self.fns[id].ret;

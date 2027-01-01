@@ -1,0 +1,24 @@
+use net.http
+use shapes as sh
+
+const int LIMIT = 1
+
+int start(): 2
+
+void main() {
+	str port = "a variable of the caller"
+	print(http.open("a.de"))
+	print(http.open("a.de", limit: LIMIT, mode: http.Mode.Slow(start())))
+	print(http.open("a.de", mode: Fast))
+	print(port)
+	http.Conn c = http.Conn{host: "b.de"}
+	print(c.ask())
+	print(c.ask(times: start(), path: "/x"))
+	print(http.repeated("x"))
+	print(http.repeated(1, count: 1))
+	str(str) f = http.open
+	print(f("c.de"))
+	[]str(str) g = http.repeated
+	print(g("y"))
+	print(sh.area(2))
+}
