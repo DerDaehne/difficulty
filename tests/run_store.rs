@@ -145,7 +145,7 @@ fn start_echo(dir: &Dir) -> Child {
 #[test]
 fn a_program_from_the_store_behaves_like_the_compiled_one() {
     let dir = Dir::new();
-    dir.file("main.dif", "use std.io\nuse std.os\n\nvoid!io.IoErr main() {\n\t[]str args = os.args()\n\tprint(args)\n\tstr own = try io.read_file(\"/proc/self/cmdline\")\n\tprint(own.contains(\"/program\"))\n\tfor str line in try io.lines() {\n\t\tio.eprint(line)\n\t}\n\tprint(args[7])\n}\n");
+    dir.file("main.dif", "use std.io\nuse std.os\n\nvoid!io.IoErr main() {\n\t[]str args = os.args()\n\tprint(args)\n\tstr own = try io.read_file(\"/proc/self/cmdline\")\n\tprint(own.starts_with(\"main\"))\n\tfor str line in try io.lines() {\n\t\tio.eprint(line)\n\t}\n\tprint(args[7])\n}\n");
     let run = |args: &[&str]| {
         let mut run = dir.run();
         let child = run.args(args).stdin(Stdio::piped()).stdout(Stdio::piped());

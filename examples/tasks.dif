@@ -36,7 +36,7 @@ struct Finished {
 
 []str!io.IoErr tasks() {
 	[]str!io.IoErr found = io.read_lines(FILE)
-	if found == err io.IoErr.NotFound(FILE): return []
+	if found == err NotFound(FILE): return []
 	return found
 }
 
@@ -48,9 +48,7 @@ void!io.IoErr main() {
 		all.push(if task.urgent: "! " + task.text else: task.text)
 		try io.write_lines(FILE, all)
 	case List(filter):
-		for int i, str task in all {
-			if task.contains(filter.word ?? ""): print("{i + 1} {task}")
-		}
+		for int i, str task in all: if task.contains(filter.word ?? ""): print("{i + 1} {task}")
 	case Done(finished):
 		if !(1 <= finished.number <= all.len()) {
 			io.eprint("there is no task {finished.number}")
