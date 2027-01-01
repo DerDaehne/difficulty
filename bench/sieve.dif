@@ -1,0 +1,16 @@
+void main() {
+	int n = 20000000
+	[]bool composite = []
+	for int i in range(n): composite.push(false)
+	int count = 0
+	for int i in range(2, n) {
+		if composite[i]: continue
+		count += 1
+		int j = i * i
+		while j < n {
+			composite[j] = true
+			j += i
+		}
+	}
+	print(count)
+}

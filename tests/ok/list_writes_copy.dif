@@ -1,0 +1,49 @@
+struct Cell {
+	int n
+	str name
+}
+
+void bump(mut []int xs): xs[0] += 100
+
+// every way to write into a list leaves the other owner of its elements alone
+void main() {
+	[]int xs = [1, 2, 3]
+	[]int kept = xs
+	xs[1] = 20
+	print("{xs} {kept}")
+	kept = xs
+	xs[2] += 5
+	print("{xs} {kept}")
+	kept = xs
+	bump(mut xs)
+	print("{xs} {kept}")
+	kept = xs
+	?int last = xs.pop()
+	print("{last} {xs} {kept}")
+	kept = xs
+	xs.swap(0, 1)
+	print("{xs} {kept}")
+
+	[]str words = ["a", "b"]
+	[]str old_words = words
+	words[0] += "x"
+	words[1] = "y"
+	print("{words} {old_words}")
+	old_words = words
+	?str word = words.pop()
+	print("{word} {words} {old_words}")
+
+	[]Cell cells = [Cell{n: 1, name: "one"}]
+	[]Cell old_cells = cells
+	cells[0].n += 1
+	cells[0].name = "two"
+	print("{cells} {old_cells}")
+
+	[][]int rows = [[1, 2], [3]]
+	[][]int old_rows = rows
+	[]int row = rows[0]
+	rows[0][1] = 9
+	print("{rows} {old_rows} {row}")
+	for int x in row: row[0] += x
+	print(row)
+}

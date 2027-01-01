@@ -1,5 +1,6 @@
 #!/bin/sh
-# Builds, checks output equality, measures (median of 5, wall clock). Needs cargo, cc, python3 on PATH.
+# Builds, checks output equality, measures (wall clock: word count and push median of 5, the
+# programs against C best of 7, dif and C in turns). Needs cargo, cc, python3 on PATH.
 #   nix develop -c nix shell nixpkgs#python3 -c bench/run.sh
 set -e
 cd "$(dirname "$0")/.."
@@ -34,3 +35,24 @@ y=$(median "python3 bench/wc.py" "$T/text.txt")
 echo "push 1e6 (dif): $p ms"
 echo "wordcount dif $d ms, C $c ms, Python $y ms"
 awk -v d="$d" -v c="$c" -v y="$y" 'BEGIN{printf "dif/C %.2f  dif/Python %.2f\n", d/c, d/y}'
+
+# milliseconds of one run: once CMD
+once() {
+    s=$(date +%s%N); "$1" > /dev/null; e=$(date +%s%N)
+    echo $(( (e - s) / 1000 ))
+}
+best() { sort -n "$1" | awk 'NR == 1 {printf "%.1f", $1 / 1000}'; }
+
+for p in fib sieve orbit; do
+    $DIF build bench/$p.dif -o "$T/${p}_dif"
+    cc -std=c11 -O2 -o "$T/${p}_c" bench/$p.c -lm
+    "$T/${p}_dif" > "$T/o_dif"
+    "$T/${p}_c" > "$T/o_c"
+    cmp "$T/o_dif" "$T/o_c"
+    : > "$T/t_dif"; : > "$T/t_c"
+    for i in 1 2 3 4 5 6 7; do
+        once "$T/${p}_dif" >> "$T/t_dif"
+        once "$T/${p}_c" >> "$T/t_c"
+    done
+    echo "$p dif $(best "$T/t_dif") ms, C $(best "$T/t_c") ms"
+done

@@ -1,0 +1,18 @@
+struct Body {
+	f64 x
+	f64 y
+	f64 vx
+	f64 vy
+}
+void main() {
+	Body b = Body{x: 1.0, y: 0.0, vx: 0.0, vy: 1.0}
+	for int i in range(20000000) {
+		f64 d = b.x * b.x + b.y * b.y
+		f64 r = d.sqrt() * d
+		b.vx -= b.x / r * 0.001
+		b.vy -= b.y / r * 0.001
+		b.x += b.vx * 0.001
+		b.y += b.vy * 0.001
+	}
+	print(b.x)
+}

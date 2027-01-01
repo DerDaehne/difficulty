@@ -1056,7 +1056,7 @@ DIF_HOT void dif_list_push(const dif_ty *et, dif_list **lp, const void *x) {
 // moves the last element to *out; false if the list is empty
 DIF_FN(bool, dif_list_pop, (const dif_ty *et, dif_list **lp, void *out)) {
     if (dif_list_len(*lp) == 0) return false;
-    dif_list_own(et, lp, 0);
+    if ((*lp)->rc > 1) dif_list_own(et, lp, 0);
     dif_list *l = *lp;
     memcpy(out, DIF_AT(et, DIF_LDATA(l), --l->len), et->size);
     return true;

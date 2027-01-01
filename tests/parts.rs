@@ -256,6 +256,54 @@ fn a_part_declares_only_what_its_functions_use() {
     assert!(!plain.contains("d_Circle") && !plain.contains("d_area"));
 }
 
+/// A called function, a method, a generic function and one that nobody calls.
+const FUNCTIONS: &str = "struct Box {\n\tint side\n}\n\nint Box.area(): self.side * self.side\n\nT newest[T]([]T xs): xs[xs.len() - 1]\n\nint twice(int x): x * 2\n\nint unused(int x): x * 3\n\nvoid main() {\n\tprint(twice(Box{side: newest([2, 3])}.area()))\n}\n";
+
+/// The lines that start a function of the program, without constants.
+fn function_starts(c: &str) -> Vec<&str> {
+    let own = ["_area(", "newest", "d_twice(", "d_unused(", "d_main("];
+    let starts = c.lines().filter(|l| l.ends_with(") {"));
+    let starts = starts.filter(|l| !l.starts_with(' ') && own.iter().any(|name| l.contains(name)));
+    starts.collect()
+}
+
+/// The C compiler may reshape what no other file calls. `main` is different: see `linkage`.
+#[test]
+fn one_file_keeps_its_functions_to_itself_and_compiles_without_a_warning() {
+    let whole = code(FUNCTIONS, &dif::Memory::default()).whole();
+    let starts = function_starts(&whole);
+    assert_eq!(starts.len(), 5, "{starts:?}");
+    for start in starts {
+        let is_main = start == "void d_main(void) {";
+        assert_eq!(start.starts_with("static "), !is_main, "{start}");
+    }
+    let dir = Dir::new("static");
+    let c_file = dir.file("main.c", &whole);
+    for cc in compilers() {
+        let r = Command::new(cc)
+            .args(["-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-c", "-o"])
+            .arg(dir.0.join("main.o"))
+            .arg(&c_file)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&r.stderr);
+        assert!(r.status.success(), "{cc}: {said}");
+    }
+}
+
+#[test]
+fn parts_show_their_functions_to_each_other() {
+    let parts = split(FUNCTIONS, 64);
+    let starts: Vec<&str> = parts.iter().flat_map(|c| function_starts(c)).collect();
+    assert_eq!(starts.len(), 5, "{starts:?}");
+    assert!(!starts.iter().any(|s| s.contains("static")), "{starts:?}");
+    let dir = Dir::new("visible");
+    for cc in compilers() {
+        let got = run(cc, FUNCTIONS, 64, &dir, flags());
+        assert_eq!(got, ("18\n".into(), String::new(), 0), "{cc}");
+    }
+}
+
 /// Positions of all files change with every line; only one part has to know them.
 #[test]
 fn only_the_first_part_knows_the_files_of_the_program() {

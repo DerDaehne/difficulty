@@ -4,6 +4,9 @@
 generates a deterministic 10 MB text with `gen.py` (into a temp directory, never in the
 repo), checks that the three outputs are byte-identical, and prints the median of 5 wall-clock runs.
 
+It then compares three programs with the same program in C (best of 7 runs, in turns): `fib` (calls),
+`sieve` (reads and writes in a list) and `orbit` (`f64`). Both must print the same.
+
 ```sh
 nix develop -c nix shell nixpkgs#python3 -c bench/run.sh
 ```
