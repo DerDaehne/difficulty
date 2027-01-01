@@ -1653,53 +1653,140 @@ DIF_FN(dif_str, dif_str_trim, (dif_str s, bool start, bool end)) {
 // 10. f64: text form (R29), formats, descriptor. The math functions of 4.3 are the C ones:
 //     round, trunc, floor, ceil, sqrt, fabs, fmin, fmax, fmod (`%`) - link with -lm.
 
-// Shortest decimal text that reads back as the same value: the least precision 1 ... 17 for
-// which the correctly rounded `%.*e` form or its neighbour (last digit +-1) round-trips; of
-// two neighbours the closer one. The neighbour matters at powers of two, where the interval
-// of values reading back as x is lopsided.
+// The method is Schubfach (Raffaello Giulietti, "The Schubfach way to render doubles", 2020),
+// written from the paper. x = c * 2^q is the nearest f64 for every decimal in the interval from
+// (c - 1/2) * 2^q to (c + 1/2) * 2^q. With 10^k just not wider than this interval, it holds at
+// least one multiple of 10^k and at most one of 10^(k+1): the latter has the fewest digits, else
+// the multiple of 10^k closest to x does. Only integers are compared, with no rounding mode,
+// locale or big numbers: see dif_scale for why this is exact.
+
+// 10^(28i - 308) as the leading 192 bits of the value, cut off. 5^27 still fits into 64 bits, so
+// one multiplication reaches every power between two rows.
+DIF_CONST uint64_t dif_pow10_rows[23][3] = {
+    {0xe61acf033d1a45df, 0x6fb92487298e33bd, 0xadd7728c20b99bd1}, // 10^-308
+    {0xe858ad248f5c22c9, 0xd1b3400f8f9cff68, 0xf910f9f648232f14}, // 10^-280
+    {0xea9c227723ee8bcb, 0x465e15a979c1cadc, 0x0a0ce827eac11f2d}, // 10^-252
+    {0xece53cec4a314ebd, 0xa4f8bf5635246428, 0x4609ac5c7899ca36}, // 10^-224
+    {0xef340a98172aace4, 0x86fb897116c87c34, 0x9c39c1da4c49278d}, // 10^-196
+    {0xf18899b1bc3f8ca1, 0xdc44e6c3cb279ac1, 0xf80f36174730ca34}, // 10^-168
+    {0xf3e2f893dec3f126, 0x5a89dba3c3efccfa, 0xd8ecb58659be9c90}, // 10^-140
+    {0xf64335bcf065d37d, 0x4d4617b5ff4a16d5, 0xaa09501d5954a559}, // 10^-112
+    {0xf8a95fcf88747d94, 0x75a44c6397ce912a, 0x33cca6c06b07b74d}, // 10^-84
+    {0xfb158592be068d2e, 0xeed6e2f0f0d56712, 0xac2e4f162cfad40a}, // 10^-56
+    {0xfd87b5f28300ca0d, 0x8bca9d6e188853fc, 0x76dcb60081ce0fa5}, // 10^-28
+    {0x8000000000000000, 0x0000000000000000, 0x0000000000000000}, // 10^0
+    {0x813f3978f8940984, 0x4000000000000000, 0x0000000000000000}, // 10^28
+    {0x82818f1281ed449f, 0xbff8f10e7a8921a4, 0x2000000000000000}, // 10^56
+    {0x83c7088e1aab65db, 0x792667c6da79e0fa, 0x0861d3ee22d1cc53}, // 10^84
+    {0x850fadc09923329e, 0x03e2cf6bc604ddb0, 0x74a7ef0198791097}, // 10^112
+    {0x865b86925b9bc5c2, 0x0b8a2392ba45a9b2, 0x5c6658d409fb8bf7}, // 10^140
+    {0x87aa9aff79042286, 0x90fb44d2f05d0842, 0xfb118fc9c217a1d2}, // 10^168
+    {0x88fcf317f22241e2, 0x441fece3bdf81f03, 0x12f274928400100d}, // 10^196
+    {0x8a5296ffe33cc92f, 0x82bd6b70d99aaa6f, 0xbc10c5c5cda97c8d}, // 10^224
+    {0x8bab8eefb6409c1a, 0x1ad089b6c2f7548e, 0x25c7b885ba466e37}, // 10^252
+    {0x8d07e33455637eb2, 0xdb0b487b6423e1e8, 0x7ec63730f500b406}, // 10^280
+    {0x8e679c2f5e44ff8f, 0x570f09eaa7ea7648, 0x5961db50c6d2b886}, // 10^308
+};
+
+// The high half of a * b; *low gets the low half.
+DIF_FN(uint64_t, dif_mul_wide, (uint64_t a, uint64_t b, uint64_t *low)) {
+    uint64_t a0 = (uint32_t)a, a1 = a >> 32, b0 = (uint32_t)b, b1 = b >> 32;
+    uint64_t cross = a0 * b1, middle = (a0 * b0 >> 32) + (uint32_t)cross + a1 * b0;
+    *low = a * b;
+    return a1 * b1 + (cross >> 32) + (middle >> 32);
+}
+
+typedef struct { uint64_t high, low; } dif_pow10;
+
+// The leading 128 bits of 10^n plus one unit: above 10^n, by at most one unit. -292 <= n <= 324.
+// The two sums without a carry have none for any of these n (tests/rt/num.c checks all 617).
+DIF_FN(dif_pow10, dif_pow10_of, (int n)) {
+    const uint64_t *row = dif_pow10_rows[(n + 308) / 28];
+    uint64_t five = 1; // 10^i is 5^i but for the binary exponent
+    for (int i = (n + 308) % 28; i > 0; i--) five *= 5;
+    five <<= __builtin_clzll(five);
+    uint64_t mid, low, unused;
+    uint64_t high = dif_mul_wide(row[0], five, &mid);
+    uint64_t carry = dif_mul_wide(row[1], five, &low);
+    mid += carry;
+    high += mid < carry;
+    carry = dif_mul_wide(row[2], five, &unused);
+    low += carry;
+    mid += low < carry;
+    if (!(high >> 63)) {
+        high = high << 1 | mid >> 63;
+        mid = mid << 1 | low >> 63;
+    }
+    return (dif_pow10){high, mid + 1};
+}
+
+// m * g / 2^128, rounded down, and the last bit set if the exact m * 10^n is not whole. g is too
+// large by at most one unit, so a whole product leaves a rest of at most m. Every other product
+// leaves more: for all m and n that occur here the rest is at least 2^62, and m is below 2^60.
+DIF_FN(uint64_t, dif_scale, (dif_pow10 g, uint64_t m)) {
+    uint64_t rest_low, rest_high;
+    uint64_t carry = dif_mul_wide(g.low, m, &rest_low);
+    uint64_t whole = dif_mul_wide(g.high, m, &rest_high);
+    rest_high += carry;
+    whole += rest_high < carry;
+    return whole | (rest_high != 0 || rest_low > m);
+}
+
+// The shortest decimal digits * 10^*exp10 that reads back as x, the closest one if there are
+// several, the even one if two are equally close. x is finite and above 0.
+DIF_FN(uint64_t, dif_shortest, (double x, int *exp10)) {
+    uint64_t bits;
+    memcpy(&bits, &x, 8);
+    uint64_t fraction = bits & (((uint64_t)1 << 52) - 1);
+    int biased = (int)(bits >> 52);
+    uint64_t c = biased ? fraction | (uint64_t)1 << 52 : fraction;
+    int q = (biased ? biased : 1) - 1075;
+    // below a power of two the values lie twice as close, and so does the lower end
+    bool narrow = fraction == 0 && biased > 1;
+
+    // floor(log10(2^q)), for the narrow interval floor(log10(3/4 * 2^q)); then floor(log2(10^-k))
+    int k = (q * 1262611 - (narrow ? 524031 : 0)) >> 22;
+    int shift = q + ((-k * 1741647) >> 19) + 1;
+
+    // everything in quarters of 10^k; an end of the interval reads back as x only if c is even
+    dif_pow10 g = dif_pow10_of(-k);
+    uint64_t odd = c & 1;
+    uint64_t low = dif_scale(g, (4 * c - (narrow ? 1 : 2)) << shift) + odd;
+    uint64_t value = dif_scale(g, (4 * c) << shift);
+    uint64_t high = dif_scale(g, (4 * c + 2) << shift) - odd;
+
+    uint64_t down = value / 4, tens = down / 10;
+    *exp10 = k + 1;
+    if (low <= 40 * tens) return tens;
+    if (40 * (tens + 1) <= high) return tens + 1;
+    *exp10 = k;
+    bool down_fits = low <= 4 * down, up_fits = 4 * (down + 1) <= high;
+    if (down_fits != up_fits) return down + up_fits;
+    uint64_t middle = 4 * down + 2;
+    return down + (value > middle || (value == middle && down % 2 == 1));
+}
+
+// Text form (R29): `dif_shortest` without an exponent for 1e-6 <= |x| < 1e21, else with one.
 DIF_FN(void, dif_put_f64, (dif_buf *b, double x)) {
     if (x != x) { dif_put(b, "NaN", 3); return; }
-    if (isinf(x)) { dif_put(b, x < 0 ? "-inf" : "inf", x < 0 ? 4 : 3); return; }
-    if (x == 0) { dif_put(b, signbit(x) ? "-0" : "0", signbit(x) ? 2 : 1); return; }
-    char t[48], d[24];
-    int nd = 0, e = 0;
-    for (int p = 1; p <= 17; p++) {
-        snprintf(t, sizeof t, "%.*e", p - 1, x);
-        nd = 0;
-        const char *q = t + (t[0] == '-');
-        for (; *q != 'e'; q++)
-            if (*q != '.') d[nd++] = *q;
-        e = atoi(q + 1);
-        d[nd] = 0;
-        if (strtod(t, NULL) == x) break;
-        uint64_t D = strtoull(d, NULL, 10);
-        char w[80]; // x to more digits: is x at or above D*10^k? (D is the rounded one)
-        snprintf(w, sizeof w, "%.*e", p + 19, fabs(x));
-        bool above = atoi(strchr(w, 'e') + 1) == e && w[0] == d[0] && strncmp(w + 2, d + 1, (size_t)p - 1) == 0;
-        char u[40];
-        int ok = 0;
-        for (int i = 0; i < 2 && !ok; i++) {
-            uint64_t C = (i == 0) == above ? D + 1 : D - 1;
-            if (C == 0) continue;
-            snprintf(u, sizeof u, "%s%" PRIu64 "e%d", x < 0 ? "-" : "", C, e - p + 1);
-            if (strtod(u, NULL) == x) {
-                nd = snprintf(d, sizeof d, "%" PRIu64, C);
-                e += nd - p;
-                while (nd > 1 && d[nd - 1] == '0') nd--;
-                ok = 1;
-            }
-        }
-        if (ok) break;
-    }
-    if (t[0] == '-') dif_put(b, "-", 1);
+    if (signbit(x)) dif_put(b, "-", 1);
+    if (isinf(x)) { dif_put(b, "inf", 3); return; }
+    if (x == 0) { dif_put(b, "0", 1); return; }
+    int e;
+    uint64_t digits = dif_shortest(fabs(x), &e);
+    while (digits % 10 == 0) digits /= 10, e++;
+    char t[20], *d = t + sizeof t;
+    for (; digits; digits /= 10) *--d = (char)('0' + digits % 10);
+    int nd = (int)(t + sizeof t - d);
+    e += nd - 1;
     if (e < -6 || e > 20) { // d.ddde<e>
         dif_put(b, d, 1);
         if (nd > 1) {
             dif_put(b, ".", 1);
             dif_put(b, d + 1, nd - 1);
         }
-        char s[16];
-        dif_put(b, s, snprintf(s, sizeof s, "e%d", e));
+        dif_put(b, "e", 1);
+        dif_put_i64(b, e);
     } else if (e < 0) { // 0.000ddd
         dif_put(b, "0.", 2);
         for (int i = 0; i < -e - 1; i++) dif_put(b, "0", 1);

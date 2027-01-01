@@ -3,6 +3,13 @@
 Before 1.0, a new version may ask you to change your code. `dif fix` makes many of these changes for
 you; what is left, the compiler reports with a hint.
 
+## Unreleased
+
+**Speed**
+
+- Turning an `f64` into text is 30 times faster and more: about 0.1 µs per number instead of 2 to 20 µs. The text is the same.
+  `print`, `"{x}"` and `json.encode` all gain.
+
 ## 0.3.0
 
 **The standard library**

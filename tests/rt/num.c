@@ -67,6 +67,83 @@ static void test_f64_text(void) {
     F64(1.7976931348623157e308 / 2, "8.988465674311579e307");
 }
 
+// Expected: the shortest text of Python's repr, which comes from another algorithm (David Gay's).
+static void test_f64_text_of_hard_values(void) {
+    // the ends of the range and the change from subnormal to normal
+    F64(0x1p-1073, "1e-323");
+    F64(0x1.8p-1073, "1.5e-323");
+    F64(0x1p-1072, "2e-323");
+    F64(0x0.fffffffffffffp-1022, "2.225073858507201e-308");
+    F64(0x1p-1021, "4.450147717014403e-308");
+    F64(0x1.0000000000001p-1021, "4.450147717014404e-308");
+    F64(0x1.fffffffffffffp+1022, "8.988465674311579e307");
+    F64(0x1p+1023, "8.98846567431158e307");
+    // powers of two: the values below lie closer than those above
+    F64(0x1p-44, "5.684341886080802e-14");
+    F64(0x1p-20, "9.5367431640625e-7");
+    F64(0x1p+89, "6.189700196426902e26");
+    F64(0x1p+132, "5.444517870735016e39");
+    F64(0x1p+133, "1.0889035741470031e40");
+    F64(0x1p+134, "2.1778071482940062e40");
+    // an end of the interval is a short decimal
+    F64(1e23, "1e23");
+    F64(8.41e21, "8.41e21");
+    F64(2.0919495182368195e19, "20919495182368195000");
+    F64(4.708356024711512e18, "4708356024711512000");
+    F64(9.409340012568248e18, "9409340012568248000");
+    // x ends in 25 or 75, exactly between two texts of the same length: the even digit
+    F64(0x1.0000000000001p+50, "1125899906842624.2");
+    F64(0x1.0000000000003p+50, "1125899906842624.8");
+    F64(0x1.8000000000001p+50, "1688849860263936.2");
+}
+
+// A positive integer of 1280 + 32 bits, least significant word first.
+enum { BIG_WORDS = 41 };
+
+static void big_times_10(uint32_t *w) {
+    uint64_t carry = 0;
+    for (int i = 0; i < BIG_WORDS; i++) {
+        carry += (uint64_t)w[i] * 10;
+        w[i] = (uint32_t)carry;
+        carry >>= 32;
+    }
+}
+
+static void big_over_10(uint32_t *w) {
+    uint64_t rest = 0;
+    for (int i = BIG_WORDS - 1; i >= 0; i--) {
+        rest = rest << 32 | w[i];
+        w[i] = (uint32_t)(rest / 10);
+        rest %= 10;
+    }
+}
+
+static dif_pow10 big_leading_128_bits(const uint32_t *w) {
+    int top = BIG_WORDS * 32 - 1;
+    while (!(w[top / 32] >> top % 32 & 1)) top--;
+    dif_pow10 g = {0, 0};
+    for (int i = top; i > top - 128; i--) {
+        g.high = g.high << 1 | g.low >> 63;
+        g.low = g.low << 1 | (i >= 0 ? w[i / 32] >> i % 32 & 1 : 0);
+    }
+    return g;
+}
+
+static bool is_one_unit_above(dif_pow10 g, dif_pow10 exact) {
+    return g.low == exact.low + 1 && g.high == exact.high + (g.low == 0);
+}
+
+static void test_every_power_of_ten_is_exact(void) {
+    uint32_t up[BIG_WORDS] = {1}, down[BIG_WORDS] = {0};
+    down[BIG_WORDS - 1] = 1; // 2^1280: 10^-292 keeps more than 300 bits
+    for (int n = 0; n <= 324; n++) {
+        CHECK(is_one_unit_above(dif_pow10_of(n), big_leading_128_bits(up)));
+        if (n <= 292) CHECK(is_one_unit_above(dif_pow10_of(-n), big_leading_128_bits(down)));
+        big_times_10(up);
+        big_over_10(down);
+    }
+}
+
 // shortest: one digit fewer must not read back as the same value
 static int digits_of(const char *s) {
     int n = 0, started = 0, last = 0;
@@ -93,6 +170,23 @@ static bool shorter_exists(double x, int nd) {
         if (D + (uint64_t)c != 0 && strtod(u, NULL) == x) return true;
     }
     return false;
+}
+
+static void leading_digits(const char *text, int nd, char *out) {
+    while (*text < '1' || *text > '9') text++;
+    for (int n = 0; n < nd; text++)
+        if (*text != '.') out[n++] = *text;
+    out[nd] = 0;
+}
+
+// The text has nd digits; if x correctly rounded to nd digits reads back as x, it is that value.
+static bool is_closest(const char *text, double x, int nd) {
+    char rounded[64], want[24], got[24];
+    snprintf(rounded, sizeof rounded, "%.*e", nd - 1, x);
+    if (strtod(rounded, NULL) != x) return true;
+    leading_digits(rounded, nd, want);
+    leading_digits(text, nd, got);
+    return strcmp(want, got) == 0;
 }
 
 static void test_powers_of_two(void) {
@@ -126,7 +220,7 @@ static void test_powers_of_two(void) {
 
 static void test_f64_roundtrip(void) {
     uint64_t st = 0x9E3779B97F4A7C15ULL;
-    int bad = 0, notshort = 0;
+    int bad = 0, notshort = 0, notclosest = 0;
     for (int i = 0; i < 400000; i++) {
         st ^= st << 13; st ^= st >> 7; st ^= st << 17; // xorshift64, fixed seed
         uint64_t u = st;
@@ -145,18 +239,17 @@ static void test_f64_roundtrip(void) {
             if (!ok || memcmp(&back, &x, 8) != 0) {
                 if (bad++ < 5) fprintf(stderr, "no roundtrip: %.17g -> %.*s\n", x, (int)s.n, s.p);
             }
-            char z[64], t[64];
+            char z[64];
             snprintf(z, sizeof z, "%.*s", (int)s.n, s.p);
             int nd = digits_of(z);
-            if (nd > 1) {
-                snprintf(t, sizeof t, "%.*e", nd - 2, x);
-                if (strtod(t, NULL) == x && notshort++ < 5) fprintf(stderr, "not shortest: %.17g -> %s\n", x, z);
-            }
+            if (nd > 1 && shorter_exists(x, nd) && notshort++ < 5) fprintf(stderr, "not shortest: %.17g -> %s\n", x, z);
+            if (!is_closest(z, x, nd) && notclosest++ < 5) fprintf(stderr, "not the closest: %.17g -> %s\n", x, z);
         }
         dif_str_dec(s);
     }
     CHECK(bad == 0);
     CHECK(notshort == 0);
+    CHECK(notclosest == 0);
     // every power of ten and of two, both signs and neighbours
     for (int e = -320; e <= 308; e++) {
         double x = strtod((char[]){'1', 'e', (char)0}, NULL);
@@ -344,6 +437,8 @@ static void test_parse_f64(void) {
 
 int main(void) {
     test_f64_text();
+    test_f64_text_of_hard_values();
+    test_every_power_of_ten_is_exact();
     test_f64_roundtrip();
     test_powers_of_two();
     test_formats();
