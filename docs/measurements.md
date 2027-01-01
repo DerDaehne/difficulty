@@ -14,7 +14,7 @@ Rechner: x86_64, AMD Ryzen 7 7800X3D, Linux, gcc 16.2.0, `dif` als Release-Build
 | `dif check`, 10 000 Zeilen | < 100 ms | 10 ms (11 003 Zeilen, 1 000 Funktionen) | ja |
 | `dif run hello.dif` (gcc) | < 300 ms | 46 ms | ja |
 | Compiler-Binary `dif` | ≤ 5 MB | 680 912 B (0,65 MB) | ja |
-| fib(38) gegen C `-O2` (ohne Prüfung) | ≤ 1,5× | gcc 16.2: 21 ms gegen 41 ms = 0,5× (Abschnitt „Funktionen mit `static`“); clang 21, vor dieser Änderung: 140–154 ms gegen 84–93 ms = 1,6–1,8× | gcc ja, clang nicht neu gemessen |
+| fib(38) gegen C `-O2` (ohne Prüfung) | ≤ 1,5× | gcc 16.2: 21 ms gegen 41 ms = 0,5× (Abschnitt „Funktionen mit `static`“); clang 21: 120–132 ms gegen 78 ms = 1,5–1,7× | gcc ja, clang nein |
 | `kino`-Binary (`examples/kino.dif`, x86_64, dynamisch gegen libc, gestrippt) | ≤ 64 KB | 59 784 B (58,4 KB) | ja |
 | `llms.txt` | ≤ 24 KB | 21214 B | ja |
 | Agenten-pass@1 (Abschnitt „Agenten-Messung 1“) | ≥ Python | Haiku 4/5 gegen 4/5, Sonnet 4/5 gegen 5/5 | Haiku ja, Sonnet nein |
@@ -536,6 +536,8 @@ in ms:
 | `site/tutorial/9/robot.dif` | 2 459 | 1 976 | 194 904 | 153 944 |
 
 - Der Gewinn bei fib hängt am Muster: gcc rollt die Rekursion aus. Er sagt wenig über andere Programme.
+- Mit clang 21 bleibt fib bei denselben Befehlen; 120 ms vorher und 132 ms nachher liegen an der Lage
+  der Funktion im Programm (mit `-falign-functions=64` beide 121 ms). Das Sieb braucht 71,5 statt 125,9 ms.
 - `main` bleibt sichtbar. Als `static` zöge gcc es in das `main` von C und behandelte alles, was nur
   von dort gerufen wird, wie Code, der einmal läuft: fib brauchte damit wieder 132 ms.
 - Dieselbe Prüfung vor dem Aufruf bringt bei Maps nichts (78,9 gegen 78,3 ms), bei `swap` 3 % und
