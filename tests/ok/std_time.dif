@@ -9,21 +9,21 @@ const []int SECONDS = [
 
 void main() {
 	for int seconds in SECONDS {
-		time.Date date = time.utc(seconds * time.SECOND)
-		bool back = date.nanoseconds() == some(seconds * time.SECOND)
+		time.Date date = time.utc(seconds * 1s)
+		bool back = date.nanoseconds() == some(seconds * 1s)
 		print("{date.text()} {back}")
 	}
 	int longest = 9223372036854775807
 	print("{time.utc(longest).text()} {time.utc(-longest - 1).text()}")
 	print(time.utc(-1))
-	print(time.utc(time.DAY + time.HOUR + time.MINUTE + time.SECOND + time.MILLISECOND))
+	print(time.utc(1d + 1h + 1min + 1s + 1ms))
 	print(time.Date{year: 2024, month: 2, day: 29}.nanoseconds())
 	for time.Date no in no_dates(): print(no.nanoseconds())
 	print(time.Date{year: 1, month: 2, day: 3}.text())
-	print([time.now() > 1_798_000_000 * time.SECOND, time.now() < longest])
+	print([time.now() > 1_798_000_000s, time.now() < longest])
 	int before = time.ticks()
-	time.sleep(5 * time.MILLISECOND)
-	print(time.ticks() - before >= 5 * time.MILLISECOND)
+	time.sleep(5ms)
+	print(time.ticks() - before >= 5ms)
 	time.sleep(0)
 }
 

@@ -11,14 +11,14 @@ const int TIMES = 10
 	[]int found = []
 	for int i in range(times) {
 		int start = time.ticks()
-		_ = try process.Command{args, limit: time.MINUTE}.run()
+		_ = try process.Command{args, limit: 1min}.run()
 		found.push(time.ticks() - start)
 	}
 	found.sort()
 	return found
 }
 
-str milliseconds(int ns): "{(f64(ns) / f64(time.MILLISECOND)).fixed(1)} ms"
+str milliseconds(int ns): "{(f64(ns) / f64(1ms)).fixed(1)} ms"
 
 void!process.Err main() {
 	[]str args = os.args()

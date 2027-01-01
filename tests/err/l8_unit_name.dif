@@ -1,0 +1,4 @@
+// expect: error[L8] 3:8
+void main() {
+	print(5sec)
+}

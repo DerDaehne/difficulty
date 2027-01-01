@@ -52,7 +52,7 @@ fn a_wrong_number_stops_the_program_at_the_call() {
 #[test]
 fn what_was_printed_shows_before_a_wait() {
     let dir = dif_command::new_cache_folder();
-    let src = "use std.time\n\nvoid main() {\n\tprint(\"first\")\n\ttime.sleep(time.HOUR)\n}\n";
+    let src = "use std.time\n\nvoid main() {\n\tprint(\"first\")\n\ttime.sleep(1h)\n}\n";
     std::fs::write(dir.join("main.dif"), src).unwrap();
     let build = ["build", "main.dif", "-o", "main"];
     let mut dif = dif_command::dif();

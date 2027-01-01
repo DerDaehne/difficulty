@@ -1,28 +1,22 @@
-// Clocks, waiting, and dates in UTC. Every time and span is an `int` in nanoseconds.
+// Clocks, waiting, and dates in UTC. Every time and span is an `int` in nanoseconds,
+// a span is written with its unit: `20ms`, `1_500ms`, `2min`. `span / 1ms` counts milliseconds.
 //
 // ```dif
 // use std.time
 //
 // void main() {
 // 	int start = time.ticks()
-// 	time.sleep(2 * time.MILLISECOND)
-// 	print(time.ticks() - start >= 2 * time.MILLISECOND)    // true
-// 	time.Date date = time.utc(1_000_000_000 * time.SECOND) // or time.utc(time.now())
-// 	print("{date.year} {date.text()}")                     // 2001 2001-09-09T01:46:40Z
-// 	print(date.nanoseconds())                              // some(1000000000000000000)
+// 	time.sleep(2ms)
+// 	print(time.ticks() - start >= 2ms)        // true
+// 	time.Date date = time.utc(1_000_000_000s) // or time.utc(time.now())
+// 	print("{date.year} {date.text()}")        // 2001 2001-09-09T01:46:40Z
+// 	print(date.nanoseconds())                 // some(1000000000000000000)
 // }
 // ```
 
 use std.os
 
-// Spans in nanoseconds: `20 * time.MILLISECOND`.
-pub const int MILLISECOND = 1_000_000
-pub const int SECOND = 1000 * MILLISECOND
-pub const int MINUTE = 60 * SECOND
-pub const int HOUR = 60 * MINUTE
-pub const int DAY = 24 * HOUR
-
-const int DAY_SECONDS = DAY / SECOND
+const int DAY_SECONDS = 1d / 1s
 // The days from 0000-03-01 to 1970-01-01. Years counted from March end with the leap day.
 const int DAYS_TO_1970 = 719_468
 const int DAYS_IN_400_YEARS = 146_097
@@ -43,7 +37,7 @@ pub int now(): os.time_now()
 // A clock that never goes back, for measuring: only the difference of two calls has a meaning.
 pub int ticks(): os.time_ticks()
 
-// Waits at least that long: `time.sleep(20 * time.MILLISECOND)`. Less than 0 aborts.
+// Waits at least that long: `time.sleep(20ms)`. Less than 0 aborts.
 pub void sleep(int nanoseconds) {
 	if nanoseconds < 0: os.panic("sleep: {nanoseconds} nanoseconds is less than 0")
 	os.time_sleep(nanoseconds)
@@ -51,16 +45,16 @@ pub void sleep(int nanoseconds) {
 
 // The date and time of day in UTC of a time as `now()` gives it.
 pub Date utc(int nanoseconds) {
-	int days = nanoseconds / DAY
-	int rest = nanoseconds % DAY
+	int days = nanoseconds / 1d
+	int rest = nanoseconds % 1d
 	if rest < 0 {
 		days -= 1
-		rest += DAY
+		rest += 1d
 	}
 	Date date = date_of(days)
-	date.hour = rest / HOUR
-	date.minute = rest % HOUR / MINUTE
-	date.second = rest % MINUTE / SECOND
+	date.hour = rest / 1h
+	date.minute = rest % 1h / 1min
+	date.second = rest % 1min / 1s
 	return date
 }
 
@@ -83,7 +77,7 @@ Date date_of(int since_1970) {
 	int minutes = self.hour * 60 + self.minute
 	int seconds = days_since_1970(self) * DAY_SECONDS + minutes * 60 + self.second
 	int last = 9_223_372_036
-	return if -last <= seconds <= last: seconds * SECOND else: none
+	return if -last <= seconds <= last: seconds * 1s else: none
 }
 
 bool exists(Date d) {

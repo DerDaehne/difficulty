@@ -2,6 +2,7 @@
 //! keep the byte offset of their end so diagnostics can quote the source.
 
 use crate::diag::Pos;
+use crate::lexer::Unit;
 use crate::std_text;
 
 #[derive(Debug, Clone, Default)]
@@ -227,7 +228,7 @@ pub struct TryOr {
 #[derive(Debug, Clone)]
 pub enum Pattern {
     /// An integer literal, already negated for `-5`.
-    Int(i128, Pos),
+    Int(i128, Unit, Pos),
     Str(String, Pos),
     Rune(u32, Pos),
     /// A `const` name, or an unqualified variant (an error the checker reports).
@@ -381,7 +382,7 @@ impl Expr {
 
 #[derive(Debug, Clone)]
 pub enum ExprKind {
-    Int(u128),
+    Int(u128, Unit),
     Float(String),
     /// A rune literal: one code point.
     Rune(u32),

@@ -122,6 +122,7 @@
     ("\\_<[A-Z][A-Z0-9_]+\\_>" . font-lock-constant-face)
     (,(concat "\\_<" dif--capitalised "\\_>") . font-lock-type-face)
     (,(concat "\\_<\\(?:0x[0-9a-fA-F][0-9a-fA-F_]*\\|0b[01][01_]*\\|"
+              "[0-9][0-9_]*\\(?:ns\\|us\\|ms\\|s\\|min\\|h\\|d\\)\\|"
               "[0-9][0-9_]*\\(?:\\.[0-9][0-9_]*\\)?\\(?:[eE][+-]?[0-9][0-9_]*\\)?\\)\\_>")
      . 'dif-number-face)))
 

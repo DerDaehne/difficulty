@@ -14,7 +14,7 @@ use crate::diag::{Diag, Fix, Pos};
 use crate::files::Files;
 use crate::files::IO_ERR_KEY;
 use crate::generics::{self, Flow, Request};
-use crate::lexer::Fmt;
+use crate::lexer::{int_text, Fmt};
 use crate::live::{self, CallChanges};
 use crate::parser::written_as;
 
@@ -30,6 +30,7 @@ mod missing;
 mod modules;
 mod options;
 mod short;
+mod span;
 use modules::Names;
 mod p2c;
 mod place;
@@ -2608,7 +2609,15 @@ impl<'a> Checker<'a> {
                 }
                 if let Some((key, p)) = found {
                     match self.already_handled(&key, over, &seen) {
-                        Some(msg) => self.err("R10.case_duplicate", p, msg, None),
+                        Some(msg) => {
+                            let msg = match pat {
+                                Pattern::Int(v, unit, _) => {
+                                    msg.replacen(&key, &int_text(*v, *unit), 1)
+                                }
+                                _ => msg,
+                            };
+                            self.err("R10.case_duplicate", p, msg, None);
+                        }
                         None => seen.push((key, p)),
                     }
                 }
@@ -2695,18 +2704,22 @@ impl<'a> Checker<'a> {
             None
         };
         match pat {
-            Pattern::Int(v, p) => match over {
-                t if t.is_int() => {
+            Pattern::Int(v, unit, p) => match over {
+                t if t == Ty::Int || t.is_int() && unit.is_none() => {
                     let (lo, hi) = t.range().unwrap_or((0, 0));
                     if *v < lo || *v > hi {
-                        let msg = format!("case {v} does not fit in {}", self.tn(t));
+                        let msg = format!(
+                            "case {} does not fit in {}",
+                            int_text(*v, *unit),
+                            self.tn(t)
+                        );
                         self.err("R8.case_range", *p, msg, None);
                         return None;
                     }
                     Some((v.to_string(), *p))
                 }
                 Ty::Err => None,
-                _ => wrong(self, v.to_string(), Ty::Int, *p),
+                _ => wrong(self, int_text(*v, *unit), Ty::Int, *p),
             },
             Pattern::Rune(c, p) => match over {
                 Ty::Rune => Some((format!("{:?}", char::from_u32(*c).unwrap_or('?')), *p)),
@@ -2724,6 +2737,9 @@ impl<'a> Checker<'a> {
                 _ => wrong(self, format!("{s:?}"), Ty::Str, *p),
             },
             Pattern::Name(n, p) => {
+                if let Some(value) = self.removed_unit_case(n, *p) {
+                    return Some((value, *p));
+                }
                 if let Ty::Named(id) = over {
                     let is_variant = matches!(&self.types[id as usize].kind,
                         Kind::Enum(vs) if vs.iter().any(|v| v.name == n));
@@ -3172,6 +3188,9 @@ impl<'a> Checker<'a> {
     }
 
     fn expr_kind(&mut self, e: &'a Expr, place: Ty) -> (Ty, Val) {
+        if let Some(span) = self.removed_unit(e) {
+            return span;
+        }
         match &e.kind {
             ExprKind::Missing | ExprKind::BlockAfterCall => (Ty::Err, Val::Runtime),
             ExprKind::TypeApp(b, targs) => self.generic_fn_value(e, b, Some(targs), place),
@@ -3181,8 +3200,9 @@ impl<'a> Checker<'a> {
                 self.generic_fn_value(e, e, None, place)
             }
             ExprKind::FuncLit(l) => self.func_lit_value(e, l, place),
-            ExprKind::Int(v) if self.lit_float => (Ty::FloatLit, Val::Float(*v as f64)),
-            ExprKind::Int(v) => (Ty::IntLit, Val::Int(*v as i128)),
+            ExprKind::Int(v, Some(_)) => (Ty::Int, Val::Int(*v as i128)),
+            ExprKind::Int(v, _) if self.lit_float => (Ty::FloatLit, Val::Float(*v as f64)),
+            ExprKind::Int(v, _) => (Ty::IntLit, Val::Int(*v as i128)),
             ExprKind::Float(text) => self.float_lit(e, text),
             ExprKind::Rune(c) => {
                 self.uses_2c = true;
@@ -3395,6 +3415,9 @@ impl<'a> Checker<'a> {
         r: &'a Expr,
         opos: Pos,
     ) -> (Ty, Val) {
+        if let Some(span) = (op == "*").then(|| self.removed_product(l, r)).flatten() {
+            return span;
+        }
         if op == "&&" || op == "||" {
             let known = self.cond(l, op) != Val::Runtime;
             let known = self.cond(r, op) != Val::Runtime && known;
@@ -5394,7 +5417,7 @@ fn path(e: &Expr) -> Vec<String> {
         ExprKind::Index(b, i, _) => {
             let mut p = path(b);
             p.push(match &i.kind {
-                ExprKind::Int(n) => format!("#{n}"),
+                ExprKind::Int(n, _) => format!("#{n}"),
                 _ => "#?".into(),
             });
             p
@@ -5507,7 +5530,9 @@ fn is_if_value(e: &Expr) -> bool {
 /// `f64` it is computed in `f64` (R8).
 fn lit_only(e: &Expr) -> bool {
     match &e.kind {
-        ExprKind::Int(_) | ExprKind::Float(_) => true,
+        // a span of time is an `int` everywhere
+        ExprKind::Int(_, unit) => unit.is_none(),
+        ExprKind::Float(_) => true,
         ExprKind::Paren(x) | ExprKind::Unary("-", x) => lit_only(x),
         ExprKind::Binary("+" | "-" | "*" | "/" | "%", l, r, _) => lit_only(l) && lit_only(r),
         _ => false,

@@ -31,6 +31,7 @@ fn ids_in_sources() -> BTreeSet<String> {
     let mut ids = BTreeSet::new();
     for f in [
         "lexer",
+        "lexer/span",
         "parser",
         "checker",
         "checker/p2c",
@@ -48,6 +49,7 @@ fn ids_in_sources() -> BTreeSet<String> {
         "parser/extern_block",
         "parser/short",
         "checker/short",
+        "checker/span",
         "checker/variant",
         "emit_c/externs",
         "load",

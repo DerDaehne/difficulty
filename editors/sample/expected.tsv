@@ -126,6 +126,8 @@
 115	constant	⟦some⟧ x
 120	constant	⟦err⟧ "
 121	keyword	⟦while⟧
+121	number	⟦2min⟧
+121	number	⟦1h⟧
 125	type	⟦Stock⟧ s
 125	keyword	⟦switch⟧
 126	keyword	⟦case⟧ Out

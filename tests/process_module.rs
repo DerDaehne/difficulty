@@ -41,7 +41,7 @@ void!io.IoErr main() {
 		print("before")
 		print(process.run(args))
 	case "for":
-		int limit = (args[0].parse_int() ?? 0) * time.MILLISECOND
+		int limit = (args[0].parse_int() ?? 0) * 1ms
 		print(process.Command{args: args.slice(1), limit}.run())
 	case "input":
 		switch (process.Command{args, input: try own_input()}).run() {

@@ -17,6 +17,11 @@ you; what is left, the compiler reports with a hint.
   ```
 
   Arguments come first and have no name, so there is one way to write each call; `dif fix` adds and removes names.
+- A span of time is a number with a unit: `time.sleep(20ms)`, `limit: 2min`, `span / 1ms`. The units are `ns`, `us`, `ms`, `s`,
+  `min`, `h` and `d`, the value is an `int` in nanoseconds as before, and no `use std.time` is needed for it. A span that
+  does not fit into an `int` is an error when you compile. Slips such as `5sec`, `5m`, `1.5s` or `2min30s` get the right form.
+- **Change your code:** `time.MILLISECOND`, `time.SECOND`, `time.MINUTE`, `time.HOUR` and `time.DAY` are gone. `dif fix` writes
+  `5s` for `5 * time.SECOND`, `1s` for `time.SECOND` and `n * 1s` for `n * time.SECOND`.
 
 **Looking things up**
 

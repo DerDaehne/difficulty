@@ -212,7 +212,7 @@ link4 = '9 failures'
 title = 'A small robot, part&nbsp;2'
 p1 = 'Rob learns to ask an AI.'
 p2 = 'Rob gets a new command, <code>ask</code>. He sends your question to an AI service and prints the answer. This page goes on with the program from chapter 6 of <a href="../">part 1</a> and has three more chapters.'
-p3 = 'You need difficulty 0.3.0 or newer; <code>dif --version</code> shows yours, and a newer one is <a href="../#get">in part 1</a>. You also need the program <code>curl</code>. <code>curl --version</code> shows whether you have it.'
+p3 = 'You need difficulty 0.4.0 or newer; <code>dif --version</code> shows yours, and a newer one is <a href="../#get">in part 1</a>. You also need the program <code>curl</code>. <code>curl --version</code> shows whether you have it.'
 p4 = 'From chapter 8 on, your questions go over the network to the company behind the service, and each one may cost money. You can use a model on your own machine instead; chapter 8 says how.'
 
 [ask.answer]
@@ -239,7 +239,7 @@ p7 = '<code>limit</code> stops <code>curl</code> after a minute. <code>try … o
 p8 = 'The answer comes from outside, and for Rob it is only text. He prints it. He never takes a command from it. <code>plain</code> also removes control characters, which could clear your terminal or change its colours. It takes the text apart into characters, its <code>runes</code>, keeps those for which <code>is_plain</code> is true, and joins them again. <code>rune r: str(r)</code> is a small function without a name: it takes <code>r</code> and gives <code>str(r)</code>. <code>a &lt;= r &lt;= b</code> asks whether <code>r</code> lies between the two.'
 heading1 = 'If you forget the unit'
 p9 = 'Write <code>limit: 60</code>. That looks like a minute.'
-p10 = 'Times are nanoseconds in difficulty. The compiler knows that nobody means 60 of them.'
+p10 = 'Times are nanoseconds in difficulty. The compiler knows that nobody means 60 of them. The unit stands directly behind the number, as in <code>60s</code> or <code>1min</code>.'
 heading3 = 'Your key, or your own machine'
 p11 = 'Address, model and answer above are examples, and a small stand-in for <code>curl</code> gave the answer. You can use <a href="{{source}}/blob/main/site/tutorial/curl">the stand-in</a> too: save it as <code>curl</code> in a folder of its own, make it executable, and put that folder first in your <code>PATH</code>. For real answers, put in your own address and model. Type the key like this, and it is neither on the screen nor in the history of your shell:'
 label1 = 'Set the key'

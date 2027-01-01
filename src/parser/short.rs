@@ -95,7 +95,7 @@ impl<'a> Parser<'a> {
     /// Does a value stand behind `some`, `err` or `ok` here?
     pub(super) fn operand_follows(&self) -> bool {
         match self.peek() {
-            Tok::Ident(_) | Tok::Int(_) | Tok::Float(_) | Tok::Str(_) | Tok::Rune(_) => true,
+            Tok::Ident(_) | Tok::Int(..) | Tok::Float(_) | Tok::Str(_) | Tok::Rune(_) => true,
             Tok::Kw(k) => matches!(
                 *k,
                 "true"

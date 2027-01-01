@@ -108,7 +108,7 @@ fn hidden(f: &Func) -> bool {
 /// A literal needs no line in the failure report of `expect` and `assert` (R18).
 fn is_literal(e: &Expr) -> bool {
     match &e.kind {
-        ExprKind::Int(_)
+        ExprKind::Int(..)
         | ExprKind::Float(_)
         | ExprKind::Rune(_)
         | ExprKind::Bool(_)
@@ -606,7 +606,7 @@ impl<'a> Emitter<'a> {
                 self.sets(&s.subject, n) || s.blocks().any(|b| self.block_sets(b, n))
             }
             // no `_` arm: a new expression kind must be classified here (it could change `n`)
-            ExprKind::Int(_)
+            ExprKind::Int(..)
             | ExprKind::Float(_)
             | ExprKind::Rune(_)
             | ExprKind::Bool(_)
@@ -670,7 +670,7 @@ impl<'a> Emitter<'a> {
                 .iter()
                 .any(|s| matches!(s, StrSeg::Expr(x) if self.has_call(x))),
             // no `_` arm: a new expression kind must be classified here (R29)
-            ExprKind::Int(_)
+            ExprKind::Int(..)
             | ExprKind::Float(_)
             | ExprKind::Rune(_)
             | ExprKind::Bool(_)
@@ -1831,7 +1831,7 @@ impl<'a> Emitter<'a> {
     fn int_value(&self, e: &Expr) -> Option<i64> {
         match (&e.kind, self.info.folded.get(&(e.pos.offset, e.end))) {
             (_, Some(v)) => Some(*v),
-            (ExprKind::Int(v), _) => i64::try_from(*v).ok(),
+            (ExprKind::Int(v, _), _) => i64::try_from(*v).ok(),
             _ => None,
         }
     }
@@ -2309,7 +2309,7 @@ impl<'a> Emitter<'a> {
 
     fn pattern_test(&mut self, p: &Pattern, s: &str, st: Ty) -> String {
         match p {
-            Pattern::Int(v, _) => format!("{s} == {}", self.int_const(st, *v as i64)),
+            Pattern::Int(v, ..) => format!("{s} == {}", self.int_const(st, *v as i64)),
             Pattern::Str(t, _) => format!("dif_eq({s}, {})", self.str_lit(t)),
             Pattern::Rune(c, _) => format!("{s} == UINT32_C({c})"),
             Pattern::Name(n, _) if matches!(st, Ty::Named(_)) => {
@@ -2400,7 +2400,7 @@ impl<'a> Emitter<'a> {
             // no `_` arm: a new expression kind must be classified here
             ExprKind::Ident(_)
             | ExprKind::Field(..)
-            | ExprKind::Int(_)
+            | ExprKind::Int(..)
             | ExprKind::Float(_)
             | ExprKind::Rune(_)
             | ExprKind::Bool(_)
@@ -2463,7 +2463,7 @@ impl<'a> Emitter<'a> {
             },
             ExprKind::Ident(_) | ExprKind::SelfRef => self.place_ref(e).unwrap_or_default(),
             // no `_` arm: a new expression kind must be classified here
-            ExprKind::Int(_)
+            ExprKind::Int(..)
             | ExprKind::Float(_)
             | ExprKind::Rune(_)
             | ExprKind::Bool(_)
@@ -2540,10 +2540,10 @@ impl<'a> Emitter<'a> {
             return if self.managed(t) { self.copy(t, &r) } else { r };
         }
         match &e.kind {
-            ExprKind::Int(v) if self.ty(e) == Ty::Num(Num::F64) => {
+            ExprKind::Int(v, _) if self.ty(e) == Ty::Num(Num::F64) => {
                 format!("((double)UINT64_C({v}))")
             }
-            ExprKind::Int(v) => self.int_const(self.ty(e), *v as i64),
+            ExprKind::Int(v, _) => self.int_const(self.ty(e), *v as i64),
             ExprKind::Float(text) => text.replace('_', ""),
             ExprKind::Rune(c) => format!("UINT32_C({c})"),
             ExprKind::Bool(b) => b.to_string(),
@@ -3279,7 +3279,7 @@ impl<'a> Emitter<'a> {
     fn plain(&self, e: &Expr) -> bool {
         matches!(
             e.kind,
-            ExprKind::Int(_)
+            ExprKind::Int(..)
                 | ExprKind::Float(_)
                 | ExprKind::Rune(_)
                 | ExprKind::Bool(_)
@@ -3516,7 +3516,7 @@ impl<'a> Emitter<'a> {
                 Some((r, s))
             }
             // no `_` arm: a new expression kind must be classified here
-            ExprKind::Int(_)
+            ExprKind::Int(..)
             | ExprKind::Float(_)
             | ExprKind::Rune(_)
             | ExprKind::Bool(_)

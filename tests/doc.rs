@@ -78,14 +78,6 @@ fn a_type_of_a_module_comes_whole_with_its_methods() {
 }
 
 #[test]
-fn constants_under_one_comment_stay_together() {
-    let text = doc("time.DAY");
-    assert!(text.starts_with("const int MILLISECOND = 1_000_000\n"));
-    assert!(text.contains("\nconst int DAY = 24 * HOUR\n    Spans in nanoseconds"));
-    assert!(!text.contains("DAY_SECONDS"), "{text}");
-}
-
-#[test]
 fn a_page_of_a_whole_number_type_names_that_type() {
     assert!(doc("u8").contains("\nu8 u8.min(u8 other)\n"));
     assert!(doc("int").contains("\n?u8 int.to_u8()\n"));

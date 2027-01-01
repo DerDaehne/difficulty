@@ -60,6 +60,48 @@ void main() { print(99999999999999999999) }
 void main() { print(9999999999) }
 
 ==
+void main() { print(106752d) }
+-- 1:21 L4.span_too_big: `106752d` is too long: an int holds at most 106_751d
+->
+void main() { print(106_751d) }
+
+==
+void main() { print(2562048h) }
+-- 1:21 L4.span_too_big: `2562048h` is too long: an int holds at most 2_562_047h
+->
+void main() { print(2_562_047h) }
+
+==
+void main() { print(153722868min) }
+-- 1:21 L4.span_too_big: `153722868min` is too long: an int holds at most 153_722_867min
+->
+void main() { print(153_722_867min) }
+
+==
+void main() { print(9223372037s) }
+-- 1:21 L4.span_too_big: `9223372037s` is too long: an int holds at most 9_223_372_036s
+->
+void main() { print(9_223_372_036s) }
+
+==
+void main() { print(9223372036855ms) }
+-- 1:21 L4.span_too_big: `9223372036855ms` is too long: an int holds at most 9_223_372_036_854ms
+->
+void main() { print(9_223_372_036_854ms) }
+
+==
+void main() { print(9223372036854776us) }
+-- 1:21 L4.span_too_big: `9223372036854776us` is too long: an int holds at most 9_223_372_036_854_775us
+->
+void main() { print(9_223_372_036_854_775us) }
+
+==
+void main() { print(9223372036854775808ns) }
+-- 1:21 L4.span_too_big: `9223372036854775808ns` is too long: an int holds at most 9_223_372_036_854_775_807ns
+->
+void main() { print(9_223_372_036_854_775_807ns) }
+
+==
 void main() { print("\u{}") }
 -- 1:22 L6.bad_unicode_escape: `\u{}` names no character
    write hex digits in braces: \u{1F600}
@@ -130,6 +172,132 @@ void main() { print(0x) }
 -- 1:21 L8.prefix_no_digits: `0x` is not a number: it has no digits
 ->
 void main() { print(0x0) }
+
+==
+void main() { print(0xffs) }
+-- 1:21 L8.bad_digit: `0xffs` contains `s`, which is not a hex digit
+   write 255s: a unit stands only behind a decimal number
+->
+void main() { print(255s) }
+
+==
+void main() { print(0b1min) }
+-- 1:21 L8.bad_digit: `0b1min` contains `m`, which is not a binary digit
+   write 1min: a unit stands only behind a decimal number
+->
+void main() { print(1min) }
+
+==
+void main() { print(05s) }
+-- 1:21 L8.leading_zero: the number `05s` starts with a zero
+   write 5s
+->
+void main() { print(5s) }
+
+==
+void main() { print(5 s) }
+-- 1:21 L8.unit_apart: `5 s` is not a number: a unit directly follows the digits
+   write 5s
+->
+void main() { print(5s) }
+
+==
+void main() { print(5_ms) }
+-- 1:21 L8.unit_apart: `5_ms` is not a number: a unit directly follows the digits
+   write 5ms
+->
+void main() { print(5ms) }
+
+==
+void main() { print(1.5s) }
+-- 1:21 L8.unit_fraction: `1.5s` is not a number: only a whole number takes a unit of time
+   write 1_500ms
+->
+void main() { print(1_500ms) }
+
+==
+void main() { print(1.5ns) }
+-- 1:21 L8.unit_fraction: `1.5ns` is not a number: only a whole number takes a unit of time
+   write it like 1_500ms
+->
+void main() { print(2ns) }
+
+==
+void main() { print(5m) }
+-- 1:21 L8.unit_name: `5m` is not a number: the unit for minutes is `min`
+   write 5min
+->
+void main() { print(5min) }
+
+==
+void main() { print(5sec) }
+-- 1:21 L8.unit_name: `5sec` is not a number: the unit for seconds is `s`
+   write 5s
+->
+void main() { print(5s) }
+
+==
+void main() { print(5S) }
+-- 1:21 L8.unit_name: `5S` is not a number: the unit for seconds is `s`
+   write 5s
+->
+void main() { print(5s) }
+
+==
+void main() { print(5days) }
+-- 1:21 L8.unit_name: `5days` is not a number: the unit for days is `d`
+   write 5d
+->
+void main() { print(5d) }
+
+==
+void main() { print(5hours) }
+-- 1:21 L8.unit_name: `5hours` is not a number: the unit for hours is `h`
+   write 5h
+->
+void main() { print(5h) }
+
+==
+void main() { print(5millis) }
+-- 1:21 L8.unit_name: `5millis` is not a number: the unit for milliseconds is `ms`
+   write 5ms
+->
+void main() { print(5ms) }
+
+==
+void main() { print(5µs) }
+-- 1:21 L8.unit_name: `5µs` is not a number: the unit for microseconds is `us`
+   write 5us
+->
+void main() { print(5us) }
+
+==
+void main() { print(5nanos) }
+-- 1:21 L8.unit_name: `5nanos` is not a number: the unit for nanoseconds is `ns`
+   write 5ns
+->
+void main() { print(5ns) }
+
+==
+void main() { print(5w) }
+-- 1:21 L8.unit_name: `5w` is not a number: there is no unit for weeks
+   write 35d
+->
+void main() { print(35d) }
+
+==
+void main() { print(2min 30s) }
+-- 1:21 L8.unit_sum: `2min 30s` is not a number: a number has one unit
+   write 2min + 30s
+->
+void main() { print(2min + 30s) }
+
+==
+void main() { print(1h2min3s) }
+-- 1:21 L8.unit_sum: `1h2min3s` is not a number: a number has one unit
+   write 1h + 2min + 3s
+->
+void main() { print(1h + 2min + 3s) }
 
 ==
 void main() { print('') }
@@ -3277,24 +3445,90 @@ void main(): print(made(save))
 ==
 use std.time
 
-void main(): time.sleep(5)
--- 3:25 R29.sleep_unit: `5` is 5 nanoseconds here, so `time.sleep` returns at once
-   write 5 * time.SECOND for seconds or 5 * time.MILLISECOND for milliseconds
+void main(): print(5 * time.SECOND)
+-- 3:20 R4.time_constant: `5 * time.SECOND` does not exist: a span of time is a number with a unit
+   write 5s
 ->
 use std.time
 
-void main(): time.sleep(5 * time.SECOND)
+void main(): print(5s)
+
+==
+use std.time
+
+void main(): print(time.DAY * 2)
+-- 3:20 R4.time_constant: `time.DAY * 2` does not exist: a span of time is a number with a unit
+   write 2d
+->
+use std.time
+
+void main(): print(2d)
+
+==
+use std.time
+
+void main(): print(time.HOUR)
+-- 3:20 R4.time_constant: `time.HOUR` does not exist: a span of time is a number with a unit
+   write 1h
+->
+use std.time
+
+void main(): print(1h)
+
+==
+void main() {
+	i32 pause = 5ns
+	print(pause)
+}
+-- 2:14 R8.type_mismatch: expected i32, found int
+   i32(5ns)
+->
+void main() {
+	i32 pause = i32(5ns)
+	print(pause)
+}
+
+==
+void main() {
+	int pause = 1s
+	switch pause {
+	case 1s: print("second")
+	case 1000ms: print("again")
+	default: print("other")
+	}
+}
+-- 5:7 R10.case_duplicate: case 1000ms is already handled at main.dif:4:7
+->
+void main() {
+	int pause = 1s
+	switch pause {
+	case 1s: print("second")
+	case 2s: print("again")
+	default: print("other")
+	}
+}
+
+==
+use std.time
+
+void main(): time.sleep(5)
+-- 3:25 R29.sleep_unit: `5` is 5 nanoseconds here, so `time.sleep` returns at once
+   write 5s for seconds or 5ms for milliseconds
+->
+use std.time
+
+void main(): time.sleep(5s)
 
 ==
 use std.time as t
 
 void main(): t.sleep((1))
 -- 3:23 R29.sleep_unit: `1` is 1 nanosecond here, so `t.sleep` returns at once
-   write 1 * t.SECOND for seconds or 1 * t.MILLISECOND for milliseconds
+   write 1s for seconds or 1ms for milliseconds
 ->
 use std.time as t
 
-void main(): t.sleep((1 * t.MILLISECOND))
+void main(): t.sleep((1ms))
 
 ==
 use std.process
@@ -3305,16 +3539,15 @@ void main() {
 	print(git)
 }
 -- 4:62 R29.limit_unit: `5` is 5 nanoseconds here, so `limit` stops the program at once
-   write 5 * time.SECOND for seconds or 5 * time.MILLISECOND for milliseconds; add use std.time at the top of the file
+   write 5s for seconds or 5ms for milliseconds
 -- 5:14 R29.limit_unit: `0x5` is 5 nanoseconds here, so `limit` stops the program at once
-   write 0x5 * time.SECOND for seconds or 0x5 * time.MILLISECOND for milliseconds; add use std.time at the top of the file
+   write 5s for seconds or 5ms for milliseconds
 ->
-use std.time
 use std.process
 
 void main() {
-	process.Command git = process.Command{args: ["git"], limit: 5 * time.SECOND}
-	git.limit = 0x5 * time.MILLISECOND
+	process.Command git = process.Command{args: ["git"], limit: 5s}
+	git.limit = 5ms
 	print(git)
 }
 

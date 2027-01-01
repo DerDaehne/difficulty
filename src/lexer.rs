@@ -3,11 +3,17 @@
 
 use crate::diag::{Diag, Fix, Pos};
 
+mod span;
+pub use span::{int_text, unit_size};
+
+/// The unit of a span of time (§1.4): `s` in `5s`. The value next to it is in nanoseconds.
+pub type Unit = Option<&'static str>;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Tok {
     Ident(String),
     Kw(&'static str),
-    Int(u128),
+    Int(u128, Unit),
     Float(String),
     /// A rune literal: one Unicode code point (§1.4).
     Rune(u32),
@@ -283,6 +289,7 @@ impl<'a> Lexer<'a> {
         }
         let p = self.pos();
         self.push(Tok::Eof, p);
+        self.split_spans();
     }
 
     fn line_comment(&mut self) {
@@ -424,7 +431,7 @@ impl<'a> Lexer<'a> {
             self.adv();
             let underscore = self.peek() == Some('_');
             let digits = self.take_digits(|c| c.is_digit(radix));
-            if self.bad_tail(p, kind) {
+            if self.unit_behind_prefix(p, &digits, radix) || self.bad_tail(p, kind) {
                 return;
             }
             if digits.is_empty() {
@@ -478,7 +485,7 @@ impl<'a> Lexer<'a> {
                 return;
             }
         }
-        if self.bad_tail(p, "decimal") {
+        if self.unit(p) || self.bad_tail(p, "decimal") {
             return;
         }
         if self.peek() == Some('.')
@@ -550,7 +557,7 @@ impl<'a> Lexer<'a> {
             )
         };
         self.err(id, p, msg, None);
-        self.push(Tok::Int(0), p);
+        self.push(Tok::Int(0, None), p);
         true
     }
 
@@ -592,7 +599,7 @@ impl<'a> Lexer<'a> {
             );
             self.err("L4.int_too_big", p, msg, None);
         }
-        self.push(Tok::Int(v), p);
+        self.push(Tok::Int(v, None), p);
     }
 
     fn string(&mut self) {
@@ -1288,9 +1295,9 @@ mod tests {
         assert_eq!(
             kinds("1_000 0xff 0b101 2.5 1e3")[..5],
             [
-                Tok::Int(1000),
-                Tok::Int(255),
-                Tok::Int(5),
+                Tok::Int(1000, None),
+                Tok::Int(255, None),
+                Tok::Int(5, None),
                 Tok::Float("2.5".into()),
                 Tok::Float("1e3".into())
             ]

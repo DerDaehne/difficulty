@@ -278,7 +278,7 @@ impl<'a> Parser<'a> {
     pub(super) fn mark_word(&mut self, open: Pos, x: &Expr) {
         let whole = match &x.kind {
             ExprKind::Try(_, or) => or.is_none(),
-            ExprKind::Int(_)
+            ExprKind::Int(..)
             | ExprKind::Float(_)
             | ExprKind::Rune(_)
             | ExprKind::Bool(_)

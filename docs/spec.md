@@ -19,11 +19,11 @@ Ein Verstoß gegen eine Regel trägt deren Nummer: `error[R13]`. Schreibfehler, 
 | `L1` | UTF-16, ungültiges UTF-8 oder ein Zeichen, das außerhalb von Strings und Kommentaren nicht vorkommen darf |
 | `L2` | Blockkommentar `/* … */` oder Doku-Kommentar `///` |
 | `L3` | `;` |
-| `L4` | Ganzzahl-Literal größer als 2⁶⁴ − 1 |
+| `L4` | Ganzzahl-Literal größer als 2⁶⁴ − 1, Zeitspanne (`5s`) größer als 2⁶³ − 1 Nanosekunden |
 | `L5` | String reicht über das Zeilenende |
 | `L6` | unbekannte Escape-Sequenz, `\u{…}` ohne gültigen Unicode-Codepoint, einzelnes `}` oder nicht geschlossenes `{` im String |
 | `L7` | `++`, `--`, `+%`, `-%` oder `*%` |
-| `L8` | Zahl-Literal in falscher Form: führende Null (`010`), Präfix `0X`/`0B`, `_` direkt nach dem Präfix oder im Exponenten, fehlende oder falsche Ziffern (`0x`, `0b12`, `1e`), Buchstaben direkt nach der Zahl |
+| `L8` | Zahl-Literal in falscher Form: führende Null (`010`), Präfix `0X`/`0B`, `_` direkt nach dem Präfix oder im Exponenten, fehlende oder falsche Ziffern (`0x`, `0b12`, `1e`), Buchstaben direkt nach der Zahl, die keine Einheit sind (`5k`), Zeitspanne in falscher Form (`5sec`, `1.5s`, `5 s`) |
 | `L9` | rune-Literal in falscher Form: leer (`''`), mehr als ein Zeichen (`'ab'`) oder nicht geschlossen |
 | `L10` | Raw-String in Backticks in falscher Form: einzeilig, nicht geschlossen, zu geringe Einrückung |
 | `S1` | unerwartetes Token |
@@ -209,6 +209,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `L2.interp_comment` |  | this comment is inside the `{…}` of a string, which takes only a value |
 | `L3.semicolon` | ja | `;` is not used in difficulty |
 | `L4.int_too_big` |  | the number `…` is larger than 2^64 - 1, the largest value of any integer type |
+| `L4.span_too_big` |  | `…` is too long: an int holds at most … |
 | `L5.string_unclosed` |  | string is not closed on this line |
 | `L6.bad_unicode_escape` |  | `…` names no character |
 | `L6.brace_unclosed` |  | `{` in a string is not closed |
@@ -217,7 +218,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `L6.unknown_escape` |  | unknown escape `…` |
 | `L7.incdec` | ja | `++` / `--` does not exist |
 | `L7.wrap_operator` | ja | `+%` / `-%` / `*%` does not exist |
-| `L8.bad_digit` |  | `…` contains `…`, which is not a hex digit (binary digit) |
+| `L8.bad_digit` | ja | `…` contains `…`, which is not a hex digit (binary digit) |
 | `L8.exponent_digits` |  | `…` is not a number: no digit follows the `e` |
 | `L8.exponent_underscore` |  | `…` has a `_` in its exponent |
 | `L8.leading_zero` |  | the number `…` starts with a zero |
@@ -225,6 +226,10 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `L8.number_tail` |  | `…` is not a number: `…` directly follows the digits |
 | `L8.prefix_case` | ja | `…` does not start with `0x` (`0b`) and a digit |
 | `L8.prefix_no_digits` |  | `…` is not a number: it has no digits |
+| `L8.unit_apart` | ja | `…` is not a number: a unit directly follows the digits |
+| `L8.unit_fraction` | ja | `…` is not a number: only a whole number takes a unit of time |
+| `L8.unit_name` | ja | `…` is not a number: the unit for … is `…` (there is no unit for weeks) |
+| `L8.unit_sum` | ja | `…` is not a number: a number has one unit |
 | `L9.rune_empty` |  | `''` holds no character, but a rune is exactly one |
 | `L9.rune_many` |  | `…` holds more than one character, but a rune is exactly one |
 | `L9.rune_unclosed` |  | rune literal is not closed |
@@ -315,6 +320,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R4.no_variant` |  | `…` has no variant `…` |
 | `R4.pass_const_mut` |  | cannot pass const `…` as mut |
 | `R4.predefined_name` |  | `…` is a predefined name |
+| `R4.time_constant` | ja | `…` does not exist: a span of time is a number with a unit |
 | `R4.unknown_name` | ja | unknown name `…` (`…` is not a const, and … has no variants; the field `…` has no value, and there is no variable `…`) |
 | `R4.unknown_type` |  | unknown type `…` |
 | `R4.variant_or_other` |  | `…` is the variant `…` and also the … `…` |
@@ -558,8 +564,9 @@ Leere Zeilen und Zeilen nur mit Kommentar erzeugen kein `NL`; mehrere `NL` hinte
 ### 1.4 Literale
 
 ```ebnf
-INT      = dec | "0x" hexdigit { hexdigit | "_" } | "0b" ( "0" | "1" ) { "0" | "1" | "_" } ;
+INT      = dec [ unit ] | "0x" hexdigit { hexdigit | "_" } | "0b" ( "0" | "1" ) { "0" | "1" | "_" } ;
 dec      = "0" | ( "1" … "9" ) { digit | "_" } ;
+unit     = "ns" | "us" | "ms" | "s" | "min" | "h" | "d" ;
 FLOAT    = digit { digit | "_" } "." digit { digit | "_" } [ exponent ] | dec exponent ;
 exponent = ( "e" | "E" ) [ "+" | "-" ] digit { digit } ;
 STRING   = '"' { char | escape | interp } '"' ;
@@ -573,6 +580,8 @@ rchar    = (* jedes Zeichen außer "'", "\" und dem Zeilenende *) ;
 ```
 
 - `_` in Zahlen dient nur der Lesbarkeit: `1_000_000`. Ein Ganzzahl-Literal größer als 2⁶⁴ − 1 ist `L4`; ob ein kleineres an seiner Stelle passt, prüft R8.
+- **Zeitspanne.** Eine dezimale Ganzzahl direkt vor einer Einheit ist ein Ganzzahl-Literal vom Typ `int`, ihr Wert sind Nanosekunden: `1ns`, `1us` = 1 000, `1ms` = 1 000 000, `1s` = 1 000 000 000, `1min` = 60s, `1h` = 60min, `1d` = 24h. `1_500ms` und `-5s` gehen, ausgegeben wird die Zahl (`print(1us)` schreibt `1000`), `span / 1ms` zählt Millisekunden. Ein Import ist nicht nötig. Anders als eine Zahl ohne Einheit nimmt `5s` nie den Typ seiner Stelle an: `i32 x = 5ns` und `f64 x = 5s` sind `R8`, auch wo der Wert passte. Eine Methode braucht keine Klammern: `5s.min(x)`. Was nicht in ein `int` passt, ist `L4.span_too_big` mit der größten Zahl dieser Einheit: `` `106752d` is too long: an int holds at most 106_751d ``.
+- Falsche Formen einer Zeitspanne sind `L8` mit der richtigen als Hinweis. Mit `fix`: ein anderer Name der Einheit (`5sec`, `5S`, `5days`, `5m` → `5min`, `5w` → `35d`; nicht `5M`, das auch eine Million sein kann: `L8.number_tail`), ein Abstand (`5_s`; `5 s`, wenn im Programm sonst nichts `s` heißt), ein Bruch mit ganzem Ergebnis (`1.5s` → `1_500ms`), eine Einheit hinter `0x` oder `0b` (`0xffs` → `255s`; `0x1d` bleibt eine Hexzahl) und mehrere Einheiten (`2min 30s` und `2min30s` → `2min + 30s`; neben einem Operator ohne `fix`, denn dort bräuchte die Summe Klammern). Ohne `fix`: `1.5ns`, `1e3s`.
 - Eine Ganzzahl mit führender Null (`010`) ist `L8`, Hinweis `write 10; octal literals do not exist`. `0` allein und `0.5` sind erlaubt.
 - Jede andere Form außerhalb der Grammatik ist ebenfalls `L8` und bleibt ein Token: `0X10`, `0x_ff`, `0x`, `0b102`, `1e`, `1e1_0`, `12ab`.
 - Ein String reicht nicht über das Zeilenende hinaus (`L5`). Eine unbekannte Escape-Sequenz ist `L6`. `\{` und `\}` schreiben eine wörtliche Klammer; ein einzelnes `}` ohne `\` ist `L6`.
@@ -593,6 +602,25 @@ assert(page == "<h1>Kino</h1>\n<p>\{kein Platzhalter\}</p>\n")
 print(`
 	C:\temp
 	`.trim())
+```
+
+```dif
+void main() {
+	int pause = 1_500ms
+	print(pause)
+	print("{2min / 1ms} {-5s} {5s.min(pause)}")
+}
+```
+
+```
+1500000000
+120000 -5000000000 1500000000
+```
+
+```dif error L8
+void main() {
+	print(1.5s)
+}
 ```
 
 ```dif error L10
@@ -634,7 +662,7 @@ main.dif:2:10: error[L10]: raw string is not closed on this line
   hint: add a backtick at the end of the string
 ```
 
-- **Zahl-Literale.** `INT` und `FLOAT` stehen ohne Typ da; welchen Typ sie haben und ob sie passen, legt R8 fest. Ein Literal mit Punkt oder Exponenten ist ein Float-Literal, eines ohne beides ein Ganzzahl-Literal. Eine Methode auf einem Zahl-Literal steht in Klammern, `(5).abs()`; `5.abs()` ist `L8`, Hinweis `write (5).abs()`.
+- **Zahl-Literale.** `INT` und `FLOAT` stehen ohne Typ da; welchen Typ sie haben und ob sie passen, legt R8 fest; nur eine Zeitspanne (`5s`) ist immer ein `int`. Ein Literal mit Punkt oder Exponenten ist ein Float-Literal, eines ohne beides ein Ganzzahl-Literal. Eine Methode auf einem Zahl-Literal steht in Klammern, `(5).abs()`; `5.abs()` ist `L8`, Hinweis `write (5).abs()`; hinter einer Einheit sind sie nicht nötig: `5s.min(x)`.
 - **rune-Literal.** `'a'` ist ein einzelner Unicode-Codepoint vom Typ `rune`; `'\n'`, `'\''`, `'\u{1F600}'` und `'é'` sind es ebenso. Die Escapes sind dieselben wie im String; `'"'` und `'{'` brauchen keinen. Ein Literal, das leer ist (`''`), mehr als einen Codepoint enthält (`'ab'`, auch ein Buchstabe mit angehängtem Akzent) oder vor dem Zeilenende nicht schließt, ist `L9` an dem öffnenden `'`. Meldung bei zu langem Inhalt: `` `'ab'` holds more than one character, but a rune is exactly one ``, Hinweis `write a string: "ab"` mit dem Inhalt des Literals: aus `'say "{w}"'` wird `"say \"{w}\""`. Ein `{…}`, das im String ein Ausdruck wäre, bleibt und setzt den Wert ein; jede andere Klammer und jedes `"` bekommt ein `\`. Bei `''`: `` `''` holds no character, but a rune is exactly one ``, Hinweis `write a character between the quotes: 'a'`; bei fehlendem Ende `` rune literal is not closed ``, Hinweis `add ' at the end`. `\u{…}` mit einem Wert über 10FFFF oder einem Surrogat (D800 … DFFF) ist `L6`, Meldung `` `…` is not a Unicode character ``, im String wie im rune-Literal.
 - **Keine Formatangabe.** In einer Interpolation steht nur `{ausdruck}`; formatiert wird mit Methoden (§4.2, §4.3): `{x.fixed(2)}`, `{n.pad(3, '0')}`, `{s.pad_left(8)}`, `{s.pad_right(10)}`. Die entfallene Form `{x:…}` (ein `:` im Ausdruck einer Interpolation, außerhalb von Klammern und rune-Literalen: `{c == ':'}` ist ein Ausdruck) ist `S1` am `:`, Meldung `` `{…}` has a format after the `:`, which does not exist ``. Geben Methoden genau denselben Text, sind sie Hinweis und Fix: `{x:.2f}` → `{x.fixed(2)}`, `{x:8.2f}` → `{x.fixed(2).pad_left(8)}`, `{x:<9.1f}` → `{x.fixed(1).pad_right(9)}`, `{n:02}` → `{n.pad(2, '0')}`, `{n:5}` und `{n:>5}` an einer Ganzzahl → `{n.pad(5, ' ')}`, `{s:>8}` → `{s.pad_left(8)}`, `{s:<10}` und `{s:10}` an einem `str` → `{s.pad_right(10)}`; ein Wert, der kein Name, Aufruf, Feld, Index oder Klammerausdruck ist, kommt in Klammern (`{2.5:.0f}` → `{(2.5).fixed(0)}`). Sonst ist der Hinweis `format with methods: x.fixed(2), n.pad(3, '0'), s.pad_left(8); put other values in a str variable first`, ohne Fix: `{x:g}` (entfällt ohne Nachfolger; `{x}` schreibt die kürzeste genaue Form), `{x:08.2f}`, `{n:<5}`, eine Breite an `f64` ohne `.Nf` oder an `bool`, `rune`, Enum oder Liste, eine unbekannte Angabe wie `{x:q}`. Hat der Wert selbst einen Fehler, wird nur dieser gemeldet.
 
@@ -4952,15 +4980,9 @@ main.dif:4:8: error[R4]: `os` has no function `mtime`: `fs.info` says when a fil
 
 ### 4.6b `time`
 
-`use std.time` lädt das Modul für Uhr, Warten und Datum (R16). Jede Zeit ist ein `int` in Nanosekunden, wie `fs.Info.mtime`.
+`use std.time` lädt das Modul für Uhr, Warten und Datum (R16). Jede Zeit ist ein `int` in Nanosekunden, wie `fs.Info.mtime`; eine Spanne schreibt man mit ihrer Einheit, `20ms` oder `2min` (§1.4).
 
 ```text
-const int MILLISECOND = 1_000_000
-const int SECOND      = 1000 * MILLISECOND
-const int MINUTE      = 60 * SECOND
-const int HOUR        = 60 * MINUTE
-const int DAY         = 24 * HOUR
-
 struct Date {
     int year
     int month
@@ -4980,7 +5002,17 @@ struct Date {
 | `?int Date.nanoseconds()` | zurück: Nanosekunden seit 1970. `none`, wenn es das Datum nicht gibt (29. Februar 2023, Monat 13, Stunde 24, Sekunde 60) oder es nicht in ein `int` passt; möglich sind `1677-09-21T00:12:44Z` bis `2262-04-11T23:47:16Z` | |
 | `str Date.text()` | `2026-12-31T18:05:09Z` (ISO 8601), das Jahr mit mindestens vier Ziffern; die Felder werden nicht geprüft | |
 
-**Zahl ohne Einheit (R29).** `time.sleep(5)` wartet 5 Nanosekunden, also so gut wie nicht. Steht direkt als Argument von `time.sleep` ein ganzzahliges Literal von 1 bis 999 999, also weniger als eine Millisekunde, ist das der Fehler `R29.sleep_unit`, auch in Klammern und in jeder Schreibweise (`0x5`, `5_0`): `` `5` is 5 nanoseconds here, so `time.sleep` returns at once ``, Hinweis `write 5 * time.SECOND for seconds or 5 * time.MILLISECOND for milliseconds`, mit dem Namen, unter dem die Datei `std.time` lädt. Ein `fix` gibt es nicht, denn die gemeinte Einheit steht nicht fest. Erlaubt bleiben 0, Zahlen ab 1 000 000 sowie Konstanten, Variablen und Ausdrücke; wer wirklich Nanosekunden meint, benennt die Zahl mit `const`. Ein gespeicherter Funktionswert (`void(int) pause = time.sleep`) wird nicht geprüft.
+**Entfallene Konstanten.** `time.MILLISECOND`, `time.SECOND`, `time.MINUTE`, `time.HOUR` und `time.DAY` gibt es nicht mehr. Sie sind `R4.time_constant`, Meldung `` `5 * time.SECOND` does not exist: a span of time is a number with a unit ``, Hinweis `write 5s`, mit Fix. Ein Produkt mit einer dezimalen Zahl direkt daneben wird ganz ersetzt, in beiden Reihenfolgen (`-5 * time.SECOND` → `-5s`); sonst steht `1s` an der Stelle der Konstante: `n * time.SECOND` → `n * 1s`. Der Wert bleibt immer derselbe.
+
+```dif error R4
+use std.time
+
+void main() {
+	time.sleep(5 * time.SECOND)
+}
+```
+
+**Zahl ohne Einheit (R29).** `time.sleep(5)` wartet 5 Nanosekunden, also so gut wie nicht. Steht direkt als Argument von `time.sleep` ein ganzzahliges Literal von 1 bis 999 999, also weniger als eine Millisekunde, ist das der Fehler `R29.sleep_unit`, auch in Klammern und in jeder Schreibweise (`0x5`, `5_0`): `` `5` is 5 nanoseconds here, so `time.sleep` returns at once ``, Hinweis `write 5s for seconds or 5ms for milliseconds`. Ein `fix` gibt es nicht, denn die gemeinte Einheit steht nicht fest. Erlaubt bleiben 0, Zahlen ab 1 000 000, Zahlen mit Einheit (`5ns`) sowie Konstanten, Variablen und Ausdrücke. Ein gespeicherter Funktionswert (`void(int) pause = time.sleep`) wird nicht geprüft.
 
 Der Kalender ist der gregorianische, auch vor seiner Einführung; Schaltsekunden kennt er nicht. Zeitzonen und Sommerzeit gibt es nicht: ein `Date` ist immer UTC.
 
@@ -4989,9 +5021,9 @@ use std.time
 
 void main() {
 	int start = time.ticks()
-	time.sleep(20 * time.MILLISECOND)
-	print(time.ticks() - start >= 20 * time.MILLISECOND)
-	time.Date date = time.utc(1_798_740_309 * time.SECOND)
+	time.sleep(20ms)
+	print(time.ticks() - start >= 20ms)
+	time.Date date = time.utc(1_798_740_309s)
 	print("{date.text()} {date.year}")
 	print(time.Date{year: 2024, month: 2, day: 29}.nanoseconds())
 	print(time.Date{year: 2023, month: 2, day: 29}.nanoseconds())
@@ -5137,7 +5169,7 @@ void!process.Err main(): print(try process.run(["sh", "-c", "echo broken >&2; ex
 
 **Frist.** `limit` ist eine Zeit in Nanosekunden (§4.6b) ab dem Start; 0 heißt ohne Frist, negativ bricht ab: `run: a limit of -1 nanoseconds is less than 0`. Mit Frist läuft das Programm in einer eigenen Prozessgruppe. Läuft sie ab, beendet `SIGKILL` die ganze Gruppe, also auch, was das Programm gestartet hat; nur wer sich selbst eine andere Gruppe gegeben hat, bleibt. Endet das Programm vor der Frist, wird nichts beendet. Ohne Frist bleibt das Programm in der Gruppe des eigenen: Strg+C erreicht beide, und es kann am Terminal nach einem Passwort fragen. Mit Frist kann es das nicht.
 
-Ein ganzzahliges Literal von 1 bis 999 999 direkt als `limit`, in `process.Command{…}` oder in einer Zuweisung `command.limit = 5`, ist `R29.limit_unit` (wie bei `time.sleep`, §4.6b): `` `5` is 5 nanoseconds here, so `limit` stops the program at once ``, Hinweis `write 5 * time.SECOND for seconds or 5 * time.MILLISECOND for milliseconds`; lädt die Datei `std.time` nicht, sagt der Hinweis auch `add use std.time at the top of the file` (ist der Name `time` vergeben, `use std.time as clock`). Konstanten, Variablen, Ausdrücke und `+=` werden nicht geprüft.
+Ein ganzzahliges Literal von 1 bis 999 999 direkt als `limit`, in `process.Command{…}` oder in einer Zuweisung `command.limit = 5`, ist `R29.limit_unit` (wie bei `time.sleep`, §4.6b): `` `5` is 5 nanoseconds here, so `limit` stops the program at once ``, Hinweis `write 5s for seconds or 5ms for milliseconds`. Konstanten, Variablen, Ausdrücke und `+=` werden nicht geprüft.
 
 **Stirbt das eigene Programm**, auch durch einen Abbruch oder `SIGKILL`, beendet Linux das gestartete mit `SIGKILL`. Das gilt nicht für Programme, die das gestartete selbst gestartet hat, und nicht für solche, die beim Start andere Rechte bekommen (`sudo` und andere mit setuid, setgid oder Capabilities). Auf anderen Systemen gilt es gar nicht.
 
@@ -5145,10 +5177,9 @@ Ein ganzzahliges Literal von 1 bis 999 999 direkt als `limit`, in `process.Comma
 
 ```dif
 use std.process
-use std.time
 
 void main() {
-	process.Command sort = process.Command{args: ["sort", "-r"], input: "b\na\nc\n", limit: 10 * time.SECOND}
+	process.Command sort = process.Command{args: ["sort", "-r"], input: "b\na\nc\n", limit: 10s}
 	print(sort.run())
 	print(process.run(["printf", "%s|", "a b", "$HOME"]))
 	print(process.run(["no-such-program"]))

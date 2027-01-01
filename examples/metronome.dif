@@ -10,7 +10,7 @@ int number([]str args, int i, int otherwise) {
 void main() {
 	[]str args = os.args()
 	int beats = number(args, 0, 8)
-	int gap = time.MINUTE / number(args, 1, 120).max(1)
+	int gap = 1min / number(args, 1, 120).max(1)
 	int start = time.ticks()
 	for int i in range(beats) {
 		int wait = start + i * gap - time.ticks()

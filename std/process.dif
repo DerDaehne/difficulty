@@ -4,12 +4,11 @@
 //
 // ```dif
 // use std.process
-// use std.time
 //
 // void!process.Err main() {
 // 	str greeting = try process.run(["echo", "hello"])
 // 	print(greeting.trim_end()) // hello
-// 	int limit = 5 * time.SECOND
+// 	int limit = 5s
 // 	process.Command sort = process.Command{args: ["sort"], input: "b\na\n", limit}
 // 	process.Output sorted = try sort.run()
 // 	print(sorted.stdout.lines())            // ["a", "b"]
@@ -20,7 +19,7 @@
 use std.io
 use std.os
 
-// A program to run: `process.Command{args: ["sort"], input: text, limit: 5 * time.SECOND}.run()`.
+// A program to run: `process.Command{args: ["sort"], input: text, limit: 5s}.run()`.
 pub struct Command {
 	// the program and its arguments
 	[]str args

@@ -1048,7 +1048,7 @@ void!io.IoErr main() {
 	io.write(\"name> \")
 	str name = (try io.read_line()) ?? \"\"
 	io.write(\"hello {name}...\")
-	int end = time.ticks() + 30 * time.SECOND
+	int end = time.ticks() + 30s
 	while fs.info(\"go\") == err NotFound(\"go\") && time.ticks() < end: continue
 	print(if time.ticks() < end: \"done\" else: \"too late\")
 }

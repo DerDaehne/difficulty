@@ -13,18 +13,18 @@ use std.time
 ?str seconds_of(str text) {
 	time.Date date = try date_in(text)
 	int start = try date.nanoseconds()
-	return "{start / time.SECOND}"
+	return "{start / 1s}"
 }
 
 ?str date_of(str text) {
 	int seconds = try text.parse_int()
 	int most = 9_000_000_000
-	return if -most <= seconds <= most: time.utc(seconds * time.SECOND).text() else: none
+	return if -most <= seconds <= most: time.utc(seconds * 1s).text() else: none
 }
 
 void main() {
 	[]str args = os.args()
-	if args.is_empty(): args.push("{time.now() / time.SECOND}")
+	if args.is_empty(): args.push("{time.now() / 1s}")
 	for str arg in args {
 		str answer = date_of(arg) ?? seconds_of(arg) ?? "no date and no number of seconds"
 		print("{arg}: {answer}")

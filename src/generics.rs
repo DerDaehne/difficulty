@@ -951,9 +951,10 @@ impl<'e> Walk<'e> {
 
     fn pattern(&mut self, p: &mut Pattern) {
         match p {
-            Pattern::Int(_, p) | Pattern::Str(_, p) | Pattern::Rune(_, p) | Pattern::Name(_, p) => {
-                self.pos(p)
-            }
+            Pattern::Int(_, _, p)
+            | Pattern::Str(_, p)
+            | Pattern::Rune(_, p)
+            | Pattern::Name(_, p) => self.pos(p),
             Pattern::Variant { ty, binds, pos, .. } => {
                 self.type_word(ty);
                 for b in binds.iter_mut().flatten().flatten() {
@@ -995,7 +996,7 @@ impl<'e> Walk<'e> {
         self.pos(&mut e.pos);
         e.end = self.offset(e.end);
         match &mut e.kind {
-            ExprKind::Int(_)
+            ExprKind::Int(..)
             | ExprKind::Float(_)
             | ExprKind::Rune(_)
             | ExprKind::Bool(_)

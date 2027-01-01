@@ -40,7 +40,7 @@ MISTAKES = {
     "no_abs": ("5", "steps.abs()", "steps", "test", 1, "rob.battery = 7"),
     "no_file": ("6", "try load_memory()", "io.read_lines(MEMORY_FILE)", "check", 1, "expected []str, found []str!io.IoErr"),
     "no_or": ("7", "json.decode(text) or UnclearAnswer", "json.decode(text)", "check", 1, "json.Err"),
-    "no_unit": ("8", "60 * time.SECOND", "60", "check", 1, "`60` is 60 nanoseconds here"),
+    "no_unit": ("8", "60s", "60", "check", 1, "`60` is 60 nanoseconds here"),
     "no_quotes": ("9", "{json.encode(value)}", "{value}", "test", 1, "a value cannot add an option for curl"),
 }
 # name: (folder, command, exit code, text the output must contain), in the order they run

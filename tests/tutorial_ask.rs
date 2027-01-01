@@ -20,7 +20,7 @@ impl Robot {
     fn new() -> Robot {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
         let program = fs::read_to_string(root.join("site/tutorial/9/robot.dif")).unwrap();
-        let hurried = program.replace("60 * time.SECOND", "2 * time.SECOND");
+        let hurried = program.replace("60s", "2s");
         assert_ne!(program, hurried);
         let folder = dif_command::new_cache_folder();
         fs::write(folder.join("robot.dif"), hurried).unwrap();

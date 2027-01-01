@@ -212,7 +212,7 @@ link4 = '9 Fehler'
 title = 'Ein kleiner Roboter, Teil&nbsp;2'
 p1 = 'Rob lernt, eine KI zu fragen.'
 p2 = 'Rob bekommt einen neuen Befehl: <code>ask</code>. Damit schickt er deine Frage an einen KI-Dienst und gibt die Antwort aus. Diese Seite macht mit dem Programm aus Kapitel 6 von <a href="../">Teil 1</a> weiter und hat drei neue Kapitel.'
-p3 = 'Du brauchst difficulty ab Version 0.3.0. Deine zeigt <code>dif --version</code>, eine neuere findest du <a href="../#get">in Teil 1</a>. Außerdem brauchst du das Programm <code>curl</code>. Ob du es hast, zeigt <code>curl --version</code>.'
+p3 = 'Du brauchst difficulty ab Version 0.4.0. Deine zeigt <code>dif --version</code>, eine neuere findest du <a href="../#get">in Teil 1</a>. Außerdem brauchst du das Programm <code>curl</code>. Ob du es hast, zeigt <code>curl --version</code>.'
 p4 = 'Ab Kapitel 8 gehen deine Fragen über das Netz an die Firma hinter dem Dienst, und jede kann Geld kosten. Stattdessen kannst du auch ein Modell auf deinem eigenen Rechner fragen. Wie das geht, steht in Kapitel 8.'
 
 [ask.answer]
@@ -239,7 +239,7 @@ p7 = '<code>limit</code> beendet <code>curl</code> nach einer Minute. <code>try 
 p8 = 'Die Antwort kommt von außen und ist für Rob nur Text. Er gibt sie aus, aber er nimmt nie einen Befehl daraus an. <code>plain</code> entfernt außerdem Steuerzeichen. Sie könnten dein Terminal leeren oder seine Farben ändern. Dazu zerlegt es den Text in seine Zeichen, die <code>runes</code>, behält die, für die <code>is_plain</code> wahr ist, und fügt sie wieder zusammen. <code>rune r: str(r)</code> ist eine kleine Funktion ohne Namen: Sie nimmt <code>r</code> und ergibt <code>str(r)</code>. <code>a &lt;= r &lt;= b</code> fragt, ob <code>r</code> zwischen den beiden liegt.'
 heading1 = 'Wenn du die Einheit vergisst'
 p9 = 'Schreib <code>limit: 60</code>. Das sieht nach einer Minute aus.'
-p10 = 'Zeiten sind in difficulty Nanosekunden. Der Compiler weiß, dass niemand 60 davon meint.'
+p10 = 'Zeiten sind in difficulty Nanosekunden. Der Compiler weiß, dass niemand 60 davon meint. Die Einheit steht direkt hinter der Zahl, wie in <code>60s</code> oder <code>1min</code>.'
 heading3 = 'Dein Schlüssel oder dein eigener Rechner'
 p11 = 'Adresse, Modell und Antwort oben sind Beispiele, und die Antwort kam von einem kleinen Ersatz für <code>curl</code>. <a href="{{source}}/blob/main/site/tutorial/curl">Den Ersatz</a> kannst du auch benutzen: Speichere ihn als <code>curl</code> in einem eigenen Ordner, mach ihn ausführbar und setz diesen Ordner in deinem <code>PATH</code> an die erste Stelle. Für echte Antworten setzt du deine eigene Adresse und dein Modell ein. Gibst du den Schlüssel so ein, steht er weder auf dem Bildschirm noch im Verlauf deiner Shell:'
 label1 = 'Den Schlüssel setzen'

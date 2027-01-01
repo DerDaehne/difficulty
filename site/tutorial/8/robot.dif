@@ -2,7 +2,6 @@ use std.io
 use std.json
 use std.os
 use std.process
-use std.time
 
 const int FULL = 10
 const str MEMORY_FILE = "memory.txt"
@@ -102,7 +101,7 @@ str!Trouble ask(str question) {
 	process.Command curl = process.Command{
 		args: ["curl", "--silent", "--show-error", "--fail", "--config", "-"],
 		input: curl_options(address, model, key, question),
-		limit: 60 * time.SECOND,
+		limit: 60s,
 	}
 	process.Output output = try curl.run() or NoAnswer
 	return read_answer(output.stdout)

@@ -240,7 +240,7 @@ impl<'a> Checker<'a> {
     /// Literals, names, fields and literals of them: they neither do anything nor abort.
     fn has_no_effect(&self, e: &Expr) -> bool {
         match &e.kind {
-            ExprKind::Int(_)
+            ExprKind::Int(..)
             | ExprKind::Float(_)
             | ExprKind::Rune(_)
             | ExprKind::Bool(_)
@@ -248,7 +248,7 @@ impl<'a> Checker<'a> {
             | ExprKind::SelfRef
             | ExprKind::NoneVal
             | ExprKind::FuncLit(_) => true,
-            ExprKind::Unary("-", x) => matches!(x.kind, ExprKind::Int(_) | ExprKind::Float(_)),
+            ExprKind::Unary("-", x) => matches!(x.kind, ExprKind::Int(..) | ExprKind::Float(_)),
             ExprKind::Str(segs) => segs.iter().all(|s| match s {
                 StrSeg::Lit(_) => true,
                 StrSeg::Expr(x) | StrSeg::Fmt(x, _) => self.has_no_effect(x),
@@ -279,7 +279,7 @@ fn is_name(e: &Expr, name: &str) -> bool {
 fn computes_ints(x: &Expr) -> bool {
     match &x.kind {
         ExprKind::Paren(x) => computes_ints(x),
-        ExprKind::Unary("-", n) if matches!(n.kind, ExprKind::Int(1..)) => false,
+        ExprKind::Unary("-", n) if matches!(n.kind, ExprKind::Int(1.., _)) => false,
         ExprKind::Unary(_, l) => lit_only(x) && holds_int(l),
         ExprKind::Binary(_, l, r, _) => lit_only(x) && (holds_int(l) || holds_int(r)),
         ExprKind::ListLit(items) => items.iter().any(computes_ints),
@@ -299,7 +299,7 @@ fn computes_ints(x: &Expr) -> bool {
 
 fn holds_int(x: &Expr) -> bool {
     match &x.kind {
-        ExprKind::Int(_) => true,
+        ExprKind::Int(..) => true,
         ExprKind::Paren(x) | ExprKind::Unary(_, x) => holds_int(x),
         ExprKind::Binary(_, l, r, _) => holds_int(l) || holds_int(r),
         _ => false,

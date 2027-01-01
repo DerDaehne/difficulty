@@ -356,4 +356,17 @@ mod tests {
         let groups = public_groups(&src, &std_text::parsed("net", &src));
         assert_eq!(groups[0].entries[0].signature, wait);
     }
+
+    #[test]
+    fn constants_under_one_comment_stay_together() {
+        let src = "// Sizes in bytes.\npub const int KB = 1000\npub const int MB = 1000 * KB\n\nconst int PAGE = 4 * KB\n";
+        let groups = public_groups(src, &std_text::parsed("sizes", src));
+        let signatures: Vec<&str> = groups[0].entries.iter().map(|e| &*e.signature).collect();
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].about, ["Sizes in bytes."]);
+        assert_eq!(
+            signatures,
+            ["const int KB = 1000", "const int MB = 1000 * KB"]
+        );
+    }
 }

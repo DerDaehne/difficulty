@@ -118,7 +118,7 @@ Item read(str name): Item{name, amount: name.len()}
 
 int!str halve(int n) {
 	if n % 2 != 0: return err "odd"
-	while n > 100: n -= 1
+	while n > 2min: n -= 1h
 	return n / 2
 }
 

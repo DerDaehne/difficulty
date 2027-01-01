@@ -2940,89 +2940,89 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
   eof = lexer->eof(lexer);
   switch (state) {
     case 0:
-      if (eof) ADVANCE(21);
+      if (eof) ADVANCE(24);
       ADVANCE_MAP(
-        '!', 35,
-        '"', 77,
-        '%', 65,
-        '&', 59,
-        '\'', 85,
-        '(', 27,
-        ')', 28,
-        '*', 63,
-        '+', 62,
-        ',', 26,
-        '-', 47,
-        '.', 22,
-        '/', 64,
-        '0', 68,
-        ':', 29,
-        '<', 53,
-        '=', 23,
-        '>', 55,
-        '?', 33,
-        '[', 30,
-        '\\', 9,
-        ']', 31,
-        '^', 58,
-        '{', 81,
-        '|', 57,
-        '}', 25,
-        '~', 66,
+        '!', 38,
+        '"', 81,
+        '%', 68,
+        '&', 62,
+        '\'', 89,
+        '(', 30,
+        ')', 31,
+        '*', 66,
+        '+', 65,
+        ',', 29,
+        '-', 50,
+        '.', 25,
+        '/', 67,
+        '0', 72,
+        ':', 32,
+        '<', 56,
+        '=', 26,
+        '>', 58,
+        '?', 36,
+        '[', 33,
+        '\\', 12,
+        ']', 34,
+        '^', 61,
+        '{', 85,
+        '|', 60,
+        '}', 28,
+        '~', 69,
       );
       if (('\t' <= lookahead && lookahead <= '\r') ||
-          lookahead == ' ') SKIP(18);
-      if (('1' <= lookahead && lookahead <= '9')) ADVANCE(69);
+          lookahead == ' ') SKIP(21);
+      if (('1' <= lookahead && lookahead <= '9')) ADVANCE(73);
       if (('A' <= lookahead && lookahead <= '_') ||
-          ('a' <= lookahead && lookahead <= 'z')) ADVANCE(67);
+          ('a' <= lookahead && lookahead <= 'z')) ADVANCE(70);
       END_STATE();
     case 1:
       if (lookahead == '\n') SKIP(7);
-      if (lookahead == '"') ADVANCE(77);
-      if (lookahead == '/') ADVANCE(79);
-      if (lookahead == '\\') ADVANCE(9);
-      if (lookahead == '{') ADVANCE(81);
+      if (lookahead == '"') ADVANCE(81);
+      if (lookahead == '/') ADVANCE(83);
+      if (lookahead == '\\') ADVANCE(12);
+      if (lookahead == '{') ADVANCE(85);
       if (('\t' <= lookahead && lookahead <= '\r') ||
-          lookahead == ' ') ADVANCE(78);
+          lookahead == ' ') ADVANCE(82);
       if (lookahead != 0 &&
-          lookahead != '}') ADVANCE(80);
+          lookahead != '}') ADVANCE(84);
       END_STATE();
     case 2:
       if (lookahead == '\n') SKIP(7);
-      if (lookahead == '/') ADVANCE(84);
-      if (lookahead == '\\') ADVANCE(9);
+      if (lookahead == '/') ADVANCE(88);
+      if (lookahead == '\\') ADVANCE(12);
       if (('\t' <= lookahead && lookahead <= '\r') ||
-          lookahead == ' ') ADVANCE(83);
+          lookahead == ' ') ADVANCE(87);
       if (lookahead != 0 &&
-          lookahead != '\'') ADVANCE(83);
+          lookahead != '\'') ADVANCE(87);
       END_STATE();
     case 3:
-      if (lookahead == '"') ADVANCE(76);
-      if (lookahead == '\'') ADVANCE(82);
-      if (lookahead == '-') ADVANCE(46);
+      if (lookahead == '"') ADVANCE(80);
+      if (lookahead == '\'') ADVANCE(86);
+      if (lookahead == '-') ADVANCE(49);
       if (lookahead == '/') ADVANCE(6);
-      if (lookahead == '0') ADVANCE(70);
-      if (lookahead == ':') ADVANCE(29);
+      if (lookahead == '0') ADVANCE(74);
+      if (lookahead == ':') ADVANCE(32);
       if (('\t' <= lookahead && lookahead <= '\r') ||
           lookahead == ' ') SKIP(3);
-      if (('1' <= lookahead && lookahead <= '9')) ADVANCE(72);
+      if (('1' <= lookahead && lookahead <= '9')) ADVANCE(75);
       if (('A' <= lookahead && lookahead <= 'Z') ||
           lookahead == '_' ||
-          ('a' <= lookahead && lookahead <= 'z')) ADVANCE(67);
+          ('a' <= lookahead && lookahead <= 'z')) ADVANCE(70);
       END_STATE();
     case 4:
-      if (lookahead == '\'') ADVANCE(85);
+      if (lookahead == '\'') ADVANCE(89);
       if (lookahead == '/') ADVANCE(6);
       if (('\t' <= lookahead && lookahead <= '\r') ||
           lookahead == ' ') SKIP(7);
       END_STATE();
     case 5:
-      if (lookahead == '.') ADVANCE(14);
+      if (lookahead == '.') ADVANCE(17);
       if (('0' <= lookahead && lookahead <= '9') ||
           lookahead == '_') ADVANCE(5);
       END_STATE();
     case 6:
-      if (lookahead == '/') ADVANCE(87);
+      if (lookahead == '/') ADVANCE(91);
       END_STATE();
     case 7:
       if (lookahead == '/') ADVANCE(6);
@@ -3030,436 +3030,479 @@ static bool ts_lex(TSLexer *lexer, TSStateId state) {
           lookahead == ' ') SKIP(7);
       END_STATE();
     case 8:
-      if (lookahead == '?') ADVANCE(48);
+      if (lookahead == '?') ADVANCE(51);
       END_STATE();
     case 9:
-      ADVANCE_MAP(
-        'u', 10,
-        '"', 86,
-        '\'', 86,
-        '0', 86,
-        '\\', 86,
-        'n', 86,
-        'r', 86,
-        't', 86,
-        '{', 86,
-        '}', 86,
-      );
+      if (lookahead == 'i') ADVANCE(10);
+      if (lookahead == 's') ADVANCE(71);
       END_STATE();
     case 10:
-      if (lookahead == '{') ADVANCE(17);
+      if (lookahead == 'n') ADVANCE(71);
       END_STATE();
     case 11:
-      if (lookahead == '}') ADVANCE(86);
-      if (('0' <= lookahead && lookahead <= '9') ||
-          ('A' <= lookahead && lookahead <= 'F') ||
-          ('a' <= lookahead && lookahead <= 'f')) ADVANCE(11);
+      if (lookahead == 's') ADVANCE(71);
       END_STATE();
     case 12:
-      if (lookahead == '+' ||
-          lookahead == '-') ADVANCE(15);
-      if (('0' <= lookahead && lookahead <= '9')) ADVANCE(75);
+      ADVANCE_MAP(
+        'u', 13,
+        '"', 90,
+        '\'', 90,
+        '0', 90,
+        '\\', 90,
+        'n', 90,
+        'r', 90,
+        't', 90,
+        '{', 90,
+        '}', 90,
+      );
       END_STATE();
     case 13:
-      if (lookahead == '0' ||
-          lookahead == '1') ADVANCE(71);
+      if (lookahead == '{') ADVANCE(20);
       END_STATE();
     case 14:
-      if (('0' <= lookahead && lookahead <= '9')) ADVANCE(74);
+      if (lookahead == '}') ADVANCE(90);
+      if (('0' <= lookahead && lookahead <= '9') ||
+          ('A' <= lookahead && lookahead <= 'F') ||
+          ('a' <= lookahead && lookahead <= 'f')) ADVANCE(14);
       END_STATE();
     case 15:
-      if (('0' <= lookahead && lookahead <= '9')) ADVANCE(75);
+      if (lookahead == '+' ||
+          lookahead == '-') ADVANCE(18);
+      if (('0' <= lookahead && lookahead <= '9')) ADVANCE(79);
       END_STATE();
     case 16:
-      if (('0' <= lookahead && lookahead <= '9') ||
-          ('A' <= lookahead && lookahead <= 'F') ||
-          ('a' <= lookahead && lookahead <= 'f')) ADVANCE(73);
+      if (lookahead == '0' ||
+          lookahead == '1') ADVANCE(76);
       END_STATE();
     case 17:
-      if (('0' <= lookahead && lookahead <= '9') ||
-          ('A' <= lookahead && lookahead <= 'F') ||
-          ('a' <= lookahead && lookahead <= 'f')) ADVANCE(11);
+      if (('0' <= lookahead && lookahead <= '9')) ADVANCE(78);
       END_STATE();
     case 18:
-      if (eof) ADVANCE(21);
-      ADVANCE_MAP(
-        '!', 35,
-        '"', 76,
-        '%', 65,
-        '&', 59,
-        '\'', 82,
-        '(', 27,
-        ')', 28,
-        '*', 63,
-        '+', 62,
-        ',', 26,
-        '-', 47,
-        '.', 22,
-        '/', 64,
-        '0', 68,
-        ':', 29,
-        '<', 53,
-        '=', 23,
-        '>', 55,
-        '?', 33,
-        '[', 30,
-        ']', 31,
-        '^', 58,
-        '{', 24,
-        '|', 57,
-        '}', 25,
-        '~', 66,
-      );
-      if (('\t' <= lookahead && lookahead <= '\r') ||
-          lookahead == ' ') SKIP(18);
-      if (('1' <= lookahead && lookahead <= '9')) ADVANCE(69);
-      if (('A' <= lookahead && lookahead <= 'Z') ||
-          lookahead == '_' ||
-          ('a' <= lookahead && lookahead <= 'z')) ADVANCE(67);
+      if (('0' <= lookahead && lookahead <= '9')) ADVANCE(79);
       END_STATE();
     case 19:
-      if (eof) ADVANCE(21);
-      ADVANCE_MAP(
-        '!', 35,
-        '"', 76,
-        '%', 65,
-        '&', 59,
-        '\'', 82,
-        '(', 27,
-        ')', 28,
-        '*', 63,
-        '+', 62,
-        ',', 26,
-        '-', 47,
-        '.', 22,
-        '/', 64,
-        '0', 68,
-        ':', 29,
-        '<', 53,
-        '=', 23,
-        '>', 55,
-        '?', 8,
-        '[', 30,
-        ']', 31,
-        '^', 58,
-        '{', 24,
-        '|', 57,
-        '}', 25,
-        '~', 66,
-      );
-      if (('\t' <= lookahead && lookahead <= '\r') ||
-          lookahead == ' ') SKIP(19);
-      if (('1' <= lookahead && lookahead <= '9')) ADVANCE(69);
-      if (('A' <= lookahead && lookahead <= 'Z') ||
-          lookahead == '_' ||
-          ('a' <= lookahead && lookahead <= 'z')) ADVANCE(67);
+      if (('0' <= lookahead && lookahead <= '9') ||
+          ('A' <= lookahead && lookahead <= 'F') ||
+          ('a' <= lookahead && lookahead <= 'f')) ADVANCE(77);
       END_STATE();
     case 20:
-      if (eof) ADVANCE(21);
-      ADVANCE_MAP(
-        '!', 34,
-        '"', 76,
-        '\'', 82,
-        '(', 27,
-        ')', 28,
-        ',', 26,
-        '-', 46,
-        '.', 22,
-        '/', 6,
-        '0', 68,
-        ':', 29,
-        '?', 32,
-        '[', 30,
-        ']', 31,
-        '{', 24,
-        '}', 25,
-        '~', 66,
-      );
-      if (('\t' <= lookahead && lookahead <= '\r') ||
-          lookahead == ' ') SKIP(20);
-      if (('1' <= lookahead && lookahead <= '9')) ADVANCE(69);
-      if (('A' <= lookahead && lookahead <= 'Z') ||
-          lookahead == '_' ||
-          ('a' <= lookahead && lookahead <= 'z')) ADVANCE(67);
+      if (('0' <= lookahead && lookahead <= '9') ||
+          ('A' <= lookahead && lookahead <= 'F') ||
+          ('a' <= lookahead && lookahead <= 'f')) ADVANCE(14);
       END_STATE();
     case 21:
-      ACCEPT_TOKEN(ts_builtin_sym_end);
+      if (eof) ADVANCE(24);
+      ADVANCE_MAP(
+        '!', 38,
+        '"', 80,
+        '%', 68,
+        '&', 62,
+        '\'', 86,
+        '(', 30,
+        ')', 31,
+        '*', 66,
+        '+', 65,
+        ',', 29,
+        '-', 50,
+        '.', 25,
+        '/', 67,
+        '0', 72,
+        ':', 32,
+        '<', 56,
+        '=', 26,
+        '>', 58,
+        '?', 36,
+        '[', 33,
+        ']', 34,
+        '^', 61,
+        '{', 27,
+        '|', 60,
+        '}', 28,
+        '~', 69,
+      );
+      if (('\t' <= lookahead && lookahead <= '\r') ||
+          lookahead == ' ') SKIP(21);
+      if (('1' <= lookahead && lookahead <= '9')) ADVANCE(73);
+      if (('A' <= lookahead && lookahead <= 'Z') ||
+          lookahead == '_' ||
+          ('a' <= lookahead && lookahead <= 'z')) ADVANCE(70);
       END_STATE();
     case 22:
-      ACCEPT_TOKEN(anon_sym_DOT);
+      if (eof) ADVANCE(24);
+      ADVANCE_MAP(
+        '!', 38,
+        '"', 80,
+        '%', 68,
+        '&', 62,
+        '\'', 86,
+        '(', 30,
+        ')', 31,
+        '*', 66,
+        '+', 65,
+        ',', 29,
+        '-', 50,
+        '.', 25,
+        '/', 67,
+        '0', 72,
+        ':', 32,
+        '<', 56,
+        '=', 26,
+        '>', 58,
+        '?', 8,
+        '[', 33,
+        ']', 34,
+        '^', 61,
+        '{', 27,
+        '|', 60,
+        '}', 28,
+        '~', 69,
+      );
+      if (('\t' <= lookahead && lookahead <= '\r') ||
+          lookahead == ' ') SKIP(22);
+      if (('1' <= lookahead && lookahead <= '9')) ADVANCE(73);
+      if (('A' <= lookahead && lookahead <= 'Z') ||
+          lookahead == '_' ||
+          ('a' <= lookahead && lookahead <= 'z')) ADVANCE(70);
       END_STATE();
     case 23:
-      ACCEPT_TOKEN(anon_sym_EQ);
-      if (lookahead == '=') ADVANCE(51);
+      if (eof) ADVANCE(24);
+      ADVANCE_MAP(
+        '!', 37,
+        '"', 80,
+        '\'', 86,
+        '(', 30,
+        ')', 31,
+        ',', 29,
+        '-', 49,
+        '.', 25,
+        '/', 6,
+        '0', 72,
+        ':', 32,
+        '?', 35,
+        '[', 33,
+        ']', 34,
+        '{', 27,
+        '}', 28,
+        '~', 69,
+      );
+      if (('\t' <= lookahead && lookahead <= '\r') ||
+          lookahead == ' ') SKIP(23);
+      if (('1' <= lookahead && lookahead <= '9')) ADVANCE(73);
+      if (('A' <= lookahead && lookahead <= 'Z') ||
+          lookahead == '_' ||
+          ('a' <= lookahead && lookahead <= 'z')) ADVANCE(70);
       END_STATE();
     case 24:
-      ACCEPT_TOKEN(anon_sym_LBRACE);
+      ACCEPT_TOKEN(ts_builtin_sym_end);
       END_STATE();
     case 25:
-      ACCEPT_TOKEN(anon_sym_RBRACE);
+      ACCEPT_TOKEN(anon_sym_DOT);
       END_STATE();
     case 26:
-      ACCEPT_TOKEN(anon_sym_COMMA);
-      END_STATE();
-    case 27:
-      ACCEPT_TOKEN(anon_sym_LPAREN);
-      END_STATE();
-    case 28:
-      ACCEPT_TOKEN(anon_sym_RPAREN);
-      END_STATE();
-    case 29:
-      ACCEPT_TOKEN(anon_sym_COLON);
-      END_STATE();
-    case 30:
-      ACCEPT_TOKEN(anon_sym_LBRACK);
-      END_STATE();
-    case 31:
-      ACCEPT_TOKEN(anon_sym_RBRACK);
-      END_STATE();
-    case 32:
-      ACCEPT_TOKEN(anon_sym_QMARK);
-      END_STATE();
-    case 33:
-      ACCEPT_TOKEN(anon_sym_QMARK);
-      if (lookahead == '?') ADVANCE(48);
-      END_STATE();
-    case 34:
-      ACCEPT_TOKEN(anon_sym_BANG);
-      END_STATE();
-    case 35:
-      ACCEPT_TOKEN(anon_sym_BANG);
-      if (lookahead == '=') ADVANCE(52);
-      END_STATE();
-    case 36:
-      ACCEPT_TOKEN(anon_sym_PLUS_EQ);
-      END_STATE();
-    case 37:
-      ACCEPT_TOKEN(anon_sym_DASH_EQ);
-      END_STATE();
-    case 38:
-      ACCEPT_TOKEN(anon_sym_STAR_EQ);
-      END_STATE();
-    case 39:
-      ACCEPT_TOKEN(anon_sym_SLASH_EQ);
-      END_STATE();
-    case 40:
-      ACCEPT_TOKEN(anon_sym_PERCENT_EQ);
-      END_STATE();
-    case 41:
-      ACCEPT_TOKEN(anon_sym_AMP_EQ);
-      END_STATE();
-    case 42:
-      ACCEPT_TOKEN(anon_sym_PIPE_EQ);
-      END_STATE();
-    case 43:
-      ACCEPT_TOKEN(anon_sym_CARET_EQ);
-      END_STATE();
-    case 44:
-      ACCEPT_TOKEN(anon_sym_LT_LT_EQ);
-      END_STATE();
-    case 45:
-      ACCEPT_TOKEN(anon_sym_GT_GT_EQ);
-      END_STATE();
-    case 46:
-      ACCEPT_TOKEN(anon_sym_DASH);
-      END_STATE();
-    case 47:
-      ACCEPT_TOKEN(anon_sym_DASH);
-      if (lookahead == '=') ADVANCE(37);
-      END_STATE();
-    case 48:
-      ACCEPT_TOKEN(anon_sym_QMARK_QMARK);
-      END_STATE();
-    case 49:
-      ACCEPT_TOKEN(anon_sym_PIPE_PIPE);
-      END_STATE();
-    case 50:
-      ACCEPT_TOKEN(anon_sym_AMP_AMP);
-      END_STATE();
-    case 51:
-      ACCEPT_TOKEN(anon_sym_EQ_EQ);
-      END_STATE();
-    case 52:
-      ACCEPT_TOKEN(anon_sym_BANG_EQ);
-      END_STATE();
-    case 53:
-      ACCEPT_TOKEN(anon_sym_LT);
-      if (lookahead == '<') ADVANCE(60);
+      ACCEPT_TOKEN(anon_sym_EQ);
       if (lookahead == '=') ADVANCE(54);
       END_STATE();
-    case 54:
-      ACCEPT_TOKEN(anon_sym_LT_EQ);
+    case 27:
+      ACCEPT_TOKEN(anon_sym_LBRACE);
       END_STATE();
-    case 55:
-      ACCEPT_TOKEN(anon_sym_GT);
-      if (lookahead == '=') ADVANCE(56);
-      if (lookahead == '>') ADVANCE(61);
+    case 28:
+      ACCEPT_TOKEN(anon_sym_RBRACE);
       END_STATE();
-    case 56:
-      ACCEPT_TOKEN(anon_sym_GT_EQ);
+    case 29:
+      ACCEPT_TOKEN(anon_sym_COMMA);
       END_STATE();
-    case 57:
-      ACCEPT_TOKEN(anon_sym_PIPE);
-      if (lookahead == '=') ADVANCE(42);
-      if (lookahead == '|') ADVANCE(49);
+    case 30:
+      ACCEPT_TOKEN(anon_sym_LPAREN);
       END_STATE();
-    case 58:
-      ACCEPT_TOKEN(anon_sym_CARET);
-      if (lookahead == '=') ADVANCE(43);
+    case 31:
+      ACCEPT_TOKEN(anon_sym_RPAREN);
       END_STATE();
-    case 59:
-      ACCEPT_TOKEN(anon_sym_AMP);
-      if (lookahead == '&') ADVANCE(50);
-      if (lookahead == '=') ADVANCE(41);
+    case 32:
+      ACCEPT_TOKEN(anon_sym_COLON);
       END_STATE();
-    case 60:
-      ACCEPT_TOKEN(anon_sym_LT_LT);
-      if (lookahead == '=') ADVANCE(44);
+    case 33:
+      ACCEPT_TOKEN(anon_sym_LBRACK);
       END_STATE();
-    case 61:
-      ACCEPT_TOKEN(anon_sym_GT_GT);
-      if (lookahead == '=') ADVANCE(45);
+    case 34:
+      ACCEPT_TOKEN(anon_sym_RBRACK);
       END_STATE();
-    case 62:
-      ACCEPT_TOKEN(anon_sym_PLUS);
-      if (lookahead == '=') ADVANCE(36);
+    case 35:
+      ACCEPT_TOKEN(anon_sym_QMARK);
       END_STATE();
-    case 63:
-      ACCEPT_TOKEN(anon_sym_STAR);
-      if (lookahead == '=') ADVANCE(38);
+    case 36:
+      ACCEPT_TOKEN(anon_sym_QMARK);
+      if (lookahead == '?') ADVANCE(51);
       END_STATE();
-    case 64:
-      ACCEPT_TOKEN(anon_sym_SLASH);
-      if (lookahead == '/') ADVANCE(87);
-      if (lookahead == '=') ADVANCE(39);
+    case 37:
+      ACCEPT_TOKEN(anon_sym_BANG);
       END_STATE();
-    case 65:
-      ACCEPT_TOKEN(anon_sym_PERCENT);
+    case 38:
+      ACCEPT_TOKEN(anon_sym_BANG);
+      if (lookahead == '=') ADVANCE(55);
+      END_STATE();
+    case 39:
+      ACCEPT_TOKEN(anon_sym_PLUS_EQ);
+      END_STATE();
+    case 40:
+      ACCEPT_TOKEN(anon_sym_DASH_EQ);
+      END_STATE();
+    case 41:
+      ACCEPT_TOKEN(anon_sym_STAR_EQ);
+      END_STATE();
+    case 42:
+      ACCEPT_TOKEN(anon_sym_SLASH_EQ);
+      END_STATE();
+    case 43:
+      ACCEPT_TOKEN(anon_sym_PERCENT_EQ);
+      END_STATE();
+    case 44:
+      ACCEPT_TOKEN(anon_sym_AMP_EQ);
+      END_STATE();
+    case 45:
+      ACCEPT_TOKEN(anon_sym_PIPE_EQ);
+      END_STATE();
+    case 46:
+      ACCEPT_TOKEN(anon_sym_CARET_EQ);
+      END_STATE();
+    case 47:
+      ACCEPT_TOKEN(anon_sym_LT_LT_EQ);
+      END_STATE();
+    case 48:
+      ACCEPT_TOKEN(anon_sym_GT_GT_EQ);
+      END_STATE();
+    case 49:
+      ACCEPT_TOKEN(anon_sym_DASH);
+      END_STATE();
+    case 50:
+      ACCEPT_TOKEN(anon_sym_DASH);
       if (lookahead == '=') ADVANCE(40);
       END_STATE();
+    case 51:
+      ACCEPT_TOKEN(anon_sym_QMARK_QMARK);
+      END_STATE();
+    case 52:
+      ACCEPT_TOKEN(anon_sym_PIPE_PIPE);
+      END_STATE();
+    case 53:
+      ACCEPT_TOKEN(anon_sym_AMP_AMP);
+      END_STATE();
+    case 54:
+      ACCEPT_TOKEN(anon_sym_EQ_EQ);
+      END_STATE();
+    case 55:
+      ACCEPT_TOKEN(anon_sym_BANG_EQ);
+      END_STATE();
+    case 56:
+      ACCEPT_TOKEN(anon_sym_LT);
+      if (lookahead == '<') ADVANCE(63);
+      if (lookahead == '=') ADVANCE(57);
+      END_STATE();
+    case 57:
+      ACCEPT_TOKEN(anon_sym_LT_EQ);
+      END_STATE();
+    case 58:
+      ACCEPT_TOKEN(anon_sym_GT);
+      if (lookahead == '=') ADVANCE(59);
+      if (lookahead == '>') ADVANCE(64);
+      END_STATE();
+    case 59:
+      ACCEPT_TOKEN(anon_sym_GT_EQ);
+      END_STATE();
+    case 60:
+      ACCEPT_TOKEN(anon_sym_PIPE);
+      if (lookahead == '=') ADVANCE(45);
+      if (lookahead == '|') ADVANCE(52);
+      END_STATE();
+    case 61:
+      ACCEPT_TOKEN(anon_sym_CARET);
+      if (lookahead == '=') ADVANCE(46);
+      END_STATE();
+    case 62:
+      ACCEPT_TOKEN(anon_sym_AMP);
+      if (lookahead == '&') ADVANCE(53);
+      if (lookahead == '=') ADVANCE(44);
+      END_STATE();
+    case 63:
+      ACCEPT_TOKEN(anon_sym_LT_LT);
+      if (lookahead == '=') ADVANCE(47);
+      END_STATE();
+    case 64:
+      ACCEPT_TOKEN(anon_sym_GT_GT);
+      if (lookahead == '=') ADVANCE(48);
+      END_STATE();
+    case 65:
+      ACCEPT_TOKEN(anon_sym_PLUS);
+      if (lookahead == '=') ADVANCE(39);
+      END_STATE();
     case 66:
-      ACCEPT_TOKEN(anon_sym_TILDE);
+      ACCEPT_TOKEN(anon_sym_STAR);
+      if (lookahead == '=') ADVANCE(41);
       END_STATE();
     case 67:
+      ACCEPT_TOKEN(anon_sym_SLASH);
+      if (lookahead == '/') ADVANCE(91);
+      if (lookahead == '=') ADVANCE(42);
+      END_STATE();
+    case 68:
+      ACCEPT_TOKEN(anon_sym_PERCENT);
+      if (lookahead == '=') ADVANCE(43);
+      END_STATE();
+    case 69:
+      ACCEPT_TOKEN(anon_sym_TILDE);
+      END_STATE();
+    case 70:
       ACCEPT_TOKEN(sym_identifier);
       if (('0' <= lookahead && lookahead <= '9') ||
           ('A' <= lookahead && lookahead <= 'Z') ||
           lookahead == '_' ||
-          ('a' <= lookahead && lookahead <= 'z')) ADVANCE(67);
-      END_STATE();
-    case 68:
-      ACCEPT_TOKEN(sym_integer);
-      if (lookahead == '.') ADVANCE(14);
-      if (lookahead == 'b') ADVANCE(13);
-      if (lookahead == 'x') ADVANCE(16);
-      if (lookahead == 'E' ||
-          lookahead == 'e') ADVANCE(12);
-      if (('0' <= lookahead && lookahead <= '9') ||
-          lookahead == '_') ADVANCE(5);
-      END_STATE();
-    case 69:
-      ACCEPT_TOKEN(sym_integer);
-      if (lookahead == '.') ADVANCE(14);
-      if (lookahead == 'E' ||
-          lookahead == 'e') ADVANCE(12);
-      if (('0' <= lookahead && lookahead <= '9') ||
-          lookahead == '_') ADVANCE(69);
-      END_STATE();
-    case 70:
-      ACCEPT_TOKEN(sym_integer);
-      if (lookahead == 'b') ADVANCE(13);
-      if (lookahead == 'x') ADVANCE(16);
+          ('a' <= lookahead && lookahead <= 'z')) ADVANCE(70);
       END_STATE();
     case 71:
       ACCEPT_TOKEN(sym_integer);
-      if (lookahead == '0' ||
-          lookahead == '1' ||
-          lookahead == '_') ADVANCE(71);
       END_STATE();
     case 72:
       ACCEPT_TOKEN(sym_integer);
+      ADVANCE_MAP(
+        '.', 17,
+        'b', 16,
+        'm', 9,
+        'n', 11,
+        'u', 11,
+        'x', 19,
+        'E', 15,
+        'e', 15,
+        'd', 71,
+        'h', 71,
+        's', 71,
+      );
       if (('0' <= lookahead && lookahead <= '9') ||
-          lookahead == '_') ADVANCE(72);
+          lookahead == '_') ADVANCE(5);
       END_STATE();
     case 73:
+      ACCEPT_TOKEN(sym_integer);
+      ADVANCE_MAP(
+        '.', 17,
+        'm', 9,
+        'n', 11,
+        'u', 11,
+        'E', 15,
+        'e', 15,
+        'd', 71,
+        'h', 71,
+        's', 71,
+      );
+      if (('0' <= lookahead && lookahead <= '9') ||
+          lookahead == '_') ADVANCE(73);
+      END_STATE();
+    case 74:
+      ACCEPT_TOKEN(sym_integer);
+      ADVANCE_MAP(
+        'b', 16,
+        'm', 9,
+        'n', 11,
+        'u', 11,
+        'x', 19,
+        'd', 71,
+        'h', 71,
+        's', 71,
+      );
+      END_STATE();
+    case 75:
+      ACCEPT_TOKEN(sym_integer);
+      if (lookahead == 'm') ADVANCE(9);
+      if (lookahead == 'n') ADVANCE(11);
+      if (lookahead == 'u') ADVANCE(11);
+      if (lookahead == 'd' ||
+          lookahead == 'h' ||
+          lookahead == 's') ADVANCE(71);
+      if (('0' <= lookahead && lookahead <= '9') ||
+          lookahead == '_') ADVANCE(75);
+      END_STATE();
+    case 76:
+      ACCEPT_TOKEN(sym_integer);
+      if (lookahead == '0' ||
+          lookahead == '1' ||
+          lookahead == '_') ADVANCE(76);
+      END_STATE();
+    case 77:
       ACCEPT_TOKEN(sym_integer);
       if (('0' <= lookahead && lookahead <= '9') ||
           ('A' <= lookahead && lookahead <= 'F') ||
           lookahead == '_' ||
-          ('a' <= lookahead && lookahead <= 'f')) ADVANCE(73);
-      END_STATE();
-    case 74:
-      ACCEPT_TOKEN(sym_float);
-      if (lookahead == 'E' ||
-          lookahead == 'e') ADVANCE(12);
-      if (('0' <= lookahead && lookahead <= '9') ||
-          lookahead == '_') ADVANCE(74);
-      END_STATE();
-    case 75:
-      ACCEPT_TOKEN(sym_float);
-      if (('0' <= lookahead && lookahead <= '9')) ADVANCE(75);
-      END_STATE();
-    case 76:
-      ACCEPT_TOKEN(anon_sym_DQUOTE);
-      END_STATE();
-    case 77:
-      ACCEPT_TOKEN(anon_sym_DQUOTE2);
+          ('a' <= lookahead && lookahead <= 'f')) ADVANCE(77);
       END_STATE();
     case 78:
+      ACCEPT_TOKEN(sym_float);
+      if (lookahead == 'E' ||
+          lookahead == 'e') ADVANCE(15);
+      if (('0' <= lookahead && lookahead <= '9') ||
+          lookahead == '_') ADVANCE(78);
+      END_STATE();
+    case 79:
+      ACCEPT_TOKEN(sym_float);
+      if (('0' <= lookahead && lookahead <= '9')) ADVANCE(79);
+      END_STATE();
+    case 80:
+      ACCEPT_TOKEN(anon_sym_DQUOTE);
+      END_STATE();
+    case 81:
+      ACCEPT_TOKEN(anon_sym_DQUOTE2);
+      END_STATE();
+    case 82:
       ACCEPT_TOKEN(sym_string_content);
-      if (lookahead == '/') ADVANCE(79);
+      if (lookahead == '/') ADVANCE(83);
       if (lookahead == '\t' ||
           (0x0b <= lookahead && lookahead <= '\r') ||
-          lookahead == ' ') ADVANCE(78);
+          lookahead == ' ') ADVANCE(82);
       if (lookahead != 0 &&
           (lookahead < '\t' || '\r' < lookahead) &&
           lookahead != '"' &&
           lookahead != '\\' &&
           lookahead != '{' &&
-          lookahead != '}') ADVANCE(80);
-      END_STATE();
-    case 79:
-      ACCEPT_TOKEN(sym_string_content);
-      if (lookahead == '/') ADVANCE(80);
-      if (lookahead != 0 &&
-          lookahead != '\n' &&
-          lookahead != '"' &&
-          lookahead != '\\' &&
-          lookahead != '{' &&
-          lookahead != '}') ADVANCE(80);
-      END_STATE();
-    case 80:
-      ACCEPT_TOKEN(sym_string_content);
-      if (lookahead != 0 &&
-          lookahead != '\n' &&
-          lookahead != '"' &&
-          lookahead != '\\' &&
-          lookahead != '{' &&
-          lookahead != '}') ADVANCE(80);
-      END_STATE();
-    case 81:
-      ACCEPT_TOKEN(anon_sym_LBRACE2);
-      END_STATE();
-    case 82:
-      ACCEPT_TOKEN(anon_sym_SQUOTE);
+          lookahead != '}') ADVANCE(84);
       END_STATE();
     case 83:
-      ACCEPT_TOKEN(aux_sym_rune_token1);
+      ACCEPT_TOKEN(sym_string_content);
+      if (lookahead == '/') ADVANCE(84);
+      if (lookahead != 0 &&
+          lookahead != '\n' &&
+          lookahead != '"' &&
+          lookahead != '\\' &&
+          lookahead != '{' &&
+          lookahead != '}') ADVANCE(84);
       END_STATE();
     case 84:
-      ACCEPT_TOKEN(aux_sym_rune_token1);
-      if (lookahead == '/') ADVANCE(87);
+      ACCEPT_TOKEN(sym_string_content);
+      if (lookahead != 0 &&
+          lookahead != '\n' &&
+          lookahead != '"' &&
+          lookahead != '\\' &&
+          lookahead != '{' &&
+          lookahead != '}') ADVANCE(84);
       END_STATE();
     case 85:
-      ACCEPT_TOKEN(anon_sym_SQUOTE2);
+      ACCEPT_TOKEN(anon_sym_LBRACE2);
       END_STATE();
     case 86:
-      ACCEPT_TOKEN(sym_escape_sequence);
+      ACCEPT_TOKEN(anon_sym_SQUOTE);
       END_STATE();
     case 87:
+      ACCEPT_TOKEN(aux_sym_rune_token1);
+      END_STATE();
+    case 88:
+      ACCEPT_TOKEN(aux_sym_rune_token1);
+      if (lookahead == '/') ADVANCE(91);
+      END_STATE();
+    case 89:
+      ACCEPT_TOKEN(anon_sym_SQUOTE2);
+      END_STATE();
+    case 90:
+      ACCEPT_TOKEN(sym_escape_sequence);
+      END_STATE();
+    case 91:
       ACCEPT_TOKEN(sym_comment);
       if (lookahead != 0 &&
-          lookahead != '\n') ADVANCE(87);
+          lookahead != '\n') ADVANCE(91);
       END_STATE();
     default:
       return false;
@@ -3949,465 +3992,465 @@ static bool ts_lex_keywords(TSLexer *lexer, TSStateId state) {
 
 static const TSLexMode ts_lex_modes[STATE_COUNT] = {
   [0] = {.lex_state = 0, .external_lex_state = 1},
-  [1] = {.lex_state = 20},
-  [2] = {.lex_state = 19, .external_lex_state = 2},
-  [3] = {.lex_state = 19, .external_lex_state = 3},
-  [4] = {.lex_state = 20, .external_lex_state = 4},
-  [5] = {.lex_state = 20, .external_lex_state = 4},
-  [6] = {.lex_state = 20, .external_lex_state = 4},
-  [7] = {.lex_state = 20, .external_lex_state = 4},
-  [8] = {.lex_state = 20, .external_lex_state = 4},
-  [9] = {.lex_state = 20, .external_lex_state = 4},
-  [10] = {.lex_state = 20, .external_lex_state = 4},
-  [11] = {.lex_state = 20, .external_lex_state = 4},
-  [12] = {.lex_state = 20, .external_lex_state = 4},
-  [13] = {.lex_state = 20, .external_lex_state = 4},
-  [14] = {.lex_state = 19, .external_lex_state = 3},
-  [15] = {.lex_state = 20, .external_lex_state = 4},
-  [16] = {.lex_state = 20, .external_lex_state = 2},
-  [17] = {.lex_state = 20, .external_lex_state = 2},
-  [18] = {.lex_state = 20, .external_lex_state = 2},
-  [19] = {.lex_state = 20, .external_lex_state = 2},
-  [20] = {.lex_state = 20, .external_lex_state = 2},
-  [21] = {.lex_state = 20, .external_lex_state = 2},
-  [22] = {.lex_state = 20, .external_lex_state = 2},
-  [23] = {.lex_state = 20, .external_lex_state = 2},
-  [24] = {.lex_state = 20, .external_lex_state = 2},
-  [25] = {.lex_state = 20, .external_lex_state = 2},
-  [26] = {.lex_state = 20, .external_lex_state = 2},
-  [27] = {.lex_state = 20, .external_lex_state = 2},
-  [28] = {.lex_state = 20, .external_lex_state = 2},
-  [29] = {.lex_state = 20, .external_lex_state = 2},
-  [30] = {.lex_state = 20, .external_lex_state = 2},
-  [31] = {.lex_state = 20, .external_lex_state = 2},
-  [32] = {.lex_state = 20, .external_lex_state = 2},
-  [33] = {.lex_state = 20, .external_lex_state = 2},
-  [34] = {.lex_state = 20, .external_lex_state = 2},
-  [35] = {.lex_state = 20, .external_lex_state = 2},
-  [36] = {.lex_state = 20, .external_lex_state = 2},
-  [37] = {.lex_state = 20, .external_lex_state = 2},
-  [38] = {.lex_state = 20, .external_lex_state = 2},
-  [39] = {.lex_state = 20, .external_lex_state = 2},
-  [40] = {.lex_state = 20},
-  [41] = {.lex_state = 20},
-  [42] = {.lex_state = 20, .external_lex_state = 2},
-  [43] = {.lex_state = 20, .external_lex_state = 2},
-  [44] = {.lex_state = 20, .external_lex_state = 2},
-  [45] = {.lex_state = 20, .external_lex_state = 2},
-  [46] = {.lex_state = 20, .external_lex_state = 2},
-  [47] = {.lex_state = 20, .external_lex_state = 2},
-  [48] = {.lex_state = 20, .external_lex_state = 2},
-  [49] = {.lex_state = 20, .external_lex_state = 2},
-  [50] = {.lex_state = 20, .external_lex_state = 2},
-  [51] = {.lex_state = 20, .external_lex_state = 2},
-  [52] = {.lex_state = 20, .external_lex_state = 2},
-  [53] = {.lex_state = 20, .external_lex_state = 2},
-  [54] = {.lex_state = 20, .external_lex_state = 2},
-  [55] = {.lex_state = 20, .external_lex_state = 2},
-  [56] = {.lex_state = 20},
-  [57] = {.lex_state = 20, .external_lex_state = 2},
-  [58] = {.lex_state = 20, .external_lex_state = 2},
-  [59] = {.lex_state = 20, .external_lex_state = 2},
-  [60] = {.lex_state = 20, .external_lex_state = 2},
-  [61] = {.lex_state = 20, .external_lex_state = 2},
-  [62] = {.lex_state = 20, .external_lex_state = 2},
-  [63] = {.lex_state = 20, .external_lex_state = 2},
-  [64] = {.lex_state = 20, .external_lex_state = 2},
-  [65] = {.lex_state = 20, .external_lex_state = 2},
-  [66] = {.lex_state = 20, .external_lex_state = 2},
-  [67] = {.lex_state = 20, .external_lex_state = 2},
-  [68] = {.lex_state = 20, .external_lex_state = 2},
-  [69] = {.lex_state = 20, .external_lex_state = 2},
-  [70] = {.lex_state = 20, .external_lex_state = 2},
-  [71] = {.lex_state = 20, .external_lex_state = 2},
-  [72] = {.lex_state = 20, .external_lex_state = 2},
-  [73] = {.lex_state = 20, .external_lex_state = 2},
-  [74] = {.lex_state = 20, .external_lex_state = 2},
-  [75] = {.lex_state = 20, .external_lex_state = 2},
-  [76] = {.lex_state = 20, .external_lex_state = 2},
-  [77] = {.lex_state = 20, .external_lex_state = 2},
-  [78] = {.lex_state = 20, .external_lex_state = 2},
-  [79] = {.lex_state = 20, .external_lex_state = 2},
-  [80] = {.lex_state = 20, .external_lex_state = 2},
-  [81] = {.lex_state = 20, .external_lex_state = 2},
-  [82] = {.lex_state = 20, .external_lex_state = 2},
-  [83] = {.lex_state = 20, .external_lex_state = 2},
-  [84] = {.lex_state = 20, .external_lex_state = 2},
-  [85] = {.lex_state = 20, .external_lex_state = 2},
-  [86] = {.lex_state = 20, .external_lex_state = 2},
-  [87] = {.lex_state = 20, .external_lex_state = 2},
-  [88] = {.lex_state = 20, .external_lex_state = 2},
-  [89] = {.lex_state = 20, .external_lex_state = 2},
-  [90] = {.lex_state = 20, .external_lex_state = 2},
-  [91] = {.lex_state = 20, .external_lex_state = 2},
-  [92] = {.lex_state = 20, .external_lex_state = 2},
-  [93] = {.lex_state = 20, .external_lex_state = 2},
-  [94] = {.lex_state = 20, .external_lex_state = 2},
-  [95] = {.lex_state = 20, .external_lex_state = 2},
-  [96] = {.lex_state = 20, .external_lex_state = 2},
-  [97] = {.lex_state = 20, .external_lex_state = 2},
-  [98] = {.lex_state = 20, .external_lex_state = 2},
-  [99] = {.lex_state = 20, .external_lex_state = 2},
-  [100] = {.lex_state = 20, .external_lex_state = 2},
-  [101] = {.lex_state = 20, .external_lex_state = 2},
-  [102] = {.lex_state = 20, .external_lex_state = 2},
-  [103] = {.lex_state = 20, .external_lex_state = 2},
-  [104] = {.lex_state = 20, .external_lex_state = 2},
-  [105] = {.lex_state = 20, .external_lex_state = 2},
-  [106] = {.lex_state = 20, .external_lex_state = 2},
-  [107] = {.lex_state = 20, .external_lex_state = 2},
-  [108] = {.lex_state = 20, .external_lex_state = 2},
-  [109] = {.lex_state = 20, .external_lex_state = 2},
-  [110] = {.lex_state = 20, .external_lex_state = 2},
-  [111] = {.lex_state = 20, .external_lex_state = 2},
-  [112] = {.lex_state = 20, .external_lex_state = 2},
-  [113] = {.lex_state = 20, .external_lex_state = 2},
-  [114] = {.lex_state = 20, .external_lex_state = 2},
-  [115] = {.lex_state = 20, .external_lex_state = 2},
-  [116] = {.lex_state = 20, .external_lex_state = 2},
-  [117] = {.lex_state = 20, .external_lex_state = 2},
-  [118] = {.lex_state = 20, .external_lex_state = 2},
-  [119] = {.lex_state = 20, .external_lex_state = 2},
-  [120] = {.lex_state = 20, .external_lex_state = 2},
-  [121] = {.lex_state = 20, .external_lex_state = 2},
-  [122] = {.lex_state = 20},
-  [123] = {.lex_state = 19, .external_lex_state = 5},
-  [124] = {.lex_state = 19, .external_lex_state = 5},
-  [125] = {.lex_state = 19, .external_lex_state = 5},
-  [126] = {.lex_state = 19, .external_lex_state = 6},
-  [127] = {.lex_state = 19, .external_lex_state = 6},
-  [128] = {.lex_state = 19, .external_lex_state = 5},
-  [129] = {.lex_state = 19, .external_lex_state = 5},
-  [130] = {.lex_state = 19, .external_lex_state = 5},
-  [131] = {.lex_state = 19, .external_lex_state = 5},
-  [132] = {.lex_state = 19, .external_lex_state = 5},
-  [133] = {.lex_state = 19, .external_lex_state = 5},
-  [134] = {.lex_state = 19, .external_lex_state = 5},
-  [135] = {.lex_state = 19, .external_lex_state = 5},
-  [136] = {.lex_state = 19, .external_lex_state = 6},
-  [137] = {.lex_state = 19, .external_lex_state = 5},
-  [138] = {.lex_state = 19, .external_lex_state = 5},
-  [139] = {.lex_state = 19, .external_lex_state = 5},
-  [140] = {.lex_state = 19, .external_lex_state = 5},
-  [141] = {.lex_state = 19, .external_lex_state = 5},
-  [142] = {.lex_state = 19, .external_lex_state = 5},
-  [143] = {.lex_state = 19, .external_lex_state = 5},
-  [144] = {.lex_state = 19, .external_lex_state = 5},
-  [145] = {.lex_state = 19, .external_lex_state = 5},
-  [146] = {.lex_state = 19, .external_lex_state = 6},
-  [147] = {.lex_state = 19, .external_lex_state = 6},
-  [148] = {.lex_state = 19, .external_lex_state = 6},
-  [149] = {.lex_state = 19, .external_lex_state = 6},
-  [150] = {.lex_state = 19, .external_lex_state = 6},
-  [151] = {.lex_state = 19, .external_lex_state = 6},
-  [152] = {.lex_state = 19, .external_lex_state = 6},
-  [153] = {.lex_state = 19, .external_lex_state = 5},
-  [154] = {.lex_state = 19, .external_lex_state = 6},
-  [155] = {.lex_state = 19, .external_lex_state = 6},
-  [156] = {.lex_state = 19, .external_lex_state = 5},
-  [157] = {.lex_state = 19, .external_lex_state = 6},
-  [158] = {.lex_state = 19, .external_lex_state = 6},
-  [159] = {.lex_state = 19, .external_lex_state = 6},
-  [160] = {.lex_state = 19, .external_lex_state = 6},
-  [161] = {.lex_state = 19, .external_lex_state = 6},
-  [162] = {.lex_state = 19, .external_lex_state = 6},
-  [163] = {.lex_state = 19, .external_lex_state = 6},
-  [164] = {.lex_state = 19, .external_lex_state = 6},
-  [165] = {.lex_state = 19, .external_lex_state = 6},
-  [166] = {.lex_state = 19, .external_lex_state = 6},
-  [167] = {.lex_state = 19, .external_lex_state = 6},
-  [168] = {.lex_state = 19, .external_lex_state = 6},
-  [169] = {.lex_state = 19, .external_lex_state = 6},
-  [170] = {.lex_state = 19, .external_lex_state = 6},
-  [171] = {.lex_state = 19, .external_lex_state = 6},
-  [172] = {.lex_state = 19, .external_lex_state = 6},
-  [173] = {.lex_state = 19, .external_lex_state = 6},
-  [174] = {.lex_state = 19, .external_lex_state = 6},
-  [175] = {.lex_state = 19, .external_lex_state = 6},
-  [176] = {.lex_state = 19, .external_lex_state = 6},
-  [177] = {.lex_state = 19, .external_lex_state = 5},
-  [178] = {.lex_state = 19, .external_lex_state = 6},
-  [179] = {.lex_state = 19, .external_lex_state = 5},
-  [180] = {.lex_state = 19, .external_lex_state = 6},
-  [181] = {.lex_state = 19, .external_lex_state = 5},
-  [182] = {.lex_state = 19, .external_lex_state = 5},
-  [183] = {.lex_state = 19, .external_lex_state = 6},
-  [184] = {.lex_state = 19, .external_lex_state = 6},
-  [185] = {.lex_state = 19, .external_lex_state = 5},
-  [186] = {.lex_state = 19, .external_lex_state = 5},
-  [187] = {.lex_state = 19, .external_lex_state = 5},
-  [188] = {.lex_state = 19, .external_lex_state = 5},
-  [189] = {.lex_state = 19, .external_lex_state = 5},
-  [190] = {.lex_state = 19, .external_lex_state = 6},
-  [191] = {.lex_state = 19, .external_lex_state = 5},
-  [192] = {.lex_state = 19, .external_lex_state = 6},
-  [193] = {.lex_state = 19, .external_lex_state = 5},
-  [194] = {.lex_state = 19, .external_lex_state = 5},
-  [195] = {.lex_state = 19, .external_lex_state = 5},
-  [196] = {.lex_state = 19, .external_lex_state = 5},
-  [197] = {.lex_state = 19, .external_lex_state = 5},
-  [198] = {.lex_state = 19, .external_lex_state = 6},
-  [199] = {.lex_state = 19, .external_lex_state = 5},
-  [200] = {.lex_state = 19, .external_lex_state = 5},
-  [201] = {.lex_state = 19, .external_lex_state = 5},
-  [202] = {.lex_state = 19, .external_lex_state = 5},
-  [203] = {.lex_state = 19, .external_lex_state = 5},
-  [204] = {.lex_state = 19, .external_lex_state = 6},
-  [205] = {.lex_state = 19, .external_lex_state = 5},
-  [206] = {.lex_state = 19, .external_lex_state = 6},
-  [207] = {.lex_state = 19, .external_lex_state = 6},
-  [208] = {.lex_state = 19, .external_lex_state = 6},
-  [209] = {.lex_state = 19, .external_lex_state = 6},
-  [210] = {.lex_state = 19, .external_lex_state = 6},
-  [211] = {.lex_state = 19, .external_lex_state = 6},
-  [212] = {.lex_state = 19, .external_lex_state = 6},
-  [213] = {.lex_state = 20, .external_lex_state = 7},
-  [214] = {.lex_state = 20, .external_lex_state = 7},
-  [215] = {.lex_state = 20, .external_lex_state = 7},
-  [216] = {.lex_state = 20, .external_lex_state = 7},
-  [217] = {.lex_state = 20, .external_lex_state = 7},
-  [218] = {.lex_state = 20, .external_lex_state = 7},
-  [219] = {.lex_state = 20, .external_lex_state = 7},
-  [220] = {.lex_state = 20, .external_lex_state = 7},
-  [221] = {.lex_state = 20, .external_lex_state = 7},
-  [222] = {.lex_state = 20, .external_lex_state = 7},
-  [223] = {.lex_state = 20, .external_lex_state = 7},
-  [224] = {.lex_state = 20, .external_lex_state = 7},
-  [225] = {.lex_state = 20, .external_lex_state = 7},
-  [226] = {.lex_state = 20, .external_lex_state = 7},
-  [227] = {.lex_state = 20, .external_lex_state = 7},
-  [228] = {.lex_state = 20, .external_lex_state = 7},
-  [229] = {.lex_state = 20, .external_lex_state = 7},
-  [230] = {.lex_state = 20, .external_lex_state = 7},
-  [231] = {.lex_state = 20, .external_lex_state = 7},
-  [232] = {.lex_state = 20, .external_lex_state = 7},
-  [233] = {.lex_state = 20, .external_lex_state = 7},
-  [234] = {.lex_state = 20, .external_lex_state = 7},
-  [235] = {.lex_state = 20, .external_lex_state = 2},
-  [236] = {.lex_state = 20},
-  [237] = {.lex_state = 20},
-  [238] = {.lex_state = 20, .external_lex_state = 2},
-  [239] = {.lex_state = 20},
-  [240] = {.lex_state = 20},
-  [241] = {.lex_state = 20},
-  [242] = {.lex_state = 20},
-  [243] = {.lex_state = 20},
-  [244] = {.lex_state = 20, .external_lex_state = 2},
-  [245] = {.lex_state = 20},
-  [246] = {.lex_state = 20, .external_lex_state = 2},
-  [247] = {.lex_state = 20, .external_lex_state = 2},
-  [248] = {.lex_state = 20, .external_lex_state = 2},
-  [249] = {.lex_state = 20},
-  [250] = {.lex_state = 20},
-  [251] = {.lex_state = 20},
-  [252] = {.lex_state = 20},
-  [253] = {.lex_state = 20},
-  [254] = {.lex_state = 20},
-  [255] = {.lex_state = 20},
-  [256] = {.lex_state = 20},
-  [257] = {.lex_state = 20},
-  [258] = {.lex_state = 20},
-  [259] = {.lex_state = 20},
-  [260] = {.lex_state = 20},
-  [261] = {.lex_state = 20},
-  [262] = {.lex_state = 20},
-  [263] = {.lex_state = 19, .external_lex_state = 6},
-  [264] = {.lex_state = 20},
-  [265] = {.lex_state = 20},
-  [266] = {.lex_state = 20},
-  [267] = {.lex_state = 20},
-  [268] = {.lex_state = 20},
-  [269] = {.lex_state = 20},
-  [270] = {.lex_state = 20},
-  [271] = {.lex_state = 19, .external_lex_state = 5},
-  [272] = {.lex_state = 20},
-  [273] = {.lex_state = 20},
-  [274] = {.lex_state = 20},
-  [275] = {.lex_state = 20},
-  [276] = {.lex_state = 20},
-  [277] = {.lex_state = 20},
-  [278] = {.lex_state = 19, .external_lex_state = 5},
-  [279] = {.lex_state = 20},
-  [280] = {.lex_state = 20},
-  [281] = {.lex_state = 19, .external_lex_state = 5},
-  [282] = {.lex_state = 20},
-  [283] = {.lex_state = 20},
-  [284] = {.lex_state = 20},
-  [285] = {.lex_state = 20},
-  [286] = {.lex_state = 19, .external_lex_state = 6},
-  [287] = {.lex_state = 19, .external_lex_state = 5},
-  [288] = {.lex_state = 20},
-  [289] = {.lex_state = 19, .external_lex_state = 6},
-  [290] = {.lex_state = 20},
-  [291] = {.lex_state = 19, .external_lex_state = 6},
-  [292] = {.lex_state = 20},
-  [293] = {.lex_state = 20},
-  [294] = {.lex_state = 20},
-  [295] = {.lex_state = 20},
-  [296] = {.lex_state = 20},
-  [297] = {.lex_state = 20},
-  [298] = {.lex_state = 20},
-  [299] = {.lex_state = 20},
-  [300] = {.lex_state = 20},
-  [301] = {.lex_state = 20},
-  [302] = {.lex_state = 20},
-  [303] = {.lex_state = 20},
-  [304] = {.lex_state = 20},
-  [305] = {.lex_state = 20},
-  [306] = {.lex_state = 20},
-  [307] = {.lex_state = 20},
-  [308] = {.lex_state = 20},
-  [309] = {.lex_state = 20},
-  [310] = {.lex_state = 20},
-  [311] = {.lex_state = 20},
-  [312] = {.lex_state = 20},
-  [313] = {.lex_state = 19, .external_lex_state = 5},
-  [314] = {.lex_state = 19, .external_lex_state = 5},
-  [315] = {.lex_state = 20, .external_lex_state = 7},
-  [316] = {.lex_state = 20, .external_lex_state = 7},
-  [317] = {.lex_state = 20, .external_lex_state = 7},
-  [318] = {.lex_state = 19, .external_lex_state = 5},
-  [319] = {.lex_state = 19, .external_lex_state = 5},
-  [320] = {.lex_state = 19, .external_lex_state = 5},
-  [321] = {.lex_state = 19, .external_lex_state = 5},
-  [322] = {.lex_state = 19, .external_lex_state = 5},
-  [323] = {.lex_state = 19, .external_lex_state = 5},
-  [324] = {.lex_state = 19, .external_lex_state = 5},
-  [325] = {.lex_state = 19, .external_lex_state = 5},
-  [326] = {.lex_state = 19, .external_lex_state = 5},
-  [327] = {.lex_state = 19, .external_lex_state = 5},
-  [328] = {.lex_state = 19, .external_lex_state = 5},
+  [1] = {.lex_state = 23},
+  [2] = {.lex_state = 22, .external_lex_state = 2},
+  [3] = {.lex_state = 22, .external_lex_state = 3},
+  [4] = {.lex_state = 23, .external_lex_state = 4},
+  [5] = {.lex_state = 23, .external_lex_state = 4},
+  [6] = {.lex_state = 23, .external_lex_state = 4},
+  [7] = {.lex_state = 23, .external_lex_state = 4},
+  [8] = {.lex_state = 23, .external_lex_state = 4},
+  [9] = {.lex_state = 23, .external_lex_state = 4},
+  [10] = {.lex_state = 23, .external_lex_state = 4},
+  [11] = {.lex_state = 23, .external_lex_state = 4},
+  [12] = {.lex_state = 23, .external_lex_state = 4},
+  [13] = {.lex_state = 23, .external_lex_state = 4},
+  [14] = {.lex_state = 22, .external_lex_state = 3},
+  [15] = {.lex_state = 23, .external_lex_state = 4},
+  [16] = {.lex_state = 23, .external_lex_state = 2},
+  [17] = {.lex_state = 23, .external_lex_state = 2},
+  [18] = {.lex_state = 23, .external_lex_state = 2},
+  [19] = {.lex_state = 23, .external_lex_state = 2},
+  [20] = {.lex_state = 23, .external_lex_state = 2},
+  [21] = {.lex_state = 23, .external_lex_state = 2},
+  [22] = {.lex_state = 23, .external_lex_state = 2},
+  [23] = {.lex_state = 23, .external_lex_state = 2},
+  [24] = {.lex_state = 23, .external_lex_state = 2},
+  [25] = {.lex_state = 23, .external_lex_state = 2},
+  [26] = {.lex_state = 23, .external_lex_state = 2},
+  [27] = {.lex_state = 23, .external_lex_state = 2},
+  [28] = {.lex_state = 23, .external_lex_state = 2},
+  [29] = {.lex_state = 23, .external_lex_state = 2},
+  [30] = {.lex_state = 23, .external_lex_state = 2},
+  [31] = {.lex_state = 23, .external_lex_state = 2},
+  [32] = {.lex_state = 23, .external_lex_state = 2},
+  [33] = {.lex_state = 23, .external_lex_state = 2},
+  [34] = {.lex_state = 23, .external_lex_state = 2},
+  [35] = {.lex_state = 23, .external_lex_state = 2},
+  [36] = {.lex_state = 23, .external_lex_state = 2},
+  [37] = {.lex_state = 23, .external_lex_state = 2},
+  [38] = {.lex_state = 23, .external_lex_state = 2},
+  [39] = {.lex_state = 23, .external_lex_state = 2},
+  [40] = {.lex_state = 23},
+  [41] = {.lex_state = 23},
+  [42] = {.lex_state = 23, .external_lex_state = 2},
+  [43] = {.lex_state = 23, .external_lex_state = 2},
+  [44] = {.lex_state = 23, .external_lex_state = 2},
+  [45] = {.lex_state = 23, .external_lex_state = 2},
+  [46] = {.lex_state = 23, .external_lex_state = 2},
+  [47] = {.lex_state = 23, .external_lex_state = 2},
+  [48] = {.lex_state = 23, .external_lex_state = 2},
+  [49] = {.lex_state = 23, .external_lex_state = 2},
+  [50] = {.lex_state = 23, .external_lex_state = 2},
+  [51] = {.lex_state = 23, .external_lex_state = 2},
+  [52] = {.lex_state = 23, .external_lex_state = 2},
+  [53] = {.lex_state = 23, .external_lex_state = 2},
+  [54] = {.lex_state = 23, .external_lex_state = 2},
+  [55] = {.lex_state = 23, .external_lex_state = 2},
+  [56] = {.lex_state = 23},
+  [57] = {.lex_state = 23, .external_lex_state = 2},
+  [58] = {.lex_state = 23, .external_lex_state = 2},
+  [59] = {.lex_state = 23, .external_lex_state = 2},
+  [60] = {.lex_state = 23, .external_lex_state = 2},
+  [61] = {.lex_state = 23, .external_lex_state = 2},
+  [62] = {.lex_state = 23, .external_lex_state = 2},
+  [63] = {.lex_state = 23, .external_lex_state = 2},
+  [64] = {.lex_state = 23, .external_lex_state = 2},
+  [65] = {.lex_state = 23, .external_lex_state = 2},
+  [66] = {.lex_state = 23, .external_lex_state = 2},
+  [67] = {.lex_state = 23, .external_lex_state = 2},
+  [68] = {.lex_state = 23, .external_lex_state = 2},
+  [69] = {.lex_state = 23, .external_lex_state = 2},
+  [70] = {.lex_state = 23, .external_lex_state = 2},
+  [71] = {.lex_state = 23, .external_lex_state = 2},
+  [72] = {.lex_state = 23, .external_lex_state = 2},
+  [73] = {.lex_state = 23, .external_lex_state = 2},
+  [74] = {.lex_state = 23, .external_lex_state = 2},
+  [75] = {.lex_state = 23, .external_lex_state = 2},
+  [76] = {.lex_state = 23, .external_lex_state = 2},
+  [77] = {.lex_state = 23, .external_lex_state = 2},
+  [78] = {.lex_state = 23, .external_lex_state = 2},
+  [79] = {.lex_state = 23, .external_lex_state = 2},
+  [80] = {.lex_state = 23, .external_lex_state = 2},
+  [81] = {.lex_state = 23, .external_lex_state = 2},
+  [82] = {.lex_state = 23, .external_lex_state = 2},
+  [83] = {.lex_state = 23, .external_lex_state = 2},
+  [84] = {.lex_state = 23, .external_lex_state = 2},
+  [85] = {.lex_state = 23, .external_lex_state = 2},
+  [86] = {.lex_state = 23, .external_lex_state = 2},
+  [87] = {.lex_state = 23, .external_lex_state = 2},
+  [88] = {.lex_state = 23, .external_lex_state = 2},
+  [89] = {.lex_state = 23, .external_lex_state = 2},
+  [90] = {.lex_state = 23, .external_lex_state = 2},
+  [91] = {.lex_state = 23, .external_lex_state = 2},
+  [92] = {.lex_state = 23, .external_lex_state = 2},
+  [93] = {.lex_state = 23, .external_lex_state = 2},
+  [94] = {.lex_state = 23, .external_lex_state = 2},
+  [95] = {.lex_state = 23, .external_lex_state = 2},
+  [96] = {.lex_state = 23, .external_lex_state = 2},
+  [97] = {.lex_state = 23, .external_lex_state = 2},
+  [98] = {.lex_state = 23, .external_lex_state = 2},
+  [99] = {.lex_state = 23, .external_lex_state = 2},
+  [100] = {.lex_state = 23, .external_lex_state = 2},
+  [101] = {.lex_state = 23, .external_lex_state = 2},
+  [102] = {.lex_state = 23, .external_lex_state = 2},
+  [103] = {.lex_state = 23, .external_lex_state = 2},
+  [104] = {.lex_state = 23, .external_lex_state = 2},
+  [105] = {.lex_state = 23, .external_lex_state = 2},
+  [106] = {.lex_state = 23, .external_lex_state = 2},
+  [107] = {.lex_state = 23, .external_lex_state = 2},
+  [108] = {.lex_state = 23, .external_lex_state = 2},
+  [109] = {.lex_state = 23, .external_lex_state = 2},
+  [110] = {.lex_state = 23, .external_lex_state = 2},
+  [111] = {.lex_state = 23, .external_lex_state = 2},
+  [112] = {.lex_state = 23, .external_lex_state = 2},
+  [113] = {.lex_state = 23, .external_lex_state = 2},
+  [114] = {.lex_state = 23, .external_lex_state = 2},
+  [115] = {.lex_state = 23, .external_lex_state = 2},
+  [116] = {.lex_state = 23, .external_lex_state = 2},
+  [117] = {.lex_state = 23, .external_lex_state = 2},
+  [118] = {.lex_state = 23, .external_lex_state = 2},
+  [119] = {.lex_state = 23, .external_lex_state = 2},
+  [120] = {.lex_state = 23, .external_lex_state = 2},
+  [121] = {.lex_state = 23, .external_lex_state = 2},
+  [122] = {.lex_state = 23},
+  [123] = {.lex_state = 22, .external_lex_state = 5},
+  [124] = {.lex_state = 22, .external_lex_state = 5},
+  [125] = {.lex_state = 22, .external_lex_state = 5},
+  [126] = {.lex_state = 22, .external_lex_state = 6},
+  [127] = {.lex_state = 22, .external_lex_state = 6},
+  [128] = {.lex_state = 22, .external_lex_state = 5},
+  [129] = {.lex_state = 22, .external_lex_state = 5},
+  [130] = {.lex_state = 22, .external_lex_state = 5},
+  [131] = {.lex_state = 22, .external_lex_state = 5},
+  [132] = {.lex_state = 22, .external_lex_state = 5},
+  [133] = {.lex_state = 22, .external_lex_state = 5},
+  [134] = {.lex_state = 22, .external_lex_state = 5},
+  [135] = {.lex_state = 22, .external_lex_state = 5},
+  [136] = {.lex_state = 22, .external_lex_state = 6},
+  [137] = {.lex_state = 22, .external_lex_state = 5},
+  [138] = {.lex_state = 22, .external_lex_state = 5},
+  [139] = {.lex_state = 22, .external_lex_state = 5},
+  [140] = {.lex_state = 22, .external_lex_state = 5},
+  [141] = {.lex_state = 22, .external_lex_state = 5},
+  [142] = {.lex_state = 22, .external_lex_state = 5},
+  [143] = {.lex_state = 22, .external_lex_state = 5},
+  [144] = {.lex_state = 22, .external_lex_state = 5},
+  [145] = {.lex_state = 22, .external_lex_state = 5},
+  [146] = {.lex_state = 22, .external_lex_state = 6},
+  [147] = {.lex_state = 22, .external_lex_state = 6},
+  [148] = {.lex_state = 22, .external_lex_state = 6},
+  [149] = {.lex_state = 22, .external_lex_state = 6},
+  [150] = {.lex_state = 22, .external_lex_state = 6},
+  [151] = {.lex_state = 22, .external_lex_state = 6},
+  [152] = {.lex_state = 22, .external_lex_state = 6},
+  [153] = {.lex_state = 22, .external_lex_state = 5},
+  [154] = {.lex_state = 22, .external_lex_state = 6},
+  [155] = {.lex_state = 22, .external_lex_state = 6},
+  [156] = {.lex_state = 22, .external_lex_state = 5},
+  [157] = {.lex_state = 22, .external_lex_state = 6},
+  [158] = {.lex_state = 22, .external_lex_state = 6},
+  [159] = {.lex_state = 22, .external_lex_state = 6},
+  [160] = {.lex_state = 22, .external_lex_state = 6},
+  [161] = {.lex_state = 22, .external_lex_state = 6},
+  [162] = {.lex_state = 22, .external_lex_state = 6},
+  [163] = {.lex_state = 22, .external_lex_state = 6},
+  [164] = {.lex_state = 22, .external_lex_state = 6},
+  [165] = {.lex_state = 22, .external_lex_state = 6},
+  [166] = {.lex_state = 22, .external_lex_state = 6},
+  [167] = {.lex_state = 22, .external_lex_state = 6},
+  [168] = {.lex_state = 22, .external_lex_state = 6},
+  [169] = {.lex_state = 22, .external_lex_state = 6},
+  [170] = {.lex_state = 22, .external_lex_state = 6},
+  [171] = {.lex_state = 22, .external_lex_state = 6},
+  [172] = {.lex_state = 22, .external_lex_state = 6},
+  [173] = {.lex_state = 22, .external_lex_state = 6},
+  [174] = {.lex_state = 22, .external_lex_state = 6},
+  [175] = {.lex_state = 22, .external_lex_state = 6},
+  [176] = {.lex_state = 22, .external_lex_state = 6},
+  [177] = {.lex_state = 22, .external_lex_state = 5},
+  [178] = {.lex_state = 22, .external_lex_state = 6},
+  [179] = {.lex_state = 22, .external_lex_state = 5},
+  [180] = {.lex_state = 22, .external_lex_state = 6},
+  [181] = {.lex_state = 22, .external_lex_state = 5},
+  [182] = {.lex_state = 22, .external_lex_state = 5},
+  [183] = {.lex_state = 22, .external_lex_state = 6},
+  [184] = {.lex_state = 22, .external_lex_state = 6},
+  [185] = {.lex_state = 22, .external_lex_state = 5},
+  [186] = {.lex_state = 22, .external_lex_state = 5},
+  [187] = {.lex_state = 22, .external_lex_state = 5},
+  [188] = {.lex_state = 22, .external_lex_state = 5},
+  [189] = {.lex_state = 22, .external_lex_state = 5},
+  [190] = {.lex_state = 22, .external_lex_state = 6},
+  [191] = {.lex_state = 22, .external_lex_state = 5},
+  [192] = {.lex_state = 22, .external_lex_state = 6},
+  [193] = {.lex_state = 22, .external_lex_state = 5},
+  [194] = {.lex_state = 22, .external_lex_state = 5},
+  [195] = {.lex_state = 22, .external_lex_state = 5},
+  [196] = {.lex_state = 22, .external_lex_state = 5},
+  [197] = {.lex_state = 22, .external_lex_state = 5},
+  [198] = {.lex_state = 22, .external_lex_state = 6},
+  [199] = {.lex_state = 22, .external_lex_state = 5},
+  [200] = {.lex_state = 22, .external_lex_state = 5},
+  [201] = {.lex_state = 22, .external_lex_state = 5},
+  [202] = {.lex_state = 22, .external_lex_state = 5},
+  [203] = {.lex_state = 22, .external_lex_state = 5},
+  [204] = {.lex_state = 22, .external_lex_state = 6},
+  [205] = {.lex_state = 22, .external_lex_state = 5},
+  [206] = {.lex_state = 22, .external_lex_state = 6},
+  [207] = {.lex_state = 22, .external_lex_state = 6},
+  [208] = {.lex_state = 22, .external_lex_state = 6},
+  [209] = {.lex_state = 22, .external_lex_state = 6},
+  [210] = {.lex_state = 22, .external_lex_state = 6},
+  [211] = {.lex_state = 22, .external_lex_state = 6},
+  [212] = {.lex_state = 22, .external_lex_state = 6},
+  [213] = {.lex_state = 23, .external_lex_state = 7},
+  [214] = {.lex_state = 23, .external_lex_state = 7},
+  [215] = {.lex_state = 23, .external_lex_state = 7},
+  [216] = {.lex_state = 23, .external_lex_state = 7},
+  [217] = {.lex_state = 23, .external_lex_state = 7},
+  [218] = {.lex_state = 23, .external_lex_state = 7},
+  [219] = {.lex_state = 23, .external_lex_state = 7},
+  [220] = {.lex_state = 23, .external_lex_state = 7},
+  [221] = {.lex_state = 23, .external_lex_state = 7},
+  [222] = {.lex_state = 23, .external_lex_state = 7},
+  [223] = {.lex_state = 23, .external_lex_state = 7},
+  [224] = {.lex_state = 23, .external_lex_state = 7},
+  [225] = {.lex_state = 23, .external_lex_state = 7},
+  [226] = {.lex_state = 23, .external_lex_state = 7},
+  [227] = {.lex_state = 23, .external_lex_state = 7},
+  [228] = {.lex_state = 23, .external_lex_state = 7},
+  [229] = {.lex_state = 23, .external_lex_state = 7},
+  [230] = {.lex_state = 23, .external_lex_state = 7},
+  [231] = {.lex_state = 23, .external_lex_state = 7},
+  [232] = {.lex_state = 23, .external_lex_state = 7},
+  [233] = {.lex_state = 23, .external_lex_state = 7},
+  [234] = {.lex_state = 23, .external_lex_state = 7},
+  [235] = {.lex_state = 23, .external_lex_state = 2},
+  [236] = {.lex_state = 23},
+  [237] = {.lex_state = 23},
+  [238] = {.lex_state = 23, .external_lex_state = 2},
+  [239] = {.lex_state = 23},
+  [240] = {.lex_state = 23},
+  [241] = {.lex_state = 23},
+  [242] = {.lex_state = 23},
+  [243] = {.lex_state = 23},
+  [244] = {.lex_state = 23, .external_lex_state = 2},
+  [245] = {.lex_state = 23},
+  [246] = {.lex_state = 23, .external_lex_state = 2},
+  [247] = {.lex_state = 23, .external_lex_state = 2},
+  [248] = {.lex_state = 23, .external_lex_state = 2},
+  [249] = {.lex_state = 23},
+  [250] = {.lex_state = 23},
+  [251] = {.lex_state = 23},
+  [252] = {.lex_state = 23},
+  [253] = {.lex_state = 23},
+  [254] = {.lex_state = 23},
+  [255] = {.lex_state = 23},
+  [256] = {.lex_state = 23},
+  [257] = {.lex_state = 23},
+  [258] = {.lex_state = 23},
+  [259] = {.lex_state = 23},
+  [260] = {.lex_state = 23},
+  [261] = {.lex_state = 23},
+  [262] = {.lex_state = 23},
+  [263] = {.lex_state = 22, .external_lex_state = 6},
+  [264] = {.lex_state = 23},
+  [265] = {.lex_state = 23},
+  [266] = {.lex_state = 23},
+  [267] = {.lex_state = 23},
+  [268] = {.lex_state = 23},
+  [269] = {.lex_state = 23},
+  [270] = {.lex_state = 23},
+  [271] = {.lex_state = 22, .external_lex_state = 5},
+  [272] = {.lex_state = 23},
+  [273] = {.lex_state = 23},
+  [274] = {.lex_state = 23},
+  [275] = {.lex_state = 23},
+  [276] = {.lex_state = 23},
+  [277] = {.lex_state = 23},
+  [278] = {.lex_state = 22, .external_lex_state = 5},
+  [279] = {.lex_state = 23},
+  [280] = {.lex_state = 23},
+  [281] = {.lex_state = 22, .external_lex_state = 5},
+  [282] = {.lex_state = 23},
+  [283] = {.lex_state = 23},
+  [284] = {.lex_state = 23},
+  [285] = {.lex_state = 23},
+  [286] = {.lex_state = 22, .external_lex_state = 6},
+  [287] = {.lex_state = 22, .external_lex_state = 5},
+  [288] = {.lex_state = 23},
+  [289] = {.lex_state = 22, .external_lex_state = 6},
+  [290] = {.lex_state = 23},
+  [291] = {.lex_state = 22, .external_lex_state = 6},
+  [292] = {.lex_state = 23},
+  [293] = {.lex_state = 23},
+  [294] = {.lex_state = 23},
+  [295] = {.lex_state = 23},
+  [296] = {.lex_state = 23},
+  [297] = {.lex_state = 23},
+  [298] = {.lex_state = 23},
+  [299] = {.lex_state = 23},
+  [300] = {.lex_state = 23},
+  [301] = {.lex_state = 23},
+  [302] = {.lex_state = 23},
+  [303] = {.lex_state = 23},
+  [304] = {.lex_state = 23},
+  [305] = {.lex_state = 23},
+  [306] = {.lex_state = 23},
+  [307] = {.lex_state = 23},
+  [308] = {.lex_state = 23},
+  [309] = {.lex_state = 23},
+  [310] = {.lex_state = 23},
+  [311] = {.lex_state = 23},
+  [312] = {.lex_state = 23},
+  [313] = {.lex_state = 22, .external_lex_state = 5},
+  [314] = {.lex_state = 22, .external_lex_state = 5},
+  [315] = {.lex_state = 23, .external_lex_state = 7},
+  [316] = {.lex_state = 23, .external_lex_state = 7},
+  [317] = {.lex_state = 23, .external_lex_state = 7},
+  [318] = {.lex_state = 22, .external_lex_state = 5},
+  [319] = {.lex_state = 22, .external_lex_state = 5},
+  [320] = {.lex_state = 22, .external_lex_state = 5},
+  [321] = {.lex_state = 22, .external_lex_state = 5},
+  [322] = {.lex_state = 22, .external_lex_state = 5},
+  [323] = {.lex_state = 22, .external_lex_state = 5},
+  [324] = {.lex_state = 22, .external_lex_state = 5},
+  [325] = {.lex_state = 22, .external_lex_state = 5},
+  [326] = {.lex_state = 22, .external_lex_state = 5},
+  [327] = {.lex_state = 22, .external_lex_state = 5},
+  [328] = {.lex_state = 22, .external_lex_state = 5},
   [329] = {.lex_state = 0},
-  [330] = {.lex_state = 19},
-  [331] = {.lex_state = 19},
-  [332] = {.lex_state = 19, .external_lex_state = 8},
-  [333] = {.lex_state = 19},
-  [334] = {.lex_state = 19, .external_lex_state = 8},
-  [335] = {.lex_state = 19},
-  [336] = {.lex_state = 19},
-  [337] = {.lex_state = 19},
-  [338] = {.lex_state = 19, .external_lex_state = 8},
-  [339] = {.lex_state = 19},
-  [340] = {.lex_state = 19},
-  [341] = {.lex_state = 19},
-  [342] = {.lex_state = 19, .external_lex_state = 8},
-  [343] = {.lex_state = 19, .external_lex_state = 8},
-  [344] = {.lex_state = 19, .external_lex_state = 8},
-  [345] = {.lex_state = 19},
-  [346] = {.lex_state = 19},
-  [347] = {.lex_state = 19, .external_lex_state = 8},
-  [348] = {.lex_state = 19, .external_lex_state = 8},
-  [349] = {.lex_state = 19, .external_lex_state = 8},
-  [350] = {.lex_state = 19, .external_lex_state = 8},
-  [351] = {.lex_state = 19, .external_lex_state = 8},
-  [352] = {.lex_state = 19, .external_lex_state = 8},
-  [353] = {.lex_state = 19},
-  [354] = {.lex_state = 19},
-  [355] = {.lex_state = 19},
-  [356] = {.lex_state = 19},
-  [357] = {.lex_state = 19},
-  [358] = {.lex_state = 19},
-  [359] = {.lex_state = 19},
-  [360] = {.lex_state = 19},
-  [361] = {.lex_state = 19},
-  [362] = {.lex_state = 19},
-  [363] = {.lex_state = 19},
-  [364] = {.lex_state = 19},
-  [365] = {.lex_state = 19},
-  [366] = {.lex_state = 19},
-  [367] = {.lex_state = 19},
-  [368] = {.lex_state = 19},
-  [369] = {.lex_state = 19, .external_lex_state = 8},
-  [370] = {.lex_state = 19, .external_lex_state = 8},
-  [371] = {.lex_state = 19, .external_lex_state = 8},
-  [372] = {.lex_state = 19, .external_lex_state = 8},
-  [373] = {.lex_state = 19, .external_lex_state = 8},
-  [374] = {.lex_state = 19, .external_lex_state = 8},
-  [375] = {.lex_state = 19, .external_lex_state = 8},
-  [376] = {.lex_state = 19, .external_lex_state = 8},
+  [330] = {.lex_state = 22},
+  [331] = {.lex_state = 22},
+  [332] = {.lex_state = 22, .external_lex_state = 8},
+  [333] = {.lex_state = 22},
+  [334] = {.lex_state = 22, .external_lex_state = 8},
+  [335] = {.lex_state = 22},
+  [336] = {.lex_state = 22},
+  [337] = {.lex_state = 22},
+  [338] = {.lex_state = 22, .external_lex_state = 8},
+  [339] = {.lex_state = 22},
+  [340] = {.lex_state = 22},
+  [341] = {.lex_state = 22},
+  [342] = {.lex_state = 22, .external_lex_state = 8},
+  [343] = {.lex_state = 22, .external_lex_state = 8},
+  [344] = {.lex_state = 22, .external_lex_state = 8},
+  [345] = {.lex_state = 22},
+  [346] = {.lex_state = 22},
+  [347] = {.lex_state = 22, .external_lex_state = 8},
+  [348] = {.lex_state = 22, .external_lex_state = 8},
+  [349] = {.lex_state = 22, .external_lex_state = 8},
+  [350] = {.lex_state = 22, .external_lex_state = 8},
+  [351] = {.lex_state = 22, .external_lex_state = 8},
+  [352] = {.lex_state = 22, .external_lex_state = 8},
+  [353] = {.lex_state = 22},
+  [354] = {.lex_state = 22},
+  [355] = {.lex_state = 22},
+  [356] = {.lex_state = 22},
+  [357] = {.lex_state = 22},
+  [358] = {.lex_state = 22},
+  [359] = {.lex_state = 22},
+  [360] = {.lex_state = 22},
+  [361] = {.lex_state = 22},
+  [362] = {.lex_state = 22},
+  [363] = {.lex_state = 22},
+  [364] = {.lex_state = 22},
+  [365] = {.lex_state = 22},
+  [366] = {.lex_state = 22},
+  [367] = {.lex_state = 22},
+  [368] = {.lex_state = 22},
+  [369] = {.lex_state = 22, .external_lex_state = 8},
+  [370] = {.lex_state = 22, .external_lex_state = 8},
+  [371] = {.lex_state = 22, .external_lex_state = 8},
+  [372] = {.lex_state = 22, .external_lex_state = 8},
+  [373] = {.lex_state = 22, .external_lex_state = 8},
+  [374] = {.lex_state = 22, .external_lex_state = 8},
+  [375] = {.lex_state = 22, .external_lex_state = 8},
+  [376] = {.lex_state = 22, .external_lex_state = 8},
   [377] = {.lex_state = 0},
-  [378] = {.lex_state = 19, .external_lex_state = 8},
-  [379] = {.lex_state = 19, .external_lex_state = 8},
-  [380] = {.lex_state = 19, .external_lex_state = 8},
-  [381] = {.lex_state = 19, .external_lex_state = 8},
-  [382] = {.lex_state = 19, .external_lex_state = 8},
-  [383] = {.lex_state = 19, .external_lex_state = 8},
-  [384] = {.lex_state = 19, .external_lex_state = 8},
-  [385] = {.lex_state = 19, .external_lex_state = 8},
-  [386] = {.lex_state = 19, .external_lex_state = 8},
-  [387] = {.lex_state = 19, .external_lex_state = 8},
-  [388] = {.lex_state = 19, .external_lex_state = 8},
-  [389] = {.lex_state = 19, .external_lex_state = 8},
-  [390] = {.lex_state = 19, .external_lex_state = 8},
-  [391] = {.lex_state = 19, .external_lex_state = 8},
-  [392] = {.lex_state = 19, .external_lex_state = 8},
-  [393] = {.lex_state = 19},
-  [394] = {.lex_state = 19},
-  [395] = {.lex_state = 19},
-  [396] = {.lex_state = 19},
-  [397] = {.lex_state = 19},
-  [398] = {.lex_state = 19},
-  [399] = {.lex_state = 19},
-  [400] = {.lex_state = 19},
-  [401] = {.lex_state = 19},
-  [402] = {.lex_state = 19},
-  [403] = {.lex_state = 19},
-  [404] = {.lex_state = 19},
-  [405] = {.lex_state = 19},
-  [406] = {.lex_state = 19, .external_lex_state = 8},
-  [407] = {.lex_state = 19},
-  [408] = {.lex_state = 19},
-  [409] = {.lex_state = 19},
-  [410] = {.lex_state = 19},
-  [411] = {.lex_state = 19},
-  [412] = {.lex_state = 19},
-  [413] = {.lex_state = 19},
-  [414] = {.lex_state = 19},
-  [415] = {.lex_state = 19},
-  [416] = {.lex_state = 19},
-  [417] = {.lex_state = 19},
-  [418] = {.lex_state = 19},
-  [419] = {.lex_state = 19},
-  [420] = {.lex_state = 19},
-  [421] = {.lex_state = 19, .external_lex_state = 8},
-  [422] = {.lex_state = 19, .external_lex_state = 8},
-  [423] = {.lex_state = 19},
-  [424] = {.lex_state = 19},
-  [425] = {.lex_state = 19},
-  [426] = {.lex_state = 19},
-  [427] = {.lex_state = 19, .external_lex_state = 8},
-  [428] = {.lex_state = 19, .external_lex_state = 8},
-  [429] = {.lex_state = 19, .external_lex_state = 8},
-  [430] = {.lex_state = 19, .external_lex_state = 8},
-  [431] = {.lex_state = 19, .external_lex_state = 8},
-  [432] = {.lex_state = 19, .external_lex_state = 8},
-  [433] = {.lex_state = 19, .external_lex_state = 8},
-  [434] = {.lex_state = 19, .external_lex_state = 8},
-  [435] = {.lex_state = 19, .external_lex_state = 8},
-  [436] = {.lex_state = 19, .external_lex_state = 8},
-  [437] = {.lex_state = 19, .external_lex_state = 8},
-  [438] = {.lex_state = 19},
-  [439] = {.lex_state = 19},
-  [440] = {.lex_state = 19, .external_lex_state = 8},
-  [441] = {.lex_state = 19, .external_lex_state = 8},
-  [442] = {.lex_state = 19},
-  [443] = {.lex_state = 19},
-  [444] = {.lex_state = 19},
-  [445] = {.lex_state = 19},
-  [446] = {.lex_state = 19},
-  [447] = {.lex_state = 19},
-  [448] = {.lex_state = 19},
-  [449] = {.lex_state = 19},
-  [450] = {.lex_state = 19},
-  [451] = {.lex_state = 19},
-  [452] = {.lex_state = 19},
-  [453] = {.lex_state = 19},
-  [454] = {.lex_state = 19},
-  [455] = {.lex_state = 19},
-  [456] = {.lex_state = 19},
-  [457] = {.lex_state = 19},
-  [458] = {.lex_state = 19},
-  [459] = {.lex_state = 19},
+  [378] = {.lex_state = 22, .external_lex_state = 8},
+  [379] = {.lex_state = 22, .external_lex_state = 8},
+  [380] = {.lex_state = 22, .external_lex_state = 8},
+  [381] = {.lex_state = 22, .external_lex_state = 8},
+  [382] = {.lex_state = 22, .external_lex_state = 8},
+  [383] = {.lex_state = 22, .external_lex_state = 8},
+  [384] = {.lex_state = 22, .external_lex_state = 8},
+  [385] = {.lex_state = 22, .external_lex_state = 8},
+  [386] = {.lex_state = 22, .external_lex_state = 8},
+  [387] = {.lex_state = 22, .external_lex_state = 8},
+  [388] = {.lex_state = 22, .external_lex_state = 8},
+  [389] = {.lex_state = 22, .external_lex_state = 8},
+  [390] = {.lex_state = 22, .external_lex_state = 8},
+  [391] = {.lex_state = 22, .external_lex_state = 8},
+  [392] = {.lex_state = 22, .external_lex_state = 8},
+  [393] = {.lex_state = 22},
+  [394] = {.lex_state = 22},
+  [395] = {.lex_state = 22},
+  [396] = {.lex_state = 22},
+  [397] = {.lex_state = 22},
+  [398] = {.lex_state = 22},
+  [399] = {.lex_state = 22},
+  [400] = {.lex_state = 22},
+  [401] = {.lex_state = 22},
+  [402] = {.lex_state = 22},
+  [403] = {.lex_state = 22},
+  [404] = {.lex_state = 22},
+  [405] = {.lex_state = 22},
+  [406] = {.lex_state = 22, .external_lex_state = 8},
+  [407] = {.lex_state = 22},
+  [408] = {.lex_state = 22},
+  [409] = {.lex_state = 22},
+  [410] = {.lex_state = 22},
+  [411] = {.lex_state = 22},
+  [412] = {.lex_state = 22},
+  [413] = {.lex_state = 22},
+  [414] = {.lex_state = 22},
+  [415] = {.lex_state = 22},
+  [416] = {.lex_state = 22},
+  [417] = {.lex_state = 22},
+  [418] = {.lex_state = 22},
+  [419] = {.lex_state = 22},
+  [420] = {.lex_state = 22},
+  [421] = {.lex_state = 22, .external_lex_state = 8},
+  [422] = {.lex_state = 22, .external_lex_state = 8},
+  [423] = {.lex_state = 22},
+  [424] = {.lex_state = 22},
+  [425] = {.lex_state = 22},
+  [426] = {.lex_state = 22},
+  [427] = {.lex_state = 22, .external_lex_state = 8},
+  [428] = {.lex_state = 22, .external_lex_state = 8},
+  [429] = {.lex_state = 22, .external_lex_state = 8},
+  [430] = {.lex_state = 22, .external_lex_state = 8},
+  [431] = {.lex_state = 22, .external_lex_state = 8},
+  [432] = {.lex_state = 22, .external_lex_state = 8},
+  [433] = {.lex_state = 22, .external_lex_state = 8},
+  [434] = {.lex_state = 22, .external_lex_state = 8},
+  [435] = {.lex_state = 22, .external_lex_state = 8},
+  [436] = {.lex_state = 22, .external_lex_state = 8},
+  [437] = {.lex_state = 22, .external_lex_state = 8},
+  [438] = {.lex_state = 22},
+  [439] = {.lex_state = 22},
+  [440] = {.lex_state = 22, .external_lex_state = 8},
+  [441] = {.lex_state = 22, .external_lex_state = 8},
+  [442] = {.lex_state = 22},
+  [443] = {.lex_state = 22},
+  [444] = {.lex_state = 22},
+  [445] = {.lex_state = 22},
+  [446] = {.lex_state = 22},
+  [447] = {.lex_state = 22},
+  [448] = {.lex_state = 22},
+  [449] = {.lex_state = 22},
+  [450] = {.lex_state = 22},
+  [451] = {.lex_state = 22},
+  [452] = {.lex_state = 22},
+  [453] = {.lex_state = 22},
+  [454] = {.lex_state = 22},
+  [455] = {.lex_state = 22},
+  [456] = {.lex_state = 22},
+  [457] = {.lex_state = 22},
+  [458] = {.lex_state = 22},
+  [459] = {.lex_state = 22},
   [460] = {.lex_state = 3},
   [461] = {.lex_state = 3},
   [462] = {.lex_state = 3},
@@ -4421,7 +4464,7 @@ static const TSLexMode ts_lex_modes[STATE_COUNT] = {
   [470] = {.lex_state = 1},
   [471] = {.lex_state = 1},
   [472] = {.lex_state = 0},
-  [473] = {.lex_state = 20},
+  [473] = {.lex_state = 23},
   [474] = {.lex_state = 0},
   [475] = {.lex_state = 0},
   [476] = {.lex_state = 1},
@@ -4447,10 +4490,10 @@ static const TSLexMode ts_lex_modes[STATE_COUNT] = {
   [496] = {.lex_state = 0, .external_lex_state = 8},
   [497] = {.lex_state = 0},
   [498] = {.lex_state = 0, .external_lex_state = 8},
-  [499] = {.lex_state = 20},
+  [499] = {.lex_state = 23},
   [500] = {.lex_state = 0, .external_lex_state = 8},
-  [501] = {.lex_state = 20},
-  [502] = {.lex_state = 20},
+  [501] = {.lex_state = 23},
+  [502] = {.lex_state = 23},
   [503] = {.lex_state = 0},
   [504] = {.lex_state = 0},
   [505] = {.lex_state = 0, .external_lex_state = 8},
@@ -4458,23 +4501,23 @@ static const TSLexMode ts_lex_modes[STATE_COUNT] = {
   [507] = {.lex_state = 0, .external_lex_state = 8},
   [508] = {.lex_state = 0, .external_lex_state = 8},
   [509] = {.lex_state = 0},
-  [510] = {.lex_state = 20},
-  [511] = {.lex_state = 20},
+  [510] = {.lex_state = 23},
+  [511] = {.lex_state = 23},
   [512] = {.lex_state = 0},
   [513] = {.lex_state = 0},
   [514] = {.lex_state = 0, .external_lex_state = 8},
   [515] = {.lex_state = 0, .external_lex_state = 8},
-  [516] = {.lex_state = 20},
+  [516] = {.lex_state = 23},
   [517] = {.lex_state = 0},
   [518] = {.lex_state = 0},
   [519] = {.lex_state = 0, .external_lex_state = 8},
   [520] = {.lex_state = 0},
   [521] = {.lex_state = 0, .external_lex_state = 8},
   [522] = {.lex_state = 0, .external_lex_state = 8},
-  [523] = {.lex_state = 20},
+  [523] = {.lex_state = 23},
   [524] = {.lex_state = 0},
-  [525] = {.lex_state = 20},
-  [526] = {.lex_state = 20},
+  [525] = {.lex_state = 23},
+  [526] = {.lex_state = 23},
   [527] = {.lex_state = 0, .external_lex_state = 8},
   [528] = {.lex_state = 0},
   [529] = {.lex_state = 0},
@@ -4493,31 +4536,31 @@ static const TSLexMode ts_lex_modes[STATE_COUNT] = {
   [542] = {.lex_state = 0, .external_lex_state = 8},
   [543] = {.lex_state = 0, .external_lex_state = 8},
   [544] = {.lex_state = 0},
-  [545] = {.lex_state = 20},
-  [546] = {.lex_state = 20},
-  [547] = {.lex_state = 20},
+  [545] = {.lex_state = 23},
+  [546] = {.lex_state = 23},
+  [547] = {.lex_state = 23},
   [548] = {.lex_state = 0, .external_lex_state = 8},
-  [549] = {.lex_state = 20},
+  [549] = {.lex_state = 23},
   [550] = {.lex_state = 0},
-  [551] = {.lex_state = 20},
-  [552] = {.lex_state = 20},
+  [551] = {.lex_state = 23},
+  [552] = {.lex_state = 23},
   [553] = {.lex_state = 0, .external_lex_state = 8},
   [554] = {.lex_state = 0},
   [555] = {.lex_state = 0, .external_lex_state = 8},
   [556] = {.lex_state = 0, .external_lex_state = 8},
   [557] = {.lex_state = 0, .external_lex_state = 8},
-  [558] = {.lex_state = 20},
-  [559] = {.lex_state = 20},
+  [558] = {.lex_state = 23},
+  [559] = {.lex_state = 23},
   [560] = {.lex_state = 0},
   [561] = {.lex_state = 0, .external_lex_state = 8},
   [562] = {.lex_state = 0, .external_lex_state = 8},
-  [563] = {.lex_state = 20},
+  [563] = {.lex_state = 23},
   [564] = {.lex_state = 0},
   [565] = {.lex_state = 0},
   [566] = {.lex_state = 0, .external_lex_state = 8},
   [567] = {.lex_state = 0},
-  [568] = {.lex_state = 20},
-  [569] = {.lex_state = 20},
+  [568] = {.lex_state = 23},
+  [569] = {.lex_state = 23},
   [570] = {.lex_state = 0},
   [571] = {.lex_state = 0},
   [572] = {.lex_state = 0},
@@ -4538,12 +4581,12 @@ static const TSLexMode ts_lex_modes[STATE_COUNT] = {
   [587] = {.lex_state = 0, .external_lex_state = 8},
   [588] = {.lex_state = 0},
   [589] = {.lex_state = 0},
-  [590] = {.lex_state = 20},
+  [590] = {.lex_state = 23},
   [591] = {.lex_state = 0},
   [592] = {.lex_state = 0, .external_lex_state = 8},
   [593] = {.lex_state = 0},
   [594] = {.lex_state = 0},
-  [595] = {.lex_state = 20},
+  [595] = {.lex_state = 23},
   [596] = {.lex_state = 0},
   [597] = {.lex_state = 0, .external_lex_state = 8},
   [598] = {.lex_state = 0},
@@ -4573,12 +4616,12 @@ static const TSLexMode ts_lex_modes[STATE_COUNT] = {
   [622] = {.lex_state = 0},
   [623] = {.lex_state = 0},
   [624] = {.lex_state = 0, .external_lex_state = 8},
-  [625] = {.lex_state = 20},
-  [626] = {.lex_state = 20},
+  [625] = {.lex_state = 23},
+  [626] = {.lex_state = 23},
   [627] = {.lex_state = 0},
   [628] = {.lex_state = 0},
   [629] = {.lex_state = 0},
-  [630] = {.lex_state = 20},
+  [630] = {.lex_state = 23},
   [631] = {.lex_state = 0},
   [632] = {.lex_state = 0},
   [633] = {.lex_state = 0},
@@ -4608,15 +4651,15 @@ static const TSLexMode ts_lex_modes[STATE_COUNT] = {
   [657] = {.lex_state = 0},
   [658] = {.lex_state = 0},
   [659] = {.lex_state = 0},
-  [660] = {.lex_state = 20},
-  [661] = {.lex_state = 20},
+  [660] = {.lex_state = 23},
+  [661] = {.lex_state = 23},
   [662] = {.lex_state = 0},
   [663] = {.lex_state = 0, .external_lex_state = 8},
   [664] = {.lex_state = 0, .external_lex_state = 8},
   [665] = {.lex_state = 0},
   [666] = {.lex_state = 0},
   [667] = {.lex_state = 0},
-  [668] = {.lex_state = 20},
+  [668] = {.lex_state = 23},
   [669] = {.lex_state = 0},
   [670] = {.lex_state = 0},
   [671] = {.lex_state = 0},
@@ -4631,7 +4674,7 @@ static const TSLexMode ts_lex_modes[STATE_COUNT] = {
   [680] = {.lex_state = 0},
   [681] = {.lex_state = 0},
   [682] = {.lex_state = 0},
-  [683] = {.lex_state = 20},
+  [683] = {.lex_state = 23},
   [684] = {.lex_state = 0},
   [685] = {.lex_state = 0},
   [686] = {.lex_state = 0, .external_lex_state = 8},
@@ -4639,11 +4682,11 @@ static const TSLexMode ts_lex_modes[STATE_COUNT] = {
   [688] = {.lex_state = 0},
   [689] = {.lex_state = 0},
   [690] = {.lex_state = 0},
-  [691] = {.lex_state = 20},
-  [692] = {.lex_state = 20},
+  [691] = {.lex_state = 23},
+  [692] = {.lex_state = 23},
   [693] = {.lex_state = 0},
   [694] = {.lex_state = 0},
-  [695] = {.lex_state = 20},
+  [695] = {.lex_state = 23},
   [696] = {.lex_state = 0},
   [697] = {.lex_state = 0},
   [698] = {.lex_state = 0},
@@ -4659,16 +4702,16 @@ static const TSLexMode ts_lex_modes[STATE_COUNT] = {
   [708] = {.lex_state = 0, .external_lex_state = 8},
   [709] = {.lex_state = 0},
   [710] = {.lex_state = 0},
-  [711] = {.lex_state = 20},
+  [711] = {.lex_state = 23},
   [712] = {.lex_state = 0, .external_lex_state = 8},
   [713] = {.lex_state = 0, .external_lex_state = 8},
   [714] = {.lex_state = 0, .external_lex_state = 8},
   [715] = {.lex_state = 0},
-  [716] = {.lex_state = 20},
+  [716] = {.lex_state = 23},
   [717] = {.lex_state = 0, .external_lex_state = 8},
-  [718] = {.lex_state = 20},
+  [718] = {.lex_state = 23},
   [719] = {.lex_state = 0, .external_lex_state = 8},
-  [720] = {.lex_state = 20},
+  [720] = {.lex_state = 23},
   [721] = {.lex_state = 0},
   [722] = {.lex_state = 0, .external_lex_state = 8},
   [723] = {.lex_state = 0, .external_lex_state = 8},
@@ -4682,45 +4725,45 @@ static const TSLexMode ts_lex_modes[STATE_COUNT] = {
   [731] = {.lex_state = 0},
   [732] = {.lex_state = 0, .external_lex_state = 8},
   [733] = {.lex_state = 0},
-  [734] = {.lex_state = 20},
+  [734] = {.lex_state = 23},
   [735] = {.lex_state = 0, .external_lex_state = 8},
   [736] = {.lex_state = 0},
   [737] = {.lex_state = 0, .external_lex_state = 8},
   [738] = {.lex_state = 0},
   [739] = {.lex_state = 0, .external_lex_state = 8},
   [740] = {.lex_state = 0, .external_lex_state = 8},
-  [741] = {.lex_state = 20},
+  [741] = {.lex_state = 23},
   [742] = {.lex_state = 0, .external_lex_state = 8},
   [743] = {.lex_state = 0},
   [744] = {.lex_state = 0},
   [745] = {.lex_state = 2},
-  [746] = {.lex_state = 20},
+  [746] = {.lex_state = 23},
   [747] = {.lex_state = 0},
   [748] = {.lex_state = 0},
   [749] = {.lex_state = 0},
   [750] = {.lex_state = 0, .external_lex_state = 8},
   [751] = {.lex_state = 0},
   [752] = {.lex_state = 2},
-  [753] = {.lex_state = 20},
+  [753] = {.lex_state = 23},
   [754] = {.lex_state = 0},
-  [755] = {.lex_state = 20},
+  [755] = {.lex_state = 23},
   [756] = {.lex_state = 0},
-  [757] = {.lex_state = 20},
+  [757] = {.lex_state = 23},
   [758] = {.lex_state = 0, .external_lex_state = 8},
   [759] = {.lex_state = 0, .external_lex_state = 8},
-  [760] = {.lex_state = 20},
+  [760] = {.lex_state = 23},
   [761] = {.lex_state = 0},
   [762] = {.lex_state = 0, .external_lex_state = 8},
   [763] = {.lex_state = 0, .external_lex_state = 8},
   [764] = {.lex_state = 0},
   [765] = {.lex_state = 0, .external_lex_state = 8},
   [766] = {.lex_state = 0, .external_lex_state = 8},
-  [767] = {.lex_state = 20},
+  [767] = {.lex_state = 23},
   [768] = {.lex_state = 0},
   [769] = {.lex_state = 0},
   [770] = {.lex_state = 0, .external_lex_state = 8},
   [771] = {.lex_state = 0, .external_lex_state = 8},
-  [772] = {.lex_state = 20},
+  [772] = {.lex_state = 23},
   [773] = {.lex_state = 0},
   [774] = {.lex_state = 0},
   [775] = {.lex_state = 0, .external_lex_state = 8},
@@ -4729,7 +4772,7 @@ static const TSLexMode ts_lex_modes[STATE_COUNT] = {
   [778] = {.lex_state = 0, .external_lex_state = 8},
   [779] = {.lex_state = 0, .external_lex_state = 8},
   [780] = {.lex_state = 0, .external_lex_state = 8},
-  [781] = {.lex_state = 20},
+  [781] = {.lex_state = 23},
   [782] = {.lex_state = 0, .external_lex_state = 8},
   [783] = {.lex_state = 0},
   [784] = {.lex_state = 0, .external_lex_state = 8},
@@ -4742,7 +4785,7 @@ static const TSLexMode ts_lex_modes[STATE_COUNT] = {
   [791] = {.lex_state = 0},
   [792] = {.lex_state = 0},
   [793] = {.lex_state = 0},
-  [794] = {.lex_state = 20},
+  [794] = {.lex_state = 23},
   [795] = {.lex_state = 0},
   [796] = {.lex_state = 0},
   [797] = {.lex_state = 0},
@@ -4754,11 +4797,11 @@ static const TSLexMode ts_lex_modes[STATE_COUNT] = {
   [803] = {.lex_state = 0},
   [804] = {.lex_state = 0},
   [805] = {.lex_state = 4},
-  [806] = {.lex_state = 20},
+  [806] = {.lex_state = 23},
   [807] = {.lex_state = 0},
   [808] = {.lex_state = 0},
   [809] = {.lex_state = 0},
-  [810] = {.lex_state = 20},
+  [810] = {.lex_state = 23},
   [811] = {.lex_state = 3},
   [812] = {.lex_state = 0},
   [813] = {.lex_state = 0},
@@ -4767,21 +4810,21 @@ static const TSLexMode ts_lex_modes[STATE_COUNT] = {
   [816] = {.lex_state = 0},
   [817] = {.lex_state = 0},
   [818] = {.lex_state = 0},
-  [819] = {.lex_state = 20},
+  [819] = {.lex_state = 23},
   [820] = {.lex_state = 0},
   [821] = {.lex_state = 4},
   [822] = {.lex_state = 0},
   [823] = {.lex_state = 0},
   [824] = {.lex_state = 0},
   [825] = {.lex_state = 0},
-  [826] = {.lex_state = 20},
+  [826] = {.lex_state = 23},
   [827] = {.lex_state = 0},
   [828] = {.lex_state = 0},
   [829] = {.lex_state = 0},
   [830] = {.lex_state = 0},
   [831] = {.lex_state = 4},
   [832] = {.lex_state = 0},
-  [833] = {.lex_state = 20},
+  [833] = {.lex_state = 23},
 };
 
 static const uint16_t ts_parse_table[LARGE_STATE_COUNT][SYMBOL_COUNT] = {

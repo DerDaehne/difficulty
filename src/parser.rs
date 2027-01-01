@@ -14,7 +14,7 @@ use crate::ast::*;
 use crate::checker::{closest, extra_type_args, flat, is_c_number, STD_MODULES};
 use crate::diag::{Diag, Pos};
 use crate::files::C_KEY;
-use crate::lexer::{StrPart, Tok, Token};
+use crate::lexer::{int_text, StrPart, Tok, Token};
 use crate::std_text;
 use crate::value_hint::Unfilled;
 
@@ -989,8 +989,8 @@ impl<'a> Parser<'a> {
         let j = k + 1;
         match (self.peek_n(j), self.peek_n(j + 1)) {
             (Tok::Op("]"), _) => return Some((Bracket::Plain, j)),
-            (Tok::Int(_), _) => return closed(j + 1, Bracket::Length),
-            (Tok::Op("-"), Tok::Int(_)) => return closed(j + 2, Bracket::Length),
+            (Tok::Int(..), _) => return closed(j + 1, Bracket::Length),
+            (Tok::Op("-"), Tok::Int(..)) => return closed(j + 2, Bracket::Length),
             _ => {}
         }
         let e = self.type_end_in(j, true)?;
@@ -1082,7 +1082,7 @@ impl<'a> Parser<'a> {
     fn group_width(&self, k: usize) -> Option<usize> {
         match (self.peek_n(k + 1), self.peek_n(k + 2)) {
             (Tok::Op("]"), _) => Some(2),
-            (Tok::Int(_) | Tok::Ident(_), Tok::Op("]")) => Some(3),
+            (Tok::Int(..) | Tok::Ident(_), Tok::Op("]")) => Some(3),
             _ => None,
         }
     }
@@ -1644,7 +1644,7 @@ impl<'a> Parser<'a> {
         match self.t.get(first..first + 3) {
             Some([open, length, close]) if !function && self.forms.lengths == 1 => {
                 matches!((&open.tok, &length.tok, &close.tok),
-                    (Tok::Op("["), Tok::Int(n), Tok::Op("]")) if self.literal_len() == Some(*n))
+                    (Tok::Op("["), Tok::Int(n, _), Tok::Op("]")) if self.literal_len() == Some(*n))
             }
             _ => false,
         }
@@ -1910,18 +1910,18 @@ impl<'a> Parser<'a> {
         let open = self.pos();
         let from = name.len();
         self.bump();
-        let negative = self.is_op("-") && matches!(self.peek_n(1), Tok::Int(_));
+        let negative = self.is_op("-") && matches!(self.peek_n(1), Tok::Int(..));
         if negative {
             self.bump();
         }
         // a fix only where dropping the length loses nothing but the length
         let (fixable, unknown) = match self.peek() {
-            Tok::Int(_) => (self.type_at(2) || self.element_at(2), None),
+            Tok::Int(..) => (self.type_at(2) || self.element_at(2), None),
             Tok::Ident(n) if self.consts.contains(n) => (true, None),
             Tok::Ident(n) => (false, Some(n.clone())),
             _ => (false, None),
         };
-        let sized = matches!(self.peek(), Tok::Int(_) | Tok::Ident(_));
+        let sized = matches!(self.peek(), Tok::Int(..) | Tok::Ident(_));
         if sized {
             self.bump();
         }
@@ -2050,7 +2050,7 @@ impl<'a> Parser<'a> {
         let at = if self.outward { context } else { inner };
         name.insert_str(at, &"[]".repeat(lengths.len()));
         let kept = match lengths.as_slice() {
-            [Some(Tok::Int(n))] => !in_list && self.literal_len() == Some(*n),
+            [Some(Tok::Int(n, _))] => !in_list && self.literal_len() == Some(*n),
             all => all.iter().all(Option::is_none),
         };
         self.forms.lossy |= !kept;
@@ -2716,7 +2716,7 @@ impl<'a> Parser<'a> {
     fn is_constant(&self, e: &Expr) -> bool {
         let all = |es: &[Expr]| es.iter().all(|e| self.is_constant(e));
         match &e.kind {
-            ExprKind::Int(_)
+            ExprKind::Int(..)
             | ExprKind::Float(_)
             | ExprKind::Rune(_)
             | ExprKind::Bool(_)
@@ -2848,7 +2848,7 @@ impl<'a> Parser<'a> {
             return Some(None);
         }
         let number = match self.peek() {
-            Tok::Int(n) if *self.peek_n(1) == Tok::Op("]") => Some(*n),
+            Tok::Int(n, _) if *self.peek_n(1) == Tok::Op("]") => Some(*n),
             _ => None,
         };
         let length = self.expr();
@@ -2936,7 +2936,7 @@ impl<'a> Parser<'a> {
                 Tok::Op(",") => text.push_str(", "),
                 Tok::Nl => {}
                 Tok::Eof => return "…".to_string(),
-                Tok::Int(_)
+                Tok::Int(..)
                 | Tok::Float(_)
                 | Tok::Rune(_)
                 | Tok::Str(_)
@@ -2961,7 +2961,7 @@ impl<'a> Parser<'a> {
     /// without values may also be the function that makes one.
     fn shown_type(&self, value: &Expr) -> Option<String> {
         let name = match &value.kind {
-            ExprKind::Int(_) => "int",
+            ExprKind::Int(..) => "int",
             ExprKind::Float(_) => "f64",
             ExprKind::Bool(_) => "bool",
             ExprKind::Str(_) => "str",
@@ -3409,13 +3409,13 @@ impl<'a> Parser<'a> {
         let to = self.head_expr();
         let written = flat(self.text(from.pos.offset, self.last_end));
         let end = match (&to.kind, inclusive) {
-            (ExprKind::Int(n), true) => (n + 1).to_string(),
+            (ExprKind::Int(n, None), true) => (n + 1).to_string(),
             (_, true) if binds_like_plus(&to) => format!("{} + 1", self.expr_text(&to)),
             (_, true) => format!("({}) + 1", self.expr_text(&to)),
             _ => self.expr_text(&to).to_string(),
         };
         let range = match from.kind {
-            ExprKind::Int(0) => format!("range({end})"),
+            ExprKind::Int(0, _) => format!("range({end})"),
             _ => format!("range({}, {end})", self.expr_text(from)),
         };
         let name = vars.first().map_or("i", |v| v.name.as_str());
@@ -3939,7 +3939,7 @@ impl<'a> Parser<'a> {
             return self.func_lit(name_only);
         }
         let kind = match self.peek() {
-            Tok::Int(v) => ExprKind::Int(*v),
+            Tok::Int(v, unit) => ExprKind::Int(*v, *unit),
             Tok::Float(s) => ExprKind::Float(s.clone()),
             Tok::Rune(c) => ExprKind::Rune(*c),
             Tok::Op("[") => return self.list_lit(),
@@ -4732,19 +4732,19 @@ impl<'a> Parser<'a> {
     fn pattern(&mut self) -> Option<Pattern> {
         let p = self.pos();
         match self.peek() {
-            Tok::Op("-") if matches!(self.peek_n(1), Tok::Int(_)) => {
+            Tok::Op("-") if matches!(self.peek_n(1), Tok::Int(..)) => {
                 self.bump();
-                let v = match self.peek() {
-                    Tok::Int(v) => *v as i128,
-                    _ => 0,
+                let (v, unit) = match self.peek() {
+                    Tok::Int(v, unit) => (*v as i128, *unit),
+                    _ => (0, None),
                 };
                 self.bump();
-                Some(Pattern::Int(-v, p))
+                Some(Pattern::Int(-v, unit, p))
             }
-            Tok::Int(v) => {
-                let v = *v as i128;
+            Tok::Int(v, unit) => {
+                let (v, unit) = (*v as i128, *unit);
                 self.bump();
-                Some(Pattern::Int(v, p))
+                Some(Pattern::Int(v, unit, p))
             }
             Tok::Rune(c) => {
                 let c = *c;
@@ -4863,7 +4863,7 @@ impl<'a> Parser<'a> {
             && matches!(
                 self.peek_n(1),
                 Tok::Ident(_)
-                    | Tok::Int(_)
+                    | Tok::Int(..)
                     | Tok::Float(_)
                     | Tok::Kw("self" | "true" | "false")
                     | Tok::Op("(")
@@ -5497,7 +5497,7 @@ fn describe(t: &Tok) -> String {
         Tok::Ident(n) => format!("`{n}`"),
         Tok::Kw(k) => format!("`{k}`"),
         Tok::Op(o) => format!("`{o}`"),
-        Tok::Int(v) => format!("number `{v}`"),
+        Tok::Int(v, unit) => format!("number `{}`", int_text(*v as i128, *unit)),
         Tok::Float(f) => format!("number `{f}`"),
         Tok::Rune(_) => "a rune".into(),
         Tok::Str(_) => "a string".into(),
@@ -5524,7 +5524,7 @@ fn named_head(what: &str) -> String {
 fn c_for_hint(inner: &[&Tok]) -> String {
     let word = |t: &Tok| match t {
         Tok::Ident(n) => Some(n.clone()),
-        Tok::Int(v) => Some(v.to_string()),
+        Tok::Int(v, unit) => Some(int_text(*v as i128, *unit)),
         _ => None,
     };
     let mut k = 0;
