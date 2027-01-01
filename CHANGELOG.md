@@ -12,6 +12,8 @@ you; what is left, the compiler reports with a hint.
 
 **Messages**
 
+- `time.sleep(5)` and `limit: 5` of a `process.Command` are errors: a number below a million without a unit is
+  nanoseconds, and surely meant otherwise. The hint names `5 * time.SECOND` and `5 * time.MILLISECOND`.
 - After `rob = Robot{…}` without a type, only the missing type is reported, no longer every use of `rob`.
 - `var rob = Robot{…}` gets the hint with its type, and `dif fix` writes it.
 - The hint for a text in single quotes keeps `{w}` as an inserted value: `'say "{w}"'` becomes `"say \"{w}\""`.

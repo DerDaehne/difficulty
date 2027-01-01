@@ -2810,3 +2810,47 @@ T made[T](T() make): make()
 str save(): "saved"
 
 void main(): print(made(save))
+
+==
+use std.time
+
+void main(): time.sleep(5)
+-- 3:25 R29.sleep_unit: `5` is 5 nanoseconds here, so `time.sleep` returns at once
+   write 5 * time.SECOND for seconds or 5 * time.MILLISECOND for milliseconds
+->
+use std.time
+
+void main(): time.sleep(5 * time.SECOND)
+
+==
+use std.time as t
+
+void main(): t.sleep((1))
+-- 3:23 R29.sleep_unit: `1` is 1 nanosecond here, so `t.sleep` returns at once
+   write 1 * t.SECOND for seconds or 1 * t.MILLISECOND for milliseconds
+->
+use std.time as t
+
+void main(): t.sleep((1 * t.MILLISECOND))
+
+==
+use std.process
+
+void main() {
+	process.Command git = process.Command{args: ["git"], limit: 5}
+	git.limit = 0x5
+	print(git)
+}
+-- 4:62 R29.limit_unit: `5` is 5 nanoseconds here, so `limit` stops the program at once
+   write 5 * time.SECOND for seconds or 5 * time.MILLISECOND for milliseconds; add use std.time at the top of the file
+-- 5:14 R29.limit_unit: `0x5` is 5 nanoseconds here, so `limit` stops the program at once
+   write 0x5 * time.SECOND for seconds or 0x5 * time.MILLISECOND for milliseconds; add use std.time at the top of the file
+->
+use std.time
+use std.process
+
+void main() {
+	process.Command git = process.Command{args: ["git"], limit: 5 * time.SECOND}
+	git.limit = 0x5 * time.MILLISECOND
+	print(git)
+}

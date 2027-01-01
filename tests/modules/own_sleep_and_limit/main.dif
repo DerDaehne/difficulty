@@ -1,0 +1,10 @@
+use time
+use process
+
+void main() {
+	time.sleep(5)
+	process.Command c = process.Command{limit: 5}
+	print(c.limit)
+	c.limit = 7
+	print(c.limit)
+}

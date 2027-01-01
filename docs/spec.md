@@ -463,6 +463,8 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R28.ordered_missing` |  | `…` needs `…` to be ordered, found … |
 | `R28.ordered_needed` | ja | `…` needs `…` to be ordered |
 | `R28.sort_unordered` |  | `sort` needs an ordered element type, found … |
+| `R29.limit_unit` |  | `…` is … nanoseconds here, so `limit` stops the program at once |
+| `R29.sleep_unit` |  | `…` is … nanoseconds here, so `…` returns at once |
 | `R30.duplicate_key` |  | duplicate key … |
 | `R30.map_entry_change` |  | `…` changes an entry inside its map, which is not possible |
 | `R31.convert` |  | cannot convert … to … |
@@ -4901,6 +4903,8 @@ struct Date {
 | `?int Date.nanoseconds()` | zurück: Nanosekunden seit 1970. `none`, wenn es das Datum nicht gibt (29. Februar 2023, Monat 13, Stunde 24, Sekunde 60) oder es nicht in ein `int` passt; möglich sind `1677-09-21T00:12:44Z` bis `2262-04-11T23:47:16Z` | |
 | `str Date.text()` | `2026-12-31T18:05:09Z` (ISO 8601), das Jahr mit mindestens vier Ziffern; die Felder werden nicht geprüft | |
 
+**Zahl ohne Einheit (R29).** `time.sleep(5)` wartet 5 Nanosekunden, also so gut wie nicht. Steht direkt als Argument von `time.sleep` ein ganzzahliges Literal von 1 bis 999 999, also weniger als eine Millisekunde, ist das der Fehler `R29.sleep_unit`, auch in Klammern und in jeder Schreibweise (`0x5`, `5_0`): `` `5` is 5 nanoseconds here, so `time.sleep` returns at once ``, Hinweis `write 5 * time.SECOND for seconds or 5 * time.MILLISECOND for milliseconds`, mit dem Namen, unter dem die Datei `std.time` lädt. Ein `fix` gibt es nicht, denn die gemeinte Einheit steht nicht fest. Erlaubt bleiben 0, Zahlen ab 1 000 000 sowie Konstanten, Variablen und Ausdrücke; wer wirklich Nanosekunden meint, benennt die Zahl mit `const`. Ein gespeicherter Funktionswert (`void(int) pause = time.sleep`) wird nicht geprüft.
+
 Der Kalender ist der gregorianische, auch vor seiner Einführung; Schaltsekunden kennt er nicht. Zeitzonen und Sommerzeit gibt es nicht: ein `Date` ist immer UTC.
 
 ```dif
@@ -5055,6 +5059,8 @@ void!process.Err main(): print(try process.run(["sh", "-c", "echo broken >&2; ex
 ```
 
 **Frist.** `limit` ist eine Zeit in Nanosekunden (§4.6b) ab dem Start; 0 heißt ohne Frist, negativ bricht ab: `run: a limit of -1 nanoseconds is less than 0`. Mit Frist läuft das Programm in einer eigenen Prozessgruppe. Läuft sie ab, beendet `SIGKILL` die ganze Gruppe, also auch, was das Programm gestartet hat; nur wer sich selbst eine andere Gruppe gegeben hat, bleibt. Endet das Programm vor der Frist, wird nichts beendet. Ohne Frist bleibt das Programm in der Gruppe des eigenen: Strg+C erreicht beide, und es kann am Terminal nach einem Passwort fragen. Mit Frist kann es das nicht.
+
+Ein ganzzahliges Literal von 1 bis 999 999 direkt als `limit`, in `process.Command{…}` oder in einer Zuweisung `command.limit = 5`, ist `R29.limit_unit` (wie bei `time.sleep`, §4.6b): `` `5` is 5 nanoseconds here, so `limit` stops the program at once ``, Hinweis `write 5 * time.SECOND for seconds or 5 * time.MILLISECOND for milliseconds`; lädt die Datei `std.time` nicht, sagt der Hinweis auch `add use std.time at the top of the file` (ist der Name `time` vergeben, `use std.time as clock`). Konstanten, Variablen, Ausdrücke und `+=` werden nicht geprüft.
 
 **Stirbt das eigene Programm**, auch durch einen Abbruch oder `SIGKILL`, beendet Linux das gestartete mit `SIGKILL`. Das gilt nicht für Programme, die das gestartete selbst gestartet hat, und nicht für solche, die beim Start andere Rechte bekommen (`sudo` und andere mit setuid, setgid oder Capabilities). Auf anderen Systemen gilt es gar nicht.
 

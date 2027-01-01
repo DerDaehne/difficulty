@@ -1567,6 +1567,74 @@ impl<'a> Checker<'a> {
         self.module_effect(e, Ty::Void, true)
     }
 
+    /// `time.sleep(5)` waits 5 nanoseconds.
+    pub(super) fn sleep_unit(&mut self, written: &str, args: &'a [Expr]) {
+        let [arg] = args else { return };
+        let (k, name) = self.declaration(self.cur_mod, written);
+        if name == "sleep" && self.whole.files.list[k].std == Some("time") {
+            let effect = format!("`{written}` returns at once");
+            self.time_unit("R29.sleep_unit", arg, &effect);
+        }
+    }
+
+    /// `process.Command{limit: 5}` and `command.limit = 5` stop the program after 5 nanoseconds.
+    pub(super) fn limit_unit(&mut self, id: u32, field: &str, value: &'a Expr) {
+        let ty = &self.types[id as usize];
+        let file = &self.whole.files.list[self.module_at(ty.pos)];
+        if field == "limit" && ty.name == "Command" && file.std == Some("process") {
+            self.time_unit("R29.limit_unit", value, "`limit` stops the program at once");
+        }
+    }
+
+    pub(super) fn assigned_unit(&mut self, place: &'a Expr, value: &'a Expr) {
+        let ExprKind::Field(base, field) = &place.kind else {
+            return;
+        };
+        if let Some(&Ty::Named(id)) = self.exprs.get(&(base.pos.offset, base.end)) {
+            self.limit_unit(id, field, value);
+        }
+    }
+
+    /// A literal under a millisecond is surely meant in another unit; a named value is not
+    /// asked about, which is how real nanoseconds are written.
+    fn time_unit(&mut self, id: &'static str, value: &'a Expr, effect: &str) {
+        let mut literal = value;
+        while let ExprKind::Paren(inner) = &literal.kind {
+            literal = inner;
+        }
+        let ExprKind::Int(n @ 1..=999_999) = literal.kind else {
+            return;
+        };
+        let written = self.text(literal);
+        let plural = if n == 1 { "" } else { "s" };
+        let msg = format!("`{written}` is {n} nanosecond{plural} here, so {effect}");
+        let (time, import) = self.time_name();
+        let hint = format!(
+            "write {written} * {time}.SECOND for seconds or {written} * {time}.MILLISECOND \
+             for milliseconds{import}"
+        );
+        self.err(id, literal.pos, msg, Some(hint));
+    }
+
+    /// What this file calls `std.time`, and what a hint has to add if it does not import it.
+    // ponytail: a local `time` of another function is not seen; look at every local if it matters
+    fn time_name(&self) -> (&'a str, &'static str) {
+        if let Some(u) = self.uses.iter().find(|u| u.std_file() == Some("time")) {
+            return (u.bound().0, "");
+        }
+        let taken = self.local("time").is_some()
+            || self.funcs.contains_key("time")
+            || self.consts.contains_key("time")
+            || self.uses.iter().any(|u| u.bound().0 == "time");
+        match taken {
+            false => ("time", "; add use std.time at the top of the file"),
+            true => (
+                "clock",
+                "; add use std.time as clock at the top of the file",
+            ),
+        }
+    }
+
     /// Is this file one of the standard library?
     fn in_library(&self) -> bool {
         self.whole.files.list[self.cur_mod].std.is_some()

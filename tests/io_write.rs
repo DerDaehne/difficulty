@@ -29,7 +29,7 @@ fn a_file_gets_the_text_before_a_read_and_a_wait_but_not_at_once() {
     for (wait, name) in [
         ("_ = io.read_line()", "read_line"),
         ("for str _ in try io.lines(): break", "lines"),
-        ("time.sleep(1)", "sleep"),
+        ("time.sleep(1_000_000)", "sleep"),
     ] {
         let body =
             format!("\tint before = size()\n\t{wait}\n\tio.eprint(\"{{before}} {{size()}}\")\n");

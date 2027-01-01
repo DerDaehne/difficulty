@@ -2534,6 +2534,7 @@ impl<'a> Checker<'a> {
             if want == Ty::Err && self.reported_root(place) {
                 self.drop_placeless(before);
             }
+            self.assigned_unit(place, value);
             return;
         }
         let (rt, rv) = self.expr(value);
@@ -3924,6 +3925,7 @@ impl<'a> Checker<'a> {
             }
             let (_, v) = self.at_place(fty, &i.value, None);
             known &= v != Val::Runtime;
+            self.limit_unit(id, &i.name, &i.value);
         }
         let missing: Vec<(&str, Ty)> = fields
             .iter()
@@ -4171,6 +4173,7 @@ impl<'a> Checker<'a> {
             self.err("R8.local_not_fn", f.pos, msg, None);
             return (Ty::Err, Val::Runtime);
         }
+        self.sleep_unit(name, args);
         match name {
             "print" => {
                 if args.len() != 1 {
