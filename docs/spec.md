@@ -5570,10 +5570,6 @@ Options:
 `use std.csv` lädt das Modul, das Tabellen als Text liest und schreibt (R16): jede Zeile wird ein `struct` aus dem Programm (`decode`, `encode`) oder eine Liste von Texten (`parse`, `write`), und umgekehrt.
 
 ```text
-struct Format {
-    rune separator = ','
-}
-
 struct Err {
     int line
     int column
@@ -5584,14 +5580,13 @@ struct Err {
 
 | Signatur | Verhalten | Wirkung |
 |---|---|---|
-| `[]T!csv.Err csv.decode[T](str text)` | liest eine Tabelle, deren erste Zeile die Spalten nennt; `T` ist ein `struct` und kommt von der Stelle (R27): `[]Sale sales = try csv.decode(text)` | |
-| `str csv.encode[T]([]T rows)` | schreibt die Feldnamen und darunter jeden Wert | |
-| `[][]str!csv.Err csv.parse(str text)` | liest die Zellen, wie sie sind; die Namen der Spalten sind Zeile 0 | |
-| `str csv.write([][]str rows)` | schreibt Zeilen aus Zellen. Hat eine keine Zelle oder nicht so viele wie die erste, bricht es ab: `write: rows[2] has 1 cell, rows[0] has 2` (R14) | |
-| `csv.decode_with`, `encode_with`, `parse_with`, `write_with` | dasselbe mit einem `csv.Format` als zweitem Argument | |
+| `[]T!csv.Err csv.decode[T](str text, rune separator = ',')` | liest eine Tabelle, deren erste Zeile die Spalten nennt; `T` ist ein `struct` und kommt von der Stelle (R27): `[]Sale sales = try csv.decode(text)` | |
+| `str csv.encode[T]([]T rows, rune separator = ',')` | schreibt die Feldnamen und darunter jeden Wert | |
+| `[][]str!csv.Err csv.parse(str text, rune separator = ',')` | liest die Zellen, wie sie sind; die Namen der Spalten sind Zeile 0 | |
+| `str csv.write([][]str rows, rune separator = ',')` | schreibt Zeilen aus Zellen. Hat eine keine Zelle oder nicht so viele wie die erste, bricht es ab: `write: rows[2] has 1 cell, rows[0] has 2` (R14) | |
 | `str Err.text()` | `line 3, column 2 "price": expected a number, found "x"` | |
 
-**Trennzeichen.** Ohne `csv.Format` ist es das Komma; ein deutsches Excel schreibt `;`. Es wird nie geraten. Buchstaben und Ziffern aus ASCII, `"`, `+`, `-`, `.`, `_`, Zeilenenden und U+FEFF brechen ab: `csv.Format: '7' cannot be the separator` (R14). So kann es nie in einer Zahl oder einem Feldnamen stehen.
+**Trennzeichen.** Ohne die Option `separator` ist es das Komma; ein deutsches Excel schreibt `;`: `csv.decode(text, separator: ';')`. Es wird nie geraten. Buchstaben und Ziffern aus ASCII, `"`, `+`, `-`, `.`, `_`, Zeilenenden und U+FEFF brechen ab: `csv: '7' cannot be the separator` (R14). So kann es nie in einer Zahl oder einem Feldnamen stehen.
 
 **Lesen** nach RFC 4180:
 
@@ -5649,13 +5644,12 @@ struct Bill {
 const str FILE = "Number;Customer;Amount\n17;\"Miller; Sons\";12.5\n18;Ada;3\n"
 
 void!csv.Err main() {
-	csv.Format semicolons = csv.Format{separator: ';'}
-	[]Bill bills = try csv.decode_with(FILE, semicolons)
+	[]Bill bills = try csv.decode(FILE, separator: ';')
 	print(bills[0])
 	bills[1].state = Paid
 	print(csv.encode(bills))
-	print(try csv.parse_with(FILE, semicolons))
-	[]Bill!csv.Err wrong = csv.decode_with(FILE.replace("12.5", "12,5"), semicolons)
+	print(try csv.parse(FILE, separator: ';'))
+	[]Bill!csv.Err wrong = csv.decode(FILE.replace("12.5", "12,5"), separator: ';')
 	switch wrong {
 	case ok more: print(more)
 	case err e: print(e.text())

@@ -25,7 +25,7 @@ str saved[T]([]T rows): csv.encode(rows)
 
 void!csv.Err main() {
 	[]Song songs = try csv.decode("")
-	[]Part parts = try csv.decode_with("", csv.Format{separator: ';'})
+	[]Part parts = try csv.decode("", separator: ';')
 	[]Twice twice = []
 	[]Empty empty = []
 	[][]str rows = try csv.decode("")

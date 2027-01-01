@@ -14,7 +14,8 @@
 // and empty lines at the end do not count. Rows of different lengths are an error. Written lines
 // end with `\n`, and only cells that need quotes get them.
 //
-// Files from a German Excel have `;` between the cells: `csv.Format{separator: ';'}`.
+// Files from a German Excel have `;` between the cells: `csv.decode(text, separator: ';')`. All
+// four functions take the separator: no letter, digit, quote, line end, `+`, `-`, `.` or `_`.
 //
 // Nothing is changed when writing. A spreadsheet program may run a cell that starts with `=`, `+`,
 // `-` or `@` as a formula: check texts from strangers before you write them for one.
@@ -32,8 +33,7 @@
 // 	[]Sale sales = try csv.decode("Product,Unit Price\n\"Tea, green\",2.5\nCup,\n")
 // 	print(sales[0].unit_price)          // some(2.5)
 // 	print(csv.encode(sales).lines()[1]) // "Tea, green",1,2.5
-// 	csv.Format german = csv.Format{separator: ';'}
-// 	[][]str rows = try csv.parse_with("Tee;2,5\nTasse;4", german)
+// 	[][]str rows = try csv.parse("Tee;2,5\nTasse;4", separator: ';')
 // 	print(rows)                       // [["Tee", "2,5"], ["Tasse", "4"]]
 // 	print(csv.write(rows).lines()[0]) // Tee,"2,5"
 // }
@@ -43,12 +43,6 @@ use std.os
 
 const str BOM = "\u{FEFF}"
 const u64 MAX_U64 = 18_446_744_073_709_551_615
-
-// How a table is written down, for the functions that end with `_with`.
-pub struct Format {
-	// between two cells; no letter, digit, quote, line end, `+`, `-`, `.` or `_`
-	rune separator = ','
-}
 
 // What is wrong with the table, and where.
 pub struct Err {
@@ -72,32 +66,23 @@ str Err.text() {
 }
 
 // Reads the rows into the type of the place: `[]Sale sales = try csv.decode(text)`.
-pub []T!Err decode[T](str text): decode_with(text, Format{})
-
-// The same with another separator: `csv.decode_with(text, csv.Format{separator: ';'})`.
-pub []T!Err decode_with[T](str text, Format format) {
-	Reader reader = reader_of(text, format)
+pub []T!Err decode[T](str text, rune separator = ',') {
+	Reader reader = reader_of(text, separator)
 	reader.has_names = true
 	return read_rows(mut reader)
 }
 
 // Writes the names of the fields and a row for each value: `csv.encode(sales)`. `decode` reads the
 // same values from it, but a `?str` that is `some("")` comes back as `none`.
-pub str encode[T]([]T rows): encode_with(rows, Format{})
-
-// The same with another separator.
-pub str encode_with[T]([]T rows, Format format) {
-	Writer writer = writer_of(format)
+pub str encode[T]([]T rows, rune separator = ',') {
+	Writer writer = writer_of(separator)
 	put_rows(mut writer, rows)
 	return writer.out
 }
 
 // Reads the cells as they are; names of columns are the row 0.
-pub [][]str!Err parse(str text): parse_with(text, Format{})
-
-// The same with another separator.
-pub [][]str!Err parse_with(str text, Format format) {
-	Reader reader = reader_of(text, format)
+pub [][]str!Err parse(str text, rune separator = ',') {
+	Reader reader = reader_of(text, separator)
 	[][]str rows = []
 	while reader.has_more() {
 		try reader.row()
@@ -107,11 +92,8 @@ pub [][]str!Err parse_with(str text, Format format) {
 }
 
 // Writes rows of cells. Aborts if a row has no cells or not as many as the first one.
-pub str write([][]str rows): write_with(rows, Format{})
-
-// The same with another separator.
-pub str write_with([][]str rows, Format format) {
-	Writer writer = writer_of(format)
+pub str write([][]str rows, rune separator = ',') {
+	Writer writer = writer_of(separator)
 	for int i, []str row in rows {
 		if row.is_empty(): os.panic("write: rows[{i}] has no cells")
 		if row.len() != rows[0].len() {
@@ -122,10 +104,9 @@ pub str write_with([][]str rows, Format format) {
 	return writer.out
 }
 
-void check(Format format) {
-	rune c = format.separator
+void check_separator(rune c) {
 	if is_plain(c) || 'A' <= c <= 'Z' || "\"\r\n+-._{BOM}".contains(str(c)) {
-		os.panic("csv.Format: {shown(c)} cannot be the separator")
+		os.panic("csv: {shown(c)} cannot be the separator")
 	}
 }
 
@@ -152,14 +133,14 @@ struct Reader {
 	str reason = ""
 }
 
-Reader reader_of(str text, Format format) {
-	check(format)
+Reader reader_of(str text, rune separator) {
+	check_separator(separator)
 	str table = if text.starts_with(BOM): text.slice(BOM.len()) else: text
 	while table.ends_with("\n") {
 		table = table.slice(0, table.len() - 1)
 		if table.ends_with("\r"): table = table.slice(0, table.len() - 1)
 	}
-	return Reader{text: table, separator: format.separator}
+	return Reader{text: table, separator}
 }
 
 bool Reader.has_more(): self.at < self.text.len()
@@ -279,11 +260,11 @@ Err Reader.uneven(int expected) {
 // The way out if the cells of the first row look like several each.
 str Reader.other_separator() {
 	str first = self.first.join("")
-	str name = if self.has_names: "decode_with" else: "parse_with"
+	str name = if self.has_names: "decode" else: "parse"
 	for rune c in [';', '\t', ',', '|'] {
 		if c == self.separator || !first.contains(str(c)): continue
-		str format = "csv.Format\{separator: {shown(c)}\}"
-		return "; the first row contains {shown(c)}, if that is the separator: `csv.{name}(text, {format})`"
+		str call = "csv.{name}(text, separator: {shown(c)})"
+		return "; the first row contains {shown(c)}, if that is the separator: `{call}`"
 	}
 	return ""
 }
@@ -477,9 +458,9 @@ struct Writer {
 	str between
 }
 
-Writer writer_of(Format format) {
-	check(format)
-	return Writer{separator: format.separator, between: str(format.separator)}
+Writer writer_of(rune separator) {
+	check_separator(separator)
+	return Writer{separator, between: str(separator)}
 }
 
 void Writer.row(mut self, []str cells) {

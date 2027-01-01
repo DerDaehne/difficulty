@@ -51,8 +51,8 @@ struct Row {
 	i8 small
 }
 
-str sales(str text, csv.Format format) {
-	[]Sale!csv.Err read = csv.decode_with(text, format)
+str sales(str text, rune separator) {
+	[]Sale!csv.Err read = csv.decode(text, separator: separator)
 	return shown(read)
 }
 
@@ -113,7 +113,7 @@ str Dice.text(mut self) {
 	return text
 }
 
-csv.Format Dice.format(mut self): csv.Format{separator: [',', ';', '\t', '§'][self.below(4)]}
+rune Dice.separator(mut self): [',', ';', '\t', '§'][self.below(4)]
 
 [][]str Dice.table(mut self) {
 	[][]str rows = []
@@ -131,10 +131,10 @@ int tables() {
 	int quoted = 0
 	for int round in range(4000) {
 		[][]str rows = dice.table()
-		csv.Format format = dice.format()
-		str text = csv.write_with(rows, format)
+		rune separator = dice.separator()
+		str text = csv.write(rows, separator: separator)
 		if text.contains("\""): quoted += 1
-		[][]str again = csv.parse_with(text, format) ?? [["an error"]]
+		[][]str again = csv.parse(text, separator: separator) ?? [["an error"]]
 		assert(again == rows)
 	}
 	return quoted
@@ -162,8 +162,8 @@ int structs() {
 	for int round in range(1000) {
 		[]Row rows = []
 		for int _ in range(dice.below(6)): rows.push(dice.row())
-		csv.Format format = dice.format()
-		[]Row again = csv.decode_with(csv.encode_with(rows, format), format) ?? []
+		rune separator = dice.separator()
+		[]Row again = csv.decode(csv.encode(rows, separator: separator), separator: separator) ?? []
 		assert(again == rows)
 		count += again.len()
 	}
@@ -173,15 +173,15 @@ int structs() {
 void main() {
 	[]str args = os.args()
 	str text = if args.len() > 1: args[1] else: ""
-	csv.Format format = csv.Format{separator: if args.len() > 2 && args[2] != "": args[2][0] else: ','}
+	rune separator = if args.len() > 2 && args[2] != "": args[2][0] else: ','
 	switch args[0] {
-	case "parse": print(shown(csv.parse_with(text, format)))
-	case "again": print(csv.write_with(csv.parse_with(text, format) ?? [], format))
-	case "sales": print(sales(text, format))
+	case "parse": print(shown(csv.parse(text, separator: separator)))
+	case "again": print(csv.write(csv.parse(text, separator: separator) ?? [], separator: separator))
+	case "sales": print(sales(text, separator))
 	case "loose":
 		[]Loose!csv.Err read = csv.decode(text)
 		print(shown(read))
-	case "encoded": print(csv.encode_with([Sale{first_name: text, price: 3, note: some("")}], format))
+	case "encoded": print(csv.encode([Sale{first_name: text, price: 3, note: some("")}], separator: separator))
 	case "singles":
 		
 		[]Single[?str] rows = [Single{value: none}, Single{value: some("x")}]
@@ -357,7 +357,7 @@ fn what_is_no_table_is_an_error_with_its_line_and_column() {
         (
             "name;price\nTea;2,5",
             "line 2, column 2: the row has 2 cells, the first one has 1; the first row contains \
-             ';', if that is the separator: `csv.parse_with(text, csv.Format{separator: ';'})`",
+             ';', if that is the separator: `csv.parse(text, separator: ';')`",
         ),
     ] {
         assert_eq!(parsed(text), error, "{text:?}");
@@ -365,6 +365,24 @@ fn what_is_no_table_is_an_error_with_its_line_and_column() {
     assert_eq!(
         printed(&["error"]),
         "err(Err{line: 2, column: 2, name: none, reason: \"the row has 1 cell, the first one has 2\"})"
+    );
+}
+
+#[test]
+fn each_function_takes_the_separator_as_an_option() {
+    let table = "first_name;price\n\"A;B\";3\n";
+    assert_eq!(
+        printed(&["parse", table, ";"]),
+        r#"[["first_name", "price"], ["A;B", "3"]]"#
+    );
+    assert_eq!(printed(&["again", table, ";"]), table);
+    assert_eq!(
+        printed(&["sales", table, ";"]),
+        r#"[Sale{first_name: "A;B", price: 3, count: 7, note: none, size: some(42)}]"#
+    );
+    assert_eq!(
+        printed(&["encoded", "A;B", ";"]),
+        "first_name;price;count;note;size\n\"A;B\";3;7;;42\n"
     );
 }
 
@@ -416,12 +434,12 @@ fn a_first_row_that_does_not_fit_is_an_error_in_line_1() {
         (
             "first_name;price\nAda;3",
             "line 1: the first row has no column for the field `first_name`; the first row contains \
-             ';', if that is the separator: `csv.decode_with(text, csv.Format{separator: ';'})`",
+             ';', if that is the separator: `csv.decode(text, separator: ';')`",
         ),
         (
             "first_name\tprice\nAda\t3",
             "line 1: the first row has no column for the field `first_name`; the first row contains \
-             '\\t', if that is the separator: `csv.decode_with(text, csv.Format{separator: '\\t'})`",
+             '\\t', if that is the separator: `csv.decode(text, separator: '\\t')`",
         ),
         (
             "\"a\nb\",First Name,price,first_name\n",
@@ -433,7 +451,7 @@ fn a_first_row_that_does_not_fit_is_an_error_in_line_1() {
     assert_eq!(
         printed(&["sales", "first_name,price\nAda,3", ";"]),
         "line 1: the first row has no column for the field `first_name`; the first row contains \
-         ',', if that is the separator: `csv.decode_with(text, csv.Format{separator: ','})`"
+         ',', if that is the separator: `csv.decode(text, separator: ',')`"
     );
     assert_eq!(
         printed(&["sales", "\"first_name;price\";x\nAda;3", ";"]),
@@ -442,7 +460,7 @@ fn a_first_row_that_does_not_fit_is_an_error_in_line_1() {
     assert_eq!(
         printed(&["loose", "a;b\n1;2"]),
         "line 1: the first row has no column for any field; the first row contains ';', if that is \
-         the separator: `csv.decode_with(text, csv.Format{separator: ';'})`"
+         the separator: `csv.decode(text, separator: ';')`"
     );
 }
 
@@ -618,26 +636,11 @@ fn what_no_table_can_be_ends_the_program() {
     for (args, message) in [
         (&["uneven"][..], "write: rows[1] has 1 cell, rows[0] has 2"),
         (&["no_cells"], "write: rows[0] has no cells"),
-        (
-            &["parse", "a", "\""],
-            "csv.Format: '\"' cannot be the separator",
-        ),
-        (
-            &["parse", "a", "\n"],
-            "csv.Format: '\\n' cannot be the separator",
-        ),
-        (
-            &["parse", "a", "7"],
-            "csv.Format: '7' cannot be the separator",
-        ),
-        (
-            &["parse", "a", "A"],
-            "csv.Format: 'A' cannot be the separator",
-        ),
-        (
-            &["encoded", "a", "_"],
-            "csv.Format: '_' cannot be the separator",
-        ),
+        (&["parse", "a", "\""], "csv: '\"' cannot be the separator"),
+        (&["parse", "a", "\n"], "csv: '\\n' cannot be the separator"),
+        (&["parse", "a", "7"], "csv: '7' cannot be the separator"),
+        (&["parse", "a", "A"], "csv: 'A' cannot be the separator"),
+        (&["encoded", "a", "_"], "csv: '_' cannot be the separator"),
     ] {
         let (out, err, code) = answer(args);
         assert_eq!((out.as_str(), code), ("", Some(2)), "{args:?} {err}");

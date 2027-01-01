@@ -33,8 +33,9 @@ you; what is left, the compiler reports with a hint.
 **The standard library**
 
 - `std.csv` reads tables straight into a struct and writes them: `[]Sale sales = try csv.decode(text)`, `csv.encode(sales)`. The first
-  row names the columns, `First Name` is the field `first_name`. `csv.parse` and `csv.write` have rows of texts, and
-  `csv.Format{separator: ';'}` is for files from a German Excel. Every error names its line and column.
+  row names the columns, `First Name` is the field `first_name`. `csv.parse` and `csv.write` have rows of texts. Every function
+  takes another separator, for example for files from a German Excel: `csv.decode(text, separator: ';')`. Every error names its
+  line and column.
 - `std.cli` reads the command line into a struct and writes the help: `Options options = cli.options()`. A field without a default
   is an argument, one with a default is an option: `int max_size = 10` is `--max-size 5`. The comments above the fields are the
   text of `--help`. A wrong call ends with exit code 2 and one line that names the way out: ``there is no option `--lmit`; did
