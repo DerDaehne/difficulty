@@ -26,6 +26,7 @@
 #include <inttypes.h>
 #include <limits.h>
 #include <math.h>
+#include <poll.h>
 #include <setjmp.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -35,11 +36,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include <signal.h>
+#include <sys/ioctl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 #ifdef __linux__
+#include <sys/prctl.h>
 #include <sys/syscall.h>
 long syscall(long number, ...); // unistd.h hides it from strict C11
 #endif
@@ -2431,6 +2435,273 @@ DIF_FN(int64_t, dif_os_random_seed, (int l, int c)) {
         dif_panicf(l, c, "cannot read a random seed from /dev/urandom: %s", strerror(errno));
     close(fd);
     return seed;
+}
+
+// ---- what std.process needs from C ----
+
+extern char **environ; // unistd.h hides it from strict C11
+#define DIF_NO_INTERPRETER (-1) // beside the values of errno: the file is there, what its first line names is not
+
+// A started program. The ends 0 to 2 belong to its standard streams; number 3 says why it did not start.
+typedef struct {
+    pid_t pid;
+    int own[4], its[4]; // -1: closed
+    int end_fd;         // readable once the program has ended; -1 where the system has no such thing
+    dif_str input;      // what it has not taken yet
+    dif_buf text[3];    // what came from the streams 1 and 2
+} dif_child;
+
+// The arguments as exec wants them, in one block; NULL if one of them holds a NUL.
+DIF_FN(char **, dif_c_args, (const dif_list *args)) {
+    const dif_str *s = dif_list_data(args);
+    size_t count = (size_t)dif_list_len(args), size = (count + 1) * sizeof(char *);
+    for (size_t i = 0; i < count; i++) {
+        if (s[i].n && memchr(s[i].p, 0, (size_t)s[i].n)) return NULL;
+        size += (size_t)s[i].n + 1;
+    }
+    char **list = dif_alloc(size), *to = (char *)(list + count + 1);
+    for (size_t i = 0; i < count; i++) {
+        list[i] = to;
+        memcpy(to, s[i].p, (size_t)s[i].n);
+        to += s[i].n;
+        *to++ = 0;
+    }
+    list[count] = NULL;
+    return list;
+}
+// Where the program may be, in one block: `name` itself if it has a slash, else in each folder of PATH.
+DIF_FN(char **, dif_program_paths, (const char *name)) {
+    const char *dirs = getenv("PATH");
+    if (!dirs) dirs = "/bin:/usr/bin";
+    bool search = *name && !strchr(name, '/');
+    if (!search) dirs = "";
+    size_t count = 1, k = 0;
+    for (const char *p = dirs; *p; p++) count += *p == ':';
+    char **list = dif_alloc((count + 1) * sizeof(char *) + strlen(dirs) + count * (strlen(name) + 3));
+    char *to = (char *)(list + count + 1);
+    for (const char *dir = dirs; k < count; k++) {
+        int n = (int)strcspn(dir, ":");
+        list[k] = to;
+        // an empty folder in PATH is the current one
+        to += sprintf(to, "%.*s%s%s", n, dir, !search ? "" : n ? "/" : "./", name) + 1;
+        dir += n + 1;
+    }
+    list[count] = NULL;
+    return list;
+}
+DIF_FN(void, dif_drop_fd, (int *fd)) {
+    if (*fd >= 0) close(*fd);
+    *fd = -1;
+}
+// The same file under a number above 2, closed by exec: a program that runs without some of its
+// standard streams gets those numbers from `pipe`.
+DIF_FN(int, dif_high_fd, (int fd)) {
+    if (fd < 0) return -1;
+    int high = fcntl(fd, F_DUPFD_CLOEXEC, 3), err = errno;
+    close(fd);
+    errno = err;
+    return high;
+}
+// Returns 0 or an errno. Without input the program reads from /dev/null.
+DIF_FN(int, dif_open_streams, (dif_child *c)) {
+    for (int i = 0; i < 4; i++) {
+        bool null = i == 0 && c->input.n == 0;
+        int ends[2] = {-1, -1};
+        if (null) ends[0] = open("/dev/null", O_RDONLY | O_CLOEXEC);
+        else if (pipe(ends) != 0) return errno;
+        c->its[i] = dif_high_fd(ends[i != 0]);
+        c->own[i] = dif_high_fd(ends[i == 0]);
+        if (c->its[i] < 0 || (c->own[i] < 0 && !null)) return errno;
+    }
+    bool blocks = c->own[0] >= 0 && fcntl(c->own[0], F_SETFL, O_NONBLOCK) != 0;
+    return blocks ? errno : 0;
+}
+
+// Between fork and exec only calls that POSIX allows in a signal handler.
+DIF_FN(void, dif_close_rest_at_exec, (void)) {
+#ifdef SYS_close_range
+    const unsigned first = 3, last = ~0u, at_exec = 4; // CLOSE_RANGE_CLOEXEC
+    if (syscall(SYS_close_range, first, last, at_exec) == 0) return;
+#endif
+    // ponytail: one call per possible number, slow under a huge `ulimit -n`; only before Linux 5.11
+    long end = sysconf(_SC_OPEN_MAX);
+    for (int fd = 3; fd < (end < 0 ? INT_MAX : end); fd++) fcntl(fd, F_SETFD, FD_CLOEXEC);
+}
+// Returns only if the program did not start: an errno or DIF_NO_INTERPRETER.
+DIF_FN(int, dif_exec, (char **argv, char **paths)) {
+    int err = ENOENT;
+    for (; *paths; paths++) {
+        execve(*paths, argv, environ);
+        if (errno == EACCES) err = EACCES;
+        else if (errno == ENOENT && access(*paths, F_OK) == 0) return DIF_NO_INTERPRETER;
+        else if (errno != ENOENT && errno != ENOTDIR) return errno;
+    }
+    return err;
+}
+DIF_FN(int, dif_child_setup, (const dif_child *c, bool group)) {
+    struct sigaction usual;
+    memset(&usual, 0, sizeof usual);
+    usual.sa_handler = SIG_DFL;
+    sigaction(SIGPIPE, &usual, NULL);
+    sigset_t none;
+    sigemptyset(&none);
+    sigprocmask(SIG_SETMASK, &none, NULL);
+    if (group && setpgid(0, 0) != 0) return errno;
+    for (int i = 0; i < 3; i++)
+        while (dup2(c->its[i], i) < 0) if (errno != EINTR) return errno;
+    dif_close_rest_at_exec();
+    return 0;
+}
+DIF_FN(_Noreturn void, dif_child_main, (const dif_child *c, pid_t parent, char **argv, char **paths, bool group)) {
+#ifdef __linux__
+    prctl(PR_SET_PDEATHSIG, SIGKILL);
+    if (getppid() != parent) _exit(127); // it ended before the line above
+#else
+    (void)parent;
+#endif
+    int err = dif_child_setup(c, group);
+    if (!err) err = dif_exec(argv, paths);
+    if (write(c->its[3], &err, sizeof err) < 0) {}
+    _exit(127);
+}
+// The end of the program in the form of `waitpid`. Returns 0 or an errno.
+DIF_FN(int, dif_reap, (pid_t pid, int *status)) {
+    while (waitpid(pid, status, 0) < 0) if (errno != EINTR) return errno;
+    return 0;
+}
+// Returns 0 once the program runs, or as `dif_exec`. An exec that works closes the pipe number 3.
+DIF_FN(int, dif_start, (dif_child *c, char **argv, char **paths, bool group)) {
+    pid_t parent = getpid();
+    c->pid = fork();
+    if (c->pid < 0) return errno;
+    if (c->pid == 0) dif_child_main(c, parent, argv, paths, group);
+    for (int i = 0; i < 4; i++) dif_drop_fd(&c->its[i]);
+    int err = 0, status;
+    ssize_t n;
+    while ((n = read(c->own[3], &err, sizeof err)) < 0 && errno == EINTR) {}
+    if (n > 0) dif_reap(c->pid, &status);
+    return n > 0 ? err : 0;
+}
+
+DIF_FN(void, dif_feed, (dif_child *c)) {
+    ssize_t n = write(c->own[0], c->input.p, (size_t)c->input.n);
+    if (n < 0 && (errno == EAGAIN || errno == EINTR)) return;
+    if (n > 0) c->input.p += n, c->input.n -= n;
+    if (n < 0 || c->input.n == 0) dif_drop_fd(&c->own[0]); // EPIPE: it wants no more
+}
+// Reads at most `most` bytes from stream i. Returns how many came.
+DIF_FN(int64_t, dif_hear, (dif_child *c, int i, int64_t most)) {
+    char part[65536];
+    ssize_t n = read(c->own[i], part, most < (int64_t)sizeof part ? (size_t)most : sizeof part);
+    if (n < 0 && errno == EINTR) return 0;
+    if (n <= 0) return dif_drop_fd(&c->own[i]), 0;
+    return dif_put(&c->text[i], part, n), n;
+}
+// What waits in the pipe, and no more: another process may hold it open and go on writing.
+DIF_FN(void, dif_hear_rest, (dif_child *c, int i)) {
+    int waiting = 0;
+    if (c->own[i] < 0 || ioctl(c->own[i], FIONREAD, &waiting) != 0) return;
+    while (waiting > 0 && c->own[i] >= 0) waiting -= (int)dif_hear(c, i, waiting);
+}
+// Leaves the ended program to `dif_reap`: until then its number belongs to no other process.
+DIF_FN(bool, dif_has_ended, (pid_t pid)) {
+    siginfo_t info;
+    memset(&info, 0, sizeof info);
+    bool failed = waitid(P_PID, (id_t)pid, &info, WEXITED | WNOHANG | WNOWAIT) != 0;
+    return failed || info.si_pid != 0; // it fails if somebody else took the end; `dif_reap` then says so
+}
+DIF_FN(int64_t, dif_monotonic, (void)) {
+    struct timespec t = {0, 0};
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t)t.tv_sec * 1000000000 + t.tv_nsec;
+}
+// Feeds the program and hears it until it has ended (true) or the limit is over (false).
+DIF_FN(bool, dif_attend, (dif_child *c, int64_t limit)) {
+    int64_t start = dif_monotonic();
+    while (!dif_has_ended(c->pid)) {
+        int64_t left = limit - (dif_monotonic() - start), ms = c->end_fd < 0 ? 20 : INT_MAX;
+        if (limit && left <= 0) return false;
+        if (limit && left / 1000000 < ms) ms = left / 1000000 + 1;
+        struct pollfd w[] = {{c->own[0], POLLOUT, 0}, {c->own[1], POLLIN, 0}, {c->own[2], POLLIN, 0}, {c->end_fd, POLLIN, 0}};
+        if (poll(w, 4, (int)ms) < 0) continue;
+        if (w[0].revents) dif_feed(c);
+        for (int i = 1; i < 3; i++) if (w[i].revents) dif_hear(c, i, INT64_MAX);
+    }
+    return true;
+}
+DIF_FN(void, dif_kill_group, (pid_t group)) {
+    if (group > 1) kill(-group, SIGKILL); // -1 and 0 would reach processes that are not ours
+}
+// The length of the text without a last character of which bytes are missing.
+DIF_FN(int64_t, dif_whole_runes, (const char *p, int64_t n)) {
+    int64_t lead = n - 1;
+    while (lead > 0 && n - lead < 4 && dif_is_cont(p[lead])) lead--;
+    if (lead < 0) return n;
+    unsigned char first = (unsigned char)p[lead];
+    int need = first > 0xF4 ? 1 : first >= 0xF0 ? 4 : first >= 0xE0 ? 3 : first >= 0xC0 ? 2 : 1;
+    return n - lead < need ? lead : n;
+}
+// From the running program to its result: how it ended, the number for that, both outputs.
+// Returns 0, an errno, or -1 for output that is not UTF-8.
+DIF_FN(int, dif_finish, (dif_child *c, int64_t limit, dif_list **out)) {
+#ifdef SYS_pidfd_open
+    c->end_fd = (int)syscall(SYS_pidfd_open, c->pid, 0u);
+#endif
+    int status = 0;
+    bool in_time = dif_attend(c, limit);
+    if (!in_time) dif_kill_group(c->pid);
+    int err = dif_reap(c->pid, &status);
+    if (err) return err;
+    for (int i = 1; i < 3; i++) {
+        dif_hear_rest(c, i);
+        if (!WIFEXITED(status)) c->text[i].n = dif_whole_runes(c->text[i].p, c->text[i].n);
+        if (!dif_utf8_valid(c->text[i].p, c->text[i].n)) return -1;
+    }
+    dif_buf number = dif_buf_new();
+    dif_put_i64(&number, WIFEXITED(status) ? WEXITSTATUS(status) : WTERMSIG(status));
+    dif_str parts[] = {!in_time ? DIF_S("limit") : WIFEXITED(status) ? DIF_S("exit") : DIF_S("signal"),
+                       dif_take(&number), dif_take(&c->text[1]), dif_take(&c->text[2])};
+    *out = NULL;
+    for (int i = 0; i < 4; i++) dif_list_push(&dif_ty_str, out, &parts[i]);
+    return 0;
+}
+// Starts and finishes with everything prepared. true and *out (owned), or false and *e (owned).
+DIF_FN(bool, dif_run_child, (dif_child *c, dif_str program, char **argv, int64_t limit, dif_list **out, dif_ioerr *e)) {
+    int err = dif_open_streams(c);
+    if (err) return dif_ioerr_set(e, DIF_IO_OTHER, program, strerror(err)), false;
+    char **paths = dif_program_paths(argv[0]);
+    err = dif_start(c, argv, paths, limit != 0);
+    free(paths);
+    if (err == DIF_NO_INTERPRETER)
+        return dif_ioerr_set(e, DIF_IO_OTHER, program, "the program that its first line names, or its loader, was not found"), false;
+    if (err) return dif_ioerr_errno(e, program, err), false;
+    err = dif_finish(c, limit, out);
+    if (err > 0) return dif_ioerr_set(e, DIF_IO_OTHER, program, strerror(err)), false;
+    if (err < 0) return dif_ioerr_set(e, DIF_IO_INVALID_UTF8, program, NULL), false;
+    return true;
+}
+DIF_FN(bool, dif_os_process_run, (const dif_list *args, dif_str input, int64_t limit, dif_list **out, dif_ioerr *e)) {
+    if (dif_list_len(args) == 0) return dif_ioerr_set(e, DIF_IO_OTHER, DIF_EMPTY, "the list of arguments is empty"), false;
+    dif_str program = *(const dif_str *)dif_list_data(args);
+    char **argv = dif_c_args(args);
+    if (!argv) return dif_ioerr_set(e, DIF_IO_OTHER, program, "an argument holds a NUL character"), false;
+    fflush(stdout);
+    // Writing to a program that reads no more is no signal, and its end stays until it is asked for.
+    struct sigaction sa, old_pipe, old_child;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = SIG_IGN;
+    sigaction(SIGPIPE, &sa, &old_pipe);
+    sa.sa_handler = SIG_DFL;
+    sigaction(SIGCHLD, &sa, &old_child);
+    dif_child c = {.own = {-1, -1, -1, -1}, .its = {-1, -1, -1, -1}, .end_fd = -1, .input = input};
+    bool ok = dif_run_child(&c, program, argv, limit, out, e);
+    for (int i = 0; i < 4; i++) dif_drop_fd(&c.own[i]), dif_drop_fd(&c.its[i]);
+    dif_drop_fd(&c.end_fd);
+    for (int i = 1; i < 3; i++) dif_buf_free(&c.text[i]);
+    free(argv);
+    sigaction(SIGPIPE, &old_pipe, NULL);
+    sigaction(SIGCHLD, &old_child, NULL);
+    return ok;
 }
 
 #endif // DIF_RT_H

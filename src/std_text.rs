@@ -14,13 +14,14 @@ const TEXTS: &[(&str, &str)] = &[
     ("fs", include_str!("../std/fs.dif")),
     ("io", include_str!("../std/io.dif")),
     ("math", include_str!("../std/math.dif")),
+    ("process", include_str!("../std/process.dif")),
     ("random", include_str!("../std/random.dif")),
     ("time", include_str!("../std/time.dif")),
 ];
 
 /// The modules without a function that the compiler provides. The loader takes such a file into
 /// the program like a module of the program, so it may declare types too.
-pub(crate) const WHOLE: &[&str] = &["fs", "math", "random", "time"];
+pub(crate) const WHOLE: &[&str] = &["fs", "math", "process", "random", "time"];
 
 pub(crate) fn is_whole(module: &str) -> bool {
     WHOLE.contains(&module)

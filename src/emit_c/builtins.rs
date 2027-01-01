@@ -739,9 +739,9 @@ impl<'a> Emitter<'a> {
                 v[0], v[1],
                 io_err = self.helper(Helper::IoErr)
             ),
-            ("os", "fs_names" | "fs_status") => format!(
+            ("os", "fs_names" | "fs_status" | "process_run") => format!(
                 "({{ dif_list *o_; dif_ioerr x_; {r} r_ = {{0}}; if (dif_os_{name}({}, &o_, &x_)) {{ r_.ok = true; r_.v = o_; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
-                v[0],
+                v.join(", "),
                 io_err = self.helper(Helper::IoErr)
             ),
             ("os", "fs_make_dir" | "fs_remove" | "fs_rename") => format!(

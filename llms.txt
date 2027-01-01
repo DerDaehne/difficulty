@@ -1,7 +1,7 @@
 # difficulty
 
-> A compiled language that writes like a more pleasant C: Python-like simplicity,
-> one way to write each thing, no silent fallbacks, diagnostics that say how to fix them.
+> A compiled language like a more pleasant C: simple as Python, one way to write
+> each thing, no silent fallbacks, diagnostics that say how to fix them.
 > Binding: docs/spec.md; codes are rule numbers (R1–R31) or lexical/syntax (L, S).
 
 ## Tools
@@ -18,8 +18,7 @@ dif test [path] [filter] [--all] [--json]   # run the `test` blocks, see part 2b
 
 Exit codes: 0 ok, 1 diagnostics (or an error from `void!E main`), 2 usage error, no C compiler, a
 panic, 3 internal error (generated C rejected: a bug in dif).
-A diagnostic: `main.dif:3:11: error[R9]: condition is int, not bool` plus `hint: …`.
-Fix the first, rerun.
+`main.dif:3:11: error[R9]: condition is int, not bool` plus `hint: …`: fix the first, rerun.
 
 ## A program
 
@@ -38,8 +37,8 @@ void main() {
 }
 ```
 
-- A program is functions and `const` declarations, in any order, no statements or variables
-  outside; it starts in `void main()`; `try` there needs `void!E main()` (`std.io`: `void!io.IoErr main()`).
+- A program is functions and `const`s in any order, no statements or variables outside;
+  it starts in `void main()`; `try` there needs `void!E main()` (`std.io`: `void!io.IoErr main()`).
 
 ## Rules of part 1
 
@@ -47,7 +46,7 @@ void main() {
 with a binary operator, `=`, an assignment operator or `,`, inside `( )` and `[ ]`,
 or when the next line starts with `.`. Two statements on one line: R3.
 
-**Bodies: `:` means "gives".** Several statements: `{ }`, the `{` on the line of its header,
+**Bodies: `:` means "gives".** Several statements: `{ }`, `{` on the header's line,
 `} else {` on one line. One statement after `if`, `for`, `while` or a function: `:` and the
 statement on the same line: `if n < 0: return none`, `for int x in xs: if x > 3: print(x)`,
 `void hi(str s): print(s)`. A function that returns a value takes it without `return`:
@@ -60,9 +59,8 @@ Indent with one tab per level.
 `int n = 0`, `bool done = false`, `str name = "dif"`, `const int K = 3`.
 Function: `int add(int a, int b): a + b` or with `{ … }`; no return value: `void`.
 
-**Names (R4).** A name lives until the end of its block, inner blocks included, and is
-never declared again there (no shadowing, also by a parameter or loop variable).
-Sibling blocks may reuse a name. `const` is never assigned. Predefined names and keywords cannot
+**Names (R4).** A name lives until its block ends and is never declared again there, inner blocks
+included (no shadowing, also by a parameter or loop variable). Sibling blocks may reuse it. `const` is never assigned. Predefined names and keywords cannot
 be names, nor `ok err none some test`: **an error is named `e`, never `err`**. ASCII only.
 
 **Types (R8).** `int` (64 bit), `bool`, `str`, `void`; more in part 2c. Types never mix:
@@ -77,7 +75,7 @@ be names, nor `ok err none some test`: **an error is named `e`, never `err`**. A
 | `< <= > >=` | int or str (both the same) | bool |
 | `&& \|\| !` | bool | bool (R9) |
 
-**Conditions are bool (R9).** `while n {` is an error; write `while n != 0 {`.
+**Conditions are bool (R9).** Not `while n {` but `while n != 0 {`.
 
 **Precedence**, weakest first: `??` · `||` · `&&` · comparisons · `|` · `^` · `&` ·
 shifts · `+ -` · `* / %` · unary `- ! ~` · call/index/field. Bit operators bind tighter
@@ -91,23 +89,22 @@ over a map), `while cond`; `break`, `continue` only inside loops. `range(n)` (0 
 
 **`defer f(x)` (R23)** reads `x` now, `mut x` when `f` runs: as the block ends, not the function.
 
-**Results are used (R13).** A returned value is used or discarded: `_ = f(x)`.
+**Results are used (R13)** or discarded: `_ = f(x)`.
 
 **Numbers (R29, R14).** Overflow of `+ - *` and unary `-` aborts; `a.wrap_add(b)`
 `wrap_sub` `wrap_mul` wrap modulo 2^bits of the type (`(0).wrap_sub(x)`). `/` rounds toward 0,
 `%` has the sign of the dividend (`-7 / 2 == -3`, `-7 % 3 == -1`). Division by 0 and
 `INT_MIN / -1` abort. Shifts take 0 … 63 places, `>>` keeps the sign. Operands run
 left to right, in `x[i]` `i` first. Literals: `1_000`, `0xff`, `0b1010`, no leading zeros.
-Literals and `const` are computed exactly at compile time, only the result must fit; a
-certain abort (`1 / 0`) is R14.
+Literals and `const` are computed exactly at compile time, only the result must fit; a sure abort (`1 / 0`) is R14.
 
 **Text.** `"…"` on one line. Escapes `\n \t \r \\ \" \{ \} \0 \u{1F600}`.
-`{expr}` inserts any int, bool or str; no strings or braces inside `{ }`, no comments (L2.interp_comment);
+`{expr}` inserts any int, bool or str; no strings, braces or comments (L2.interp_comment) inside;
 a literal brace is `\{` or `\}`. `print(x)` writes `x` and a newline.
 Raw string, over several lines (break after the opening backtick; one line: L10.raw_single_line): no escapes, no `{x}`; the closing backtick stands alone, its indent is cut; each line must begin with it (L10.raw_indent), blank ones count as empty.
 Docs: the `//` block above a declaration; `///` is L2.doc_comment.
 
-**Abort.** A programming error stops the program with
+**Abort.** A programming error ends the program:
 `panic: integer overflow in +: 9223372036854775807 + 1 (main.dif:3:15)` on stderr and exit code 2.
 
 ```dif snippet
@@ -175,19 +172,19 @@ Output: `Point{x: 1, y: 2} Point{x: 12, y: 4} Point{x: 13, y: 4} 9 Shape.Rect(3,
 - **`struct` (R5).** One field per line, optional default (`int y = 0`, constants and
   effect-free calls, evaluated at every literal that omits it). A literal
   names every field without default, in any order, evaluated left to right:
-  `Point{x: 1}`; `Item{name, n: 3}` takes the variable `name` for the field `name`. Assignment, parameters and return copy the value. A struct cannot
-  contain itself except through a list or map.
+  `Point{x: 1}`; `Item{name, n: 3}` takes the variable `name` for the field `name`. Assignment, parameters and return copy it. A struct contains
+  itself only through a list or map.
 - **`enum` (R5).** `enum Seat { Free, Taken }`; variants may carry values
   (`NoSuchSeat(int row, int seat)`). Without the type where the place gives it
   (declaration, argument, field, element, `return`, `err`, `or`, right of `==` `!=`, patterns):
-  `Seat s = Free`, `if s == Taken: …`. Elsewhere `print(Seat.Free)`. Values are read only through `switch`. An enum may
-  contain itself in a variant (`Add(Expr a, Expr b)`).
+  `Seat s = Free`, `if s == Taken: …`. Elsewhere `print(Seat.Free)`. Only `switch` reads values. A variant may
+  contain its enum (`Add(Expr a, Expr b)`).
 - **`mut` (R6).** A function that changes an argument takes `mut T p`, called
   `shift(mut b, 5)`; places are variables, fields, elements. R6: a `mut` parameter
   never changed, a change never read afterwards (fine: by a call whose value is used, except to a copy), one place
-  changeable twice in a call. An argument without `mut` sees the value from before the call.
-- **Methods (R7).** `R Type.name(params)`; `self` is the place before the dot; a method that
-  changes it takes `mut self` first and needs a variable or field: `a.scale(2)`, no `mut`
+  changeable twice in a call. Without `mut` an argument is the value from before the call.
+- **Methods (R7).** `R Type.name(params)`; `self` is the place before the dot; to change it
+  a method takes `mut self` first and needs a variable or field: `a.scale(2)`, no `mut`
   at the call; one that only reads writes no `self` (`int Point.sum() { … }`) and works on any
   expression: `fresh().total()`.
 - **`switch` (R10).** Over numbers, `rune`, `str` or `enum`; values are literals, global
@@ -195,10 +192,9 @@ Output: `Point{x: 1, y: 2} Point{x: 12, y: 4} Point{x: 13, y: 4} 9 Shape.Rect(3,
   braces. `case 1, 2:` lists values; bindings `case Rect(w, _):` take the types of the variant (`_` skips).
   In a pattern an upper-case name is a variant, new names start lower case.
   No fall-through; `continue` and `return` work inside, `break` not directly. All variants
-  or a `default`; over other types `default` is required.
-  Where a value stands it gives one: `str s = switch n {`, then `case 1: "one"`, `default: "many"`.
-- **`if` as a value (R15).** `str s = if n < 0: "neg" else: "pos"`; `else` is
-  required. Several lines: braces, no colon, the last line is the value (or `return`,
+  or a `default`; other types need `default`.
+  As a value: `str s = switch n {`, then `case 1: "one"`, `default: "many"`.
+- **`if` as a value (R15).** `str s = if n < 0: "neg" else: "pos"`, never without `else`. Several lines: braces, no colon, the last line is the value (or `return`,
   `break`, `continue`). Each value takes the type of the place
   of the `if`: `?int a = if c: 3 else: none`; without a place all have one type.
 - **Equality and text (R28).** `==` compares by field and variant; text looks like
@@ -264,8 +260,8 @@ Output: `some(4)`, `-1`, `err(AgeErr.Negative)`, `ok 8`
   once with the same error or `none`. `try x or e` runs `e` only on failure and turns the
   error into the function's own type: `e` is such a value, or a variant alone when it
   holds exactly the cause (`try read() or Io`; not for `?T`). Anything else with
-  the error: `switch`. Another error type without `or` is R12.
-  `try` binds like a sign: `try f(a) + try f(b)`; as a statement `try f()`.
+  the error: `switch`. Another error type needs `or` (R12).
+  `try` binds like a sign: `try f(a) + try f(b)`; alone: `try f()`.
 - **`a ?? b`**: `a` if it has a value, else `b` (evaluated only then); `a` is `?T` or `T!E`.
 - **`switch` (R10)** over `T!E`: `case ok n:` and `case err e:`; over `?T`:
   `case some n:` and `case none:`; `case ok:` for `void!E`; `_` skips the
@@ -299,8 +295,8 @@ void!HallErr main() {
 literal panics with a message containing `text` (not empty); the test goes on.
 `try` in a test fails the test with `try failed: …`.
 
-`dif test [path] [filter]` runs every test in its own process; `path` is a file or
-folder (default `.`), `filter` a part of the name. A failure shows the reason, each
+`dif test [path] [filter]` runs each test in its own process; `path`: file or
+folder (default `.`), `filter`: part of the name. A failure shows the reason, each
 operand's value and what the test printed. Exit code 0 all passed, 1 one failed or none ran, 2 files do not compile. `--all` lists passed too. `--json`: docs/spec.md R18.
 
 ```dif test
@@ -393,8 +389,10 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
   an `fs.Info` (`kind`: `File Folder Link Other`, `size`, `mtime` in ns; follows no link),
   `make_dir(p)` with parents, `remove(p)` no full folder, `rename(p, q)` never overwrites, `join(dir, name)`.
   Errors are `io.IoErr` (beside an own `pub io.IoErr`, `use io as m`):
-  `NotFound(path) NoPermission(path) InvalidUtf8(path) Other(path, reason)`. A line
-  loses a trailing `\r`. `str` is always UTF-8.
+  `NotFound(path) NoPermission(path) InvalidUtf8(path) Other(path, reason)`. A line loses its `\r`. `str` is always UTF-8.
+  `process.run(["git", "log"])` gives stdout, a `str!process.Err`: waits, no shell, empty stdin. With input or a limit:
+  `process.Command{args, input: text, limit: 5 * time.SECOND}.run()` gives a `process.Output` (`stdout stderr`). Errors: `NotFound(program)
+  NoPermission(program) Failed(code, output) Killed(signal, output) TimedOut(output) InvalidUtf8(program) Other(program, reason)`. Secrets go into `input`, not `args`.
   `time.` in ns: `now()` since 1970, `ticks()` for spans, `sleep(20 * time.MILLISECOND)` (`SECOND` … `DAY`),
   `utc(ns)` a `time.Date` (`year month day hour minute second`, UTC only), `d.text()` `2026-12-31T18:05:09Z`, `d.nanoseconds()` `?int`.
   `random.Source r = random.seeded(42)` (always the same) or `random.source()`; `r.between(1, 6)` with both ends, `r.fraction()` below 1,
@@ -421,17 +419,17 @@ print(xs[i])
 - **Literal** `T x: value`: `Item a, Item b: a.n > b.n`, without parameters `(): f(1)`. The place or value tells the return type; if needless, R26 (needed:
   `xs.map(f64(int x) { return 1 })`). Where nothing is returned one call or assignment:
   `mut App a: a.n += 1`. Several statements: `items.map(Item a { … return x })`, `() { … }`.
-- **No block after a call.** `times(3) { … }` is R26; `dif fix` writes the literal. In a header it stays
-  inside the call's parentheses.
+- **No block after a call.** `times(3) { … }` is R26; `dif fix` writes the literal. In a header: inside
+  the call's parentheses.
 - **Named function or variant constructor** is a value too: `mapped(xs, triple)`, `bool(int) f = is_even`,
   `Shape(int) mk = Shape.Box`; the type must match exactly (R8). A method is no value (R26).
 - **Values, not places.** A literal copies each outside name it uses when its call evaluates its
-  arguments (counted, no deep copy) and never changes anything outside: a change to a captured name
+  arguments (counted, no deep copy) and changes nothing outside: a change to a captured name
   is R6 (`return the value or use a for loop`). Handles stay the same handle. `return` and `try`
   end only the literal; `break`/`continue` do not see an outer loop (R11). A stored value keeps its
-  copies. A literal cannot call itself: use a named function.
-- **Equality and text.** Same literal (source place) and equal captured values; `print(f)` shows
-  `fn@main.dif:12:5` for a literal, the name for a named function or constructor (`add`, `Shape.Box`).
+  copies. Only a named function can call itself.
+- **Equality and text.** Equal: same literal (source place) and captured values; `print(f)` shows
+  `fn@main.dif:12:5` for a literal, else the name (`add`, `Shape.Box`).
 - **Effect (R13).** A call has one if its function or a literal in it does (`print`, such a
   call); that of a stored function always has.
 
@@ -467,7 +465,7 @@ void main() {
 
 ## Arguments by position (R25)
 
-No named arguments, no parameter defaults: options are a struct with field defaults.
+No named arguments or parameter defaults: options are a struct with field defaults.
 
 ```dif
 struct Conn {
@@ -485,10 +483,10 @@ void main() {
 
 ## Generics (R27)
 
-Type parameters stand behind the name; a method has only those of its receiver
+Type parameters follow the name; a method has only its receiver's
 (`A Pair[A, B].left()`). The only constraint is `ordered` (`<`, `sort`); `==`, text, `contains`
 and map keys work on every type. `void!E` is no type argument. A body is checked once as
-written; every instance is its own type and code (`Pair[int, str]`).
+written; each instance is its own type and code (`Pair[int, str]`).
 
 - **Type from the place:** what the arguments leave open the place says, as for `none`, `[]`, `{}`: `[]int xs = empty()`, `Tree[int] t = Empty`,
   `int(int, int) f = max`, `Pair[int, str] p = Pair{first: 1, second: "a"}`. Type arguments
@@ -532,8 +530,8 @@ Built in. `f` is a function type.
 - **The rest:** part 2c. With a function: `filter(bool(T))
   map(R(T)) sort_by(bool(T, T)) any(bool(T)) all(bool(T))`.
 
-`map` takes any return type but `void`. `any`/`all` stop at the first `true`/`false` (`[]`:
-`false`/`true`); the function runs once per element, in order. `sort_by(less)` sorts in place, stable.
+`map`: any return type but `void`. `any`/`all` stop at the first `true`/`false` (`[]`:
+`false`/`true`); `f` runs once per element, in order. `sort_by(less)`: in place, stable.
 
 ```dif
 struct Person {
@@ -564,19 +562,17 @@ Output: `["Ada"]`, `Bo Ada`, `true`, `false`
 | `for i in range(10)` | R2 | `for int i in range(10)` |
 | `for (int i = 0; i < n; i++)` | R11 | `for int i in range(n)` |
 | `elif`, `elsif` | R3 | `} else if … {` |
-| `while n {` | R9 | `while n != 0 {` |
 | `"n = " + n` | R8 | `"n = {n}"` |
 | `int *p`, `f(&n)` | R17 | `mut int p`, `f(mut n)` |
 | `int a[10]`, `str[] xs` | R5 | `[]int a = repeat(0, 10)`, `[]str xs` |
 | prototype `int f();`, nested function | R3, S1 | one top-level function, any order |
-| `f(x)` result unused | R13 | `int y = f(x)` or `_ = f(x)` |
 | `shift(b, 5)` when `shift` takes `mut` | R6 | `shift(mut b, 5)` |
 | assignment to an undeclared name | R2 | declare it: `int x = …` |
 
 ## Limits
 
-Over 256 levels of nesting or 1024 operators in one expression is S1: split it.
+Over 256 levels of nesting or 1024 operators in an expression: S1, split it.
 
 ## Not yet
 
-C import, handles, sharing (PLAN.md); using them is an error that says so.
+C import, handles, sharing (PLAN.md): an error says so.

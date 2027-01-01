@@ -7,7 +7,7 @@ use crate::files::{foreign_key, C_KEY, IO_ERR, IO_ERR_KEY};
 use missing::interpolatable;
 
 /// The standard modules (R16).
-pub const STD_MODULES: &[&str] = &["c", "fs", "io", "math", "os", "random", "time"];
+pub const STD_MODULES: &[&str] = &["c", "fs", "io", "math", "os", "process", "random", "time"];
 
 /// Signature of a builtin method or function (§4).
 struct Sig {
@@ -1506,6 +1506,10 @@ impl<'a> Checker<'a> {
             }
             ("os", "fs_rename") if self.in_library() => {
                 Some((vec![st, st], self.res(Ty::Void, io_err), true))
+            }
+            ("os", "process_run") if self.in_library() => {
+                let texts = self.list(st);
+                Some((vec![texts, st, int], self.res(texts, io_err), true))
             }
             _ if written.is_some() => written.map(|id| {
                 let f = &self.fns[id];

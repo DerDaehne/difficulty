@@ -40,6 +40,26 @@ dif build hello.dif -o hello
 [ "$(./hello)" = "Hello from difficulty" ]
 dif test hello.dif
 
+cat > start.dif <<'DIF'
+use std.process
+
+void main() {
+	print(process.Command{args: ["cat"], input: "in", limit: 20_000_000_000}.run())
+	print(process.run(["sh", "-c", "exit 3"]))
+	print(process.run(["no-such-program"]))
+}
+DIF
+dif run start.dif > ended
+cat > want <<'TEXT'
+ok(Output{stdout: "in", stderr: ""})
+err(Err.Failed(3, Output{stdout: "", stderr: ""}))
+err(Err.NotFound("no-such-program"))
+TEXT
+cmp ended want
+dif build start.dif -o start
+./start > ended
+cmp ended want
+
 # with musl dif compiles the runtime along, see build.rs; with glibc that would only be slower
 [ "$2" = glibc ] || exit 0
 grep "dif_rt.o" calls

@@ -5,6 +5,11 @@ you; what is left, the compiler reports with a hint.
 
 ## Unreleased
 
+**The standard library**
+
+- `process` starts other programs: `process.run(["git", "status"])` gives the output. `process.Command` also takes
+  a text as input and a time limit. Every way to fail is an error value of its own, and there is no shell in between.
+
 **Messages**
 
 - After `rob = Robot{…}` without a type, only the missing type is reported, no longer every use of `rob`.

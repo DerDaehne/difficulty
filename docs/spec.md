@@ -2383,7 +2383,7 @@ Teil 2b legt fest:
 
 Teil 2c legt fest:
 
-- Eine eingebaute Methode hat eine Wirkung, wenn die Tabellen in §4 sie als „ändert“ führen (`push`, `sort`, `remove` …); ebenso `print`, `io.eprint`, `io.write`, `io.write_file`, `io.copy_file`, `os.cache_dir`, `fs.make_dir`, `fs.remove`, `fs.rename`, `time.sleep` und `os.exit`. Alle anderen (`len`, `trim`, `slice`, …) haben keine: ein Aufruf als Anweisung ohne Verwendung des Ergebnisses ist `R13`. Ergebnisse vom Typ `?T` (`xs.pop()`, `s.find("x")`) und `T!E` (`io.read_file`, `fs.info`) werden immer verwendet (Teil 2b), auch wenn die Methode `self` ändert: `_ = xs.pop()`.
+- Eine eingebaute Methode hat eine Wirkung, wenn die Tabellen in §4 sie als „ändert“ führen (`push`, `sort`, `remove` …); ebenso `print`, `io.eprint`, `io.write`, `io.write_file`, `io.copy_file`, `os.cache_dir`, `fs.make_dir`, `fs.remove`, `fs.rename`, `process.run`, `process.Command.run`, `time.sleep` und `os.exit`. Alle anderen (`len`, `trim`, `slice`, …) haben keine: ein Aufruf als Anweisung ohne Verwendung des Ergebnisses ist `R13`. Ergebnisse vom Typ `?T` (`xs.pop()`, `s.find("x")`) und `T!E` (`io.read_file`, `fs.info`) werden immer verwendet (Teil 2b), auch wenn die Methode `self` ändert: `_ = xs.pop()`.
 
 Teil 2d legt fest (Funktionsliterale, R26):
 
@@ -2680,10 +2680,10 @@ use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;
 
 **Standardbibliothek.**
 
-- `use std.io`, `std.os`, `std.fs`, `std.math`, `std.random` und `std.time` machen den Namen `io`, `os`, `fs`, `math`, `random` bzw. `time` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.IoErr`, `io.IoErr.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.IoErr` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.IoErr`; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `IoErr`, heißt der Standardtyp in Meldungen `std.io.IoErr`; in einer Datei mit `use std.io` ist `io.IoErr` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
-- Ein Modul, das nicht existiert (`use std.json`), ist `R16` am Namen, Meldung `` unknown standard module `json` ``, Hinweis `available: c, fs, io, math, os, random, time`. Die Platte wird für `std.…` nie gelesen.
-- Ein Teil der Funktionen ist selbst in difficulty geschrieben (`std/*.dif` im Compiler). Das ist nirgends zu sehen: Meldungen stehen am Aufruf, und ein Abbruch in einer solchen Funktion nennt die Stelle, an der das Programm sie aufruft (R14). Ganz so geschrieben sind `std.fs`, `std.math`, `std.random` und `std.time`: ihre Namen gelten wie die eines eigenen Moduls (`fs.join` ist auch ein Funktionswert, Meldungen nennen den Typ `std.fs.Info`); was sie nicht zeigen, gibt es für ein Programm nicht (`R4`).
-- Die Benutzung von `io.…`, `os.…`, `fs.…`, `math.…`, `random.…` oder `time.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file` (nach einem Alias `` `io` is imported as `sio` ``). `use std.c` bringt nur Typen und keine Funktionen (R17). Ein solcher Name oder `c` als Variable, Parameter oder Funktion ist `R4`, sobald das passende `use std.…` ohne `as` in der Datei steht.
+- `use std.io`, `std.os`, `std.fs`, `std.math`, `std.process`, `std.random` und `std.time` machen den Namen `io`, `os`, `fs`, `math`, `process`, `random` bzw. `time` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.IoErr`, `io.IoErr.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.IoErr` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.IoErr`; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `IoErr`, heißt der Standardtyp in Meldungen `std.io.IoErr`; in einer Datei mit `use std.io` ist `io.IoErr` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
+- Ein Modul, das nicht existiert (`use std.json`), ist `R16` am Namen, Meldung `` unknown standard module `json` ``, Hinweis `available: c, fs, io, math, os, process, random, time`. Die Platte wird für `std.…` nie gelesen.
+- Ein Teil der Funktionen ist selbst in difficulty geschrieben (`std/*.dif` im Compiler). Das ist nirgends zu sehen: Meldungen stehen am Aufruf, und ein Abbruch in einer solchen Funktion nennt die Stelle, an der das Programm sie aufruft (R14). Ganz so geschrieben sind `std.fs`, `std.math`, `std.process`, `std.random` und `std.time`: ihre Namen gelten wie die eines eigenen Moduls (`fs.join` ist auch ein Funktionswert, Meldungen nennen den Typ `std.fs.Info`); was sie nicht zeigen, gibt es für ein Programm nicht (`R4`).
+- Die Benutzung von `io.…`, `os.…`, `fs.…`, `math.…`, `process.…`, `random.…` oder `time.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file` (nach einem Alias `` `io` is imported as `sio` ``). `use std.c` bringt nur Typen und keine Funktionen (R17). Ein solcher Name oder `c` als Variable, Parameter oder Funktion ist `R4`, sobald das passende `use std.…` ohne `as` in der Datei steht.
 - Die Textform eines Typs aus einem Modul nennt ihn ohne Modul (`IoErr.NotFound("a.txt")`, R28).
 
 **Laden.**
@@ -4322,7 +4322,7 @@ Signaturen stehen wie Deklarationen (R7): `R T.name(params)`; `T` ist der Elemen
 | `[]T repeat(T x, int n)` | eine Liste aus `n` Kopien von `x`; `n` darf 0 sein, negativ bricht ab; `T` ist der Elementtyp der Stelle (R8), sonst der von `x` |
 | `T(x)` | Umwandlung in `T`, exakt oder Abbruch (R31) |
 
-`print` ist ein Aufruf mit Ein-/Ausgabe und erfüllt damit R13, ebenso `assert`. `expect` und `expect_panic` gelten nur in `test`-Blöcken und sind dort eine Wirkung. stdout wird beim Programmende, vor jedem Lesen von stdin (§4.6), vor `time.sleep`, vor jedem `io.eprint` und vor der Meldung eines Abbruchs geschrieben, damit Eingabeaufforderungen und die Reihenfolge der Ausgabe stimmen.
+`print` ist ein Aufruf mit Ein-/Ausgabe und erfüllt damit R13, ebenso `assert`. `expect` und `expect_panic` gelten nur in `test`-Blöcken und sind dort eine Wirkung. stdout wird beim Programmende, vor jedem Lesen von stdin (§4.6), vor `time.sleep`, vor dem Start eines Programms (§4.6e), vor jedem `io.eprint` und vor der Meldung eines Abbruchs geschrieben, damit Eingabeaufforderungen und die Reihenfolge der Ausgabe stimmen.
 
 ### 4.2 `str` und `rune`
 
@@ -4966,6 +4966,97 @@ void main() {
 
 ```
 0.500 1024 NaN
+```
+
+### 4.6e `process`
+
+`use std.process` lädt das Modul, das andere Programme startet (R16). Ein Aufruf startet das Programm, wartet auf sein Ende und liefert seine Ausgabe als Text. Programme im Hintergrund und Ausgabe, während das Programm noch läuft, gibt es nicht.
+
+```text
+struct Command {
+    []str args
+    str input = ""
+    int limit = 0
+}
+
+struct Output {
+    str stdout
+    str stderr
+}
+
+enum Err {
+    NotFound(str program)
+    NoPermission(str program)
+    Failed(int code, Output output)
+    Killed(int signal, Output output)
+    TimedOut(Output output)
+    InvalidUtf8(str program)
+    Other(str program, str reason)
+}
+```
+
+| Signatur | Verhalten | Wirkung |
+|---|---|---|
+| `str!process.Err process.run([]str args)` | startet `args[0]` mit den übrigen Argumenten, ohne Eingabe und ohne Frist, und liefert, was es auf stdout schrieb. Was ein erfolgreiches Programm auf stderr schrieb, steht danach auf dem eigenen stderr, mit einem Zeilenumbruch am Ende | startet ein Programm |
+| `process.Output!process.Err Command.run()` | dasselbe mit Eingabe und Frist; liefert beide Ausgaben | startet ein Programm |
+
+**Das Programm.** `args[0]` ohne `/` wird in den Ordnern von `PATH` gesucht (ohne `PATH` in `/bin` und `/usr/bin`; ein leerer Eintrag ist der Arbeitsordner), sonst ist es ein Pfad. Die Argumente kommen an, wie sie sind: keine Shell liest sie, auch nicht ersatzweise für eine Datei ohne `#!`-Zeile. Umgebung und Arbeitsordner sind die eigenen. Argumente kann jeder auf dem Rechner lesen; ein Geheimnis gehört in `input`.
+
+**Eingabe und Ausgabe.** `input` steht dem Programm auf stdin zur Verfügung. Ist es leer, ist stdin leer, nie die Eingabe des eigenen Programms. Schreiben und Lesen geschehen gleichzeitig: keine Menge an Ein- und Ausgabe lässt den Aufruf hängen. Liest das Programm seine Eingabe nicht zu Ende, ist das kein Fehler. Außer stdin, stdout und stderr erbt das Programm keine offene Datei. Was mit `print` geschrieben wurde, ist vor dem Start ausgegeben.
+
+**Ende.** Der Aufruf endet mit dem gestarteten Programm. Hat dieses selbst Programme gestartet, die noch laufen und seine Ausgabe offen halten, wartet er nicht auf sie: er liefert, was bis dahin da ist. Jedes andere Ende als der Exit-Code 0 ist ein Fehler:
+
+| Fehler | Ursache |
+|---|---|
+| `NotFound(program)` | es gibt das Programm nicht. Das meldet der Start selbst; ein Programm, das mit 127 endet, ist `Failed(127, …)` |
+| `NoPermission(program)` | das Betriebssystem erlaubt den Start nicht, oder es ist ein Ordner |
+| `Failed(code, output)` | Exit-Code ungleich 0, mit beiden Ausgaben |
+| `Killed(signal, output)` | ein Signal beendete das Programm |
+| `TimedOut(output)` | die Frist lief ab; `output` ist, was bis dahin kam |
+| `InvalidUtf8(program)` | eine der Ausgaben ist kein gültiges UTF-8, gleich wie das Programm endete. Ein letztes Zeichen, das durch `Killed` oder `TimedOut` nur zum Teil ankam, fehlt dagegen ohne Fehler |
+| `Other(program, reason)` | alles andere: eine leere Liste (`program` ist dann leer), ein NUL-Zeichen in einem Argument (nie ein Abschneiden), ein fehlender Interpreter hinter `#!`, zu viele Prozesse oder offene Dateien |
+
+**Frist.** `limit` ist eine Zeit in Nanosekunden (§4.6b) ab dem Start; 0 heißt ohne Frist, negativ bricht ab: `run: a limit of -1 nanoseconds is less than 0`. Mit Frist läuft das Programm in einer eigenen Prozessgruppe. Läuft sie ab, beendet `SIGKILL` die ganze Gruppe, also auch, was das Programm gestartet hat; nur wer sich selbst eine andere Gruppe gegeben hat, bleibt. Endet das Programm vor der Frist, wird nichts beendet. Ohne Frist bleibt das Programm in der Gruppe des eigenen: Strg+C erreicht beide, und es kann am Terminal nach einem Passwort fragen. Mit Frist kann es das nicht.
+
+**Stirbt das eigene Programm**, auch durch einen Abbruch oder `SIGKILL`, beendet Linux das gestartete mit `SIGKILL`. Das gilt nicht für Programme, die das gestartete selbst gestartet hat, und nicht für solche, die beim Start andere Rechte bekommen (`sudo` und andere mit setuid, setgid oder Capabilities). Auf anderen Systemen gilt es gar nicht.
+
+**Signale.** Das Programm startet ohne gesperrte Signale, und `SIGPIPE` beendet es wie üblich. Was das eigene Programm sonst ignoriert, ignoriert auch das gestartete (`nohup`).
+
+```dif
+use std.process
+use std.time
+
+void main() {
+	process.Command sort = process.Command{args: ["sort", "-r"], input: "b\na\nc\n", limit: 10 * time.SECOND}
+	print(sort.run())
+	print(process.run(["printf", "%s|", "a b", "$HOME"]))
+	print(process.run(["no-such-program"]))
+	switch process.run(["sh", "-c", "echo broken >&2; exit 3"]) {
+	case ok text: print(text)
+	case err Failed(code, output): print("{code}: {output.stderr.trim_end()}")
+	case err e: print(e)
+	}
+}
+```
+
+```
+ok(Output{stdout: "c\nb\na\n", stderr: ""})
+ok("a b|$HOME|")
+err(Err.NotFound("no-such-program"))
+3: broken
+```
+
+```dif error R13
+use std.process
+
+void main() {
+	process.run(["true"])
+}
+```
+
+```
+main.dif:4:2: error[R13]: result of `process.run(["true"])` is never used
+  hint: use it with try, ?? or switch, or discard it explicitly with `_ = process.run(["true"])`
 ```
 
 ### 4.7 Listen mit Funktionsargument (Teil 2d)

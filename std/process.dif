@@ -1,0 +1,61 @@
+use std.io
+use std.os
+
+pub struct Command {
+	[]str args
+	str input = ""
+	int limit = 0
+}
+
+pub struct Output {
+	str stdout
+	str stderr
+}
+
+pub enum Err {
+	NotFound(str program)
+	NoPermission(str program)
+	Failed(int code, Output output)
+	Killed(int signal, Output output)
+	TimedOut(Output output)
+	InvalidUtf8(str program)
+	Other(str program, str reason)
+}
+
+pub str!Err run([]str args) {
+	Output output = try Command{args}.run()
+	if output.stderr != "": io.eprint(without_last_newline(output.stderr))
+	return output.stdout
+}
+
+Output!Err Command.run() {
+	if self.limit < 0: os.panic("run: a limit of {self.limit} nanoseconds is less than 0")
+	switch os.process_run(self.args, self.input, self.limit) {
+	case ok parts: return result(parts)
+	case err e: return err not_run(e)
+	}
+}
+
+// `parts`: how the program ended, the number that belongs to it, its two outputs.
+Output!Err result([]str parts) {
+	int number = parts[1].parse_int() ?? 0
+	Output output = Output{stdout: parts[2], stderr: parts[3]}
+	switch parts[0] {
+	case "signal": return err Killed(number, output)
+	case "limit": return err TimedOut(output)
+	default: return if number == 0: output else: err Failed(number, output)
+	}
+}
+
+Err not_run(io.IoErr e) {
+	switch e {
+	case NotFound(program): return NotFound(program)
+	case NoPermission(program): return NoPermission(program)
+	case InvalidUtf8(program): return InvalidUtf8(program)
+	case Other(program, reason): return Other(program, reason)
+	}
+}
+
+str without_last_newline(str text) {
+	return if text.ends_with("\n"): text.slice(0, text.len() - 1) else: text
+}
