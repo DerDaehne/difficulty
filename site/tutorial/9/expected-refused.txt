@@ -1,0 +1,5 @@
+Rob listens: move 3, charge, say hello, memory, ask why, quit
+> Let me think.
+The service does not accept the key in ROB_KEY.
+> Rob is at 1, battery 9
+> 

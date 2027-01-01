@@ -1,0 +1,3 @@
+ask how many legs do you have?
+move 1
+quit

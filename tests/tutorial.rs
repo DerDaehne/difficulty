@@ -7,7 +7,7 @@ use std::process::Stdio;
 
 mod dif_command;
 
-const CHAPTERS: [&str; 6] = ["1", "2", "3", "4", "5", "6"];
+const CHAPTERS: [&str; 9] = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
 fn chapter_file(chapter: &str, name: &str) -> PathBuf {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -21,10 +21,19 @@ fn program_folder(chapter: &str) -> PathBuf {
     folder
 }
 
-/// What the command prints; it has to succeed without a word on stderr.
+/// What the command prints; it has to succeed without a word on stderr. site/tutorial/curl takes the place of curl.
 fn output(folder: &Path, args: &[&str], typed: Stdio) -> String {
+    let path = std::env::var("PATH").unwrap();
     let mut dif = dif_command::dif();
     let out = dif.args(args).current_dir(folder).stdin(typed);
+    let out = out
+        .env(
+            "PATH",
+            format!("{}:{path}", chapter_file(".", "").display()),
+        )
+        .env("ROB_ADDRESS", "https://ai.example/v1/chat/completions")
+        .env("ROB_MODEL", "name-of-the-model")
+        .env_remove("ROB_KEY");
     let out = out.output().unwrap();
     let err = String::from_utf8_lossy(&out.stderr);
     assert_eq!((&*err, out.status.code()), ("", Some(0)), "{args:?}");
@@ -63,9 +72,10 @@ fn tutorial_programs_answer_the_typed_lines() {
 
 #[test]
 fn tutorial_tests_pass() {
-    for chapter in ["5", "6"] {
+    for (chapter, passed) in [("5", 4), ("6", 4), ("7", 4), ("8", 4), ("9", 8)] {
         let folder = program_folder(chapter);
         let result = output(&folder, &["test"], Stdio::null());
-        assert_eq!(result, "test result: 4 passed, 0 failed\n", "{chapter}");
+        let expected = format!("test result: {passed} passed, 0 failed\n");
+        assert_eq!(result, expected, "{chapter}");
     }
 }

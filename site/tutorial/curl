@@ -1,0 +1,12 @@
+#!/bin/sh
+# Stands in for curl when the page is built and in the tests: they need no network and no key.
+case "$(cat)" in
+*'Bearer wrong'*)
+	echo 'curl: (22) The requested URL returned error: 401' >&2
+	exit 22 ;;
+*'nowhere.example'*)
+	echo 'curl: (6) Could not resolve host: nowhere.example' >&2
+	exit 6 ;;
+*)
+	printf '%s\n' '{"object": "chat.completion", "choices": [{"index": 0, "message": {"role": "assistant", "content": "Air scatters blue light more than red light.\nSo blue reaches you from the whole sky."}, "finish_reason": "stop"}]}' ;;
+esac
