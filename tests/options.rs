@@ -78,16 +78,15 @@ fn a_fixed_call_runs_and_prints_what_it_means() {
     }
 }
 
+/// Moved by a fix, the values of `f(5, 6)` would change places.
 #[test]
-fn an_argument_behind_an_option_of_the_declaration_moves_in_front_of_it() {
-    let wrong = "int f(int a = 1, int b, int c = 2, int d): a + b * 10 + c * 100 + d * 1000\n\nvoid main(): print(f(5, 6))\n";
-    let (fixed, left, n) = dif::fix_source("main.dif", wrong, false);
-    assert!(
-        fixed.starts_with("int f(int b, int d, int a = 1, int c = 2): "),
-        "{fixed}"
-    );
-    assert_eq!((left, n), (vec![], 1));
-    assert_eq!(run(&fixed).0, "6251\n");
+fn an_argument_behind_an_option_of_the_declaration_is_one_message_without_a_fix() {
+    for call in ["f(5, 6)", "f(5)", "f(6, a: 5)"] {
+        let wrong = format!("int f(int a = 1, int b): a - b\n\nvoid main(): print({call})\n");
+        let (fixed, left, n) = dif::fix_source("main.dif", &wrong, false);
+        let ids: Vec<&str> = left.iter().map(|d| d.id).collect();
+        assert_eq!((fixed, ids, n), (wrong, vec!["R25.option_order"], 0));
+    }
 }
 
 #[test]

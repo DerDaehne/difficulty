@@ -466,7 +466,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R25.named_argument` | ja | `…` is an argument of `…`, so its value stands without the name (`…` is a function value, which cannot take an argument by name) (this call cannot take an argument by name) |
 | `R25.no_options` |  | `…` has a default, but … has no options |
 | `R25.option_first` | ja | `…` is an argument of `…`, but its value stands behind the option `…:` |
-| `R25.option_order` | ja | the argument `…` of `…` stands behind the option `…` |
+| `R25.option_order` |  | the argument `…` of `…` stands behind the option `…` |
 | `R25.option_twice` |  | the option `…` is given twice, first at … |
 | `R25.option_without_name` | ja | `…` is an option of `…`, so its value needs the name (this value is an option of `…`, so it needs the name of one) |
 | `R25.unknown_option` |  | `…` has no option `…` |
@@ -3292,7 +3292,7 @@ main.dif:3:8: error[R6]: `xs` is changed but never read afterwards
 
 **Meldungen zur Deklaration**, je eine:
 
-- `R25.option_order` am Argument, das hinter einer Option steht. Hinweis und Fix: die Parameterliste mit den Argumenten zuerst.
+- `R25.option_order` am Argument, das hinter einer Option steht. Der Hinweis ist die Parameterliste mit den Argumenten zuerst, ohne Fix: In Aufrufen ohne Namen tauschten die Werte sonst ihre Plätze. Aufrufe dieser Funktion melden nichts weiter.
 - `R25.mut_option` am `mut` eines Parameters mit Vorgabe. Aufrufe, die diese Option setzen, melden nichts weiter.
 - `R25.default_reads_param` am Namen eines Parameters oder an `self` in einer Vorgabe.
 - `R25.default_effect` an einem Aufruf mit Wirkung in einer Vorgabe.
@@ -3307,7 +3307,7 @@ main.dif:3:8: error[R6]: `xs` is changed but never read afterwards
 - `R25.option_twice` am zweiten Namen derselben Option.
 - Fehlt ein Argument, ist es `R8.arg_count` am Aufruf; hat die Funktion Optionen, nennt die Meldung das Argument, das fehlt.
 
-Ein Fix, der die Liste neu schreibt (`option_order`, `option_first`), fällt weg, wenn sie über mehrere Zeilen geht oder einen Kommentar enthält.
+Der Fix von `option_first` fällt weg, wenn die Liste über mehrere Zeilen geht oder einen Kommentar enthält.
 
 ```dif
 const int PORT = 443

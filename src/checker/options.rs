@@ -102,13 +102,8 @@ impl<'a> Checker<'a> {
             late.name, f.params[first].name
         );
         let hint = format!("arguments come first: {name}({})", flat(&list));
-        let mut d = Diag::new("R25.option_order", late.pos, msg).hint(hint);
-        if let [from, .., to] = &f.params[..] {
-            let (from, to) = (start_of(from), end_of(to));
-            if !has_layout(self.span(from, to)) {
-                d = d.fix(from, to, list);
-            }
-        }
+        // No fix: in a call without names, the values would change places.
+        let d = Diag::new("R25.option_order", late.pos, msg).hint(hint);
         self.diags.push(d);
     }
 
@@ -168,6 +163,9 @@ impl<'a> Checker<'a> {
         tys: &[(Ty, bool, String)],
     ) -> Option<Given<'a>> {
         let call = Called::new(name, f, e, args);
+        if call.arguments.last() > call.options.first() && !call.options.is_empty() {
+            return None; // reported at the declaration
+        }
         let types: Vec<Ty> = call.arguments.iter().map(|&k| tys[k].0).collect();
         let is_param = |a: &Expr| matches!(&a.kind, ExprKind::Named(n, _) if f.params.iter().any(|p| p.name == *n));
         if !args.iter().any(is_param) && self.literal_without_types(Ty::Err, name, &types, args) {
