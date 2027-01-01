@@ -1412,12 +1412,7 @@ impl<'a> Emitter<'a> {
                 Decl::Func(f) if hidden(f) => {}
                 Decl::Func(f) if f.header.is_some() => protos.push_str(&self.extern_fn(f)),
                 Decl::Func(f) => {
-                    // `-Wunused-function` reports a static function that nobody calls
-                    let linkage = match self.linkage(f) {
-                        "" => "",
-                        _ => "static __attribute__((unused)) ",
-                    };
-                    let _ = writeln!(protos, "{linkage}{};", self.header(f));
+                    let _ = writeln!(protos, "{}{};", self.linkage(f), self.header(f));
                 }
                 Decl::Const(v) => {
                     let (t, name) = self.names.consts[v.name.as_str()].clone();

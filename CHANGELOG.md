@@ -9,6 +9,8 @@ you; what is left, the compiler reports with a hint.
 
 - Turning an `f64` into text is 30 times faster and more: about 0.1 µs per number instead of 2 to 20 µs. The text is the same.
   `print`, `"{x}"` and `json.encode` all gain.
+- Programs built with `dif build` are faster where they call small functions or write into lists: a prime sieve takes about
+  half the time. Larger programs also get smaller and build faster.
 
 ## 0.3.0
 

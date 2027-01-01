@@ -14,7 +14,7 @@ Rechner: x86_64, AMD Ryzen 7 7800X3D, Linux, gcc 16.2.0, `dif` als Release-Build
 | `dif check`, 10 000 Zeilen | < 100 ms | 10 ms (11 003 Zeilen, 1 000 Funktionen) | ja |
 | `dif run hello.dif` (gcc) | < 300 ms | 46 ms | ja |
 | Compiler-Binary `dif` | ≤ 5 MB | 680 912 B (0,65 MB) | ja |
-| fib(38) gegen C `-O2` (ohne Prüfung) | ≤ 1,5× | gcc 16.2: 77 ms gegen 46 ms = 1,7× (Abschnitt „Überlauf nennt die Werte“); clang 21: 140–154 ms gegen 84–93 ms = 1,6–1,8× | nein |
+| fib(38) gegen C `-O2` (ohne Prüfung) | ≤ 1,5× | gcc 16.2: 21 ms gegen 41 ms = 0,5× (Abschnitt „Funktionen mit `static`“); clang 21, vor dieser Änderung: 140–154 ms gegen 84–93 ms = 1,6–1,8× | gcc ja, clang nicht neu gemessen |
 | `kino`-Binary (`examples/kino.dif`, x86_64, dynamisch gegen libc, gestrippt) | ≤ 64 KB | 59 784 B (58,4 KB) | ja |
 | `llms.txt` | ≤ 24 KB | 21214 B | ja |
 | Agenten-pass@1 (Abschnitt „Agenten-Messung 1“) | ≥ Python | Haiku 4/5 gegen 4/5, Sonnet 4/5 gegen 5/5 | Haiku ja, Sonnet nein |
@@ -513,3 +513,48 @@ Funktionen mit rund 10 500 Zeilen, dieselbe Maschine unter Last, 15 Läufe mit `
 
 Umgeschriebenes wird noch einmal geprüft, bevor es angeordnet wird; das kostet die Zeit in der
 dritten Zeile.
+
+## Funktionen mit `static`, Schreiben in Listen ohne Aufruf
+
+`dif build` legt das ganze Programm in eine C-Datei. Seine Funktionen sind dort jetzt `static`, also
+darf gcc sie umformen und weglassen, was niemand ruft. `xs[i] = v` und `xs.pop()` rufen die Runtime
+nur noch, wenn die Liste geteilt ist. Ryzen 7 7800X3D, gcc 16.2.0, `-O2`, Wanduhr eines ganzen
+Prozesses, neun abwechselnde Läufe, andere Arbeit auf dem Rechner (Last etwa 2), Bestwert (Median)
+in ms:
+
+| Programm | vorher | nachher | C |
+|---|---|---|---|
+| `bench/fib.dif`, fib(38) | 135,8 (137,0) | 20,9 (21,7) | 41,0 (41,3) |
+| `bench/sieve.dif`, bis 20 000 000 | 107,1 (109,5) | 57,5 (58,2) | 44,6 (45,8) |
+| `bench/wc.dif` über 10 MB | 58,0 (59,3) | 52,0 (53,3) | 23,1 (24,3) |
+| `bench/orbit.dif` | 236,6 (236,8) | 236,7 (237,1) | 236,4 (237,0) |
+| `bench/push.dif` | 5,3 (5,7) | 5,3 (5,7) | – |
+
+| `dif build`, sieben Läufe | ms vorher | ms nachher | Bytes vorher | Bytes nachher |
+|---|---|---|---|---|
+| `examples/kino.dif` | 814 | 804 | 63 640 | 59 544 |
+| `site/tutorial/9/robot.dif` | 2 459 | 1 976 | 194 904 | 153 944 |
+
+- Der Gewinn bei fib hängt am Muster: gcc rollt die Rekursion aus. Er sagt wenig über andere Programme.
+- `main` bleibt sichtbar. Als `static` zöge gcc es in das `main` von C und behandelte alles, was nur
+  von dort gerufen wird, wie Code, der einmal läuft: fib brauchte damit wieder 132 ms.
+- Dieselbe Prüfung vor dem Aufruf bringt bei Maps nichts (78,9 gegen 78,3 ms), bei `swap` 3 % und
+  bei `pop` 23 % (209 gegen 161 ms); geändert ist nur `pop`.
+- `-O3` lohnt nicht: kaum Gewinn, rund 20 % längeres Übersetzen, größere Programme.
+- **Ältere Zahlen für fib und das Primzahlsieb sind mit diesen nicht vergleichbar.** Der Compiler von
+  damals erzeugt für fib dieselbe Maschinensprache und braucht heute ebenso 135 ms statt 77 ms.
+
+Wo die Wortzählung ihre Zeit lässt, gemessen an Programmen, die Schritt für Schritt wachsen (Bestwert
+aus neun Läufen, ms; C kennt zwei der Schritte nicht):
+
+| bis zu diesem Schritt | dif | C |
+|---|---|---|
+| Text einlesen (dif: in Zeilen) | 8,9 | 5,3 |
+| Zeichen prüfen, Wörter erkennen (C: auch klein schreiben und hashen) | 21,5 | 16,7 |
+| Wort als Text aufbauen | 28,0 | – |
+| `lower()` | 39,0 | – |
+| in der Map zählen | 44,9 | – |
+| sortieren und ausgeben | 51,9 | 22,4 |
+
+C schreibt im Lesepuffer klein und merkt sich Zeiger; dif baut je Wort einen Text (6,5 ms) und mit
+`lower()` einen zweiten (11 ms). Das ist gut die Hälfte des Abstands.

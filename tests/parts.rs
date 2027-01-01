@@ -274,7 +274,7 @@ fn one_file_keeps_its_functions_to_itself_and_compiles_without_a_warning() {
     let starts = function_starts(&whole);
     assert_eq!(starts.len(), 5, "{starts:?}");
     for start in starts {
-        let is_main = start == "void d_main(void) {";
+        let is_main = start.contains("d_main(");
         assert_eq!(start.starts_with("static "), !is_main, "{start}");
     }
     let dir = Dir::new("static");
