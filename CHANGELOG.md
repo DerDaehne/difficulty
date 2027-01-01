@@ -5,6 +5,13 @@ you; what is left, the compiler reports with a hint.
 
 ## Unreleased
 
+**The standard library**
+
+- `std.cli` reads the command line into a struct and writes the help: `Options options = cli.options()`. A field without a default
+  is an argument, one with a default is an option: `int max_size = 10` is `--max-size 5`. The comments above the fields are the
+  text of `--help`. A wrong call ends with exit code 2 and one line that names the way out: ``there is no option `--lmit`; did
+  you mean `--limit`?`` A field that no command line can fill is an error when you compile.
+
 **Messages**
 
 - `elif` in an `if` used as a value now gets the same message as in a statement, and `dif fix` writes `else if`.

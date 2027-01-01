@@ -1,14 +1,9 @@
-//! How `std.json` learns the fields of a type: a program has no reflection, so the compiler writes
-//! the bodies of `read[T]` and `put[T]` for each type a program decodes or encodes, in difficulty.
-//! They are checked like any other text and only call what `std/json.dif` has. Types stand in them
-//! as `T0` (the type itself), `T1`, …, which the driver replaces by their keys.
+//! How `std.json` learns the fields of a type: the bodies of `read[T]` and `put[T]`
+//! (`derive.rs`).
 
+use super::derive::Writer;
 use super::*;
-use crate::generics::{Derived, NoForm};
-
-/// The function bodies that `json.rs` writes instead of copying the ones in `std/json.dif`.
-const READ: &str = "read";
-const PUT: &str = "put";
+use crate::generics::NoForm;
 
 /// Why a type cannot be JSON.
 enum Reason {
@@ -19,28 +14,6 @@ enum Reason {
     Other,
 }
 
-struct Writer {
-    text: String,
-    env: Vec<(String, String)>,
-}
-
-impl Writer {
-    fn line(&mut self, depth: usize, line: impl AsRef<str>) {
-        self.text.push_str(&"\t".repeat(depth));
-        self.text.push_str(line.as_ref());
-        self.text.push('\n');
-    }
-
-    fn name(&mut self, key: String) -> String {
-        if let Some((name, _)) = self.env.iter().find(|e| e.1 == key) {
-            return name.clone();
-        }
-        let name = format!("T{}", self.env.len());
-        self.env.push((name.clone(), key));
-        name
-    }
-}
-
 /// A field of a struct or a value of a variant.
 struct Part<'a> {
     name: &'a str,
@@ -49,59 +22,6 @@ struct Part<'a> {
 }
 
 impl<'a> Checker<'a> {
-    pub(super) fn is_json_work(&self, module: usize, name: &str) -> bool {
-        self.whole.files.list[module].std == Some("json") && (name == READ || name == PUT)
-    }
-
-    /// The instance `name[t]` of file `module` if the compiler writes it.
-    pub(super) fn derived(&mut self, module: usize, name: &str, t: Ty) -> Option<Derived> {
-        if !self.is_json_work(module, name) || self.is_hidden(t, 0) {
-            return None;
-        }
-        // the file of the type names it as the program does, `std.json` would not
-        let asker = self.cur_mod;
-        if let Ty::Named(id) = t {
-            self.cur_mod = self.module_of_type(id);
-        }
-        let no_form = self.no_json_form(t);
-        self.cur_mod = asker;
-        if let Some(no_form) = no_form {
-            return Some(Derived::NoForm(no_form));
-        }
-        let mut w = Writer {
-            text: String::new(),
-            env: Vec::new(),
-        };
-        let own = w.name(self.tk(t));
-        if name == READ {
-            w.line(
-                0,
-                format!("{own}!Err read(mut Reader reader, int depth) {{"),
-            );
-            self.write_read(&mut w, t);
-        } else {
-            w.line(0, format!("void put(mut str out, {own} value) {{"));
-            self.write_put(&mut w, t);
-        }
-        w.line(0, "}");
-        Some(Derived::Body {
-            text: w.text,
-            env: w.env,
-        })
-    }
-
-    /// Does a part of `t` still wait for an instance, or has it an error of its own?
-    pub(super) fn has_open_part(&self, t: Ty) -> bool {
-        let Ty::Named(id) = t else { return false };
-        match &self.types[id as usize].kind {
-            Kind::Struct(fields) => fields.iter().any(|f| f.ty == Ty::Err),
-            Kind::Enum(variants) => {
-                let mut values = variants.iter().flat_map(|v| &v.fields);
-                values.any(|f| f.0 == Ty::Err)
-            }
-        }
-    }
-
     fn is_json_value(&self, t: Ty) -> bool {
         let Ty::Named(id) = t else { return false };
         let file = &self.whole.files.list[self.module_of_type(id)];
@@ -110,10 +30,12 @@ impl<'a> Checker<'a> {
 
     // ---- what has no form ----
 
-    fn no_json_form(&self, t: Ty) -> Option<NoForm> {
+    pub(super) fn no_json_form(&self, t: Ty) -> Option<NoForm> {
         if let Some((part, reason)) = self.bad_part(t) {
             let why = self.why(part, &reason);
             return Some(NoForm {
+                id: "R28.no_json_form",
+                at: None,
                 msg: format!("{} has no JSON form: {why}", self.code(t)),
                 hint: self.way_out(part, &reason),
             });
@@ -133,6 +55,8 @@ impl<'a> Checker<'a> {
         let (what, ty, (part, reason)) = parts.into_iter().find_map(bad)?;
         let (is, why) = (self.code(ty), self.why(part, &reason));
         Some(NoForm {
+            id: "R28.no_json_form",
+            at: None,
             msg: format!("`{owner}` has no JSON form: {what} is {is}, and {why}"),
             hint: self.way_out(part, &reason),
         })
@@ -190,7 +114,7 @@ impl<'a> Checker<'a> {
 
     // ---- read ----
 
-    fn write_read(&self, w: &mut Writer, t: Ty) {
+    pub(super) fn write_read(&self, w: &mut Writer, t: Ty) {
         let value = match t {
             Ty::Bool => "reader.flag()".into(),
             Ty::Str => "reader.words()".into(),
@@ -352,7 +276,7 @@ impl<'a> Checker<'a> {
 
     // ---- put ----
 
-    fn write_put(&self, w: &mut Writer, t: Ty) {
+    pub(super) fn write_put(&self, w: &mut Writer, t: Ty) {
         let line = match t {
             Ty::Str => "write_string(mut out, value)",
             Ty::Rune => "write_string(mut out, str(value))",

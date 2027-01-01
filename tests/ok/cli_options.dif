@@ -1,0 +1,105 @@
+use std.cli
+
+enum Mode {
+	Fast
+	VerySlow
+}
+
+struct Options {
+	?str name
+	[]int many = []
+	u64 big = 7
+	i8 small = 0
+	f64 x = 0.5
+	str text = ""
+	Mode mode = Fast
+	bool on = false
+	bool off = true
+	?bool both = none
+	str type_ = "t"
+}
+
+struct Files {
+	Mode mode
+	i16 count
+	[]f64 sizes
+}
+
+// The program has another name in each test that runs it.
+str nameless(str message) {
+	Options!cli.Err help = cli.parse(["-h"])
+	switch help {
+	case err Help(text): return message.replace(text.split(" ")[1] + " ", "main ")
+	default: return message
+	}
+}
+
+void show([]str args) {
+	Options!cli.Err read = cli.parse(args)
+	switch read {
+	case ok options: print("{args} {options}")
+	case err Help(text): print("{args} help")
+	case err Wrong(message): print("{args} {nameless(message)}")
+	}
+}
+
+void files([]str args) {
+	Files!cli.Err read = cli.parse(args)
+	switch read {
+	case ok found: print("{args} {found}")
+	case err e: print("{args} {nameless(e.text())}")
+	}
+}
+
+void main() {
+	show([])
+	show(["--many", "1", "--many=2", "-5"])
+	show([""])
+	show(["-"])
+	show(["--text="])
+	show(["--text", ""])
+	show(["--text=a=b"])
+	show(["--text=--on"])
+	show(["--text", "--on"])
+	show(["--text"])
+	show(["--small", "--"])
+	show(["--big="])
+	show(["--big", "18446744073709551615"])
+	show(["--big", "18446744073709551616"])
+	show(["--big", "-1"])
+	show(["--small", "-128"])
+	show(["--small", "-129"])
+	show(["--small", "99999999999999999999"])
+	show(["--small", "1.5"])
+	show(["--small", "1", "--small", "1"])
+	show(["--x", "-1e3"])
+	show(["--x", "NaN"])
+	show(["--x", "1e999"])
+	show(["--mode", "very-slow"])
+	show(["--mode", "very-slwo"])
+	show(["--mode", "x"])
+	show(["--on", "--no-off", "--no-both"])
+	show(["--on", "--on"])
+	show(["--on=true"])
+	show(["--off"])
+	show(["--no-on"])
+	show(["--both", "--no-both"])
+	show(["--type", "x"])
+	show(["--", "--on"])
+	show(["--on", "--", "--"])
+	show(["a", "--", "--", "b"])
+	show(["--nmae"])
+	show(["-big", "1"])
+	show(["-v"])
+	show(["--on", "x", "-h"])
+	show(["--unknown", "--help"])
+	show(["--", "--help"])
+	show(["--\u{1b}[31m"])
+	show(["--\u{9b}31m\u{202e}\n\"\\"])
+	show(["--small", "é".repeat(61)])
+	files(["fast", "-3", "-.5", "2"])
+	files(["fast", "3"])
+	files(["fast"])
+	files(["3", "fast"])
+	files(["fast", "3", "x"])
+}

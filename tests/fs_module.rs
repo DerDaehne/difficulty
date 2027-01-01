@@ -347,7 +347,7 @@ fn the_example_shows_the_largest_files_first() {
     }
     symlink("..", dir.join("t/sub/up")).unwrap();
     let want = "         300  t/sub/large\n          20  t/middle\n";
-    let out = example(&dir, "largest", &["t", "2"]);
+    let out = example(&dir, "largest", &["t", "--limit", "2"]);
     assert_eq!(out, (want.into(), String::new(), Some(0)));
     let gone = "error: gone was not found: no such file or folder\n";
     let out = example(&dir, "largest", &["gone"]);

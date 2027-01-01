@@ -1,0 +1,16 @@
+pub enum Format {
+	PlainText
+	Json
+}
+
+// Two values of one type.
+pub struct Pair[T] {
+	// the first one
+	T first
+	// the other one
+	T second
+	// how to write them
+	Format format = Json
+}
+
+pub typedef Pair[int] Numbers

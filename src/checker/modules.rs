@@ -328,10 +328,10 @@ impl<'a> Checker<'a> {
         self.name_types_of_derived();
     }
 
-    /// The bodies that the compiler writes for `std.json` name types by their keys.
+    /// The bodies that the compiler writes name types by their keys.
     fn name_types_of_derived(&mut self) {
         let whole = self.whole;
-        if whole.files.list[self.cur_mod].std != Some("json") {
+        if !self.has_derived_bodies(self.cur_mod) {
             return;
         }
         let derived = whole.copies.iter().filter(|c| c.derived);

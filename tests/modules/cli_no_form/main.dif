@@ -1,0 +1,53 @@
+use std.cli
+use std.process
+
+enum Color {
+	Red
+	RED
+}
+
+enum Shape {
+	Square(int side)
+}
+
+struct Point {
+	int x
+}
+
+struct Types {
+	map[str]int counts = {}
+	bool json
+	?bool maybe
+	[]bool several = []
+	Color color = Red
+	Shape shape = Square(1)
+	Point point
+	rune letter = 'a'
+	str help = ""
+}
+
+struct Order {
+	?str first
+	str second
+	[]str rest
+	?int last
+	str end
+	bool json = false
+}
+
+struct Names {
+	bool cache = true
+	bool no_cache = false
+	str type_ = ""
+	str type = ""
+}
+
+void main() {
+	Types types = cli.options()
+	Order order = cli.options()
+	Names!cli.Err names = cli.parse([])
+	int number = cli.options()
+	process.Output output = cli.options()
+	process.Err other = cli.options()
+	print("{types} {order} {names} {number} {output} {other}")
+}

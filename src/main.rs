@@ -1,4 +1,5 @@
 use std::ffi::OsString;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::Instant;
@@ -494,7 +495,9 @@ fn run(args: &[String], program: &[OsString]) -> Result<ExitCode, ExitCode> {
     let status = make_program(&o.file, &exe).and_then(|new| {
         // the terminal is the program's from here on
         status_line::end();
-        let started = Command::new(&exe).args(program).spawn();
+        // the program calls itself by this name in its help (`std.cli`)
+        let name = Path::new(&o.file).file_stem().unwrap_or_default();
+        let started = Command::new(&exe).arg0(name).args(program).spawn();
         // only now: the user waits for the program, not for the store
         new.inspect(NewEntry::save);
         started.and_then(|mut child| child.wait()).map_err(|e| {

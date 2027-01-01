@@ -487,8 +487,10 @@ fn check_modules(
                 while let Some(copy) = (at.offset / stride).checked_sub(1) {
                     at = asked_at[copy as usize];
                 }
-                let d = Diag::new("R28.no_json_form", at, no_form.msg.clone());
-                without_form.push(d.hint(no_form.hint.clone()));
+                for n in no_form {
+                    let d = Diag::new(n.id, n.at.unwrap_or(at), n.msg.clone());
+                    without_form.push(d.hint(n.hint.clone()));
+                }
             }
             copies.push(generics::Written {
                 types: templates[module].opaque_args(&r),

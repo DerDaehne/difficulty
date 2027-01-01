@@ -1,0 +1,50 @@
+[] Options{name: none, many: [], big: 7, small: 0, x: 0.5, text: "", mode: Mode.Fast, on: false, off: true, both: none, type_: "t"}
+["--many", "1", "--many=2", "-5"] Options{name: some("-5"), many: [1, 2], big: 7, small: 0, x: 0.5, text: "", mode: Mode.Fast, on: false, off: true, both: none, type_: "t"}
+[""] Options{name: some(""), many: [], big: 7, small: 0, x: 0.5, text: "", mode: Mode.Fast, on: false, off: true, both: none, type_: "t"}
+["-"] Options{name: some("-"), many: [], big: 7, small: 0, x: 0.5, text: "", mode: Mode.Fast, on: false, off: true, both: none, type_: "t"}
+["--text="] Options{name: none, many: [], big: 7, small: 0, x: 0.5, text: "", mode: Mode.Fast, on: false, off: true, both: none, type_: "t"}
+["--text", ""] Options{name: none, many: [], big: 7, small: 0, x: 0.5, text: "", mode: Mode.Fast, on: false, off: true, both: none, type_: "t"}
+["--text=a=b"] Options{name: none, many: [], big: 7, small: 0, x: 0.5, text: "a=b", mode: Mode.Fast, on: false, off: true, both: none, type_: "t"}
+["--text=--on"] Options{name: none, many: [], big: 7, small: 0, x: 0.5, text: "--on", mode: Mode.Fast, on: false, off: true, both: none, type_: "t"}
+["--text", "--on"] `--text` needs a text behind it: `--text=…`
+["--text"] `--text` needs a text behind it: `--text=…`
+["--small", "--"] `--small` needs a whole number behind it: `--small=…`
+["--big="] `--big` needs a whole number, not `""`
+["--big", "18446744073709551615"] Options{name: none, many: [], big: 18446744073709551615, small: 0, x: 0.5, text: "", mode: Mode.Fast, on: false, off: true, both: none, type_: "t"}
+["--big", "18446744073709551616"] `--big` needs a whole number from 0 to 18446744073709551615, not `18446744073709551616`
+["--big", "-1"] `--big` needs a whole number from 0 to 18446744073709551615, not `-1`
+["--small", "-128"] Options{name: none, many: [], big: 7, small: -128, x: 0.5, text: "", mode: Mode.Fast, on: false, off: true, both: none, type_: "t"}
+["--small", "-129"] `--small` needs a whole number from -128 to 127, not `-129`
+["--small", "99999999999999999999"] `--small` needs a whole number from -128 to 127, not `99999999999999999999`
+["--small", "1.5"] `--small` needs a whole number, not `1.5`
+["--small", "1", "--small", "1"] `--small` is given twice
+["--x", "-1e3"] Options{name: none, many: [], big: 7, small: 0, x: -1000, text: "", mode: Mode.Fast, on: false, off: true, both: none, type_: "t"}
+["--x", "NaN"] `--x` needs a number in the range of f64, like 0.5, not `NaN`
+["--x", "1e999"] `--x` needs a number in the range of f64, like 0.5, not `1e999`
+["--mode", "very-slow"] Options{name: none, many: [], big: 7, small: 0, x: 0.5, text: "", mode: Mode.VerySlow, on: false, off: true, both: none, type_: "t"}
+["--mode", "very-slwo"] `--mode` needs fast or very-slow, not `very-slwo`; did you mean `very-slow`?
+["--mode", "x"] `--mode` needs fast or very-slow, not `x`
+["--on", "--no-off", "--no-both"] Options{name: none, many: [], big: 7, small: 0, x: 0.5, text: "", mode: Mode.Fast, on: true, off: false, both: some(false), type_: "t"}
+["--on", "--on"] `--on` is given twice
+["--on=true"] `--on` takes no value
+["--off"] `--off` is on by default; `--no-off` turns it off
+["--no-on"] there is no option `--no-on`; did you mean `--no-off`?
+["--both", "--no-both"] `--both` is given twice
+["--type", "x"] Options{name: none, many: [], big: 7, small: 0, x: 0.5, text: "", mode: Mode.Fast, on: false, off: true, both: none, type_: "x"}
+["--", "--on"] Options{name: some("--on"), many: [], big: 7, small: 0, x: 0.5, text: "", mode: Mode.Fast, on: false, off: true, both: none, type_: "t"}
+["--on", "--", "--"] Options{name: some("--"), many: [], big: 7, small: 0, x: 0.5, text: "", mode: Mode.Fast, on: true, off: true, both: none, type_: "t"}
+["a", "--", "--", "b"] `--` is one argument too many; usage: main [options] [name]
+["--nmae"] there is no option `--nmae`; `main --help` shows all options
+["-big", "1"] there is no option `-big`; did you mean `--big`?
+["-v"] there is no option `-v`; `main --help` shows all options
+["--on", "x", "-h"] help
+["--unknown", "--help"] help
+["--", "--help"] Options{name: some("--help"), many: [], big: 7, small: 0, x: 0.5, text: "", mode: Mode.Fast, on: false, off: true, both: none, type_: "t"}
+["--\u{1b}[31m"] there is no option `"--\u{1b}[31m"`; `main --help` shows all options
+["--31m‮\n\"\\"] there is no option `"--\u{9b}31m\u{202e}\n\"\\"`; `main --help` shows all options
+["--small", "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"] `--small` needs a whole number, not `éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé…`
+["fast", "-3", "-.5", "2"] the argument `sizes` needs a number in the range of f64, like 0.5, not `-.5`
+["fast", "3"] Files{mode: Mode.Fast, count: 3, sizes: []}
+["fast"] the argument `count` is missing; usage: main <mode> <count> [sizes...]
+["3", "fast"] the argument `mode` needs fast or very-slow, not `3`
+["fast", "3", "x"] the argument `sizes` needs a number in the range of f64, like 0.5, not `x`

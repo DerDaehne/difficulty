@@ -1583,7 +1583,7 @@ impl<'a> Checker<'a> {
         let args = self.arg_keys((module, &name), tys, pos)?;
         let key = format!("{name}[{}]", args.join(","));
         let found = self.fn_of_key(module, &key);
-        if found.is_none() && self.is_json_work(module, &name) && self.has_open_part(tys[0]) {
+        if found.is_none() && self.is_derived(module, &name) && self.has_open_part(tys[0]) {
             return None;
         }
         if found.is_none() && !self.void_type_arg(&name, tparams, tys, pos) {

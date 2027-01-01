@@ -1,0 +1,120 @@
+//! Functions of the standard library that depend on what a type is made of: a program has no
+//! reflection, so the compiler writes their bodies for each type, in difficulty. They are checked
+//! like any other text and only call what the file of the library has. Types stand in them as `T0`
+//! (the type itself), `T1`, …, which the driver replaces by their keys.
+
+use super::*;
+use crate::generics::Derived;
+
+/// The modules with functions whose body the compiler writes.
+const MODULES: [&str; 2] = ["cli", "json"];
+
+/// A function whose body the compiler writes instead of copying the one in `std/*.dif`.
+#[derive(Clone, Copy)]
+enum Work {
+    JsonRead,
+    JsonPut,
+    CliFill,
+    CliConverted,
+}
+
+#[derive(Default)]
+pub(super) struct Writer {
+    text: String,
+    env: Vec<(String, String)>,
+}
+
+impl Writer {
+    pub(super) fn line(&mut self, depth: usize, line: impl AsRef<str>) {
+        self.text.push_str(&"\t".repeat(depth));
+        self.text.push_str(line.as_ref());
+        self.text.push('\n');
+    }
+
+    /// The name for the type with this key.
+    pub(super) fn name(&mut self, key: String) -> String {
+        if let Some((name, _)) = self.env.iter().find(|e| e.1 == key) {
+            return name.clone();
+        }
+        let name = format!("T{}", self.env.len());
+        self.env.push((name.clone(), key));
+        name
+    }
+}
+
+impl<'a> Checker<'a> {
+    fn work(&self, module: usize, name: &str) -> Option<Work> {
+        match (self.whole.files.list[module].std?, name) {
+            ("json", "read") => Some(Work::JsonRead),
+            ("json", "put") => Some(Work::JsonPut),
+            ("cli", "fill") => Some(Work::CliFill),
+            ("cli", "converted") => Some(Work::CliConverted),
+            _ => None,
+        }
+    }
+
+    pub(super) fn is_derived(&self, module: usize, name: &str) -> bool {
+        self.work(module, name).is_some()
+    }
+
+    pub(super) fn has_derived_bodies(&self, module: usize) -> bool {
+        let std = self.whole.files.list[module].std;
+        std.is_some_and(|std| MODULES.contains(&std))
+    }
+
+    /// The instance `name[t]` of file `module` if the compiler writes it.
+    pub(super) fn derived(&mut self, module: usize, name: &str, t: Ty) -> Option<Derived> {
+        let work = self.work(module, name)?;
+        if self.is_hidden(t, 0) {
+            return None;
+        }
+        // the file of the type names it as the program does, `std.json` would not
+        let asker = self.cur_mod;
+        if let Ty::Named(id) = t {
+            self.cur_mod = self.module_of_type(id);
+        }
+        let no_form = match work {
+            Work::JsonRead | Work::JsonPut => self.no_json_form(t).into_iter().collect(),
+            Work::CliFill => self.no_cli_form(t),
+            Work::CliConverted => Vec::new(),
+        };
+        self.cur_mod = asker;
+        if !no_form.is_empty() {
+            return Some(Derived::NoForm(no_form));
+        }
+        let mut w = Writer::default();
+        let own = w.name(self.tk(t));
+        w.line(
+            0,
+            match work {
+                Work::JsonRead => format!("{own}!Err read(mut Reader reader, int depth) {{"),
+                Work::JsonPut => format!("void put(mut str out, {own} value) {{"),
+                Work::CliFill => format!("{own}!Err fill(mut Line line) {{"),
+                Work::CliConverted => format!("{own}!Err converted(Field field, str text) {{"),
+            },
+        );
+        match work {
+            Work::JsonRead => self.write_read(&mut w, t),
+            Work::JsonPut => self.write_put(&mut w, t),
+            Work::CliFill => self.write_fill(&mut w, t),
+            Work::CliConverted => self.write_converted(&mut w, t),
+        }
+        w.line(0, "}");
+        Some(Derived::Body {
+            text: w.text,
+            env: w.env,
+        })
+    }
+
+    /// Does a part of `t` still wait for an instance, or has it an error of its own?
+    pub(super) fn has_open_part(&self, t: Ty) -> bool {
+        let Ty::Named(id) = t else { return false };
+        match &self.types[id as usize].kind {
+            Kind::Struct(fields) => fields.iter().any(|f| f.ty == Ty::Err),
+            Kind::Enum(variants) => {
+                let mut values = variants.iter().flat_map(|v| &v.fields);
+                values.any(|f| f.0 == Ty::Err)
+            }
+        }
+    }
+}

@@ -18,6 +18,8 @@ use crate::lexer::Fmt;
 use crate::live::{self, CallChanges};
 use crate::parser::written_as;
 
+mod cli;
+mod derive;
 mod extern_fn;
 mod forms;
 mod generic;

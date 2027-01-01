@@ -460,6 +460,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R27.type_arg_missing` |  | cannot infer `…` for `…`: no place names the type |
 | `R27.type_param_unused` |  | type parameter `…` is never used |
 | `R27.void_type_arg` |  | `…` of `…` cannot be …: `…` is only a return type |
+| `R28.no_cli_form` |  | `…` is `…`, and a command line has no form for it |
 | `R28.no_json_form` |  | `…` has no JSON form: … |
 | `R28.ordered_missing` |  | `…` needs `…` to be ordered, found … |
 | `R28.ordered_needed` | ja | `…` needs `…` to be ordered |
@@ -2404,7 +2405,7 @@ Teil 2b legt fest:
 
 Teil 2c legt fest:
 
-- Eine eingebaute Methode hat eine Wirkung, wenn die Tabellen in §4 sie als „ändert“ führen (`push`, `sort`, `remove` …); ebenso `print`, `io.eprint`, `io.write`, `io.write_file`, `io.copy_file`, `os.cache_dir`, `fs.make_dir`, `fs.remove`, `fs.rename`, `process.run`, `process.Command.run`, `time.sleep` und `os.exit`. Alle anderen (`len`, `trim`, `slice`, …) haben keine: ein Aufruf als Anweisung ohne Verwendung des Ergebnisses ist `R13`. Ergebnisse vom Typ `?T` (`xs.pop()`, `s.find("x")`) und `T!E` (`io.read_file`, `fs.info`) werden immer verwendet (Teil 2b), auch wenn die Methode `self` ändert: `_ = xs.pop()`.
+- Eine eingebaute Methode hat eine Wirkung, wenn die Tabellen in §4 sie als „ändert“ führen (`push`, `sort`, `remove` …); ebenso `print`, `io.eprint`, `io.write`, `io.write_file`, `io.copy_file`, `os.cache_dir`, `fs.make_dir`, `fs.remove`, `fs.rename`, `process.run`, `process.Command.run`, `time.sleep`, `cli.options` und `os.exit`. Alle anderen (`len`, `trim`, `slice`, …) haben keine: ein Aufruf als Anweisung ohne Verwendung des Ergebnisses ist `R13`. Ergebnisse vom Typ `?T` (`xs.pop()`, `s.find("x")`) und `T!E` (`io.read_file`, `fs.info`) werden immer verwendet (Teil 2b), auch wenn die Methode `self` ändert: `_ = xs.pop()`.
 
 Teil 2d legt fest (Funktionsliterale, R26):
 
@@ -2701,8 +2702,8 @@ use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;
 
 **Standardbibliothek.**
 
-- `use std.io`, `std.os`, `std.fs`, `std.json`, `std.math`, `std.process`, `std.random` und `std.time` machen den Namen `io`, `os`, `fs`, `json`, `math`, `process`, `random` bzw. `time` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.IoErr`, `io.IoErr.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.IoErr` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.IoErr`; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `IoErr`, heißt der Standardtyp in Meldungen `std.io.IoErr`; in einer Datei mit `use std.io` ist `io.IoErr` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
-- Ein Modul, das nicht existiert (`use std.net`), ist `R16` am Namen, Meldung `` unknown standard module `net` ``, Hinweis `available: c, fs, io, json, math, os, process, random, time`. Die Platte wird für `std.…` nie gelesen.
+- `use std.io`, `std.os`, `std.cli`, `std.fs`, `std.json`, `std.math`, `std.process`, `std.random` und `std.time` machen den Namen `io`, `os`, `cli`, `fs`, `json`, `math`, `process`, `random` bzw. `time` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.IoErr`, `io.IoErr.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.IoErr` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.IoErr`; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `IoErr`, heißt der Standardtyp in Meldungen `std.io.IoErr`; in einer Datei mit `use std.io` ist `io.IoErr` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
+- Ein Modul, das nicht existiert (`use std.net`), ist `R16` am Namen, Meldung `` unknown standard module `net` ``, Hinweis `available: c, cli, fs, io, json, math, os, process, random, time`. Die Platte wird für `std.…` nie gelesen.
 - Ein Teil der Funktionen ist selbst in difficulty geschrieben (`std/*.dif` im Compiler). Das ist nirgends zu sehen: Meldungen stehen am Aufruf, und ein Abbruch in einer solchen Funktion nennt die Stelle, an der das Programm sie aufruft (R14). Ganz so geschrieben sind `std.fs`, `std.json`, `std.math`, `std.process`, `std.random` und `std.time`: ihre Namen gelten wie die eines eigenen Moduls (`fs.join` ist auch ein Funktionswert, Meldungen nennen den Typ `std.fs.Info`); was sie nicht zeigen, gibt es für ein Programm nicht (`R4`).
 - Die Benutzung von `io.…`, `os.…`, `fs.…`, `json.…`, `math.…`, `process.…`, `random.…` oder `time.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file` (nach einem Alias `` `io` is imported as `sio` ``). `use std.c` bringt nur Typen und keine Funktionen (R17). Ein solcher Name oder `c` als Variable, Parameter oder Funktion ist `R4`, sobald das passende `use std.…` ohne `as` in der Datei steht.
 - Die Textform eines Typs aus einem Modul nennt ihn ohne Modul (`IoErr.NotFound("a.txt")`, R28).
@@ -5313,6 +5314,175 @@ str saved(Button button) {
 ```
 main.dif:9:9: error[R28]: `Button` has no JSON form: its field `on_click` is `void()`, and a function is no data
   hint: give the data a struct of its own, with only what JSON can hold
+```
+
+### 4.6g `cli`
+
+`use std.cli` lädt das Modul, das ein `struct` aus der Kommandozeile füllt und die Hilfe schreibt (R16). Für Programme mit Befehlen ist es ein `enum`.
+
+```text
+enum Err {
+    Help(str text)
+    Wrong(str message)
+}
+```
+
+| Signatur | Verhalten | Wirkung |
+|---|---|---|
+| `T cli.options[T]()` | liest `os.args()` in ein `T`. `--help` und `-h` schreiben die Hilfe auf stdout und beenden das Programm mit 0; ein falscher Aufruf schreibt eine Zeile auf stderr, `name: meldung`, und beendet es mit 2 (`os.exit`) | liest, beendet |
+| `T!cli.Err cli.parse[T]([]str args)` | dasselbe mit einer Liste, ohne Ausgabe und ohne Ende: für Tests | |
+| `str cli.Err.text()` | der Text der Hilfe oder die Meldung | |
+
+`T` kommt von der Stelle (R27): `Options options = cli.options()`.
+
+**Argument oder Option.** Darüber entscheidet allein die Vorgabe des Feldes:
+
+| Feld | Kommandozeile |
+|---|---|
+| `str from` | ein Argument nach seinem Platz, es muss da sein |
+| `?str folder` | ein Argument, das fehlen darf (`none`) |
+| `[]str files` | alle übrigen Argumente, auch keines |
+| `int limit = 10` | die Option `--limit 5` oder `--limit=5` |
+| `?int seed = none` | dasselbe; ohne sie bleibt es bei der Vorgabe |
+| `[]str without = []` | eine Option, die mehrmals stehen darf; kommt sie vor, ersetzt das die Vorgabe |
+| `bool json = false` | `--json` |
+| `bool color = true` | `--no-color` |
+| `?bool pager = none` | `--pager` und `--no-pager` |
+
+- **Namen.** Aus `_` wird `-` (`max_size`: `--max-size`); ein `_` am Anfang oder Ende entfällt, so gibt es auch `--type` (`type_`).
+- **Typen.** `str`, `bool`, alle ganzen Zahlen, `f64` und `enum` ohne Werte, dazu `?T` und `[]T` davon. Eine Variante heißt in der Kommandozeile klein und mit `-`: `DarkBlue` ist `dark-blue`. Ganze Zahlen liest `parse_int()` (§4.2), im Bereich des Typs; `f64` liest `parse_f64()`, `NaN` und `inf` sind keine Zahl.
+- **Optionen und Argumente** dürfen gemischt stehen. Was mit `-` beginnt, ist eine Option, außer `-` allein und `-` vor einer Ziffer oder einem Punkt (`-5`). Nach dem ersten `--` ist alles ein Argument, auch ein zweites `--`.
+- **Der Wert einer Option** ist das nächste Argument, auch ein leeres. Sieht es selbst wie eine Option aus oder fehlt es, ist das ein Fehler; `--text=--x` geht immer. `--text=` ist ein leerer Text. Ein `bool` nimmt keinen Wert.
+- **Streng.** Eine Option zweimal (außer bei `[]T`), eine unbekannte Option, ein Argument zu viel oder zu wenig sind Fehler. Es gibt keine Abkürzungen (`--lim`) und außer `-h` keine Kurzformen: eine neue Option soll keinen alten Aufruf ändern.
+- **Hilfe zuerst.** `--help` oder `-h` irgendwo vor `--` zeigt die Hilfe, auch wenn sonst etwas falsch ist.
+
+**Die Hilfe** nennt den Aufruf, den Kommentar über dem `struct`, die Argumente und die Optionen mit ihrem Kommentar, ihren Wörtern (`enum`) und ihrer Vorgabe. Ein Kommentar sind die `//`-Zeilen direkt über der Zeile des Feldes; er ändert nur diesen Text, nie das Verhalten. Seine Zeilen werden auf 80 Spalten neu umgebrochen; eine eingerückte Zeile bleibt, wie sie ist, eine leere trennt Absätze. Die Vorgabe ist der Wert, den das Feld beim Lesen hat, auch wenn im Programm ein Ausdruck steht; leerer Text, `none` und leere Listen stehen nicht da.
+
+**Der Name des Programms** ist der, mit dem es gestartet wurde, ohne Ordner; bei `dif run` und `dif test` der Name der Datei ohne `.dif`. Nennt das System keinen oder ist er kein UTF-8, heißt es `program`.
+
+**Meldungen** nennen den Ausweg, bei einem Tippfehler den gemeinten Namen. Text aus der Kommandozeile steht höchstens 60 Zeichen lang darin; Steuerzeichen und Zeichen, die die Schreibrichtung ändern, stehen als `\u{…}`, und der Text ist dann in Anführungszeichen. Ungültiges UTF-8 bricht ab wie bei `os.args()`.
+
+**Am Feld** meldet `dif check` als `R28.no_cli_form`, was keine Kommandozeile füllen kann: einen anderen Typ, ein `bool` ohne Vorgabe, ein Argument hinter einer Liste, ein nötiges Argument hinter einem, das fehlen darf, zwei Felder mit demselben Namen und ein Feld `help`. Gehört der Typ der Standardbibliothek oder ist `T` weder `struct` noch `enum`, steht die Meldung am Aufruf.
+
+Die Zuordnung schreibt der Compiler für jeden Typ in difficulty, wie bei `json` (§4.6f).
+
+```dif
+use std.cli
+
+enum Format {
+	Text
+	Json
+}
+
+// Shows the longest lines of a file.
+struct Options {
+	// the file to read
+	str file
+	// how many lines to show
+	int limit = 10
+	// how to write them
+	Format format = Text
+}
+
+void main() {
+	Options!cli.Err read = cli.parse(["notes.txt", "--format", "json"])
+	print(read)
+	read = cli.parse(["notes.txt", "--limt=3"])
+	print(read)
+	read = cli.parse(["--help"])
+	switch read {
+	case err Help(text): print(text)
+	default:
+	}
+}
+```
+
+```
+ok(Options{file: "notes.txt", limit: 10, format: Format.Json})
+err(Err.Wrong("there is no option `--limt`; did you mean `--limit`?"))
+Usage: main [options] <file>
+
+Shows the longest lines of a file.
+
+Arguments:
+  <file>             the file to read
+
+Options:
+  --limit <number>   how many lines to show (default 10)
+  --format <word>    how to write them (text or json; default text)
+  -h, --help         show this help
+
+```
+
+```dif error R28
+use std.cli
+
+struct Options {
+	?str folder
+	bool json
+}
+
+void main() {
+	Options options = cli.options()
+	print(options)
+}
+```
+
+```
+main.dif:5:7: error[R28]: `json` has no default, so it would be an argument, but a bool is an option: `--json`
+  hint: bool json = false
+```
+
+#### Befehle
+
+Ist `T` ein `enum`, ist jede Variante ein Befehl, der vor allen anderen Argumenten steht: `tasks add …`. Eine Variante hält nichts oder ein `struct`, für das alle Regeln oben gelten; Befehle in Befehlen gibt es nicht. Der Name entsteht wie bei Feldern aus einem `enum` (`PutIn`: `put-in`). Ein fehlender oder unbekannter Befehl ist ein Fehler, auch wenn eine Option oder `--` vor ihm steht.
+
+`tasks --help` nennt die Befehle mit dem Kommentar über der Variante, sonst mit dem ersten Absatz des Kommentars über ihrem `struct`. `tasks add --help` zeigt die Hilfe dieses Befehls; dort steht der Kommentar des `struct`, sonst der der Variante.
+
+Eine Variante mit anderen Werten und zwei Varianten, deren Namen sich nur in Bindestrichen unterscheiden, sind `R28.no_cli_form` an der Variante.
+
+```dif
+use std.cli
+
+enum Command {
+	// add a task
+	Add(New task)
+	// show all tasks
+	List
+}
+
+struct New {
+	str text
+	bool urgent = false
+}
+
+void main() {
+	Command!cli.Err command = cli.parse(["add", "buy milk", "--urgent"])
+	print(command)
+	command = cli.parse(["lits"])
+	print(command)
+	command = cli.parse(["--help"])
+	switch command {
+	case err Help(text): print(text)
+	default:
+	}
+}
+```
+
+```
+ok(Command.Add(New{text: "buy milk", urgent: true}))
+err(Err.Wrong("there is no command `lits`; the commands are add, list"))
+Usage: main <command>
+
+Commands:
+  add         add a task
+  list        show all tasks
+
+Options:
+  -h, --help  show this help
+
+`main <command> --help` shows what a command takes.
+
 ```
 
 ### 4.7 Listen mit Funktionsargument (Teil 2d)

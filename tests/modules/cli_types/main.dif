@@ -1,0 +1,21 @@
+use shapes
+use std.cli
+use std.fs
+
+struct Find {
+	fs.Kind kind = File
+}
+
+void main() {
+	shapes.Numbers!cli.Err numbers = cli.parse(["1", "2"])
+	print(numbers)
+	shapes.Pair[str]!cli.Err texts = cli.parse(["a", "b", "--format", "plain-text"])
+	print(texts)
+	Find!cli.Err find = cli.parse(["--kind", "folder"])
+	print(find)
+	texts = cli.parse(["--help"])
+	switch texts {
+	case err Help(text): print(text)
+	default: print("no help")
+	}
+}

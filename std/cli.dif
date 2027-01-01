@@ -1,0 +1,467 @@
+use std.io
+use std.os
+
+pub enum Err {
+	Help(str text)
+	Wrong(str message)
+}
+
+// What one value of a field is.
+enum Kind {
+	Flag
+	Whole
+	Number
+	Text
+	Word
+}
+
+// A field of the struct: an argument, which has a place, or an option, which has a name.
+struct Field {
+	str name
+	Kind kind
+	str help = ""
+	bool is_option = false
+	bool needed = false
+	bool many = false
+	// the words that stand for the variants of an enum
+	[]str choices = []
+	str preset = ""
+	// what the option of a bool makes of it; with `both` there is `--no-name`, too
+	str sets = "true"
+	bool both = false
+	[]str given = []
+}
+
+struct Line {
+	str program
+	[]str args
+	str about = ""
+	[]Field fields = []
+}
+
+// A line of the help: a name and what it means.
+struct Row {
+	str name
+	str help
+}
+
+const u64 MAX_U64 = 18_446_744_073_709_551_615
+const int WIDTH = 80
+const int NAME_WIDTH = 28
+const int SHOWN = 60
+
+// The place tells `T`: `Options options = cli.options()`.
+pub T options[T]() {
+	T!Err read = parse(os.args())
+	switch read {
+	case ok found: return found
+	case err Help(text):
+		io.write(text)
+		os.exit(0)
+	case err Wrong(message):
+		io.eprint("{program()}: {message}")
+		os.exit(2)
+	}
+	return never()
+}
+
+pub T!Err parse[T]([]str args) {
+	Line line = Line{program: program(), args}
+	return fill(mut line)
+}
+
+str Err.text() {
+	switch self {
+	case Help(text): return text
+	case Wrong(message): return message
+	}
+}
+
+// The compiler writes the body of `fill` and `converted` for each type of a program
+// (`checker/cli.rs`).
+T!Err fill[T](mut Line line) {
+	try line.read()
+	return err Wrong("")
+}
+
+T!Err converted[T](Field field, str text): err field.wrong(text)
+
+T never[T]() {
+	[]T nothing = []
+	return nothing[0]
+}
+
+str program(): shown(os.program())
+
+// ---- what the bodies of `fill` and `converted` are made of ----
+
+void Line.describe(mut self, str about) {
+	if about != "": self.about = about
+}
+
+T!Err single[T](Field field, T before) {
+	if field.given.is_empty(): return before
+	return converted(field, field.given[0])
+}
+
+?T!Err optional[T](Field field, ?T before) {
+	if field.given.is_empty(): return before
+	T found = try converted(field, field.given[0])
+	return found
+}
+
+[]T!Err several[T](Field field, []T before) {
+	if field.given.is_empty(): return before
+	[]T found = []
+	for str text in field.given: found.push(try converted(field, text))
+	return found
+}
+
+// The name of the option of a bool: the one that changes it.
+str flag_name(str name, bool before): if before: "no-" + name else: name
+
+str preset([]str choices, str text) {
+	if choices.is_empty(): return if text == "": "" else: shown(text)
+	str variant = (text.split(".").last() ?? "").lower().replace("_", "")
+	return choices.filter(str c: c.replace("-", "") == variant)[0]
+}
+
+str preset_optional[T]([]str choices, ?T before) {
+	switch before {
+	case some found: return preset(choices, "{found}")
+	case none: return ""
+	}
+}
+
+str preset_list[T]([]str choices, []T before) {
+	return before.map(T item: preset(choices, "{item}")).join(", ")
+}
+
+int!Err Field.whole(str text, int low, int high) {
+	if !is_whole(text): return err self.wrong(text)
+	int number = try text.parse_int() or self.out_of_range(text, "{low}", "{high}")
+	if low <= number <= high: return number
+	return err self.out_of_range(text, "{low}", "{high}")
+}
+
+u64!Err Field.large(str text) {
+	if !is_whole(text): return err self.wrong(text)
+	u64 number = 0
+	for rune c in unsigned(text).runes() {
+		u64 digit = u64(c.to_digit() ?? 0)
+		if number > (MAX_U64 - digit) / 10 || text.starts_with("-") {
+			return err self.out_of_range(text, "0", "{MAX_U64}")
+		}
+		number = number * 10 + digit
+	}
+	return number
+}
+
+f64!Err Field.float(str text) {
+	f64 number = try text.parse_f64() or self.wrong(text)
+	if number - number != 0.0: return err self.wrong(text)
+	return number
+}
+
+// Only digits, with one sign in front or none.
+bool is_whole(str text) {
+	int signs = if text.starts_with("-") || text.starts_with("+"): 1 else: 0
+	str digits = text.slice(signs)
+	return digits != "" && digits.runes().all(rune c: '0' <= c <= '9')
+}
+
+str unsigned(str text): text.replace("-", "").replace("+", "")
+
+// ---- reading the line ----
+
+void!Err Line.read(mut self) {
+	if self.asks_for_help(): return err Help(self.help_text())
+	[]str values = []
+	int at = 0
+	while at < self.args.len() && self.args[at] != "--" {
+		str arg = self.args[at]
+		at += 1
+		if is_option(arg) {
+			at += try self.take_option(arg, self.args.slice(at))
+		} else {
+			values.push(arg)
+		}
+	}
+	for str value in self.args.slice((at + 1).min(self.args.len())): values.push(value)
+	try self.take_arguments(values)
+}
+
+bool Line.asks_for_help() {
+	for str arg in self.args {
+		if arg == "--": return false
+		if arg == "--help" || arg == "-h": return true
+	}
+	return false
+}
+
+// `-5` and `-` alone are values.
+bool is_option(str arg): arg.len() > 1 && arg[0] == '-' && !('0' <= arg[1] <= '9' || arg[1] == '.')
+
+// Takes `--name` or `--name=value`; says how many of the arguments behind it belong to it.
+int!Err Line.take_option(mut self, str arg, []str behind) {
+	[]str parts = arg.split_once("=") ?? [arg]
+	str name = parts[0]
+	int k = try self.find_option(name)
+	Field field = self.fields[k]
+	if !field.many && !field.given.is_empty(): return err Wrong("{field.label()} is given twice")
+	if field.kind == Flag {
+		if parts.len() > 1: return err Wrong("`{name}` takes no value")
+		self.fields[k].given = [if field.both: "{name == field.option()}" else: field.sets]
+		return 0
+	}
+	if parts.len() > 1 {
+		self.fields[k].given.push(parts[1])
+		return 0
+	}
+	if behind.is_empty() || is_option(behind[0]) {
+		return err Wrong("`{name}` needs {field.wanted()} behind it: `{name}=…`")
+	}
+	self.fields[k].given.push(behind[0])
+	return 1
+}
+
+int!Err Line.find_option(str name) {
+	for int k, Field field in self.fields: if field.option_names().contains(name): return k
+	[]str names = ["--help"]
+	for Field field in self.fields {
+		for str known in field.option_names(): names.push(known)
+		if field.sets == "false" && "--no" + name.slice(1) == field.option() {
+			return err Wrong("{code(name)} is on by default; `{field.option()}` turns it off")
+		}
+	}
+	str way = did_you_mean(name, names) ?? "`{self.program} --help` shows all options"
+	return err Wrong("there is no option {code(name)}; {way}")
+}
+
+void!Err Line.take_arguments(mut self, []str values) {
+	int next = 0
+	for int k, Field field in self.fields {
+		if field.is_option: continue
+		int end = if field.many: values.len() else: (next + 1).min(values.len())
+		if field.needed && end == next {
+			return err Wrong("{field.label()} is missing; usage: {self.usage()}")
+		}
+		self.fields[k].given = values.slice(next, end)
+		next = end
+	}
+	if next < values.len() {
+		return err Wrong("{code(values[next])} is one argument too many; usage: {self.usage()}")
+	}
+}
+
+str Field.option(): "--" + self.name
+
+[]str Field.option_names() {
+	if !self.is_option: return []
+	return if self.both: [self.option(), "--no-" + self.name] else: [self.option()]
+}
+
+// ---- messages ----
+
+str Field.label(): if self.is_option: "`{self.option()}`" else: "the argument `{self.name}`"
+
+str Field.wanted() {
+	switch self.kind {
+	case Whole: return "a whole number"
+	case Number: return "a number in the range of f64, like 0.5"
+	case Word: return listed(self.choices)
+	default: return "a text"
+	}
+}
+
+Err Field.wrong(str text) {
+	str message = "{self.label()} needs {self.wanted()}, not {code(text)}"
+	switch did_you_mean(text, self.choices) {
+	case some way: return Wrong("{message}; {way}")
+	case none: return Wrong(message)
+	}
+}
+
+Err Field.out_of_range(str text, str low, str high) {
+	return Wrong("{self.label()} needs a whole number from {low} to {high}, not {code(text)}")
+}
+
+// `a, b or c`
+str listed([]str words) {
+	int last = words.len() - 1
+	if last < 1: return words.join("")
+	return words.slice(0, last).join(", ") + " or " + words[last]
+}
+
+?str did_you_mean(str wrong, []str names) {
+	str near = try closest(wrong, names)
+	return "did you mean `{near}`?"
+}
+
+?str closest(str wrong, []str names) {
+	str name = bare(wrong)
+	int least = (name.len() + 1) / 3 + 1
+	?str best = none
+	for str known in names {
+		int away = distance(name, bare(known), least)
+		if away < least {
+			least = away
+			best = some known
+		}
+	}
+	return best
+}
+
+// Without the dashes in front: `-limit` is meant as `--limit`.
+str bare(str name) {
+	str rest = name
+	while rest.starts_with("-"): rest = rest.slice(1)
+	return rest.lower()
+}
+
+// How many letters to change, add or remove; `limit` if it is at least that many.
+int distance(str a, str b, int limit) {
+	if (a.len() - b.len()).abs() >= limit: return limit
+	[]rune other = b.runes()
+	[]int row = range(0, other.len() + 1)
+	for int i, rune c in a.runes() {
+		int before = row[0]
+		row[0] = i + 1
+		for int j, rune d in other {
+			int changed = before + (if c == d: 0 else: 1)
+			before = row[j + 1]
+			row[j + 1] = changed.min(row[j] + 1).min(before + 1)
+		}
+	}
+	return row[other.len()].min(limit)
+}
+
+// Text from outside in a message: one line, and nothing that a terminal acts on.
+str code(str text): "`{shown(text)}`"
+
+// As it is, or in quotes if it is empty or has characters that only `\…` can show.
+str shown(str text) {
+	[]rune all = text.runes()
+	str cut = if all.len() <= SHOWN: text else: text_of(all.slice(0, SHOWN)) + "…"
+	str safe = cut.runes().map(rune c: escaped(c)).join("")
+	return if cut == "" || safe != cut: "\"" + safe + "\"" else: cut
+}
+
+str escaped(rune c) {
+	if c == '"' || c == '\\': return "\\" + str(c)
+	if c == '\n': return "\\n"
+	int point = int(c)
+	bool control = point < 0x20 || 0x7f <= point <= 0x9f
+	bool turns_text = point == 0x061c || 0x200e <= point <= 0x200f || 0x2028 <= point <= 0x202e
+	return if control || turns_text || 0x2066 <= point <= 0x2069: "\\u\{{hex(point)}\}" else: str(c)
+}
+
+str hex(int number) {
+	str digit = "0123456789abcdef".slice(number % 16, number % 16 + 1)
+	return if number < 16: digit else: hex(number / 16) + digit
+}
+
+str text_of([]rune letters): letters.map(rune c: str(c)).join("")
+
+// ---- help ----
+
+str Line.usage() {
+	str text = self.program
+	if self.fields.any(Field f: f.is_option): text += " [options]"
+	for Field field in self.fields: if !field.is_option: text += " " + field.place()
+	return text
+}
+
+// An argument in the usage: `<name>`, `[name]` if it may be missing, `[name...]` for the rest.
+str Field.place() {
+	if self.needed: return "<{self.name}>"
+	return if self.many: "[{self.name}...]" else: "[{self.name}]"
+}
+
+str Line.help_text() {
+	[]Row arguments = self.fields.filter(Field f: !f.is_option).map(Field f: f.row())
+	[]Row named = self.fields.filter(Field f: f.is_option).map(Field f: f.row())
+	named.push(Row{name: "-h, --help", help: "show this help"})
+	int width = column([arguments, named])
+	str text = wrapped("Usage: " + self.usage(), WIDTH - 7).join("\n       ") + "\n"
+	if self.about != "": text += "\n" + wrapped(self.about, WIDTH).join("\n") + "\n"
+	text += section("Arguments", arguments, width)
+	text += section("Options", named, width)
+	return text
+}
+
+// The width of the names, which all sections share.
+int column([][]Row sections) {
+	int width = 0
+	for []Row rows in sections {
+		for Row row in rows: width = width.max(row.name.len())
+	}
+	return width.min(NAME_WIDTH)
+}
+
+Row Field.row() {
+	str name = if self.is_option: self.form() else: self.place()
+	return Row{name, help: self.explained()}
+}
+
+// An option in the help: `--name`, with what stands behind it.
+str Field.form() {
+	switch self.kind {
+	case Flag: return self.option_names().join(", ")
+	case Whole, Number: return self.option() + " <number>"
+	case Text: return self.option() + " <text>"
+	case Word: return self.option() + " <word>"
+	}
+}
+
+// The comment, and in parentheses what the types and the default say.
+str Field.explained() {
+	[]str notes = []
+	if !self.choices.is_empty(): notes.push(listed(self.choices))
+	if self.is_option && self.many: notes.push("may be given several times")
+	if self.preset != "": notes.push("default " + self.preset)
+	if self.sets == "false": notes.push("on by default, this turns it off")
+	if notes.is_empty(): return self.help
+	return (self.help + "\n(" + notes.join("; ") + ")").trim()
+}
+
+str section(str title, []Row rows, int width) {
+	if rows.is_empty(): return ""
+	str text = "\n{title}:\n"
+	for Row row in rows {
+		[]str lines = wrapped(row.help, WIDTH - width - 4)
+		if row.name.len() > width: lines.insert(0, "")
+		str first = lines.first() ?? ""
+		text += "  {row.name.pad_right(width)}  {first}".trim_end() + "\n"
+		for str line in lines.slice(lines.len().min(1)) {
+			text += (" ".repeat(width + 4) + line).trim_end() + "\n"
+		}
+	}
+	return text
+}
+
+// The lines of a text at most `width` wide where its words allow it. An indented line stays as it
+// is, and an empty one ends a paragraph.
+[]str wrapped(str text, int width) {
+	[]str out = []
+	bool open = false
+	for str line in text.lines() {
+		bool fixed = line == "" || line.starts_with(" ") || line.starts_with("\t")
+		[]str words = if fixed: [line] else: line.split(" ")
+		for str word in words {
+			add_word(mut out, word, if open && !fixed: width else: 0)
+			open = !fixed
+		}
+	}
+	return out
+}
+
+// Behind the last line if that has room for it.
+void add_word(mut []str lines, str word, int width) {
+	int last = lines.len() - 1
+	if width > 0 && lines[last].runes().len() + 1 + word.runes().len() <= width {
+		lines[last] += " " + word
+	} else {
+		lines.push(word)
+	}
+}

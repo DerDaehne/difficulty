@@ -107,16 +107,6 @@ Docs: the `//` block above a declaration; `///` is L2.doc_comment.
 **Abort.** A bug ends the program:
 `panic: integer overflow in +: 9223372036854775807 + 1 (main.dif:3:15)` on stderr and exit code 2.
 
-```dif snippet
-int big = 9223372036854775807
-print(big.wrap_add(1))
-print(-7 / 2)
-print(1 << 62)
-str s = "a" + "b"
-bool same = s == "ab"
-print("{s} {same}")
-```
-
 ```dif panic "division by zero"
 int z = 0
 print(10 / z)
@@ -381,6 +371,11 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
   `none` or error; unknown: skipped. Enum: `"Red"`, `{"Circle": {"radius": 2}}`. Any:
   `json.parse(text)` is a `json.Value!json.Err`: `Null Flag(on) Number(text) Text(text) List(items) Object(fields)`; a key twice
   is an error. `json.write(v)` is a `str`, `v.at(["a", "0"])` a `?json.Value`, `v.set(path, Number("5"))` a `bool`: was there a place?
+  `Options o = cli.options()` fills a struct from the command line; the `//` above it and its fields are the text of `--help`. A field
+  without default is an argument by its place (`str from`, then `?str to`: may be missing, or `[]str rest`), one with default an option:
+  `int max_size = 9` is `--max-size 5` or `--max-size=5`, `bool json = false` `--json`, `bool color = true` `--no-color`, `[]str x = []`
+  many times. Also `f64`, enums without values (`DarkBlue`: `dark-blue`). No short forms. A wrong call: one line, exit code 2.
+  For tests: `cli.parse(["--json"])` is a `T!cli.Err` (`Help(text) Wrong(message)`).
   `time.` in ns: `now()` since 1970, `ticks()` for spans, `sleep(20 * time.MILLISECOND)` (`SECOND` … `DAY`),
   `utc(ns)` a `time.Date` (`year month day hour minute second`, UTC only), `d.text()` `2026-12-31T18:05:09Z`, `d.nanoseconds()` `?int`.
   `random.Source r = random.seeded(42)` (always the same) or `random.source()`; `r.between(1, 6)` with both ends, `r.fraction()` below 1,
@@ -390,12 +385,6 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
 - **Aborts (R14).** Index or slice out of range, `T(x)` inexact, negative `repeat`, empty
   separator, `NaN` as a map key, two `mut` elements with the same index, `assert(false)` (shows
   operand values like `expect`, 200 characters each). `out of memory` has no line.
-
-```dif panic "index 3 out of bounds for length 3"
-[]int xs = [1, 2, 3]
-int i = 3
-print(xs[i])
-```
 
 ## Part 2d: function literals (R26)
 
@@ -428,12 +417,6 @@ int sum_with([]int xs, int(int) f) {
 	return total
 }
 
-void times(int n, void() body) {
-	for int i in range(n): body()
-}
-
-int inc(int n): n + 1
-
 struct Button {
 	str label
 	str(int) on_click
@@ -441,33 +424,18 @@ struct Button {
 
 void main() {
 	int factor = 10
-	times(2, (): print(sum_with([1, 2], int x: x * factor)))
+	print(sum_with([1, 2], int x: x * factor))
 	Button b = Button{label: "ok", on_click: int n: "clicked {n + factor}"}
 	factor = 0
 	print(factor)
 	print(b.on_click(1))
-	[](int(int)) fs = [int x: x * 2, inc]
-	print(fs[0](4))
 }
 ```
 
 ## Arguments by position (R25)
 
-No named arguments or parameter defaults: options are a struct with field defaults.
-
-```dif
-struct Conn {
-	str host
-	int port = 80
-	bool tls = false
-}
-
-str connect(Conn c): "{c.host}:{c.port} {c.tls}"
-
-void main() {
-	print(connect(Conn{host: "a.de", tls: true})) // a.de:80 true
-}
-```
+No named arguments or parameter defaults: options are a struct with field defaults, and a literal names
+only what differs: `connect(Conn{host: "a.de", tls: true})`.
 
 ## Generics (R27)
 
@@ -530,16 +498,12 @@ struct Person {
 
 void main() {
 	[]Person people = [Person{name: "Ada", age: 36}, Person{name: "Bo", age: 17}]
-	int limit = 18
-	[]Person adults = people.filter(Person p: p.age >= limit)
-	print(adults.map(Person p: p.name))
 	people.sort_by(Person a, Person b: a.age < b.age)
-	print(people.map(Person p: p.name).join(" "))
-	print(people.any(Person p: p.age < limit))
+	print(people.filter(Person p: p.age < 18).map(Person p: p.name))
 }
 ```
 
-Output: `["Ada"]`, `Bo Ada`, `true`
+Output: `["Bo"]`
 
 ## Habits from other languages and their fixes
 

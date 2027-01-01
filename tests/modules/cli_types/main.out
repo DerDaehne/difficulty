@@ -1,0 +1,15 @@
+ok(Pair{first: 1, second: 2, format: Format.Json})
+ok(Pair{first: "a", second: "b", format: Format.PlainText})
+ok(Find{kind: Kind.Folder})
+Usage: main [options] <first> <second>
+
+Two values of one type.
+
+Arguments:
+  <first>          the first one
+  <second>         the other one
+
+Options:
+  --format <word>  how to write them (plain-text or json; default json)
+  -h, --help       show this help
+

@@ -2,7 +2,7 @@
 //! test binary built from the C of its file (`./prog <k>` runs test `k`).
 
 use std::io::Read;
-use std::os::unix::process::ExitStatusExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -435,7 +435,9 @@ pub(crate) fn par_map<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T
 }
 
 fn run_test(exe: &Path, k: usize, u: &Unit) -> Outcome {
+    let name = Path::new(&u.file).file_stem().unwrap_or_default();
     let spawned = Command::new(exe)
+        .arg0(name)
         .arg(k.to_string())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

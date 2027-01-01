@@ -768,6 +768,7 @@ impl<'a> Emitter<'a> {
             ("os", "time_sleep") => format!("dif_os_sleep({})", v[0]),
             ("os", "random_seed") => format!("dif_os_random_seed({at})"),
             ("os", "args") => format!("dif_os_args({at})"),
+            ("os", "program") => "dif_os_program()".to_string(),
             ("os", "exit") => format!("dif_os_exit({}, {at})", v[0]),
             _ => {
                 let setup = "dif_str s_ = DIF_EMPTY;";

@@ -322,7 +322,7 @@ these changes. The [changelog](CHANGELOG.md) lists what is there.
 - **The language:** everything in the tour, and lists, maps, integers from `i8` to `u64`, `f64`, Unicode
   text, generics, functions as values, modules, and simple C functions through `extern`.
 - **The standard library:** files and standard input (`io`, `os`), folders (`fs`), other programs (`process`), JSON (`json`),
-  clock and dates (`time`), random numbers (`random`), maths (`math` and the methods of `f64`).
+  options and help of a program (`cli`), clock and dates (`time`), random numbers (`random`), maths (`math` and the methods of `f64`).
 - **Missing:** network, threads, and C libraries that work with pointers.
 - **Systems:** Linux on x86_64 and aarch64. Nobody has checked others.
 

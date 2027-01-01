@@ -8,7 +8,7 @@ use missing::interpolatable;
 
 /// The standard modules (R16).
 pub const STD_MODULES: &[&str] = &[
-    "c", "fs", "io", "json", "math", "os", "process", "random", "time",
+    "c", "cli", "fs", "io", "json", "math", "os", "process", "random", "time",
 ];
 
 /// Signature of a builtin method or function (§4).
@@ -1497,6 +1497,7 @@ impl<'a> Checker<'a> {
             ("os", "time_now" | "time_ticks" | "random_seed") if self.in_library() => {
                 Some((vec![], int, false))
             }
+            ("os", "program") if self.in_library() => Some((vec![], st, false)),
             ("os", "time_sleep") if self.in_library() => Some((vec![int], Ty::Void, true)),
             ("os", "fs_names") if self.in_library() => {
                 let names = self.list(st);

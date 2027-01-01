@@ -2342,6 +2342,15 @@ DIF_FN(dif_list *, dif_os_args, (int l, int c)) {
     }
     return r;
 }
+// The name the program was started with, without its folders; `program` if the system told none.
+DIF_FN(dif_str, dif_os_program, (void)) {
+    const char *path = dif_argc > 0 ? dif_argv[0] : "";
+    const char *slash = strrchr(path, '/');
+    const char *name = slash ? slash + 1 : path;
+    int64_t n = (int64_t)strlen(name);
+    if (n == 0 || !dif_utf8_valid(name, n)) return dif_str_new("program", 7);
+    return dif_str_new(name, n);
+}
 // os.env(name): true and *out (owned) if the variable is set
 DIF_FN(bool, dif_os_env, (dif_str name, dif_str *out, int l, int c)) {
     char *z = dif_cpath(name);

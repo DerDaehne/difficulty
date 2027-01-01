@@ -33,7 +33,7 @@ pub struct Request {
     pub derived: Option<Derived>,
 }
 
-/// An instance that depends on what its type is made of (`checker/json.rs`).
+/// An instance that depends on what its type is made of (`checker/derive.rs`).
 #[derive(Debug, Clone)]
 pub enum Derived {
     /// A function in difficulty, and the keys of the types that it calls `T0`, `T1`, ….
@@ -41,12 +41,15 @@ pub enum Derived {
         text: String,
         env: Vec<(String, String)>,
     },
-    NoForm(NoForm),
+    NoForm(Vec<NoForm>),
 }
 
-/// The message for a type without a form in JSON.
+/// The message for a type without a form in JSON or on a command line.
 #[derive(Debug, Clone)]
 pub struct NoForm {
+    pub id: &'static str,
+    /// `None`: where the program asked for the instance.
+    pub at: Option<Pos>,
     pub msg: String,
     pub hint: String,
 }
