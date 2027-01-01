@@ -130,8 +130,12 @@ impl<'a> Emitter<'a> {
         let ct = self.c_ty(el);
         let mut c = String::new();
         let _ = write!(c, "({{ {ct} le_[{}]; ", items.len());
-        for (k, x) in items.iter().enumerate() {
-            let v = self.at(el, x);
+        let items: Vec<Arg<'a>> = items.iter().map(|x| Arg::Val(x, el)).collect();
+        let (pre, values) = self.waiting(&items);
+        if !pre.is_empty() {
+            let _ = write!(c, "{}; ", pre.trim_end_matches(", "));
+        }
+        for (k, v) in values.iter().enumerate() {
             let _ = write!(c, "le_[{k}] = {v}; ");
         }
         let _ = write!(
@@ -155,7 +159,7 @@ impl<'a> Emitter<'a> {
         let m = self.mtemp(t);
         let mut c = String::from("({ ");
         for (k, v) in entries {
-            let (ko, vo) = (self.at(kt, k), self.at(vt, v));
+            let (ko, vo) = self.entry((k, kt), (v, vt));
             let _ = write!(
                 c,
                 "{{ {} k_ = {ko}; {} v_ = {vo}; dif_map_set(&{}, &{}, &{m}, &k_, &v_, {}); }} ",
@@ -952,7 +956,7 @@ impl<'a> Emitter<'a> {
             }
         }
         self.push_scope();
-        self.loops.push(self.scopes.len() - 1);
+        self.open_loop(self.scopes.len() - 1);
         if let Some((el, x)) = tried_elem {
             // `for T x in try xs`: every element unpacked like `try` (R12)
             let y = format!("y{}", self.uid);
@@ -1035,7 +1039,7 @@ impl<'a> Emitter<'a> {
         }
         self.line(d + 1, &format!("int64_t d_{} = {i};", v.name));
         self.line(d + 1, &format!("(void)d_{};", v.name));
-        self.loops.push(self.scopes.len());
+        self.open_loop(self.scopes.len());
         self.block(body, d + 2);
         self.loops.pop();
         self.line(d, "}");
@@ -1077,7 +1081,7 @@ impl<'a> Emitter<'a> {
             ),
         );
         self.push_scope();
-        self.loops.push(self.scopes.len() - 1);
+        self.open_loop(self.scopes.len() - 1);
         // the element is owned by the variable (or the failure leaves the function)
         let last = vars.len() - 1;
         if let Some(or) = tried {

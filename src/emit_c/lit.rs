@@ -12,9 +12,10 @@ struct FnState<'a> {
     temps: Vec<(String, String)>,
     mtemps: Vec<(Ty, String)>,
     bufs: Vec<String>,
+    filling: Vec<String>,
     scopes: Vec<Vec<AtEnd<'a>>>,
     held: HashMap<(u32, u32), String>,
-    loops: Vec<usize>,
+    loops: Vec<Loop>,
     used: Vec<(Ty, String)>,
     out: String,
     derefs: HashSet<&'a str>,
@@ -33,6 +34,7 @@ impl<'a> Emitter<'a> {
             temps: std::mem::take(&mut self.temps),
             mtemps: std::mem::take(&mut self.mtemps),
             bufs: std::mem::take(&mut self.bufs),
+            filling: std::mem::take(&mut self.filling),
             scopes: std::mem::take(&mut self.scopes),
             held: std::mem::take(&mut self.held),
             loops: std::mem::take(&mut self.loops),
@@ -53,6 +55,7 @@ impl<'a> Emitter<'a> {
         self.temps = s.temps;
         self.mtemps = s.mtemps;
         self.bufs = s.bufs;
+        self.filling = s.filling;
         self.scopes = s.scopes;
         self.held = s.held;
         self.loops = s.loops;

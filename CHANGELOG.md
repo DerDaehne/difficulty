@@ -17,6 +17,14 @@ you; what is left, the compiler reports with a hint.
 - The type on the left reaches a generic call behind `try` and before `??`: with `[]T!str decode[T](str text)`,
   `[]User users = try decode(text)` works, and so does `decode(text) ?? []`. `return`, arguments and fields count too.
 
+**Running programs**
+
+- No memory is lost any more when `try`, `return`, `break` or `continue` leaves in the middle of a statement:
+  `m["key {n}"] = try f(n)`, `["a {n}", try f(n)]` and `f(n) ?? try g(n)` kept a text or an error for good each time
+  they failed, and a loop with `continue` could keep one per round.
+- A map literal in a loop no longer keeps entries of an earlier round that `continue` left in the middle:
+  `{"key {i}": 1, "z": if i == 0: continue else: 2}` had `key 0` in the next round too.
+
 **Messages**
 
 - Where nothing names the type of a generic call, the hint is a line that compiles:

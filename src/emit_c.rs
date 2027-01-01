@@ -354,6 +354,7 @@ fn emitter<'a>(unit: &Unit<'a>) -> Emitter<'a> {
         scopes: Vec::new(),
         held: HashMap::new(),
         loops: Vec::new(),
+        filling: Vec::new(),
         used: Vec::new(),
         out: String::new(),
         nested: 0,
@@ -425,8 +426,9 @@ struct Emitter<'a> {
     /// Values evaluated ahead of the C that uses them, by span of the expression: the receivers
     /// and arguments of deferred calls (R23), and what comes before an access to a place (R29).
     held: HashMap<(u32, u32), String>,
-    /// `scopes.len()` at the start of the body of each open loop.
-    loops: Vec<usize>,
+    /// The builders of the texts being written, innermost last.
+    filling: Vec<String>,
+    loops: Vec<Loop>,
     /// Temporaries used by the statement being emitted; released when it ends.
     used: Vec<(Ty, String)>,
     out: String,
@@ -649,6 +651,32 @@ fn leaves(stmts: &[Stmt]) -> bool {
         stmts.last(),
         Some(Stmt::Return(..) | Stmt::Break(_) | Stmt::Continue(_))
     )
+}
+
+/// Can evaluating `e` leave the function or a loop around it? A branch with statements counts
+/// as one that can.
+fn can_leave(e: &Expr) -> bool {
+    let block = |b: &ValueBlock| !b.stmts.is_empty() || b.value.as_ref().is_none_or(can_leave);
+    let mut found = false;
+    live::walk(e, &mut |x| {
+        found |= match &x.kind {
+            ExprKind::Try(..) => true,
+            ExprKind::IfExpr(branches, last) => {
+                branches.iter().any(|(c, b)| can_leave(c) || block(b)) || block(last)
+            }
+            ExprKind::SwitchExpr(s) => can_leave(&s.subject) || s.blocks().any(block),
+            _ => false,
+        }
+    });
+    found
+}
+
+/// What was open when the body of a loop started: blocks, temporaries in use and texts.
+#[derive(Clone, Copy)]
+struct Loop {
+    scope: usize,
+    used: usize,
+    filling: usize,
 }
 
 /// What a block does on every way out.
@@ -1186,6 +1214,36 @@ impl<'a> Emitter<'a> {
         c
     }
 
+    /// The loop whose body starts here; its own scopes start at `scope`.
+    fn open_loop(&mut self, scope: usize) {
+        self.loops.push(Loop {
+            scope,
+            used: self.used.len(),
+            filling: self.filling.len(),
+        });
+    }
+
+    /// C statements that release what the body of the innermost loop holds: `break` and `continue`
+    /// skip the end of the statements around them, which releases their temporaries. After a
+    /// `break` of the outermost loop those never run again: the end of the function releases them.
+    fn leave_loop(&mut self, is_break: bool) -> String {
+        let Some(l) = self.loops.last().copied() else {
+            return String::new();
+        };
+        if is_break && self.loops.len() == 1 {
+            return self.release_from(l.scope, false, None);
+        }
+        let waiting = self.used[l.used..].to_vec();
+        let mut c = self.release_from(l.scope, false, None);
+        for (t, n) in waiting.iter().rev() {
+            let _ = write!(c, "{} ", self.rel(*t, n));
+        }
+        for b in self.filling[l.filling..].iter().rev() {
+            let _ = write!(c, "dif_buf_free(&{b}); ");
+        }
+        c
+    }
+
     /// Releases the temporaries a statement used.
     fn flush(&mut self, mark: usize, d: usize) {
         let items: Vec<(Ty, String)> = self.used.drain(mark..).collect();
@@ -1486,6 +1544,7 @@ impl<'a> Emitter<'a> {
         self.bufs.clear();
         self.scopes = vec![Vec::new()];
         self.loops.clear();
+        self.filling.clear();
         self.used.clear();
         self.out.clear();
         self.held.clear();
@@ -1778,7 +1837,7 @@ impl<'a> Emitter<'a> {
             Stmt::While { cond, body, .. } => {
                 let c = self.expr(cond);
                 self.line(d, &format!("while {}", paren(&c)));
-                self.loops.push(self.scopes.len());
+                self.open_loop(self.scopes.len());
                 self.block(body, d + 1);
                 self.loops.pop();
             }
@@ -1803,8 +1862,7 @@ impl<'a> Emitter<'a> {
                 } else {
                     "continue;"
                 };
-                let depth = self.loops.last().copied().unwrap_or(0);
-                let rel = self.release_from(depth, false, None);
+                let rel = self.leave_loop(matches!(s, Stmt::Break(_)));
                 if rel.is_empty() {
                     self.line(d, kw);
                 } else {
@@ -1973,7 +2031,7 @@ impl<'a> Emitter<'a> {
         if let ExprKind::Index(b, k, bp) = &place.kind {
             if let Ty::Map(mi) = self.ty(b) {
                 let (kt, vt) = self.info.maps[mi as usize];
-                let (ko, vo) = (self.at(kt, k), self.at(vt, value));
+                let (ko, vo) = self.entry((k, kt), (value, vt));
                 let lv = self.lvalue(b);
                 let l = format!(
                     "{{ {kc} k_ = {ko}; {vc} v_ = {vo}; dif_map_set(&{}, &{}, &({lv}), &k_, &v_, {}); }}",
@@ -2534,9 +2592,10 @@ impl<'a> Emitter<'a> {
         let (v, alt) = (self.expr(l), self.at(t, r));
         match fail.filter(|e| self.managed(*e)) {
             Some(et) => {
-                let drop = self.drop_e(et, &format!("{y}.e"));
+                let drop = format!("{}; ", self.drop_e(et, &format!("{y}.e")));
+                let (before, after) = Self::around(r, drop);
                 format!(
-                    "({{ {} {y} = {v}; {y}.{has} ? {y}.v : ({{ {} a_ = {alt}; {drop}; a_; }}); }})",
+                    "({{ {} {y} = {v}; {y}.{has} ? {y}.v : ({{ {before}{} a_ = {alt}; {after}a_; }}); }})",
                     self.c_ty(lt),
                     self.c_ty(t)
                 )
@@ -2545,6 +2604,15 @@ impl<'a> Emitter<'a> {
                 "({{ {} {y} = {v}; {y}.{has} ? {y}.v : {alt}; }})",
                 self.c_ty(lt)
             ),
+        }
+    }
+
+    /// Where the release `drop` of an error stands, before or after the value `alt` that replaces
+    /// it: before, if `alt` can leave and would never get there.
+    fn around(alt: &Expr, drop: String) -> (String, String) {
+        match can_leave(alt) {
+            true => (drop, String::new()),
+            false => (String::new(), drop),
         }
     }
 
@@ -2585,17 +2653,20 @@ impl<'a> Emitter<'a> {
                     .map(|(eid, name)| (eid, self.variant_index(eid, name)))
                     // without a payload `F.V` is a value, not a place for the cause
                     .filter(|&(eid, k)| !self.variant_fields(eid, k).is_empty());
-                let (alt, spent) = match short {
+                let (alt, (before, after)) = match short {
                     // `F.V`: the cause moves into the variant, nothing is left to release
                     Some((eid, k)) => (
                         self.variant_of(eid, k, vec![format!("{y}.e")]),
-                        String::new(),
+                        Default::default(),
                     ),
-                    None => (self.at(et, &o.alt), self.drop_error(xt, y)),
+                    None => {
+                        let drop = self.drop_error(xt, y);
+                        (self.at(et, &o.alt), Self::around(&o.alt, drop))
+                    }
                 };
                 let rel = self.release_from(0, true, None);
                 format!(
-                    "{{ {} a_ = {alt}; {spent}{rel}return (({r}){{.e = a_}}); }}",
+                    "{{ {before}{} a_ = {alt}; {after}{rel}return (({r}){{.e = a_}}); }}",
                     self.c_ty(et)
                 )
             }
@@ -3071,6 +3142,28 @@ impl<'a> Emitter<'a> {
         (pre, vals)
     }
 
+    /// Owned values that C takes one after another into variables of its own. Where a later one
+    /// can leave the function or the loop, they wait in temporaries, which every exit releases.
+    fn waiting(&mut self, items: &[Arg<'a>]) -> (String, Vec<String>) {
+        let owns = |a: &Arg<'a>| matches!(a, Arg::Val(e, t) if self.managed(*t) && !self.plain(e));
+        let first = items.iter().position(owns).map_or(items.len(), |k| k + 1);
+        if items[first..].iter().filter_map(Arg::value).any(can_leave) {
+            return self.ordered(items);
+        }
+        let values = items.iter().map(|a| match *a {
+            Arg::Val(e, t) => self.at(t, e),
+            _ => unreachable!("only owned values wait"),
+        });
+        (String::new(), values.collect())
+    }
+
+    /// The C of the key and the value of a map entry, each with its type; the key runs first.
+    fn entry(&mut self, key: (&'a Expr, Ty), value: (&'a Expr, Ty)) -> (String, String) {
+        let (pre, values) = self.waiting(&[Arg::Val(key.0, key.1), Arg::Val(value.0, value.1)]);
+        let [k, v] = <[String; 2]>::try_from(values).unwrap_or_default();
+        (Self::with_pre(pre, k), v)
+    }
+
     /// Does the order of an index of a place that is changed and another operand matter?
     fn place_is_early(&self, items: &[Arg<'a>]) -> bool {
         (items.iter().enumerate()).any(|(k, a)| {
@@ -3251,6 +3344,7 @@ impl<'a> Emitter<'a> {
         }
         let b = format!("b{}", self.bufs.len());
         self.bufs.push(b.clone());
+        self.filling.push(b.clone());
         let mut parts = Vec::new();
         for s in segs {
             match s {
@@ -3267,6 +3361,7 @@ impl<'a> Emitter<'a> {
                 }
             }
         }
+        self.filling.pop();
         format!(
             "({b} = dif_buf_new(), {}, dif_take(&{b}))",
             parts.join(", ")

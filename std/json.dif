@@ -101,8 +101,7 @@ Value!Err Reader.object(mut self, int depth) {
 		self.skip_space()
 		if !self.skip(':'): return err self.expected("`:` after the key")
 		self.skip_space()
-		Value value = try self.value(depth)
-		fields[key] = value
+		fields[key] = try self.value(depth)
 		self.skip_space()
 		if self.skip('}'): return Object(fields)
 		if !self.skip(','): return err self.expected("`,` or `\}`")

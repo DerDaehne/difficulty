@@ -660,7 +660,7 @@ pub fn reads(e: &Expr, root: &str) -> bool {
 }
 
 /// Every sub-expression of `e`; a literal or an `if` is visited itself, not inside.
-fn walk(e: &Expr, f: &mut dyn FnMut(&Expr)) {
+pub fn walk(e: &Expr, f: &mut dyn FnMut(&Expr)) {
     f(e);
     match &e.kind {
         ExprKind::Unary(_, x)
