@@ -3476,6 +3476,29 @@ use std.time
 void main(): print(1h)
 
 ==
+use std.time
+
+void main() {
+	int pause = 60s
+	switch pause {
+	case time.MINUTE: print("a minute")
+	default: print("other")
+	}
+}
+-- 6:7 R4.time_constant: `time.MINUTE` does not exist: a span of time is a number with a unit
+   write 1min
+->
+use std.time
+
+void main() {
+	int pause = 60s
+	switch pause {
+	case 1min: print("a minute")
+	default: print("other")
+	}
+}
+
+==
 void main() {
 	i32 pause = 5ns
 	print(pause)
