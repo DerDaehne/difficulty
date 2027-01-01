@@ -5,6 +5,10 @@ you; what is left, the compiler reports with a hint.
 
 ## Unreleased
 
+**Messages**
+
+- `elif` in an `if` used as a value now gets the same message as in a statement, and `dif fix` writes `else if`.
+
 **Speed**
 
 - Turning an `f64` into text is 30 times faster and more: about 0.1 µs per number instead of 2 to 20 µs. The text is the same.

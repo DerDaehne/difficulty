@@ -642,6 +642,13 @@ impl<'a> Parser<'a> {
         self.err("R3.branch_expected_brace", at, msg, Some(hint));
     }
 
+    /// `Name elif …` behind the `:` of an `if` looks like a declaration, but is a value and the
+    /// `elif` behind it. `Type elif = …` declares a variable of that name.
+    fn elif_behind_value(&self, owner: &str) -> bool {
+        let name = self.type_len();
+        owner == "`if`" && self.elif_at(name) && *self.peek_n(name + 1) != Tok::Op("=")
+    }
+
     /// `: value`, or `: return x` and the like, which gives none.
     fn value_behind_colon(&mut self, owner: &str) -> Option<ValueBlock> {
         let pos = self.pos();
@@ -655,7 +662,7 @@ impl<'a> Parser<'a> {
             self.err("R3.colon_no_body", pos, msg, Some(hint.into()));
             return None;
         }
-        if self.decl_start() && !self.short_lit_ahead() {
+        if self.decl_start() && !self.short_lit_ahead() && !self.elif_behind_value(owner) {
             let msg =
                 format!("a declaration stands behind the `:` of {owner}, which takes only a value");
             let hint = match owner {

@@ -3156,14 +3156,8 @@ impl<'a> Parser<'a> {
                 let e = self.expr();
                 Some(Stmt::Discard(e, p))
             }
-            Tok::Ident(w) if w == "elif" || w == "elsif" => {
-                let msg = format!("`{w}` does not exist");
-                let d = Diag::new("R3.elif", p, msg).hint("use else if").fix(
-                    p.offset,
-                    p.offset + w.len() as u32,
-                    "else if",
-                );
-                self.report(d);
+            _ if self.elif_at(0) => {
+                self.report_elif();
                 None
             }
             _ if self.word_at(0, FOREIGN_VAR) && self.name_at(1) => {
@@ -3280,8 +3274,7 @@ impl<'a> Parser<'a> {
         let mut branches = vec![(cond, body)];
         let mut otherwise = None;
         loop {
-            let elif = |p: &Self, n| p.word_at(n, &["elif", "elsif"]);
-            if *self.peek() == Tok::Nl && (*self.peek_n(1) == Tok::Kw("else") || elif(self, 1)) {
+            if *self.peek() == Tok::Nl && (*self.peek_n(1) == Tok::Kw("else") || self.elif_at(1)) {
                 if *self.peek_n(1) == Tok::Kw("else") {
                     let p = self.tok(1).pos;
                     let hint = "} else {".to_string();
@@ -3297,12 +3290,8 @@ impl<'a> Parser<'a> {
                 self.skip_nl();
             }
             let p = self.pos();
-            if elif(self, 0) {
-                let Tok::Ident(w) = self.peek() else { break };
-                let d = Diag::new("R3.elif", p, format!("`{w}` does not exist"))
-                    .hint("use else if")
-                    .fix(p.offset, p.offset + w.len() as u32, "else if");
-                self.report(d);
+            if self.elif_at(0) {
+                self.report_elif();
                 self.bump();
                 let c = self.head_expr();
                 let b = self.body("else if", p.offset)?;
@@ -3334,6 +3323,20 @@ impl<'a> Parser<'a> {
             otherwise,
             pos,
         })
+    }
+
+    pub(super) fn elif_at(&self, n: usize) -> bool {
+        self.word_at(n, &["elif", "elsif"])
+    }
+
+    /// At `elif`: reported, with the fix to `else if`.
+    fn report_elif(&mut self) {
+        let (p, end) = (self.pos(), self.tok(0).end);
+        let word = self.text(p.offset, end);
+        let d = Diag::new("R3.elif", p, format!("`{word}` does not exist"))
+            .hint("use else if")
+            .fix(p.offset, end, "else if");
+        self.report(d);
     }
 
     /// `a..b` and `a..=b` behind `in`, from the dots on: one message with the `range` that gives
@@ -4318,6 +4321,14 @@ impl<'a> Parser<'a> {
                 return self.missing(p);
             };
             branches.push((c, b));
+            if *self.peek() == Tok::Nl && self.elif_at(1) {
+                self.skip_nl();
+            }
+            if self.elif_at(0) {
+                self.report_elif();
+                self.bump();
+                continue;
+            }
             if *self.peek() == Tok::Nl && *self.peek_n(1) == Tok::Kw("else") {
                 let at = self.tok(1).pos;
                 let braces = self.text(self.last_end - 1, self.last_end) == "}";

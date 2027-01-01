@@ -87,6 +87,51 @@ fn elif_where_it_is_written() {
 }
 
 #[test]
+fn elif_in_an_if_used_as_a_value() {
+    let program = |value: &str| {
+        format!(
+            "int pick(int n) {{\n\treturn {value}\n}}\n\nvoid main() {{\n\tprint(pick(1))\n}}\n"
+        )
+    };
+    for value in [
+        "if n > 3: 1 elif n > 2: 2 else: 3",
+        "if n > 3: 1 elsif n > 2: 2 else: 3",
+        "if n > 3: n elif n > 2: 2 else: 3",
+        "if n > 3: 1\n\t\telif n > 2: 2 else: 3",
+        "if n > 3 { 1 } elif n > 2 { 2 } else { 3 }",
+        "if n > 3 {\n\t\t1\n\t}\n\telif n > 2 {\n\t\t2\n\t} else {\n\t\t3\n\t}",
+        "[if n > 3: 1 elif n > 2: 2 else: 3][0]",
+    ] {
+        let src = program(value);
+        let d = one(&src);
+        assert_eq!((d.id, hint(&d)), ("R3.elif", "use else if"), "{value}");
+        let (fixed, left, _) = dif::fix_source("main.dif", &src, false);
+        assert!(fixed.contains("else if n > 2"), "{fixed}");
+        assert!(left.is_empty(), "{fixed}{left:?}");
+    }
+}
+
+#[test]
+fn elif_behind_a_variant_name_is_not_a_declaration() {
+    let src = "enum Keys {\n\tWrongKey\n\tOther\n}\n\nKeys pick(bool a) {\n\treturn if a: Keys.WrongKey elif !a: Keys.Other else: Keys.Other\n}\n\nvoid main() {\n\tprint(pick(true))\n}\n";
+    assert_eq!(one(src).id, "R3.elif");
+    let bare = src
+        .replace("Keys.WrongKey elif", "WrongKey elif")
+        .replace("Keys.Other", "Other");
+    assert_eq!(one(&bare).id, "R3.elif");
+}
+
+#[test]
+fn elif_as_a_name_behind_the_colon_of_an_if_stays_a_declaration() {
+    let d = one(&in_main("int x = if true: int elif = 3 else: 2"));
+    assert_eq!(d.id, "R3.colon_declaration");
+    assert_eq!(
+        codes(&in_main("int elif = 1\nprint(if elif > 0: elif else: 2)")),
+        NONE
+    );
+}
+
+#[test]
 fn precedence_errors() {
     assert_eq!(codes(&in_main("bool b = 1 < 2 <= 3 < 4")), NONE);
     let d = one(&in_main("bool b = 1 < 2 > 0"));
