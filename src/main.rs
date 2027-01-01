@@ -553,7 +553,7 @@ fn make_program(file: &str, exe: &Path) -> Result<Option<NewEntry>, ExitCode> {
     if stored.is_some_and(|program| work::write_program(exe, &program).is_ok()) {
         return Ok(None);
     }
-    let parts = StoredParts::load(&code, &cache, &identity);
+    let parts = StoredParts::load(&code, &cache, &cc, &identity);
     let known = parts.as_ref().and_then(StoredParts::known_files);
     let compiler_files = known.unwrap_or_else(|| {
         let mut questions = cc_identity::QUESTIONS.iter();

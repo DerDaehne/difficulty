@@ -25,10 +25,10 @@ pub struct StoredParts {
 }
 
 impl StoredParts {
-    /// `None`: `code` is so small that it stays one file.
-    pub fn load(code: &Code, cache: &Cache, compiler: &str) -> Option<StoredParts> {
+    /// `None`: `code` stays one file. `compiler` is what is known about `cc`.
+    pub fn load(code: &Code, cache: &Cache, cc: &str, compiler: &str) -> Option<StoredParts> {
         let start = part_key(compiler, QUICK);
-        let texts = parts_to_store(code)?;
+        let texts = parts_to_store(code, cc)?;
         let parts = par_map(texts.len(), |k| {
             let key = [start.as_str(), &texts[k]].concat();
             let found = cache.load_with_files(key.as_bytes());

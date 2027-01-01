@@ -323,20 +323,23 @@ fn only_large_programs_are_compiled_in_parts() {
     let dir = Dir::new("threshold");
     dir.file("small.dif", SMALL);
     dir.file("large.dif", &generated(900, &dir));
-    let cc = dir.compiler("cc", "echo \"$*\" >>calls\nexec \"$REAL_CC\" \"$@\"\n");
-    let calls = |command: &str, file: &str| {
+    let wrapper = "echo \"$*\" >>calls\nexec \"$REAL_CC\" \"$@\"\n";
+    let (cc, tcc) = (dir.compiler("cc", wrapper), dir.compiler("tcc", wrapper));
+    let calls_of = |cc: &Path, command: &str, file: &str| {
         dir.file("calls", "");
-        let mut dif = dir.dif(&[command, file], 1, &cc);
+        let mut dif = dir.dif(&[command, file], 1, cc);
         let r = dif.env_remove("DIF_PARTS").output().unwrap();
         assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
         let calls = std::fs::read_to_string(dir.0.join("calls")).unwrap();
         calls.lines().count()
     };
-    assert_eq!(calls("run", "small.dif"), 1);
-    assert_eq!(calls("build", "large.dif"), 1);
+    assert_eq!(calls_of(&cc, "run", "small.dif"), 1);
+    assert_eq!(calls_of(&cc, "build", "large.dif"), 1);
     if std::thread::available_parallelism().unwrap().get() > 1 {
-        assert!(calls("run", "large.dif") > 2);
+        assert!(calls_of(&cc, "run", "large.dif") > 2);
     }
+    // tcc is faster than the reading that parts repeat
+    assert_eq!(calls_of(&tcc, "run", "large.dif"), 1);
 }
 
 /// One part each keeps all cores busy; more would only repeat work.

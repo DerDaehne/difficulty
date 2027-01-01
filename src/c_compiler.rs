@@ -113,7 +113,7 @@ impl Compiler<'_> {
             stored.keep_new(&objects);
             return Ok(());
         }
-        let count = part_count(code.size(), self.total);
+        let count = part_count(code.size(), self.total, self.cc);
         if count < 2 {
             self.show_step("compiling");
             let c_file = with_suffix(base, ".c");
@@ -232,10 +232,18 @@ fn write(file: &Path, content: &[u8]) -> Result<(), Failure> {
     })
 }
 
-/// The parts of `code` for the store; `None`: it is small and stays one file.
-pub fn parts_to_store(code: &Code) -> Option<Vec<String>> {
+/// tcc reads and translates at the same speed: parts only repeat the reading. The name is enough,
+/// a wrong guess costs time and nothing else.
+fn is_tcc(cc: &str) -> bool {
+    let name = Path::new(cc).file_name().unwrap_or_default();
+    name.to_string_lossy().contains("tcc")
+}
+
+/// The parts of `code` for the store; `None`: it is small, or for tcc, and stays one file.
+pub fn parts_to_store(code: &Code, cc: &str) -> Option<Vec<String>> {
     match forced_count() {
         Some(count) => (count > 1).then(|| code.parts(count)),
+        None if is_tcc(cc) => None,
         None => (code.size() >= 2 * PART_BYTES).then(|| code.stable_parts(STORED_PART_BYTES)),
     }
 }
@@ -247,9 +255,12 @@ fn forced_count() -> Option<usize> {
 
 /// A power of two, so that a growing program seldom moves its functions to other parts, and no
 /// more parts than its share of the cores.
-fn part_count(size: usize, total: usize) -> usize {
+fn part_count(size: usize, total: usize, cc: &str) -> usize {
     if let Some(count) = forced_count() {
         return count;
+    }
+    if is_tcc(cc) {
+        return 1;
     }
     // to the nearest: files of almost the same size get the same share
     let cores = (work::cores() * size + total / 2) / total.max(1);
