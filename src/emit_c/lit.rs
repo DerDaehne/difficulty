@@ -22,6 +22,7 @@ struct FnState<'a> {
     lows: HashMap<&'a str, i64>,
     steady: HashSet<&'a str>,
     operands: Vec<super::Operand>,
+    library_calls: usize,
     ret: Ty,
     in_test: bool,
     nested: usize,
@@ -44,6 +45,7 @@ impl<'a> Emitter<'a> {
             lows: std::mem::take(&mut self.lows),
             steady: std::mem::take(&mut self.steady),
             operands: std::mem::take(&mut self.operands),
+            library_calls: std::mem::take(&mut self.library_calls),
             ret: self.ret,
             in_test: self.in_test,
             nested: std::mem::take(&mut self.nested),
@@ -65,6 +67,7 @@ impl<'a> Emitter<'a> {
         self.lows = s.lows;
         self.steady = s.steady;
         self.operands = s.operands;
+        self.library_calls = s.library_calls;
         self.ret = s.ret;
         self.in_test = s.in_test;
         self.nested = s.nested;

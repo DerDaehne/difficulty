@@ -9,9 +9,10 @@ use std::path::{Path, PathBuf};
 
 use crate::cache::{file_state, FileStates};
 
-/// The version, and the commands for compiling and linking without running them: they name the
-/// programs, libraries and folders behind a driver or a wrapper script.
-pub const QUESTION: &[&str] = &["--version", "-###", "-x", "c", "-", "-lm"];
+/// For gcc and clang the version, and the commands for compiling and linking without running them:
+/// they name the programs, libraries and folders behind a driver or a wrapper script. tcc, one
+/// program, rejects that question and names its folders for the second.
+pub const QUESTIONS: [&[&str]; 2] = [&["--version", "-###", "-x", "c", "-", "-lm"], &["-vv"]];
 
 /// Variables that change what gcc, clang, the linker or a wrapper of them does.
 const VARIABLES: &[&str] = &[
@@ -44,7 +45,8 @@ pub fn known_before(cc: &str) -> Option<String> {
     Some(format!("{:?}", (cc, found, compiler, dif, variables)))
 }
 
-/// The files and folders in the answer to `QUESTION`; none: the compiler cannot be recognised.
+/// The files and folders in the answer to one of the `QUESTIONS`; none: the compiler cannot be
+/// recognised.
 pub fn files_behind(answer: &str) -> FileStates {
     let mut paths = named_paths(answer);
     if !paths.is_empty() {

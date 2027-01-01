@@ -4,7 +4,7 @@
 use std::fmt::Write;
 
 use super::types::Helper;
-use super::{Arg, Emitter};
+use super::{before_name, Arg, Emitter};
 use crate::ast::*;
 use crate::checker::{Num, Ty};
 use crate::diag::Pos;
@@ -707,7 +707,7 @@ impl<'a> Emitter<'a> {
         let at = self.name_pos(base);
         if let Some(func) = self.std_function(module, name) {
             let items = self.args_of(func, args, None);
-            return self.func_call(func, &items, at);
+            return self.func_call(func, &items, at, self.ty(e));
         }
         let at = self.place(at);
         let r = self.c_ty(self.ty(e));
@@ -787,15 +787,29 @@ impl<'a> Emitter<'a> {
     /// A call of a function or method. An abort in the standard library names the place where the
     /// program called it. The place before comes back however the call ends: the library may have
     /// called the caller.
-    pub(super) fn func_call(&mut self, func: &'a Func, items: &[Arg<'a>], at: Pos) -> String {
-        let call = self.apply(&self.cname(func), items, at);
+    pub(super) fn func_call(
+        &mut self,
+        func: &'a Func,
+        items: &[Arg<'a>],
+        at: Pos,
+        result: Ty,
+    ) -> String {
         let file = self.files.of_offset(func.pos.offset);
         let library = |k: usize| self.files.list[k].std.is_some();
         if !library(file) || library(self.cur) {
-            return call;
+            return self.apply(&self.cname(func), items, at);
         }
+        let before = before_name(self.library_calls);
+        self.library_calls += 1;
+        let call = self.apply(&self.cname(func), items, at);
+        self.library_calls -= 1;
         let place = self.place(at);
-        format!("({{ __attribute__((cleanup(dif_caller_back))) dif_place at_ = dif_caller; dif_caller = (dif_place){{{place}}}; {call}; }})")
+        let start = format!("DIF_BEFORE({before}); dif_caller = (dif_place){{{place}}};");
+        if result == Ty::Void {
+            return format!("({{ {start} {call}; DIF_AFTER({before}); }})");
+        }
+        let c_ty = self.c_ty(result);
+        format!("({{ {start} DIF_RESULT({c_ty}) {call} DIF_RESULT_AFTER({before}); }})")
     }
 
     // ---- loops over collections, results and stdin ----

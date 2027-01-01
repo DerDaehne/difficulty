@@ -6,7 +6,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn main() {
-    for input in ["build.rs", "rt/dif_rt.c", "rt/dif_rt.h", "rt/dif_unicode.h"] {
+    for input in [
+        "build.rs",
+        "rt/dif_rt.c",
+        "rt/dif_rt.h",
+        "rt/dif_tcc.h",
+        "rt/dif_unicode.h",
+    ] {
         println!("cargo:rerun-if-changed={input}");
     }
     println!("cargo:rerun-if-env-changed=CC");

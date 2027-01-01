@@ -556,7 +556,8 @@ fn make_program(file: &str, exe: &Path) -> Result<Option<NewEntry>, ExitCode> {
     let parts = StoredParts::load(&code, &cache, &identity);
     let known = parts.as_ref().and_then(StoredParts::known_files);
     let compiler_files = known.unwrap_or_else(|| {
-        let answer = answer_of(&cc, cc_identity::QUESTION);
+        let mut questions = cc_identity::QUESTIONS.iter();
+        let answer = questions.find_map(|question| answer_of(&cc, question));
         cc_identity::files_behind(&answer.unwrap_or_default())
     });
     if compiler_files.is_empty() {

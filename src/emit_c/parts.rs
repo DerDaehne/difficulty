@@ -8,7 +8,7 @@ use std::ops::Range;
 
 use super::externs::{ExternFn, Externs};
 use super::names::{hash, Constant};
-use super::{Emitter, FILES_ELSEWHERE, PRELUDE, RT, RT_INCLUDE, TEST_RUNTIME, UNICODE};
+use super::{whole_rt, Emitter, FILES_ELSEWHERE, PRELUDE, TEST_RUNTIME};
 
 /// A constant or an equality up to this many bytes of C is copied into every part that uses it:
 /// a call into another part cannot be inlined.
@@ -199,8 +199,7 @@ impl Code {
     /// One file for each share of the functions; `runtime` is for the first.
     fn files(&self, pieces: &[Piece], shares: &[Vec<usize>], runtime: &str) -> Vec<String> {
         let uses = uses(pieces);
-        let other = RT.replace(RT_INCLUDE, UNICODE);
-        let other = self.head(&other.replace(OWN_FUNCTIONS, FOREIGN_FUNCTIONS));
+        let other = self.head(&whole_rt().replace(OWN_FUNCTIONS, FOREIGN_FUNCTIONS));
         let mut heads = std::iter::once(self.head(runtime)).chain(std::iter::repeat(other));
         let used = shares.iter().filter(|own| !own.is_empty());
         let parts =
