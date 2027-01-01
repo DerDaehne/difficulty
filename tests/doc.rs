@@ -128,6 +128,13 @@ fn an_unknown_name_ends_with_a_suggestion_and_exit_code_2() {
             "json.decod",
             "`json` has no `decod`; did you mean `json.decode`?",
         ),
+        ("jsn", "there is no `jsn`; did you mean `json`?"),
+        ("tiem", "there is no `tiem`; did you mean `time`?"),
+        ("proces", "there is no `proces`; did you mean `process`?"),
+        ("strr", "there is no `strr`; did you mean `str`?"),
+        ("lizt", "there is no `lizt`; did you mean `list`?"),
+        ("str.splt", "`str` has no `splt`; did you mean `str.split`?"),
+        ("list.psh", "`list` has no `psh`; did you mean `list.push`?"),
         ("split", "there is no `split`; did you mean `str.split`?"),
         (
             "parse",
@@ -141,6 +148,7 @@ fn an_unknown_name_ends_with_a_suggestion_and_exit_code_2() {
             "whatever",
             "there is no `whatever`; `dif doc` lists what there is",
         ),
+        ("xyz", "there is no `xyz`; `dif doc` lists what there is"),
         // a helper that is not public
         (
             "fs.kind_of",

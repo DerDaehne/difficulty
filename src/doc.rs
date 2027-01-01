@@ -279,7 +279,8 @@ fn unknown(asked: &str, name: &str) -> String {
     if let Some(found) = page_named(page) {
         let full: Vec<String> = found.entries().map(Entry::full_name).collect();
         let short = found.entries().map(|e| e.name.as_str());
-        let near = closest(rest, full.iter().map(String::as_str).chain(short));
+        let known: Vec<&str> = full.iter().map(String::as_str).chain(short).collect();
+        let near = nearest(rest, &known);
         let way_out = match near {
             Some(near) => format!("did you mean `{page}.{near}`?"),
             None => format!("`dif doc {page}` shows all of it"),
@@ -315,5 +316,31 @@ fn similar(name: &str) -> Option<String> {
         let owners: Vec<String> = owners.iter().map(|o| format!("`{o}`")).collect();
         return Some(owners.join(" or "));
     }
-    closest(name, known.iter().map(String::as_str)).map(|near| format!("`{near}`"))
+    let known: Vec<&str> = known.iter().map(String::as_str).collect();
+    nearest(name, &known).map(|near| format!("`{near}`"))
+}
+
+/// `closest` is careful with names of three letters, a program has names of its own. Here every name
+/// is known, so one slip is enough for a suggestion at any length.
+fn nearest<'b>(name: &str, known: &[&'b str]) -> Option<&'b str> {
+    let one_slip = known.iter().find(|k| is_one_slip(name, k));
+    one_slip
+        .copied()
+        .or_else(|| closest(name, known.iter().copied()))
+}
+
+/// Is one letter missing, added or changed, or are two neighbours swapped?
+fn is_one_slip(a: &str, b: &str) -> bool {
+    let (mut a, mut b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let same_start = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    a.drain(..same_start);
+    b.drain(..same_start);
+    while a.last().is_some() && a.last() == b.last() {
+        a.pop();
+        b.pop();
+    }
+    match (&a[..], &b[..]) {
+        ([a1, a2], [b1, b2]) => (a1, a2) == (b2, b1),
+        _ => a.len() <= 1 && b.len() <= 1,
+    }
 }
