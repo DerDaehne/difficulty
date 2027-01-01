@@ -31,6 +31,10 @@ difficulty läuft unter Linux. Es macht aus deinem Programm C und braucht darum 
 `sudo apt install gcc libc6-dev` unter Debian und Ubuntu, `sudo dnf install gcc` unter Fedora,
 `sudo pacman -S gcc` unter Arch. Mit Nix ist nichts weiter nötig.
 
+Einen dritten Compiler, tcc, nimmt `dif` nur auf Wunsch: `CC=tcc dif run main.dif`. Er optimiert nicht.
+Ein geändertes Programm startet damit früher, läuft dann aber etwa zwei- bis fünfmal so lang. Das lohnt
+sich beim Schreiben und Ausprobieren; das fertige Programm baust du mit gcc oder clang.
+
 ### Aus dem Archiv
 
 Für x86_64; auf einem Rechner mit 64-Bit-ARM steht `aarch64` statt `x86_64`.
@@ -337,7 +341,7 @@ Verbindlich ist die [Spezifikation](docs/spec.md), der Fahrplan steht in
 Der Compiler `dif` ist in Rust geschrieben und hat keine Abhängigkeiten.
 
 ```sh
-nix develop          # rustc, cargo, clippy, rustfmt, gcc, clang
+nix develop          # rustc, cargo, clippy, rustfmt, gcc, clang, tcc
 cargo test
 cargo run -- run examples/fib.dif
 cargo run -- test examples/ledger.dif

@@ -28,6 +28,10 @@ difficulty runs on Linux. It turns your program into C, so it needs gcc or clang
 `sudo apt install gcc libc6-dev` on Debian and Ubuntu, `sudo dnf install gcc` on Fedora,
 `sudo pacman -S gcc` on Arch. With Nix you need nothing else.
 
+A third compiler, tcc, is used only if you ask for it: `CC=tcc dif run main.dif`. It does not optimise, so
+a changed program starts sooner but then runs about two to five times slower. That is worth it while you
+write and try things out; build the finished program with gcc or clang.
+
 ### From the archive
 
 For x86_64; on a 64-bit ARM machine write `aarch64` in place of `x86_64`.
@@ -341,7 +345,7 @@ tasks with it ([eval/README.md](eval/README.md)).
 `dif` is written in Rust and has no dependencies.
 
 ```sh
-nix develop          # rustc, cargo, clippy, rustfmt, gcc, clang
+nix develop          # rustc, cargo, clippy, rustfmt, gcc, clang, tcc
 cargo test
 cargo run -- run examples/fib.dif
 cargo run -- test examples/ledger.dif

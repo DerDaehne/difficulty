@@ -1061,7 +1061,9 @@ Risiken und Gegenmittel:
 - *C-Fehler beim Nutzer*: per Definition ein Compilerbug; CI kompiliert mit `-Wall -Wextra -Werror`.
 - *Abhängigkeit von `cc`*: `dif` nennt beim Fehlen klar, welcher Compiler gesucht wurde (CC-Umgebungsvariable, `gcc`, `clang`).
 
-Wann wir neu entscheiden: Wenn `dif run` auch mit diesem Umbau (§6.1) über 500 ms liegt, kommt tcc als schneller Entwicklungs-Compiler oder QBE als zweites Backend dazu. Die IR (die wir für das Lowering der Referenzzählung ohnehin brauchen) hält diese Tür offen.
+**tcc als dritter C-Compiler:** Mit `CC=tcc` übersetzt `dif` ohne Optimierung, für schnelle Starts beim Entwickeln. Nur auf Wunsch: gcc und clang bleiben der Normalfall, weil Programme von tcc etwa zwei- bis fünfmal so lang laufen. tcc wird nicht mitgeliefert (LGPL, eigenes Werkzeug). Was ihm fehlt, ersetzt `rt/dif_tcc.h`: `__builtin_*_overflow` und `__builtin_clzll`, gegen gcc und clang geprüft (`tests/rt/checked.c`). Drei Eigenheiten stehen im Code: Variablen mit `cleanup` in einem Operanden führen bei tcc zu falschen Werten, darum stellt das erzeugte C die Stelle des Aufrufers dort von Hand zurück; tcc nennt nur den ersten Fehler, darum fragt die Prüfung der `extern`-Blöcke mehrmals; eine Objektdatei von tcc passt nicht zu gcc und clang, umgekehrt geht es, darum linkt auch ein Programm von tcc die vorab mit gcc oder clang übersetzte Laufzeit.
+
+Wann wir neu entscheiden: Wenn `dif run` auch mit diesem Umbau (§6.1) über 500 ms liegt, nimmt es tcc von selbst, oder QBE kommt als zweites Backend dazu. Die IR (die wir für das Lowering der Referenzzählung ohnehin brauchen) hält diese Tür offen.
 
 ### 6.3 Compiler in Rust
 

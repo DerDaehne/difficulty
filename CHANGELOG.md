@@ -11,6 +11,11 @@ you; what is left, the compiler reports with a hint.
 - Where `try` cannot pass an error on, the hint now names a variant of your error type and the line to write, instead of `E.V(…)`; without a fitting variant it says what to add.
 - The status line no longer flashes up again below the result or the error of a command.
 
+**C compilers**
+
+- `CC=tcc dif run main.dif` compiles with tcc: a changed program starts sooner, but runs slower, up to
+  about eight times where it computes a lot. gcc and clang stay the default.
+
 **Speed**
 
 - Turning an `f64` into text is 30 times faster and more: about 0.1 µs per number instead of 2 to 20 µs. The text is the same.
