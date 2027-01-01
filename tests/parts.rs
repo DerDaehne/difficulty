@@ -63,8 +63,12 @@ impl Drop for Dir {
 
 fn compilers() -> Vec<&'static str> {
     let works = |cc: &&str| Command::new(cc).arg("--version").output().is_ok();
-    let (found, missing): (Vec<_>, Vec<_>) = ["gcc", "clang", "tcc"].into_iter().partition(works);
+    let (mut found, missing): (Vec<_>, Vec<_>) =
+        ["gcc", "clang", "tcc"].into_iter().partition(works);
     eprintln!("not installed, skipped: {missing:?}");
+    if std::env::var_os("DIF_SAN").is_some() {
+        found.retain(|cc| *cc != "tcc"); // it has no sanitizers
+    }
     assert!(!found.is_empty(), "gcc or clang is needed for these tests");
     found
 }
