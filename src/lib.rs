@@ -4,6 +4,7 @@ pub mod ast;
 pub mod checker;
 mod comments;
 pub mod diag;
+pub mod doc;
 pub mod emit_c;
 pub mod files;
 mod fmt;

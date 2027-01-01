@@ -1,11 +1,36 @@
-use std.os
+// Reads and writes JSON: straight into your own types, or as a tree for any JSON.
+//
+// A type of your own is filled by the names of its fields. A missing field takes its default, a
+// `?T` becomes `none`, else it is an error; an unknown one is skipped. An enum is `"Red"`, or
+// `{"Circle": {"radius": 2}}` if the variant has values.
+//
+// JSON is read strictly, as RFC 8259 has it: a key that is there twice is an error.
+//
+// ```dif
+// use std.json
+//
+// struct User {
+// 	str name
+// 	int age = 0
+// 	?str mail
+// }
+//
+// void!json.Err main() {
+// 	User user = try json.decode("\{\"name\": \"Ada\", \"age\": 36\}")
+// 	print(user)              // User{name: "Ada", age: 36, mail: none}
+// 	print(json.encode(user)) // {"name":"Ada","age":36,"mail":null}
+// 	json.Value tree = try json.parse("\{\"tags\": [\"a\", \"b\"]\}")
+// 	print(tree.at(["tags", "1"])) // some(Value.Text("b"))
+// }
+// ```
 
-// JSON as RFC 8259 has it, read strictly: what two programs could read differently is an error.
+use std.os
 
 const int MAX_DEPTH = 256
 const str BOM = "\u{FEFF}"
 const u64 MAX_U64 = 18_446_744_073_709_551_615
 
+// Any JSON value. A number keeps the digits it was written with.
 pub enum Value {
 	Null
 	Flag(bool on)
@@ -15,12 +40,14 @@ pub enum Value {
 	Object(map[str]Value fields)
 }
 
+// What is wrong with the text, and where.
 pub struct Err {
 	int line
 	int column
 	str reason
 }
 
+// The error as a sentence, with line and column.
 str Err.text(): "line {self.line}, column {self.column}: {self.reason}"
 
 // `next` is the character at the byte `at`, NUL at the end: JSON has that one nowhere as it is.
@@ -41,9 +68,10 @@ void Reader.go_to(mut self, int at) {
 	self.next = if at < self.text.len(): self.text[at] else: '\0'
 }
 
+// Reads any JSON as a tree.
 pub Value!Err parse(str text): whole(text)
 
-// The place tells `T`: `User user = try json.decode(text)`.
+// Reads the text into the type of the place: `User user = try json.decode(text)`.
 pub T!Err decode[T](str text) {
 	T!Err result = whole(text)
 	return switch result {
@@ -52,6 +80,7 @@ pub T!Err decode[T](str text) {
 	}
 }
 
+// Writes a value as JSON, without blanks: `json.encode(user)`.
 pub str encode[T](T value) {
 	str out = ""
 	put(mut out, value)
@@ -323,8 +352,9 @@ struct Level {
 	str end = ""
 }
 
-// Without recursion: a value that a program built can be deeper than one that was read.
+// Writes a tree as JSON, without blanks.
 pub str write(Value value) {
+	// without recursion: a value that a program built can be deeper than one that was read
 	str out = ""
 	[]Level levels = [Level{items: [value]}]
 	while !levels.is_empty() {
@@ -404,12 +434,16 @@ str quoted(str text) {
 	return out
 }
 
+// The value at the path of keys and list indexes, `value.at(["users", "0", "name"])`; `none` if
+// there is none.
 ?Value Value.at([]str path) {
 	Value here = self
 	for str name in path: here = try inner(here, name)
 	return here
 }
 
+// Puts a value at the path: `tree.set(["age"], Number("5"))`. `false` if there is no such place; a
+// new key of an object is one.
 bool Value.set(mut self, []str path, Value value) {
 	[]Value around = []
 	Value here = self

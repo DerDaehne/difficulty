@@ -82,6 +82,21 @@ const IO_FUNCS: &[&str] = &[
 ];
 const OS_FUNCS: &[&str] = &["args", "exit", "env", "cache_dir"];
 
+/// What the compiler itself provides, by the type or module it belongs to.
+pub fn built_in_names() -> [(&'static str, &'static [&'static str]); 9] {
+    [
+        ("functions", BUILTINS),
+        ("str", STR_METHODS),
+        ("rune", RUNE_METHODS),
+        ("int", INT_METHODS),
+        ("f64", F64_METHODS),
+        ("list", LIST_METHODS),
+        ("map", MAP_METHODS),
+        ("io", IO_FUNCS),
+        ("os", OS_FUNCS),
+    ]
+}
+
 impl<'a> Checker<'a> {
     // ---- use std.… (R16) ----
 

@@ -1,5 +1,21 @@
+// Clocks, waiting, and dates in UTC. Every time and span is an `int` in nanoseconds.
+//
+// ```dif
+// use std.time
+//
+// void main() {
+// 	int start = time.ticks()
+// 	time.sleep(2 * time.MILLISECOND)
+// 	print(time.ticks() - start >= 2 * time.MILLISECOND)    // true
+// 	time.Date date = time.utc(1_000_000_000 * time.SECOND) // or time.utc(time.now())
+// 	print("{date.year} {date.text()}")                     // 2001 2001-09-09T01:46:40Z
+// 	print(date.nanoseconds())                              // some(1000000000000000000)
+// }
+// ```
+
 use std.os
 
+// Spans in nanoseconds: `20 * time.MILLISECOND`.
 pub const int MILLISECOND = 1_000_000
 pub const int SECOND = 1000 * MILLISECOND
 pub const int MINUTE = 60 * SECOND
@@ -11,6 +27,7 @@ const int DAY_SECONDS = DAY / SECOND
 const int DAYS_TO_1970 = 719_468
 const int DAYS_IN_400_YEARS = 146_097
 
+// A date and a time of day, always in UTC.
 pub struct Date {
 	int year
 	int month
@@ -20,15 +37,19 @@ pub struct Date {
 	int second = 0
 }
 
+// The time of day: nanoseconds since 1970 (UTC). It jumps when somebody sets the clock.
 pub int now(): os.time_now()
 
+// A clock that never goes back, for measuring: only the difference of two calls has a meaning.
 pub int ticks(): os.time_ticks()
 
+// Waits at least that long: `time.sleep(20 * time.MILLISECOND)`. Less than 0 aborts.
 pub void sleep(int nanoseconds) {
 	if nanoseconds < 0: os.panic("sleep: {nanoseconds} nanoseconds is less than 0")
 	os.time_sleep(nanoseconds)
 }
 
+// The date and time of day in UTC of a time as `now()` gives it.
 pub Date utc(int nanoseconds) {
 	int days = nanoseconds / DAY
 	int rest = nanoseconds % DAY
@@ -55,6 +76,7 @@ Date date_of(int since_1970) {
 	return Date{year: days / DAYS_IN_400_YEARS * 400 + year + next, month, day}
 }
 
+// Nanoseconds since 1970; `none` if there is no such date or it is outside the years 1677 to 2262.
 ?int Date.nanoseconds() {
 	bool fits = 1677 <= self.year <= 2262
 	if !fits || !exists(self): return none
@@ -85,6 +107,7 @@ int days_since_1970(Date d) {
 	return 365 * year + year / 4 - year / 100 + year / 400 + in_year - DAYS_TO_1970
 }
 
+// As ISO 8601 writes it: `2026-12-31T18:05:09Z`.
 str Date.text() {
 	str day = "{self.year.pad(4, '0')}-{self.month.pad(2, '0')}-{self.day.pad(2, '0')}"
 	return "{day}T{self.hour.pad(2, '0')}:{self.minute.pad(2, '0')}:{self.second.pad(2, '0')}Z"

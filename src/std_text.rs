@@ -10,7 +10,7 @@ use crate::lexer::{self, StrPart, Tok, Token};
 use crate::parser;
 
 /// The embedded files by standard module.
-const TEXTS: &[(&str, &str)] = &[
+pub(crate) const TEXTS: &[(&str, &str)] = &[
     ("cli", include_str!("../std/cli.dif")),
     ("fs", include_str!("../std/fs.dif")),
     ("io", include_str!("../std/io.dif")),
@@ -38,6 +38,11 @@ pub(crate) fn functions(module: &str) -> Vec<String> {
     let text = embedded(module).map(|src| Text::read("", src));
     let names = text.iter().flat_map(Text::functions);
     names.map(str::to_string).collect()
+}
+
+/// The declarations of an embedded file.
+pub(crate) fn parsed(std: &'static str, src: &str) -> Module {
+    Text::read(std, src).module
 }
 
 /// One file of the standard library.
@@ -126,7 +131,7 @@ fn function(d: &Decl) -> Option<&Func> {
     }
 }
 
-fn start(d: &Decl) -> u32 {
+pub(crate) fn start(d: &Decl) -> u32 {
     let pos = match d {
         Decl::Func(f) => f.ret.pos,
         Decl::Const(v) => v.ty.pos,

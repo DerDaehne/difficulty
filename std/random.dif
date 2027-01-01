@@ -1,11 +1,30 @@
+// Random numbers, choices and orders. Not for passwords or keys: the numbers can be predicted.
+//
+// ```dif
+// use std.random
+//
+// void main() {
+// 	random.Source r = random.seeded(42) // random.source(): different in every run
+// 	int roll = r.between(1, 6)
+// 	print(1 <= roll <= 6) // true
+// 	[]str names = ["Ada", "Bo", "Cy"]
+// 	random.shuffle(mut r, mut names)
+// 	print(names.len())                       // 3
+// 	print(random.pick(mut r, names) != none) // true
+// }
+// ```
+
 use std.os
 
+// Where random numbers come from; it changes with every number, so it is passed with `mut`.
 pub struct Source {
 	u64 state
 }
 
+// A source that always gives the same numbers for the same seed, on every computer.
 pub Source seeded(int seed): Source{state: unsigned(seed)}
 
+// A source that is different in every run.
 pub Source source(): seeded(os.random_seed())
 
 // The next 64 bits: SplitMix64 of Steele, Lea and Flood.
@@ -17,6 +36,7 @@ u64 next(mut Source r) {
 	return z ^ (z >> 31)
 }
 
+// A number from `lo` to `hi`, both included, all equally likely. `lo > hi` aborts.
 int Source.between(mut self, int lo, int hi) {
 	if lo > hi: os.panic("between: {lo} is greater than {hi}")
 	u64 last = unsigned(hi.wrap_sub(lo))
@@ -28,13 +48,16 @@ int Source.between(mut self, int lo, int hi) {
 	return lo.wrap_add(signed(x % size))
 }
 
+// A number from 0 up to, but never, 1.
 f64 Source.fraction(mut self): f64(next(mut self) >> 11) / 9_007_199_254_740_992.0
 
+// One element, all equally likely; `none` if the list is empty.
 pub ?T pick[T](mut Source r, []T xs) {
 	if xs.is_empty(): return none
 	return xs[r.between(0, xs.len() - 1)]
 }
 
+// Puts the list into a random order.
 pub void shuffle[T](mut Source r, mut []T xs) {
 	for int i in range(1, xs.len()): xs.swap(i, r.between(0, i))
 }

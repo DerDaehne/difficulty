@@ -14,6 +14,7 @@ mod cache;
 mod cc_identity;
 mod char_table;
 mod dif_test;
+mod doc_page;
 mod excerpt;
 mod extern_check;
 mod fix_diff;
@@ -48,6 +49,8 @@ const COMMANDS: &[(&str, &str, &str)] = &[
         "compile to a native program",
     ),
     ("test", "[path] [filter] [--all] [--json]", "run the tests"),
+    ("doc", "[name]", "look up a module, type or function"),
+    ("llms", "", "print the short guide to the language"),
     ("version", "", "print the version"),
 ];
 
@@ -65,6 +68,11 @@ fn main() -> ExitCode {
         Some("run") => run(&args[1..], &program),
         Some("build") => build(&args[1..]),
         Some("test") => dif_test::run(&args[1..], usage, find_cc, work_dir, report),
+        Some("doc") => doc_page::run(&args[1..], usage),
+        Some("llms") if args.len() == 1 => {
+            doc_page::reference();
+            Ok(ExitCode::SUCCESS)
+        }
         Some("version" | "--version" | "-v") => {
             version();
             Ok(ExitCode::SUCCESS)
@@ -99,9 +107,12 @@ fn usage(msg: &str) -> ExitCode {
 }
 
 fn plain_usage() -> String {
-    let line = |(command, args, _): &(&str, &str, &str)| format!("dif {command} {args}");
+    let line = |(command, args, _): &(&str, &str, &str)| {
+        let line = format!("dif {command} {args}");
+        line.trim_end().to_string()
+    };
     let lines: Vec<String> = COMMANDS.iter().map(line).collect();
-    format!("usage: {}", lines.join("\n       ").trim_end())
+    format!("usage: {}", lines.join("\n       "))
 }
 
 fn usage_text(mut text: Text) -> Text {

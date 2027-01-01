@@ -1,33 +1,66 @@
+// Runs other programs and gives what they write, without a shell.
+//
+// Secrets go into `input`, not into `args`: other users of the computer can see the arguments.
+//
+// ```dif
+// use std.process
+// use std.time
+//
+// void!process.Err main() {
+// 	str greeting = try process.run(["echo", "hello"])
+// 	print(greeting.trim_end()) // hello
+// 	int limit = 5 * time.SECOND
+// 	process.Command sort = process.Command{args: ["sort"], input: "b\na\n", limit}
+// 	process.Output sorted = try sort.run()
+// 	print(sorted.stdout.lines())            // ["a", "b"]
+// 	print(process.run(["no-such-program"])) // err(Err.NotFound("no-such-program"))
+// }
+// ```
+
 use std.io
 use std.os
 
+// A program to run: `process.Command{args: ["sort"], input: text, limit: 5 * time.SECOND}.run()`.
 pub struct Command {
+	// the program and its arguments
 	[]str args
+	// what the program reads from stdin
 	str input = ""
+	// the longest time it may run, in nanoseconds; 0: no limit
 	int limit = 0
 }
 
+// What the program wrote.
 pub struct Output {
 	str stdout
 	str stderr
 }
 
+// Why there is no result.
 pub enum Err {
+	// there is no such program
 	NotFound(str program)
 	NoPermission(str program)
+	// it ended with an exit code other than 0
 	Failed(str program, int code, Output output)
+	// a signal ended it
 	Killed(str program, int signal, Output output)
+	// it ran longer than `limit`; `output` is what came until then
 	TimedOut(str program, Output output)
+	// its output is not UTF-8
 	InvalidUtf8(str program)
 	Other(str program, str reason)
 }
 
+// Runs `args[0]` with the other arguments, waits, and gives what it wrote to stdout. No shell, an
+// empty stdin, no limit. What a program that succeeds wrote to stderr goes to your stderr.
 pub str!Err run([]str args) {
 	Output output = try Command{args}.run()
 	if output.stderr != "": io.eprint(without_last_newline(output.stderr))
 	return output.stdout
 }
 
+// Runs the command, waits, and gives both outputs.
 Output!Err Command.run() {
 	if self.limit < 0: os.panic("run: a limit of {self.limit} nanoseconds is less than 0")
 	switch os.process_run(self.args, self.input, self.limit) {
@@ -56,7 +89,7 @@ Err not_run(io.IoErr e) {
 	}
 }
 
-// For the one who uses the program: never `input` or the arguments, they may hold a secret.
+// The error as a sentence for the user; never with `input` or the arguments, they may be secret.
 str Err.text() {
 	switch self {
 	case NotFound(program): return "{shown(program)} was not found: no such program"

@@ -1,1 +1,13 @@
+// The number pi; roots, powers and angles are methods of `f64` (`dif doc f64`).
+//
+// ```dif
+// use std.math
+//
+// void main() {
+// 	print((2.0 * math.PI).fixed(2)) // 6.28
+// 	print((math.PI / 2.0).sin())    // 1
+// }
+// ```
+
+// The ratio of a circle's circumference to its diameter.
 pub const f64 PI = 3.141592653589793

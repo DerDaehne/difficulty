@@ -1,6 +1,26 @@
+// Folders and files: list, inspect, make, rename and delete them. Their content is `std.io`.
+//
+// Errors are `io.IoErr` (`dif doc io.IoErr`); `use std.io` only to write that name.
+//
+// ```dif
+// use std.fs
+// use std.io
+//
+// void!io.IoErr main() {
+// 	try fs.make_dir("data/new")
+// 	str path = fs.join("data", "a.txt")
+// 	try io.write_file(path, "hello")
+// 	print(try fs.list("data")) // ["a.txt", "new"]
+// 	fs.Info info = try fs.info(path)
+// 	print("{info.kind} {info.size}") // Kind.File 5
+// 	try fs.remove(path)
+// }
+// ```
+
 use std.io
 use std.os
 
+// What stands under a path; `Other` is a device, a pipe or a socket.
 pub enum Kind {
 	File
 	Folder
@@ -8,18 +28,23 @@ pub enum Kind {
 	Other
 }
 
+// What `info` tells about a path.
 pub struct Info {
 	Kind kind
+	// in bytes
 	int size
+	// when the content was changed last, in nanoseconds since 1970 (UTC)
 	int mtime
 }
 
+// The names in the folder, sorted; only the names, `join` makes paths of them.
 pub []str!io.IoErr list(str dir) {
 	[]str names = try os.fs_names(dir)
 	names.sort()
 	return names
 }
 
+// What is under the path. It follows no link: a link is a `Link` with its own size and time.
 pub Info!io.IoErr info(str path) {
 	[]int status = try os.fs_status(path)
 	return Info{kind: kind_of(status[0]), size: status[1], mtime: status[2]}
@@ -35,12 +60,17 @@ Kind kind_of(int mode) {
 	}
 }
 
+// Makes the folder and the missing ones above it; one that is there already is no error.
 pub void!io.IoErr make_dir(str path): os.fs_make_dir(path)
 
+// Deletes a file, a link (never its target) or an empty folder; a full folder is an error.
 pub void!io.IoErr remove(str path): os.fs_remove(path)
 
+// Gives a file, link or folder another path. If `to` is there already, that is an error: nothing
+// is ever overwritten.
 pub void!io.IoErr rename(str from, str to): os.fs_rename(from, to)
 
+// The two parts with exactly one `/` between them; if one is empty, the other.
 pub str join(str dir, str name) {
 	if dir == "": return name
 	if name == "": return dir

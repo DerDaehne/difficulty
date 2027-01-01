@@ -1,8 +1,47 @@
+// Reads the command line into a struct and writes the help.
+//
+// A field without default is an argument by its place: `str from`, then `?str to`, which may be
+// missing, or `[]str rest` for all others. A field with a default is an option:
+//
+//     int max_size = 9     --max-size 5 or --max-size=5
+//     bool json = false    --json
+//     bool color = true    --no-color
+//     []str tag = []       --tag a --tag b
+//
+// `f64` and enums without values work too: `DarkBlue` is written `dark-blue`. There are no short
+// forms such as `-j`. The comments above the struct and its fields are the text of `--help`.
+//
+// Commands are an enum, each variant with a struct or nothing: with
+// `enum Command { Add(New task), List }` the program is called `tasks add milk` or `tasks list`.
+//
+// ```dif
+// use std.cli
+//
+// // Counts the lines of files.
+// struct Options {
+// 	// the files to read
+// 	[]str files
+// 	// skip empty lines
+// 	bool full_only = false
+// 	int max_size = 10
+// }
+//
+// void main() {
+// 	Options options = cli.options()
+// 	print(options.max_size) // 10
+// 	Options!cli.Err given = cli.parse(["a.txt", "--full-only", "--max-size=5"])
+// 	print(given) // ok(Options{files: ["a.txt"], full_only: true, max_size: 5})
+// }
+// ```
+
 use std.io
 use std.os
 
+// Why `parse` gives no value.
 pub enum Err {
+	// `--help` was there: the text to show
 	Help(str text)
+	// what is wrong with the call
 	Wrong(str message)
 }
 
@@ -56,7 +95,8 @@ const int WIDTH = 80
 const int NAME_WIDTH = 28
 const int SHOWN = 60
 
-// The place tells `T`: `Options options = cli.options()`.
+// The command line as the type of the place: `Options options = cli.options()`. `--help` shows the
+// help and ends the program; a wrong call is a message on stderr and exit code 2.
 pub T options[T]() {
 	T!Err read = parse(os.args())
 	switch read {
@@ -71,11 +111,13 @@ pub T options[T]() {
 	return never()
 }
 
+// The same for given arguments, and it ends nothing: for tests.
 pub T!Err parse[T]([]str args) {
 	Line line = Line{program: program(), args}
 	return fill(mut line)
 }
 
+// The help or the message.
 str Err.text() {
 	switch self {
 	case Help(text): return text

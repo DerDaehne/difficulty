@@ -38,7 +38,7 @@ pub(crate) use forms::Span;
 pub(crate) use generic::extra_type_args;
 pub use modules::{imports, order, Import, Whole};
 pub(crate) use p2c::is_c_number;
-pub use p2c::STD_MODULES;
+pub use p2c::{built_in_names, STD_MODULES};
 use place::{Given, Site};
 
 /// The sized number types of part 2c (R8); `int` is `Ty::Int`.

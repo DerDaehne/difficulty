@@ -1,0 +1,366 @@
+== functions
+// The functions that are there without `use`.
+
+// Writes the value and a line end to stdout.
+void print[T](T value)
+
+// The whole numbers from 0 to `end - 1`, or from `start` to `end - 1`. `for int i in range(10)`
+// counts without building the list.
+[]int range(int end)
+[]int range(int start, int end)
+
+// A list of `count` copies. A negative `count` aborts.
+[]T repeat[T](T value, int count)
+
+// Ends the program with a message if the condition is false. The message shows the operands.
+void assert(bool condition)
+
+// In a `test`: fails the test if the condition is false, and shows the operands.
+void expect(bool condition)
+
+// In a `test`: passes only if `action` aborts with a message that contains `text`, which is not
+// empty: `expect_panic("division by zero", (): f(0))`. The test goes on.
+void expect_panic(str text, void() action)
+
+== bool
+// `true` or `false`, the type of every condition.
+
+== int
+// `int` and `i8 i16 i32 u8 u16 u32 u64`, whole numbers. `int` has 64 bits; all have the same methods.
+//
+// They never mix: convert one of them. `+ - *` that overflow abort.
+
+// Converts any other number, and an `int` from a `rune`: exactly, or it aborts.
+N N(f64 value)
+
+// Without the sign; not for the unsigned types. The smallest number aborts.
+N N.abs()
+
+// The smaller and the larger of the two.
+N N.min(N other)
+N N.max(N other)
+
+// The digits, filled up in front to `width` characters, never cut: `(7).pad(3, '0')` is `007`,
+// `(-5).pad(4, '0')` is `-005`.
+str N.pad(int width, rune fill)
+
+// `+`, `-` and `*` that start again at the other end of the type instead of aborting.
+N N.wrap_add(N other)
+N N.wrap_sub(N other)
+N N.wrap_mul(N other)
+
+// The same number in the other type, `none` if it does not fit.
+?int N.to_int()
+?i8 N.to_i8()
+?i16 N.to_i16()
+?i32 N.to_i32()
+?u8 N.to_u8()
+?u16 N.to_u16()
+?u32 N.to_u32()
+?u64 N.to_u64()
+
+== f64
+// Numbers with a fraction, as IEEE 754 has them: `1.0 / 0.0` is `inf`, and nothing aborts.
+
+// Converts any other number: exactly, or it aborts.
+f64 f64(int value)
+
+// To the nearest whole number; a half goes away from 0. `int(x.round())` is an `int`.
+f64 f64.round()
+
+// To a whole number: towards 0, down, up.
+f64 f64.trunc()
+f64 f64.floor()
+f64 f64.ceil()
+
+// The text with exactly so many digits behind the point, 0 to 20: `(2.5).fixed(2)` is `2.50`.
+str f64.fixed(int digits)
+
+// The square root; `NaN` of a negative number.
+f64 f64.sqrt()
+
+// `x.pow(y)`: x to the power of y.
+f64 f64.pow(f64 exponent)
+
+// Without the sign.
+f64 f64.abs()
+
+// The smaller and the larger of the two. If one is `NaN`, the other.
+f64 f64.min(f64 other)
+f64 f64.max(f64 other)
+
+// Of an angle in radians. The last digit may differ between computers.
+f64 f64.sin()
+f64 f64.cos()
+f64 f64.tan()
+
+// The angle in radians. The last digit may differ between computers.
+f64 f64.asin()
+f64 f64.acos()
+f64 f64.atan()
+
+// `y.atan2(x)`: the angle of the point (x, y), from -pi to pi.
+f64 f64.atan2(f64 x)
+
+// e to the power of the number.
+f64 f64.exp()
+
+// The logarithm to the base e, 2 and 10. There is no `log`: it means another one in each language.
+f64 f64.ln()
+f64 f64.log2()
+f64 f64.log10()
+
+== str
+// Text, always UTF-8. It never changes: every method gives a new one.
+//
+// `len`, `find` and `slice` count bytes. `s[i]` is the character at byte `i`, a `rune`; `runes()`
+// lists all characters.
+
+// The text of one character; any value becomes text with `"{x}"`.
+str str(rune letter)
+
+// The length in bytes.
+int str.len()
+
+// Is it `""`?
+bool str.is_empty()
+
+// The characters in order.
+[]rune str.runes()
+
+// The parts between the separators: `"a,b,,c".split(",")` is `["a", "b", "", "c"]`. An empty
+// separator aborts.
+[]str str.split(str separator)
+
+// The two parts before and behind the first separator; `none` if it is not there. An empty
+// separator aborts.
+?[]str str.split_once(str separator)
+
+// The lines without their line ends (`\n` or `\r\n`). A line end at the end adds no empty line.
+[]str str.lines()
+
+// Without the blanks and line ends on both sides, in front, at the end.
+str str.trim()
+str str.trim_start()
+str str.trim_end()
+
+// Every letter as a small or a capital one.
+str str.lower()
+str str.upper()
+
+// Is the other text in it, at the start, at the end?
+bool str.contains(str part)
+bool str.starts_with(str part)
+bool str.ends_with(str part)
+
+// The byte where the other text starts first, for `slice`.
+?int str.find(str part)
+
+// Every `old` becomes `new`. An empty `old` aborts.
+str str.replace(str old, str new)
+
+// So many copies in a row. A negative number aborts.
+str str.repeat(int count)
+
+// Filled up with blanks in front or behind to `width` characters, never cut.
+str str.pad_left(int width)
+str str.pad_right(int width)
+
+// The bytes from `start` to `end - 1`, or to the end. Outside of the text or inside of a
+// character it aborts.
+str str.slice(int start)
+str str.slice(int start, int end)
+
+// The number, `none` if the text is anything else: no blanks, no `_`.
+?int str.parse_int()
+?f64 str.parse_f64()
+
+== rune
+// One character: `'a'`, `'\n'`, `'\u{1F600}'`. `int(c)` is its number in Unicode.
+
+// The character with this number in Unicode; aborts if there is none.
+rune rune(int value)
+
+// Is it a digit of any script, a letter, a blank or line end?
+bool rune.is_digit()
+bool rune.is_letter()
+bool rune.is_space()
+
+// 0 to 9 for `'0'` to `'9'`.
+?int rune.to_digit()
+
+== list
+// `[]T`, a list of values of one type: `[]int xs = [3, 1, 2]`. `ys = xs` copies.
+//
+// `xs[i]` reads and writes the element at `i`, counted from 0; outside of the list it aborts.
+
+// The number of elements.
+int []T.len()
+
+// Is it `[]`?
+bool []T.is_empty()
+
+// Adds an element at the end.
+void []T.push(mut self, T value)
+
+// Takes the last element away and gives it; `none` if the list is empty.
+?T []T.pop(mut self)
+
+// Puts the value in front of the element at `index`; `len()` is the end. Else it aborts.
+void []T.insert(mut self, int index, T value)
+
+// Takes the element at `index` away and gives it. Outside of the list it aborts.
+T []T.remove(mut self, int index)
+
+// The first and the last element; `none` if the list is empty.
+?T []T.first()
+?T []T.last()
+
+// Is the value in it?
+bool []T.contains(T value)
+
+// The index of the first element with this value.
+?int []T.index_of(T value)
+
+// How many elements have this value.
+int []T.count(T value)
+
+// Smallest first, in place; equal ones keep their order. For numbers, `rune` and `str`.
+void []T.sort(mut self)
+
+// Sorts in place by a rule: `people.sort_by(Person a, Person b: a.age < b.age)`. Equal ones keep
+// their order.
+void []T.sort_by(mut self, bool(T, T) less)
+
+// Turns the order around, in place.
+void []T.reverse(mut self)
+
+// Exchanges two elements. An index outside of the list aborts.
+void []T.swap(mut self, int i, int j)
+
+// The elements from `start` to `end - 1`, or to the end. Outside of the list it aborts.
+[]T []T.slice(int start)
+[]T []T.slice(int start, int end)
+
+// One text, with the separator between the elements. Only for `[]str`.
+str []str.join(str separator)
+
+// The elements for which `keep` is true: `xs.filter(int x: x > 0)`.
+[]T []T.filter(bool(T) keep)
+
+// What `change` makes of each element: `people.map(Person p: p.name)`.
+[]R []T.map[R](R(T) change)
+
+// Is it true for one element, for all? Stops at the first that decides it.
+bool []T.any(bool(T) rule)
+bool []T.all(bool(T) rule)
+
+== map
+// `map[K]V`, values by key, in the order they were added: `map[str]int ages = {"Ada": 36}`.
+//
+// `m[k]` is a `?V`, `m[k] = v` sets it. `map[K]bool` is a set: `seen[k] = true`, `seen.has(k)`.
+
+// The number of entries.
+int map[K]V.len()
+
+// Is the key in it?
+bool map[K]V.has(K key)
+
+// Takes the entry away; was it there?
+bool map[K]V.remove(mut self, K key)
+
+// Adds to the number at the key, which starts at 0: `counts.add(word, 1)`.
+void map[K]V.add(mut self, K key, V number)
+
+// The keys and the values, in the same order.
+[]K map[K]V.keys()
+[]V map[K]V.values()
+
+== io
+// The lines of stdin, one at a time. Only as the head of a loop:
+// `for str line in try io.lines(): print(line)`. Without `try` each `line` is a `str!io.IoErr`.
+[](str!io.IoErr) lines()
+
+// The next line of stdin without its line end; `none` at the end of the input.
+?str!io.IoErr read_line()
+
+// The whole file.
+str!io.IoErr read_file(str path)
+
+// Makes the file or replaces all of its content, or changes nothing if that fails.
+void!io.IoErr write_file(str path, str text)
+
+// The same with lines; each gets a `\n`.
+void!io.IoErr write_lines(str path, []str lines)
+
+// Makes `to` with the content of `from`, any bytes, or replaces all of its content.
+void!io.IoErr copy_file(str from, str to)
+
+// `print` without the line end.
+void write[T](T value)
+
+// `print` to stderr.
+void eprint[T](T value)
+
+// Why a file could not be used; the error of `std.fs` and `std.os` too. `reason` is the text of
+// the system. The path of stdin is `<stdin>`.
+enum IoErr {
+	NotFound(str path)
+	NoPermission(str path)
+	InvalidUtf8(str path)
+	Other(str path, str reason)
+}
+
+// The error as a sentence for the user.
+str IoErr.text()
+
+== os
+// The program and its surroundings: arguments, environment, exit code.
+//
+// For options on the command line take `std.cli`.
+//
+// ```dif
+// use std.os
+//
+// void main() {
+// 	print(os.args())                               // []
+// 	print(os.env("NO_SUCH_VARIABLE") ?? "not set") // not set
+// 	if os.args().len() > 3: os.exit(1)
+// }
+// ```
+
+// The arguments of the program, without its name.
+[]str args()
+
+// The value of an environment variable; `none` if it is not set.
+?str env(str name)
+
+// Ends the program with this exit code, 0 to 255. `defer` does not run.
+void exit(int code)
+
+// The folder for files of the program `app` that can be made again. It is there afterwards.
+str!io.IoErr cache_dir(str app)
+
+== c
+// The number types of C that depend on the system, for `extern` blocks.
+//
+// ```dif
+// use std.c
+//
+// extern "stdlib.h" {
+// 	c.int abs(c.int n)
+// }
+//
+// void main() {
+// 	print(int(abs(c.int(-3)))) // 3
+// }
+// ```
+
+// C's `int`. Converts exactly, or it aborts.
+c.int c.int(int value)
+
+// C's `long`. Converts exactly, or it aborts.
+c.long c.long(int value)
+
+// C's `size_t`. Converts exactly, or it aborts.
+c.size c.size(int value)

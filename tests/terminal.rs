@@ -452,7 +452,7 @@ const PIPED: &[(&[&str], i32, &str, &str)] = &[
     (&["test", "good.dif"], 1, "", "error: no tests found\n"),
     (&["version"], 0, concat!("dif ", env!("CARGO_PKG_VERSION"), "\n"), ""),
     (&["test", "math.dif"], 1, "FAIL math.dif:5 test \"bad\"\n    math.dif:8:2: expect failed: n == 3\n        n = 2\n    output:\n        out\ntest result: 1 passed, 1 failed\n", ""),
-    (&["-x"], 2, "", "usage: dif check [--json] [--hints] <file.dif>\n       dif fix [--hints] <file.dif | dir>\n       dif fmt [--check] <file.dif | dir | ->\n       dif run <file.dif> [args]\n       dif build <file.dif> [-o <output>]\n       dif test [path] [filter] [--all] [--json]\n       dif version\n"),
+    (&["-x"], 2, "", "usage: dif check [--json] [--hints] <file.dif>\n       dif fix [--hints] <file.dif | dir>\n       dif fmt [--check] <file.dif | dir | ->\n       dif run <file.dif> [args]\n       dif build <file.dif> [-o <output>]\n       dif test [path] [filter] [--all] [--json]\n       dif doc [name]\n       dif llms\n       dif version\n"),
     (&["fix", "bad.dif"], 0, "bad.dif:2\n  - \tint x = 5;\n  + \tint x = 5\nfixed 1 in bad.dif\n", ""),
 ];
 
