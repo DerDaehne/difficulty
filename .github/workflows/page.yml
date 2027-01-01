@@ -23,8 +23,9 @@ jobs:
           path: site/out
 
   deploy:
-    # A run by hand on another branch only builds.
-    if: github.ref == 'refs/heads/main'
+    # The page describes the newest release, main may be ahead of it: after a release, run this by
+    # hand on main. Every other run only builds.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
