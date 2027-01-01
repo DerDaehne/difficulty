@@ -693,7 +693,7 @@ fn after_the_result(name: &str, compiler: &str, mark: &str) -> String {
     let d = Dir::new(name);
     d.file("kino.dif", HELLO).file("stall.c", STALL);
     let library = d.0.join("stall.so");
-    let made = Command::new(std::env::var("CC").unwrap_or("cc".into()))
+    let made = Command::new("cc") // not $CC: tcc knows no thread-local variables
         .args(["-shared", "-fPIC", "-o"])
         .args([&library, &d.0.join("stall.c")])
         .arg("-ldl")
