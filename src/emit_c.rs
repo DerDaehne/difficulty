@@ -974,7 +974,7 @@ impl<'a> Emitter<'a> {
         self.wrap(want, self.ty(e), v)
     }
 
-    /// The enum a name before `.` stands for: `E`, or `io.IoErr`.
+    /// The enum a name before `.` stands for: `E`, or `io.Err`.
     fn enum_of(&self, base: &Expr) -> Option<u32> {
         if let Some(&eid) = self.info.enum_bases.get(&(base.pos.offset, base.end)) {
             return Some(eid);

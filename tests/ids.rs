@@ -32,6 +32,7 @@ fn ids_in_sources() -> BTreeSet<String> {
     for f in [
         "lexer",
         "lexer/span",
+        "parser/old_io_err",
         "parser",
         "checker",
         "checker/p2c",

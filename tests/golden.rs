@@ -310,7 +310,7 @@ fn doc_examples(doc: &str, tag: &str, san: bool) -> usize {
             }
         } else if kind.is_empty() || kind.starts_with("snippet") {
             // valid examples also build and run (modules without main only check)
-            if src.contains("void main()") || src.contains("!sio.IoErr main()") {
+            if src.contains("void main()") || src.contains("!sio.Err main()") {
                 let (out, err, code) = run_program(&format!("{tag}{n}"), &src, &modules, san);
                 assert_eq!((err.as_str(), code), ("", 0), "{doc} example {n}");
                 // `Ausgabe: `a`, `b`.` (or `Output: …`) after the example: one printed line per item

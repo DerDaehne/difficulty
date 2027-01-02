@@ -16,10 +16,10 @@ pub struct FileAt {
 }
 
 /// The standard error type as programs and messages write it.
-pub(crate) const IO_ERR: &str = "io.IoErr";
+pub(crate) const IO_ERR: &str = "io.Err";
 
 /// Its key, which no source can write: a module of the program may be called `io` too.
-pub(crate) const IO_ERR_KEY: &str = "0io.IoErr";
+pub(crate) const IO_ERR_KEY: &str = "0io.Err";
 
 /// What stands before `int` in the key of `c.int` (R17), for the same reason.
 pub(crate) const C_KEY: &str = "0c.";

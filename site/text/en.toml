@@ -185,7 +185,7 @@ p7 = 'What should Rob do when you type <code>say</code> and nothing else? Decide
 [tutorial.files]
 title = '6. Rob remembers'
 p1 = 'Until now Rob forgets everything when he stops. This program reads his memory from <code>memory.txt</code> at the start and writes it after every answer. So you can also stop him with Ctrl+C.'
-p2 = 'On the first run there is no file. That is no trouble, so <code>load_memory</code> answers with an empty list. Any other error goes on to <code>main</code>, for example a file that Rob may not read. <code>void|io.IoErr main</code> means that the program then ends and prints the error.'
+p2 = 'On the first run there is no file. That is no trouble, so <code>load_memory</code> answers with an empty list. Any other error goes on to <code>main</code>, for example a file that Rob may not read. <code>void|io.Err main</code> means that the program then ends and prints the error.'
 p3 = '<code>dif build</code> writes a program that runs without <code>dif</code>. Rob is finished: {{length 6}} lines, tests included.'
 heading1 = 'If you forget that the file can be missing'
 p4 = 'Give Rob the lines straight from <code>io.read_lines</code>. The compiler wants a list and gets a list or an error.'

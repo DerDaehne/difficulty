@@ -1,2 +1,2 @@
-IoErr.Other("a/b", "the app name contains a slash")
+Err.Other("a/b", "the app name contains a slash")
 true

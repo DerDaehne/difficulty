@@ -696,13 +696,13 @@ fn std_modules() {
             )]
         );
     }
-    // `os` returns `io.IoErr` too: only a file that writes the name needs `use std.io`
+    // `os` returns `io.Err` too: only a file that writes the name needs `use std.io`
     assert_eq!(
         diags("use std.os\n\nvoid main() {\n    str t = os.cache_dir(\"a\")\n    print(t)\n}\n"),
-        ["4:13 R8 expected str, found str|io.IoErr | a value may be missing: os.cache_dir(\"a\") ?? …, or switch"]
+        ["4:13 R8 expected str, found str|io.Err | a value may be missing: os.cache_dir(\"a\") ?? …, or switch"]
     );
     assert_eq!(
-        diags("use std.os\n\nvoid|io.IoErr main() {\n    print(try os.cache_dir(\"a\"))\n}\n"),
+        diags("use std.os\n\nvoid|io.Err main() {\n    print(try os.cache_dir(\"a\"))\n}\n"),
         ["3:1 R16 `io` is not imported | add use std.io at the top of the file"]
     );
     for call in ["io.copy_file(\"a\", \"b\")", "os.cache_dir(\"a\")"] {
@@ -721,12 +721,12 @@ fn std_modules() {
     // reading is a stream: `io.lines()` only as the source of a loop, results need `try`
     assert_eq!(diags("use std.io\n\nvoid main() {\n    print(io.lines())\n}\n"), ["4:11 R11 `io.lines()` is used outside the head of a for loop, the only place where it works | for str line in try io.lines() { … }"]);
     assert_eq!(
-        diags("use std.io\n\nvoid|io.IoErr main() {\n    for str line in io.lines() {\n        print(line)\n    }\n}\n"),
-        ["4:13 R8 expected str, found str|io.IoErr | for str line in try io.lines()"]
+        diags("use std.io\n\nvoid|io.Err main() {\n    for str line in io.lines() {\n        print(line)\n    }\n}\n"),
+        ["4:13 R8 expected str, found str|io.Err | for str line in try io.lines()"]
     );
     assert_eq!(
         diags("use std.io\n\nvoid main() {\n    for str line in try io.lines() {\n        print(line)\n    }\n}\n"),
-        ["4:21 R12 `try` hands a failure to the caller, but this function returns nothing | change the return type to void|io.IoErr, or use ?? or switch"]
+        ["4:21 R12 `try` hands a failure to the caller, but this function returns nothing | change the return type to void|io.Err, or use ?? or switch"]
     );
     assert_eq!(
         diags("use std.io\n\nvoid main() {\n    io.write_file(\"a\", \"b\")\n}\n").len(),
@@ -999,7 +999,7 @@ fn nested_optional_in_parens_is_s1() {
 #[test]
 fn small_std_extensions_check() {
     ok(&in_main("[]int xs = [1, 2]\nxs.swap(0, 1)\n[]str a = [\"a\", \"b\"]\na.swap(0, 1)\nmap[str]f64 m = {}\nm.add(\"k\", 1.5)\nprint(\"{xs}{a}{m}\")"));
-    ok("use std.io\n\nvoid|io.IoErr main() {\n    try io.write_lines(\"f\", [\"a\"])\n    []str ls = try io.read_lines(\"f\")\n    print(ls)\n}\n");
+    ok("use std.io\n\nvoid|io.Err main() {\n    try io.write_lines(\"f\", [\"a\"])\n    []str ls = try io.read_lines(\"f\")\n    print(ls)\n}\n");
     bad(
         "[]int xs = [1, 2]\nxs.swap(0)\nprint(xs)",
         "3:5 R8 `swap` takes 2 arguments, found 1",

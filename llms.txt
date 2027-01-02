@@ -42,7 +42,7 @@ void main() {
 ```
 
 - A program is functions and `const`s in any order, no statements or variables outside;
-  it starts in `void main()`; `try` there needs `void|E main()` (`std.io`: `void|io.IoErr main()`).
+  it starts in `void main()`; `try` there needs `void|E main()` (`std.io`: `void|io.Err main()`).
 
 ## Rules of part 1
 
@@ -247,7 +247,7 @@ Output: `some(4)`, `-1`, `err(AgeErr.Negative)`, `ok 8`
   then all variants or a last `case err e:`.
 - **Text (R28)** is `some(4)`, `none`, `ok(30)`, `err(AgeErr.Negative)`, `ok` for `void|E`.
 - **`void|E main()`**: an error ends the program with `error: <text>` on stderr, exit code 1 (a panic: 2).
-  The text: `e.text()` if `E` has `str E.text()` (`io.IoErr`, `process.Err`, `json.Err`, `csv.Err` do), else as `print` shows it.
+  The text: `e.text()` if `E` has `str E.text()` (`io.Err`, `process.Err`, `json.Err`, `csv.Err` do), else as `print` shows it.
 
 ```dif fails "HallErr.NoSeat(7)"
 enum HallErr {
@@ -310,7 +310,7 @@ f64 mean([]int xs) {
 	return f64(sum) / f64(xs.len())
 }
 
-void|io.IoErr main() {
+void|io.Err main() {
 	[]int xs = [3, 1, 2]
 	xs.push(4)
 	xs.sort()
@@ -359,7 +359,7 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
   `c.int c.long c.size` from `use std.c`, see `dif doc c`.
 - **`use std.io` (R16)**: `io.lines()` only as `for str l in try io.lines()`;
   `io.`: `read_line() read_file(p) write_file(p, s, mode: 0o600) copy_file(p, q, replace: true) read_lines(p) write_lines(p, ls) eprint(x)`,
-  `write(x)`: `print` without the line end. Errors are `io.IoErr`, also of `fs` and `os`:
+  `write(x)`: `print` without the line end. Errors are `io.Err`, also of `fs` and `os`:
   `NotFound(path) NoPermission(path) InvalidUtf8(path) Other(path, reason)`.
 - **Text (R28).** `[1, 2]`, `["a"]`, `{"k": 1}`, `['a']`: `str` and `rune` inside are quoted;
   `==` works on all, `<` only on numbers, `rune`, `str`.

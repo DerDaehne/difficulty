@@ -111,7 +111,7 @@ void main() {
 	int(int) f = g
 	int(int)(mut str, []T) h = g
 	?int(int) o = g
-	void|io.IoErr() r = g
+	void|io.Err() r = g
 	f(1)(2)
 }
 ---

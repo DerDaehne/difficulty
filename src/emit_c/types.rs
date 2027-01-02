@@ -10,7 +10,7 @@ use super::{names, parts, Emitter};
 use crate::checker::{Num, Ty, TypeBody};
 use crate::files::{IO_ERR, IO_ERR_KEY};
 
-/// A C identifier from a type name (`io.IoErr` is `io_IoErr`).
+/// A C identifier from a type name (`io.Err` is `io_Err`).
 pub(super) fn cid(name: &str) -> String {
     name.replace('.', "_")
 }
@@ -35,9 +35,9 @@ pub(super) enum Helper {
     Print(Ty),
     /// The `dif_ty`, with the functions only it points to (`dg_…`).
     Descriptor(Ty),
-    /// `dif_ioerr_val`: the `io.IoErr` of the runtime's error record.
+    /// `dif_ioerr_val`: the `io.Err` of the runtime's error record.
     IoErr,
-    /// `dif_ioerr_text`: `io.IoErr.text()`.
+    /// `dif_ioerr_text`: `io.Err.text()`.
     IoErrText,
 }
 
@@ -443,7 +443,7 @@ impl<'a> Emitter<'a> {
         )
     }
 
-    /// A statement appending `v.text()` of the `io.IoErr` `v` to buffer `b`.
+    /// A statement appending `v.text()` of the `io.Err` `v` to buffer `b`.
     pub(super) fn put_io_sentence(&self, b: &str, v: &str) -> String {
         let path = |variant: usize| format!("{v}.u.v{variant}.f0");
         let (missing, denied, text, other) = (path(0), path(1), path(2), path(3));
@@ -726,7 +726,7 @@ impl<'a> Emitter<'a> {
             Ty::Func(_) => "    dif_put_c(b, v.env->text);\n".into(),
             Ty::Named(id) => {
                 let d = &self.info.types[id as usize];
-                // `io.IoErr` is written without its module in the text form (R28)
+                // `io.Err` is written without its module in the text form (R28)
                 let shown = d.base.rsplit('.').next().unwrap_or(&d.base);
                 match &d.body {
                     TypeBody::Struct(fs) => self.put_struct(shown, fs),

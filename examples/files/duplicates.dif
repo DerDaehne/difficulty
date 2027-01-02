@@ -15,7 +15,7 @@ map[int][]str by_size([]tree.Entry files) {
 	return sizes
 }
 
-[][]str|io.IoErr same_content([]str paths) {
+[][]str|io.Err same_content([]str paths) {
 	map[str][]str contents = {}
 	for str path in paths {
 		switch io.read_file(path) {
@@ -30,7 +30,7 @@ map[int][]str by_size([]tree.Entry files) {
 	return contents.values().filter([]str group: group.len() > 1)
 }
 
-void|io.IoErr main() {
+void|io.Err main() {
 	str folder = os.args().first() ?? "."
 	[]tree.Entry files = try tree.files_below(folder)
 	for int size, []str paths in by_size(files) {

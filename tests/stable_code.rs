@@ -484,13 +484,13 @@ fn types_that_look_alike_stay_apart_in_c() {
     let module = |value: &str| {
         format!("pub struct Box {{\n\tint v = {value}\n}}\n\npub ?Box some_box() {{\n\treturn Box{{}}\n}}\n\npub [][]Box all() {{\n\treturn [[Box{{}}]]\n}}\n")
     };
-    let main = "use a_b\nuse a.b\nuse std.io\n\nstruct Box {\n\tstr v = \"main\"\n}\n\nstruct io_IoErr {\n\tint v = 1\n}\n\nstruct __OBox {\n\tint v = 2\n}\n\nstruct __Lint {\n\tint v = 3\n}\n\nstruct O3Box {\n\tint v = 4\n}\n\n?Box some_box() {\n\treturn Box{}\n}\n\nvoid main() {\n\tprint(\"{a_b.some_box()} {b.some_box()} {some_box()} {a_b.all()} {b.all()}\")\n\t[]int ints = [5]\n\t?O3Box x = O3Box{}\n\tprint(io_IoErr{})\n\tprint(__OBox{})\n\tprint([__Lint{}])\n\tprint(\"{ints} {x}\")\n\tprint(io.read_file(\"/none\"))\n}\n";
+    let main = "use a_b\nuse a.b\nuse std.io\n\nstruct Box {\n\tstr v = \"main\"\n}\n\nstruct io_Err {\n\tint v = 1\n}\n\nstruct __OBox {\n\tint v = 2\n}\n\nstruct __Lint {\n\tint v = 3\n}\n\nstruct O3Box {\n\tint v = 4\n}\n\n?Box some_box() {\n\treturn Box{}\n}\n\nvoid main() {\n\tprint(\"{a_b.some_box()} {b.some_box()} {some_box()} {a_b.all()} {b.all()}\")\n\t[]int ints = [5]\n\t?O3Box x = O3Box{}\n\tprint(io_Err{})\n\tprint(__OBox{})\n\tprint([__Lint{}])\n\tprint(\"{ints} {x}\")\n\tprint(io.read_file(\"/none\"))\n}\n";
     let files = [
         ("main.dif", main),
         ("a_b.dif", &module("10")),
         ("a/b.dif", &module("20")),
     ];
-    let want = "some(Box{v: 10}) some(Box{v: 20}) some(Box{v: \"main\"}) [[Box{v: 10}]] [[Box{v: 20}]]\nio_IoErr{v: 1}\n__OBox{v: 2}\n[__Lint{v: 3}]\n[5] some(O3Box{v: 4})\nerr(IoErr.NotFound(\"/none\"))\n";
+    let want = "some(Box{v: 10}) some(Box{v: 20}) some(Box{v: \"main\"}) [[Box{v: 10}]] [[Box{v: 20}]]\nio_Err{v: 1}\n__OBox{v: 2}\n[__Lint{v: 3}]\n[5] some(O3Box{v: 4})\nerr(Err.NotFound(\"/none\"))\n";
     assert_prints("alike", &files, want);
 }
 

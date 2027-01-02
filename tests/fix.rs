@@ -828,6 +828,23 @@ fn a_run_over_a_folder_changes_the_error_sign_in_every_file() {
     }
 }
 
+#[test]
+fn a_run_over_a_folder_renames_the_error_type_of_io_in_every_file() {
+    let d = Dir::new("io-err");
+    let lib = "use std.io as files\n\npub enum IoErr {\n\tMine\n}\n\npub str|files.IoErr text(): try files.read_file(\"x\")\n";
+    let main = "use lib\nuse std.io\n\nvoid|io.IoErr main() {\n\tprint(try lib.text())\n\tprint(lib.IoErr.Mine)\n}\n";
+    d.file("lib.dif", lib.as_bytes());
+    d.file("main.dif", main.as_bytes());
+    let (_, err, code) = d.dif(&["fix", "."]);
+    assert_eq!((err.as_str(), code), ("", 0));
+    for (name, old) in [("lib.dif", lib), ("main.dif", main)] {
+        let new = old
+            .replace("files.IoErr", "files.Err")
+            .replace("|io.IoErr", "|io.Err");
+        assert_eq!(String::from_utf8_lossy(&d.read(name)), new);
+    }
+}
+
 /// `dif fix` turns the wrapping operators into methods, the result runs like the old program
 /// (the new form of the example is `tests/ok/06_wrap.dif`).
 #[test]

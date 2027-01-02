@@ -3,13 +3,13 @@ ok
 ok
 ok(["a", "c"])
 b Kind.Folder true
-err(IoErr.Other("b/c", "File exists"))
+err(Err.Other("b/c", "File exists"))
 ok
-err(IoErr.Other("b/c", "Directory not empty"))
+err(Err.Other("b/c", "Directory not empty"))
 ok
 []
-IoErr.NotFound("b/a")
-err(IoErr.NotFound("f"))
-err(IoErr.NotFound(""))
+Err.NotFound("b/a")
+err(Err.NotFound("f"))
+err(Err.NotFound(""))
 Info{kind: Kind.Link, size: 1, mtime: -1, mode: 511}
 true false

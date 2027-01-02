@@ -956,7 +956,7 @@ str|CmdErr exec(mut Hall hall, str line) {
 	}
 }
 
-void|io.IoErr main() {
+void|io.Err main() {
 	Hall hall = Hall{}
 	print(HELP)
 	for str line in try io.lines() { // endet bei EOF, kein ""-Sonderfall
@@ -1011,7 +1011,7 @@ test "abschluss und befehle" {
 }
 ```
 
-**Was das Beispiel zeigt.** Plätze sind ein `enum`, Fehler sind Typen, die `switch` vollständig behandeln muss, `try … or CmdErr.Book` hebt einen Buchungsfehler in den Fehlertyp des Befehls, `mut self` kennzeichnet jede Methode, die den Saal ändert, EOF beendet die Eingabeschleife (`for str line in try io.lines()` mit `void|io.IoErr main`), ein ignorierter Buchungsaufruf ist ein Compilerfehler, und das Binary soll ≤ 64 KB groß werden (gemessen: 59 784 B, `docs/measurements.md`). Das Programm steht als `examples/kino.dif`.
+**Was das Beispiel zeigt.** Plätze sind ein `enum`, Fehler sind Typen, die `switch` vollständig behandeln muss, `try … or CmdErr.Book` hebt einen Buchungsfehler in den Fehlertyp des Befehls, `mut self` kennzeichnet jede Methode, die den Saal ändert, EOF beendet die Eingabeschleife (`for str line in try io.lines()` mit `void|io.Err main`), ein ignorierter Buchungsaufruf ist ein Compilerfehler, und das Binary soll ≤ 64 KB groß werden (gemessen: 59 784 B, `docs/measurements.md`). Das Programm steht als `examples/kino.dif`.
 
 ---
 
@@ -1257,7 +1257,7 @@ Nicht übernommen (das Gutachten rät selbst ab): Bit-Zuweisungen streichen, `as
 | C-Gewohnheiten: `int *p`, `int a[10]`, `str[] xs`, Prototypen mit `;`, globale Variablen (`S1.expected_name`, `R3.body_expected_brace`, `R4.var_outside_fn`) | S1.expected_name 24, alle ohne Hinweis | Einträge in der Gewohnheitstabelle mit Hinweis (`[]int a`, „Funktionen brauchen keine Vorab-Deklaration“) |
 | Funktion in einer Funktion: eine Ursache, sieben Meldungen (`S1.block_unclosed` plus Folgen) | mehrfach | die Ursache in einem Satz melden („`…` is declared inside `…`, but functions cannot be nested“), Folgemeldungen derselben Ursache unterdrücken |
 | falscher Hinweis bei `Hall hall` ohne Wert (`R2.needs_value` schlägt `Hall hall = 0` vor) | 5 | Hinweis nach Typ: `Hall hall = Hall{}`, `[]int xs = []`, `?T x = none` |
-| `try` in `void main()` (`R12.try_needs_result_fn`, Hinweis vorhanden) | bei drei lokalen Modellen | `void\|io.IoErr main()` in `llms.txt` an prominenter Stelle zeigen |
+| `try` in `void main()` (`R12.try_needs_result_fn`, Hinweis vorhanden) | bei drei lokalen Modellen | `void\|io.Err main()` in `llms.txt` an prominenter Stelle zeigen |
 | ein difficulty-Aufruf trägt `llms.txt` mit (9 000 bis 12 000 Eingabe-Tokens gegen gut 1 000 bei Python; je gelöster Aufgabe etwa sechsmal so viele Tokens) | jeder Aufruf | `llms.txt` bleibt unter 21 500 Bytes, Module stehen in `dif doc`; Kürzungen dort, wo M3b Formen streicht |
 
 Kolibri-1 (Aleph Alpha, IQ4_XS) läuft auf der Messmaschine mit rund 38 Tokens/s und braucht mit seinem Denkmodus 5 bis 8 Minuten je Aufruf; für einen vollen Lauf ist er dort zu langsam.

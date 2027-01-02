@@ -75,7 +75,7 @@ case NotANumber(word): "How far is \"{word}\"? Give me a number."
 case Unknown(word): "I do not know \"{word}\"."
 }
 
-void|io.IoErr main() {
+void|io.Err main() {
 	Robot rob = Robot{name: "Rob"}
 	print("{rob.name} listens: move 3, charge, say hello, memory, quit")
 	while true {

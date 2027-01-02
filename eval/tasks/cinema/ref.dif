@@ -103,7 +103,7 @@ void Hall.command(mut self, str cmd, []int args) {
 	}
 }
 
-void|io.IoErr main() {
+void|io.Err main() {
 	Hall hall = Hall{}
 	for str raw in try io.lines() {
 		str line = raw.trim()

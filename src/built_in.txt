@@ -276,14 +276,14 @@ void map[K]V.add(mut self, K key, V number)
 
 == io
 // The lines of stdin, one at a time. Only as the head of a loop:
-// `for str line in try io.lines(): print(line)`. Without `try` each `line` is a `str|io.IoErr`.
-[](str|io.IoErr) lines()
+// `for str line in try io.lines(): print(line)`. Without `try` each `line` is a `str|io.Err`.
+[](str|io.Err) lines()
 
 // The next line of stdin without its line end; `none` at the end of the input.
-?str|io.IoErr read_line()
+?str|io.Err read_line()
 
 // The whole file.
-str|io.IoErr read_file(str path)
+str|io.Err read_file(str path)
 
 // `print` without the line end.
 void write[T](T value)
@@ -295,7 +295,7 @@ void eprint[T](T value)
 // the system. The path of stdin is `<stdin>`.
 //
 // If a module of your own is called `io` too, give it another name: `use io as mine`.
-enum IoErr {
+enum Err {
 	NotFound(str path)
 	NoPermission(str path)
 	InvalidUtf8(str path)
@@ -303,7 +303,7 @@ enum IoErr {
 }
 
 // The error as a sentence for the user.
-str IoErr.text()
+str Err.text()
 
 == os
 // The program and its surroundings: arguments, environment, exit code.
@@ -330,7 +330,7 @@ str IoErr.text()
 void exit(int code)
 
 // The folder for files of the program `app` that can be made again. It is there afterwards.
-str|io.IoErr cache_dir(str app)
+str|io.Err cache_dir(str app)
 
 == c
 // The number types of C that depend on the system, for `extern` blocks.

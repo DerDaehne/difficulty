@@ -182,7 +182,7 @@ void main() {
 	case -1, 2:
 		f()
 	case Shape.Square(side), Shape.Pair(_, b):
-	case io.IoErr.NotFound(path):
+	case io.Err.NotFound(path):
 		g()
 	case ok(v), err(_), some, none, LIMIT, "a", 'b':
 		g()

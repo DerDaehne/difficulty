@@ -191,8 +191,8 @@ fn brackets_of_types_touch_the_element_type() {
     );
     assert_body("for int x in [ ]{ f(x) }\n", "for int x in []: f(x)\n");
     assert_layout(
-        "struct Tree[ T ]{\nT x\n}\nT  Tree [ T ] . top [ ordered U ]( mut self,? io . IoErr e ){\nreturn self . x [ 0 ] ( 1 )\n}\n",
-        "struct Tree[T] {\n\tT x\n}\nT Tree[T].top[ordered U](mut self, ?io.IoErr e): self.x[0](1)\n",
+        "struct Tree[ T ]{\nT x\n}\nT  Tree [ T ] . top [ ordered U ]( mut self,? io . Err e ){\nreturn self . x [ 0 ] ( 1 )\n}\n",
+        "struct Tree[T] {\n\tT x\n}\nT Tree[T].top[ordered U](mut self, ?io.Err e): self.x[0](1)\n",
     );
 }
 
@@ -735,7 +735,7 @@ fn patterns_have_no_types() {
     let switch = |pattern: &str| format!("switch s {{\ncase {pattern}: f()\n}}\n");
     for (old, new) in [
         ("Shape.Rect(int w, h)", "Shape.Rect(w, h)"),
-        ("io.IoErr.NotFound(str p)", "io.IoErr.NotFound(p)"),
+        ("io.Err.NotFound(str p)", "io.Err.NotFound(p)"),
         ("ok([](int|E) n)", "ok n"),
         ("some(int(int, str) g)", "some g"),
         ("err(_)", "err _"),
@@ -1083,7 +1083,7 @@ fn a_field_with_the_variable_of_its_name_stands_alone() {
 fn a_variant_stands_without_its_enum_where_the_place_tells_it() {
     let program = |statement: &str| {
         format!(
-            "use std.io\n\nenum Seat {{\n\tFree\n\tTaken\n\tHeld(int days)\n\tRow\n\tLIMIT\n\tsmall\n}}\n\nstruct Row {{\n\tSeat seat\n}}\n\nconst int LIMIT = 3\n\nT same[T](T x): x\n\nSeat id(Seat s): s\n\nvoid|io.IoErr read(): err NotFound(\"p\")\n\nvoid main() {{\n\tSeat s = id(Free)\n{statement}\tprint(\"{{s}} {{LIMIT}} {{read()}}\")\n\tprint(Row{{seat: s}})\n}}\n"
+            "use std.io\n\nenum Seat {{\n\tFree\n\tTaken\n\tHeld(int days)\n\tRow\n\tLIMIT\n\tsmall\n}}\n\nstruct Row {{\n\tSeat seat\n}}\n\nconst int LIMIT = 3\n\nT same[T](T x): x\n\nSeat id(Seat s): s\n\nvoid|io.Err read(): err NotFound(\"p\")\n\nvoid main() {{\n\tSeat s = id(Free)\n{statement}\tprint(\"{{s}} {{LIMIT}} {{read()}}\")\n\tprint(Row{{seat: s}})\n}}\n"
         )
     };
     for (old, new) in [
@@ -1096,7 +1096,7 @@ fn a_variant_stands_without_its_enum_where_the_place_tells_it() {
         ("print(Row{seat: Seat.Free})", "print(Row{seat: Free})"),
         ("s = if s == Seat.Free { Seat.Taken } else { Seat.Free }", "s = if s == Free: Taken else: Free"),
         ("for Seat x in [Seat.Free, Seat.Taken] { print(x) }", "for Seat x in [Free, Taken]: print(x)"),
-        ("print(read() == err(io.IoErr.NotFound(\"x\")))", "print(read() == err NotFound(\"x\"))"),
+        ("print(read() == err(io.Err.NotFound(\"x\")))", "print(read() == err NotFound(\"x\"))"),
         ("print(Seat.Free)", "print(Seat.Free)"),
         ("print(Seat.Free == s)", "print(Seat.Free == s)"),
         ("print(same(Seat.Free))", "print(same(Seat.Free))"),

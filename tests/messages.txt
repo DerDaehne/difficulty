@@ -1106,7 +1106,7 @@ void main() { print(io.lines()) }
 ->
 use std.io
 
-void|io.IoErr main() { for str line in try io.lines() { print(line) } }
+void|io.Err main() { for str line in try io.lines() { print(line) } }
 
 ==
 void f(map[str]int m) { for str k in m { print(k) } }
@@ -3608,7 +3608,7 @@ void main() {
 ==
 use std.io
 
-void|io.IoErr main() {
+void|io.Err main() {
 	try io.write_file("key", "secret", mode: 600)
 	try io.write_lines("run", ["#!/bin/sh"], mode: 755)
 }
@@ -3619,7 +3619,7 @@ void|io.IoErr main() {
 ->
 use std.io
 
-void|io.IoErr main() {
+void|io.Err main() {
 	try io.write_file("key", "secret", mode: 0o600)
 	try io.write_lines("run", ["#!/bin/sh"], mode: 0o755)
 }

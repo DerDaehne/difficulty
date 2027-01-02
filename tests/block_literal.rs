@@ -350,7 +350,7 @@ fn name_of_a_generic_function_with_type_arguments() {
 
 #[test]
 fn module_type_with_a_body_is_still_a_literal() {
-    let src = "use std.io\n\nvoid main() {\n\tio.IoErr() f = io.IoErr() {\n\t\treturn io.IoErr.NotFound(\"x\")\n\t}\n\tprint(\"a\")\n}\n";
+    let src = "use std.io\n\nvoid main() {\n\tio.Err() f = io.Err() {\n\t\treturn io.Err.NotFound(\"x\")\n\t}\n\tprint(\"a\")\n}\n";
     assert_eq!(one(src).id, LONG_LITERAL);
 }
 

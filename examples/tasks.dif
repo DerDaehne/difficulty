@@ -34,13 +34,13 @@ struct Finished {
 	int number
 }
 
-[]str|io.IoErr tasks() {
-	[]str|io.IoErr found = io.read_lines(FILE)
+[]str|io.Err tasks() {
+	[]str|io.Err found = io.read_lines(FILE)
 	if found == err NotFound(FILE): return []
 	return found
 }
 
-void|io.IoErr main() {
+void|io.Err main() {
 	Command command = cli.options()
 	[]str all = try tasks()
 	switch command {

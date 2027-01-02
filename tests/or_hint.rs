@@ -113,10 +113,10 @@ fn a_loop_over_results_gets_the_same_line() {
 fn a_standard_error_type_without_a_fitting_variant_gets_no_new_one() {
     let src = program("")
         .replace("enum AgeErr", "use std.io\n\nenum AgeErr")
-        .replace("int|F form", "int|io.IoErr form");
+        .replace("int|F form", "int|io.Err form");
     assert_eq!(
         hint(&src),
-        "`io.IoErr` has no variant for it: return an error type of your own"
+        "`io.Err` has no variant for it: return an error type of your own"
     );
 }
 

@@ -155,7 +155,7 @@ fn test_a_missing_variant_inside_a_pattern_is_named() {
 
 #[test]
 fn test_a_type_before_a_name_is_only_the_removed_form_and_a_sign_before_try_stays_valid() {
-    let src = "use std.io\n\nint|io.IoErr f() {\n\treturn 1\n}\n\nint|io.IoErr g(int x) {\n\treturn -try f() + try f() * x\n}\n\nvoid main() {\n\tswitch g(-2) {\n\tcase ok(int n):\n\t\tprint(n)\n\tcase err(io.IoErr e):\n\t\tprint(e)\n\t}\n}\n";
+    let src = "use std.io\n\nint|io.Err f() {\n\treturn 1\n}\n\nint|io.Err g(int x) {\n\treturn -try f() + try f() * x\n}\n\nvoid main() {\n\tswitch g(-2) {\n\tcase ok(int n):\n\t\tprint(n)\n\tcase err(io.Err e):\n\t\tprint(e)\n\t}\n}\n";
     let (fixed, rest, n) = fix_source("main.dif", src, false);
     assert_eq!((rest, n), (vec![], 2));
     prints(&fixed, "-3\n");

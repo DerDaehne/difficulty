@@ -67,7 +67,7 @@
 	field: (field_identifier) @constant.variant)
 	(#match? @constant.variant "^[A-Z]"))
 
-; `geo.LIMIT`, `io.IoErr.NotFound`: a module in front
+; `geo.LIMIT`, `io.Err.NotFound`: a module in front
 ((field_expression
 	value: (identifier) @module
 	field: (field_identifier) @constant)

@@ -248,7 +248,7 @@ impl<'a> Checker<'a> {
         self.std_bound(n).filter(|_| self.local(n).is_none())
     }
 
-    /// The enum a name before `.` stands for: `E`, or `io.IoErr`.
+    /// The enum a name before `.` stands for: `E`, or `io.Err`.
     pub(super) fn enum_of(&self, base: &Expr) -> Option<u32> {
         match &base.kind {
             ExprKind::Ident(tn) if self.local(tn).is_none() => self.enum_id(tn),
@@ -474,7 +474,7 @@ impl<'a> Checker<'a> {
                 let written = n.strip_prefix("_.").unwrap_or(n);
                 let hint = closest(written, spelled.iter().map(String::as_str))
                     .map(|c| format!("did you mean {c}?"));
-                // with `std.io` in the file, `io.IoErr` is the standard type and no module's
+                // with `std.io` in the file, `io.Err` is the standard type and no module's
                 let hint = match written {
                     IO_ERR if self.a_module_shows_io_err() => {
                         Some("give the module `io` another name with `as`".into())
@@ -512,7 +512,7 @@ impl<'a> Checker<'a> {
         line.map_or(std, |u| u.bound().0)
     }
 
-    /// A type text of the compiler as the code of this file writes it, for hints: `sio.IoErr`.
+    /// A type text of the compiler as the code of this file writes it, for hints: `sio.Err`.
     pub(super) fn spell(&self, text: &str) -> String {
         written_as(text, self.std_name("io"), self.std_name("c"))
     }

@@ -362,7 +362,7 @@ fn out_of_memory_has_no_position() {
 
 const LINES: &str = r#"use std.io
 
-void|io.IoErr main() {
+void|io.Err main() {
     int n = 0
     for int i, str line in try io.lines() {
         print("{i}: [{line}]")
@@ -397,8 +397,8 @@ fn stdin_is_one_stream_of_lines() {
 fn invalid_utf8_on_stdin_is_an_error_and_ends_the_loop() {
     let src = r#"use std.io
 
-void|io.IoErr main() {
-    for str|io.IoErr line in io.lines() {
+void|io.Err main() {
+    for str|io.Err line in io.lines() {
         print(line)
     }
     print("next: {io.read_line()}")
@@ -407,11 +407,11 @@ void|io.IoErr main() {
     let r = run_with("badline", src, b"ok\n\xff\xfe\nnext line\n", &[], &[]);
     assert_eq!(
         r.out,
-        "ok(\"ok\")\nerr(IoErr.InvalidUtf8(\"<stdin>\"))\nnext: ok(some(\"next line\"))\n"
+        "ok(\"ok\")\nerr(Err.InvalidUtf8(\"<stdin>\"))\nnext: ok(some(\"next line\"))\n"
     );
     let src = r#"use std.io
 
-void|io.IoErr main() {
+void|io.Err main() {
     for str line in try io.lines() {
         print(line)
     }
@@ -431,7 +431,7 @@ fn files_args_env_and_exit() {
     let src = r#"use std.io
 use std.os
 
-void|io.IoErr main() {
+void|io.Err main() {
     []str args = os.args()
     str path = args[0]
     try io.write_file(path, "one\ntwo\n")
@@ -468,7 +468,7 @@ void|io.IoErr main() {
     let missing = format!("{path}.missing");
     assert_eq!(
         r.out,
-        format!("[\"one\", \"two\"]\nIoErr.NotFound(\"{missing}\")\nIoErr.NotFound(\"/nonexistent-dir/x\")\n2\nset\nsome(\"\")\nnone\n")
+        format!("[\"one\", \"two\"]\nErr.NotFound(\"{missing}\")\nErr.NotFound(\"/nonexistent-dir/x\")\n2\nset\nsome(\"\")\nnone\n")
     );
     assert_eq!(r.err, "to stderr\n[1, 2]\n");
     assert_eq!(r.code, 3);
@@ -488,7 +488,7 @@ void main() {
 }
 "#;
     let r = run_with("badfile", src, b"", &[path], &[]);
-    assert_eq!(r.out, format!("IoErr.InvalidUtf8(\"{path}\")\n"));
+    assert_eq!(r.out, format!("Err.InvalidUtf8(\"{path}\")\n"));
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -684,7 +684,7 @@ fn read_lines_and_write_lines() {
     let src = r#"use std.io
 use std.os
 
-void|io.IoErr main() {
+void|io.Err main() {
     []str a = os.args()
     try io.write_lines(a[0], ["one", "", "three"])
     print(try io.read_lines(a[0]))
@@ -724,7 +724,7 @@ void|io.IoErr main() {
     assert_eq!(
         r.out,
         format!(
-            "[\"one\", \"\", \"three\"]\n11\n[]\n[\"x\", \"\", \"y\", \"z\"]\nIoErr.InvalidUtf8(\"{}\")\nIoErr.NotFound(\"{path}.missing\")\nIoErr.NotFound(\"/nonexistent-dir/x\")\n",
+            "[\"one\", \"\", \"three\"]\n11\n[]\n[\"x\", \"\", \"y\", \"z\"]\nErr.InvalidUtf8(\"{}\")\nErr.NotFound(\"{path}.missing\")\nErr.NotFound(\"/nonexistent-dir/x\")\n",
             bad.display()
         )
     );
@@ -843,13 +843,13 @@ fn range_loop_builds_no_list() {
 fn captures_inside_lines_loops() {
     let src = r#"use std.io
 
-void|io.IoErr main() {
+void|io.Err main() {
     int n = 7
-    void|io.IoErr() f = () {
+    void|io.Err() f = () {
         for str l in try io.lines() {
             print("{l} {n}")
         }
-        for str|io.IoErr r in io.lines() {
+        for str|io.Err r in io.lines() {
             print(n)
         }
     }

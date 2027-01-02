@@ -74,7 +74,7 @@ Output|Err result(str program, []str parts) {
 	}
 }
 
-Err not_run(io.IoErr e): switch e {
+Err not_run(io.Err e): switch e {
 case NotFound(program): NotFound(program)
 case NoPermission(program): NoPermission(program)
 case InvalidUtf8(program): InvalidUtf8(program)

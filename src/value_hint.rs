@@ -79,8 +79,8 @@ impl<'a> Scope<'a> {
             return value.to_string();
         }
         // the standard error type is an enum that no file of the program declares
-        if let Some(std) = self.std_io().filter(|_| ty == "io.IoErr") {
-            return format!("{std}.IoErr.{UNKNOWN}");
+        if let Some(std) = self.std_io().filter(|_| ty == "io.Err") {
+            return format!("{std}.Err.{UNKNOWN}");
         }
         let base = ty.split('[').next().unwrap_or(ty);
         let Some((scope, decl)) = self.find(base) else {

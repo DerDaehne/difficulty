@@ -37,7 +37,7 @@ int count_of(map[str]int counts, str word): counts[word] ?? 0
 	return lines
 }
 
-void|io.IoErr main() {
+void|io.Err main() {
 	map[str]int counts = {}
 	int total = 0
 	for str line in try io.lines() {

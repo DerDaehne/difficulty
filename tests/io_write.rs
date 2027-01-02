@@ -10,7 +10,7 @@ mod dif_command;
 fn run(body: &str) -> (String, String, Option<i32>) {
     let dir = dif_command::new_cache_folder();
     let size = "int size() {\n\tswitch fs.info(\"out\") {\n\tcase ok found: return found.size\n\tcase err _: return -1\n\t}\n}\n";
-    let src = format!("use std.fs\nuse std.io\nuse std.os\nuse std.time\n\n{size}\nvoid|io.IoErr main() {{\n\tio.write(\"ä> \")\n{body}}}\n");
+    let src = format!("use std.fs\nuse std.io\nuse std.os\nuse std.time\n\n{size}\nvoid|io.Err main() {{\n\tio.write(\"ä> \")\n{body}}}\n");
     std::fs::write(dir.join("main.dif"), src).unwrap();
     std::fs::write(dir.join("in"), "line\n").unwrap();
     let open = |name: &str| std::fs::File::open(dir.join(name)).unwrap();

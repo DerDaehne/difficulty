@@ -505,7 +505,7 @@ fn a_signal_leaves_no_files_and_no_c_compilers() {
 #[test]
 fn the_c_files_are_gone_while_the_program_runs() {
     let dir = Dir::new("running");
-    dir.file("main.dif", "use std.io\n\nvoid|io.IoErr main() {\n\tprint(\"up\")\n\tfor str line in try io.lines() {\n\t\tprint(line)\n\t}\n}\n");
+    dir.file("main.dif", "use std.io\n\nvoid|io.Err main() {\n\tprint(\"up\")\n\tfor str line in try io.lines() {\n\t\tprint(line)\n\t}\n}\n");
     let mut dif = dir.dif(&["run", "main.dif"], 2, Path::new(compilers()[0]));
     dif.stdin(Stdio::piped()).stdout(Stdio::piped());
     let child = dif.spawn().unwrap();

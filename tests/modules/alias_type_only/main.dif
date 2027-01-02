@@ -1,4 +1,4 @@
 use std.io as sio
 
-void|io.IoErr main() {
+void|io.Err main() {
 }

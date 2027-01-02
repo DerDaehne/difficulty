@@ -36,7 +36,7 @@
 24	type	⟦int⟧|
 24	operator	int⟦|⟧
 24	module	|⟦io⟧
-24	type	.⟦IoErr⟧
+24	type	.⟦Err⟧
 24	function	⟦count⟧(
 24	type	[]⟦Task⟧
 24	parameter	Task ⟦tasks⟧,

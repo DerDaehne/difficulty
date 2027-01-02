@@ -54,7 +54,7 @@ str money(int cents) {
 	return "{sign}{cents.abs() / 100}.{frac.pad(2, '0')}"
 }
 
-void|io.IoErr main() {
+void|io.Err main() {
 	map[int]bool seen = {}
 	int good = 0
 	int bad = 0

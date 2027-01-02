@@ -90,7 +90,7 @@ void Machine.command(mut self, []str words) {
 	}
 }
 
-void|io.IoErr main() {
+void|io.Err main() {
 	Machine m = Machine{}
 	for str raw in try io.lines() {
 		str line = raw.trim()

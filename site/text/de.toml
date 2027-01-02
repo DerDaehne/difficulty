@@ -185,7 +185,7 @@ p7 = 'Was soll Rob tun, wenn du nur <code>say</code> tippst? Entscheide dich, sc
 [tutorial.files]
 title = '6. Rob erinnert sich'
 p1 = 'Bisher vergisst Rob alles, wenn er aufhört. Dieses Programm liest sein Gedächtnis am Anfang aus <code>memory.txt</code> und schreibt es nach jeder Antwort zurück. Darum darfst du ihn auch mit Strg+C beenden.'
-p2 = 'Beim ersten Start gibt es noch keine Datei. Das ist kein Problem, <code>load_memory</code> gibt dann eine leere Liste. Jeder andere Fehler geht weiter an <code>main</code>, zum Beispiel, wenn Rob die Datei nicht lesen darf. <code>void|io.IoErr main</code> heißt: Das Programm endet dann und gibt den Fehler aus.'
+p2 = 'Beim ersten Start gibt es noch keine Datei. Das ist kein Problem, <code>load_memory</code> gibt dann eine leere Liste. Jeder andere Fehler geht weiter an <code>main</code>, zum Beispiel, wenn Rob die Datei nicht lesen darf. <code>void|io.Err main</code> heißt: Das Programm endet dann und gibt den Fehler aus.'
 p3 = '<code>dif build</code> schreibt ein Programm, das ohne <code>dif</code> läuft. Rob ist fertig: {{length 6}} Zeilen, die Tests eingeschlossen.'
 heading1 = 'Wenn du vergisst, dass die Datei fehlen kann'
 p4 = 'Gib Rob die Zeilen direkt aus <code>io.read_lines</code>. Der Compiler erwartet eine Liste und bekommt eine Liste oder einen Fehler.'

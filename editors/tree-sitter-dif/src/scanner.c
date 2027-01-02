@@ -220,7 +220,7 @@ static bool finish(TSLexer *lexer, enum Token token) {
 
 static bool scan_type(TSLexer *lexer, const bool *valid) {
 	// limit: at the start of a statement a type ends with its line, also where the next line
-	// starts with `.`; nobody breaks `io.IoErr e` there
+	// starts with `.`; nobody breaks `io.Err e` there
 	bool line_ends_count = valid[DECLARATION_START] || valid[NEWLINE];
 	Reader reader = {.lexer = lexer, .depth = line_ends_count ? 0 : 1, .only_types = true};
 	bool mutable = eat_mut(&reader);

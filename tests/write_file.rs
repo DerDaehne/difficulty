@@ -14,7 +14,7 @@ mod dif_command;
 const PROGRAM: &str = r#"use std.io
 use std.os
 
-void|io.IoErr main() {
+void|io.Err main() {
 	[]str args = os.args()
 	?int mode = if args.len() == 4: args[3].parse_int() else: none
 	if args[0] == "lines" {
@@ -240,7 +240,7 @@ fn test_pipe_and_device_keep_their_mode() {
 
 /// `written` as the mode of both functions, in a program.
 fn with_mode(written: &str) -> String {
-    format!("use std.io\n\nconst int OPEN = 644\n\nvoid|io.IoErr main() {{\n\tint n = 644\n\ttry io.write_file(\"a\", \"b\", mode: {written})\n\ttry io.write_lines(\"a\", [], mode: {written})\n\tprint(n + OPEN)\n}}\n")
+    format!("use std.io\n\nconst int OPEN = 644\n\nvoid|io.Err main() {{\n\tint n = 644\n\ttry io.write_file(\"a\", \"b\", mode: {written})\n\ttry io.write_lines(\"a\", [], mode: {written})\n\tprint(n + OPEN)\n}}\n")
 }
 
 #[test]

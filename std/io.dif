@@ -5,11 +5,11 @@
 // ```dif
 // use std.io
 //
-// void|io.IoErr main() {
+// void|io.Err main() {
 // 	try io.write_lines("notes.txt", ["one", "two"])
 // 	try io.write_file("key.txt", "secret", mode: 0o600) // nobody else can read it
 // 	print(try io.read_lines("notes.txt"))               // ["one", "two"]
-// 	print(io.read_file("lost.txt"))                     // err(IoErr.NotFound("lost.txt"))
+// 	print(io.read_file("lost.txt"))                     // err(Err.NotFound("lost.txt"))
 // }
 // ```
 
@@ -20,22 +20,22 @@ use std.os
 //
 // `mode`: who may read and write it, in the digits of `chmod`: `mode: 0o600` is only you. Without
 // it, a file that is there keeps its mode, and a new one gets that of every new file (`umask`).
-pub void|io.IoErr write_file(str path, str text, ?int mode = none) {
+pub void|io.Err write_file(str path, str text, ?int mode = none) {
 	return written("write_file", path, text, mode)
 }
 
 // The same with lines; each gets a `\n`.
-pub void|io.IoErr write_lines(str path, []str lines, ?int mode = none) {
+pub void|io.Err write_lines(str path, []str lines, ?int mode = none) {
 	str text = if lines.is_empty(): "" else: lines.join("\n") + "\n"
 	return written("write_lines", path, text, mode)
 }
 
 // Makes `to` with the content of `from`, any bytes. Whatever is at `to` already, even a link to
 // nothing, is an error and stays; `replace: true` replaces the content of a file there.
-pub void|io.IoErr copy_file(str from, str to, bool replace = false): os.file_copy(from, to, replace)
+pub void|io.Err copy_file(str from, str to, bool replace = false): os.file_copy(from, to, replace)
 
 // `caller`: the function that the program called.
-void|io.IoErr written(str caller, str path, str text, ?int mode) {
+void|io.Err written(str caller, str path, str text, ?int mode) {
 	int bits = mode ?? 0
 	if bits < 0 || bits > 0o7777: os.panic("{caller}: the mode {bits} is not between 0 and 0o7777")
 	// for the runtime, -1 is no mode
@@ -43,7 +43,7 @@ void|io.IoErr written(str caller, str path, str text, ?int mode) {
 }
 
 // The lines of the file, without their line ends (`\n` or `\r\n`).
-pub []str|io.IoErr read_lines(str path) {
+pub []str|io.Err read_lines(str path) {
 	str text = try io.read_file(path)
 	return text.lines()
 }

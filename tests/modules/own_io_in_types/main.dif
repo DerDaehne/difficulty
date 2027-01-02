@@ -1,6 +1,6 @@
 use std.io as sio
 use io
 
-int f(io.IoErr e): 1
+int f(io.Err e): 1
 
-void main(): print(f(sio.IoErr.NotFound("x")))
+void main(): print(f(sio.Err.NotFound("x")))

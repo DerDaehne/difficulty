@@ -148,6 +148,7 @@ fn start_name(start: &Start) -> String {
 /// Lexes and parses one file; `generics` as in `parser::parse_in`.
 fn parse(src: &str, generics: Option<HashSet<String>>) -> (Module, Vec<Diag>, Vec<Unfilled>) {
     let (toks, mut diags) = lexer::lex(src);
+    diags.extend(parser::old_io_err::errors(&toks));
     let (module, more, unfilled) = parser::parse_in(src, &toks, &diags, generics);
     diags.extend(more);
     (module, diags, unfilled)

@@ -115,13 +115,13 @@ case UnclearAnswer: "I do not understand what the service sent."
 }
 
 // The lines Rob kept; none if he has never run here.
-[]str|io.IoErr load_memory(): switch io.read_lines(MEMORY_FILE) {
+[]str|io.Err load_memory(): switch io.read_lines(MEMORY_FILE) {
 case ok lines: lines
 case err NotFound: []
 case err e: err e
 }
 
-void|io.IoErr main() {
+void|io.Err main() {
 	Robot rob = Robot{name: "Rob", memory: try load_memory()}
 	print("{rob.name} listens: move 3, charge, say hello, memory, ask why, quit")
 	while true {

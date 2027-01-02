@@ -17,8 +17,11 @@ you; what is left, the compiler reports with a hint.
 - ✓ A function literal never names its return type: `[]int ys = xs.map(int(int x) { return x + 1 })` is
   `[]int ys = xs.map(int x { return x + 1 })`, or short `xs.map(int x: x + 1)`. By hand where nothing else tells the type: for
   `print(xs.map(f64(int x) { return 1 }))` declare a variable first, `[]f64 a = xs.map(int x: 1)`.
-- ✓ A type with an error is written with `|`, which means "or" everywhere: `int!AgeErr` is `int|AgeErr`, `void!io.IoErr` is
-  `void|io.IoErr`. `!` only means "not" now.
+- ✓ A type with an error is written with `|`, which means "or" everywhere: `int!AgeErr` is `int|AgeErr`, `void!AppErr` is
+  `void|AppErr`. `!` only means "not" now.
+- ✓ The error type of `std.io` is called `io.Err`, like `csv.Err`, `json.Err` and the others: `io.IoErr` is `io.Err`, and
+  `case io.IoErr.NotFound(path)` is `case io.Err.NotFound(path)`. An enum of yours called `IoErr` stays. By hand if a module of
+  yours is called `io` too and has a public type `Err`: next to `use std.io as …` it needs another name, `use io as mine`.
 - ✓ `typedef` is gone, a type has one name: with `typedef int(int) Step`, `map[str]Step` is now `map[str](int(int))`. `dif fix`
   with one file alone keeps a `pub typedef`, because another file may use it. By hand where the type cannot stand, as in
   `?Name` for a `?int`.
@@ -49,6 +52,8 @@ you; what is left, the compiler reports with a hint.
   132 for 100 degrees, because `9 / 5` was calculated as `int`; now it is 212. The same holds for `9 / 5 * celsius`,
   `half == 1 / 2`, `x *= 1 / 2`, `[half, 1 / 2]` and `9 / 5 * 1.0`. If you want the whole number, calculate it in an `int`
   variable first. An `int` variable next to an `f64` is an error as before.
+- **Results change** without a message: an `io.Err` that a program prints is `Err.NotFound("a.txt")`, it was
+  `IoErr.NotFound("a.txt")`. The sentence of `e.text()` stays as it was.
 - **Results change** without a message when you compile: `io.copy_file(from, to)` no longer overwrites. If `to` is there, it stays
   and the call gives the error `File exists; replace: true overwrites it`. To overwrite as before, write
   `io.copy_file(from, to, replace: true)`. `dif fix` cannot do this for you: the old call is still valid, and nothing in a
@@ -183,10 +188,10 @@ you; what is left, the compiler reports with a hint.
 - `var rob = Robot{…}` gets the hint with its type, and `dif fix` writes it.
 - The hint for a text in single quotes keeps `{w}` as an inserted value: `'say "{w}"'` becomes `"say \"{w}\""`.
 - `case NotFound(_)` says that the `(_)` is not needed.
-- An `io.IoErr` that ends `main` is a sentence: `error: memory.txt was not found: no such file or folder`. So is
+- An `io.Err` that ends `main` is a sentence: `error: memory.txt was not found: no such file or folder`. So is
   a `process.Err`: `error: git ended with exit code 3: no such branch`.
 - Your own error types can do the same: with a method `str E.text()`, `main` ends with its text. Without one, the
-  source form stays, as it does for `print` and `"{err}"`. `io.IoErr`, `process.Err` and `json.Err` have `text()` too.
+  source form stays, as it does for `print` and `"{err}"`. `io.Err`, `process.Err` and `json.Err` have `text()` too.
 
 ## 0.1.0
 

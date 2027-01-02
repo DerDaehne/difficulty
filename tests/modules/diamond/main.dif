@@ -3,13 +3,13 @@ use a
 use b
 use net.http
 
-void|sio.IoErr main() {
+void|sio.Err main() {
 	try sio.write_file("a.txt", "seen")
 	str as = try sio.read_file("a.txt")
 	print(as)
-	sio.IoErr e = NotFound("gone")
-	[]sio.IoErr all = [e]
-	for sio.IoErr each in all {
+	sio.Err e = NotFound("gone")
+	[]sio.Err all = [e]
+	for sio.Err each in all {
 		switch each {
 		case NotFound(path): print(path)
 		default: print("other")

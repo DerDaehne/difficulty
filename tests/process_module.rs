@@ -23,18 +23,18 @@ use std.os
 use std.process
 use std.time
 
-str|io.IoErr own_signals() {
+str|io.Err own_signals() {
 	[]str lines = try io.read_lines("/proc/self/status")
 	return lines.filter(str line: line.starts_with("SigIgn") || line.starts_with("SigCgt")).join(" ")
 }
 
-str|io.IoErr own_input() {
+str|io.Err own_input() {
 	str text = ""
 	for str line in try io.lines(): text += line + "\n"
 	return text
 }
 
-void|io.IoErr main() {
+void|io.Err main() {
 	[]str args = os.args().slice(1)
 	switch os.args()[0] {
 	case "run":

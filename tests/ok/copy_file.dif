@@ -1,7 +1,7 @@
 use std.fs
 use std.io
 
-void|io.IoErr main() {
+void|io.Err main() {
 	try io.write_file("source.txt", "new")
 	try io.write_file("taken.txt", "old")
 	print(io.copy_file("source.txt", "taken.txt"))

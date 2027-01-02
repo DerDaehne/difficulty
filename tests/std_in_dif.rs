@@ -223,7 +223,7 @@ const PROGRAM: &str = "use std.io
 use std.os
 use own
 
-void|io.IoErr main() {
+void|io.Err main() {
 	str path = os.args()[0]
 	try io.write_lines(path, [\"a\", \"\", \"c\"])
 	print(try io.read_lines(path))
@@ -294,7 +294,7 @@ fn messages_at_a_call_are_those_of_a_built_in_function() {
         ("io.read_lines(p)", "R13.unused_result", "result of `io.read_lines(p)` is never used", Some("use it with try, ?? or switch, or discard it explicitly with `_ = io.read_lines(p)`")),
         ("_ = io.read_lines(3)", "R8.type_mismatch", "expected str, found int", None),
         ("_ = io.read_lines()", "R8.arg_count", "`io.read_lines` takes 1 argument, found 0", None),
-        ("[]str a = io.read_lines(p)", "R8.type_mismatch", "expected []str, found []str|io.IoErr", Some("a value may be missing: io.read_lines(p) ?? …, or switch")),
+        ("[]str a = io.read_lines(p)", "R8.type_mismatch", "expected []str, found []str|io.Err", Some("a value may be missing: io.read_lines(p) ?? …, or switch")),
         ("_ = io.read_linez(p)", "R4.no_function", "`io` has no function `read_linez`", Some("did you mean read_line?")),
         ("_ = io.reed_lines(p)", "R4.no_function", "`io` has no function `reed_lines`", Some("did you mean read_lines?")),
     ] {

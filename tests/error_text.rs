@@ -117,22 +117,22 @@ fn a_type_of_a_module_brings_its_method_along() {
     let own = "use hall\n\nenum Err {\n\tNoSeat(int n)\n}\n\nvoid|Err main() {\n\thall.Err other = NoSeat(1)\n\tassert(other.text() == \"no seat 1\")\n\treturn err NoSeat(4)\n}\n";
     ends_with(own, &[("hall.dif", hall)], "Err.NoSeat(4)");
     // `io` is a module of the program here, not the standard one
-    let io = "pub enum IoErr {\n\tGone\n}\n\nstr IoErr.text(): \"my own\"\n";
-    let main = "use io\nuse std.fs\n\nvoid|io.IoErr main() {\n\tassert(!(fs.list(\"no-such\") ?? []).contains(\"a\"))\n\treturn err Gone\n}\n";
+    let io = "pub enum Err {\n\tGone\n}\n\nstr Err.text(): \"my own\"\n";
+    let main = "use io\nuse std.fs\n\nvoid|io.Err main() {\n\tassert(!(fs.list(\"no-such\") ?? []).contains(\"a\"))\n\treturn err Gone\n}\n";
     ends_with(main, &[("io.dif", io)], "my own");
 }
 
 const NESTED: &str = "use std.io
 
 enum AppErr {
-	Io(io.IoErr cause)
-	Many([]io.IoErr causes, map[str][]str notes)
+	Io(io.Err cause)
+	Many([]io.Err causes, map[str][]str notes)
 }
 
 str AppErr.text() {
 	switch self {
 	case Io(cause): return \"start: {cause.text()}\"
-	case Many(causes, notes): return causes.map(io.IoErr e: e.text()).join(\"; \") + \" {notes}\"
+	case Many(causes, notes): return causes.map(io.Err e: e.text()).join(\"; \") + \" {notes}\"
 	}
 }
 
@@ -180,7 +180,7 @@ fn a_method_that_aborts_ends_the_program_as_everywhere() {
 #[test]
 fn the_sentence_of_a_file_error_is_there_without_use_std_io() {
     let main = "use std.fs\n\nvoid main() {\n\tswitch fs.list(\"no-such\") {\n\tcase ok names: print(names)\n\tcase err e: print(e.text() + \"|\" + \"{e}\")\n\t}\n}\n";
-    let want = "no-such was not found: no such file or folder|IoErr.NotFound(\"no-such\")\n";
+    let want = "no-such was not found: no such file or folder|Err.NotFound(\"no-such\")\n";
     assert_eq!(run(main, &[]), (want.into(), String::new(), Some(0)));
 }
 
@@ -193,7 +193,7 @@ fn the_method_of_a_file_error_gives_the_sentence_that_ends_main() {
         "Other(\"ä\", \"a \\\"b\\\"\")",
     ];
     for error in errors {
-        let main = format!("use std.io as files\n\nvoid|files.IoErr main() {{\n\tfiles.IoErr e = {error}\n\tprint(\"error: \" + e.text())\n\treturn err e\n}}\n");
+        let main = format!("use std.io as files\n\nvoid|files.Err main() {{\n\tfiles.Err e = {error}\n\tprint(\"error: \" + e.text())\n\treturn err e\n}}\n");
         let (out, err, code) = run(&main, &[]);
         assert_eq!((&out, code), (&err, Some(1)), "{error}");
         assert!(err.len() > "error: \n".len(), "{error}");
@@ -204,7 +204,7 @@ fn the_method_of_a_file_error_gives_the_sentence_that_ends_main() {
 fn messages_know_the_method_of_a_file_error() {
     let said = |line: &str| {
         let src =
-            format!("use std.io\n\nvoid main() {{\n\tio.IoErr e = NotFound(\"a\")\n\t{line}\n}}\n");
+            format!("use std.io\n\nvoid main() {{\n\tio.Err e = NotFound(\"a\")\n\t{line}\n}}\n");
         let said =
             |d: dif::diag::Diag| format!("{} {} | {}", d.id, d.msg, d.hint.unwrap_or_default());
         dif::check_source(&src)
@@ -220,7 +220,7 @@ fn messages_know_the_method_of_a_file_error() {
     );
     assert_eq!(
         said("print(e.texts())"),
-        ["R4.no_method `io.IoErr` has no method `texts` | did you mean text?"]
+        ["R4.no_method `io.Err` has no method `texts` | did you mean text?"]
     );
     assert_eq!(
         said("print(e.text(1))"),

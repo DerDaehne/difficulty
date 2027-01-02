@@ -21,6 +21,7 @@ use crate::value_hint::Unfilled;
 pub(crate) mod extern_block;
 mod marks;
 mod missing_use;
+pub(crate) mod old_io_err;
 mod short;
 
 /// Deepest nesting of blocks and expressions; deeper input is S1, not a stack overflow.
@@ -1170,17 +1171,17 @@ impl<'a> Parser<'a> {
     }
 
     /// The one place a written `M.T` is resolved, by what `use` binds `M` to: the standard type
-    /// is `io.IoErr` under any name, a type of a module of the program stays `M.T`; anything
+    /// is `io.Err` under any name, a type of a module of the program stays `M.T`; anything
     /// else is `_.M.T`, which names no type and which no source can write. The checker and the
     /// emitter read these as they are.
     fn type_key(&self, module: &str, name: &str) -> String {
         if self.c_names.contains(module) {
             format!("{C_KEY}{name}")
-        } else if name == "IoErr" && self.io_names.contains(module) {
-            "io.IoErr".into()
-        // with `std.io` in the file, `io.IoErr` is its key and no module's
+        } else if name == "Err" && self.io_names.contains(module) {
+            "io.Err".into()
+        // with `std.io` in the file, `io.Err` is its key and no module's
         } else if self.own_modules.contains(module)
-            && (module, name, self.io_names.is_empty()) != ("io", "IoErr", false)
+            && (module, name, self.io_names.is_empty()) != ("io", "Err", false)
         {
             format!("{module}.{name}")
         } else {
@@ -1196,7 +1197,7 @@ impl<'a> Parser<'a> {
         self.own_modules.contains(module) || self.missing.contains(module)
     }
 
-    /// `io.IoErr`: a module name, a dot and a name.
+    /// `io.Err`: a module name, a dot and a name.
     fn qualified_at(&self, k: usize) -> bool {
         *self.peek_n(k + 1) == Tok::Op(".") && matches!(self.peek_n(k + 2), Tok::Ident(_))
     }
@@ -4866,7 +4867,7 @@ impl<'a> Parser<'a> {
                 if self.own_modules.contains(&ty) && !self.is_op(".") && !self.is_op("(") {
                     return Some(Pattern::Name(format!("{ty}.{name}"), p));
                 }
-                // `io.IoErr.NotFound`: the type of a standard module
+                // `io.Err.NotFound`: the type of a standard module
                 if self.modules.contains(&ty) && self.is_op(".") {
                     self.bump();
                     ty = self.type_key(&ty, &name);
@@ -5222,7 +5223,7 @@ impl<'a> Parser<'a> {
         Some(Pattern::Result { kind, bind, pos })
     }
 
-    /// Is a variant next, `V` or `E.V`? `err(E e)` and `err(io.IoErr e)` name a type, the old
+    /// Is a variant next, `V` or `E.V`? `err(E e)` and `err(io.Err e)` name a type, the old
     /// form of a binding.
     fn variant_ahead(&self) -> bool {
         let Tok::Ident(first) = self.peek() else {
@@ -5384,13 +5385,13 @@ impl<'a> Parser<'a> {
     }
 }
 
-/// Compiler text as code writes it: `_.M.T` is `M.T`, `io` names the standard `IoErr`, and `c` the
+/// Compiler text as code writes it: `_.M.T` is `M.T`, `io` names the standard `Err`, and `c` the
 /// types of `std.c`.
 pub(crate) fn written_as(text: &str, io: &str, c: &str) -> String {
     rewrite_dotted(text, |module, name| {
         match (module, name.split('.').next()) {
             ("_", _) => name.into(),
-            ("io" | "0io", Some("IoErr")) => format!("{io}.{name}"),
+            ("io" | "0io", Some("Err")) => format!("{io}.{name}"),
             ("0c", _) => format!("{c}.{name}"),
             _ => format!("{module}.{name}"),
         }

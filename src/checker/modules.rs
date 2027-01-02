@@ -287,7 +287,7 @@ impl<'a> Checker<'a> {
                 self.gen_types.insert(&import.qualified, g.imported());
             }
             if let Some(&id) = names.type_ids.get(name) {
-                // never over the standard `io.IoErr`
+                // never over the standard `io.Err`
                 self.type_ids.entry(&import.qualified).or_insert(id);
             }
         }
@@ -487,7 +487,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `io.IoErr`; `std.io.IoErr` where a module `io` of the program has an `IoErr` too.
+    /// `io.Err`; `std.io.Err` where a module `io` of the program has an `Err` too.
     fn standard_text(&self, pasted: bool) -> String {
         if pasted {
             return self.spell(IO_ERR);
@@ -499,11 +499,11 @@ impl<'a> Checker<'a> {
     }
 
     /// `type_text` without the type arguments of an instance: what stands before a variant.
-    /// Has a module `io` of the program a `pub` type `IoErr`?
+    /// Has a module `io` of the program a `pub` type `Err`?
     pub(super) fn a_module_shows_io_err(&self) -> bool {
         let files = self.whole.files.list.iter().zip(self.whole.modules);
         let mut io = files.filter(|(file, _)| file.dotted == "io").map(|f| f.1);
-        io.any(|m| m.public.contains("IoErr") && m.decls.iter().any(declares_io_err))
+        io.any(|m| m.public.contains("Err") && m.decls.iter().any(declares_io_err))
     }
 
     pub(super) fn said(&self, id: u32) -> String {
@@ -619,7 +619,7 @@ impl<'a> Checker<'a> {
 
     /// A type of this file without `pub`.
     fn hidden_type(&self, name: &str) -> bool {
-        // `m.T` and the standard `io.IoErr` are of another file
+        // `m.T` and the standard `io.Err` are of another file
         let own = self.type_ids.contains_key(name) || self.gen_types.contains_key(name);
         own && !name.contains('.') && !self.m.public.contains(name)
     }
@@ -631,12 +631,12 @@ fn words(t: &TypeRef) -> impl Iterator<Item = (&TypeRef, &str)> {
     t.name.split(move |c| !part(c)).map(move |w| (t, w))
 }
 
-/// Does `d` declare a type called `IoErr`?
+/// Does `d` declare a type called `Err`?
 fn declares_io_err(d: &Decl) -> bool {
     let name = match d {
         Decl::Struct(s) => &s.name,
         Decl::Enum(e) => &e.name,
         _ => return false,
     };
-    name == "IoErr"
+    name == "Err"
 }

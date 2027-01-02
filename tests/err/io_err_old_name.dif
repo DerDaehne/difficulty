@@ -1,0 +1,10 @@
+// expect: error[R16] 5:16
+use std.io as files
+
+str read(): switch files.read_file("a.txt") {
+case err files.IoErr.NotFound(path): "no {path}"
+case err e: e.text()
+case ok text: text
+}
+
+void main(): print(read())

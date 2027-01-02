@@ -814,8 +814,8 @@ fn a_field_default_of_a_module_may_use_its_private_const() {
 
 #[test]
 fn the_standard_error_type_is_one_type_in_all_files() {
-    let main = "use std.io\nuse a\n\nvoid main() {\n\tstr|io.IoErr r = a.rd()\n\tprint(r)\n}\n";
-    let a = "use std.io as sio\n\npub str|sio.IoErr rd() {\n\treturn \"x\"\n}\n";
+    let main = "use std.io\nuse a\n\nvoid main() {\n\tstr|io.Err r = a.rd()\n\tprint(r)\n}\n";
+    let a = "use std.io as sio\n\npub str|sio.Err rd() {\n\treturn \"x\"\n}\n";
     prints(&[("main.dif", main), ("a.dif", a)], "ok(\"x\")\n");
 }
 
@@ -1275,11 +1275,11 @@ fn an_unknown_type_of_a_module_suggests_a_public_one() {
 
 #[test]
 fn a_method_is_declared_in_the_file_of_its_type() {
-    let main = "use net.geo\nuse std.io as sio\n\nint geo.Point.twice() {\n\treturn 2\n}\n\nint sio.IoErr.twice() {\n\treturn 2\n}\n\nvoid main() {\n}\n";
+    let main = "use net.geo\nuse std.io as sio\n\nint geo.Point.twice() {\n\treturn 2\n}\n\nint sio.Err.twice() {\n\treturn 2\n}\n\nvoid main() {\n}\n";
     let want = |line: u32, place: &str| {
         format!("main.dif:{line}:5 R16.foreign_method `twice` cannot be a method here: its type `geo.Point` belongs to another module | put twice in {place}")
     };
-    let standard = "main.dif:8:5 R16.foreign_method `twice` cannot be a method here: its type `io.IoErr` belongs to another module | write a function that takes the value as its first parameter";
+    let standard = "main.dif:8:5 R16.foreign_method `twice` cannot be a method here: its type `io.Err` belongs to another module | write a function that takes the value as its first parameter";
     assert_eq!(
         told(&[("main.dif", main), ("net/geo.dif", PUBLIC)]),
         [want(4, "net/geo.dif"), standard.to_string()]
@@ -1364,22 +1364,21 @@ fn types_of_modules_stand_in_a_generic_and_in_the_result_of_main() {
 
 #[test]
 fn the_standard_type_is_named_without_the_module_that_brought_it_first() {
-    let a =
-        "use std.io\n\npub int f(io.IoErr e) {\n\tswitch e {\n\tdefault:\n\t\treturn 1\n\t}\n}\n";
-    let main = "use std.io\nuse a\n\nint g(io.IoErr e) {\n\treturn e\n}\n\nvoid main() {\n}\n";
+    let a = "use std.io\n\npub int f(io.Err e) {\n\tswitch e {\n\tdefault:\n\t\treturn 1\n\t}\n}\n";
+    let main = "use std.io\nuse a\n\nint g(io.Err e) {\n\treturn e\n}\n\nvoid main() {\n}\n";
     assert_eq!(
         told(&[("main.dif", main), ("a.dif", a)]),
-        ["main.dif:5:9 R8.type_mismatch expected int, found io.IoErr | "]
+        ["main.dif:5:9 R8.type_mismatch expected int, found io.Err | "]
     );
 }
 
 #[test]
 fn a_type_of_a_module_called_io_never_takes_the_place_of_the_standard_one() {
-    let main = "use std.io as sio\nuse io\n\nvoid main() {\n\tsio.IoErr e = sio.IoErr.NotFound(\"a\")\n\tprint(e)\n}\n";
-    let io = "pub enum IoErr {\n\tMine\n}\n";
+    let main = "use std.io as sio\nuse io\n\nvoid main() {\n\tsio.Err e = sio.Err.NotFound(\"a\")\n\tprint(e)\n}\n";
+    let io = "pub enum Err {\n\tMine\n}\n";
     prints(
         &[("main.dif", main), ("io.dif", io)],
-        "IoErr.NotFound(\"a\")\n",
+        "Err.NotFound(\"a\")\n",
     );
 }
 
@@ -1471,13 +1470,13 @@ void foreign() {
 }
 
 void standard() {
-	Box[io.IoErr] b = Box{v: io.IoErr.NotFound("s")}
-	Box[Box[io.IoErr]] n = Box{v: b}
-	[]Box[io.IoErr] l = [b]
-	map[str]Box[io.IoErr] m = {"a": b}
-	Opt[Box[io.IoErr]] o = Opt.Some(b)
-	Box[io.IoErr] t = mk(io.IoErr.NotFound("t"))
-	Opt[io.IoErr] p = Opt.Some(b.get())
+	Box[io.Err] b = Box{v: io.Err.NotFound("s")}
+	Box[Box[io.Err]] n = Box{v: b}
+	[]Box[io.Err] l = [b]
+	map[str]Box[io.Err] m = {"a": b}
+	Opt[Box[io.Err]] o = Opt.Some(b)
+	Box[io.Err] t = mk(io.Err.NotFound("t"))
+	Opt[io.Err] p = Opt.Some(b.get())
 	print(b.get())
 	print(n.get().get())
 	print(first(l))
@@ -1485,9 +1484,9 @@ void standard() {
 	print(o.same())
 	print(t)
 	print(p)
-	print(b == mk(io.IoErr.NotFound("s")))
+	print(b == mk(io.Err.NotFound("s")))
 	switch b.get() {
-	case io.IoErr.NotFound(path):
+	case io.Err.NotFound(path):
 		print(path)
 	default:
 		print("other")
@@ -1541,13 +1540,13 @@ P{x: 7}
 true
 2
 4
-IoErr.NotFound("s")
-IoErr.NotFound("s")
-Box{v: IoErr.NotFound("s")}
-{"a": Box{v: IoErr.NotFound("s")}}
-Opt.Some(Box{v: IoErr.NotFound("s")})
-Box{v: IoErr.NotFound("t")}
-Opt.Some(IoErr.NotFound("s"))
+Err.NotFound("s")
+Err.NotFound("s")
+Box{v: Err.NotFound("s")}
+{"a": Box{v: Err.NotFound("s")}}
+Opt.Some(Box{v: Err.NotFound("s")})
+Box{v: Err.NotFound("t")}
+Opt.Some(Err.NotFound("s"))
 true
 s
 "#,
@@ -1556,13 +1555,13 @@ s
 
 #[test]
 fn a_method_of_an_own_generic_type_stays_own_with_a_standard_argument() {
-    let main = "use std.io\n\nstruct Box[T] {\n\tT v\n}\n\nenum Opt[T] {\n\tSome(T v)\n}\n\nT Box[T].get() {\n\treturn self.v\n}\n\nOpt[T] Opt[T].same() {\n\treturn self\n}\n\nvoid main() {\n\tBox[io.IoErr] b = Box{v: io.IoErr.NotFound(\"a\")}\n\tOpt[io.IoErr] o = Opt.Some(b.get())\n\tprint(o.same())\n}\n";
-    prints(&[("main.dif", main)], "Opt.Some(IoErr.NotFound(\"a\"))\n");
+    let main = "use std.io\n\nstruct Box[T] {\n\tT v\n}\n\nenum Opt[T] {\n\tSome(T v)\n}\n\nT Box[T].get() {\n\treturn self.v\n}\n\nOpt[T] Opt[T].same() {\n\treturn self\n}\n\nvoid main() {\n\tBox[io.Err] b = Box{v: io.Err.NotFound(\"a\")}\n\tOpt[io.Err] o = Opt.Some(b.get())\n\tprint(o.same())\n}\n";
+    prints(&[("main.dif", main)], "Opt.Some(Err.NotFound(\"a\"))\n");
 
     // the key that tells the standard type apart stays out of the C names
     let start = Start::single("main.dif", main.as_bytes());
     let c = dif::compile_program(&start, &memory(&[("main.dif", main)])).unwrap();
-    assert!(c.contains("io_IoErr") && !c.contains("0io"));
+    assert!(c.contains("io_Err") && !c.contains("0io"));
 }
 
 /// Every `declare it with a type: …` hint of `main`, pasted over the line it is for.
@@ -1640,36 +1639,36 @@ fn a_changing_method_of_a_module_is_named_with_its_module() {
     );
 }
 
-const OWN_IO: &str = "pub enum IoErr {\n\tMine\n}\n\npub int f() {\n\treturn 1\n}\n";
+const OWN_IO: &str = "pub enum Err {\n\tMine\n}\n\npub int f() {\n\treturn 1\n}\n";
 
 #[test]
 fn with_std_io_an_own_pub_io_err_is_reached_under_another_name() {
     let main =
-        "use std.io as sio\nuse io\n\nvoid main() {\n\tio.IoErr m = io.IoErr.Mine\n\tprint(m)\n}\n";
+        "use std.io as sio\nuse io\n\nvoid main() {\n\tio.Err m = io.Err.Mine\n\tprint(m)\n}\n";
     let files = [("main.dif", main), ("io.dif", OWN_IO)];
     assert_eq!(
         told(&files)[0],
-        "main.dif:5:2 R4.unknown_type unknown type `io.IoErr` | give the module `io` another name with `as`"
+        "main.dif:5:2 R4.unknown_type unknown type `io.Err` | give the module `io` another name with `as`"
     );
     let named = main
         .replace("use io\n", "use io as mine\n")
-        .replace("io.IoErr m = io.", "mine.IoErr m = mine.");
-    prints(&[("main.dif", &named), ("io.dif", OWN_IO)], "IoErr.Mine\n");
+        .replace("io.Err m = io.", "mine.Err m = mine.");
+    prints(&[("main.dif", &named), ("io.dif", OWN_IO)], "Err.Mine\n");
 }
 
-const GIVES_STD: &str = "use std.io\n\npub io.IoErr g() {\n\treturn io.IoErr.NotFound(\"q\")\n}\n";
+const GIVES_STD: &str = "use std.io\n\npub io.Err g() {\n\treturn io.Err.NotFound(\"q\")\n}\n";
 
 #[test]
 fn an_own_io_err_and_the_standard_one_are_two_instances_of_a_generic() {
-    let main = "use b\nuse io\n\nT same[T](T v) {\n\treturn v\n}\n\nvoid main() {\n\tprint(io.f())\n\tprint(same(b.g()))\n\tprint(same(io.IoErr.Mine))\n}\n";
+    let main = "use b\nuse io\n\nT same[T](T v) {\n\treturn v\n}\n\nvoid main() {\n\tprint(io.f())\n\tprint(same(b.g()))\n\tprint(same(io.Err.Mine))\n}\n";
     let files = [("main.dif", main), ("io.dif", OWN_IO), ("b.dif", GIVES_STD)];
-    prints(&files, "1\nIoErr.NotFound(\"q\")\nIoErr.Mine\n");
+    prints(&files, "1\nErr.NotFound(\"q\")\nErr.Mine\n");
 
-    let main = "use b\nuse io\n\nstruct Box[T] {\n\tT v\n}\n\nBox[T] mk[T](T v) {\n\treturn Box{v: v}\n}\n\nvoid main() {\n\tBox[io.IoErr] x = mk(b.g())\n}\n";
+    let main = "use b\nuse io\n\nstruct Box[T] {\n\tT v\n}\n\nBox[T] mk[T](T v) {\n\treturn Box{v: v}\n}\n\nvoid main() {\n\tBox[io.Err] x = mk(b.g())\n}\n";
     let files = [("main.dif", main), ("io.dif", OWN_IO), ("b.dif", GIVES_STD)];
     assert_eq!(
         told(&files),
-        ["main.dif:13:20 R8.type_mismatch expected Box[io.IoErr], found Box[std.io.IoErr] | "]
+        ["main.dif:13:18 R8.type_mismatch expected Box[io.Err], found Box[std.io.Err] | "]
     );
 }
 
@@ -1745,11 +1744,11 @@ fn a_type_of_a_module_with_arguments_is_one_message_in_every_nesting() {
 
 #[test]
 fn the_standard_type_is_of_no_file_to_put_a_method_in() {
-    let main = "use a\nuse std.io\n\nint io.IoErr.f() {\n\treturn 1\n}\n\nvoid main() {\n}\n";
-    let a = "use std.io\n\npub int g(io.IoErr e) {\n\treturn 1\n}\n";
+    let main = "use a\nuse std.io\n\nint io.Err.f() {\n\treturn 1\n}\n\nvoid main() {\n}\n";
+    let a = "use std.io\n\npub int g(io.Err e) {\n\treturn 1\n}\n";
     assert_eq!(
         told(&[("main.dif", main), ("a.dif", a)]),
-        ["main.dif:4:5 R16.foreign_method `f` cannot be a method here: its type `io.IoErr` belongs to another module | write a function that takes the value as its first parameter"]
+        ["main.dif:4:5 R16.foreign_method `f` cannot be a method here: its type `io.Err` belongs to another module | write a function that takes the value as its first parameter"]
     );
 }
 

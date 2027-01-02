@@ -781,7 +781,7 @@ fn test_loop_variables_and_mut_arguments_get_no_fallback() {
     let src =
         "use std.io\n\nvoid main() {\n\tfor str line in io.lines() {\n\t\tprint(line)\n\t}\n}\n";
     let hints: Vec<_> = told(src).into_iter().map(|d| d.3).collect();
-    let body = "for str|io.IoErr line in io.lines(), and in its body line ?? … or switch line";
+    let body = "for str|io.Err line in io.lines(), and in its body line ?? … or switch line";
     assert_eq!(hints, [Some(body.into())]);
     let src = "void main() {\n\t?int x = 1\n\tset(mut x)\n\tprint(x)\n}\n\nvoid set(mut int v) {\n\tv = 2\n}\n";
     assert_eq!(told(src), [("R8.type_mismatch", 3, 10, None)]);

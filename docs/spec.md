@@ -439,6 +439,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R15.if_needs_else` |  | this `if` is used as a value, but has none when its condition is false |
 | `R15.no_branch_value` |  | no branch of this if (no case of this switch) gives a value |
 | `R16.foreign_method` |  | `…` cannot be a method here: its type `…` belongs to another module |
+| `R16.io_err` | ja | the error type of `std.io` is called `….Err`, not `….IoErr` |
 | `R16.module_not_found` |  | module `…` not found |
 | `R16.module_unreadable` |  | cannot read module `…`: … |
 | `R16.not_imported` |  | `…` is not imported |
@@ -853,7 +854,7 @@ main.dif:1:1: error[R1]: statement outside a function
 type       = [ "?" ] base_type [ "|" base_type ] ;         (* ?T und T|E: R12 *)
 base_type  = prim_type | list_type | map_type | named_type ;
 prim_type  = "int" | "i8" | "i16" | "i32" | "u8" | "u16" | "u32" | "u64" | "f64" | "bool" | "str" | "rune" | "void" ;
-named_type = IDENT [ "." IDENT ] ;                      (* struct oder enum; mit Modul: io.IoErr (R16) *)
+named_type = IDENT [ "." IDENT ] ;                      (* struct oder enum; mit Modul: io.Err (R16) *)
 list_type  = "[" "]" elem_type ;                        (* R5 *)
 map_type   = "map" "[" elem_type "]" elem_type ;        (* R30 *)
 elem_type  = [ "?" ] base_type | "(" type ")" ;         (* []?int: Liste von ?int; ?[]int: ?Liste; [](int|E): Liste von Ergebnissen *)
@@ -1946,12 +1947,12 @@ Teil 1 legt fest:
 
 Teil 2c legt fest:
 
-- **Quellen.** `for T x in xs` läuft über die Elemente einer Liste in Reihenfolge; `for int i, T x in xs` liefert zusätzlich den Index `i` ab 0 (sein Typ ist `int`); `for K k, V v in m` läuft über die Einträge einer Map in der Reihenfolge der Einfügung (R30); `for str line in try io.lines()` über die Zeilen von stdin, eine Folge von `str|io.IoErr` (§4.6, „Folgen von Ergebnissen“ unten). Eine Quelle anderen Typs ist `R11` an der Quelle, Meldung `` cannot loop over int ``, Hinweis bei `int`: `for int i in range(n)`, bei `str`: `for rune r in s.runes()`, bei einem Ergebnis oder einer Option mit Liste oder Map die Form mit `try` („Ergebnis mit Liste oder Map“ unten), sonst keiner. Ein `str` ist keine Quelle.
+- **Quellen.** `for T x in xs` läuft über die Elemente einer Liste in Reihenfolge; `for int i, T x in xs` liefert zusätzlich den Index `i` ab 0 (sein Typ ist `int`); `for K k, V v in m` läuft über die Einträge einer Map in der Reihenfolge der Einfügung (R30); `for str line in try io.lines()` über die Zeilen von stdin, eine Folge von `str|io.Err` (§4.6, „Folgen von Ergebnissen“ unten). Eine Quelle anderen Typs ist `R11` an der Quelle, Meldung `` cannot loop over int ``, Hinweis bei `int`: `for int i in range(n)`, bei `str`: `for rune r in s.runes()`, bei einem Ergebnis oder einer Option mit Liste oder Map die Form mit `try` („Ergebnis mit Liste oder Map“ unten), sonst keiner. Ein `str` ist keine Quelle.
 - **Variablen.** Die Typen der Schleifenvariablen sind die der Elemente (bei `m` Schlüssel und Wert); ein anderer ist `R8`, Meldung `` expected str, found int `` an der Variablen. Die Form passt zur Quelle: eine Map mit einer Variablen ist `R11`, Meldung `` `…` is a map, but this loop has only one variable for key and value ``, Hinweis `for str k, int v in counts` (mit den Typen und dem Namen der Quelle); `for int i, T x in m` ist `R8` wie oben. Die Variablen sind Kopien (R5); ihre Änderung wirkt nur bis zum nächsten Durchlauf.
 - **Schnappschuss.** Die Quelle wird einmal vor der Schleife ausgewertet und als Wert festgehalten (R5, Teil 2c). Schreibt der Rumpf in `xs` oder `m`, sieht diese Schleife davon nichts; `for int x in xs { xs.push(x) }` endet. **Ausgenommen ist `io.lines()`:** stdin ist ein Strom, kein Wert; die Schleife liest bei jedem Durchlauf die nächste Zeile (§4.6). Der Index von `for int i, T x in …` zählt auch dort die Elemente ab 0; `for int i, str line in try io.lines()` ist erlaubt.
 - `io.lines()` steht nur als Quelle einer `for`-Schleife. Beispiele bei R30.
 - **Folgen von Ergebnissen.** Hat eine Quelle Elemente vom Typ `T|E` oder `?T` (eine Liste `[](int|E)`, `io.lines()`, später weitere), entpackt `for T x in try xs` jedes Element wie `try` (R12): `x` ist das `T`; ist ein Element ein Fehler, kehrt die Funktion sofort mit ihm zurück. `try` steht in der Schleifenform wie überall in `expr`, die Grammatik `for_stmt` bleibt; `or` ist erlaubt (`for int n in try rs or E.V(…)`). Ohne `try` ist die Schleifenvariable ein `T|E` (`for int|E r in rs`); `for int n in rs` mit solchen Elementen ist `R8`, Meldung `` expected int, found int|ParseErr `` an der Variablen, Hinweis `for int n in try rs`; hat die Funktion einen anderen Fehlertyp, endet er auf `or …`; ist `try` dort nicht erlaubt (`void main()`), packt der Rumpf aus: `for int|ParseErr n in rs, and in its body n ?? … or switch n`. Beispiele und Fehler in „R11, Teil 2c“ unten, Regeln für den Fehlertyp in R12.
-- **Ergebnis mit Liste oder Map.** Enthält der Wert hinter `try` die Liste oder Map (`[]T|E`, `?[]T`, `map[K]V|E`, `?map[K]V`), packt `try` ihn **einmal vor der Schleife** aus, und sie läuft über den Inhalt: `for str name in try fs.list(dir)`, `for int i, T x in try f()`, `for K k, V v in try m()`. Ist er ein Fehler oder `none`, kehrt die Funktion zurück, ohne dass der Rumpf läuft. Der Typ hinter `try` entscheidet also: eine Liste von `T|E` oder `?T` wird Element für Element ausgepackt, ein Ergebnis oder eine Option einmal. Ein `try` packt genau eine Schicht aus: bei `[](T|E)|E2` ist `x` ein `T|E`; `for T x in try (try f())` packt beide aus. Meldungen nennen den ausgepackten Typ (`` cannot loop over int `` bei einem `int|E`). Ohne `try` ist eine solche Quelle `R11`, Meldung `` cannot loop over []str|io.IoErr ``, Hinweis `for str name in try fs.list(dir)` mit den Typen des Inhalts und den Namen der Variablen; hat die Funktion einen anderen Fehlertyp, endet er auf `or …`; ist `try` dort nicht erlaubt, ist er `for str name in fs.list(dir) ?? []`, bei einer Map `for K k, V v in (m() ?? {})`.
+- **Ergebnis mit Liste oder Map.** Enthält der Wert hinter `try` die Liste oder Map (`[]T|E`, `?[]T`, `map[K]V|E`, `?map[K]V`), packt `try` ihn **einmal vor der Schleife** aus, und sie läuft über den Inhalt: `for str name in try fs.list(dir)`, `for int i, T x in try f()`, `for K k, V v in try m()`. Ist er ein Fehler oder `none`, kehrt die Funktion zurück, ohne dass der Rumpf läuft. Der Typ hinter `try` entscheidet also: eine Liste von `T|E` oder `?T` wird Element für Element ausgepackt, ein Ergebnis oder eine Option einmal. Ein `try` packt genau eine Schicht aus: bei `[](T|E)|E2` ist `x` ein `T|E`; `for T x in try (try f())` packt beide aus. Meldungen nennen den ausgepackten Typ (`` cannot loop over int `` bei einem `int|E`). Ohne `try` ist eine solche Quelle `R11`, Meldung `` cannot loop over []str|io.Err ``, Hinweis `for str name in try fs.list(dir)` mit den Typen des Inhalts und den Namen der Variablen; hat die Funktion einen anderen Fehlertyp, endet er auf `or …`; ist `try` dort nicht erlaubt, ist er `for str name in fs.list(dir) ?? []`, bei einer Map `for K k, V v in (m() ?? {})`.
 
 
 ```dif snippet
@@ -2115,7 +2116,7 @@ Teil 2b legt fest:
 - Die Meldungen von `try`, jeweils an `try` bzw. `or`:
   - Funktion kann nicht scheitern: `` `try` hands a failure to the caller, but this function returns … ``, Hinweis `change the return type to int|E, or use ?? or switch` (mit dem `T` der Funktion, `?int` bei `?T`; ohne Hinweis außerhalb einer Funktion). `T` steht wie zu schreiben (`?(int(int))`, `?(int|str)`); lässt sich `T|E` nicht schreiben, ist der Hinweis `use ?? or switch`.
   - falsche Form oder falscher Fehlertyp: `` `try` gives AgeErr, but the function returns int|FormErr `` (statt `AgeErr` steht `none` bei `?T`), ein Hinweis, der das `or` nennt (unten); bei einer Funktion `?U` stattdessen `handle the error with ?? or switch`.
-  - Der Hinweis schreibt den `try` so, wie er dasteht (über mehrere Zeilen `try …`). Beim Fehlertyp `enum` nennt er eine Variante mit genau einem Wert vom Typ der Ursache (`or F.V`), sonst eine ohne Werte: `translate it with try check(n) or FormErr.Wrapped`. Passen mehrere, ist die erste der Deklaration ein Beispiel: `translate it with a variant of FormErr that fits, for example try check(n) or FormErr.Young`. Passt keine, nennt er die Zeile für das `enum` (`Cause(E cause)`, bei `?T` `Missing`, belegte Namen mit Ziffer): `` `FormErr` has no variant for it: add `Cause(AgeErr cause)` to enum FormErr, then try check(n) or FormErr.Cause ``; bei einem `enum` einer anderen Datei `` `m.E` has no variant for it: add one where it is declared ``, bei einem der Standardbibliothek `` `io.IoErr` has no variant for it: return an error type of your own ``. Beim Fehlertyp `str`: `translate it with try check(n) or "what went wrong"`; bei jedem anderen `translate it with a value of Fail: try check(n) or …`.
+  - Der Hinweis schreibt den `try` so, wie er dasteht (über mehrere Zeilen `try …`). Beim Fehlertyp `enum` nennt er eine Variante mit genau einem Wert vom Typ der Ursache (`or F.V`), sonst eine ohne Werte: `translate it with try check(n) or FormErr.Wrapped`. Passen mehrere, ist die erste der Deklaration ein Beispiel: `translate it with a variant of FormErr that fits, for example try check(n) or FormErr.Young`. Passt keine, nennt er die Zeile für das `enum` (`Cause(E cause)`, bei `?T` `Missing`, belegte Namen mit Ziffer): `` `FormErr` has no variant for it: add `Cause(AgeErr cause)` to enum FormErr, then try check(n) or FormErr.Cause ``; bei einem `enum` einer anderen Datei `` `m.E` has no variant for it: add one where it is declared ``, bei einem der Standardbibliothek `` `io.Err` has no variant for it: return an error type of your own ``. Beim Fehlertyp `str`: `translate it with try check(n) or "what went wrong"`; bei jedem anderen `translate it with a value of Fail: try check(n) or …`.
   - `x` kann nicht scheitern: `` `try` needs a result of type T|E or ?T, found int ``, Hinweis `remove try`.
   - `or` in einer Funktion, die kein `U|F` liefert: `` `or` changes the error for the caller, but this function returns …, without an error `` (in einem Test: `` but a test has none ``), Hinweis `remove the or part, or return int|F` (bei einer Funktion `?(U|G)`: `remove the or part, or return U|G`; bei `?` vor einem Funktionstyp nur `remove the or part`).
   - `or` ohne `try` ist `S1`, Meldung `` unexpected `or` after `)` ``, Hinweis `or belongs to try: write try before the call that can fail`.
@@ -2125,7 +2126,7 @@ Teil 2b legt fest:
 - **`a ?? b`** ist `a`, wenn `a` einen Wert hat, sonst `b`; `a` ist ein `?T` oder `T|E`, `b` und das Ergebnis sind `T`. `b` wird nur ausgewertet, wenn es gebraucht wird. `??` bindet am schwächsten und ist rechtsassoziativ: `a ?? b ?? c` ist `a ?? (b ?? c)`. Ist `a` weder `?T` noch `T|E`, ist es `R12` am `??`, Meldung `` `??` needs a ?T or T|E on the left, found int ``, Hinweis `remove the ?? and its default`. Ein `b` anderen Typs ist `R8`. Ein generischer Aufruf als `a` bekommt die Stelle von `a ?? b` wie hinter `try` (`[]User us = decode(s) ?? []`); ob er ein `?T` oder `T|E` gibt, sagt seine Signatur, und `b` legt für ihn nichts fest.
 - **`try` an einer Schleife.** `for T x in try xs` (R11) wendet `try` auf jedes Element einer Folge von Ergebnissen an (Liste `[](T|E)` oder `[](?T)`, `io.lines()`): `x` hat den Typ `T`, ein Element, das ein Fehler oder `none` ist, beendet die Schleife und kehrt aus der Funktion zurück, genau wie `try` an einem Einzelwert. Für Fehlertyp der Funktion, `or` und die Tabelle oben gilt jeweils das Element als `x`; alle Meldungen von `try` stehen unverändert an dem `try` vor der Quelle. Ist die Quelle selbst ein `T|E` oder `?T`, gilt `try` ihr und nicht den Elementen: es wird einmal vor der Schleife ausgewertet (R11, „Ergebnis mit Liste oder Map“). Jede andere Quelle ist `R12`, Meldung `` `try` needs a result of type T|E or ?T, found []int ``, Hinweis `remove try`. Eine Schleife mit `try` darf nur in einer Funktion oder einem `test`-Block stehen (wie `try`).
 - **`void|E main()`** ist neben `void main()` erlaubt; `E` ist jeder Typ; jede andere Form von `main` der Startdatei ist bei `dif run`/`dif build` `R1`, Meldung `` `main` returns …, but must return void or void|E ``. Kommt ein Fehler aus `main` heraus, schreibt das Programm `error: ` und den Text des Fehlers mit einem Zeilenumbruch auf stderr und endet mit Exit-Code 1; was vorher auf stdout stand, bleibt erhalten. Hat `E` eine Methode `str E.text()`, ist der Text ihr Ergebnis, sonst die Textform (R28; ein `str` unverändert, wie bei `print`). Einen Fehler gibt `main` an die Umgebung, ein Panic (R14) endet mit Exit-Code 2.
-- **`str E.text()`** ist eine gewöhnliche Methode (R7), die auch das Programm selbst aufrufen kann; nur das Ende von `main` ruft sie von sich aus auf. Es zählt genau diese Form: ohne Parameter, ohne `mut self`, Ergebnis `str`. Eine Methode `text` mit anderer Signatur bleibt ohne Meldung eine Methode wie jede andere, und am Ende steht die Textform. Eine Methode gehört zu ihrem Typ (R16), darum gilt sie auch für den Typ eines Moduls und für einen generischen Typ. `io.IoErr` (§4.6), `process.Err` (§4.6e) und `json.Err` (§4.6f) haben sie. Enthält ein Fehler einen anderen, ruft seine Methode dessen `text()` selbst auf; ohne eigene Methode bleibt die ganze Textform, denn der Compiler kennt keinen Satz dafür, ohne zu raten. Bricht `text()` ab, gilt der gewöhnliche Abbruch.
+- **`str E.text()`** ist eine gewöhnliche Methode (R7), die auch das Programm selbst aufrufen kann; nur das Ende von `main` ruft sie von sich aus auf. Es zählt genau diese Form: ohne Parameter, ohne `mut self`, Ergebnis `str`. Eine Methode `text` mit anderer Signatur bleibt ohne Meldung eine Methode wie jede andere, und am Ende steht die Textform. Eine Methode gehört zu ihrem Typ (R16), darum gilt sie auch für den Typ eines Moduls und für einen generischen Typ. `io.Err` (§4.6), `process.Err` (§4.6e) und `json.Err` (§4.6f) haben sie. Enthält ein Fehler einen anderen, ruft seine Methode dessen `text()` selbst auf; ohne eigene Methode bleibt die ganze Textform, denn der Compiler kennt keinen Satz dafür, ohne zu raten. Bricht `text()` ab, gilt der gewöhnliche Abbruch.
 - **Warum nur dort.** Die Zeile am Ende von `main` liest meist jemand, der das Programm benutzt und nicht schreibt; er braucht einen Satz. `print`, `"{err}"`, `assert` und ein Test, der mit dem Fehler endet, zeigen weiter die Textform: wer einen Fehler sucht, braucht die Variante und ihre Werte, und die Textform bleibt so für jeden Typ dieselbe Regel.
 - `switch` über `T|E` und `?T` steht in R10, Verwendungspflicht in R13, Gleichheit und Textform in R28.
 
@@ -2204,7 +2205,7 @@ enum ParseErr {
 
 enum AppErr {
 	BadAmount(ParseErr cause)
-	Io(io.IoErr cause)
+	Io(io.Err cause)
 }
 
 int|ParseErr parse_amount(str raw) {
@@ -2232,7 +2233,7 @@ void main() {
 }
 ```
 
-Ausgabe: `ok(120)`, `err(AppErr.BadAmount(ParseErr.Empty))`, `err(AppErr.BadAmount(ParseErr.NotANumber("abc")))`, `err(AppErr.Io(IoErr.NotFound("no/such/file.txt")))`.
+Ausgabe: `ok(120)`, `err(AppErr.BadAmount(ParseErr.Empty))`, `err(AppErr.BadAmount(ParseErr.NotANumber("abc")))`, `err(AppErr.Io(Err.NotFound("no/such/file.txt")))`.
 
 Ein Fehler aus `main`:
 
@@ -2784,11 +2785,11 @@ use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;
 
 **Standardbibliothek.**
 
-- `use std.io`, `std.os`, `std.cli`, `std.csv`, `std.fs`, `std.json`, `std.math`, `std.process`, `std.random` und `std.time` machen den Namen `io`, `os`, `cli`, `csv`, `fs`, `json`, `math`, `process`, `random` bzw. `time` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.IoErr`, `io.IoErr.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.IoErr` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.IoErr`; Typen anderer Module der Standardbibliothek schreiben sie ebenso mit dem Namen, den das Programm bindet (`json.Err`, nach `as js` `js.Err`), außer ein eigenes Modul heißt so, dann mit `std.` davor; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `IoErr`, heißt der Standardtyp in Meldungen `std.io.IoErr`; in einer Datei mit `use std.io` ist `io.IoErr` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
+- `use std.io`, `std.os`, `std.cli`, `std.csv`, `std.fs`, `std.json`, `std.math`, `std.process`, `std.random` und `std.time` machen den Namen `io`, `os`, `cli`, `csv`, `fs`, `json`, `math`, `process`, `random` bzw. `time` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.Err`, `io.Err.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.Err` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.Err`; Typen anderer Module der Standardbibliothek schreiben sie ebenso mit dem Namen, den das Programm bindet (`json.Err`, nach `as js` `js.Err`), außer ein eigenes Modul heißt so, dann mit `std.` davor; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `Err`, heißt der Standardtyp in Meldungen `std.io.Err`; in einer Datei mit `use std.io` ist `io.Err` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
 - Ein Modul, das nicht existiert (`use std.net`), ist `R16` am Namen, Meldung `` unknown standard module `net` ``, Hinweis `available: c, cli, csv, fs, io, json, math, os, process, random, time`. Die Platte wird für `std.…` nie gelesen.
 - Ein Teil der Funktionen ist selbst in difficulty geschrieben (`std/*.dif` im Compiler). Das ist nirgends zu sehen: Meldungen stehen am Aufruf, und ein Abbruch in einer solchen Funktion nennt die Stelle, an der das Programm sie aufruft (R14). Ganz so geschrieben sind `std.fs`, `std.json`, `std.math`, `std.process`, `std.random` und `std.time`: ihre Namen gelten wie die eines eigenen Moduls (`fs.join` ist auch ein Funktionswert, Meldungen nennen den Typ `std.fs.Info`); was sie nicht zeigen, gibt es für ein Programm nicht (`R4`).
 - Die Benutzung von `io.…`, `os.…`, `fs.…`, `json.…`, `math.…`, `process.…`, `random.…` oder `time.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file` (nach einem Alias `` `io` is imported as `sio` ``). `use std.c` bringt nur Typen und keine Funktionen (R17). Ein solcher Name oder `c` als Variable, Parameter oder Funktion ist `R4`, sobald das passende `use std.…` ohne `as` in der Datei steht.
-- Die Textform eines Typs aus einem Modul nennt ihn ohne Modul (`IoErr.NotFound("a.txt")`, R28).
+- Die Textform eines Typs aus einem Modul nennt ihn ohne Modul (`Err.NotFound("a.txt")`, R28).
 
 **Laden.**
 
@@ -2839,7 +2840,7 @@ pub int get(int n): n + PORT
 use std.io as sio
 use net.http
 
-void|sio.IoErr main(): print(http.get(1))
+void|sio.Err main(): print(http.get(1))
 ```
 
 ```dif file shapes.dif
@@ -4731,12 +4732,12 @@ main.dif:3:2: error[R8]: `add` needs number values, found str
 
 ### 4.6 `io` und `os`
 
-Beide Module sind Teil der Standardbibliothek und werden mit `use std.io` bzw. `use std.os` geladen (R16). Ein `str` ist immer gültiges UTF-8: enthält gelesener Text ungültige Bytes, ist das ein Fehler (`IoErr.InvalidUtf8`), nie ein stiller Ersatz.
+Beide Module sind Teil der Standardbibliothek und werden mit `use std.io` bzw. `use std.os` geladen (R16). Ein `str` ist immer gültiges UTF-8: enthält gelesener Text ungültige Bytes, ist das ein Fehler (`Err.InvalidUtf8`), nie ein stiller Ersatz.
 
 `std.io` hat einen Fehlertyp, den jede Funktion beider Module mit `|` liefert:
 
 ```text
-enum IoErr {
+enum Err {
     NotFound(str path)
     NoPermission(str path)
     InvalidUtf8(str path)
@@ -4744,9 +4745,11 @@ enum IoErr {
 }
 ```
 
-`reason` ist der Text des Betriebssystems; er ist nicht festgelegt. `path` ist bei stdin `"<stdin>"`. Von außen heißt der Typ `io.IoErr`. Auch `os.cache_dir` und die Funktionen von `fs` (§4.6a) liefern ihn; `use std.io` braucht eine Datei dafür nur, wenn sie seinen Namen schreibt (sonst `R16`).
+`reason` ist der Text des Betriebssystems; er ist nicht festgelegt. `path` ist bei stdin `"<stdin>"`. Von außen heißt der Typ `io.Err`. Auch `os.cache_dir` und die Funktionen von `fs` (§4.6a) liefern ihn; `use std.io` braucht eine Datei dafür nur, wenn sie seinen Namen schreibt (sonst `R16`).
 
-`str io.IoErr.text()` gibt den Fehler als Satz; am Ende von `main` steht er hinter `error: ` (R12). Die Methode gehört zum Typ: ein Wert aus `fs` oder `os` hat sie auch in einer Datei ohne `use std.io`.
+**Alter Name.** Bis 0.3 hieß der Typ `io.IoErr`. Jede Stelle mit diesem Namen hinter dem Namen von `std.io` ist `R16.io_err` an `IoErr`, Meldung `` the error type of `std.io` is called `io.Err`, not `io.IoErr` ``, Hinweis `io.Err`, mit `fix`; nach `use std.io as files` steht dort `files.Err`. Ein eigener Typ `IoErr` ist nicht gemeint.
+
+`str io.Err.text()` gibt den Fehler als Satz; am Ende von `main` steht er hinter `error: ` (R12). Die Methode gehört zum Typ: ein Wert aus `fs` oder `os` hat sie auch in einer Datei ohne `use std.io`.
 
 | Fehler | Satz |
 |---|---|
@@ -4755,29 +4758,29 @@ enum IoErr {
 | `InvalidUtf8("a.txt")` | `a.txt holds text that is not UTF-8` |
 | `Other("a.txt", "File exists")` | `cannot use a.txt: File exists` |
 
-`path` und `reason` stehen ohne Anführungszeichen; sind sie leer oder enthalten sie ein Zeichen, das die Textform mit `\` schreibt (`"`, `\`, ein Steuerzeichen), stehen sie in der Textform, damit es eine Zeile bleibt. `print`, `"{err}"`, `assert` und ein Test, der mit dem Fehler endet, zeigen die Textform (`IoErr.NotFound("a.txt")`).
+`path` und `reason` stehen ohne Anführungszeichen; sind sie leer oder enthalten sie ein Zeichen, das die Textform mit `\` schreibt (`"`, `\`, ein Steuerzeichen), stehen sie in der Textform, damit es eine Zeile bleibt. `print`, `"{err}"`, `assert` und ein Test, der mit dem Fehler endet, zeigen die Textform (`Err.NotFound("a.txt")`).
 
 ```dif fails "no-such.txt was not found: no such file or folder"
 use std.io
 
-void|io.IoErr main(): print(try io.read_file("no-such.txt"))
+void|io.Err main(): print(try io.read_file("no-such.txt"))
 ```
 
 | Signatur | Verhalten | Wirkung |
 |---|---|---|
-| `io.lines()` | Quelle einer `for`-Schleife (R11) mit Elementen vom Typ `str\|io.IoErr`: die Zeilen von stdin ohne `\n` (ein `\r` direkt vor dem Zeilenende entfällt in jeder Zeile, auch in der letzten ohne `\n`), bis zum Ende der Eingabe; eine letzte Zeile ohne Zeilenumbruch zählt; leere Eingabe gibt keine Durchläufe; eine Zeile mit ungültigem UTF-8 ist `err(IoErr.InvalidUtf8("<stdin>"))` und das letzte Element, danach endet die Schleife. Die Schleifenform steht in R11 („Folgen von Ergebnissen“): `for str line in try io.lines()` entpackt jedes Element, die Funktion muss `U\|io.IoErr` liefern (auch `void\|io.IoErr main()`); ohne `try` ist die Variable ein `str\|io.IoErr` | |
-| `?str\|io.IoErr io.read_line()` | die nächste Zeile von stdin wie bei `lines()`; `ok(none)` am Ende der Eingabe, `err(IoErr.InvalidUtf8("<stdin>"))` bei ungültigem UTF-8 | ändert die Eingabe |
-| `str\|io.IoErr io.read_file(str path)` | der ganze Inhalt der Datei | |
-| `void\|io.IoErr io.write_file(str path, str text, ?int mode = none)` | legt die Datei an oder ersetzt ihren Inhalt ganz durch die Bytes von `text`, oder gar nicht (siehe „Schreiben“ unten); `mode` setzt ihre Rechte (siehe „Rechte“ unten) | ändert die Datei |
-| `void\|io.IoErr io.copy_file(str from, str to, bool replace = false)` | legt `to` mit den Bytes von `from` an, oder gar nicht; was es dort schon gibt, bleibt, außer mit `replace: true` (siehe „Schreiben“ und „Kopieren“ unten); der Inhalt muss kein UTF-8 sein | ändert die Datei `to` |
-| `[]str\|io.IoErr io.read_lines(str path)` | die Zeilen der Datei nach der Regel von `lines()`: ohne `\n`, ein `\r` direkt vor dem Zeilenende entfällt (auch in der letzten Zeile), eine letzte Zeile ohne `\n` zählt, eine leere Datei gibt `[]`; Fehler wie `read_file` (ungültiges UTF-8 ist `IoErr.InvalidUtf8(path)`) | |
-| `void\|io.IoErr io.write_lines(str path, []str lines, ?int mode = none)` | schreibt jede Zeile gefolgt von `\n` (auch die letzte; eine leere Liste gibt eine leere Datei); sonst wie `write_file`; ein `\n` im Text einer Zeile bleibt, die Datei hat dann mehr Zeilen | ändert die Datei |
+| `io.lines()` | Quelle einer `for`-Schleife (R11) mit Elementen vom Typ `str\|io.Err`: die Zeilen von stdin ohne `\n` (ein `\r` direkt vor dem Zeilenende entfällt in jeder Zeile, auch in der letzten ohne `\n`), bis zum Ende der Eingabe; eine letzte Zeile ohne Zeilenumbruch zählt; leere Eingabe gibt keine Durchläufe; eine Zeile mit ungültigem UTF-8 ist `err(Err.InvalidUtf8("<stdin>"))` und das letzte Element, danach endet die Schleife. Die Schleifenform steht in R11 („Folgen von Ergebnissen“): `for str line in try io.lines()` entpackt jedes Element, die Funktion muss `U\|io.Err` liefern (auch `void\|io.Err main()`); ohne `try` ist die Variable ein `str\|io.Err` | |
+| `?str\|io.Err io.read_line()` | die nächste Zeile von stdin wie bei `lines()`; `ok(none)` am Ende der Eingabe, `err(Err.InvalidUtf8("<stdin>"))` bei ungültigem UTF-8 | ändert die Eingabe |
+| `str\|io.Err io.read_file(str path)` | der ganze Inhalt der Datei | |
+| `void\|io.Err io.write_file(str path, str text, ?int mode = none)` | legt die Datei an oder ersetzt ihren Inhalt ganz durch die Bytes von `text`, oder gar nicht (siehe „Schreiben“ unten); `mode` setzt ihre Rechte (siehe „Rechte“ unten) | ändert die Datei |
+| `void\|io.Err io.copy_file(str from, str to, bool replace = false)` | legt `to` mit den Bytes von `from` an, oder gar nicht; was es dort schon gibt, bleibt, außer mit `replace: true` (siehe „Schreiben“ und „Kopieren“ unten); der Inhalt muss kein UTF-8 sein | ändert die Datei `to` |
+| `[]str\|io.Err io.read_lines(str path)` | die Zeilen der Datei nach der Regel von `lines()`: ohne `\n`, ein `\r` direkt vor dem Zeilenende entfällt (auch in der letzten Zeile), eine letzte Zeile ohne `\n` zählt, eine leere Datei gibt `[]`; Fehler wie `read_file` (ungültiges UTF-8 ist `Err.InvalidUtf8(path)`) | |
+| `void\|io.Err io.write_lines(str path, []str lines, ?int mode = none)` | schreibt jede Zeile gefolgt von `\n` (auch die letzte; eine leere Liste gibt eine leere Datei); sonst wie `write_file`; ein `\n` im Text einer Zeile bleibt, die Datei hat dann mehr Zeilen | ändert die Datei |
 | `void io.eprint(text T x)` | schreibt `"{x}"` und einen Zeilenumbruch auf stderr | ändert stderr |
 | `void io.write(text T x)` | schreibt `"{x}"` auf stdout, ohne Zeilenumbruch (siehe „Eingabeaufforderung“ unten) | ändert stdout |
 | `[]str os.args()` | die Argumente des Programms ohne den Programmnamen; bei `dif run` alles hinter dem Dateinamen (§0.4) | |
 | `void os.exit(int code)` | schreibt stdout und stderr, beendet das Programm mit Exit-Code `code` (0 … 255, sonst Abbruch; 1, wenn sich stdout nicht schreiben lässt, §4.1); `defer` läuft nicht (R23) | beendet |
 | `?str os.env(str name)` | der Wert der Umgebungsvariablen; `none`, wenn sie nicht gesetzt ist, `some("")`, wenn sie leer ist | |
-| `str\|io.IoErr os.cache_dir(str app)` | der Ordner für Zwischenergebnisse des Programms `app`; er besteht danach (siehe „Cache-Ordner“ unten) | legt fehlende Ordner an |
+| `str\|io.Err os.cache_dir(str app)` | der Ordner für Zwischenergebnisse des Programms `app`; er besteht danach (siehe „Cache-Ordner“ unten) | legt fehlende Ordner an |
 
 **Eingabe ist ein Strom.** stdin gehört dem Programm genau einmal; `io.lines()` und `io.read_line()` teilen eine Leseposition und lesen Zeile für Zeile erst, wenn sie gebraucht werden (nicht vorab). Die Schleife über `io.lines()` liest bei jedem Durchlauf eine Zeile (sie ist vom Schnappschuss in R11 ausgenommen); nach einem `break` liest `io.read_line()` oder eine zweite `io.lines()`-Schleife die nächste ungelesene Zeile. Eine Zeile mit ungültigem UTF-8 wird dabei verbraucht. stdout wird vor jedem Lesen geschrieben (§4.1).
 
@@ -4786,7 +4789,7 @@ void|io.IoErr main(): print(try io.read_file("no-such.txt"))
 ```dif
 use std.io
 
-void|io.IoErr main() {
+void|io.Err main() {
 	io.write("name> ")
 	str name = (try io.read_line()) ?? "nobody"
 	print("hello {name}")
@@ -4795,7 +4798,7 @@ void|io.IoErr main() {
 
 **Argumente und Umgebung.** Ein Argument oder ein Wert von `os.env`, der kein gültiges UTF-8 ist, bricht ab: `invalid UTF-8 in argument <i>` (Index ab 0 in `os.args()`) bzw. `invalid UTF-8 in environment variable <name>`. Der Abbruch geschieht im Aufruf von `os.args()` bzw. `os.env(name)` (Position und Meldung in der Tabelle von R14), nicht erst beim Benutzen des Wertes.
 
-`io.read_line`, `io.write_file`, `io.copy_file`, `io.write_lines`, `io.eprint`, `io.write`, `os.cache_dir` und `os.exit` haben eine Wirkung (R13); `io.read_file`, `io.read_lines`, `os.args` und `os.env` nicht: ihr Ergebnis wird verwendet. Der Fehler `io.IoErr.NotFound(path)` entsteht, wenn die Datei fehlt, `NoPermission(path)`, wenn das Betriebssystem den Zugriff verweigert, `InvalidUtf8(path)`, wenn der Inhalt kein gültiges UTF-8 ist, sonst `Other(path, reason)`.
+`io.read_line`, `io.write_file`, `io.copy_file`, `io.write_lines`, `io.eprint`, `io.write`, `os.cache_dir` und `os.exit` haben eine Wirkung (R13); `io.read_file`, `io.read_lines`, `os.args` und `os.env` nicht: ihr Ergebnis wird verwendet. Der Fehler `io.Err.NotFound(path)` entsteht, wenn die Datei fehlt, `NoPermission(path)`, wenn das Betriebssystem den Zugriff verweigert, `InvalidUtf8(path)`, wenn der Inhalt kein gültiges UTF-8 ist, sonst `Other(path, reason)`.
 
 **Schreiben.** `write_file` und `write_lines` ersetzen eine vorhandene Datei ohne Option: dieselbe Datei neu zu schreiben (Einstellungen, ein Zwischenstand, ein Bericht) ist ihr gewöhnlicher Gebrauch, und das Programm kennt den Inhalt. `copy_file` ersetzt nur mit `replace: true`. Scheitern `io.write_file`, `io.copy_file` oder `io.write_lines` an einer Datei, steht ihr alter Inhalt unverändert da, und es entsteht keine neue Datei; `reason` ist der Grund des ersten Fehlschlags.
 
@@ -4810,7 +4813,7 @@ void|io.IoErr main() {
 ```dif error R29
 use std.io
 
-void|io.IoErr main() {
+void|io.Err main() {
 	try io.write_file("key.txt", "secret", mode: 600)
 }
 ```
@@ -4840,7 +4843,7 @@ Der Fehler nennt den Pfad, an dem es scheiterte: `from`, wenn sich die Quelle ni
 use std.io
 use std.os
 
-str describe(io.IoErr e): switch e {
+str describe(io.Err e): switch e {
 case NotFound(path): "missing: {path}"
 case NoPermission(path): "no permission: {path}"
 case InvalidUtf8(path): "not UTF-8: {path}"
@@ -4866,7 +4869,7 @@ Ausgabe: `missing: does-not-exist.txt`, `0`, `unset`, `done`.
 ```dif
 use std.io
 
-void|io.IoErr main() {
+void|io.Err main() {
 	try io.write_lines("lines.txt", ["one", "", "three"])
 	print(try io.read_lines("lines.txt"))
 	switch io.read_lines("no-such-dir/lines.txt") {
@@ -4876,7 +4879,7 @@ void|io.IoErr main() {
 }
 ```
 
-Ausgabe: `["one", "", "three"]`, `IoErr.NotFound("no-such-dir/lines.txt")`.
+Ausgabe: `["one", "", "three"]`, `Err.NotFound("no-such-dir/lines.txt")`.
 
 Eine Datei kopieren; die Kopie ist nicht älter als die Quelle:
 
@@ -4885,7 +4888,7 @@ use std.fs
 use std.io
 use std.os
 
-void|io.IoErr main() {
+void|io.Err main() {
 	try io.write_file("a.txt", "one\n")
 	try io.copy_file("a.txt", "b.txt")
 	print(try io.read_file("b.txt") == "one\n")
@@ -4895,14 +4898,14 @@ void|io.IoErr main() {
 }
 ```
 
-Ausgabe: `true`, `true`, `err(IoErr.Other("a.txt", "is the same file as the source a.txt"))`, `err(IoErr.Other("my/app", "the app name contains a slash"))`.
+Ausgabe: `true`, `true`, `err(Err.Other("a.txt", "is the same file as the source a.txt"))`, `err(Err.Other("my/app", "the app name contains a slash"))`.
 
 Eine Zeile mit `read_line` lesen (ohne Eingabe ist das Ergebnis `ok(none)` und `try` gibt `none`, `??` setzt den Vorgabewert ein):
 
 ```dif
 use std.io
 
-void|io.IoErr main() {
+void|io.Err main() {
 	str name = try io.read_line() ?? "world"
 	print("hello {name}")
 }
@@ -4915,7 +4918,7 @@ Ein Programm, das alle Zahlen seiner Eingabe addiert (hier mit leerer Eingabe):
 ```dif
 use std.io
 
-void|io.IoErr main() {
+void|io.Err main() {
 	int total = 0
 	for str line in try io.lines(): total += line.trim().parse_int() ?? 0
 	print(total)
@@ -4939,7 +4942,7 @@ main.dif:2:18: error[R16]: `io` is not imported
 
 ### 4.6a `fs`
 
-`use std.fs` lädt das Modul für Ordner und Dateien (R16). Jeder Fehler ist ein `io.IoErr` (§4.6) mit dem Pfad, an dem es scheiterte.
+`use std.fs` lädt das Modul für Ordner und Dateien (R16). Jeder Fehler ist ein `io.Err` (§4.6) mit dem Pfad, an dem es scheiterte.
 
 ```text
 enum Kind {
@@ -4959,12 +4962,12 @@ struct Info {
 
 | Signatur | Verhalten | Wirkung |
 |---|---|---|
-| `[]str\|io.IoErr fs.list(str dir)` | die Namen im Ordner `dir`, nach Bytes sortiert, ohne `.` und `..`; nur die Namen, nicht die Pfade (dafür `join`). Ist ein Name kein gültiges UTF-8, ist das ganze Ergebnis `InvalidUtf8(dir)` | |
-| `fs.Info\|io.IoErr fs.info(str path)` | was unter `path` steht. Einem Link wird nicht gefolgt: er ist ein `Link` mit eigener Größe und Zeit; wer durch Ordner läuft, gerät so nie in einen Kreis. `Other` ist alles andere (Gerät, Pipe, Socket). `size` sind Bytes. `mtime` ist, wann der Inhalt zuletzt geändert wurde, in Nanosekunden seit dem 1. Januar 1970 UTC, davor negativ, so genau, wie das Dateisystem es speichert; passt die Zeit nicht in ein `int` (ab dem Jahr 2262), ist das `Other`. `mode` sind die Rechte, die unteren zwölf Bits (`0o7777`): auch setuid, setgid und sticky, damit man sie sieht und `io.write_file(…, mode: info.mode)` sie ganz übernimmt; die Art steht in `kind` | |
-| `str\|io.IoErr fs.real_path(str path)` | der absolute Pfad von `path` ohne Links, `.` und `..`, so wie ihn das System auflöst: `link/..` ist der Ordner über dem Ziel des Links. Zwei Pfade mit demselben Ergebnis meinen dieselbe Stelle; harte Links haben verschiedene. Alles auf dem Weg muss es geben (`NotFound`); führen Links im Kreis, ist es `Other`, ist das Ergebnis kein gültiges UTF-8, `InvalidUtf8`; jeder Fehler nennt `path`, wie es gegeben war. Eine Funktion, die einen Pfad nur als Text aufräumt, gibt es nicht: ohne nachzusehen wäre `link/..` falsch | |
-| `void\|io.IoErr fs.make_dir(str path)` | legt den Ordner an und die fehlenden darüber, mit den Rechten `0777` ohne die Bits der `umask`. Gibt es ihn schon, auch über einen Link, ist es kein Fehler. Steht etwas anderes im Weg, nennt der Fehler dieses: `Other("a/file", "Not a directory")`; die Ordner davor sind dann angelegt | legt Ordner an |
-| `void\|io.IoErr fs.remove(str path)` | löscht eine Datei, einen Link (nie sein Ziel) oder einen leeren Ordner; ein Ordner mit Inhalt ist `Other` | löscht |
-| `void\|io.IoErr fs.rename(str from, str to)` | gibt der Datei, dem Link oder dem Ordner `from` den Pfad `to` (siehe „Umbenennen“ unten) | benennt um |
+| `[]str\|io.Err fs.list(str dir)` | die Namen im Ordner `dir`, nach Bytes sortiert, ohne `.` und `..`; nur die Namen, nicht die Pfade (dafür `join`). Ist ein Name kein gültiges UTF-8, ist das ganze Ergebnis `InvalidUtf8(dir)` | |
+| `fs.Info\|io.Err fs.info(str path)` | was unter `path` steht. Einem Link wird nicht gefolgt: er ist ein `Link` mit eigener Größe und Zeit; wer durch Ordner läuft, gerät so nie in einen Kreis. `Other` ist alles andere (Gerät, Pipe, Socket). `size` sind Bytes. `mtime` ist, wann der Inhalt zuletzt geändert wurde, in Nanosekunden seit dem 1. Januar 1970 UTC, davor negativ, so genau, wie das Dateisystem es speichert; passt die Zeit nicht in ein `int` (ab dem Jahr 2262), ist das `Other`. `mode` sind die Rechte, die unteren zwölf Bits (`0o7777`): auch setuid, setgid und sticky, damit man sie sieht und `io.write_file(…, mode: info.mode)` sie ganz übernimmt; die Art steht in `kind` | |
+| `str\|io.Err fs.real_path(str path)` | der absolute Pfad von `path` ohne Links, `.` und `..`, so wie ihn das System auflöst: `link/..` ist der Ordner über dem Ziel des Links. Zwei Pfade mit demselben Ergebnis meinen dieselbe Stelle; harte Links haben verschiedene. Alles auf dem Weg muss es geben (`NotFound`); führen Links im Kreis, ist es `Other`, ist das Ergebnis kein gültiges UTF-8, `InvalidUtf8`; jeder Fehler nennt `path`, wie es gegeben war. Eine Funktion, die einen Pfad nur als Text aufräumt, gibt es nicht: ohne nachzusehen wäre `link/..` falsch | |
+| `void\|io.Err fs.make_dir(str path)` | legt den Ordner an und die fehlenden darüber, mit den Rechten `0777` ohne die Bits der `umask`. Gibt es ihn schon, auch über einen Link, ist es kein Fehler. Steht etwas anderes im Weg, nennt der Fehler dieses: `Other("a/file", "Not a directory")`; die Ordner davor sind dann angelegt | legt Ordner an |
+| `void\|io.Err fs.remove(str path)` | löscht eine Datei, einen Link (nie sein Ziel) oder einen leeren Ordner; ein Ordner mit Inhalt ist `Other` | löscht |
+| `void\|io.Err fs.rename(str from, str to)` | gibt der Datei, dem Link oder dem Ordner `from` den Pfad `to` (siehe „Umbenennen“ unten) | benennt um |
 | `str fs.join(str dir, str name)` | `dir` und `name` mit genau einem `/` dazwischen, gleich wie viele an dieser Stelle stehen: `join("a/", "/b")` ist `a/b`, `join("/", "b")` ist `/b`; ist einer der beiden leer, ist es der andere | |
 
 Ein leerer Pfad ist `NotFound("")`. Ein Pfad mit einem NUL-Zeichen ist `Other(path, reason)`; er wird nie abgeschnitten.
@@ -4977,7 +4980,7 @@ Ein leerer Pfad ist `NotFound("")`. Ein Pfad mit einem NUL-Zeichen ist `Other(pa
 use std.fs
 use std.io
 
-void|io.IoErr main() {
+void|io.Err main() {
 	try fs.make_dir("shop/old")
 	try io.write_file("shop/b.txt", "pears")
 	try io.write_file("shop/a.txt", "apples")
@@ -5002,10 +5005,10 @@ void|io.IoErr main() {
 a.txt 6
 b.txt 5
 old/
-err(IoErr.Other("shop/b.txt", "File exists"))
-err(IoErr.Other("shop/old", "Directory not empty"))
+err(Err.Other("shop/b.txt", "File exists"))
+err(Err.Other("shop/old", "Directory not empty"))
 []
-err(IoErr.NotFound("shop/a.txt"))
+err(Err.NotFound("shop/a.txt"))
 ```
 
 ```dif error R4
@@ -5388,7 +5391,7 @@ Schlüssel, die keine Feldnamen sein können (`max-tokens`, `type`), liest man a
 
 **Schreiben.** Ein `f64`, der `NaN` oder unendlich ist, bricht ab: `encode: NaN is not a JSON number` (R14), wie bei `write`. `none` wird als `null` geschrieben, auch in einem Feld. Ein `enum` oder `struct`, das sich selbst enthält, schreibt `encode` rekursiv; sehr tiefe Werte beendet `stack overflow` (R14).
 
-**Ohne Form.** Funktionen, `T|E`, Maps mit anderen Schlüsseln als `str`, `??T` und `?json.Value` (in beiden hieße `null` zweierlei), die Zahlen von C (R17) und `io.IoErr` sind kein JSON. Kommt so ein Typ irgendwo in `T` vor, ist das `R28.no_json_form` am Aufruf. Die Meldung nennt den Typ und sein Feld. Steht der Aufruf in einer generischen Funktion, steht sie dort, wo das Programm diese mit dem Typ aufruft.
+**Ohne Form.** Funktionen, `T|E`, Maps mit anderen Schlüsseln als `str`, `??T` und `?json.Value` (in beiden hieße `null` zweierlei), die Zahlen von C (R17) und `io.Err` sind kein JSON. Kommt so ein Typ irgendwo in `T` vor, ist das `R28.no_json_form` am Aufruf. Die Meldung nennt den Typ und sein Feld. Steht der Aufruf in einer generischen Funktion, steht sie dort, wo das Programm diese mit dem Typ aufruft.
 
 Die Umwandlung schreibt der Compiler für jeden Typ, den ein Programm liest oder schreibt, in difficulty. Zur Laufzeit gibt es keine Beschreibung der Typen.
 

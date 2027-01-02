@@ -16,7 +16,7 @@ pub fn dif() -> Command {
     command
 }
 
-/// The line on stderr when `main` ends with the `io.IoErr` whose text form is `IoErr.{error}`.
+/// The line on stderr when `main` ends with the `io.Err` whose text form is `Err.{error}`.
 #[allow(dead_code)]
 pub fn io_error_line(error: &str) -> String {
     let (variant, values) = error.split_once("(\"").unwrap();

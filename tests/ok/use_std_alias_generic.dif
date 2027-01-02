@@ -3,7 +3,7 @@ use std.io as sio
 T same[T](T v): v
 
 void main() {
-	sio.IoErr e = NotFound("g")
-	sio.IoErr f = same(e)
+	sio.Err e = NotFound("g")
+	sio.Err f = same(e)
 	print(f)
 }

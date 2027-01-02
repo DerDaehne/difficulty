@@ -17,7 +17,7 @@ const PROGRAM: &str = r#"use std.fs
 use std.io
 use std.os
 
-void|io.IoErr act([]str args) {
+void|io.Err act([]str args) {
 	switch args[0] {
 	case "list": print(try fs.list(args[1]))
 	case "info": print(try fs.info(args[1]))
@@ -41,7 +41,7 @@ void nul(str path) {
 	print(fs.rename(path, path))
 }
 
-void|io.IoErr main(): try act(os.args())
+void|io.Err main(): try act(os.args())
 "#;
 
 fn program() -> &'static Path {
@@ -389,7 +389,7 @@ fn rename_names_the_path_that_failed() {
 fn a_path_with_a_nul_is_an_error_and_never_cut_off() {
     let dir = fresh_dir("fs-nul");
     fs::create_dir(dir.join("d")).unwrap();
-    let error = "err(IoErr.Other(\"d\\0x\", \"Invalid argument\"))\n";
+    let error = "err(Err.Other(\"d\\0x\", \"Invalid argument\"))\n";
     assert_prints(&dir, &["nul"], &error.repeat(9));
     let left: Vec<_> = fs::read_dir(&dir).unwrap().collect();
     assert_eq!(left.len(), 1);

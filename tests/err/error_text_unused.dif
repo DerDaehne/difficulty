@@ -2,6 +2,6 @@
 use std.io
 
 void main() {
-	io.IoErr e = NotFound("a")
+	io.Err e = NotFound("a")
 	e.text()
 }

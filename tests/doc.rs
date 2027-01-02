@@ -239,11 +239,11 @@ const IO_IN_DIF: [&str; 4] = ["copy_file", "read_lines", "write_file", "write_li
 fn the_list_has_the_names_of_the_compiler_and_no_others() {
     for (of, known) in dif::checker::built_in_names() {
         let page = page(of);
-        // `int(x)` is a conversion, and `IoErr` is no function
+        // `int(x)` is a conversion, and `Err` is no function
         let other = |e: &&Entry| {
             e.signature.starts_with(&format!("{0} {0}(", e.name))
-                || e.name == "IoErr"
-                || e.of.as_deref() == Some("IoErr")
+                || e.name == "Err"
+                || e.of.as_deref() == Some("Err")
                 || (of == "io" && IO_IN_DIF.contains(&e.name.as_str()))
         };
         let listed: BTreeSet<&str> = (page.entries())
@@ -395,7 +395,7 @@ fn the_compiler_takes_every_signature_of_the_list() {
             }
             for types in &TYPES {
                 let signature = replaced(&entry.signature, types);
-                let signature = signature.replace(" IoErr.", " io.IoErr.");
+                let signature = signature.replace(" Err.", " io.Err.");
                 // `join` is a method of a list of texts alone
                 if entry.name == "join" && signature.contains("[]int") {
                     continue;

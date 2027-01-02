@@ -1,1 +1,1 @@
-IoErr.NotFound("g")
+Err.NotFound("g")

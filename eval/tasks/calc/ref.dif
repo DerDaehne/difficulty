@@ -110,7 +110,7 @@ case Syntax(col): "error: syntax at {col}"
 case DivByZero: "error: division by zero"
 }
 
-void|io.IoErr main() {
+void|io.Err main() {
 	for str line in try io.lines() {
 		if line.trim().is_empty(): continue
 		switch calc(line) {

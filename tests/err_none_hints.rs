@@ -685,23 +685,23 @@ fn test_the_article_fits_a_capital_vowel_and_a_renamed_module() {
     assert_eq!(got, [Some(hint.to_string())]);
 
     let std = |ret: &str, value: &str| {
-        format!("use std.io as sio\n\n{ret} f(sio.IoErr e) {{\n\treturn {value}\n}}\n\nvoid main() {{\n}}\n")
+        format!("use std.io as sio\n\n{ret} f(sio.Err e) {{\n\treturn {value}\n}}\n\nvoid main() {{\n}}\n")
     };
-    let hint = "return err(…) with a sio.IoErr, or change the return type of `f` to ?int";
+    let hint = "return err(…) with a sio.Err, or change the return type of `f` to ?int";
     mismatch(
-        &std("int|sio.IoErr", "none"),
+        &std("int|sio.Err", "none"),
         "none",
-        "expected int|io.IoErr, found none",
+        "expected int|io.Err, found none",
         Some(hint),
     );
-    let hint = "change the return type of `f` to int|sio.IoErr";
+    let hint = "change the return type of `f` to int|sio.Err";
     mismatch(
         &std("int", "err(e)"),
         "err",
         "expected int, found err(…)",
         Some(hint),
     );
-    assert_eq!(check_source(&std("int|sio.IoErr", "err(e)")), []);
+    assert_eq!(check_source(&std("int|sio.Err", "err(e)")), []);
 }
 
 #[test]

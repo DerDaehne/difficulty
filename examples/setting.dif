@@ -7,7 +7,7 @@ use std.json
 use std.os
 
 enum Err {
-	File(io.IoErr cause)
+	File(io.Err cause)
 	NotJson(str file, json.Err cause)
 	NoSetting(str path)
 }

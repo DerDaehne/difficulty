@@ -54,7 +54,7 @@ Entry|ParseErr parse_entry(int no, str line) {
 	return Entry{key, value}
 }
 
-void|io.IoErr main() {
+void|io.Err main() {
 	[]Entry entries = []
 	[]str errors = []
 	int no = 0

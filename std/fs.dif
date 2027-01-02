@@ -1,12 +1,12 @@
 // Folders and files: list, inspect, make, rename and delete them. Their content is `std.io`.
 //
-// Errors are `io.IoErr` (`dif doc io.IoErr`); `use std.io` only to write that name.
+// Errors are `io.Err` (`dif doc io.Err`); `use std.io` only to write that name.
 //
 // ```dif
 // use std.fs
 // use std.io
 //
-// void|io.IoErr main() {
+// void|io.Err main() {
 // 	try fs.make_dir("data/new")
 // 	str path = fs.join("data", "a.txt")
 // 	try io.write_file(path, "hello")
@@ -40,14 +40,14 @@ pub struct Info {
 }
 
 // The names in the folder, sorted; only the names, `join` makes paths of them.
-pub []str|io.IoErr list(str dir) {
+pub []str|io.Err list(str dir) {
 	[]str names = try os.fs_names(dir)
 	names.sort()
 	return names
 }
 
 // What is under the path. It follows no link: a link is a `Link` with its own size and time.
-pub Info|io.IoErr info(str path) {
+pub Info|io.Err info(str path) {
 	[]int status = try os.fs_status(path)
 	int mode = status[0] & 0o7777
 	return Info{kind: kind_of(status[0]), size: status[1], mtime: status[2], mode}
@@ -63,17 +63,17 @@ default: Other
 
 // The absolute path of a file or folder that is there, without links, `.` and `..`. Two paths mean
 // the same place if it is equal: `try fs.real_path(a) == try fs.real_path(b)`.
-pub str|io.IoErr real_path(str path): os.fs_real_path(path)
+pub str|io.Err real_path(str path): os.fs_real_path(path)
 
 // Makes the folder and the missing ones above it; one that is there already is no error.
-pub void|io.IoErr make_dir(str path): os.fs_make_dir(path)
+pub void|io.Err make_dir(str path): os.fs_make_dir(path)
 
 // Deletes a file, a link (never its target) or an empty folder; a full folder is an error.
-pub void|io.IoErr remove(str path): os.fs_remove(path)
+pub void|io.Err remove(str path): os.fs_remove(path)
 
 // Gives a file, link or folder another path. If `to` is there already, that is an error: nothing
 // is ever overwritten.
-pub void|io.IoErr rename(str from, str to): os.fs_rename(from, to)
+pub void|io.Err rename(str from, str to): os.fs_rename(from, to)
 
 // The two parts with exactly one `/` between them; if one is empty, the other.
 pub str join(str dir, str name) {

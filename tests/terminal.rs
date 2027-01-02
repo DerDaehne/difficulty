@@ -1044,7 +1044,7 @@ const PROMPT: &str = "use std.fs
 use std.io
 use std.time
 
-void|io.IoErr main() {
+void|io.Err main() {
 	io.write(\"name> \")
 	str name = (try io.read_line()) ?? \"\"
 	io.write(\"hello {name}...\")

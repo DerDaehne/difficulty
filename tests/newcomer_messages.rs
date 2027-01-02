@@ -300,17 +300,17 @@ fn test_an_escaped_quote_does_not_close_a_rune() {
 #[test]
 fn test_a_pattern_that_names_nothing_says_that_its_parentheses_are_not_needed() {
     let src = "use std.io\n\nvoid main() {\n\tswitch io.read_file(\"no-such.txt\") {\n\tcase ok text: print(text)\n\tcase err NotFound(_): print(\"no file\")\n\tcase err e: print(e)\n\t}\n}\n";
-    let want = "6:11 R10.nothing_bound: this pattern names none of the values of `io.IoErr.NotFound`, so it needs no `(_)` (case err NotFound:)";
+    let want = "6:11 R10.nothing_bound: this pattern names none of the values of `io.Err.NotFound`, so it needs no `(_)` (case err NotFound:)";
     assert_eq!(messages(src), [want]);
     prints(&src.replace("NotFound(_)", "NotFound"), "no file\n");
 }
 
-// ---- an `io.IoErr` that ends main ----
+// ---- an `io.Err` that ends main ----
 
 /// Prints `before`, then ends `main` with `error`.
 fn ends_with(error: &str) -> (String, String, Option<i32>) {
     let src = format!(
-        "use std.io\n\nvoid|io.IoErr main() {{\n\tprint(\"before\")\n\treturn err {error}\n}}\n"
+        "use std.io\n\nvoid|io.Err main() {{\n\tprint(\"before\")\n\treturn err {error}\n}}\n"
     );
     dif("run", &[("main.dif", &src)])
 }
@@ -352,7 +352,7 @@ fn test_every_file_error_that_ends_main_is_a_sentence() {
 
 #[test]
 fn test_a_real_file_error_reaches_main_as_a_sentence_under_any_module_name() {
-    let src = "use std.io as files\n\nvoid|files.IoErr main() {\n\tprint(try files.read_file(\"bad.txt\"))\n}\n";
+    let src = "use std.io as files\n\nvoid|files.Err main() {\n\tprint(try files.read_file(\"bad.txt\"))\n}\n";
     let folder = dif_command::new_cache_folder();
     std::fs::write(folder.join("main.dif"), src).unwrap();
     std::fs::write(folder.join("bad.txt"), b"\xff").unwrap();
@@ -368,8 +368,8 @@ fn test_a_real_file_error_reaches_main_as_a_sentence_under_any_module_name() {
 
 #[test]
 fn test_text_forms_of_a_file_error_stay_as_they_are() {
-    let form = "IoErr.NotFound(\"a\")";
-    let src = "use std.io\n\nvoid main() {\n\tio.IoErr e = NotFound(\"a\")\n\tprint(e)\n\tprint(\"{e}\")\n\tprint([e])\n}\n";
+    let form = "Err.NotFound(\"a\")";
+    let src = "use std.io\n\nvoid main() {\n\tio.Err e = NotFound(\"a\")\n\tprint(e)\n\tprint(\"{e}\")\n\tprint([e])\n}\n";
     prints(src, &format!("{form}\n{form}\n[{form}]\n"));
     let src = "use std.io\n\ntest \"reads\" {\n\tstr text = try io.read_file(\"a\")\n\tassert(text == \"\")\n}\n";
     let (out, _, code) = dif("test", &[("main.dif", src)]);
@@ -379,13 +379,13 @@ fn test_text_forms_of_a_file_error_stay_as_they_are() {
 
 #[test]
 fn test_an_own_error_type_that_ends_main_keeps_its_text_form() {
-    let own = "use std.io\n\nenum AppErr {\n\tIo(io.IoErr cause)\n}\n\nvoid|AppErr main() {\n\tprint(try io.read_file(\"no-such.txt\") or Io)\n}\n";
-    let want = "error: AppErr.Io(IoErr.NotFound(\"no-such.txt\"))\n";
+    let own = "use std.io\n\nenum AppErr {\n\tIo(io.Err cause)\n}\n\nvoid|AppErr main() {\n\tprint(try io.read_file(\"no-such.txt\") or Io)\n}\n";
+    let want = "error: AppErr.Io(Err.NotFound(\"no-such.txt\"))\n";
     let ran = dif("run", &[("main.dif", own)]);
     assert_eq!(ran, (String::new(), want.into(), Some(1)));
-    let module = "pub enum IoErr {\n\tNotFound(str path)\n}\n";
-    let main = "use io\n\nvoid|io.IoErr main() {\n\treturn err NotFound(\"a\")\n}\n";
+    let module = "pub enum Err {\n\tNotFound(str path)\n}\n";
+    let main = "use io\n\nvoid|io.Err main() {\n\treturn err NotFound(\"a\")\n}\n";
     let ran = dif("run", &[("main.dif", main), ("io.dif", module)]);
-    let want = "error: IoErr.NotFound(\"a\")\n";
+    let want = "error: Err.NotFound(\"a\")\n";
     assert_eq!(ran, (String::new(), want.into(), Some(1)));
 }
