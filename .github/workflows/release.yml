@@ -51,6 +51,7 @@ jobs:
         run: |
           mkdir -p "out/$NAME"
           cp -r "target/$TARGET/release/dif" LICENSE README.md editors "out/$NAME"
+          cp mbedtls/src/LICENSE "out/$NAME/LICENSE-mbedtls"
           tar -C out --owner=0 --group=0 --numeric-owner -czf "out/$NAME.tar.gz" "$NAME"
           ls -l out
       - name: Try it on Debian 11 with gcc

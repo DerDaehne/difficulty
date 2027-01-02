@@ -328,9 +328,9 @@ macht `dif fix`. Was da ist, steht im [Changelog](CHANGELOG.md) (auf Englisch).
 - **Standardbibliothek:** Dateien und Standardeingabe (`io`, `os`), Ordner (`fs`), andere Programme (`process`), JSON (`json`),
   Tabellen (`csv`), Optionen und Hilfe eines Programms (`cli`),
   Uhrzeit und Datum (`time`), Zufall (`random`),
-  Daten aus dem Netz holen und senden (`http`, noch ohne https), Geheimnisse, die nie gedruckt werden (`secret`),
+  Daten aus dem Netz holen und senden (`http`, auch mit https), Geheimnisse, die nie gedruckt werden (`secret`),
   Mathematik (`math` und die Methoden von `f64`).
-- **Es fehlen:** https, Server und Sockets, Threads und C-Bibliotheken, die mit
+- **Es fehlen:** Server und Sockets, Threads und C-Bibliotheken, die mit
   Zeigern arbeiten.
 - **Systeme:** Linux auf x86_64 und aarch64. Andere hat niemand geprüft.
 
@@ -362,4 +362,5 @@ wenigen Seiten; `dif llms` gibt die Fassung aus, die zum eigenen Compiler gehör
 zeigt eine Signatur mit ihrem Kommentar, so muss niemand einen Namen raten. `eval/` misst, wie gut Sprachmodelle damit Aufgaben lösen
 ([eval/README.md](eval/README.md)).
 
-Lizenz: [MIT](LICENSE).
+Lizenz: [MIT](LICENSE). `dif` enthält Teile von [Mbed TLS](mbedtls/README.md) unter
+[Apache-2.0](mbedtls/src/LICENSE), ebenso jedes Programm mit `std.http`: diesen Text dann mitgeben.

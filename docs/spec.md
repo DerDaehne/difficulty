@@ -5874,7 +5874,7 @@ void main() {
 
 ### 4.6j `http`
 
-`std.http` (R16) holt Daten aus dem Netz und sendet sie, mit HTTP/1.1. Es braucht auf dem Rechner kein Programm und keine Bibliothek. Diese Fassung kann nur `http://`; eine Adresse mit `https://` ist der Fehler `Insecure`, und nichts wird gesendet.
+`std.http` (R16) holt Daten aus dem Netz und sendet sie, mit HTTP/1.1. Es braucht auf dem Rechner kein Programm und keine Bibliothek, auch nicht für `https://`.
 
 | Name | Bedeutung |
 |---|---|
@@ -5911,7 +5911,7 @@ f64|http.Err temperature(str server) {
 
 void main() {
 	print(temperature("example.com"))
-	str|http.Err page = http.get("https://example.com/")
+	str|http.Err page = http.get("ftp://example.com/")
 	switch page {
 	case ok text: print(text)
 	case err e: print(e.text())
@@ -5921,7 +5921,7 @@ void main() {
 
 ```
 err(Err.BadRequest("the address lacks http:// or https://"))
-no safe connection to example.com: this version of difficulty cannot speak https yet
+cannot send the request: the address lacks http:// or https://
 ```
 
 **Fehler.** `host` ist immer der Rechner, mit dem Port, wenn die Adresse einen nennt.
@@ -5944,11 +5944,13 @@ no safe connection to example.com: this version of difficulty cannot speak https
 
 **Frist.** `limit` läuft vom Aufruf bis zum letzten Byte, über Nachschlagen, Verbinden, Senden, Lesen und alle Umleitungen; auch eine Antwort, die Byte für Byte tropft, endet dann. Antwortet der Server schon, während der Inhalt noch gesendet wird, liest das Modul mit. Eine Ausnahme: Das Nachschlagen des Namens macht das System, und kein Programm kann es abbrechen. Antwortet der Namensserver nicht, dauert der Aufruf bis zum Aufgeben des Systems (meist 10 bis 30 Sekunden), auch bei kürzerem `limit`; danach ist das Ergebnis sofort `TimedOut`. Hat ein Name mehrere Adressen, beginnt der Versuch mit der nächsten, sobald einer scheitert, sonst nach 250 ms neben den laufenden; die erste Verbindung, die steht, gilt.
 
+**Sichere Verbindung** (`https://`). TLS 1.2 und 1.3; das Zertifikat des Servers wird immer geprüft: der Aussteller, die Zeit und der Name oder die IP-Adresse aus der Adresse. Keine Option und keine Variable schaltet das ab, und nie weicht das Modul auf `http` aus. Vor dem Ende der Prüfung geht nichts von der Anfrage hinaus. Scheitert sie oder der Handshake, ist das `Insecure` mit allen Gründen: `its certificate has expired`, `… is not valid yet (or the clock of this computer is wrong)`, `… is for another name`, `… comes from an issuer that this computer does not know` (auch, wenn der Server ein Zertifikat dazwischen nicht mitschickt), `… is signed by itself`, `the server speaks neither TLS 1.2 nor TLS 1.3`, `what the server answers is not TLS`, `this computer gives no random numbers`. Die bekannten Aussteller sind die des Betriebssystems, gelesen einmal je Programm bei der ersten sicheren Verbindung: die erste Datei mit einem Zertifikat aus `/etc/ssl/certs/ca-certificates.crt`, `/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem`, `/etc/pki/tls/certs/ca-bundle.crt`, `/etc/ssl/ca-bundle.pem`, `/etc/ssl/cert.pem`, sonst der Ordner `/etc/ssl/certs`. Ist die Variable `SSL_CERT_FILE` gesetzt, gilt nur die Datei, die sie nennt. Ein unlesbares Zertifikat in der Datei wird übersprungen. Gibt es gar keines, ist das `Insecure` mit den Orten, an denen gesucht wurde. Gesperrte Zertifikate erkennt das Modul nicht: Es liest keine Sperrlisten. Der Name des Servers steht wie bei jedem Programm offen auf der Leitung, Pfad, Kopfzeilen und Inhalt nicht.
+
 **Umleitungen** (301, 302, 303, 307, 308). Gefolgt wird nur bei `GET` ohne eigene Kopfzeilen, ohne Token, ohne Inhalt und ohne Passwort in der Adresse, höchstens zehnmal und nie von `https` nach `http`. So erreicht kein Geheimnis einen anderen Rechner. Jede andere Umleitung ist `Redirected`.
 
-**Adresse.** `http://[user[:password]@]host[:port][/path][?query][#part]`. Benutzer und Passwort werden zu `authorization: Basic …`, ihre `%XX` sind vorher gelesen; `#part` wird nicht gesendet. Eine IPv6-Adresse steht in `[ ]`. Ein `\` ist ein Fehler: Browser lesen es als `/`, andere Programme nicht, und beide fragten dann verschiedene Rechner. Zeichen außerhalb von ASCII in Pfad und Frageteil gehen als `%XX` ihrer UTF-8-Bytes hinaus, denn etwas anderes können sie nicht bedeuten; im Namen des Rechners sind sie ein Fehler. Ein Leerzeichen ist ein Fehler mit dem Hinweis auf `%20`: meist fehlt dann auch das Escape für `&` oder `#`, oder es ist der Rest einer Zeile. Steuerzeichen sind immer ein Fehler, in Adresse, Kopfzeile, Token und Methode. Token, Passwort in der Adresse und eine eigene Kopfzeile `authorization` schließen einander aus. `connection`, `content-length`, `expect`, `host`, `te`, `trailer`, `transfer-encoding` und `upgrade` schreibt nur das Modul.
+**Adresse.** `http[s]://[user[:password]@]host[:port][/path][?query][#part]`. Benutzer und Passwort werden zu `authorization: Basic …`, ihre `%XX` sind vorher gelesen; `#part` wird nicht gesendet. Eine IPv6-Adresse steht in `[ ]`. Ein `\` ist ein Fehler: Browser lesen es als `/`, andere Programme nicht, und beide fragten dann verschiedene Rechner. Zeichen außerhalb von ASCII in Pfad und Frageteil gehen als `%XX` ihrer UTF-8-Bytes hinaus, denn etwas anderes können sie nicht bedeuten; im Namen des Rechners sind sie ein Fehler. Ein Leerzeichen ist ein Fehler mit dem Hinweis auf `%20`: meist fehlt dann auch das Escape für `&` oder `#`, oder es ist der Rest einer Zeile. Steuerzeichen sind immer ein Fehler, in Adresse, Kopfzeile, Token und Methode. Token, Passwort in der Adresse und eine eigene Kopfzeile `authorization` schließen einander aus. `connection`, `content-length`, `expect`, `host`, `te`, `trailer`, `transfer-encoding` und `upgrade` schreibt nur das Modul.
 
-**Antwort.** Die Namen der Kopfzeilen stehen in Kleinbuchstaben; Werte eines doppelten Namens stehen mit `, ` hintereinander, die von `set-cookie` mit `\n`. Das Ende des Inhalts sagt `content-length`, `transfer-encoding: chunked` oder, ohne beide, das Ende der Verbindung; nur im letzten Fall kann das Modul einen Abbruch nicht erkennen. Bei `HEAD`, 204 und 304 gibt es keinen Inhalt, Antworten mit 1xx werden überlesen. `Other` sind: beide Längenangaben zugleich, verschiedene oder falsche Längen, ein falscher Teil, ein zu frühes Ende, ein gepackter Inhalt (das Modul verlangt keinen), eine falsche Kopfzeile, mehr als 1000 Kopfzeilen oder 200 000 Bytes davon. Ein kürzerer Text wird nie als ganzer geliefert.
+**Antwort.** Die Namen der Kopfzeilen stehen in Kleinbuchstaben; Werte eines doppelten Namens stehen mit `, ` hintereinander, die von `set-cookie` mit `\n`. Das Ende des Inhalts sagt `content-length`, `transfer-encoding: chunked` oder, ohne beide, das Ende der Verbindung; nur im letzten Fall und nur bei `http://` kann das Modul einen Abbruch nicht erkennen. Mit `https://` sagt der Server ausdrücklich, dass nichts mehr kommt; fehlt das, ist es `Other`. Bei `HEAD`, 204 und 304 gibt es keinen Inhalt, Antworten mit 1xx werden überlesen. `Other` sind: beide Längenangaben zugleich, verschiedene oder falsche Längen, ein falscher Teil, ein zu frühes Ende, ein gepackter Inhalt (das Modul verlangt keinen), eine falsche Kopfzeile, mehr als 1000 Kopfzeilen oder 200 000 Bytes davon. Ein kürzerer Text wird nie als ganzer geliefert.
 
 Jede Anfrage öffnet eine eigene Verbindung und schließt sie. Proxys aus der Umgebung gelten nicht.
 

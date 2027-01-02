@@ -60,6 +60,17 @@ dif build start.dif -o start
 ./start > ended
 cmp ended want
 
+# the library for https links; without the log, it may be built here (src/tls.rs)
+cat > https.dif <<'DIF'
+use std.http
+
+void main() {
+	str|http.Err page = http.get("https://127.0.0.1:1/")
+	print(page)
+}
+DIF
+[ "$(CC=gcc dif run https.dif)" = 'err(Err.NoConnection("127.0.0.1:1"))' ]
+
 # with musl dif compiles the runtime along, see build.rs; with glibc that would only be slower
 [ "$2" = glibc ] || exit 0
 grep "dif_rt.o" calls

@@ -369,7 +369,7 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
 - `cli`: the command line as a struct, `--help`, commands: `Options o = cli.options()`.
 - `csv`: a struct per row: `[]Sale s = try csv.decode(text)`, `csv.encode(s)`.
 - `fs`: files and folders: `[]str names = try fs.list("src")`.
-- `http`: text or JSON: `str page = try http.get(url)`; no https yet.
+- `http`: text or JSON: `str page = try http.get(url)`, https too.
 - `json`: your types and back, or a tree: `User u = try json.decode(text)`, `json.encode(u)`.
 - `math`: `math.PI`; `sin`, `sqrt` … are methods of `f64`.
 - `os`: arguments, environment, exit code: `os.args()`, `os.exit(1)`.

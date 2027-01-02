@@ -21,11 +21,13 @@
           # at the end of PATH: a C compiler of the user goes first
           postInstall = ''
             wrapProgram $out/bin/dif --suffix PATH : ${pkgs.gcc}/bin
+            install -Dm644 LICENSE $out/share/licenses/dif/LICENSE
+            install -Dm644 mbedtls/src/LICENSE $out/share/licenses/dif/LICENSE-mbedtls
           '';
           meta = {
             description = "Compiler for the difficulty programming language";
             homepage = "https://github.com/DerDaehne/difficulty";
-            license = nixpkgs.lib.licenses.mit;
+            license = with nixpkgs.lib.licenses; [ mit asl20 ];
             mainProgram = "dif";
           };
         };

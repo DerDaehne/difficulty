@@ -322,9 +322,9 @@ these changes. The [changelog](CHANGELOG.md) lists what is there.
   text, generics, functions as values, modules, and simple C functions through `extern`.
 - **The standard library:** files and standard input (`io`, `os`), folders (`fs`), other programs (`process`), JSON (`json`),
   tables (`csv`), options and help of a program (`cli`), clock and dates (`time`), random numbers (`random`),
-  data from the web and to it (`http`, still without https),
+  data from the web and to it (`http`, with https),
   secrets that are never printed (`secret`), maths (`math` and the methods of `f64`).
-- **Missing:** https, servers and sockets, threads, and C libraries that work with pointers.
+- **Missing:** servers and sockets, threads, and C libraries that work with pointers.
 - **Systems:** Linux on x86_64 and aarch64. Nobody has checked others.
 
 Next come the keys of the terminal, then C libraries through their header
@@ -355,4 +355,5 @@ cargo run -- test examples/ledger.dif
 
 The logo is a C whose open side is closed by a stroke. Together they make a d.
 
-License: [MIT](LICENSE).
+License: [MIT](LICENSE). `dif` contains parts of [Mbed TLS](mbedtls/README.md) under
+[Apache-2.0](mbedtls/src/LICENSE), and so does every program with `std.http`: pass that text on with it.

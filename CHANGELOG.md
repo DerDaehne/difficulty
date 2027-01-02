@@ -111,7 +111,11 @@ you; what is left, the compiler reports with a hint.
 - `std.http` gets data from the web and sends it: `str page = try http.get(url)` is the text, `Weather now = try http.get(url)` reads
   JSON, and `Answer a = try http.post(url, question, token: key, limit: 5s)` sends a value as JSON. Every request has a time limit
   for everything together, a status of 400 and above is an error, and no token or header follows a redirect to another server. It
-  needs no program and no library. Still missing is https: such an address gives an error, and nothing is sent.
+  needs no program and no library.
+- `https://` works in `std.http` with nothing to install: TLS 1.2 and 1.3 by Mbed TLS, which `dif` brings along. The certificate of
+  the server is always checked, and its name; no option turns that off. What is wrong with it stands in the error, like `its
+  certificate has expired`, and nothing of the request was sent then. Only programs with `std.http` contain the library, about
+  250 KB. Its licence is Apache-2.0, the text is in the archive.
 - `std.csv` reads tables straight into a struct and writes them: `[]Sale sales = try csv.decode(text)`, `csv.encode(sales)`. The first
   row names the columns, `First Name` is the field `first_name`. `csv.parse` and `csv.write` have rows of texts. Every function
   takes another separator, for example for files from a German Excel: `csv.decode(text, separator: ';')`. Every error names its
