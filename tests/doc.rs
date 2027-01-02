@@ -232,16 +232,19 @@ fn the_example_of_every_module_prints_what_it_says() {
 
 // ---- the list of what the compiler provides, against the compiler ----
 
+/// The functions of `std.io` that are not of the compiler but of `std/io.dif`.
+const IO_IN_DIF: [&str; 3] = ["read_lines", "write_file", "write_lines"];
+
 #[test]
 fn the_list_has_the_names_of_the_compiler_and_no_others() {
     for (of, known) in dif::checker::built_in_names() {
         let page = page(of);
-        // `int(x)` is a conversion, `IoErr` and `read_lines` are no function of the compiler
+        // `int(x)` is a conversion, and `IoErr` is no function
         let other = |e: &&Entry| {
             e.signature.starts_with(&format!("{0} {0}(", e.name))
                 || e.name == "IoErr"
                 || e.of.as_deref() == Some("IoErr")
-                || (of == "io" && e.name == "read_lines")
+                || (of == "io" && IO_IN_DIF.contains(&e.name.as_str()))
         };
         let listed: BTreeSet<&str> = (page.entries())
             .filter(|e| !other(e))
@@ -386,7 +389,7 @@ fn the_compiler_takes_every_signature_of_the_list() {
         }
         for entry in page.entries() {
             let is_type = entry.signature.starts_with("enum ");
-            let is_written_in_dif = entry.name == "read_lines";
+            let is_written_in_dif = IO_IN_DIF.contains(&entry.name.as_str());
             if is_type || is_written_in_dif {
                 continue;
             }

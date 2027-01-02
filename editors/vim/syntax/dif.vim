@@ -41,6 +41,7 @@ syn keyword difAs contained as
 " Numbers (spec 1.4)
 syn match difNumber "\<\d[0-9_]*\%(ns\|us\|ms\|s\|min\|h\|d\)\=\>"
 syn match difNumber "\<0x\x[0-9a-fA-F_]*\>"
+syn match difNumber "\<0o\o[0-7_]*\>"
 syn match difNumber "\<0b[01][01_]*\>"
 syn match difFloat "\<\d[0-9_]*\.\d[0-9_]*\%([eE][+-]\=\d[0-9_]*\)\=\>"
 syn match difFloat "\<\d[0-9_]*[eE][+-]\=\d[0-9_]*\>"

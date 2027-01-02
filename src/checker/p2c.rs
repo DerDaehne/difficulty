@@ -74,9 +74,7 @@ const IO_FUNCS: &[&str] = &[
     "lines",
     "read_line",
     "read_file",
-    "write_file",
     "copy_file",
-    "write_lines",
     "eprint",
     "write",
 ];
@@ -95,6 +93,13 @@ pub fn built_in_names() -> [(&'static str, &'static [&'static str]); 9] {
         ("io", IO_FUNCS),
         ("os", OS_FUNCS),
     ]
+}
+
+fn without_parens(mut e: &Expr) -> &Expr {
+    while let ExprKind::Paren(inner) = &e.kind {
+        e = inner;
+    }
+    e
 }
 
 impl<'a> Checker<'a> {
@@ -1457,7 +1462,13 @@ impl<'a> Checker<'a> {
         }
         let funcs = if module == "io" { IO_FUNCS } else { OS_FUNCS };
         let (int, st) = (Ty::Int, Ty::Str);
-        let written = self.std_function(module, name);
+        if let Some(id) = self.std_function(module, name) {
+            let full = format!("{}.{name}", self.std_name(module));
+            return match self.args_of(e, id, &full, args, Vec::new()) {
+                true => self.std_effect(e, self.fns[id].ret, id),
+                false => (Ty::Err, Val::Runtime),
+            };
+        }
         let io_err = self.standard_io_err().map_or(Ty::Err, Ty::Named);
         // (parameters, result, effect)
         let spec: Option<(Vec<Ty>, Ty, bool)> = match (module, name) {
@@ -1475,13 +1486,7 @@ impl<'a> Checker<'a> {
                 Some((vec![], self.res(o, io_err), true))
             }
             ("io", "read_file") => Some((vec![st], self.res(st, io_err), false)),
-            ("io", "write_file" | "copy_file") => {
-                Some((vec![st, st], self.res(Ty::Void, io_err), true))
-            }
-            ("io", "write_lines") => {
-                let l = self.list(st);
-                Some((vec![st, l], self.res(Ty::Void, io_err), true))
-            }
+            ("io", "copy_file") => Some((vec![st, st], self.res(Ty::Void, io_err), true)),
             ("io", "eprint" | "write") => None,
             ("os", "args") => Some((vec![], self.list(st), false)),
             ("os", "exit") => Some((vec![int], Ty::Void, true)),
@@ -1495,6 +1500,9 @@ impl<'a> Checker<'a> {
             }
             ("os", "program") if self.in_library() => Some((vec![], st, false)),
             ("os", "time_sleep") if self.in_library() => Some((vec![int], Ty::Void, true)),
+            ("os", "file_write") if self.in_library() => {
+                Some((vec![st, st, int], self.res(Ty::Void, io_err), true))
+            }
             ("os", "fs_names") if self.in_library() => {
                 let names = self.list(st);
                 Some((vec![st], self.res(names, io_err), false))
@@ -1513,10 +1521,6 @@ impl<'a> Checker<'a> {
                 let texts = self.list(st);
                 Some((vec![texts, st, int], self.res(texts, io_err), true))
             }
-            _ if written.is_some() => written.map(|id| {
-                let f = &self.fns[id];
-                (f.params.iter().map(|p| p.ty).collect(), f.ret, false)
-            }),
             _ => {
                 for a in args {
                     self.rvalue(a);
@@ -1558,10 +1562,7 @@ impl<'a> Checker<'a> {
             for (a, p) in args.iter().zip(&params) {
                 self.at_place(*p, a, None);
             }
-            return match written {
-                Some(id) => self.std_effect(e, ret, id),
-                None => self.module_effect(e, ret, effect),
-            };
+            return self.module_effect(e, ret, effect);
         }
         self.module_effect(e, Ty::Void, true)
     }
@@ -1584,12 +1585,29 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// `mode: 644` has the bits of 0o1204. Three or four digits that an octal number may have are
+    /// surely meant as one.
+    pub(super) fn mode_digits(&mut self, id: usize, value: &'a Expr) {
+        let file = &self.whole.files.list[self.module_at(self.fns[id].decl.pos)];
+        let literal = without_parens(value);
+        let ExprKind::Int(n, None) = literal.kind else {
+            return;
+        };
+        let written = self.text(literal);
+        let digits = written.replace('_', "");
+        let octal = matches!(digits.len(), 3 | 4) && u64::from_str_radix(&digits, 8).is_ok();
+        if file.std != Some("io") || !octal {
+            return;
+        }
+        let msg = format!("`{written}` is a decimal number here, which is the mode 0o{n:o}");
+        let (right, end) = (format!("0o{digits}"), literal.end);
+        let d = Diag::new("R29.mode_decimal", literal.pos, msg).hint(format!("write {right}"));
+        self.diags.push(d.fix(literal.pos.offset, end, right));
+    }
+
     /// A number without a unit under a millisecond is surely not meant in nanoseconds.
     fn time_unit(&mut self, id: &'static str, value: &'a Expr, effect: &str) {
-        let mut literal = value;
-        while let ExprKind::Paren(inner) = &literal.kind {
-            literal = inner;
-        }
+        let literal = without_parens(value);
         let ExprKind::Int(n @ 1..=999_999, None) = literal.kind else {
             return;
         };
@@ -1597,9 +1615,9 @@ impl<'a> Checker<'a> {
         let plural = if n == 1 { "" } else { "s" };
         let msg = format!("`{written}` is {n} nanosecond{plural} here, so {effect}");
         // a unit stands only behind a decimal number
-        let digits = match written.starts_with("0x") || written.starts_with("0b") {
-            true => n.to_string(),
-            false => written.to_string(),
+        let digits = match crate::lexer::is_decimal(written) {
+            true => written.to_string(),
+            false => n.to_string(),
         };
         let hint = format!("write {digits}s for seconds or {digits}ms for milliseconds");
         self.err(id, literal.pos, msg, Some(hint));

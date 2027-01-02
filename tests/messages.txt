@@ -143,7 +143,7 @@ void main() { print(1_0e10) }
 ==
 void main() { print(010) }
 -- 1:21 L8.leading_zero: the number `010` starts with a zero
-   write 10; octal literals do not exist
+   write 10, or 0o10 for an octal number
 ->
 void main() { print(10) }
 
@@ -179,6 +179,26 @@ void main() { print(0xffs) }
    write 255s: a unit stands only behind a decimal number
 ->
 void main() { print(255s) }
+
+==
+void main() { print(0o18) }
+-- 1:21 L8.bad_digit: `0o18` contains `8`, which is not an octal digit
+->
+void main() { print(0o17) }
+
+==
+void main() { print(0O17) }
+-- 1:21 L8.prefix_case: `0O17` does not start with `0o` and a digit
+   write 0o17
+->
+void main() { print(0o17) }
+
+==
+void main() { print(089) }
+-- 1:21 L8.leading_zero: the number `089` starts with a zero
+   write 89
+->
+void main() { print(89) }
 
 ==
 void main() { print(0b1min) }
@@ -3583,6 +3603,25 @@ use std.process
 
 void main() {
 	print(process.output(["git", "log"], limit: 5s))
+}
+
+==
+use std.io
+
+void|io.IoErr main() {
+	try io.write_file("key", "secret", mode: 600)
+	try io.write_lines("run", ["#!/bin/sh"], mode: 755)
+}
+-- 4:43 R29.mode_decimal: `600` is a decimal number here, which is the mode 0o1130
+   write 0o600
+-- 5:49 R29.mode_decimal: `755` is a decimal number here, which is the mode 0o1363
+   write 0o755
+->
+use std.io
+
+void|io.IoErr main() {
+	try io.write_file("key", "secret", mode: 0o600)
+	try io.write_lines("run", ["#!/bin/sh"], mode: 0o755)
 }
 
 ==

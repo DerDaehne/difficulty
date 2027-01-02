@@ -23,7 +23,7 @@ Ein Verstoß gegen eine Regel trägt deren Nummer: `error[R13]`. Schreibfehler, 
 | `L5` | String reicht über das Zeilenende |
 | `L6` | unbekannte Escape-Sequenz, `\u{…}` ohne gültigen Unicode-Codepoint, einzelnes `}` oder nicht geschlossenes `{` im String |
 | `L7` | `++`, `--`, `+%`, `-%` oder `*%` |
-| `L8` | Zahl-Literal in falscher Form: führende Null (`010`), Präfix `0X`/`0B`, `_` direkt nach dem Präfix oder im Exponenten, fehlende oder falsche Ziffern (`0x`, `0b12`, `1e`), Buchstaben direkt nach der Zahl, die keine Einheit sind (`5k`), Zeitspanne in falscher Form (`5sec`, `1.5s`, `5 s`) |
+| `L8` | Zahl-Literal in falscher Form: führende Null (`010`), Präfix `0X`/`0O`/`0B`, `_` direkt nach dem Präfix oder im Exponenten, fehlende oder falsche Ziffern (`0x`, `0b12`, `1e`), Buchstaben direkt nach der Zahl, die keine Einheit sind (`5k`), Zeitspanne in falscher Form (`5sec`, `1.5s`, `5 s`) |
 | `L9` | rune-Literal in falscher Form: leer (`''`), mehr als ein Zeichen (`'ab'`) oder nicht geschlossen |
 | `L10` | Raw-String in Backticks in falscher Form: einzeilig, nicht geschlossen, zu geringe Einrückung |
 | `S1` | unerwartetes Token |
@@ -217,13 +217,13 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `L6.unknown_escape` |  | unknown escape `…` |
 | `L7.incdec` | ja | `++` / `--` does not exist |
 | `L7.wrap_operator` | ja | `+%` / `-%` / `*%` does not exist |
-| `L8.bad_digit` | ja | `…` contains `…`, which is not a hex digit (binary digit) |
+| `L8.bad_digit` | ja | `…` contains `…`, which is not a hex digit (an octal digit, a binary digit) |
 | `L8.exponent_digits` |  | `…` is not a number: no digit follows the `e` |
 | `L8.exponent_underscore` |  | `…` has a `_` in its exponent |
 | `L8.leading_zero` |  | the number `…` starts with a zero |
 | `L8.method_on_literal` |  | `…` needs parentheses around the number |
 | `L8.number_tail` |  | `…` is not a number: `…` directly follows the digits |
-| `L8.prefix_case` | ja | `…` does not start with `0x` (`0b`) and a digit |
+| `L8.prefix_case` | ja | `…` does not start with `0x` (`0o`, `0b`) and a digit |
 | `L8.prefix_no_digits` |  | `…` is not a number: it has no digits |
 | `L8.unit_apart` | ja | `…` is not a number: a unit directly follows the digits |
 | `L8.unit_fraction` | ja | `…` is not a number: only a whole number takes a unit of time |
@@ -505,6 +505,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R28.ordered_needed` | ja | `…` needs `…` to be ordered |
 | `R28.sort_unordered` |  | `sort` needs an ordered element type, found … |
 | `R29.limit_unit` |  | `…` is … nanoseconds here, so `limit` stops the program at once |
+| `R29.mode_decimal` | ja | `…` is a decimal number here, which is the mode 0o… |
 | `R29.sleep_unit` |  | `…` is … nanoseconds here, so `…` returns at once |
 | `R30.duplicate_key` |  | duplicate key … |
 | `R30.map_entry_change` |  | `…` changes an entry inside its map, which is not possible |
@@ -568,7 +569,8 @@ Leere Zeilen und Zeilen nur mit Kommentar erzeugen kein `NL`; mehrere `NL` hinte
 ### 1.4 Literale
 
 ```ebnf
-INT      = dec [ unit ] | "0x" hexdigit { hexdigit | "_" } | "0b" ( "0" | "1" ) { "0" | "1" | "_" } ;
+INT      = dec [ unit ] | "0x" hexdigit { hexdigit | "_" } | "0o" octdigit { octdigit | "_" } | "0b" ( "0" | "1" ) { "0" | "1" | "_" } ;
+octdigit = "0" … "7" ;
 dec      = "0" | ( "1" … "9" ) { digit | "_" } ;
 unit     = "ns" | "us" | "ms" | "s" | "min" | "h" | "d" ;
 FLOAT    = digit { digit | "_" } "." digit { digit | "_" } [ exponent ] | dec exponent ;
@@ -585,9 +587,9 @@ rchar    = (* jedes Zeichen außer "'", "\" und dem Zeilenende *) ;
 
 - `_` in Zahlen dient nur der Lesbarkeit: `1_000_000`. Ein Ganzzahl-Literal größer als 2⁶⁴ − 1 ist `L4`; ob ein kleineres an seiner Stelle passt, prüft R8.
 - **Zeitspanne.** Eine dezimale Ganzzahl direkt vor einer Einheit ist ein Ganzzahl-Literal vom Typ `int`, ihr Wert sind Nanosekunden: `1ns`, `1us` = 1 000, `1ms` = 1 000 000, `1s` = 1 000 000 000, `1min` = 60s, `1h` = 60min, `1d` = 24h. `1_500ms` und `-5s` gehen, ausgegeben wird die Zahl (`print(1us)` schreibt `1000`), `span / 1ms` zählt Millisekunden. Ein Import ist nicht nötig. Anders als eine Zahl ohne Einheit nimmt `5s` nie den Typ seiner Stelle an: `i32 x = 5ns` und `f64 x = 5s` sind `R8`, auch wo der Wert passte. Eine Methode braucht keine Klammern: `5s.min(x)`. Was nicht in ein `int` passt, ist `L4.span_too_big` mit der größten Zahl dieser Einheit: `` `106752d` is too long: an int holds at most 106_751d ``.
-- Falsche Formen einer Zeitspanne sind `L8` mit der richtigen als Hinweis. Mit `fix`: ein anderer Name der Einheit (`5sec`, `5S`, `5days`, `5m` → `5min`, `5w` → `35d`; nicht `5M`, das auch eine Million sein kann: `L8.number_tail`), ein Abstand (`5_s`; `5 s`, wenn im Programm sonst nichts `s` heißt), ein Bruch mit ganzem Ergebnis (`1.5s` → `1_500ms`), eine Einheit hinter `0x` oder `0b` (`0xffs` → `255s`; `0x1d` bleibt eine Hexzahl) und mehrere Einheiten (`2min 30s` und `2min30s` → `2min + 30s`; neben einem Operator ohne `fix`, denn dort bräuchte die Summe Klammern). Ohne `fix`: `1.5ns`, `1e3s`.
-- Eine Ganzzahl mit führender Null (`010`) ist `L8`, Hinweis `write 10; octal literals do not exist`. `0` allein und `0.5` sind erlaubt.
-- Jede andere Form außerhalb der Grammatik ist ebenfalls `L8` und bleibt ein Token: `0X10`, `0x_ff`, `0x`, `0b102`, `1e`, `1e1_0`, `12ab`.
+- Falsche Formen einer Zeitspanne sind `L8` mit der richtigen als Hinweis. Mit `fix`: ein anderer Name der Einheit (`5sec`, `5S`, `5days`, `5m` → `5min`, `5w` → `35d`; nicht `5M`, das auch eine Million sein kann: `L8.number_tail`), ein Abstand (`5_s`; `5 s`, wenn im Programm sonst nichts `s` heißt), ein Bruch mit ganzem Ergebnis (`1.5s` → `1_500ms`), eine Einheit hinter `0x`, `0o` oder `0b` (`0xffs` → `255s`; `0x1d` bleibt eine Hexzahl) und mehrere Einheiten (`2min 30s` und `2min30s` → `2min + 30s`; neben einem Operator ohne `fix`, denn dort bräuchte die Summe Klammern). Ohne `fix`: `1.5ns`, `1e3s`.
+- Eine Ganzzahl mit führender Null (`010`) ist `L8`, Hinweis `write 10, or 0o10 for an octal number` (bei `089` nur `write 89`): in C wäre das 8. Eine Oktalzahl schreibt man mit `0o`, vor allem für Dateirechte (`0o644`, §4.6). `0` allein und `0.5` sind erlaubt.
+- Jede andere Form außerhalb der Grammatik ist ebenfalls `L8` und bleibt ein Token: `0X10`, `0x_ff`, `0x`, `0o8`, `0b102`, `1e`, `1e1_0`, `12ab`.
 - Ein String reicht nicht über das Zeilenende hinaus (`L5`). Eine unbekannte Escape-Sequenz ist `L6`. `\{` und `\}` schreiben eine wörtliche Klammer; ein einzelnes `}` ohne `\` ist `L6`.
 - `{expr}` setzt den Wert von `expr` als Text ein; `expr` muss `text` sein (R28). Im Ausdruck einer Interpolation stehen keine Strings und keine geschweiften Klammern (`S1`) und keine Kommentare (`L2`, §1.2); im Text um sie herum und in Raw-Strings sind `//` und `/* */` Text.
 - **Raw-String.** `` `…` `` ist ein String ohne Escapes und ohne Interpolation, Typ `str`: `\`, `"`, `{` und `}` stehen so da, wie sie geschrieben sind. Ihn gibt es nur mehrzeilig, und er ist dann immer erlaubt, auch ohne eines dieser Zeichen im Inhalt. Mehrzeilig ist er, wenn unmittelbar nach dem öffnenden Backtick das Zeilenende folgt; der schließende Backtick steht allein auf seiner Zeile, davor nur Tabs oder Leerzeichen, die Einrückung. Auf den schließenden Backtick darf `.`, `)` oder `,` folgen (`` `….len() ``). Diese Einrückung wird von jeder Inhaltszeile abgezogen; eine Zeile, die nicht genau mit dieser Zeichenfolge beginnt, ist `L10` an dieser Zeile, Meldung `` this line does not begin with the indentation of the closing backtick (expected 2 tabs, found 8 spaces) ``. Es zählen die Zeichen, nicht die Breite: Tabs und Leerzeichen sind nicht austauschbar, auch wenn sie gleich weit einrücken (`found none`, wenn die Zeile gar nicht einrückt). Ausgenommen sind Zeilen, die nur aus Tabs und Leerzeichen bestehen: sie gelten als leer, auch wenn sie nicht mit der Einrückung beginnen, und ergeben im Wert eine leere Zeile. Der Wert endet mit dem Zeilenende der letzten Inhaltszeile, ein `\n` am Ende ist also enthalten. Zeilenende ist `\n` oder `\r\n`. Nur eine Zeile, die nach ihrer Einrückung mit einem Backtick beginnt, auf den nichts oder `.`, `)` oder `,` folgt, schließt den Raw-String; jeder andere Backtick ist Inhalt (`` `one line` `` in einer Inhaltszeile bleibt Text). In einer Interpolation `{…}` steht kein Raw-String (`S1`, wie jeder String).
@@ -4766,10 +4768,10 @@ void|io.IoErr main(): print(try io.read_file("no-such.txt"))
 | `io.lines()` | Quelle einer `for`-Schleife (R11) mit Elementen vom Typ `str\|io.IoErr`: die Zeilen von stdin ohne `\n` (ein `\r` direkt vor dem Zeilenende entfällt in jeder Zeile, auch in der letzten ohne `\n`), bis zum Ende der Eingabe; eine letzte Zeile ohne Zeilenumbruch zählt; leere Eingabe gibt keine Durchläufe; eine Zeile mit ungültigem UTF-8 ist `err(IoErr.InvalidUtf8("<stdin>"))` und das letzte Element, danach endet die Schleife. Die Schleifenform steht in R11 („Folgen von Ergebnissen“): `for str line in try io.lines()` entpackt jedes Element, die Funktion muss `U\|io.IoErr` liefern (auch `void\|io.IoErr main()`); ohne `try` ist die Variable ein `str\|io.IoErr` | |
 | `?str\|io.IoErr io.read_line()` | die nächste Zeile von stdin wie bei `lines()`; `ok(none)` am Ende der Eingabe, `err(IoErr.InvalidUtf8("<stdin>"))` bei ungültigem UTF-8 | ändert die Eingabe |
 | `str\|io.IoErr io.read_file(str path)` | der ganze Inhalt der Datei | |
-| `void\|io.IoErr io.write_file(str path, str text)` | legt die Datei an oder ersetzt ihren Inhalt ganz durch die Bytes von `text`, oder gar nicht (siehe „Schreiben“ unten) | ändert die Datei |
+| `void\|io.IoErr io.write_file(str path, str text, ?int mode = none)` | legt die Datei an oder ersetzt ihren Inhalt ganz durch die Bytes von `text`, oder gar nicht (siehe „Schreiben“ unten); `mode` setzt ihre Rechte (siehe „Rechte“ unten) | ändert die Datei |
 | `void\|io.IoErr io.copy_file(str from, str to)` | legt `to` mit den Bytes von `from` an oder ersetzt den Inhalt ganz durch sie, oder gar nicht (siehe „Schreiben“ und „Kopieren“ unten); der Inhalt muss kein UTF-8 sein | ändert die Datei `to` |
 | `[]str\|io.IoErr io.read_lines(str path)` | die Zeilen der Datei nach der Regel von `lines()`: ohne `\n`, ein `\r` direkt vor dem Zeilenende entfällt (auch in der letzten Zeile), eine letzte Zeile ohne `\n` zählt, eine leere Datei gibt `[]`; Fehler wie `read_file` (ungültiges UTF-8 ist `IoErr.InvalidUtf8(path)`) | |
-| `void\|io.IoErr io.write_lines(str path, []str lines)` | schreibt jede Zeile gefolgt von `\n` (auch die letzte; eine leere Liste gibt eine leere Datei); sonst wie `write_file`; ein `\n` im Text einer Zeile bleibt, die Datei hat dann mehr Zeilen | ändert die Datei |
+| `void\|io.IoErr io.write_lines(str path, []str lines, ?int mode = none)` | schreibt jede Zeile gefolgt von `\n` (auch die letzte; eine leere Liste gibt eine leere Datei); sonst wie `write_file`; ein `\n` im Text einer Zeile bleibt, die Datei hat dann mehr Zeilen | ändert die Datei |
 | `void io.eprint(text T x)` | schreibt `"{x}"` und einen Zeilenumbruch auf stderr | ändert stderr |
 | `void io.write(text T x)` | schreibt `"{x}"` auf stdout, ohne Zeilenumbruch (siehe „Eingabeaufforderung“ unten) | ändert stdout |
 | `[]str os.args()` | die Argumente des Programms ohne den Programmnamen; bei `dif run` alles hinter dem Dateinamen (§0.4) | |
@@ -4802,6 +4804,22 @@ void|io.IoErr main() {
 - **Symbolischen Links** wird gefolgt: ersetzt wird die Datei am Ende, der Link bleibt, auch wenn sein Ziel noch fehlt.
 - **Harte Links:** die anderen Namen der Datei behalten den alten Inhalt.
 - **Rechte.** Eine vorhandene Datei, die nicht zum Schreiben geöffnet werden kann, wird nicht ersetzt (`NoPermission`). Sie behält ihre Rechte (`rwx` für Besitzer, Gruppe und andere) und, soweit das System es zulässt, Besitzer und Gruppe; ACL und erweiterte Attribute gehen verloren. Eine neue Datei bekommt `0666`, bei `copy_file` die `rwx`-Rechte der Quelle, jeweils ohne die Bits der `umask`.
+- **Rechte mit `mode`.** `io.write_file("key", key, mode: 0o600)` und `write_lines` geben der Datei genau diese zwölf Bits (`0o7777`), gleich welche `umask` gilt und ob es die Datei schon gab; kann das System ein Bit nicht setzen, ist das ein Fehler, und die alte Datei bleibt. Zu keinem Zeitpunkt kann jemand den Inhalt lesen, der es danach nicht darf: die neue Datei entsteht mit `0600`, bekommt den Inhalt, dann ihre Rechte und erst dann ihren Namen. Was direkt geschrieben wird (Gerät, Pipe, `/dev/stdout`), behält seine Rechte. Ohne `mode` (`none`, die Vorgabe) gilt der Punkt „Rechte“; eine Zahl als Vorgabe könnte „wie bisher“ nicht ausdrücken. Ein Wert außerhalb von 0 bis `0o7777` ist ein Abbruch: `write_file: the mode 4096 is not between 0 and 0o7777`.
+- **Dezimale Rechte (`R29.mode_decimal`).** `mode: 644` ist die Zahl 644 und damit `0o1204`. Steht direkt als `mode` ein dezimales Literal aus drei oder vier Ziffern von 0 bis 7, auch in Klammern, ist das ein Fehler mit `fix`: `` `644` is a decimal number here, which is the mode 0o1204 ``, Hinweis `write 0o644`. `0`, `384`, `0x1a4`, Konstanten, Variablen und Ausdrücke werden nicht geprüft.
+
+```dif error R29
+use std.io
+
+void|io.IoErr main() {
+	try io.write_file("key.txt", "secret", mode: 600)
+}
+```
+
+```
+main.dif:4:47: error[R29]: `600` is a decimal number here, which is the mode 0o1130
+  hint: write 0o600
+```
+
 - **Grenze der Dateigröße** (`ulimit -f`): sie ergibt `Other(path, "File too large")`, das Programm wird dabei nicht vom Signal `SIGXFSZ` beendet.
 
 **Kopieren.** `io.copy_file(from, to)` liest und schreibt in Stücken, die Datei steht nie ganz im Speicher. Links wird auf beiden Seiten gefolgt. Der Fehler nennt den Pfad, an dem es scheiterte: `from`, wenn sich die Quelle nicht öffnen oder lesen lässt (ein Ordner ist `Other`), sonst `to`; die Quelle wird zuerst geöffnet. Sind beide dieselbe Datei, auch über symbolische oder harte Links, bleibt sie unverändert, und der Fehler ist `Other(to, "is the same file as the source <from>")`.
@@ -4929,13 +4947,14 @@ struct Info {
     Kind kind
     int size
     int mtime
+    int mode
 }
 ```
 
 | Signatur | Verhalten | Wirkung |
 |---|---|---|
 | `[]str\|io.IoErr fs.list(str dir)` | die Namen im Ordner `dir`, nach Bytes sortiert, ohne `.` und `..`; nur die Namen, nicht die Pfade (dafür `join`). Ist ein Name kein gültiges UTF-8, ist das ganze Ergebnis `InvalidUtf8(dir)` | |
-| `fs.Info\|io.IoErr fs.info(str path)` | was unter `path` steht. Einem Link wird nicht gefolgt: er ist ein `Link` mit eigener Größe und Zeit; wer durch Ordner läuft, gerät so nie in einen Kreis. `Other` ist alles andere (Gerät, Pipe, Socket). `size` sind Bytes. `mtime` ist, wann der Inhalt zuletzt geändert wurde, in Nanosekunden seit dem 1. Januar 1970 UTC, davor negativ, so genau, wie das Dateisystem es speichert; passt die Zeit nicht in ein `int` (ab dem Jahr 2262), ist das `Other` | |
+| `fs.Info\|io.IoErr fs.info(str path)` | was unter `path` steht. Einem Link wird nicht gefolgt: er ist ein `Link` mit eigener Größe und Zeit; wer durch Ordner läuft, gerät so nie in einen Kreis. `Other` ist alles andere (Gerät, Pipe, Socket). `size` sind Bytes. `mtime` ist, wann der Inhalt zuletzt geändert wurde, in Nanosekunden seit dem 1. Januar 1970 UTC, davor negativ, so genau, wie das Dateisystem es speichert; passt die Zeit nicht in ein `int` (ab dem Jahr 2262), ist das `Other`. `mode` sind die Rechte, die unteren zwölf Bits (`0o7777`): auch setuid, setgid und sticky, damit man sie sieht und `io.write_file(…, mode: info.mode)` sie ganz übernimmt; die Art steht in `kind` | |
 | `void\|io.IoErr fs.make_dir(str path)` | legt den Ordner an und die fehlenden darüber, mit den Rechten `0777` ohne die Bits der `umask`. Gibt es ihn schon, auch über einen Link, ist es kein Fehler. Steht etwas anderes im Weg, nennt der Fehler dieses: `Other("a/file", "Not a directory")`; die Ordner davor sind dann angelegt | legt Ordner an |
 | `void\|io.IoErr fs.remove(str path)` | löscht eine Datei, einen Link (nie sein Ziel) oder einen leeren Ordner; ein Ordner mit Inhalt ist `Other` | löscht |
 | `void\|io.IoErr fs.rename(str from, str to)` | gibt der Datei, dem Link oder dem Ordner `from` den Pfad `to` (siehe „Umbenennen“ unten) | benennt um |

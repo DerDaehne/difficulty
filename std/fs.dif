@@ -35,6 +35,8 @@ pub struct Info {
 	int size
 	// when the content was changed last, in nanoseconds since 1970 (UTC)
 	int mtime
+	// who may read, write and run it, the lower twelve bits: `info.mode == 0o600`
+	int mode
 }
 
 // The names in the folder, sorted; only the names, `join` makes paths of them.
@@ -47,7 +49,8 @@ pub []str|io.IoErr list(str dir) {
 // What is under the path. It follows no link: a link is a `Link` with its own size and time.
 pub Info|io.IoErr info(str path) {
 	[]int status = try os.fs_status(path)
-	return Info{kind: kind_of(status[0]), size: status[1], mtime: status[2]}
+	int mode = status[0] & 0o7777
+	return Info{kind: kind_of(status[0]), size: status[1], mtime: status[2], mode}
 }
 
 // The file type bits of `st_mode`: every system uses the same values.

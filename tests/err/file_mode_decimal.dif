@@ -1,0 +1,4 @@
+// expect: error[R29] 4:48
+use std.io
+
+void main(): _ = io.write_file("a", "b", mode: 644)

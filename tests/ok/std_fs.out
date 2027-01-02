@@ -11,5 +11,5 @@ ok
 IoErr.NotFound("b/a")
 err(IoErr.NotFound("f"))
 err(IoErr.NotFound(""))
-Info{kind: Kind.Link, size: 1, mtime: -1}
+Info{kind: Kind.Link, size: 1, mtime: -1, mode: 511}
 true false

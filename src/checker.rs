@@ -4504,17 +4504,32 @@ impl<'a> Checker<'a> {
         changeable: Vec<&'a Expr>,
     ) -> bool {
         let name = self.fn_name(id);
+        self.args_of(e, id, &name, args, changeable)
+    }
+
+    /// The same for a function that messages call `name`.
+    fn args_of(
+        &mut self,
+        e: &'a Expr,
+        id: usize,
+        name: &str,
+        args: &'a [Expr],
+        changeable: Vec<&'a Expr>,
+    ) -> bool {
         let ps = self.fns[id].params.iter();
         let ps: Vec<_> = ps.map(|p| (p.ty, p.is_mut, p.name.to_string())).collect();
         let decl = self.fns[id].decl;
-        let Some(map) = self.given_by_call(e, &name, decl, args, &ps) else {
+        let Some(map) = self.given_by_call(e, name, decl, args, &ps) else {
             return false;
         };
-        let limit = map.iter().find(|(k, _)| ps[*k].2 == "limit");
-        let limit = limit.map(|(_, value)| *value);
-        let ok = self.args_map(e, &name, ps, Some(id), map, changeable);
+        let given = |name: &str| map.iter().find(|(k, _)| ps[*k].2 == name).map(|g| g.1);
+        let (limit, mode) = (given("limit"), given("mode"));
+        let ok = self.args_map(e, name, ps, Some(id), map, changeable);
         if let Some(value) = limit {
             self.limit_unit(id, value);
+        }
+        if let Some(value) = mode {
+            self.mode_digits(id, value);
         }
         ok
     }

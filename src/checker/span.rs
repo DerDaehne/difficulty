@@ -1,7 +1,7 @@
 //! `time.SECOND` and the other constants of `std.time` that `1s` replaced (spec §4.6b).
 
 use super::*;
-use crate::lexer::unit_size;
+use crate::lexer::{is_decimal, unit_size};
 
 /// A removed constant and the unit that is written now.
 const REMOVED: [(&str, &str); 5] = [
@@ -46,7 +46,7 @@ impl<'a> Checker<'a> {
         };
         let value = i128::try_from(n).ok()? * i128::from(unit_size(unit));
         let written = self.text(digits);
-        let decimal = !written.starts_with("0x") && !written.starts_with("0b");
+        let decimal = is_decimal(written);
         let (from, to) = match digits.pos.offset < constant.pos.offset {
             true => (digits, constant),
             false => (constant, digits),

@@ -285,12 +285,6 @@ void map[K]V.add(mut self, K key, V number)
 // The whole file.
 str|io.IoErr read_file(str path)
 
-// Makes the file or replaces all of its content, or changes nothing if that fails.
-void|io.IoErr write_file(str path, str text)
-
-// The same with lines; each gets a `\n`.
-void|io.IoErr write_lines(str path, []str lines)
-
 // Makes `to` with the content of `from`, any bytes, or replaces all of its content.
 void|io.IoErr copy_file(str from, str to)
 

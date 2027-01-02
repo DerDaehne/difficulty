@@ -729,16 +729,6 @@ impl<'a> Emitter<'a> {
                 v[0],
                 io_err = self.helper(Helper::IoErr)
             ),
-            ("io", "write_file") => format!(
-                "({{ dif_ioerr x_; {r} r_ = {{0}}; if (dif_io_write_file({}, {}, &x_)) {{ r_.ok = true; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
-                v[0], v[1],
-                io_err = self.helper(Helper::IoErr)
-            ),
-            ("io", "write_lines") => format!(
-                "({{ dif_ioerr x_; {r} r_ = {{0}}; if (dif_io_write_lines({}, {}, &x_)) {{ r_.ok = true; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
-                v[0], v[1],
-                io_err = self.helper(Helper::IoErr)
-            ),
             ("io", "read_line") => format!(
                 "({{ dif_str o_; dif_ioerr x_; {r} r_ = {{0}}; int k_ = dif_io_read_line(&o_, &x_); if (k_ > 0) {{ r_.ok = true; r_.v.some = true; r_.v.v = o_; }} else if (k_ == 0) {{ r_.ok = true; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
                 io_err = self.helper(Helper::IoErr)
@@ -753,7 +743,7 @@ impl<'a> Emitter<'a> {
                 v.join(", "),
                 io_err = self.helper(Helper::IoErr)
             ),
-            ("os", "fs_make_dir" | "fs_remove" | "fs_rename") => format!(
+            ("os", "file_write" | "fs_make_dir" | "fs_remove" | "fs_rename") => format!(
                 "({{ dif_ioerr x_; {r} r_ = {{0}}; if (dif_os_{name}({}, &x_)) {{ r_.ok = true; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
                 v.join(", "),
                 io_err = self.helper(Helper::IoErr)

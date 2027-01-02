@@ -44,6 +44,7 @@ you; what is left, the compiler reports with a hint.
   No limit is now no `limit`; 0 ends the program with an error.
 - `case Rect(height, width)` is an error where the enum says `Rect(f64 width, f64 height)`, because it gave each name the other
   value without a word. Write `case Rect(width, height)`. A name that no other value of the variant has is free, as before.
+- A program that builds an `fs.Info` itself also gives its new field: `fs.Info{kind, size, mtime, mode: 0o644}`.
 - **Results change** without a message: numbers written next to an `f64` are calculated as `f64`. `celsius * (9 / 5) + 32` gave
   132 for 100 degrees, because `9 / 5` was calculated as `int`; now it is 212. The same holds for `9 / 5 * celsius`,
   `half == 1 / 2`, `x *= 1 / 2`, `[half, 1 / 2]` and `9 / 5 * 1.0`. If you want the whole number, calculate it in an `int`
@@ -65,6 +66,7 @@ you; what is left, the compiler reports with a hint.
 - A span of time is a number with a unit: `time.sleep(20ms)`, `limit: 2min`, `span / 1ms`. The units are `ns`, `us`, `ms`, `s`,
   `min`, `h` and `d`, the value is an `int` in nanoseconds as before, and no `use std.time` is needed for it. A span that
   does not fit into an `int` is an error when you compile. Slips such as `5sec`, `5m`, `1.5s` or `2min30s` get the right form.
+- Octal numbers are written with `0o`: `0o755`. `0755` stays an error, and its hint names both readings.
 - A program whose output cannot be written says so and ends with exit code 1: `error: cannot write to stdout: No space left on
   device`. Before, the text was lost and the exit code was 0. A pipe that is closed (`| head`) ends the program as before.
 - `case Rect(w, h): w * h` is a product also where the enum stands on one line, `enum Shape { Rect(int w, int h), Dot }`. It was
@@ -99,6 +101,9 @@ you; what is left, the compiler reports with a hint.
   `tasks add "buy milk" --urgent`. A field that no command line can fill is an error when you compile.
 - `process.run` takes an input and a time limit: `try process.run(["sort"], input: text, limit: 5s)`. `process.output` takes the
   same and gives both outputs, stdout and stderr.
+- `io.write_file` and `io.write_lines` set who may read and write the file: `io.write_file("key", key, mode: 0o600)`. Nobody else
+  can read it at any moment, not even while it is written. `mode: 644` is an error, and `dif fix` writes `0o644`. `fs.info` tells
+  the mode of a file: `info.mode == 0o600`.
 
 **Messages**
 

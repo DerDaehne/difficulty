@@ -87,7 +87,7 @@ void main() {
 Numbers
 ==================
 void main() {
-	f(0, 1_000, 0x1F_f, 0b1_0, 20ms, 2min, 1.5, 0.5e-3, 1e9)
+	f(0, 1_000, 0x1F_f, 0o7_5, 0b1_0, 20ms, 2min, 1.5, 0.5e-3, 1e9)
 }
 ---
 
@@ -100,6 +100,7 @@ void main() {
         (call_expression
           (identifier)
           (arguments
+            (integer)
             (integer)
             (integer)
             (integer)

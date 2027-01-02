@@ -129,7 +129,7 @@ fn a_name_that_is_not_utf8_is_an_error_with_the_path() {
 }
 
 #[test]
-fn info_tells_kind_size_and_time_and_follows_no_link() {
+fn info_tells_kind_size_time_and_mode_and_follows_no_link() {
     let dir = fresh_dir("fs-info");
     fs::write(dir.join("file"), "1234567").unwrap();
     fs::create_dir(dir.join("folder")).unwrap();
@@ -142,17 +142,21 @@ fn info_tells_kind_size_and_time_and_follows_no_link() {
     set_mtime(&dir.join("folder"), before);
     set_mtime(&dir.join("file"), after);
     assert!(stored_nanos(&dir.join("folder")) < 0);
-    for (name, kind) in [
-        ("file", "File"),
-        ("folder", "Folder"),
-        ("link", "Link"),
-        ("dangling", "Link"),
-        ("pipe", "Other"),
+    for (name, mode) in [("file", 0o4640), ("folder", 0o1750), ("pipe", 0o602)] {
+        fs::set_permissions(dir.join(name), fs::Permissions::from_mode(mode)).unwrap();
+    }
+    for (name, kind, mode) in [
+        ("file", "File", 0o4640),
+        ("folder", "Folder", 0o1750),
+        ("link", "Link", 0o777),
+        ("dangling", "Link", 0o777),
+        ("pipe", "Other", 0o602),
     ] {
         let path = dir.join(name);
         let size = fs::symlink_metadata(&path).unwrap().len();
         let mtime = stored_nanos(&path);
-        let want = format!("Info{{kind: Kind.{kind}, size: {size}, mtime: {mtime}}}\n");
+        let want =
+            format!("Info{{kind: Kind.{kind}, size: {size}, mtime: {mtime}, mode: {mode}}}\n");
         assert_prints(&dir, &["info", name], &want);
     }
     assert_eq!(fs::metadata(dir.join("file")).unwrap().len(), 7);

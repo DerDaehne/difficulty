@@ -4625,7 +4625,7 @@
     },
     "integer": {
       "type": "PATTERN",
-      "value": "(0|[1-9][0-9_]*)(ns|us|ms|s|min|h|d)?|0x[0-9a-fA-F][0-9a-fA-F_]*|0b[01][01_]*"
+      "value": "(0|[1-9][0-9_]*)(ns|us|ms|s|min|h|d)?|0x[0-9a-fA-F][0-9a-fA-F_]*|0o[0-7][0-7_]*|0b[01][01_]*"
     },
     "float": {
       "type": "PATTERN",

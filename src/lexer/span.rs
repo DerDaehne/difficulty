@@ -1,6 +1,6 @@
 //! Spans of time: a whole number directly before a unit is an `int` in nanoseconds (spec §1.4).
 
-use super::{Lexer, Tok, Token, Unit};
+use super::{is_decimal, Lexer, Tok, Token, Unit};
 use crate::diag::Pos;
 
 const SECOND: u64 = 1_000_000_000;
@@ -197,16 +197,21 @@ impl Lexer<'_> {
     }
 
     /// `0xffs`: a unit stands only behind a decimal number.
-    pub(super) fn unit_behind_prefix(&mut self, p: Pos, digits: &str, radix: u32) -> bool {
+    pub(super) fn unit_behind_prefix(
+        &mut self,
+        p: Pos,
+        digits: &str,
+        radix: u32,
+        kind: &str,
+    ) -> bool {
         let word = self.word_ahead();
         let (Some(unit), Ok(n)) = (exact(&word), u64::from_str_radix(digits, radix)) else {
             return false;
         };
         self.skip_word();
-        let kind = if radix == 16 { "hex" } else { "binary" };
         let written = self.text_from(p.offset);
         let first = &word[..1];
-        let msg = format!("`{written}` contains `{first}`, which is not a {kind} digit");
+        let msg = format!("`{written}` contains `{first}`, which is not {kind} digit");
         let hint = format!("write {n}{unit}: a unit stands only behind a decimal number");
         self.err("L8.bad_digit", p, msg, Some(&hint));
         self.fix_last(p.offset, self.byte(), format!("{n}{unit}"));
@@ -330,12 +335,7 @@ impl Lexer<'_> {
             return None;
         };
         let called = matches!(next.tok, Tok::Op("(" | "." | "[" | "{" | "="));
-        let decimal = !self
-            .between(number.pos.offset, number.end)
-            .starts_with("0x")
-            && !self
-                .between(number.pos.offset, number.end)
-                .starts_with("0b");
+        let decimal = is_decimal(self.between(number.pos.offset, number.end));
         if self.fragment || called || !decimal || number.pos.line != word.pos.line {
             return None;
         }

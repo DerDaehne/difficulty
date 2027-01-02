@@ -1,0 +1,14 @@
+use std.fs
+use std.io
+
+void|io.IoErr main() {
+	try io.write_file("key", "secret", mode: 0o600)
+	print((try fs.info("key")).mode == 0o600)
+	try io.write_lines("key", ["#!/bin/sh"], mode: 0o4_750)
+	print((try fs.info("key")).mode == 0o4750)
+	try io.write_lines("key", [], mode: none)
+	fs.Info info = try fs.info("key")
+	print("{info.mode} {info.size}")
+	try fs.remove("key")
+	print([0o0, 0o17, 0o7777, 0o777777777777777777777])
+}

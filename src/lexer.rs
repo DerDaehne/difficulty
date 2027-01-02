@@ -113,6 +113,11 @@ pub fn decode(bytes: &[u8]) -> Result<&str, Diag> {
     })
 }
 
+/// Is a number, as it is written, one without the prefix of another base?
+pub(crate) fn is_decimal(written: &str) -> bool {
+    !["0x", "0o", "0b"].iter().any(|p| written.starts_with(p))
+}
+
 pub fn lex(src: &str) -> (Vec<Token>, Vec<Diag>) {
     let mut lx = Lexer::new(
         src,
@@ -420,18 +425,20 @@ impl<'a> Lexer<'a> {
     fn number(&mut self) {
         let p = self.pos();
         let start = self.i;
-        if self.peek() == Some('0') && matches!(self.peek_at(1), Some('x' | 'X' | 'b' | 'B')) {
+        if self.peek() == Some('0')
+            && matches!(self.peek_at(1), Some('x' | 'X' | 'o' | 'O' | 'b' | 'B'))
+        {
             let mark = self.peek_at(1).unwrap_or('x');
-            let (radix, prefix, kind) = if mark.eq_ignore_ascii_case(&'x') {
-                (16, "0x", "hex")
-            } else {
-                (2, "0b", "binary")
+            let (radix, prefix, kind) = match mark.to_ascii_lowercase() {
+                'x' => (16, "0x", "a hex"),
+                'o' => (8, "0o", "an octal"),
+                _ => (2, "0b", "a binary"),
             };
             self.adv();
             self.adv();
             let underscore = self.peek() == Some('_');
             let digits = self.take_digits(|c| c.is_digit(radix));
-            if self.unit_behind_prefix(p, &digits, radix) || self.bad_tail(p, kind) {
+            if self.unit_behind_prefix(p, &digits, radix, kind) || self.bad_tail(p, kind) {
                 return;
             }
             if digits.is_empty() {
@@ -508,10 +515,11 @@ impl<'a> Lexer<'a> {
         let raw: String = self.chars[start..self.i].iter().map(|&(_, c)| c).collect();
         if raw.len() > 1 && raw.starts_with('0') {
             let trimmed = int_part.trim_start_matches('0');
-            let hint = format!(
-                "write {}; octal literals do not exist",
-                if trimmed.is_empty() { "0" } else { trimmed }
-            );
+            let decimal = if trimmed.is_empty() { "0" } else { trimmed };
+            let hint = match u64::from_str_radix(trimmed, 8) {
+                Ok(_) => format!("write {decimal}, or 0o{trimmed} for an octal number"),
+                Err(_) => format!("write {decimal}"),
+            };
             let msg = format!("the number `{raw}` starts with a zero");
             self.err("L8.leading_zero", p, msg, Some(&hint));
         }
@@ -548,7 +556,7 @@ impl<'a> Lexer<'a> {
         } else if kind != "decimal" && c.is_ascii_alphanumeric() {
             (
                 "L8.bad_digit",
-                format!("`{raw}` contains `{c}`, which is not a {kind} digit"),
+                format!("`{raw}` contains `{c}`, which is not {kind} digit"),
             )
         } else {
             (
@@ -1232,14 +1240,14 @@ mod tests {
     fn number_forms() {
         // every form outside the grammar of spec §1.4 is one L8, and one token
         for src in [
-            "0X10", "0B11", "0x_ff", "0b_1", "0x", "0b", "1e1_0", "0b102", "0xfg", "1e", "1e+",
-            "12ab", "0_1", "0_",
+            "0X10", "0B11", "0O17", "0x_ff", "0b_1", "0o_7", "0x", "0b", "0o", "0o8", "0o7s",
+            "1e1_0", "0b102", "0xfg", "1e", "1e+", "12ab", "0_1", "0_",
         ] {
             assert_eq!(codes(src), ["L8"], "{src}");
             assert_eq!(kinds(src).len(), 2, "{src}");
         }
         for src in [
-            "0", "0.5", "1_000", "0xff_ff", "0b1_0", "1e10", "2.5e-3", "1_0.0_1",
+            "0", "0.5", "1_000", "0xff_ff", "0b1_0", "0o7_7", "1e10", "2.5e-3", "1_0.0_1",
         ] {
             assert_eq!(codes(src), [] as [&str; 0], "{src}");
         }

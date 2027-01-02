@@ -230,6 +230,17 @@ mod tests {
     use super::*;
     use crate::{check_hints, format_program, Memory, Start};
 
+    /// A call of each function that stands beside built-in ones: a program gets only those it calls.
+    const CALLS: &str = r#"use std.io
+
+void main() {
+	_ = io.copy_file("a", "b")
+	_ = io.read_lines("a")
+	_ = io.write_file("a", "b")
+	_ = io.write_lines("a", [])
+}
+"#;
+
     /// The program gets no message about these files, so nothing in them may be wrong.
     #[test]
     fn every_file_of_the_library_is_embedded_and_right() {
@@ -248,22 +259,26 @@ mod tests {
             let user = format!("use std.{std}\n\nvoid main() {{\n}}\n");
             let checked = match is_whole(std) {
                 true => user.as_str(),
-                false => *src,
+                false => CALLS,
             };
+            if !is_whole(std) {
+                let called = |name: &String| CALLS.contains(&format!("{std}.{name}("));
+                assert!(functions(std).iter().all(called), "{std}");
+            }
             assert_eq!(check_hints(std, checked.as_bytes()), [], "{std}");
             let start = Start::single(std, src.as_bytes());
             assert_eq!(format_program(&start, &Memory::default()).unwrap(), *src);
         }
     }
 
-    /// A call of such a function is checked by the types of its parameters alone; a whole module
-    /// is checked like one of the program.
+    /// A call of such a function is not checked for types of its own or `mut`; a whole module is
+    /// checked like one of the program.
     #[test]
     fn functions_beside_built_in_ones_have_plain_parameters() {
         for (std, src) in TEXTS.iter().filter(|t| !is_whole(t.0)) {
             let text = Text::read(std, src);
             for f in text.module.decls.iter().filter_map(function) {
-                let plain = |p: &crate::ast::Param| p.mut_pos.is_none() && p.default.is_none();
+                let plain = |p: &crate::ast::Param| p.mut_pos.is_none();
                 assert!(
                     f.tparams.is_empty() && f.params.iter().all(plain),
                     "{std}.{}",

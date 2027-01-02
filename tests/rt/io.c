@@ -52,19 +52,19 @@ static void test_files(void) {
     CHECK(!dif_io_read_file(p, &text, &e) && e.kind == DIF_IO_INVALID_UTF8 && dif_eq(e.path, p) && e.reason.n == 0);
     dif_ioerr_dec(&e);
     // write: create, overwrite with something shorter, bytes of the text
-    CHECK(dif_io_write_file(p, DIF_S("longer text\n"), &e));
-    CHECK(dif_io_write_file(p, DIF_S("\xc3\xa4"), &e));
+    CHECK(dif_os_file_write(p, DIF_S("longer text\n"), -1, &e));
+    CHECK(dif_os_file_write(p, DIF_S("\xc3\xa4"), -1, &e));
     CHECK(dif_io_read_file(p, &text, &e));
     CHECK_STR(text, "\xc3\xa4");
     dif_str_dec(text);
-    CHECK(dif_io_write_file(p, DIF_EMPTY, &e) && dif_io_read_file(p, &text, &e) && text.n == 0);
+    CHECK(dif_os_file_write(p, DIF_EMPTY, -1, &e) && dif_io_read_file(p, &text, &e) && text.n == 0);
     // permissions
     char *z = dif_cpath(p);
     chmod(z, 0);
     if (geteuid() != 0) {
         CHECK(!dif_io_read_file(p, &text, &e) && e.kind == DIF_IO_NOPERM && dif_eq(e.path, p));
         dif_ioerr_dec(&e);
-        CHECK(!dif_io_write_file(p, DIF_S("x"), &e) && e.kind == DIF_IO_NOPERM);
+        CHECK(!dif_os_file_write(p, DIF_S("x"), -1, &e) && e.kind == DIF_IO_NOPERM);
         dif_ioerr_dec(&e);
     }
     free(z);
@@ -74,14 +74,14 @@ static void test_files(void) {
     dif_ioerr_dec(&e);
     dif_str dir = path_of("no-such-dir"), q = dif_cat(dir, DIF_S("/f"));
     dif_str_dec(dir);
-    CHECK(!dif_io_write_file(q, DIF_S("x"), &e) && e.kind == DIF_IO_NOTFOUND && dif_eq(e.path, q));
+    CHECK(!dif_os_file_write(q, DIF_S("x"), -1, &e) && e.kind == DIF_IO_NOTFOUND && dif_eq(e.path, q));
     dif_ioerr_dec(&e);
     dif_str_dec(q);
     // a directory: other, with the reason of the system
     dif_str d = dif_cstr(tmpdir);
     CHECK(!dif_io_read_file(d, &text, &e) && e.kind == DIF_IO_OTHER && e.reason.n > 0 && dif_eq(e.path, d));
     dif_ioerr_dec(&e);
-    CHECK(!dif_io_write_file(d, DIF_S("x"), &e) && e.kind == DIF_IO_OTHER && e.reason.n > 0);
+    CHECK(!dif_os_file_write(d, DIF_S("x"), -1, &e) && e.kind == DIF_IO_OTHER && e.reason.n > 0);
     dif_ioerr_dec(&e);
     dif_str_dec(d);
     // NUL in a path is no path

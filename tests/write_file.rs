@@ -9,18 +9,20 @@ use std::sync::OnceLock;
 
 mod dif_command;
 
-/// `w <file|lines> <path> <text>` or `w copy <from> <to>`, then prints `after`.
+/// `w <file|lines> <path> <text> [mode]`, the mode as a decimal number, or `w copy <from> <to>`, then
+/// prints `after`.
 const PROGRAM: &str = r#"use std.io
 use std.os
 
 void|io.IoErr main() {
 	[]str args = os.args()
+	?int mode = if args.len() == 4: args[3].parse_int() else: none
 	if args[0] == "lines" {
-		try io.write_lines(args[1], [args[2]])
+		try io.write_lines(args[1], [args[2]], mode: mode)
 	} else if args[0] == "copy" {
 		try io.copy_file(args[1], args[2])
 	} else {
-		try io.write_file(args[1], args[2])
+		try io.write_file(args[1], args[2], mode: mode)
 	}
 	print("after")
 }
@@ -160,6 +162,108 @@ fn test_replaced_file_keeps_its_mode_and_a_new_one_follows_the_umask() {
     }
     assert_ok(&sh(&dir, "umask 027; \"$W\" file new new"));
     assert_eq!(mode(&dir.join("new")), 0o640);
+}
+
+#[test]
+fn test_mode_is_exactly_the_given_one_whatever_the_umask_and_the_old_mode_are() {
+    let dir = fresh_dir("write-file-mode-given");
+    let content = [("file", "new"), ("lines", "new\n")];
+    for (how, written) in content {
+        for umask in ["000", "022", "077"] {
+            for given in [0o600, 0o644, 0o666, 0o751, 0o4711, 0o1777, 0o7777, 0o200] {
+                fs::write(dir.join("old"), "old").unwrap();
+                set_mode(&dir.join("old"), 0o666);
+                for name in ["new", "old"] {
+                    let script = format!("umask {umask}; \"$W\" {how} {name} new {given}");
+                    assert_ok(&sh(&dir, &script));
+                    let file = dir.join(name);
+                    assert_eq!(mode(&file), given, "{how} {umask} {name}");
+                    set_mode(&file, 0o600);
+                    assert_eq!(read(&file), written);
+                }
+                fs::remove_file(dir.join("new")).unwrap();
+            }
+        }
+    }
+    assert_eq!(names(&dir), ["old"]);
+}
+
+#[test]
+fn test_mode_is_that_of_the_file_behind_a_link() {
+    let dir = fresh_dir("write-file-mode-link");
+    fs::write(dir.join("target"), "old").unwrap();
+    symlink("target", dir.join("link")).unwrap();
+    symlink("missing", dir.join("dangling")).unwrap();
+    assert_ok(&sh(
+        &dir,
+        "\"$W\" file link new 384 && \"$W\" file dangling made 384",
+    ));
+    assert_eq!(read(&dir.join("target")), "new");
+    for name in ["target", "missing"] {
+        assert_eq!(mode(&dir.join(name)), 0o600, "{name}");
+    }
+    assert_eq!(names(&dir), ["dangling", "link", "missing", "target"]);
+}
+
+#[test]
+fn test_failed_write_with_a_mode_changes_neither_content_nor_mode() {
+    let dir = fresh_dir("write-file-mode-failure");
+    fs::write(dir.join("f"), "old").unwrap();
+    set_mode(&dir.join("f"), 0o640);
+    let out = sh(&dir, "ulimit -f 0; \"$W\" file f new 384");
+    assert_io_error(&out, "Other(\"f\", \"File too large\")");
+    for (how, caller) in [("file", "write_file"), ("lines", "write_lines")] {
+        for bad in ["-1", "4096", "9223372036854775807", "-9223372036854775808"] {
+            let out = sh(&dir, &format!("\"$W\" {how} f new {bad}"));
+            assert_eq!(out.status.code(), Some(2));
+            let why = format!("panic: {caller}: the mode {bad} is not between 0 and 0o7777 (");
+            let said = text(&out.stderr);
+            assert!(said.starts_with(&why), "{said}");
+        }
+    }
+    assert_eq!(read(&dir.join("f")), "old");
+    assert_eq!(mode(&dir.join("f")), 0o640);
+    assert_eq!(names(&dir), ["f"]);
+}
+
+#[test]
+fn test_pipe_and_device_keep_their_mode() {
+    let dir = fresh_dir("write-file-mode-special");
+    let script = "mkfifo -m 622 pipe; timeout 20 cat pipe > got & timeout 20 \"$W\" file pipe through 384; s=$?; wait; exit $s";
+    assert_ok(&sh(&dir, script));
+    assert_eq!(read(&dir.join("got")), "through");
+    assert_eq!(mode(&dir.join("pipe")), 0o622);
+    assert_ok(&sh(&dir, "\"$W\" file /dev/null gone 384"));
+}
+
+/// `written` as the mode of both functions, in a program.
+fn with_mode(written: &str) -> String {
+    format!("use std.io\n\nconst int OPEN = 644\n\nvoid|io.IoErr main() {{\n\tint n = 644\n\ttry io.write_file(\"a\", \"b\", mode: {written})\n\ttry io.write_lines(\"a\", [], mode: {written})\n\tprint(n + OPEN)\n}}\n")
+}
+
+#[test]
+fn test_decimal_digits_of_an_octal_mode_are_refused_and_fixed() {
+    for (written, right) in [
+        ("644", "0o644"),
+        ("755", "0o755"),
+        ("1777", "0o1777"),
+        ("(600)", "(0o600)"),
+        ("6_44", "0o644"),
+        // also a valid way to say 0o644: nobody can tell, so the program says it
+        ("420", "0o420"),
+    ] {
+        let found = dif::check_source(&with_mode(written));
+        let ids: Vec<&str> = found.iter().map(|d| d.id).collect();
+        assert_eq!(ids, ["R29.mode_decimal"; 2], "{written}");
+        let fixed = dif::fix_source("main.dif", &with_mode(written), true);
+        assert_eq!(fixed, (with_mode(right), vec![], 2));
+    }
+    for right in [
+        "0", "7", "0o644", "0x1a4", "0b110", "384", "493", "n", "OPEN", "none", "600 + 0",
+    ] {
+        let found = dif::check_source(&with_mode(right));
+        assert!(found.is_empty(), "{right}: {found:?}");
+    }
 }
 
 #[test]

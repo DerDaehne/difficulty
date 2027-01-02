@@ -1,16 +1,22 @@
 // The C part of std.fs. The calls that rename go through this file first: another program can
 // act in the moment before them, and a file system without `RENAME_NOREPLACE` can be played.
+// `fchmod` too: it is where a test sees the file that is not finished.
 #define syscall fake_syscall
 #define linkat fake_linkat
 #define rename fake_rename
 #define unlink fake_unlink
+#define fchmod fake_fchmod
 #include "t.h"
 #include <sys/stat.h>
 
+#undef fchmod
+int fchmod(int fd, mode_t mode);
 int renameat2(int from_dir, const char *from, int to_dir, const char *to, unsigned flags);
 
 static int renameat2_error, linkat_error, unlink_error; // what the system answers; 0: it acts
 static const char *rival; // this file appears right before the next act
+static struct stat before_fchmod, before_rename; // the file that becomes the new one
+static bool drops_setuid;                        // fchmod leaves a bit out without an error
 
 static dif_str view(const char *z) { return (dif_str){z, (int64_t)strlen(z), NULL}; }
 static dif_str file_text(const char *path) {
@@ -29,8 +35,13 @@ static void rival_acts(void) {
     rival = NULL;
 }
 int fake_rename(const char *from, const char *to) {
+    stat(from, &before_rename);
     rival_acts();
     return renameat(AT_FDCWD, from, AT_FDCWD, to);
+}
+int fake_fchmod(int fd, mode_t mode) {
+    fstat(fd, &before_fchmod);
+    return fchmod(fd, drops_setuid ? mode & ~(mode_t)S_ISUID : mode);
 }
 int fake_linkat(int from_dir, const char *from, int to_dir, const char *to, int flags) {
     (void)from_dir, (void)to_dir, (void)flags;
@@ -119,6 +130,29 @@ static void test_rename_where_the_file_system_can_do_less(void) {
 }
 #endif
 
+#ifndef DIF_RT_SHARED
+static mode_t mode_of(struct stat st) { return st.st_mode & 07777; }
+
+// the content is there only for the owner until the file has its mode, which it has before its name
+static void test_mode_before_the_name(void) {
+    dif_ioerr e;
+    umask(0);
+    for (int there = 0; there < 2; there++) {
+        if (there) chmod("key", 0666);
+        memset(&before_rename, 0, sizeof before_rename);
+        CHECK(dif_os_file_write(DIF_S("key"), DIF_S("secret"), 0640, &e));
+        CHECK(mode_of(before_fchmod) == 0600 && before_fchmod.st_size == 6);
+        CHECK(mode_of(before_rename) == 0640 && before_rename.st_size == 6);
+    }
+    drops_setuid = true;
+    CHECK(!dif_os_file_write(DIF_S("key"), DIF_S("new"), 04700, &e) && e.kind == DIF_IO_NOPERM);
+    dif_ioerr_dec(&e);
+    check_file("key", "secret");
+    drops_setuid = false;
+    remove("key");
+}
+#endif
+
 static int next_fd(void) {
     int fd = open("/dev/null", O_RDONLY);
     close(fd);
@@ -157,6 +191,7 @@ int main(void) {
     test_rename();
     test_list_and_status();
 #ifndef DIF_RT_SHARED
+    test_mode_before_the_name();
 #ifdef SYS_renameat2
     renameat2_error = EINVAL;
     test_rename();

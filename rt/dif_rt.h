@@ -2112,7 +2112,8 @@ DIF_FN(int, dif_write_all, (int fd, const char *p, int64_t n)) {
     return 0;
 }
 // what gets written: `text`, or with fd >= 0 everything that can be read from fd
-typedef struct { dif_str text; int fd; mode_t new_mode; bool read_failed; } dif_source;
+// `mode`: what the file gets, or -1: an old file keeps its own, a new one gets new_mode less the umask
+typedef struct { dif_str text; int fd; mode_t new_mode; int mode; bool read_failed; } dif_source;
 DIF_FN(int, dif_write_source, (int fd, dif_source *from)) {
     if (from->fd < 0) return dif_write_all(fd, from->text.p, from->text.n);
     char part[16384];
@@ -2194,14 +2195,22 @@ DIF_FN(int, dif_tmp_open, (const char *file, mode_t mode, char *tmp, int *fd)) {
         if (errno != EEXIST) return errno;
     }
 }
+DIF_FN(int, dif_set_mode, (int fd, mode_t mode)) {
+    struct stat st;
+    if (fchmod(fd, mode) != 0 || fstat(fd, &st) != 0) return errno;
+    // some systems drop a bit without a word
+    return (st.st_mode & 07777) == mode ? 0 : EPERM;
+}
 // content, mode and owner of the new file, on the disk when this returns 0
 DIF_FN(int, dif_tmp_fill, (int fd, dif_source *from, const struct stat *old)) {
     if (old) {
         // owner and group as far as the system allows
         if (fchown(fd, old->st_uid, old->st_gid) != 0 && fchown(fd, (uid_t)-1, old->st_gid) != 0) {}
-        if (fchmod(fd, old->st_mode & 0777) != 0) return errno;
+        if (from->mode < 0 && fchmod(fd, old->st_mode & 0777) != 0) return errno;
     }
     int err = dif_write_source(fd, from);
+    // last, because writing drops setuid
+    if (!err && from->mode >= 0) err = dif_set_mode(fd, (mode_t)from->mode);
     if (!err && fsync(fd) != 0) err = errno;
     return err;
 }
@@ -2212,8 +2221,8 @@ DIF_FN(int, dif_write_replace, (const char *file, dif_source *from)) {
     if (err) return err;
     char tmp[PATH_MAX];
     int fd;
-    // private until it has the mode of the old file
-    err = dif_tmp_open(file, exists ? 0600 : from->new_mode, tmp, &fd);
+    // private until it has its mode
+    err = dif_tmp_open(file, exists || from->mode >= 0 ? 0600 : from->new_mode, tmp, &fd);
     if (err) return err;
     err = dif_tmp_fill(fd, from, exists ? &old : NULL);
     if (close(fd) != 0 && !err) err = errno;
@@ -2245,8 +2254,8 @@ DIF_FN(int, dif_write_path, (dif_str path, dif_source *from)) {
     free(z);
     return err;
 }
-DIF_FN(bool, dif_io_write_file, (dif_str path, dif_str text, dif_ioerr *e)) {
-    dif_source from = {.text = text, .fd = -1, .new_mode = 0666};
+DIF_FN(bool, dif_os_file_write, (dif_str path, dif_str text, int64_t mode, dif_ioerr *e)) {
+    dif_source from = {.text = text, .fd = -1, .new_mode = 0666, .mode = (int)mode};
     int err = dif_write_path(path, &from);
     return !err || (dif_ioerr_errno(e, path, err), false);
 }
@@ -2283,23 +2292,10 @@ DIF_FN(bool, dif_io_copy_file, (dif_str from, dif_str to, dif_ioerr *e)) {
         *e = (dif_ioerr){DIF_IO_OTHER, dif_str_inc(to), dif_cat(DIF_S("is the same file as the source "), from)};
         return false;
     }
-    dif_source source = {.fd = fd, .new_mode = st.st_mode & 0777};
+    dif_source source = {.fd = fd, .new_mode = st.st_mode & 0777, .mode = -1};
     err = dif_write_path(to, &source);
     close(fd);
     return !err || (dif_ioerr_errno(e, source.read_failed ? from : to, err), false);
-}
-// write_lines(path, lines): every line followed by \n, written like write_file
-DIF_FN(bool, dif_io_write_lines, (dif_str path, const dif_list *lines, dif_ioerr *e)) {
-    dif_buf b = dif_buf_new();
-    const dif_str *s = (const dif_str *)dif_list_data(lines);
-    for (int64_t i = 0; i < dif_list_len(lines); i++) {
-        dif_put(&b, s[i].p, s[i].n);
-        dif_put(&b, "\n", 1);
-    }
-    dif_str text = dif_take(&b);
-    bool ok = dif_io_write_file(path, text, e);
-    dif_str_dec(text);
-    return ok;
 }
 // One shared stream: lines() and read_line() both call this. A line ends at \n (a \r before
 // it is dropped); a last line without \n counts. Returns 1 (*out is the line, owned), 0 at
