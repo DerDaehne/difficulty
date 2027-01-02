@@ -282,7 +282,7 @@ void map[K]V.add(mut self, K key, V number)
 // The next line of stdin without its line end; `none` at the end of the input.
 ?str|io.Err read_line()
 
-// The whole file.
+// The whole file. A relative path counts from the working directory, here and in all that follows.
 str|io.Err read_file(str path)
 
 // `print` without the line end.
