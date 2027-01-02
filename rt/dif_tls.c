@@ -131,6 +131,24 @@ static void say_what_is_wrong(const tls_client *c, uint32_t wrong, char *to, siz
     if (!*between && used < (int)room) snprintf(to + used, room - (size_t)used, "is not valid");
 }
 
+// What an alert of the server says, and no more: it does not tell why. NULL: only its number helps.
+static const char *meaning(int alert) {
+    switch (alert) {
+    case MBEDTLS_SSL_ALERT_MSG_HANDSHAKE_FAILURE:
+        return "the server accepts nothing that this program offers: TLS 1.2 and 1.3 with modern encryption, and no certificate of its own";
+    case MBEDTLS_SSL_ALERT_MSG_INSUFFICIENT_SECURITY:
+        return "the server wants stronger encryption than this program offers";
+    case MBEDTLS_SSL_ALERT_MSG_INTERNAL_ERROR:
+        return "the server reports an error of its own";
+    case MBEDTLS_SSL_ALERT_MSG_UNRECOGNIZED_NAME:
+        return "the server does not know this name";
+    case MBEDTLS_SSL_ALERT_MSG_NO_APPLICATION_PROTOCOL:
+        return "the server does not speak HTTP/1.1";
+    default:
+        return NULL;
+    }
+}
+
 static int refuse(tls_client *c, int result) {
     char *to = c->calls.reason;
     size_t room = sizeof c->calls.reason;
@@ -141,7 +159,8 @@ static int refuse(tls_client *c, int result) {
         say_what_is_wrong(c, mbedtls_ssl_get_verify_result(&c->ssl), to, room);
         break;
     case MBEDTLS_ERR_SSL_FATAL_ALERT_MESSAGE:
-        snprintf(to, room, "the server refuses the handshake (TLS alert %d)", alert);
+        if (meaning(alert)) snprintf(to, room, "%s", meaning(alert));
+        else snprintf(to, room, "the server refuses the handshake (TLS alert %d)", alert);
         break;
     case MBEDTLS_ERR_SSL_BAD_PROTOCOL_VERSION:
         snprintf(to, room, "the server speaks neither TLS 1.2 nor TLS 1.3");

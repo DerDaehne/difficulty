@@ -596,9 +596,30 @@ DIF_FN(bool, dif_is_shown, (const dif_operand *o, int i)) {
     }
     return o[i].done;
 }
+// Does the value only say what the source says: `[1, 3]`, or `Seat.Free` for `Free`?
+DIF_COLD(bool, dif_repeats, (const char *text, const char *value, int64_t n)) {
+    int64_t length = (int64_t)strlen(text);
+    const char *longer = length > n ? text : value, *shorter = length > n ? value : text;
+    int64_t rest = length > n ? n : length, before = length > n ? length - n : n - length;
+    if (memcmp(longer + before, shorter, (size_t)rest) != 0) return false;
+    if (before == 0) return true;
+    if (longer[before - 1] != '.' || shorter[0] < 'A' || shorter[0] > 'Z') return false;
+    for (int64_t i = 0; i < before; i++) {
+        char c = longer[i];
+        bool in_name = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.';
+        if (!in_name) return false;
+    }
+    return true;
+}
+DIF_COLD(void, dif_eput_operand, (const char *text, const char *between, const char *value, int64_t n, const char *end)) {
+    if (*end == '\0' && dif_repeats(text, value, n)) return;
+    fprintf(stderr, "    %s%s", text, between);
+    fwrite(value, 1, (size_t)n, stderr);
+    fprintf(stderr, "%s\n", end);
+}
 #define DIF_SHOWN_CHARS 200
 // Writes the first DIF_SHOWN_CHARS characters of the text form and builds little more than them.
-DIF_COLD(void, dif_eput_cut, (const dif_ty *t, const void *v)) {
+DIF_COLD(void, dif_eput_cut, (const char *text, const dif_ty *t, const void *v)) {
     static char room[4 * (DIF_SHOWN_CHARS + 1)]; // a character has at most 4 bytes
     static dif_buf b; // static: keeps its value across the longjmp
     b = (dif_buf){room, 0, sizeof room};
@@ -609,8 +630,7 @@ DIF_COLD(void, dif_eput_cut, (const dif_ty *t, const void *v)) {
     for (int chars = 0; end < b.n; end++) {
         if (!dif_is_cont(b.p[end]) && ++chars > DIF_SHOWN_CHARS) break;
     }
-    fwrite(b.p, 1, (size_t)end, stderr);
-    if (end < b.n) fputs("\xe2\x80\xa6", stderr);
+    dif_eput_operand(text, DIF_VALUE_SEP, b.p, end, end < b.n ? "\xe2\x80\xa6" : "");
 }
 // Only programs call it: `static` leaves it out of all others.
 static __attribute__((noinline, cold, unused)) _Noreturn void dif_assert_fail(const char *msg, int l, int c, int n,
@@ -618,16 +638,14 @@ static __attribute__((noinline, cold, unused)) _Noreturn void dif_assert_fail(co
     dif_panic_line(msg, l, c);
     for (int i = 0; i < n; i++) {
         if (!dif_is_shown(o, i)) continue;
-        fprintf(stderr, "    %s" DIF_VALUE_SEP, o[i].text);
 #ifdef DIF_WHOLE_VALUES // a test: what differs may stand at the end
         dif_buf b = dif_buf_new();
         o[i].ty->put(o[i].ty, &b, o[i].v);
-        fwrite(b.p, 1, (size_t)b.n, stderr);
+        dif_eput_operand(o[i].text, DIF_VALUE_SEP, b.p, b.n, "");
         dif_buf_free(&b);
 #else
-        dif_eput_cut(o[i].ty, o[i].v);
+        dif_eput_cut(o[i].text, o[i].ty, o[i].v);
 #endif
-        fputc('\n', stderr);
     }
     DIF_PANIC_EXIT();
 }

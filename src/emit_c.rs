@@ -3025,7 +3025,12 @@ impl<'a> Emitter<'a> {
         if is_literal(e) {
             return (String::new(), self.expr(e));
         }
-        let (ty, id, text) = (self.ty(e), self.uid, self.text_of(e));
+        // `a == (P{x: 1})` needs its parentheses only in a header
+        let shown = match &e.without_parens().kind {
+            ExprKind::StructLit(..) => e.without_parens(),
+            _ => e,
+        };
+        let (ty, id, text) = (self.ty(e), self.uid, self.text_of(shown));
         self.uid += 1;
         self.operands.push(Operand {
             id,

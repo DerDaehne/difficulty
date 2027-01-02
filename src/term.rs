@@ -1,8 +1,8 @@
 //! What `dif` writes to a terminal: the one place for colours, symbols and widths. Text for a
-//! pipe, a file or CI never comes from here.
+//! pipe, a file or CI only passes through `write_out`.
 
 use std::collections::VecDeque;
-use std::io::{IsTerminal, Write};
+use std::io::{ErrorKind, IsTerminal, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::char_table::{COMBINING, HIDDEN, WIDE};
@@ -289,6 +289,31 @@ pub fn cut(facts: &[(Style, String)], columns: usize, look: Look) -> String {
         text.put_shown(Style::Minor, mark);
     }
     text.into_string()
+}
+
+static LOST: AtomicBool = AtomicBool::new(false);
+
+/// Was there text for stdout that could not be written?
+pub fn lost_text() -> bool {
+    LOST.load(Ordering::Relaxed)
+}
+
+/// Writes plain text to stdout. A reader that stops early (`| head`) is no error; any other failure
+/// is said once, and the command goes on.
+pub fn write_out(bytes: &[u8]) {
+    let mut written = Ok(());
+    status_line::make_way(|| {
+        let mut out = std::io::stdout();
+        written = out.write_all(bytes).and_then(|()| out.flush());
+    });
+    match written {
+        Err(e) if e.kind() != ErrorKind::BrokenPipe => {
+            if !LOST.swap(true, Ordering::Relaxed) {
+                failure(&format!("cannot write to stdout: {e}"));
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Writes styled text; the status line makes way.

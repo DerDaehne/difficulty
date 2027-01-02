@@ -82,13 +82,16 @@ fn main() -> ExitCode {
         _ => Err(usage("")),
     };
     status_line::end();
+    if term::lost_text() {
+        return ExitCode::FAILURE;
+    }
     result.unwrap_or_else(|code| code)
 }
 
 fn version() {
     let version = env!("CARGO_PKG_VERSION");
     let Some(look) = Stream::Out.look() else {
-        println!("dif {version}");
+        term::write_out(format!("dif {version}\n").as_bytes());
         return;
     };
     let mut text = Text::new(look);
@@ -191,7 +194,7 @@ fn report(diags: &[Diag], json: bool, start: &dif::Start) {
     }
     for d in diags {
         if json {
-            println!("{}", d.json());
+            term::write_out(format!("{}\n", d.json()).as_bytes());
         } else {
             eprintln!("{}", d.render());
         }
@@ -360,7 +363,6 @@ impl FixFile {
 
 /// The changed lines of a written file and its `fixed` line, on stdout.
 fn show_fixed(f: &FixFile, is_named: bool) {
-    use std::io::Write;
     if let Some(look) = Stream::Out.look() {
         let mut text = Text::new(look);
         if let Some((before, after)) = &f.written {
@@ -378,10 +380,7 @@ fn show_fixed(f: &FixFile, is_named: bool) {
         out = fix_diff::shown(&f.name, before, after.as_bytes());
     }
     out.extend(format!("fixed {} in {}\n", f.fixed, f.name).into_bytes());
-    // a reader that stops early must not end the run before the diagnostics
-    status_line::make_way(|| {
-        let _ = std::io::stdout().write_all(&out);
-    });
+    term::write_out(&out);
 }
 
 /// Passes over all files until none changes: a module that still has syntax errors holds back

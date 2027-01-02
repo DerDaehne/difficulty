@@ -115,7 +115,7 @@ you; what is left, the compiler reports with a hint.
 - `https://` works in `std.http` with nothing to install: TLS 1.2 and 1.3 by Mbed TLS, which `dif` brings along. The certificate of
   the server is always checked, and its name; no option turns that off. What is wrong with it stands in the error, like `its
   certificate has expired`, and nothing of the request was sent then. Only programs with `std.http` contain the library, about
-  250 KB. Its licence is Apache-2.0, the text is in the archive.
+  250 KB. If the server refuses the connection, the error says so in words where its answer allows that. Its licence is Apache-2.0, the text is in the archive. A certificate that its issuer has revoked is not noticed.
 - `std.csv` reads tables straight into a struct and writes them: `[]Sale sales = try csv.decode(text)`, `csv.encode(sales)`. The first
   row names the columns, `First Name` is the field `first_name`. `csv.parse` and `csv.write` have rows of texts. Every function
   takes another separator, for example for files from a German Excel: `csv.decode(text, separator: ';')`. Every error names its
@@ -152,6 +152,11 @@ you; what is left, the compiler reports with a hint.
 - Where `try` cannot pass an error on, the hint now names a variant of your error type and the line to write, instead of `E.V(…)`; without a fitting variant it says what to add.
 - Forms of other languages get the right form as a hint, and `dif fix` writes it: `Point{x: 1}` for `Point(x: 1)` and for
   `Point p = {x: 1}`, `xs.push(4)` for `xs.append(4)`, `xs.add(4)` and `xs += [4]`, and braces for `if c: a() else: b()`.
+- `Cell(v: 1)` for a generic struct gets the hint `write Cell{v: 1}`, as other structs do; it was called an unknown name.
+- A failed `assert` leaves out what only repeats the source: for `assert(xs == [1, 3])` there is the line `xs = [5]`, but no
+  longer `[1, 3] = [1, 3]`.
+- `dif test`, `dif doc` and the other commands say when their text cannot be written and end with exit code 1: `dif: cannot write
+  to stdout: No space left on device`. Before, `dif doc` ended with 0 and `dif test` with 101.
 - The status line no longer flashes up again below the result or the error of a command.
 
 **C compilers**

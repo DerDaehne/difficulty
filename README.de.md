@@ -328,7 +328,7 @@ macht `dif fix`. Was da ist, steht im [Changelog](CHANGELOG.md) (auf Englisch).
 - **Standardbibliothek:** Dateien und Standardeingabe (`io`, `os`), Ordner (`fs`), andere Programme (`process`), JSON (`json`),
   Tabellen (`csv`), Optionen und Hilfe eines Programms (`cli`),
   Uhrzeit und Datum (`time`), Zufall (`random`),
-  Daten aus dem Netz holen und senden (`http`, auch mit https), Geheimnisse, die nie gedruckt werden (`secret`),
+  Daten aus dem Netz holen und senden (`http`, auch mit https; ein vor Ablauf widerrufenes Zertifikat erkennt es nicht), Geheimnisse, die nie gedruckt werden (`secret`),
   Mathematik (`math` und die Methoden von `f64`).
 - **Es fehlen:** Server und Sockets, Threads und C-Bibliotheken, die mit
   Zeigern arbeiten.

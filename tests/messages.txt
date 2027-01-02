@@ -3990,6 +3990,66 @@ void main() {
 }
 
 ==
+struct Cell[T] {
+	T v
+	str name = ""
+}
+void main() {
+	Cell[int] named = Cell(v: 1, name: "a")
+	print(named)
+}
+-- 6:20 R8.struct_form: `Cell` is a struct, and its fields stand in braces, not in `(…)`
+   write Cell{v: 1, name: "a"}
+->
+struct Cell[T] {
+	T v
+	str name = ""
+}
+void main() {
+	Cell[int] named = Cell{v: 1, name: "a"}
+	print(named)
+}
+
+==
+struct Cell[T] {
+	T v
+	str name = ""
+}
+void main() {
+	Cell[int] plain = Cell(1)
+	Cell[int] other = Cell(value: 1)
+	print("{plain} {other}")
+}
+-- 6:20 R8.struct_form: `Cell` is a struct, and its fields stand in braces, not in `(…)`
+   write Cell{v: …, name: …}
+-- 7:20 R8.struct_form: `Cell` is a struct, and its fields stand in braces, not in `(…)`
+   write Cell{v: …, name: …}
+->
+struct Cell[T] {
+	T v
+	str name = ""
+}
+void main() {
+	Cell[int] plain = Cell{v: 1}
+	Cell[int] other = Cell{v: 1}
+	print("{plain} {other}")
+}
+
+==
+use std.fs as f
+void main() {
+	print(some f.Kind.File)
+}
+-- 3:8 R12.some_value: `some f.Kind.File` is used as a value, but `some` works only in a case of a switch
+   declare a variable with the type first and use it here: ?f.Kind n = f.Kind.File
+->
+use std.fs as f
+void main() {
+	?f.Kind n = f.Kind.File
+	print(n)
+}
+
+==
 struct Row {
 	[]u8 xs
 }

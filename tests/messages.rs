@@ -90,6 +90,7 @@ fn a_fix_writes_what_the_hint_says_for_structs_lists_and_else() {
         assert_eq!(out.trim_end(), case.right.trim_end());
     };
     fixed_by("\tprint(Point(x: 1))\n", 6);
+    fixed_by("\tCell[int] named = Cell(v: 1, name: \"a\")\n", 1);
     fixed_by("\tos.append(none)\n", 5);
     fixed_by("\tif c: a() else: print(\"{n}\")\n", 4);
     for line in ["print(Point(1, y: 2))", "xs += [4, 5]"] {

@@ -511,6 +511,43 @@ fn older_versions_of_tls_are_refused() {
     }
 }
 
+const NOTHING_IN_COMMON: &str = "the server accepts nothing that this program offers: TLS 1.2 \
+     and 1.3 with modern encryption, and no certificate of its own";
+
+#[test]
+fn a_server_with_old_encryption_only_is_refused_in_words() {
+    const OLD: &str = "ECDHE-ECDSA-AES128-SHA:ECDHE-RSA-AES128-SHA:@SECLEVEL=0";
+    let server = files(usual(), &["-tls1_2", "-cipher", OLD]);
+    let other = format!("127.0.0.1:{}", server.port);
+    let client = ["s_client", "-connect", &other, "-tls1_2", "-cipher", OLD];
+    openssl(folder(), &client); // the server works, for who wants that
+    let want = insecure(&format!("www.example:{}", server.port), NOTHING_IN_COMMON);
+    assert_eq!(get("www.example", server.port, &hello()), want);
+}
+
+#[test]
+fn an_alert_of_the_server_is_a_sentence_and_its_number_stays_where_none_fits() {
+    for (alert, reason) in [
+        (40, NOTHING_IN_COMMON),
+        (47, "the server refuses the handshake (TLS alert 47)"),
+        (70, "the server speaks neither TLS 1.2 nor TLS 1.3"),
+        (
+            71,
+            "the server wants stronger encryption than this program offers",
+        ),
+        (80, "the server reports an error of its own"),
+        (112, "the server does not know this name"),
+        (120, "the server does not speak HTTP/1.1"),
+    ] {
+        let host = listen(move |mut stream| {
+            let _ = stream.read(&mut [0; 4096]);
+            let _ = stream.write_all(&[21, 3, 3, 0, 2, 2, alert]);
+        });
+        let got = ask("get", &format!("url https://{host}/"));
+        assert_eq!(got, insecure(&host, reason), "{alert}");
+    }
+}
+
 #[test]
 fn a_server_without_tls_gets_no_request() {
     let received = Arc::new(Mutex::new(Vec::new()));

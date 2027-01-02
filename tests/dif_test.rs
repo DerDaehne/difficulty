@@ -1008,20 +1008,18 @@ test \"the message is only the first line\" {
         name = \" = \"
         xs.len() = 2
         xs = [1, 2]
-        [7] = [7]
 FAIL s.dif:9 test \"whole\"
     s.dif:11:5: assertion failed: long == \"\"
         long = \"{long}\"
 FAIL s.dif:14 test \"the message is only the first line\"
     s.dif:19:5: expected a panic containing \"xs = \", got \"assertion failed: xs == [7]\"
         xs = [4]
-        [7] = [7]
 test result: 0 passed, 3 failed
 "
     );
     assert_eq!((out.as_str(), err.as_str(), code), (want.as_str(), "", 1));
     let (json, _, _) = d.dif(&["test", "s.dif", "in a", "--json"]);
-    let want = r#""kind":"assert","line":2,"column":5,"offset":37,"message":"assertion failed: (name == \" = \" && xs.len() == 0) || xs == [7]","values":[{"expr":"name","value":"\" = \""},{"expr":"xs.len()","value":"2"},{"expr":"xs","value":"[1, 2]"},{"expr":"[7]","value":"[7]"}]"#;
+    let want = r#""kind":"assert","line":2,"column":5,"offset":37,"message":"assertion failed: (name == \" = \" && xs.len() == 0) || xs == [7]","values":[{"expr":"name","value":"\" = \""},{"expr":"xs.len()","value":"2"},{"expr":"xs","value":"[1, 2]"}]"#;
     assert!(json.contains(want), "{json}");
 }
 

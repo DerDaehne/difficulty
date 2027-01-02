@@ -914,21 +914,59 @@ void|E main() {
         values,
         r#"    p.name = "a\"2"
     xs = [1, 2]
-    [1, 2] = [1, 2]
     m.len() = 1
     o = some("a\"2")
     sh = Shape.Named("a\"2")
-    Shape.Dot = Shape.Dot
     p = P{name: "a\"2", n: 2}
-    P{name: "x", n: 0} = P{name: "x", n: 0}
     r = 'a'
     b = 200
     m = {"k": 1}
-    {"k": 2} = {"k": 2}
     p.n = 2
     try limit(true) = 7
     xs.contains(3) = false
 "#
+    );
+}
+
+/// A value that stands in the condition as it is written tells nothing new.
+#[test]
+fn an_assert_shows_no_value_that_only_repeats_the_source() {
+    let shown = |k: usize, cond: &str| {
+        let src = format!(
+            "enum E {{\n\tA\n\tB(int n)\n}}\n\nstruct P {{\n\tf64 inf\n\tstr A = \"A\"\n}}\n\n\
+             void main() {{\n\tint n = 1\n\t[]int xs = [5]\n\tE e = E.B(1)\n\tP p = P{{inf: 1e308 * 10}}\n\
+             \tassert({cond})\n\tprint(\"{{n}} {{xs}} {{e}} {{p}}\")\n}}\n"
+        );
+        let err = assert_error(&format!("assert-repeats-{k}"), &src);
+        let lines = err.lines().skip(1).map(|l| l.trim_start().to_string());
+        lines.collect::<Vec<_>>().join("; ")
+    };
+    let long = format!("[{}]", vec!["12345"; 40].join(", "));
+    for (k, (cond, values)) in [
+        ("[1, 3] == xs", "xs = [5]"),
+        ("xs == [n, 3]", "xs = [5]; [n, 3] = [1, 3]"),
+        ("xs == [1 + 1]", "xs = [5]; [1 + 1] = [2]"),
+        ("e == E.A", "e = E.B(1)"),
+        ("e == A", "e = E.B(1)"),
+        ("e == B(3)", "e = E.B(1)"),
+        ("e == B(n + 1)", "e = E.B(1); B(n + 1) = E.B(2)"),
+        ("p == (P{inf: 0, A: \"x\"})", "p = P{inf: inf, A: \"A\"}"),
+        (
+            "p == (P{inf: 0})",
+            "p = P{inf: inf, A: \"A\"}; P{inf: 0} = P{inf: 0, A: \"A\"}",
+        ),
+        ("p.inf == 1", "p.inf = inf"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_eq!(shown(k, cond), values, "{cond}");
+    }
+    // a value that is cut may differ behind the cut
+    let cut = shown(99, &format!("xs == {long}"));
+    assert!(
+        cut.starts_with("xs = [5]; [12345, ") && cut.ends_with('…'),
+        "{cut}"
     );
 }
 
@@ -970,7 +1008,7 @@ void main() {
     assert_eq!((r.out.as_str(), r.code), ("next\nnext\n", 2));
     assert_eq!(
         r.err,
-        "panic: assertion failed: xs == [\"new2\"] && next(mut xs) == 2 (main.dif:11:5)\n    xs = [\"new2\"]\n    [\"new2\"] = [\"new2\"]\n    next(mut xs) = 1\n"
+        "panic: assertion failed: xs == [\"new2\"] && next(mut xs) == 2 (main.dif:11:5)\n    xs = [\"new2\"]\n    next(mut xs) = 1\n"
     );
 }
 

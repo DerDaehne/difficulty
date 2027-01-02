@@ -4,7 +4,6 @@ use std::process::ExitCode;
 
 use dif::doc::{Found, Group, Page};
 
-use crate::status_line;
 use crate::term::{self, failure, Stream, Style, Text};
 
 const INDENT: &str = "    ";
@@ -29,27 +28,19 @@ pub fn run(args: &[String], usage: impl Fn(&str) -> ExitCode) -> Result<ExitCode
 
 /// `llms.txt` of this compiler, byte for byte.
 pub fn reference() {
-    write(include_bytes!("../llms.txt"));
+    term::write_out(include_bytes!("../llms.txt"));
 }
 
 fn put(lines: Lines) {
     let Some(look) = Stream::Out.look() else {
         let lines = lines.iter().map(|(_, line)| format!("{line}\n"));
-        return write(lines.collect::<String>().as_bytes());
+        return term::write_out(lines.collect::<String>().as_bytes());
     };
     let mut text = Text::new(look);
     for (style, line) in lines {
         text.put(style, &line).end_line();
     }
     term::print(Stream::Out, text);
-}
-
-fn write(bytes: &[u8]) {
-    use std::io::Write;
-    // a reader that stops early (`| head`) is no error
-    status_line::make_way(|| {
-        let _ = std::io::stdout().write_all(bytes);
-    });
 }
 
 fn plain(line: &str) -> (Style, String) {

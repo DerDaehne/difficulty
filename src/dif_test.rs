@@ -270,7 +270,7 @@ pub fn run(
             "test result: {passed} passed, {failed} failed{of_them}\n"
         ));
     }
-    print!("{out}");
+    term::write_out(out.as_bytes());
     Ok(if failed == 0 {
         ExitCode::SUCCESS
     } else {

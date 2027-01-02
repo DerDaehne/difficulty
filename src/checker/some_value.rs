@@ -9,7 +9,8 @@ pub(crate) const SOME_VALUE: &str = "R12.some_value";
 pub(super) struct SomeValue<'a> {
     whole: &'a Expr,
     value: &'a Expr,
-    ty: Ty,
+    /// The type of `whole` as the file writes it, which only its own names can tell.
+    ty: String,
     /// A free name for a variable that holds the value.
     name: String,
     plain: Option<Plain>,
@@ -34,7 +35,7 @@ impl<'a> Checker<'a> {
             let some = SomeValue {
                 whole,
                 value,
-                ty,
+                ty: self.code_ty(ty),
                 name: self.unused_name("n"),
                 plain: None,
             };
@@ -97,7 +98,7 @@ impl<'a> Checker<'a> {
         );
         let d = Diag::new(SOME_VALUE, e.pos, msg);
         let Some(plain) = plain else {
-            let (ty, value) = (self.code_ty(some.ty), flat(self.text(x)));
+            let (ty, value) = (&some.ty, flat(self.text(x)));
             return d.hint(format!(
                 "declare a variable with the type first and use it here: {ty} {} = {value}",
                 some.name

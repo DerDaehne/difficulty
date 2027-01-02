@@ -143,3 +143,37 @@ fn dif_run_gives_the_message_and_the_code() {
         ("hello\n".into(), String::new(), Some(0))
     );
 }
+
+#[test]
+fn a_command_of_dif_says_that_its_text_is_lost() {
+    let dir = dif_command::new_cache_folder();
+    let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
+    write("good.dif", "test \"a\" {\n\tassert(true)\n}\n");
+    write("wrong.dif", "void main() {\n\tprint(x)\n\tprint(y)\n}\n");
+    write("semicolon.dif", "void main() {\n\tprint(1);\n}\n");
+    write("loose.dif", "void main() {\n\tprint( 1)\n}\n");
+    for command in [
+        "doc",
+        "doc json",
+        "llms",
+        "version",
+        "test good.dif",
+        "test --json good.dif",
+        "check --json wrong.dif",
+        "fmt --check loose.dif",
+        "fmt loose.dif",
+        "fix semicolon.dif",
+    ] {
+        let line = format!("{} {command}", dif_command::PATH);
+        let lost = "dif: cannot write to stdout: No space left on device (os error 28)\n";
+        let full = shell(&dir, &format!("{line} > /dev/full"));
+        assert_eq!(full, (String::new(), lost.into(), Some(1)), "{command}");
+        // nobody reads: no message, and the code is that of the command
+        let (_, err, _) = shell(&dir, &format!("{line} | true"));
+        assert_eq!(err, "", "{command}");
+    }
+    // the work is done all the same
+    let changed = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap();
+    assert!(changed("semicolon.dif").contains("\tprint(1)\n"));
+    assert!(changed("loose.dif").contains("print(1)\n"));
+}

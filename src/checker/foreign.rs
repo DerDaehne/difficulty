@@ -18,10 +18,6 @@ impl<'a> Checker<'a> {
         let Some(fields) = id.and_then(|id| self.fields_of(id)) else {
             return false;
         };
-        let named = |a: &'a Expr| match &a.kind {
-            ExprKind::Named(name, value) => Some((name.as_str(), &**value)),
-            _ => None,
-        };
         if !args.iter().any(|a| named(a).is_some()) {
             return false;
         }
@@ -30,6 +26,36 @@ impl<'a> Checker<'a> {
             let (field, value) = named(a).unwrap_or(("", a));
             all_fields &= self.value_of_field(&fields, field, value);
         }
+        let names = fields.iter().map(|f| f.0);
+        self.fields_in_parens(e, name, all_fields, names);
+        true
+    }
+
+    /// `Cell(v: 1)` and `Cell(1)` for a generic struct: false if `name` is none. Its fields get their
+    /// types from the place, which the form in braces finds.
+    pub(super) fn generic_in_parens(&mut self, e: &'a Expr, name: &str, args: &'a [Expr]) -> bool {
+        let Some(Decl::Struct(declared)) = self.gen_types.get(name).map(|g| g.decl) else {
+            return false;
+        };
+        let fields = || declared.fields.iter().map(|f| f.name.as_str());
+        let mut all_fields = true;
+        for a in args {
+            let (field, value) = named(a).unwrap_or(("", a));
+            self.rvalue(value);
+            all_fields &= fields().any(|f| f == field);
+        }
+        self.fields_in_parens(e, name, all_fields, fields());
+        true
+    }
+
+    /// Reports the call `e` of the struct `name`; `all_fields`: each argument names a field.
+    fn fields_in_parens<'b>(
+        &mut self,
+        e: &Expr,
+        name: &str,
+        all_fields: bool,
+        fields: impl Iterator<Item = &'b str>,
+    ) {
         let written = self.text(e);
         let open = written.find('(').unwrap_or(0);
         let inner = written[open..].trim_start_matches('(');
@@ -41,10 +67,9 @@ impl<'a> Checker<'a> {
             d = d.hint(format!("write {}{}", &written[..open], flat(&braces)));
             d = d.fix(e.pos.offset + open as u32, e.end, braces);
         } else {
-            d = d.hint(with_fields(name, &fields));
+            d = d.hint(with_fields(name, fields));
         }
         self.diags.push(d);
-        true
     }
 
     /// `{x: 1}` where a struct is needed: false if `want` is none or a key is no name.
@@ -78,7 +103,7 @@ impl<'a> Checker<'a> {
                 e.pos.offset,
                 ty,
             ),
-            false => d.hint(with_fields(&ty, &fields)),
+            false => d.hint(with_fields(&ty, fields.iter().map(|f| f.0))),
         });
         true
     }
@@ -154,7 +179,15 @@ impl<'a> Checker<'a> {
 }
 
 /// The hint for a struct whose fields are not all known.
-fn with_fields(name: &str, fields: &[(&str, Ty)]) -> String {
-    let names: Vec<String> = fields.iter().map(|f| format!("{}: …", f.0)).collect();
+/// The name and value of `name: value`.
+fn named(a: &Expr) -> Option<(&str, &Expr)> {
+    match &a.kind {
+        ExprKind::Named(name, value) => Some((name.as_str(), &**value)),
+        _ => None,
+    }
+}
+
+fn with_fields<'b>(name: &str, fields: impl Iterator<Item = &'b str>) -> String {
+    let names: Vec<String> = fields.map(|f| format!("{f}: …")).collect();
     format!("write {name}{{{}}}", names.join(", "))
 }

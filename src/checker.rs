@@ -4277,6 +4277,9 @@ impl<'a> Checker<'a> {
             }
             return value;
         }
+        if self.generic_in_parens(e, name, args) {
+            return (Ty::Err, Val::Runtime);
+        }
         let Some(&id) = self.funcs.get(name) else {
             if self.consts.contains_key(name) {
                 let msg = format!("`{name}` is a const, not a function");

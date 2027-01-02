@@ -128,10 +128,7 @@ fn file(path: &Path, name: &str, base: Option<&str>, check: bool) -> Result<Laid
 fn say(check: bool, name: &str) {
     let what = if check { "not formatted" } else { "formatted" };
     let Some(look) = Stream::Out.look() else {
-        status_line::make_way(|| {
-            let _ = writeln!(std::io::stdout(), "{what} {name}");
-        });
-        return;
+        return term::write_out(format!("{what} {name}\n").as_bytes());
     };
     let mut text = Text::new(look);
     text.put(Style::Plain, &format!("{what} "));

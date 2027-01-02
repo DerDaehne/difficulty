@@ -2,6 +2,7 @@
 // is always checked against those of this computer, and its name too; no option turns that off. If
 // something is wrong with it, the error is `Insecure` with the reason, and nothing of the request was
 // sent. The variable SSL_CERT_FILE names another file with certificates, for example of a company.
+// A certificate that its issuer has revoked is not noticed and counts as valid until it expires.
 //
 // The place says what comes back: a `str` is the text of the answer, an `http.Response` has the
 // status and the headers too, every other type is read from JSON.
