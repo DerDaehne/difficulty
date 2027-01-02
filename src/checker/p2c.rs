@@ -70,14 +70,7 @@ const LIST_METHODS: &[&str] = &[
 const MAP_METHODS: &[&str] = &["len", "has", "remove", "add", "keys", "values"];
 const IO_ERR_METHODS: &[&str] = &["text"];
 /// Functions of `io` and `os` that the compiler and the runtime provide; `std_text` has the rest.
-const IO_FUNCS: &[&str] = &[
-    "lines",
-    "read_line",
-    "read_file",
-    "copy_file",
-    "eprint",
-    "write",
-];
+const IO_FUNCS: &[&str] = &["lines", "read_line", "read_file", "eprint", "write"];
 const OS_FUNCS: &[&str] = &["args", "exit", "env", "cache_dir"];
 
 /// What the compiler itself provides, by the type or module it belongs to.
@@ -1486,7 +1479,6 @@ impl<'a> Checker<'a> {
                 Some((vec![], self.res(o, io_err), true))
             }
             ("io", "read_file") => Some((vec![st], self.res(st, io_err), false)),
-            ("io", "copy_file") => Some((vec![st, st], self.res(Ty::Void, io_err), true)),
             ("io", "eprint" | "write") => None,
             ("os", "args") => Some((vec![], self.list(st), false)),
             ("os", "exit") => Some((vec![int], Ty::Void, true)),
@@ -1502,6 +1494,9 @@ impl<'a> Checker<'a> {
             ("os", "time_sleep") if self.in_library() => Some((vec![int], Ty::Void, true)),
             ("os", "file_write") if self.in_library() => {
                 Some((vec![st, st, int], self.res(Ty::Void, io_err), true))
+            }
+            ("os", "file_copy") if self.in_library() => {
+                Some((vec![st, st, Ty::Bool], self.res(Ty::Void, io_err), true))
             }
             ("os", "fs_names") if self.in_library() => {
                 let names = self.list(st);

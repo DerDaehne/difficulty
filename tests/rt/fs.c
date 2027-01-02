@@ -6,6 +6,7 @@
 #define rename fake_rename
 #define unlink fake_unlink
 #define fchmod fake_fchmod
+#define fsync fake_fsync
 #include "t.h"
 #include <sys/stat.h>
 
@@ -16,6 +17,7 @@ int renameat2(int from_dir, const char *from, int to_dir, const char *to, unsign
 static int renameat2_error, linkat_error, unlink_error; // what the system answers; 0: it acts
 static const char *rival; // this file appears right before the next act
 static struct stat before_fchmod, before_rename; // the file that becomes the new one
+static int fsyncs_that_work = 99;
 static bool drops_setuid;                        // fchmod leaves a bit out without an error
 
 static dif_str view(const char *z) { return (dif_str){z, (int64_t)strlen(z), NULL}; }
@@ -43,10 +45,14 @@ int fake_fchmod(int fd, mode_t mode) {
     fstat(fd, &before_fchmod);
     return fchmod(fd, drops_setuid ? mode & ~(mode_t)S_ISUID : mode);
 }
+int fake_fsync(int fd) {
+    (void)fd;
+    return fsyncs_that_work-- > 0 ? 0 : (errno = ENOSPC, -1);
+}
 int fake_linkat(int from_dir, const char *from, int to_dir, const char *to, int flags) {
     (void)from_dir, (void)to_dir, (void)flags;
-    if (linkat_error) return errno = linkat_error, -1;
     rival_acts();
+    if (linkat_error) return errno = linkat_error, -1;
     return link(from, to);
 }
 int fake_unlink(const char *path) {
@@ -131,6 +137,39 @@ static void test_rename_where_the_file_system_can_do_less(void) {
 #endif
 
 #ifndef DIF_RT_SHARED
+static bool copy_fails(const char *reason) {
+    dif_ioerr e;
+    if (dif_os_file_copy(DIF_S("from"), DIF_S("to"), false, &e)) return false;
+    bool right = e.kind == DIF_IO_OTHER && dif_eq(e.path, DIF_S("to")) && dif_eq(e.reason, view(reason));
+    dif_ioerr_dec(&e);
+    return right;
+}
+static void only_from_is_left(void) {
+    dif_list *names = NULL;
+    dif_ioerr e;
+    CHECK(dif_os_fs_names(DIF_S("."), &names, &e) && dif_list_len(names) == 1);
+    dif_list_dec(&dif_ty_str, names);
+}
+static void test_copy(void) {
+    dif_ioerr e;
+    put_file("from", "from");
+    CHECK(dif_os_file_copy(DIF_S("from"), DIF_S("to"), false, &e));
+    check_file("to", "from");
+    remove("to");
+    only_from_is_left();
+    rival = "to"; // between the look at the target and the act
+    CHECK(copy_fails("File exists; replace: true overwrites it"));
+    CHECK(rival == NULL);
+    check_file("to", "rival");
+    remove("to");
+    only_from_is_left();
+    fsyncs_that_work = linkat_error ? 1 : 0; // also where the target is there from the start
+    CHECK(copy_fails("No space left on device"));
+    only_from_is_left();
+    fsyncs_that_work = 99;
+    remove("from");
+}
+
 static mode_t mode_of(struct stat st) { return st.st_mode & 07777; }
 
 // the content is there only for the owner until the file has its mode, which it has before its name
@@ -192,10 +231,15 @@ int main(void) {
     test_list_and_status();
 #ifndef DIF_RT_SHARED
     test_mode_before_the_name();
+    test_copy();
 #ifdef SYS_renameat2
     renameat2_error = EINVAL;
     test_rename();
     test_rename_where_the_file_system_can_do_less();
+    test_copy();
+    linkat_error = EPERM;
+    test_copy();
+    linkat_error = 0;
     renameat2_error = ENOSYS;
     test_rename();
 #endif

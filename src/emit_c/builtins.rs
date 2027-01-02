@@ -715,7 +715,7 @@ impl<'a> Emitter<'a> {
         let items: Vec<Arg<'a>> = args
             .iter()
             .map(|a| match self.ty(a) {
-                Ty::Int => Arg::Val(a, Ty::Int),
+                t @ (Ty::Int | Ty::Bool) => Arg::Val(a, t),
                 _ => Arg::Ref(a),
             })
             .collect();
@@ -733,17 +733,12 @@ impl<'a> Emitter<'a> {
                 "({{ dif_str o_; dif_ioerr x_; {r} r_ = {{0}}; int k_ = dif_io_read_line(&o_, &x_); if (k_ > 0) {{ r_.ok = true; r_.v.some = true; r_.v.v = o_; }} else if (k_ == 0) {{ r_.ok = true; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
                 io_err = self.helper(Helper::IoErr)
             ),
-            ("io", "copy_file") => format!(
-                "({{ dif_ioerr x_; {r} r_ = {{0}}; if (dif_io_copy_file({}, {}, &x_)) {{ r_.ok = true; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
-                v[0], v[1],
-                io_err = self.helper(Helper::IoErr)
-            ),
             ("os", "fs_names" | "fs_status" | "process_run") => format!(
                 "({{ dif_list *o_; dif_ioerr x_; {r} r_ = {{0}}; if (dif_os_{name}({}, &o_, &x_)) {{ r_.ok = true; r_.v = o_; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
                 v.join(", "),
                 io_err = self.helper(Helper::IoErr)
             ),
-            ("os", "file_write" | "fs_make_dir" | "fs_remove" | "fs_rename") => format!(
+            ("os", "file_write" | "file_copy" | "fs_make_dir" | "fs_remove" | "fs_rename") => format!(
                 "({{ dif_ioerr x_; {r} r_ = {{0}}; if (dif_os_{name}({}, &x_)) {{ r_.ok = true; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
                 v.join(", "),
                 io_err = self.helper(Helper::IoErr)

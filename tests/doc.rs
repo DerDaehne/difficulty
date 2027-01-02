@@ -233,7 +233,7 @@ fn the_example_of_every_module_prints_what_it_says() {
 // ---- the list of what the compiler provides, against the compiler ----
 
 /// The functions of `std.io` that are not of the compiler but of `std/io.dif`.
-const IO_IN_DIF: [&str; 3] = ["read_lines", "write_file", "write_lines"];
+const IO_IN_DIF: [&str; 4] = ["copy_file", "read_lines", "write_file", "write_lines"];
 
 #[test]
 fn the_list_has_the_names_of_the_compiler_and_no_others() {

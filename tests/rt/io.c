@@ -214,13 +214,13 @@ static void test_file_functions(void) {
     dif_str a = path_of("copy-a"), b = path_of("copy-b"), nul = dif_str_new("a\0b", 3), text = DIF_EMPTY, dir = DIF_EMPTY;
     dif_ioerr e;
     put_file(a, "x\0y", 3);
-    CHECK(dif_io_copy_file(a, b, &e) && dif_io_read_file(b, &text, &e) && text.n == 3);
+    CHECK(dif_os_file_copy(a, b, false, &e) && dif_io_read_file(b, &text, &e) && text.n == 3);
     dif_str_dec(text);
-    CHECK(!dif_io_copy_file(a, a, &e) && e.kind == DIF_IO_OTHER && dif_eq(e.path, a));
+    CHECK(!dif_os_file_copy(a, a, false, &e) && e.kind == DIF_IO_OTHER && dif_eq(e.path, a));
     dif_ioerr_dec(&e);
-    CHECK(!dif_io_copy_file(nul, b, &e) && e.kind == DIF_IO_OTHER && dif_eq(e.path, nul));
+    CHECK(!dif_os_file_copy(nul, b, false, &e) && e.kind == DIF_IO_OTHER && dif_eq(e.path, nul));
     dif_ioerr_dec(&e);
-    CHECK(!dif_io_copy_file(a, nul, &e) && e.kind == DIF_IO_OTHER && dif_eq(e.path, nul));
+    CHECK(!dif_os_file_copy(a, nul, false, &e) && e.kind == DIF_IO_OTHER && dif_eq(e.path, nul));
     dif_ioerr_dec(&e);
     // a file stands where the base folder should be, then nothing does
     char *base = dif_cpath(b);

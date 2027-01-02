@@ -30,6 +30,10 @@ pub void|io.IoErr write_lines(str path, []str lines, ?int mode = none) {
 	return written("write_lines", path, text, mode)
 }
 
+// Makes `to` with the content of `from`, any bytes. Whatever is at `to` already, even a link to
+// nothing, is an error and stays; `replace: true` replaces the content of a file there.
+pub void|io.IoErr copy_file(str from, str to, bool replace = false): os.file_copy(from, to, replace)
+
 // `caller`: the function that the program called.
 void|io.IoErr written(str caller, str path, str text, ?int mode) {
 	int bits = mode ?? 0

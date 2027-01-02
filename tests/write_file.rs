@@ -9,8 +9,8 @@ use std::sync::OnceLock;
 
 mod dif_command;
 
-/// `w <file|lines> <path> <text> [mode]`, the mode as a decimal number, or `w copy <from> <to>`, then
-/// prints `after`.
+/// `w <file|lines> <path> <text> [mode]`, the mode as a decimal number, or `w <copy|replace> <from>
+/// <to>`, then prints `after`.
 const PROGRAM: &str = r#"use std.io
 use std.os
 
@@ -21,6 +21,8 @@ void|io.IoErr main() {
 		try io.write_lines(args[1], [args[2]], mode: mode)
 	} else if args[0] == "copy" {
 		try io.copy_file(args[1], args[2])
+	} else if args[0] == "replace" {
+		try io.copy_file(args[1], args[2], replace: true)
 	} else {
 		try io.write_file(args[1], args[2], mode: mode)
 	}
@@ -403,11 +405,11 @@ fn test_copy_has_every_byte_of_the_source() {
     let dir = fresh_dir("copy-file-bytes");
     fs::write(dir.join("a"), odd_bytes()).unwrap();
     fs::write(dir.join("empty"), "").unwrap();
-    assert_ok(&sh(&dir, "\"$W\" copy a b && \"$W\" copy empty e"));
+    assert_ok(&sh(&dir, "\"$W\" replace a b && \"$W\" replace empty e"));
     assert!(fs::read(dir.join("b")).unwrap() == odd_bytes());
     assert!(fs::read(dir.join("a")).unwrap() == odd_bytes());
     assert_eq!(read(&dir.join("e")), "");
-    assert_ok(&sh(&dir, "\"$W\" copy empty b"));
+    assert_ok(&sh(&dir, "\"$W\" replace empty b"));
     assert_eq!(read(&dir.join("b")), "");
     assert_eq!(names(&dir), ["a", "b", "e", "empty"]);
 }
@@ -416,8 +418,119 @@ fn test_copy_has_every_byte_of_the_source() {
 fn test_copy_of_100_mb_needs_less_memory_than_the_file() {
     let dir = fresh_dir("copy-file-large");
     let script = "printf start > a; truncate -s 100000000 a; printf end >> a;
-        (ulimit -v 50000; \"$W\" copy a b) && cmp a b; s=$?; rm -f a b; exit $s";
+        (ulimit -v 50000; \"$W\" replace a b) && cmp a b; s=$?; rm -f a b; exit $s";
     assert_ok(&sh(&dir, script));
+}
+
+/// What `io.copy_file` says about a path where something is already.
+fn taken(path: &str) -> String {
+    format!("Other(\"{path}\", \"File exists; replace: true overwrites it\")")
+}
+
+#[test]
+fn test_copy_to_a_new_path_has_bytes_and_mode_of_the_source() {
+    let dir = fresh_dir("copy-new");
+    fs::create_dir(dir.join("d")).unwrap();
+    fs::write(dir.join("a"), odd_bytes()).unwrap();
+    set_mode(&dir.join("a"), 0o754);
+    symlink("a", dir.join("link")).unwrap();
+    let script = "umask 027; \"$W\" copy link b && printf piped | \"$W\" copy /dev/stdin d/p";
+    assert_ok(&sh(&dir, script));
+    assert!(fs::read(dir.join("b")).unwrap() == odd_bytes());
+    assert_eq!(mode(&dir.join("b")), 0o750);
+    assert!(!fs::symlink_metadata(dir.join("b")).unwrap().is_symlink());
+    assert_eq!(read(&dir.join("d/p")), "piped");
+    assert_eq!(names(&dir), ["a", "b", "d", "link"]);
+    assert_eq!(names(&dir.join("d")), ["p"]);
+}
+
+#[test]
+fn test_copy_leaves_whatever_is_at_the_target() {
+    let dir = fresh_dir("copy-taken");
+    fs::create_dir(dir.join("d")).unwrap();
+    for (file, content) in [("a", "new"), ("old", "old"), ("empty", ""), ("same", "new")] {
+        fs::write(dir.join(file), content).unwrap();
+    }
+    symlink("old", dir.join("link")).unwrap();
+    symlink("missing", dir.join("dangling")).unwrap();
+    symlink("loop", dir.join("loop")).unwrap();
+    let before = names(&dir);
+    for to in [
+        "old",
+        "./old",
+        "d/../old",
+        "empty",
+        "same",
+        "d",
+        "d/",
+        "link",
+        "dangling",
+        "loop",
+        "/dev/null",
+    ] {
+        assert_io_error(&sh(&dir, &format!("\"$W\" copy a {to}")), &taken(to));
+        assert_eq!(names(&dir), before, "{to}");
+    }
+    assert_eq!(read(&dir.join("old")), "old");
+    assert_eq!(read(&dir.join("empty")), "");
+    assert_eq!(names(&dir.join("d")), [] as [&str; 0]);
+    for link in ["link", "dangling", "loop"] {
+        let file = fs::symlink_metadata(dir.join(link)).unwrap();
+        assert!(file.is_symlink(), "{link}");
+    }
+    let same = "Other(\"./a\", \"is the same file as the source a\")";
+    assert_io_error(&sh(&dir, "\"$W\" copy a ./a"), same);
+    assert_io_error(&sh(&dir, "\"$W\" copy gone old"), "NotFound(\"gone\")");
+}
+
+#[test]
+fn test_copy_that_fails_leaves_nothing() {
+    let dir = fresh_dir("copy-new-failure");
+    fs::write(dir.join("a"), odd_bytes()).unwrap();
+    fs::create_dir(dir.join("d")).unwrap();
+    let out = sh(&dir, "ulimit -f 40; \"$W\" copy a new");
+    assert_io_error(&out, "Other(\"new\", \"File too large\")");
+    for to in ["no-dir/b", "b/", ""] {
+        let out = sh(&dir, &format!("\"$W\" copy a '{to}'"));
+        assert_io_error(&out, &format!("NotFound(\"{to}\")"));
+    }
+    assert_io_error(
+        &sh(&dir, "\"$W\" copy d new"),
+        "Other(\"d\", \"Is a directory\")",
+    );
+    assert_eq!(names(&dir), ["a", "d"]);
+    if ignores_modes(&dir) {
+        return;
+    }
+    set_mode(&dir.join("d"), 0o555);
+    let out = sh(&dir, "\"$W\" copy a d/b");
+    set_mode(&dir.join("d"), 0o755);
+    assert_io_error(&out, "NoPermission(\"d/b\")");
+    assert_eq!(names(&dir.join("d")), [] as [&str; 0]);
+}
+
+#[test]
+fn test_of_two_copies_at_the_same_time_exactly_one_wins() {
+    let dir = fresh_dir("copy-race");
+    for (file, letter) in [("a", b'a'), ("b", b'b')] {
+        fs::write(dir.join(file), vec![letter; 40_000]).unwrap();
+    }
+    for round in 0..150 {
+        let script = "\"$W\" copy a to 2> said-a & one=$!; \"$W\" copy b to 2> said-b; two=$?; wait $one; echo $? $two";
+        let codes = text(&sh(&dir, script).stdout).replace("after\n", "");
+        let (winner, loser) = match codes.as_str() {
+            "0 1\n" => ("a", "said-b"),
+            "1 0\n" => ("b", "said-a"),
+            _ => panic!("round {round}: {codes}"),
+        };
+        assert!(fs::read(dir.join("to")).unwrap() == fs::read(dir.join(winner)).unwrap());
+        assert_eq!(
+            read(&dir.join(loser)),
+            dif_command::io_error_line(&taken("to"))
+        );
+        fs::remove_file(dir.join("to")).unwrap();
+        assert_eq!(names(&dir), ["a", "b", "said-a", "said-b"]);
+    }
 }
 
 #[test]
@@ -435,12 +548,12 @@ fn test_unreadable_source_is_named_and_the_target_is_kept() {
         ),
     ] {
         for to in ["b", "new", "/dev/null"] {
-            assert_io_error(&sh(&dir, &format!("\"$W\" copy {from} {to}")), error);
+            assert_io_error(&sh(&dir, &format!("\"$W\" replace {from} {to}")), error);
             assert_eq!(names(&dir), ["b", "d"]);
         }
     }
     assert_io_error(
-        &sh(&dir, "\"$W\" copy missing no-dir/b"),
+        &sh(&dir, "\"$W\" replace missing no-dir/b"),
         "NotFound(\"missing\")",
     );
     assert_eq!(read(&dir.join("b")), "old");
@@ -454,7 +567,7 @@ fn test_source_without_read_access_is_refused() {
     }
     fs::write(dir.join("a"), "secret").unwrap();
     set_mode(&dir.join("a"), 0o200);
-    assert_io_error(&sh(&dir, "\"$W\" copy a b"), "NoPermission(\"a\")");
+    assert_io_error(&sh(&dir, "\"$W\" replace a b"), "NoPermission(\"a\")");
     assert_eq!(names(&dir), ["a"]);
 }
 
@@ -473,13 +586,13 @@ fn test_copy_onto_itself_is_refused_under_every_name() {
         ("a", "hard"),
         ("hard", "soft"),
     ] {
-        let out = sh(&dir, &format!("\"$W\" copy {from} {to}"));
+        let out = sh(&dir, &format!("\"$W\" replace {from} {to}"));
         let reason = format!("is the same file as the source {from}");
         assert_io_error(&out, &format!("Other(\"{to}\", \"{reason}\")"));
         assert_eq!(read(&dir.join("a")), "content");
     }
     // a target that is written directly would be emptied first
-    let out = sh(&dir, "\"$W\" copy a /dev/stdout >> a");
+    let out = sh(&dir, "\"$W\" replace a /dev/stdout >> a");
     let reason = "is the same file as the source a";
     assert_io_error(&out, &format!("Other(\"/dev/stdout\", \"{reason}\")"));
     assert_eq!(read(&dir.join("a")), "content");
@@ -493,14 +606,14 @@ fn test_failed_copy_names_the_target_and_leaves_nothing() {
     fs::write(dir.join("b"), "old").unwrap();
     for to in ["b", "new"] {
         // some blocks fit, so the copy fails in the middle
-        let out = sh(&dir, &format!("ulimit -f 40; \"$W\" copy a {to}"));
+        let out = sh(&dir, &format!("ulimit -f 40; \"$W\" replace a {to}"));
         assert_io_error(&out, &format!("Other(\"{to}\", \"File too large\")"));
         assert_eq!(names(&dir), ["a", "b"]);
     }
     assert_eq!(read(&dir.join("b")), "old");
-    let out = sh(&dir, "\"$W\" copy a no-dir/b");
+    let out = sh(&dir, "\"$W\" replace a no-dir/b");
     assert_io_error(&out, "NotFound(\"no-dir/b\")");
-    let out = sh(&dir, "\"$W\" copy a /dev/full");
+    let out = sh(&dir, "\"$W\" replace a /dev/full");
     assert_io_error(&out, "Other(\"/dev/full\", \"No space left on device\")");
 }
 
@@ -513,7 +626,7 @@ fn test_copy_into_a_read_only_folder_is_refused_and_the_target_kept() {
     fs::write(dir.join("a"), "new").unwrap();
     fs::write(dir.join("b"), "old").unwrap();
     set_mode(&dir, 0o555);
-    let out = sh(&dir, "\"$W\" copy a b");
+    let out = sh(&dir, "\"$W\" replace a b");
     set_mode(&dir, 0o755);
     assert_io_error(&out, "NoPermission(\"b\")");
     assert_eq!(read(&dir.join("b")), "old");
@@ -534,7 +647,7 @@ fn test_new_copy_has_the_mode_of_the_source_and_an_old_target_keeps_its_own() {
         let from = format!("a{source:o}");
         fs::write(dir.join(&from), content).unwrap();
         set_mode(&dir.join(&from), source);
-        let script = format!("umask 027; \"$W\" copy {from} n{from} && \"$W\" copy {from} b");
+        let script = format!("umask 027; \"$W\" replace {from} n{from} && \"$W\" replace {from} b");
         assert_ok(&sh(&dir, &script));
         assert_eq!(mode(&dir.join(format!("n{from}"))), copy, "{from}");
         assert_eq!(mode(&dir.join("b")), 0o604);
@@ -552,7 +665,7 @@ fn test_copy_follows_links_and_reads_and_writes_pipes_and_devices() {
     symlink("missing", dir.join("dangling")).unwrap();
     assert_ok(&sh(
         &dir,
-        "\"$W\" copy from to && \"$W\" copy from dangling",
+        "\"$W\" replace from to && \"$W\" replace from dangling",
     ));
     for link in ["from", "to", "dangling"] {
         let file = fs::symlink_metadata(dir.join(link)).unwrap();
@@ -561,12 +674,12 @@ fn test_copy_follows_links_and_reads_and_writes_pipes_and_devices() {
     }
     let out = sh(
         &dir,
-        "printf piped | \"$W\" copy /dev/stdin got && \"$W\" copy a /dev/null",
+        "printf piped | \"$W\" replace /dev/stdin got && \"$W\" replace a /dev/null",
     );
     assert_ok(&out);
     assert_eq!(read(&dir.join("got")), "piped");
-    let out = sh(&dir, "\"$W\" copy a /dev/stdout | cat");
+    let out = sh(&dir, "\"$W\" replace a /dev/stdout | cat");
     assert_eq!(text(&out.stdout), "newafter\n");
-    assert_ok(&sh(&dir, "\"$W\" copy /dev/null target"));
+    assert_ok(&sh(&dir, "\"$W\" replace /dev/null target"));
     assert_eq!(read(&dir.join("target")), "");
 }

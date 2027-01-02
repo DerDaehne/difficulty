@@ -1,0 +1,3 @@
+err(IoErr.Other("taken.txt", "File exists; replace: true overwrites it"))
+old
+["new", "new"]

@@ -4769,7 +4769,7 @@ void|io.IoErr main(): print(try io.read_file("no-such.txt"))
 | `?str\|io.IoErr io.read_line()` | die nächste Zeile von stdin wie bei `lines()`; `ok(none)` am Ende der Eingabe, `err(IoErr.InvalidUtf8("<stdin>"))` bei ungültigem UTF-8 | ändert die Eingabe |
 | `str\|io.IoErr io.read_file(str path)` | der ganze Inhalt der Datei | |
 | `void\|io.IoErr io.write_file(str path, str text, ?int mode = none)` | legt die Datei an oder ersetzt ihren Inhalt ganz durch die Bytes von `text`, oder gar nicht (siehe „Schreiben“ unten); `mode` setzt ihre Rechte (siehe „Rechte“ unten) | ändert die Datei |
-| `void\|io.IoErr io.copy_file(str from, str to)` | legt `to` mit den Bytes von `from` an oder ersetzt den Inhalt ganz durch sie, oder gar nicht (siehe „Schreiben“ und „Kopieren“ unten); der Inhalt muss kein UTF-8 sein | ändert die Datei `to` |
+| `void\|io.IoErr io.copy_file(str from, str to, bool replace = false)` | legt `to` mit den Bytes von `from` an, oder gar nicht; was es dort schon gibt, bleibt, außer mit `replace: true` (siehe „Schreiben“ und „Kopieren“ unten); der Inhalt muss kein UTF-8 sein | ändert die Datei `to` |
 | `[]str\|io.IoErr io.read_lines(str path)` | die Zeilen der Datei nach der Regel von `lines()`: ohne `\n`, ein `\r` direkt vor dem Zeilenende entfällt (auch in der letzten Zeile), eine letzte Zeile ohne `\n` zählt, eine leere Datei gibt `[]`; Fehler wie `read_file` (ungültiges UTF-8 ist `IoErr.InvalidUtf8(path)`) | |
 | `void\|io.IoErr io.write_lines(str path, []str lines, ?int mode = none)` | schreibt jede Zeile gefolgt von `\n` (auch die letzte; eine leere Liste gibt eine leere Datei); sonst wie `write_file`; ein `\n` im Text einer Zeile bleibt, die Datei hat dann mehr Zeilen | ändert die Datei |
 | `void io.eprint(text T x)` | schreibt `"{x}"` und einen Zeilenumbruch auf stderr | ändert stderr |
@@ -4797,7 +4797,7 @@ void|io.IoErr main() {
 
 `io.read_line`, `io.write_file`, `io.copy_file`, `io.write_lines`, `io.eprint`, `io.write`, `os.cache_dir` und `os.exit` haben eine Wirkung (R13); `io.read_file`, `io.read_lines`, `os.args` und `os.env` nicht: ihr Ergebnis wird verwendet. Der Fehler `io.IoErr.NotFound(path)` entsteht, wenn die Datei fehlt, `NoPermission(path)`, wenn das Betriebssystem den Zugriff verweigert, `InvalidUtf8(path)`, wenn der Inhalt kein gültiges UTF-8 ist, sonst `Other(path, reason)`.
 
-**Schreiben.** Scheitern `io.write_file`, `io.copy_file` oder `io.write_lines` an einer Datei, steht ihr alter Inhalt unverändert da, und es entsteht keine neue Datei; `reason` ist der Grund des ersten Fehlschlags.
+**Schreiben.** `write_file` und `write_lines` ersetzen eine vorhandene Datei ohne Option: dieselbe Datei neu zu schreiben (Einstellungen, ein Zwischenstand, ein Bericht) ist ihr gewöhnlicher Gebrauch, und das Programm kennt den Inhalt. `copy_file` ersetzt nur mit `replace: true`. Scheitern `io.write_file`, `io.copy_file` oder `io.write_lines` an einer Datei, steht ihr alter Inhalt unverändert da, und es entsteht keine neue Datei; `reason` ist der Grund des ersten Fehlschlags.
 
 - **Ganz oder gar nicht.** Ist das Ziel eine reguläre Datei oder fehlt es, wird eine neue Datei `.dif-tmp.…` im selben Ordner geschrieben (eine vorhandene wird nie angefasst), auf die Platte gewartet (`fsync`) und dann über das Ziel umbenannt. Scheitert ein Schritt, wird die neue Datei gelöscht; nur ein von außen beendetes Programm kann sie hinterlassen. Lässt sich eine vorhandene Datei so nicht ersetzen (Ordner ohne Schreibrecht, fremde Datei in einem Ordner wie `/tmp`, einzeln eingehängte Datei), ist das ein Fehler; es wird nicht ersatzweise direkt geschrieben.
 - **Direkt geschrieben** wird alles andere: Geräte, Pipes, Ordner, ein leerer Pfad, ein Pfad mit `/` am Ende, Dateien von procfs, sysfs und cgroupfs und was über einen Link in `/proc` führt (`/dev/stdout`, auch in eine Datei umgeleitet). Ein Fehlschlag kann dort einen Teil geschrieben haben.
@@ -4822,7 +4822,13 @@ main.dif:4:47: error[R29]: `600` is a decimal number here, which is the mode 0o1
 
 - **Grenze der Dateigröße** (`ulimit -f`): sie ergibt `Other(path, "File too large")`, das Programm wird dabei nicht vom Signal `SIGXFSZ` beendet.
 
-**Kopieren.** `io.copy_file(from, to)` liest und schreibt in Stücken, die Datei steht nie ganz im Speicher. Links wird auf beiden Seiten gefolgt. Der Fehler nennt den Pfad, an dem es scheiterte: `from`, wenn sich die Quelle nicht öffnen oder lesen lässt (ein Ordner ist `Other`), sonst `to`; die Quelle wird zuerst geöffnet. Sind beide dieselbe Datei, auch über symbolische oder harte Links, bleibt sie unverändert, und der Fehler ist `Other(to, "is the same file as the source <from>")`.
+**Kopieren.** `io.copy_file(from, to)` liest und schreibt in Stücken, die Datei steht nie ganz im Speicher. Einem Link `from` wird gefolgt.
+
+- **Nichts wird überschrieben.** Gibt es `to`, bleibt es, wie es ist, und der Fehler ist `Other(to, "File exists; replace: true overwrites it")`: bei einer Datei mit demselben Inhalt, einem Ordner, einem Gerät und einem Link, auch wenn dessen Ziel fehlt. Die Kopie entsteht als `.dif-tmp.…` im selben Ordner und bekommt ihren Namen wie bei `fs.rename` (§4.6a) in einem Schritt, der scheitert, wenn es ihn gibt; zwischen Prüfen und Anlegen liegt keine Lücke, und von zwei gleichzeitigen Kopien gelingt genau eine. Kann das Dateisystem beides nicht, wird `to` selbst neu angelegt (`O_EXCL`) und gelöscht, wenn das Schreiben scheitert; nur dort sieht ein anderes Programm die halbe Datei.
+- **`replace: true`** ersetzt den Inhalt nach den Regeln von „Schreiben“; einem Link `to` wird dann gefolgt.
+- **Alte Aufrufe.** Bis 0.3.0 überschrieb `io.copy_file(from, to)`. Der Aufruf ist heute so gültig wie damals und nichts am Programm zeigt, für welche Fassung er geschrieben wurde: darum gibt es keine Meldung und keinen Fix beim Übersetzen, sondern den Fehler zur Laufzeit, der die Option nennt.
+
+Der Fehler nennt den Pfad, an dem es scheiterte: `from`, wenn sich die Quelle nicht öffnen oder lesen lässt (ein Ordner ist `Other`), sonst `to`; die Quelle wird zuerst geöffnet. Sind beide dieselbe Datei, auch über symbolische oder harte Links, bleibt sie unverändert, und der Fehler ist `Other(to, "is the same file as the source <from>")`.
 
 **Cache-Ordner.** `os.cache_dir(app)` liefert `$XDG_CACHE_HOME/<app>`, wenn die Variable ein absoluter Pfad ist, sonst `$HOME/.cache/<app>`. Fehlende Ordner auf dem Weg dorthin legt der Aufruf an, nur für den Nutzer zugänglich (`0700`); vorhandene behalten Rechte und Inhalt. Fehler:
 

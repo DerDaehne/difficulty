@@ -358,7 +358,7 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
 - **C (R17).** `extern "math.h" {`, lines like `f64 cbrt(f64 x)`, `}`: numbers and `bool`; C's `int long size_t` are
   `c.int c.long c.size` from `use std.c`, see `dif doc c`.
 - **`use std.io` (R16)**: `io.lines()` only as `for str l in try io.lines()`;
-  `io.`: `read_line() read_file(p) write_file(p, s, mode: 0o600) copy_file(p, q) read_lines(p) write_lines(p, ls) eprint(x)`,
+  `io.`: `read_line() read_file(p) write_file(p, s, mode: 0o600) copy_file(p, q, replace: true) read_lines(p) write_lines(p, ls) eprint(x)`,
   `write(x)`: `print` without the line end. Errors are `io.IoErr`, also of `fs` and `os`:
   `NotFound(path) NoPermission(path) InvalidUtf8(path) Other(path, reason)`.
 - **Text (R28).** `[1, 2]`, `["a"]`, `{"k": 1}`, `['a']`: `str` and `rune` inside are quoted;

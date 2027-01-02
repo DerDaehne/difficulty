@@ -49,6 +49,10 @@ you; what is left, the compiler reports with a hint.
   132 for 100 degrees, because `9 / 5` was calculated as `int`; now it is 212. The same holds for `9 / 5 * celsius`,
   `half == 1 / 2`, `x *= 1 / 2`, `[half, 1 / 2]` and `9 / 5 * 1.0`. If you want the whole number, calculate it in an `int`
   variable first. An `int` variable next to an `f64` is an error as before.
+- **Results change** without a message when you compile: `io.copy_file(from, to)` no longer overwrites. If `to` is there, it stays
+  and the call gives the error `File exists; replace: true overwrites it`. To overwrite as before, write
+  `io.copy_file(from, to, replace: true)`. `dif fix` cannot do this for you: the old call is still valid, and nothing in a
+  program says which of the two it means.
 - `dif fmt` writes some functions shorter than before (see below), so `dif fmt --check` may fail until you run `dif fmt` once.
 
 **The language**
@@ -104,6 +108,8 @@ you; what is left, the compiler reports with a hint.
 - `io.write_file` and `io.write_lines` set who may read and write the file: `io.write_file("key", key, mode: 0o600)`. Nobody else
   can read it at any moment, not even while it is written. `mode: 644` is an error, and `dif fix` writes `0o644`. `fs.info` tells
   the mode of a file: `info.mode == 0o600`.
+- `io.copy_file` never overwrites anything unless you write `replace: true`, not even a file that another program makes at the
+  same moment.
 
 **Messages**
 

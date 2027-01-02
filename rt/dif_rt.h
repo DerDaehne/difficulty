@@ -2113,7 +2113,7 @@ DIF_FN(int, dif_write_all, (int fd, const char *p, int64_t n)) {
 }
 // what gets written: `text`, or with fd >= 0 everything that can be read from fd
 // `mode`: what the file gets, or -1: an old file keeps its own, a new one gets new_mode less the umask
-typedef struct { dif_str text; int fd; mode_t new_mode; int mode; bool read_failed; } dif_source;
+typedef struct { dif_str text; int fd; mode_t new_mode; int mode; bool only_new, read_failed; } dif_source;
 DIF_FN(int, dif_write_source, (int fd, dif_source *from)) {
     if (from->fd < 0) return dif_write_all(fd, from->text.p, from->text.n);
     char part[16384];
@@ -2214,26 +2214,76 @@ DIF_FN(int, dif_tmp_fill, (int fd, dif_source *from, const struct stat *old)) {
     if (!err && fsync(fd) != 0) err = errno;
     return err;
 }
+// makes tmp[PATH_MAX] with all of the content, or nothing
+DIF_FN(int, dif_tmp_make, (const char *file, mode_t mode, dif_source *from, const struct stat *old, char *tmp)) {
+    int fd;
+    int err = dif_tmp_open(file, mode, tmp, &fd);
+    if (err) return err;
+    err = dif_tmp_fill(fd, from, old);
+    if (close(fd) != 0 && !err) err = errno;
+    if (err) unlink(tmp);
+    return err;
+}
 DIF_FN(int, dif_write_replace, (const char *file, dif_source *from)) {
     struct stat old;
     bool exists;
     int err = dif_writable(file, &old, &exists);
     if (err) return err;
     char tmp[PATH_MAX];
-    int fd;
     // private until it has its mode
-    err = dif_tmp_open(file, exists || from->mode >= 0 ? 0600 : from->new_mode, tmp, &fd);
-    if (err) return err;
-    err = dif_tmp_fill(fd, from, exists ? &old : NULL);
+    mode_t mode = exists || from->mode >= 0 ? 0600 : from->new_mode;
+    err = dif_tmp_make(file, mode, from, exists ? &old : NULL, tmp);
+    if (err || rename(tmp, file) == 0) return err;
+    err = errno;
+    unlink(tmp);
+    return err;
+}
+// Renames, but never over an existing `to`: no moment lies between the test and the act.
+// Returns 0, an errno, or -1 where the file system offers no such act.
+DIF_FN(int, dif_rename_new, (const char *from, const char *to)) {
+#ifdef SYS_renameat2
+    const unsigned no_replace = 1; // RENAME_NOREPLACE
+    if (syscall(SYS_renameat2, AT_FDCWD, from, AT_FDCWD, to, no_replace) == 0) return 0;
+    if (errno != EINVAL && errno != ENOSYS) return errno;
+#endif
+    // a second name for the file, which also fails if `to` exists; then the first one goes
+    if (linkat(AT_FDCWD, from, AT_FDCWD, to, 0) != 0) return errno == EPERM || errno == EOPNOTSUPP ? -1 : errno;
+    if (unlink(from) == 0) return 0;
+    int err = errno;
+    unlink(to);
+    return err;
+}
+// for a file system that cannot give a file its name without the risk of overwriting: `file` is
+// there from the start, and goes again if the copy fails
+DIF_FN(int, dif_copy_exclusive, (const char *tmp, const char *file, mode_t mode)) {
+    dif_source from = {.fd = open(tmp, O_RDONLY), .mode = -1};
+    if (from.fd < 0) return errno;
+    int fd = open(file, O_WRONLY | O_CREAT | O_EXCL, mode);
+    int err = fd < 0 ? errno : dif_tmp_fill(fd, &from, NULL);
+    close(from.fd);
+    if (fd < 0) return err;
     if (close(fd) != 0 && !err) err = errno;
-    if (!err && rename(tmp, file) != 0) err = errno;
-    if (err) unlink(tmp);
+    if (err) unlink(file);
+    return err;
+}
+// EEXIST if anything has this path, a link to nothing too
+DIF_FN(int, dif_write_new, (const char *file, dif_source *from)) {
+    struct stat st;
+    // only saves the work: what gives the file its name decides
+    if (lstat(file, &st) == 0) return EEXIST;
+    char tmp[PATH_MAX];
+    int err = dif_tmp_make(file, from->new_mode, from, NULL, tmp);
+    if (err) return err;
+    err = dif_rename_new(tmp, file);
+    if (err < 0) err = dif_copy_exclusive(tmp, file, from->new_mode);
+    unlink(tmp); // gone already if it was renamed
     return err;
 }
 DIF_FN(int, dif_write_follow, (const char *path, dif_source *from)) {
     char file[PATH_MAX];
     size_t n = strlen(path);
     if (n >= sizeof file) return ENAMETOOLONG;
+    if (from->only_new) return dif_write_new(path, from);
     memcpy(file, path, n + 1);
     bool replace;
     int err = dif_follow(file, &replace);
@@ -2280,8 +2330,8 @@ DIF_FN(bool, dif_same_file, (dif_str path, const struct stat *st)) {
     free(z);
     return same;
 }
-// copy_file(from, to): the bytes of `from`, written like write_file
-DIF_FN(bool, dif_io_copy_file, (dif_str from, dif_str to, dif_ioerr *e)) {
+// the bytes of `from`; with `replace` written like a text, else only where nothing is
+DIF_FN(bool, dif_os_file_copy, (dif_str from, dif_str to, bool replace, dif_ioerr *e)) {
     struct stat st;
     int fd;
     int err = dif_source_open(from, &fd, &st);
@@ -2292,9 +2342,10 @@ DIF_FN(bool, dif_io_copy_file, (dif_str from, dif_str to, dif_ioerr *e)) {
         *e = (dif_ioerr){DIF_IO_OTHER, dif_str_inc(to), dif_cat(DIF_S("is the same file as the source "), from)};
         return false;
     }
-    dif_source source = {.fd = fd, .new_mode = st.st_mode & 0777, .mode = -1};
+    dif_source source = {.fd = fd, .new_mode = st.st_mode & 0777, .mode = -1, .only_new = !replace};
     err = dif_write_path(to, &source);
     close(fd);
+    if (err == EEXIST) return dif_ioerr_set(e, DIF_IO_OTHER, to, "File exists; replace: true overwrites it"), false;
     return !err || (dif_ioerr_errno(e, source.read_failed ? from : to, err), false);
 }
 // One shared stream: lines() and read_line() both call this. A line ends at \n (a \r before
@@ -2500,21 +2551,6 @@ DIF_FN(bool, dif_os_fs_remove, (dif_str path, dif_ioerr *e)) {
     int err = !z ? EINVAL : remove(z) != 0 ? errno : 0;
     free(z);
     return !err || (dif_ioerr_errno(e, path, err), false);
-}
-// Renames, but never over an existing `to`: no moment lies between the test and the act.
-// Returns 0, an errno, or -1 where the file system offers no such act.
-DIF_FN(int, dif_rename_new, (const char *from, const char *to)) {
-#ifdef SYS_renameat2
-    const unsigned no_replace = 1; // RENAME_NOREPLACE
-    if (syscall(SYS_renameat2, AT_FDCWD, from, AT_FDCWD, to, no_replace) == 0) return 0;
-    if (errno != EINVAL && errno != ENOSYS) return errno;
-#endif
-    // a second name for the file, which also fails if `to` exists; then the first one goes
-    if (linkat(AT_FDCWD, from, AT_FDCWD, to, 0) != 0) return errno == EPERM || errno == EOPNOTSUPP ? -1 : errno;
-    if (unlink(from) == 0) return 0;
-    int err = errno;
-    unlink(to);
-    return err;
 }
 DIF_FN(bool, dif_os_fs_rename, (dif_str from, dif_str to, dif_ioerr *e)) {
     char *a = dif_cpath(from), *b = dif_cpath(to);
