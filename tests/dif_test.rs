@@ -393,11 +393,16 @@ fn names_are_escaped_blank_output_lines_are_bare_and_build_cleans_up() {
 #[test]
 fn example_programs_pass_their_tests() {
     let d = Dir::new("examples-test");
-    for (name, n) in [("wordcount", 2), ("textparser", 3), ("lager", 1)] {
+    let counts = [
+        ("wordcount", 4, "2 examples"),
+        ("textparser", 5, "2 examples"),
+        ("lager", 2, "1 example"),
+    ];
+    for (name, n, examples) in counts {
         let path = format!("{}/examples/{name}.dif", env!("CARGO_MANIFEST_DIR"));
         let (out, _, code) = d.dif(&["test", &path]);
         assert!(
-            out.ends_with(&format!("test result: {n} passed, 0 failed\n")),
+            out.ends_with(&format!("test result: {n} passed, 0 failed ({examples})\n")),
             "{out}"
         );
         assert_eq!(code, 0);
@@ -511,7 +516,10 @@ fn assert_panic_failures_in_json() {
     let want =
         format!("\"failure\":{{\"kind\":\"panics\",\"line\":{l},\"column\":2,\"offset\":{o},");
     assert!(json.contains(&want), "{json}");
-    assert!(json.ends_with("\"passed\":2,\"failed\":4}\n"), "{json}");
+    assert!(
+        json.ends_with("\"passed\":2,\"failed\":4,\"examples\":0}\n"),
+        "{json}"
+    );
 }
 
 /// The test binary of `src`, built as the gate builds programs (`DIF_SAN=1`: with AddressSanitizer

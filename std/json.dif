@@ -81,6 +81,7 @@ pub T|Err decode[T](str text) {
 }
 
 // Writes a value as JSON, without blanks: `json.encode(user)`.
+// encode(["a", "b"]) == "[\"a\",\"b\"]"
 pub str encode[T](T value) {
 	str out = ""
 	put(mut out, value)

@@ -272,14 +272,12 @@ literal panics with a message containing `text` (not empty); the test goes on.
 `try` in a test fails it with `try failed: …`.
 
 `dif test [path] [filter]` runs each test in its own process; `path`: file or
-folder (default `.`), `filter`: part of the name. Exit code 0 all passed, 1 one failed or none ran, 2 does not compile.
+folder (default `.`), `filter`: part of the name. Exit code: 0 all passed, 1 not, 2 does not compile.
+A line `// f(1) == 2` directly above `f` is an example, checked like a test: one call, one value.
 
 ```dif test
+// add(2, 3) == 5
 int add(int a, int b): a + b
-
-test "addition" {
-	assert(add(2, 3) == 5)
-}
 
 test "wrong sum" {
 	int a = 2
@@ -288,10 +286,10 @@ test "wrong sum" {
 ```
 
 ```
-FAIL main.dif:7 test "wrong sum"
-    main.dif:9:2: assertion failed: a + 2 == 5
+FAIL main.dif:4 test "wrong sum"
+    main.dif:6:2: assertion failed: a + 2 == 5
         a + 2 = 4
-test result: 1 passed, 1 failed
+test result: 1 passed, 1 failed (1 example)
 ```
 
 ## Part 2c: numbers, text, lists, maps, `io`

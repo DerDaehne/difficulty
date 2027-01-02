@@ -91,7 +91,7 @@ str|Trouble read_answer(str text) {
 	return first.message.content
 }
 
-// "move 3" becomes Move(3).
+// parse("move 3") == Move(3)
 Command|Trouble parse(str line) {
 	[]str words = line.trim().split(" ")
 	str rest = words.slice(1).join(" ")

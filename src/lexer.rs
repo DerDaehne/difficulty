@@ -121,15 +121,17 @@ pub(crate) fn is_decimal(written: &str) -> bool {
 }
 
 pub fn lex(src: &str) -> (Vec<Token>, Vec<Diag>) {
-    let mut lx = Lexer::new(
-        src,
-        Pos {
-            line: 1,
-            col: 1,
-            offset: 0,
-        },
-        false,
-    );
+    let start = Pos {
+        line: 1,
+        col: 1,
+        offset: 0,
+    };
+    lex_at(src, start)
+}
+
+/// `src` is the part of a file that starts at `start`.
+pub(crate) fn lex_at(src: &str, start: Pos) -> (Vec<Token>, Vec<Diag>) {
+    let mut lx = Lexer::new(src, start, false);
     lx.run();
     (lx.toks, lx.diags)
 }

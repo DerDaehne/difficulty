@@ -72,10 +72,10 @@ fn tutorial_programs_answer_the_typed_lines() {
 
 #[test]
 fn tutorial_tests_pass() {
-    for (chapter, passed) in [("5", 4), ("6", 4), ("7", 4), ("8", 4), ("9", 8)] {
+    for (chapter, passed) in [("5", 5), ("6", 5), ("7", 5), ("8", 5), ("9", 9)] {
         let folder = program_folder(chapter);
         let result = output(&folder, &["test"], Stdio::null());
-        let expected = format!("test result: {passed} passed, 0 failed\n");
+        let expected = format!("test result: {passed} passed, 0 failed (1 example)\n");
         assert_eq!(result, expected, "{chapter}");
     }
 }

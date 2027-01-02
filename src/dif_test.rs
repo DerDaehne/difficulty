@@ -199,6 +199,8 @@ pub fn run(
 
     let failed = results.iter().filter(|r| r.is_err()).count();
     let passed = results.len() - failed;
+    let is_example = |&&(i, k): &&(usize, usize)| units[i].tests[k].is_example;
+    let examples = jobs.iter().filter(is_example).count();
     let mut out = String::new();
     if json {
         out.push_str("{\"tests\":[");
@@ -208,7 +210,8 @@ pub fn run(
                 out.push(',');
             }
             out.push_str(&format!(
-                "{{\"file\":{},\"line\":{},\"name\":{},\"status\":\"{}\"",
+                "{{\"kind\":\"{}\",\"file\":{},\"line\":{},\"name\":{},\"status\":\"{}\"",
+                if t.is_example { "example" } else { "test" },
                 json_str(&u.file),
                 t.line,
                 json_str(&t.name),
@@ -219,13 +222,15 @@ pub fn run(
             }
             out.push('}');
         }
-        out.push_str(&format!("],\"passed\":{passed},\"failed\":{failed}}}\n"));
+        out.push_str(&format!(
+            "],\"passed\":{passed},\"failed\":{failed},\"examples\":{examples}}}\n"
+        ));
     } else if let Some(look) = Stream::Out.look() {
         let mut text = Text::new(look);
         for (&(i, k), r) in jobs.iter().zip(&results) {
             put_result(&mut text, &units[i], k, r, all);
         }
-        put_totals(&mut text, passed, failed, started.elapsed());
+        put_totals(&mut text, passed, failed, examples, started.elapsed());
         term::print(Stream::Out, text);
     } else {
         for (&(i, k), r) in jobs.iter().zip(&results) {
@@ -256,7 +261,13 @@ pub fn run(
                 }
             }
         }
-        out.push_str(&format!("test result: {passed} passed, {failed} failed\n"));
+        let of_them = match examples {
+            0 => String::new(),
+            n => format!(" ({})", term::count(n, "example")),
+        };
+        out.push_str(&format!(
+            "test result: {passed} passed, {failed} failed{of_them}\n"
+        ));
     }
     print!("{out}");
     Ok(if failed == 0 {
@@ -269,11 +280,19 @@ pub fn run(
 /// `math.dif:3 test "addition"`, or shorter without the line.
 fn title(u: &Unit, k: usize, has_line: bool) -> String {
     let t = &u.tests[k];
-    let name = escape(&t.name);
-    if has_line {
-        format!("{}:{} test \"{name}\"", u.file, t.line)
-    } else {
-        format!("{} \"{name}\"", u.file)
+    let name = shown_name(t);
+    match (has_line, t.is_example) {
+        (false, _) => format!("{} {name}", u.file),
+        (true, true) => format!("{}:{} example {name}", u.file, t.line),
+        (true, false) => format!("{}:{} test {name}", u.file, t.line),
+    }
+}
+
+/// An example is code, a test name a text.
+fn shown_name(t: &TestMeta) -> String {
+    match t.is_example {
+        true => format!("`{}`", t.name),
+        false => format!("\"{}\"", escape(&t.name)),
     }
 }
 
@@ -284,7 +303,7 @@ fn put_result(text: &mut Text, u: &Unit, k: usize, result: &Outcome, all: bool) 
         return;
     }
     text.mark(result.is_ok())
-        .put(Style::Strong, &format!("\"{}\"", escape(&t.name)))
+        .put(Style::Strong, &shown_name(t))
         .put(Style::Plain, "  ")
         .put(Style::Place, &format!("{}:{}", u.file, t.line))
         .end_line();
@@ -294,12 +313,15 @@ fn put_result(text: &mut Text, u: &Unit, k: usize, result: &Outcome, all: bool) 
     }
 }
 
-fn put_totals(text: &mut Text, passed: usize, failed: usize, time: Duration) {
+fn put_totals(text: &mut Text, passed: usize, failed: usize, examples: usize, time: Duration) {
     let mut facts = Vec::new();
     if failed > 0 {
         facts.push((Style::Bad, format!("{failed} failed")));
     }
     facts.push(plain(format!("{passed} passed")));
+    if examples > 0 {
+        facts.push(plain(term::count(examples, "example")));
+    }
     facts.push(plain(status_line::seconds(time, 2)));
     text.mark(failed == 0).facts(&facts).end_line();
 }

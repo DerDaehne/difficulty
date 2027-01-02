@@ -19,7 +19,7 @@ Stand: 2026-11-22 · Status: Entwurf, alle Grundsatzentscheidungen getroffen (§
 | **Backend** | C11 → System-C-Compiler (gcc/clang). Schnell wie C, Binaries in KB statt MB. |
 | **C-Bibliotheken** | Header direkt importieren (`use c "sqlite3.h"`), `.so`/`.dll` linken oder zur Laufzeit laden, C-Quellen mitbauen. |
 | **Speicher** | Wertsemantik + Referenzzählung + Copy-on-Write. Kein GC, keine Lifetimes, kein Borrow-Checker. |
-| **Testen** | `test`-Blöcke in der Sprache; `dif test` mit Prozess-Isolation und Doc-Tests. |
+| **Testen** | `test`-Blöcke in der Sprache; `dif test` mit Prozess-Isolation prüft sie und die Beispiele in Kommentaren. |
 | **Compiler** | In Rust, ein einzelnes Binary `dif`, zunächst ohne Crate-Abhängigkeiten. |
 | **Dateien** | `.dif` |
 
@@ -187,7 +187,7 @@ void main() {
 
 - Anweisungen enden am Zeilenende, keine Semikolons. Ein Rumpf steht in `{}` oder, wenn er eine Anweisung ist, hinter `:` in derselben Zeile; Klammern um Bedingungen nicht (`if (x > 0)` kompiliert trotzdem, `dif fmt` entfernt sie).
 - Explizites `return`. Kein Top-Level-Code: ein Programm besteht aus Deklarationen und `void main()`.
-- Kommentare nur `//`; der `//`-Block direkt über einer Deklaration ist ihre Dokumentation (wird von `dif doc` gelesen und als Doc-Tests ausgeführt).
+- Kommentare nur `//`; der `//`-Block direkt über einer Deklaration ist ihre Dokumentation (wird von `dif doc` gelesen; `dif test` prüft die Beispiele darin, `// worth(3, 2.5) == 7.5`).
 - Präzedenz wie C, mit drei Korrekturen: Bit-Operatoren binden stärker als Vergleiche (C-Falle `x & 1 == 0`), eine Kette `1 <= row <= rows` vergleicht jedes Paar (nur in eine Richtung, der mittlere Wert läuft einmal), `&&` und `||` gemischt nur mit Klammern. `try` bindet wie ein Vorzeichen (`try a + try b`), `or` gehört zum `try` davor, `??` bindet am schwächsten.
 - Eine Anweisung läuft in der nächsten Zeile weiter, wenn die Zeile mit einem Operator oder `,` endet, die nächste mit `.` beginnt oder man innerhalb von `( … )` bzw. `[ … ]` ist. `\{` schreibt eine wörtliche Klammer in einen String. Genaue Regeln: docs/spec.md §1.
 - Ein Zeichen hat eine Lesart: `|` und `||` heißen „oder“, darum ist `str|Err` ein `str` oder ein `Err`, und `!` heißt nur „nicht“. Die Tabelle zum Vorlesen steht in `docs/spec.md` §1.6.
@@ -395,7 +395,7 @@ FAIL math.dif:10 test "addition"
     assert(add(2, 3) == 6)
            add(2, 3) = 5
 ok   math.dif:15 test "index außerhalb"
-ok   math.dif:3  doc-test add
+ok   math.dif:3  example `add(2, 3) == 5`
 1 of 3 tests failed
 ```
 
@@ -405,7 +405,7 @@ ok   math.dif:3  doc-test add
 | `assert(cond)` | dasselbe Wort wie im Programm: eine Hilfsfunktion für Tests prüft damit auch; zeigt bei Fehlschlag die Werte der Teilausdrücke |
 | `assert_panic("text", () { … })` | besteht nur, wenn die Panic-**Meldung** des Blocks den Text enthält (nie gegen den Quelltext); der Block läuft in einem Kindprozess, der Test danach weiter |
 | `dif test [pfad] [filter] [--all] [--json]` | jeder Test in eigenem Kindprozess: Panics, Segfaults in C-Code und Timeouts treffen nur diesen Test; parallel per Default (keine veränderlichen Globalen → nichts geteilt) |
-| Doc-Tests | Codeblöcke im `//`-Block über einer Deklaration und in Markdown (`llms.txt`, `docs/`) laufen als Tests, in drei Arten: ` ```dif ` ist ein ganzes Modul, ` ```dif snippet ` wird in `void main()` eingebettet, ` ```dif error R13 ` erwartet genau diese Diagnose. Doku kann nicht veralten |
+| Beispiele | Eine Zeile `// worth(3, 2.5) == 7.5` direkt über einer Funktion prüft `dif test` (fertig, Spec R18): eine Zeile, ein Aufruf, ein Wert, alles andere ist ein `test`. Codeblöcke in Markdown (`llms.txt`, `docs/`) laufen in den Tests des Compilers, in drei Arten: ` ```dif ` ist ein ganzes Modul, ` ```dif snippet ` wird in `void main()` eingebettet, ` ```dif error R13 ` erwartet genau diese Diagnose. Doku kann nicht veralten |
 
 Später: Tests mit zufälligen Eingaben. Testabdeckung, Speicherprüfung und Benchmarks bekommen keine eigenen Schalter und keine Syntax, dafür gibt es die Werkzeuge des C-Compilers.
 
@@ -1085,7 +1085,7 @@ Wann wir neu entscheiden: Wenn `dif run` auch mit diesem Umbau (§6.1) über 500
 | `dif run f.dif [args]` | kompilieren und ausführen |
 | `dif build f.dif -o out [--static]` | natives Binary |
 | `dif check f.dif [--json]` | Parse + Typprüfung ohne C-Compiler-Lauf |
-| `dif test [pfad] [filter] [--all] [--json]` | Tests inkl. Doc-Tests |
+| `dif test [pfad] [filter] [--all] [--json]` | Tests und Beispiele |
 | `dif fmt [--check]` | kanonische Form |
 | `dif fix f.dif` | wendet maschinenlesbare Fix-its an |
 | `dif doc <symbol>` | **da:** Signatur und Doku der eingebauten Typen und der Standardbibliothek (Spec §0.3d). **Geplant:** eigene Module des Programms und importierte C-Header: `dif doc sqlite3.open` |
@@ -1164,7 +1164,7 @@ Diagnosen für typisches Vorwissen greifen vor dem generischen Parserfehler, vie
 | Stille Kürzung bei Konvertierungen | verlustbehaftete Konvertierung nur über benannte Funktionen |
 | Shadowing-Verwechslungen | kein Shadowing |
 | Folgefehler-Lawinen | höchstens ein Folgefehler pro Ursache |
-| Doku driftet von der Implementierung weg | Doc-Tests für den `//`-Block, `llms.txt` und Spec |
+| Doku driftet von der Implementierung weg | Geprüfte Beispiele im `//`-Block, geprüfte Codeblöcke in `llms.txt` und Spec |
 | Doku passt nicht zur installierten Version | `dif llms`, `dif version` nennt die Spec-Version |
 | Lifetime-/Borrow-Checker-Schleifen (Rust) | Wertsemantik statt Referenzen |
 | C-Bibliothek nutzen heißt Prototypen abtippen | `use c "x.h"` |
@@ -1213,7 +1213,7 @@ Makros · Klassen, Vererbung, Objekte · Exceptions · Operator-Überladung (v0)
 | v0.2 | M5 „C-Nachbar“ | `use "x.h"` (eine Zeile wie `#include`; Linken, Quellen, Präfixe, Freigeber und `rename snake` stehen in `dif.build`), C-Quellen; kein Zeigertyp im Quelltext: der Import bildet `T *` auf Griff bzw. `?Griff`, `mut T` (Ausgabeparameter), `[]T` (Zeiger und Länge) oder `?c.str` ab, was so nicht geht, wird nicht importiert und läuft über ein C-Stück; Callbacks mit Kontext nur als Parameterpaar `(Funktion, mut Kontext)`; `f32` (Regeln wie R29); Freigeber auch für C-structs, die Ressourcen sind (`Font`, `Texture2D`); Wiederausfuhr `pub use rl.Color` |
 | v0.3 | M7 „UI“ | rekta-Modul mit der Oberfläche als Baum aus Werten (`ui.column([ui.label("Today"), …])`, vergleichbar in Tests) statt Builder-Griff und Block-Argument |
 | v0.4 | M8 „Selbst geschrieben“ | die std und danach der Compiler in difficulty; erste Probe ist der Lexer |
-| später | M6 „Werkzeugkasten“ | Doc-Tests (aus dem `//`-Block über der Deklaration), `doc` für eigene Module und C-Header (`doc` für die Standardbibliothek und `llms` sind da), `explain` |
+| später | M6 „Werkzeugkasten“ | `doc` für eigene Module und C-Header (`doc` für die Standardbibliothek und `llms` sind da), `explain` |
 | später | – | Listen parallel abarbeiten: `xs.par_map(f)` (§4.9) |
 
 **Gestrichen am 2026-12-31** (Entscheidung des Menschen; Ziele bleiben Tempo, einfache Handhabung auch für Menschen und Eleganz): Kanäle, Tasks, geteilte Werte und eigene Thread-Verwaltung · C-Bibliotheken erst zur Laufzeit laden, `dif bindgen` · dif-Code als `.so`/`.dll` für andere Sprachen · deutsche Compiler-Meldungen · eigene Schalter für Testabdeckung und Speicherprüfung, Benchmarks in der Sprache · unveränderte Tests überspringen, Dateien im Speicher für Tests · Zed-Erweiterung und ein zweiter Emacs-Modus.
@@ -1293,7 +1293,7 @@ Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate)
 | `int` | immer 64 Bit, Überlauf = Panic, `wrap_add` & Co. für Wrapping |
 | Float-Ausgabe | kürzeste Form, die beim Zurücklesen denselben Wert ergibt; `x.fixed(n)` für feste Nachkommastellen, kein %g (ADR 017) |
 | C-Anbindung | `extern` und Bibliotheken über `dif.build` (M4), danach Header-Import `use "x.h"` und C-Quellen mitbauen (M5) |
-| Test-Werkzeuge | Prozess-Isolation und `assert_panic` (fertig), Doc-Tests (später) |
+| Test-Werkzeuge | Prozess-Isolation und `assert_panic`, Beispiele im Kommentar (fertig) |
 | Nebenläufigkeit | nur `xs.par_map(f)`, später; kein `async`/`await`, keine Tasks und Kanäle (§4.9) |
 | Mehrere Quellen | eine Stelle in der std wartet auf Tasten, Prozess und Zeit, ohne Threads (M4b) |
 | Abbruch und IO | blockierende std-Aufrufe kehren nach `cancel` mit Fehler zurück |
@@ -1309,7 +1309,7 @@ Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate)
 | Funktionswerte | Literal `Person p: p.age >= 18`, überall erlaubt, wo ein Wert steht, fängt Werte ein (Momentaufnahme) und ändert nie etwas ringsum (R26); keine impliziten Parameter wie `it` |
 | Blöcke | Kein Block hinter dem Aufruf, das Literal steht in den Klammern: `ui.tiles(() { … })` (UI als Baum: M7); Kopfzeile von `if`/`while`/`for`/`switch` endet am ersten `{` (R3, R26) |
 | Generics | vollständig in v0: Typparameter `[A, B]`, Funktionstypen `R(T)`, einzige Einschränkung `ordered` vor dem Parameter (`[ordered T]`), Typ aus Argumenten und Stelle, Typargumente nur in Typen (R27, ADR 017); Fähigkeiten automatisch nach fester Regel (R28) |
-| v0-Umfang | Kern zuerst: v0 = M0–M4, danach v0.1 echte Programme, v0.2 C-Import, v0.3 UI, v0.4 Selbsthosting; Doc-Tests, JSON und `par_map` später (§10) |
+| v0-Umfang | Kern zuerst: v0 = M0–M4, danach v0.1 echte Programme, v0.2 C-Import, v0.3 UI, v0.4 Selbsthosting; JSON und `par_map` später (§10) |
 | Agenten-Messung | ab M2 bei jedem Meilenstein, festes Protokoll (§10) |
 | Literale | Ausdrücke nur aus Literalen rechnen im Typ ihrer Stelle, ohne Stelle `int`/`f64` (R8) |
 | Zahlen | C-Semantik streng: `/` Richtung 0, `%` mit Vorzeichen des Dividenden, IEEE-Floats, Abbruch bei int/0 und zu weiten Shifts, links nach rechts (R29) |

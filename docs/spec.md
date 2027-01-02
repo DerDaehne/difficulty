@@ -464,6 +464,9 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R17.signature` |  | `…` is declared differently in … |
 | `R18.assert_panic_outside_test` |  | `assert_panic` is used in `…`, but works only inside a test |
 | `R18.assert_panic_text` |  | `…` is not a fixed string, but assert_panic needs its text written out |
+| `R18.example_form` |  | this example of `…` has `=` where `==` belongs (the `(` of this example of `…` is never closed, this example of `…` has no value behind `==`, … has more than one comparison, … spans more than one line, this example goes on behind the call of `…`) |
+| `R18.example_function` |  | `…` gives no value, so an example cannot compare one (`…` changes a variable, and an example has none) |
+| `R18.example_place` |  | this example calls `…`, but stands above `…` (… without a value in front of it, … on a value or a module, this example does not stand directly above `…`) |
 | `R18.panics_head` | ja | `panics` in the test head does not exist |
 | `R18.panics_needs_text` |  | the text for assert_panic is empty |
 | `R18.renamed_check` | ja | `…` does not exist, this check is called `…` |
@@ -541,7 +544,7 @@ Ein Bezeichner, der ein Schlüsselwort oder ein reserviertes Wort ist (§1.5), i
 
 ### 1.2 Kommentare
 
-`//` bis Zeilenende. Die Dokumentation einer Deklaration ist der Block aus `//`-Zeilen direkt über ihr (Doc-Tests lesen ihn ab M6; `dif doc` zeigt ihn für die Standardbibliothek, §0.3d). `///` gibt es nicht: `L2` am ersten Schrägstrich, Meldung `` `///` does not exist: every comment starts with `//` ``, Hinweis `documentation is the // block directly above the declaration`, mit `fix` (`///` wird `//`). Gemeint sind genau drei Schrägstriche, auf die kein weiterer folgt; `////…` ist ein gewöhnlicher Kommentar. Jede Zeile mit `///` ist eine eigene Meldung. In einem String, einem Raw-String und einem Blockkommentar ist `///` Text; im Ausdruck einer Interpolation `{…}` ist es Code und wird gemeldet, ohne `fix` (ein `//` würde den Rest des Ausdrucks verschlucken), Hinweis `` the `{…}` of a string takes only a value; remove the slashes ``. `/* … */` gibt es nicht: `L2`, Hinweis `use // for comments`. Ein `/* …` ohne `*/` endet mit seiner Zeile; ein `/* … */` über mehrere Zeilen beendet die Zeile wie ein Zeilenumbruch.
+`//` bis Zeilenende. Die Dokumentation einer Deklaration ist der Block aus `//`-Zeilen direkt über ihr (`dif test` prüft die Beispiele darin, R18; `dif doc` zeigt ihn für die Standardbibliothek, §0.3d). `///` gibt es nicht: `L2` am ersten Schrägstrich, Meldung `` `///` does not exist: every comment starts with `//` ``, Hinweis `documentation is the // block directly above the declaration`, mit `fix` (`///` wird `//`). Gemeint sind genau drei Schrägstriche, auf die kein weiterer folgt; `////…` ist ein gewöhnlicher Kommentar. Jede Zeile mit `///` ist eine eigene Meldung. In einem String, einem Raw-String und einem Blockkommentar ist `///` Text; im Ausdruck einer Interpolation `{…}` ist es Code und wird gemeldet, ohne `fix` (ein `//` würde den Rest des Ausdrucks verschlucken), Hinweis `` the `{…}` of a string takes only a value; remove the slashes ``. `/* … */` gibt es nicht: `L2`, Hinweis `use // for comments`. Ein `/* …` ohne `*/` endet mit seiner Zeile; ein `/* … */` über mehrere Zeilen beendet die Zeile wie ein Zeilenumbruch.
 
 **Kommentar in einer Interpolation.** Im Ausdruck einer Interpolation `{…}` ist jeder Kommentar ein Fehler ohne `fix`, denn `//` würde den Rest des Ausdrucks still verschlucken und jedes Löschen änderte das Programm oder verwürfe Text. `//` (auch `////…`) ist `L2.interp_comment` am ersten Schrägstrich, Meldung `` this comment is inside the `{…}` of a string, which takes only a value ``, Hinweis `remove the comment; write it on its own line outside the string`. `/* … */` bleibt `L2.block_comment` mit dem Hinweis `` the `{…}` of a string takes only a value; remove the comment ``; `///` bleibt wie oben. Der früheste von `//`, `/*` und `:` im Text der Interpolation gilt: steht ein Kommentaranfang vor dem Doppelpunkt, ist der Doppelpunkt Kommentartext (`{x // note: hi}` meldet nur den Kommentar); steht der Doppelpunkt zuerst, ist es die entfallene Formatangabe (`{x:5 // 2}` ist `S1.format_spec`, §1.4). Jeder Kommentar meldet genau einmal; ein `//` oder `/*` im Text eines früheren Kommentars zählt nicht. Danach entfällt die Interpolation, es folgt keine weitere Meldung aus ihrem Ausdruck, und der String läuft hinter der `}` normal weiter.
 
@@ -3061,7 +3064,7 @@ main.dif:4:16: error[R17]: `text` is `str`, which cannot go to C
 
 ### R18 — Tests
 
-**Regel.** Tests stehen neben dem Code: `test "name" { }`, geprüft mit `assert(cond)`. `dif test` führt sie aus, später auch die Codebeispiele im `//`-Block über einer Deklaration.
+**Regel.** Tests stehen neben dem Code: `test "name" { }`, geprüft mit `assert(cond)`. `dif test` führt sie aus, dazu die Beispiele im `//`-Block über einer Funktion (unten).
 
 ```ebnf
 test_decl = "test" STRING block ;
@@ -3075,8 +3078,8 @@ Teil 2b legt fest:
 - **Teilausdrücke.** Die Bedingung wird als Baum gelesen: `&&`, `||`, `!` und Klammern bilden das Gerüst, jeder Vergleich (`==`, `!=`, `<`, `<=`, `>`, `>=`) hat zwei Operanden, jeder andere Ausdruck am Blatt zählt für sich. Zu jedem Operanden und Blatt, das kein Literal und weder `true` noch `false` ist, zeigt der Fehlschlag die Zeile `<Quelltext> = <Wert>`; Werte stehen in der Textform von R28, ein `str` in Anführungszeichen. Jeder Quelltext erscheint einmal, in der Reihenfolge des Quelltexts; was wegen `&&`/`||` nicht ausgewertet wurde, fehlt. Jeder Teilausdruck wird nur einmal ausgewertet.
 - **`try` und `defer` im Test.** `try` gilt für jedes `T|E` und `?T`, ohne dass der Test einen Fehlertyp hat (R12). Scheitert es, scheitert der Test an der Stelle des `try` mit `try failed: ` und der Textform des Fehlers bzw. `none`. Wie bei einem falschen `assert` endet der Testprozess dort, ohne die `defer` der offenen Blöcke (R23); endet der Rumpf ohne Fehler, laufen sie.
 - **`assert_panic("text", () { … })`** ist eine eingebaute Funktion (§4) und steht nur in einem `test`-Block (auch in einem Funktionsliteral darin); sonst `R18`, Meldung `` `assert_panic` is used in `…`, but works only inside a test ``, Hinweis `in a program assert(cond) aborts`. `text` ist ein String-Literal ohne `{ }` und nicht leer: ein leerer Text ist `R18`, Meldung `` the text for assert_panic is empty ``, Hinweis `give the part of the panic message to look for`; ist er kein reines Literal (ein Name, eine Interpolation, eine Verkettung), ist es `R18`, Meldung `` `…` is not a fixed string, but assert_panic needs its text written out ``. Das zweite Argument ist ein Wert vom Typ `void()`, meist ein Literal; für `try` darin gilt R12 (ein `void()` hat keinen Ergebnistyp). Der Aufruf führt es in einem eigenen Prozess aus (Unix; Windows gehört nicht zu v0) und besteht, wenn es mit einem Panic (R14) abbricht, dessen Meldung (ohne `panic: ` und ohne Position) `text` enthält; nie wird gegen den Quelltext verglichen. Danach läuft der Test weiter, und es darf mehrere Aufrufe je Test geben. Die Ausgabe des Literals vor dem Panic erscheint wie jede Ausgabe des Tests. Bricht es nicht ab, oder mit einem anderen Panic, scheitert der Test an dem Aufruf. Ein falsches `assert` darin ist ein Panic wie jeder andere: `assert_panic("assertion failed", (): f(0))` prüft, dass `f` seine Eingabe prüft. Enthält die Meldung `text` nicht, zeigt der Fehlschlag darunter auch die Werte dieses `assert`. `assert_panic` zählt für R13 als Wirkung. Der Kopf `test "x" panics "text" { }` der früheren Fassung ist `R18`, Meldung `` `panics` in the test head does not exist ``, Hinweis `assert_panic("text", () { … })`, an `panics`; das `fix` setzt den Rumpf in ein Literal und fehlt, wenn der Rumpf ein `try` enthält oder der Text kein nicht leeres Literal ist.
-- **`dif test [pfad] [filter] [--all] [--json]`** übersetzt alle `.dif`-Dateien unter `pfad` (eine Datei oder ein Ordner, rekursiv; Standard `.`) und führt Tests aus; die Form von `main` wird nicht geprüft, und ein Abbruch in einem anderen Modul nennt dessen Datei und Stelle (in `--json` steht dann `failure.file`, `offset` zählt in dieser Datei). Es laufen die Tests, deren Name `filter` enthält (Groß- und Kleinschreibung zählt; ohne `filter` alle). Der Filter braucht also einen Pfad: `dif test . addition`. **Jeder Test läuft in einem eigenen Prozess**; ein Panic, ein Absturz in C-Code oder eine Zeitüberschreitung (10 Sekunden) trifft nur diesen Test. Die Tests laufen parallel, die Ausgabe steht in der Reihenfolge der Dateien (nach Pfad) und darin der Deklaration. Was ein Test mit `print` ausgibt, wird aufgefangen und nur bei einem Fehlschlag gezeigt. Doc-Tests, `--coverage` und `--sanitize` folgen mit später.
-- **Text.** Je gescheitertem Test eine Zeile `FAIL <datei>:<zeile> test "<name>"` (der Name wie im Quelltext, maskiert wie ein `str` in einer Textform, R28; `<zeile>` ist die des Worts `test`, der Pfad so, wie ihn `dif test` gefunden hat). Ein bestandener Test hat keine Zeile; er zählt nur in der Schlusszeile. Mit `--all` steht in der Reihenfolge der Tests auch für ihn eine Zeile, `ok   <datei>:<zeile> test "<name>"`. Nach einer `FAIL`-Zeile stehen, um 4 Leerzeichen eingerückt: der Grund `<datei>:<zeile>:<spalte>: <Meldung>` (ohne Position nur die Meldung), darunter um 8 eingerückt die Zeilen der Teilausdrücke (bei einem falschen `assert`, auch in `assert_panic`), und, wenn der Test etwas ausgegeben hat, die Zeile `    output:` mit den Zeilen der Ausgabe, um 8 eingerückt. Zuletzt `test result: <n> passed, <m> failed`. Alles geht auf stdout.
+- **`dif test [pfad] [filter] [--all] [--json]`** übersetzt alle `.dif`-Dateien unter `pfad` (eine Datei oder ein Ordner, rekursiv; Standard `.`) und führt Tests aus; die Form von `main` wird nicht geprüft, und ein Abbruch in einem anderen Modul nennt dessen Datei und Stelle (in `--json` steht dann `failure.file`, `offset` zählt in dieser Datei). Es laufen die Tests, deren Name `filter` enthält (Groß- und Kleinschreibung zählt; ohne `filter` alle). Der Filter braucht also einen Pfad: `dif test . addition`. **Jeder Test läuft in einem eigenen Prozess**; ein Panic, ein Absturz in C-Code oder eine Zeitüberschreitung (10 Sekunden) trifft nur diesen Test. Die Tests laufen parallel, die Ausgabe steht in der Reihenfolge der Dateien (nach Pfad) und darin der Deklaration. Was ein Test mit `print` ausgibt, wird aufgefangen und nur bei einem Fehlschlag gezeigt. `--coverage` und `--sanitize` folgen später.
+- **Text.** Je gescheitertem Test eine Zeile `FAIL <datei>:<zeile> test "<name>"` (der Name wie im Quelltext, maskiert wie ein `str` in einer Textform, R28; `<zeile>` ist die des Worts `test`, der Pfad so, wie ihn `dif test` gefunden hat). Ein bestandener Test hat keine Zeile; er zählt nur in der Schlusszeile. Mit `--all` steht in der Reihenfolge der Tests auch für ihn eine Zeile, `ok   <datei>:<zeile> test "<name>"`. Nach einer `FAIL`-Zeile stehen, um 4 Leerzeichen eingerückt: der Grund `<datei>:<zeile>:<spalte>: <Meldung>` (ohne Position nur die Meldung), darunter um 8 eingerückt die Zeilen der Teilausdrücke (bei einem falschen `assert`, auch in `assert_panic`), und, wenn der Test etwas ausgegeben hat, die Zeile `    output:` mit den Zeilen der Ausgabe, um 8 eingerückt. Ein Beispiel steht als ``example `<Text>` `` statt `test "<name>"`. Zuletzt `test result: <n> passed, <m> failed`, und wenn Beispiele liefen, dahinter ihre Zahl: ` (3 examples)`. Alles geht auf stdout.
 - **Gründe** (Meldung, Position):
   - `assertion failed: <Bedingung>`, an `assert`; die Bedingung wie im Quelltext, jeder Zeilenumbruch samt Einrückung durch ein Leerzeichen ersetzt.
   - `try failed: <Fehler>`, an `try`; `none` bei `?T`.
@@ -3084,7 +3087,7 @@ Teil 2b legt fest:
   - `` expected a panic containing "text", but the block finished `` bzw. `` expected a panic containing "text", got "<Meldung>" ``, an `assert_panic`.
   - `stack overflow` (R14), `killed by signal <n>` und `timed out after 10 s`, ohne Position.
 - **Exit-Code von `dif test`:** 0, wenn alle gewählten Tests bestehen; 1, wenn einer scheitert oder keiner gewählt ist (Meldung `error: no tests found` bzw. `` error: no test matches "text" `` auf stderr); 2, wenn die Dateien nicht übersetzbar sind (die Diagnosen wie bei `dif check`, kein Test läuft) oder der Aufruf falsch ist.
-- **`--json`** schreibt statt des Texts genau ein JSON-Objekt in einer Zeile auf stdout (Meldungen auf stderr und Exit-Codes bleiben). Es nennt immer jeden gewählten Test; `--all` ändert daran nichts. Es hat `"tests"` (Liste in Textreihenfolge), `"passed"` und `"failed"`. Jeder Test hat `"file"`, `"line"`, `"name"` und `"status"` (`"ok"` oder `"fail"`); ein gescheiterter außerdem `"failure"` mit `"kind"` (`assert`, `try`, `panic`, `panics`, `crash`, `timeout`), `"line"`, `"column"` und `"offset"` (Byte-Offset ab 0; ohne Position `null`), `"message"` (wie im Text, ohne Position), `"values"` (Liste von `{"expr", "value"}`, bei einem falschen `assert`, auch in `assert_panic`; sonst leer) und `"output"` (aufgefangenes stdout).
+- **`--json`** schreibt statt des Texts genau ein JSON-Objekt in einer Zeile auf stdout (Meldungen auf stderr und Exit-Codes bleiben). Es nennt immer jeden gewählten Test; `--all` ändert daran nichts. Es hat `"tests"` (Liste in Textreihenfolge), `"passed"`, `"failed"` und `"examples"` (wie viele davon Beispiele sind). Jeder Test hat `"kind"` (`"test"` oder `"example"`), `"file"`, `"line"`, `"name"` und `"status"` (`"ok"` oder `"fail"`); ein gescheiterter außerdem `"failure"` mit `"kind"` (`assert`, `try`, `panic`, `panics`, `crash`, `timeout`), `"line"`, `"column"` und `"offset"` (Byte-Offset ab 0; ohne Position `null`), `"message"` (wie im Text, ohne Position), `"values"` (Liste von `{"expr", "value"}`, bei einem falschen `assert`, auch in `assert_panic`; sonst leer) und `"output"` (aufgefangenes stdout).
 
 Der Pfad und die Zeilen- und Spaltenangaben stehen in den Beispielen für die Datei `main.dif`; `dif test main.dif` gibt zu diesem Modul aus:
 
@@ -3148,7 +3151,7 @@ test result: 2 passed, 3 failed
 Mit `--json` (eine Zeile, Exit-Code 1):
 
 ```
-{"tests":[{"file":"main.dif","line":12,"name":"addition","status":"ok"},{"file":"main.dif","line":17,"name":"first of zero","status":"fail","failure":{"kind":"try","line":20,"column":10,"offset":266,"message":"try failed: ParseErr.Empty","values":[],"output":""}},{"file":"main.dif","line":24,"name":"overflow","status":"ok"},{"file":"main.dif","line":30,"name":"no panic","status":"fail","failure":{"kind":"panics","line":31,"column":2,"offset":440,"message":"expected a panic containing \"overflow\", but the block finished","values":[],"output":"fine\n"}},{"file":"main.dif","line":34,"name":"wrong sum","status":"fail","failure":{"kind":"assert","line":37,"column":2,"offset":537,"message":"assertion failed: a + 2 == 5 || a == 0","values":[{"expr":"a + 2","value":"4"},{"expr":"a","value":"2"}],"output":"checking\n"}}],"passed":2,"failed":3}
+{"tests":[{"kind":"test","file":"main.dif","line":12,"name":"addition","status":"ok"},{"kind":"test","file":"main.dif","line":17,"name":"first of zero","status":"fail","failure":{"kind":"try","line":20,"column":10,"offset":266,"message":"try failed: ParseErr.Empty","values":[],"output":""}},{"kind":"test","file":"main.dif","line":24,"name":"overflow","status":"ok"},{"kind":"test","file":"main.dif","line":30,"name":"no panic","status":"fail","failure":{"kind":"panics","line":31,"column":2,"offset":440,"message":"expected a panic containing \"overflow\", but the block finished","values":[],"output":"fine\n"}},{"kind":"test","file":"main.dif","line":34,"name":"wrong sum","status":"fail","failure":{"kind":"assert","line":37,"column":2,"offset":537,"message":"assertion failed: a + 2 == 5 || a == 0","values":[{"expr":"a + 2","value":"4"},{"expr":"a","value":"2"}],"output":"checking\n"}}],"passed":2,"failed":3,"examples":0}
 ```
 
 ```dif error R18
@@ -3188,6 +3191,49 @@ test "sum" {
 main.dif:5:6: error[R18]: test "sum" is declared twice
   hint: first declared at main.dif:1:6
 ```
+
+#### Beispiele
+
+Eine Zeile im `//`-Block direkt über einer Funktion oder Methode, die genau diese Funktion aufruft und das Ergebnis mit `==` vergleicht, ist ein **Beispiel**. `dif test` führt sie aus wie einen Test mit der einen Anweisung `assert(<Zeile>)`:
+
+```dif test
+// What a position in the cart costs.
+// worth(3, 2.5) == 7.5
+// worth(2, 2.5) == 4.5
+f64 worth(int n, f64 price): f64(n) * price
+
+struct Point {
+	int x
+	int y = 0
+}
+
+// Point{x: 1}.len() == 1
+int Point.len(): self.x + self.y
+
+// half(4) == 2
+// half(3) == err "odd"
+int|str half(int n) {
+	if n % 2 == 1: return err "odd"
+	return n / 2
+}
+```
+
+```
+FAIL main.dif:3 example `worth(2, 2.5) == 4.5`
+    main.dif:3:4: assertion failed: worth(2, 2.5) == 4.5
+        worth(2, 2.5) = 5
+test result: 4 passed, 1 failed (5 examples)
+```
+
+- **Form.** Ein Beispiel ist eine Zeile, ein Aufruf und ein Wert; alles andere ist ein `test`. Der Aufruf steht am Anfang der Zeile, so wie in der Datei selbst, also ohne Namen des Moduls; bei einer Methode steht ihr Wert davor (`Point{x: 1}.len()`). Alle Deklarationen des Moduls sind sichtbar, auch private. Der Vergleich ist der von `==` (§4), bei `f64` also genau. Hinter dem Wert darf ein weiterer `//`-Kommentar stehen.
+- **Ablauf.** Wie ein Test: eigener Prozess, Platz in der Reihenfolge der Datei, ein Panic trifft nur dieses Beispiel. Der Text ist sein Name, auch für `filter`; gleiche Namen sind erlaubt.
+- **Ein Satz ist kein Beispiel.** Eine Zeile, die mit dem Aufruf beginnt und danach mit Worten weitergeht (`worth(n, p) grows with n`), ist Text, ebenso ein Aufruf mitten im Satz und ein Kommentar in einem Rumpf oder hinter Code.
+- **Nichts wird still übergangen.** Was wie ein Beispiel beginnt und keines ist, ist ein Fehler von `dif test` mit Stelle und Hinweis; kein Test läuft (Exit-Code 2):
+  - `R18.example_form`: eine nicht geschlossene Klammer, `=` statt `==`, kein Wert, mehr als ein Vergleich, Code hinter dem Aufruf (`worth(3, 2.5) + 1.0 == 8.5`), mehr als eine Zeile.
+  - `R18.example_place`: Die Zeile ist ein ganzes Beispiel, ruft aber eine andere Funktion auf (etwa nach einem neuen Namen) oder steht nicht direkt über ihrer Funktion.
+  - `R18.example_function`: Die Funktion gibt `void` zurück oder ändert mit `mut` eine Variable.
+  - Jeder andere Fehler behält seinen Code; die Meldung beginnt mit `this example does not compile: `.
+- **Andere Befehle** lesen Beispiele als Kommentar: Ein Kommentar entscheidet nie, ob ein Programm gültig ist, darum meldet `dif check` nichts, und `dif fix` ändert nie einen Kommentar (§0.3a). `dif doc` zeigt ein Beispiel der Standardbibliothek als Code, mit dem Namen des Moduls: `fs.join("/etc", "hosts") == "/etc/hosts"`.
 
 ### R19 — *gestrichen*
 

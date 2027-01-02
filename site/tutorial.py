@@ -47,14 +47,14 @@ MISTAKES = {
 RUNS = {
     **{name: (n, command, 0, (CHAPTERS / n / file).read_text().rstrip("\n")) for name, (n, command, file) in PRINTED.items()},
     **{name: (name, f"dif {command} {PROGRAM}", status, text) for name, (_, _, _, command, status, text) in MISTAKES.items()},
-    "tests5": ("5", "dif test --all", 0, "4 passed, 0 failed"),
+    "tests5": ("5", "dif test --all", 0, "5 passed, 0 failed (1 example)"),
     "build6": ("6", f"dif build {PROGRAM} -o robot", 0, ""),
     "talk4": ("4", SESSIONS["talk4"][1], 0, None),
     "talk6": ("6", SESSIONS["talk6"][1], 0, None),
     "file6": ("6", "cat memory.txt", 0, "the door is locked"),
     "again6": ("6", SESSIONS["again6"][1], 0, None),
     **{name: ("8", command, 0, "") for name, command in SETTINGS.items()},
-    "tests9": ("9", "dif test", 0, "8 passed, 0 failed"),
+    "tests9": ("9", "dif test", 0, "9 passed, 0 failed (1 example)"),
     **{name: (SESSIONS[name][0], SESSIONS[name][1], 0, None) for name in ("ask7", "ask8", "refused9", "offline9")},
 }
 

@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 
 use crate::ast::{Decl, Module, UseDecl};
 use crate::diag::{Diag, Pos};
+use crate::lexer::Token;
 use crate::value_hint::{self, Unfilled};
-use crate::{generics, lexer, parser, std_text};
+use crate::{example, generics, lexer, parser, std_text};
 
 /// Where the files of a program come from; paths are built from the start file or base folder.
 pub trait Source: Sync {
@@ -105,14 +106,17 @@ pub(crate) struct Program {
 struct Loader<'a> {
     source: &'a dyn Source,
     start: &'a Start<'a>,
+    /// The examples of the start file are tests (`dif test`).
+    examples: bool,
     known: HashMap<PathBuf, usize>,
     out: Program,
 }
 
-pub(crate) fn load(start: &Start, source: &dyn Source) -> Program {
+pub(crate) fn load(start: &Start, source: &dyn Source, examples: bool) -> Program {
     let mut loader = Loader {
         source,
         start,
+        examples,
         known: HashMap::new(),
         out: Program {
             files: Vec::new(),
@@ -145,26 +149,57 @@ fn start_name(start: &Start) -> String {
     name
 }
 
+type Parsed = (Module, Vec<Diag>, Vec<Unfilled>);
+
 /// Lexes and parses one file; `generics` as in `parser::parse_in`.
-fn parse(src: &str, generics: Option<HashSet<String>>) -> (Module, Vec<Diag>, Vec<Unfilled>) {
-    let (toks, mut diags) = lexer::lex(src);
-    diags.extend(parser::old_io_err::errors(&toks));
-    let (module, more, unfilled) = parser::parse_in(src, &toks, &diags, generics);
+fn parse(src: &str, generics: Option<HashSet<String>>) -> Parsed {
+    let (toks, diags) = lexer::lex(src);
+    parse_tokens(src, &toks, diags, generics)
+}
+
+fn parse_tokens(
+    src: &str,
+    toks: &[Token],
+    mut diags: Vec<Diag>,
+    generics: Option<HashSet<String>>,
+) -> Parsed {
+    diags.extend(parser::old_io_err::errors(toks));
+    let (module, more, unfilled) = parser::parse_in(src, toks, &diags, generics);
     diags.extend(more);
+    (module, diags, unfilled)
+}
+
+/// Like `parse`, with a test for each example (R18).
+fn parse_with_examples(src: &str, generics: Option<HashSet<String>>) -> Parsed {
+    let plain = parse(src, generics.clone());
+    if !plain.1.is_empty() {
+        return plain;
+    }
+    let (examples, wrong) = example::find(src, &plain.0);
+    if !wrong.is_empty() {
+        return (plain.0, wrong, Vec::new());
+    }
+    if examples.is_empty() {
+        return plain;
+    }
+    let (mut toks, lexical) = lexer::lex(src);
+    example::append(&mut toks, examples);
+    let (mut module, diags, unfilled) = parse_tokens(src, &toks, lexical, generics);
+    example::in_order(&mut module);
     (module, diags, unfilled)
 }
 
 impl Loader<'_> {
     /// Takes a file into the program and returns its index.
     fn add(&mut self, path: String, dotted: String, bytes: &[u8], id: Option<PathBuf>) -> usize {
+        let index = self.out.files.len();
         let (src, (module, mut diags, unfilled)) = match lexer::decode(bytes) {
-            Ok(src) => (src.to_string(), parse(src, None)),
+            Ok(src) => (src.to_string(), self.parse_file(index, src, None)),
             Err(d) => (String::new(), (Module::default(), vec![d], Vec::new())),
         };
         for d in &mut diags {
             d.file = path.as_str().into();
         }
-        let index = self.out.files.len();
         if let Some(id) = &id {
             self.known.insert(id.clone(), index);
         }
@@ -179,6 +214,13 @@ impl Loader<'_> {
             id,
         });
         index
+    }
+
+    fn parse_file(&self, k: usize, src: &str, generics: Option<HashSet<String>>) -> Parsed {
+        match self.examples && k == 0 {
+            true => parse_with_examples(src, generics),
+            false => parse(src, generics),
+        }
     }
 
     /// Reads each file with `use` lines once more, now that the generic names of its modules
@@ -205,8 +247,9 @@ impl Loader<'_> {
             .map(|(k, f)| (k, generics::qualified(&f.module, &names)))
             .collect();
         for (k, names) in again {
+            let parsed = self.parse_file(k, &self.out.files[k].src, Some(names));
+            let (mut module, mut diags, unfilled) = parsed;
             let file = &mut self.out.files[k];
-            let (mut module, mut diags, unfilled) = parse(&file.src, Some(names));
             for (new, old) in module.decls.iter_mut().zip(&file.module.decls) {
                 if let (Decl::Use(new), Decl::Use(old)) = (new, old) {
                     new.target = old.target;

@@ -5234,6 +5234,7 @@ impl<'a> Checker<'a> {
     fn test(&mut self, t: &'a TestDecl) {
         self.uses_2b = true;
         match self.tests.iter().find(|(n, _)| *n == t.name) {
+            _ if t.is_example() => {}
             Some(&(_, first)) => {
                 let msg = format!("test \"{}\" is declared twice", t.name);
                 let hint = format!("first declared at {}", self.at(first));

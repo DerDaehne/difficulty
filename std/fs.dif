@@ -76,6 +76,7 @@ pub void|io.Err remove(str path): os.fs_remove(path)
 pub void|io.Err rename(str from, str to): os.fs_rename(from, to)
 
 // The two parts with exactly one `/` between them; if one is empty, the other.
+// join("/etc", "hosts") == "/etc/hosts"
 pub str join(str dir, str name) {
 	if dir == "": return name
 	if name == "": return dir

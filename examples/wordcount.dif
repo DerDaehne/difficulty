@@ -7,6 +7,7 @@ use std.io
 bool is_ascii_letter(rune r): (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')
 
 // The lower-case words of a line.
+// words_of("Ab, cd-EF") == ["ab", "cd", "ef"]
 []str words_of(str line) {
 	[]str words = []
 	str word = ""
@@ -25,6 +26,7 @@ bool is_ascii_letter(rune r): (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')
 int count_of(map[str]int counts, str word): counts[word] ?? 0
 
 // The top `limit` lines `word count`: count descending, then word ascending.
+// top({"a": 1, "c": 2, "b": 2}, 2) == ["b 2", "c 2"]
 []str top(map[str]int counts, int limit) {
 	[]str words = counts.keys()
 	words.sort_by(str a, str b {

@@ -37,6 +37,7 @@ fn ids_in_sources() -> BTreeSet<String> {
         "parser/old_io_err",
         "parser",
         "checker",
+        "example",
         "checker/p2c",
         "checker/lit",
         "checker/generic",

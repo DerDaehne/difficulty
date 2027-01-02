@@ -4,7 +4,7 @@
 use crate::ast::{Decl, Module};
 use crate::checker::{closest, Num};
 use crate::lexer::{self, Tok, Token};
-use crate::std_text;
+use crate::{example, std_text};
 
 /// A section per type or module, `== name`; blocks between empty lines: a comment and the
 /// declarations it is about. `N` stands for each whole number type.
@@ -82,7 +82,7 @@ pub fn pages() -> Vec<Page> {
     for (name, src) in std_text::TEXTS {
         let module = std_text::parsed(name, src);
         let (about, example) = introduction(src);
-        let groups = public_groups(src, &module);
+        let groups = public_groups(name, src, &module);
         match pages.iter_mut().find(|p| p.name == *name) {
             Some(page) => {
                 (page.about, page.example) = (about, example);
@@ -167,10 +167,15 @@ fn introduction(src: &str) -> (Vec<String>, Vec<String>) {
     (about, example.cloned().collect())
 }
 
-fn public_groups(src: &str, module: &Module) -> Vec<Group> {
+fn public_groups(name: &str, src: &str, module: &Module) -> Vec<Group> {
     let (toks, _) = lexer::lex(src);
     let mut groups: Vec<Group> = Vec::new();
     let mut last_end = 0;
+    let (examples, _) = example::find(src, module);
+    let examples: Vec<_> = examples
+        .iter()
+        .map(|e| (e.text.as_str(), e.qualified(name)))
+        .collect();
     for decl in &module.decls {
         let Some((of, name)) = public_name(decl, module) else {
             continue;
@@ -189,7 +194,7 @@ fn public_groups(src: &str, module: &Module) -> Vec<Group> {
         match groups.last_mut() {
             Some(group) if goes_on => group.entries.push(entry),
             _ => groups.push(Group {
-                about: comment_above(&src[..start]),
+                about: with_examples(comment_above(&src[..start]), &examples),
                 entries: vec![entry],
             }),
         }
@@ -232,6 +237,25 @@ fn comment_above(src: &str) -> Vec<String> {
     let mut about: Vec<String> = lines.map(without_slashes).collect();
     about.reverse();
     about
+}
+
+/// Each example as code: below the text, and with the name a program calls.
+fn with_examples(about: Vec<String>, examples: &[(&str, String)]) -> Vec<String> {
+    let mut shown: Vec<String> = Vec::new();
+    for line in about {
+        let Some((_, code)) = examples.iter().find(|(text, _)| line.trim() == *text) else {
+            shown.push(line);
+            continue;
+        };
+        if shown
+            .last()
+            .is_some_and(|l| !l.is_empty() && !l.starts_with("    "))
+        {
+            shown.push(String::new());
+        }
+        shown.push(format!("    {code}"));
+    }
+    shown
 }
 
 fn with_word(text: &str, word: &str, new: &str) -> String {
@@ -352,14 +376,14 @@ mod tests {
     fn a_signature_shows_the_defaults_of_its_options() {
         let wait = "str wait(str host, int seconds = 5, int(int) next = int x: x + 1)";
         let src = format!("struct Conn {{\n\tint n\n}}\n\npub {wait}: host\n");
-        let groups = public_groups(&src, &std_text::parsed("net", &src));
+        let groups = public_groups("net", &src, &std_text::parsed("net", &src));
         assert_eq!(groups[0].entries[0].signature, wait);
     }
 
     #[test]
     fn constants_under_one_comment_stay_together() {
         let src = "// Sizes in bytes.\npub const int KB = 1000\npub const int MB = 1000 * KB\n\nconst int PAGE = 4 * KB\n";
-        let groups = public_groups(src, &std_text::parsed("sizes", src));
+        let groups = public_groups("sizes", src, &std_text::parsed("sizes", src));
         let signatures: Vec<&str> = groups[0].entries.iter().map(|e| &*e.signature).collect();
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].about, ["Sizes in bytes."]);

@@ -11,6 +11,7 @@ struct Item {
 	int amount
 }
 
+// parse_item("nails 12") == Item{name: "nails", amount: 12}
 Item|ParseErr parse_item(str line) {
 	[]str parts = line.split(" ")
 	if parts.len() != 2: return err BadLine(line)

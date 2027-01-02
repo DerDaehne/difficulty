@@ -353,6 +353,17 @@ fn test_shows_a_failure_with_its_line_values_and_output() {
 }
 
 #[test]
+fn a_wrong_example_is_shown_as_code_and_counted() {
+    let d = Dir::new("example");
+    let src = "// one() == 2\n// one() == 1\nint one(): 1\n";
+    let (text, code) = run(&mut d.file("one.dif", src).dif(&["test", "one.dif"]));
+    assert_eq!(code, 1);
+    let expected = "✗ `one() == 2`  one.dif:1\n  assertion failed: one() == 2\n  one.dif:1:4\n  1 | // one() == 2\n    |    ^^^^^^^^^^\n  one() = 1\n\n✗ 1 failed · 1 passed · 2 examples · ";
+    let shown = plain(&text);
+    assert!(shown.starts_with(expected), "{shown}");
+}
+
+#[test]
 fn build_names_the_program_its_size_and_the_time() {
     let d = Dir::new("build");
     let (text, code) = run(&mut d.file("kino.dif", HELLO).dif(&["build", "kino.dif"]));

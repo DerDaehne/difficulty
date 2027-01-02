@@ -131,7 +131,7 @@ str plain(str text): text.runes().filter(is_plain).map(rune r: str(r)).join("")
 
 bool is_plain(rune r): r == '\n' || r == '\t' || (r >= ' ' && !('\u{7f}' <= r <= '\u{9f}'))
 
-// "move 3" becomes Move(3).
+// parse("move 3") == Move(3)
 Command|Trouble parse(str line) {
 	[]str words = line.trim().split(" ")
 	str rest = words.slice(1).join(" ")

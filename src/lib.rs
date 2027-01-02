@@ -6,6 +6,7 @@ mod comments;
 pub mod diag;
 pub mod doc;
 pub mod emit_c;
+mod example;
 pub mod files;
 mod fmt;
 mod fmt_forms;
@@ -144,7 +145,7 @@ pub fn fix_file_of(
 /// of its syntax or of a `use` hides what it uses.
 pub fn may_use_second_names(start: &Start, source: &dyn Source) -> bool {
     on_big_stack(|| {
-        let program = load::load(start, source);
+        let program = load::load(start, source, false);
         let is_used = |d: &Diag| d.id == second_name::USED && *d.file == *start.path;
         !program.diags.is_empty() || second_name::errors(&program.files).iter().any(is_used)
     })
@@ -255,7 +256,7 @@ fn with_known_calls(text: String, forms: impl Fn(&str) -> Option<checker::Forms>
 /// The lexical and syntax errors of the start file; its modules are loaded, because some hints
 /// name what they declare.
 fn syntax_diags(start: &Start, source: &dyn Source) -> Vec<Diag> {
-    let mut diags = load::load(start, source).diags;
+    let mut diags = load::load(start, source, false).diags;
     diags.retain(|d| *d.file == *start.path);
     diags.sort_by_key(|d| d.pos.offset);
     diags
@@ -318,7 +319,10 @@ impl Front {
 /// The program with `R26.literal_return_type`, `R12.some_value` and `R4.local_const`, which only a
 /// program without other errors gets.
 fn checked(start: &Start, source: &dyn Source) -> Result<Front, Checked> {
-    let mut program = front(start, source)?;
+    accepted(front(start, source)?, start, source)
+}
+
+fn accepted(mut program: Front, start: &Start, source: &dyn Source) -> Result<Front, Checked> {
     let mut diags = long_literal::errors(&mut program, start, source);
     let hints = std::mem::take(&mut program.hints);
     let old_form = |d: &Diag| matches!(d.id, SOME_VALUE | LOCAL_CONST);
@@ -338,7 +342,10 @@ fn checked(start: &Start, source: &dyn Source) -> Result<Front, Checked> {
 /// Loads the program and checks all its files. Every diagnostic leaves the check here, so
 /// here the fixes that would lose a comment are dropped.
 fn front(start: &Start, source: &dyn Source) -> Result<Front, Checked> {
-    let program = load::load(start, source);
+    front_of(load::load(start, source, false), start)
+}
+
+fn front_of(program: load::Program, start: &Start) -> Result<Front, Checked> {
     let texts: HashMap<String, String> = (program.files.iter())
         .map(|f| (f.path.clone(), f.src.clone()))
         .collect();
@@ -603,9 +610,11 @@ fn on_big_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
 
 /// One `test` block of a module, in the order of the C test binary (R18).
 pub struct TestMeta {
+    /// Of an example its text.
     pub name: String,
-    /// Line of the word `test`.
+    /// Line of the word `test`, or of the example.
     pub line: u32,
+    pub is_example: bool,
 }
 
 /// C source of the test binary of a single text and its tests.
@@ -619,17 +628,33 @@ pub fn compile_tests(file: &str, bytes: &[u8]) -> Result<(String, Vec<TestMeta>)
 /// form is not checked (R1).
 pub fn tests_code(start: &Start, source: &dyn Source) -> Result<(Code, Vec<TestMeta>), Checked> {
     on_big_stack(|| {
-        let program = checked(start, source)?;
+        let program = with_examples(start, source)?;
         let tests = (program.modules[0].decls.iter())
             .filter_map(|d| match d {
                 ast::Decl::Test(t) => Some(TestMeta {
                     name: t.name.clone(),
                     line: t.pos.line,
+                    is_example: t.is_example(),
                 }),
                 _ => None,
             })
             .collect();
         Ok((emit_c::emit_tests(&program.unit()), tests))
+    })
+}
+
+/// The program with the examples of the start file as tests (R18). An error outside of them
+/// reads as in `dif check`.
+fn with_examples(start: &Start, source: &dyn Source) -> Result<Front, Checked> {
+    let program = front_of(load::load(start, source, true), start);
+    let program = program.and_then(|p| accepted(p, start, source));
+    program.or_else(|mut wrong| {
+        checked(start, source)?;
+        let src = String::from_utf8_lossy(start.bytes);
+        wrong.diags = (wrong.diags.into_iter())
+            .map(|d| example::tell(d, &src))
+            .collect();
+        Err(wrong)
     })
 }
 

@@ -73,6 +73,8 @@ void|io.Err main() {
 }
 
 // The value of a text that parses, else `false`.
+// value_or_false(1, "42") == Int(42)
+// value_or_false(1, "4x") == Flag(false)
 Value value_or_false(int line, str text): parse_value(line, text) ?? Flag(false)
 
 test "values" {

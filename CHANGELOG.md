@@ -93,6 +93,11 @@ you; what is left, the compiler reports with a hint.
 - A `switch` can be the whole body of a function without a result: `void show(Shape s): switch s {`. `dif fmt` writes it so, and
   where every case only returns a value it writes `int area(Shape s): switch s {` with `case Dot: 0` instead of `case Dot: return 0`.
 
+- An example in the comment right above a function is checked: `dif test` runs `// worth(3, 2.5) == 7.5` like a test and says how
+  many examples there were. It is one line with one call and one value; for a method the value stands in front, as in
+  `// Point{x: 1}.len() == 1`. A line that starts like an example and cannot be checked is an error of `dif test`, so none is
+  skipped in silence. In `dif test --json` every entry has a `kind` now, `test` or `example`.
+
 **Looking things up**
 
 - `dif doc` lists the built-in types and the modules of the standard library, `dif doc json` shows all of one with signatures,

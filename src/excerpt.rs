@@ -41,6 +41,10 @@ pub fn condition_at(source: &[u8], offset: usize, message: &str) -> (usize, usiz
     let file = File::new(source.to_vec());
     let end = file.tokens.get(&offset).copied().unwrap_or(offset);
     let condition = message.split_once(": ").map_or("", |(_, text)| text);
+    let here = source.get(offset..).unwrap_or_default();
+    if !condition.is_empty() && here.starts_with(condition.as_bytes()) {
+        return (offset, offset + condition.len()); // an example is the condition itself
+    }
     let call = [b"(", condition.as_bytes()].concat();
     let is_there = source
         .get(end..)
