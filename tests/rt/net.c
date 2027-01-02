@@ -14,7 +14,7 @@ static void test_read_and_write(void) {
     dif_ioerr e;
     dif_list *bytes = NULL;
     dif_str text;
-    CHECK(dif_os_net_write(pair[0], DIF_S("a\0\xC3"), in_ms(1000), &e));
+    dif_list_dec(&dif_ty_u8, dif_os_net_write(pair[0], DIF_S("a\0\xC3"), 10, in_ms(1000)));
     CHECK(dif_os_net_read(pair[1], in_ms(1000), &bytes, &e) && dif_list_len(bytes) == 3);
     CHECK(!dif_os_net_text(bytes, &text, &e) && e.kind == DIF_IO_INVALID_UTF8);
     dif_ioerr_dec(&e);
@@ -31,11 +31,16 @@ static void test_read_and_write(void) {
     for (int i = 0; i < 500000; i++) dif_put_i64(&b, 1234567);
     dif_str large = dif_take(&b); // more than the system takes while nobody reads
     start = dif_monotonic();
-    CHECK(!dif_os_net_write(pair[0], large, start + 50000000, &e) && dif_monotonic() >= start + 50000000);
-    dif_ioerr_dec(&e);
+    CHECK(write(pair[1], "early", 5) == 5);
+    bytes = dif_os_net_write(pair[0], large, 10, start + 50000000);
+    CHECK(dif_list_len(bytes) == 5 && dif_monotonic() >= start + 50000000);
+    dif_list_dec(&dif_ty_u8, bytes);
+    CHECK(write(pair[1], "too much", 8) == 8);
+    bytes = dif_os_net_write(pair[0], large, 7, in_ms(60000)); // stops at once
+    CHECK(dif_list_len(bytes) == 8);
+    dif_list_dec(&dif_ty_u8, bytes);
     dif_os_net_close(pair[1]);
-    CHECK(!dif_os_net_write(pair[0], large, in_ms(1000), &e)); // no SIGPIPE
-    dif_ioerr_dec(&e);
+    dif_list_dec(&dif_ty_u8, dif_os_net_write(pair[0], large, 10, in_ms(1000))); // no SIGPIPE
     dif_str_dec(large);
     dif_os_net_close(pair[0]);
 

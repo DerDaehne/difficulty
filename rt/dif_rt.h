@@ -3012,17 +3012,35 @@ DIF_FN(bool, dif_os_net_read, (int64_t line, int64_t end, dif_list **out, dif_io
     *out = dif_list_from(&dif_ty_u8, part, n);
     return true;
 }
-// Writes everything. A connection that the other side has closed is an error, no signal.
-DIF_FN(bool, dif_os_net_write, (int64_t line, dif_str text, int64_t end, dif_ioerr *e)) {
-    for (int64_t at = 0; at < text.n;) {
-        struct pollfd w = {(int)line, POLLOUT, 0};
-        int err = dif_net_poll(&w, 1, end);
-        ssize_t n = err ? 0 : send((int)line, text.p + at, (size_t)(text.n - at), MSG_NOSIGNAL);
-        if (n < 0 && !dif_net_again(errno)) err = errno;
-        if (err) return dif_ioerr_set(e, DIF_IO_OTHER, DIF_EMPTY, strerror(err)), false;
-        if (n > 0) at += n;
+// Writes the text and gives what came back meanwhile: a server may answer before it has read
+// everything, and if nobody takes that answer, both sides wait for each other. It stops early after
+// `max` bytes, at `end` and when the connection breaks; what is read next tells.
+DIF_FN(dif_list *, dif_os_net_write, (int64_t line, dif_str text, int64_t max, int64_t end)) {
+    char part[65536], *early = NULL;
+    size_t came = 0;
+    bool open = true;
+    for (int64_t at = 0; at < text.n && (int64_t)came <= max;) {
+        struct pollfd w = {(int)line, (short)(open ? POLLIN | POLLOUT : POLLOUT), 0};
+        if (dif_net_poll(&w, 1, end)) break;
+        if (w.revents & POLLIN) {
+            ssize_t n = recv((int)line, part, sizeof part, 0);
+            if (n < 0 && !dif_net_again(errno)) break;
+            if (n == 0) open = false;
+            if (n > 0) {
+                early = dif_realloc(early, came + (size_t)n);
+                memcpy(early + came, part, (size_t)n);
+                came += (size_t)n;
+            }
+        }
+        if (w.revents & ~POLLIN) {
+            ssize_t n = send((int)line, text.p + at, (size_t)(text.n - at), MSG_NOSIGNAL);
+            if (n < 0 && !dif_net_again(errno)) break;
+            if (n > 0) at += n;
+        }
     }
-    return true;
+    dif_list *got = dif_list_from(&dif_ty_u8, early ? early : part, (int64_t)came);
+    free(early);
+    return got;
 }
 DIF_FN(void, dif_os_net_close, (int64_t line)) { close((int)line); }
 // The bytes as a text, if they are UTF-8.

@@ -133,7 +133,8 @@ case TimedOut(host): "{host} did not answer in time"
 case Insecure(host, reason): "no safe connection to {host}: {reason}"
 case Status(host, response): "{host} answered with status {response.status}"
 case Redirected(host, target):
-	str to = if target == "": "another address" else: server_of(target)
+	str server = server_of(target)
+	str to = if server == "": "another address" else: server
 	"{host} sends the request on to {to}, and that is not followed"
 case TooLarge(host, max_size): "the answer of {host} has more than {max_size} bytes"
 case InvalidUtf8(host): "the answer of {host} is not UTF-8"
@@ -303,6 +304,8 @@ Address|Err address_of(str url) {
 	if url.runes().any(rune c: c == ' ' || is_control(c)) {
 		return err BadRequest("the address has a blank or a control character, write a blank as %20")
 	}
+	// browsers read it as `/`, others do not: the two would ask different servers
+	if url.contains("\\"): return err BadRequest("the address has a backslash, write it as %5C")
 	str authority = authority_of(url)
 	str server = server_of(url)
 	str target = url.slice((url.find("://") ?? 0) + 3 + authority.len()).split("#")[0]
@@ -428,10 +431,11 @@ Response|Err exchange(Request request, int end) {
 	case err _: return err(if time.ticks() >= end: TimedOut(host) else: NoConnection(host))
 	}
 	defer os.net_close(connection)
-	// A server may refuse a long body before it has read all of it. So the answer decides, and if
-	// writing failed without one, reading fails too.
-	_ = os.net_write(connection, text, end)
-	Stream stream = Stream{host, connection, end, max_size: request.max_size}
+	// A server may answer a long body, or refuse it, before it has read all of it. So the answer
+	// decides, and if writing failed without one, reading fails too.
+	int most = request.max_size.min(INT_MAX - MAX_HEAD) + MAX_HEAD
+	[]u8 buffer = os.net_write(connection, text, most, end)
+	Stream stream = Stream{host, connection, end, max_size: request.max_size, buffer}
 	Response response = try stream.read_response(request.method == "HEAD")
 	if response.status >= 400: return err Status(host, response)
 	if [301, 302, 303, 307, 308].contains(response.status) {

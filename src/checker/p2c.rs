@@ -1567,7 +1567,8 @@ impl<'a> Checker<'a> {
                 Some((vec![int, int], self.res(bytes, io_err), true))
             }
             ("os", "net_write") if self.in_library() => {
-                Some((vec![int, st, int], self.res(Ty::Void, io_err), true))
+                let bytes = self.list(Ty::Num(Num::U8));
+                Some((vec![int, st, int, int], bytes, true))
             }
             ("os", "net_close") if self.in_library() => Some((vec![int], Ty::Void, true)),
             ("os", "net_text") if self.in_library() => {

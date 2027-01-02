@@ -413,6 +413,7 @@ fn a_request_that_is_wrong_is_never_sent() {
     let blank = "the address has a blank or a control character, write a blank as %20";
     let port = "the port in the address is no number from 1 to 65535";
     let letter = "the name of the server has a character that it cannot have";
+    let backslash = "the address has a backslash, write it as %5C";
     let brackets = "the IPv6 address in the brackets is malformed";
     let method = "the method is not one word";
     let name = "the name of a header is empty or has a character that it cannot have";
@@ -435,7 +436,8 @@ fn a_request_that_is_wrong_is_never_sent() {
         ("url http://127.0.0.1:+80/".into(), port),
         ("url http://127.0.0.1:65536/".into(), port),
         ("url http://127.0.0.1:99999999999999999999/".into(), port),
-        ("url http://a\\b/".into(), letter),
+        ("url http://a\\b/".into(), backslash),
+        (format!("url http://{host}\\@example.org/"), backslash),
         ("url http://a%00b/".into(), letter),
         ("url http://:80/".into(), letter),
         ("url http://[::1/".into(), brackets),
@@ -648,6 +650,12 @@ fn a_redirect_goes_to_no_file_and_one_without_a_target_says_so() {
         let (out, _, _) = run("get", &format!("url {}", server.url("/")));
         assert!(out.starts_with("Err.Redirected("), "{target}: {out}");
     }
+    let server = Server::always(redirect(302, "file:///etc/passwd"));
+    let (_, sentence, _) = run("get", &format!("url {}", server.url("/")));
+    assert!(
+        sentence.contains("sends the request on to another address, "),
+        "{sentence}"
+    );
     let server = Server::always(answer("302 Found", "", b""));
     let host = &server.host;
     let sentence =
@@ -762,6 +770,21 @@ fn an_answer_to_a_body_that_was_not_read_counts_and_no_signal_ends_the_program()
         out.starts_with("Err.Other(") && code == Some(0),
         "{code:?} {out}"
     );
+}
+
+#[test]
+fn an_answer_that_comes_while_the_body_is_still_sent_is_read() {
+    let size = 20_000_000;
+    let answers_first = listen(move |mut stream| {
+        let _ = stream.write_all(&answer("200 OK", "", &vec![b'y'; size]));
+        let _ = std::io::copy(&mut stream, &mut std::io::sink());
+    });
+    let body = "x".repeat(size);
+    let call = format!("url http://{answers_first}/\nmethod POST\nlimit 10000\n\n{body}");
+    let (out, _, _) = run("send", &call);
+    let start = &out[..out.len().min(200)];
+    assert!(out.starts_with("status 200"), "{start}");
+    assert!(out.trim_end().ends_with(&"y".repeat(size)), "{start}");
 }
 
 // ---- answers ----

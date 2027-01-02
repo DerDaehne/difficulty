@@ -738,10 +738,7 @@ impl<'a> Emitter<'a> {
                 v.join(", "),
                 io_err = self.helper(Helper::IoErr)
             ),
-            (
-                "os",
-                "file_write" | "file_copy" | "fs_make_dir" | "fs_remove" | "fs_rename" | "net_write",
-            ) => format!(
+            ("os", "file_write" | "file_copy" | "fs_make_dir" | "fs_remove" | "fs_rename") => format!(
                 "({{ dif_ioerr x_; {r} r_ = {{0}}; if (dif_os_{name}({}, &x_)) {{ r_.ok = true; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
                 v.join(", "),
                 io_err = self.helper(Helper::IoErr)
@@ -751,7 +748,7 @@ impl<'a> Emitter<'a> {
                 v.join(", "),
                 io_err = self.helper(Helper::IoErr)
             ),
-            ("os", "net_close") => format!("dif_os_net_close({})", v[0]),
+            ("os", "net_write" | "net_close") => format!("dif_os_{name}({})", v.join(", ")),
             ("os", "cache_dir" | "fs_real_path" | "fs_read_link" | "net_text") => format!(
                 "({{ dif_str o_; dif_ioerr x_; {r} r_ = {{0}}; if (dif_os_{name}({}, &o_, &x_)) {{ r_.ok = true; r_.v = o_; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
                 v[0],
