@@ -685,6 +685,7 @@ impl<'a> Parser<'a> {
                 && self.op_at(k - 1, ".")
                 && self.op_at(k + 1, "(")
                 && self.receiver_before(k - 1) == Some(of)
+                && self.behind_a_type(k - 1)
         };
         let k = (2..self.t.len()).find(declares)?;
         Some(match self.t[k + 2].tok {
@@ -703,11 +704,27 @@ impl<'a> Parser<'a> {
 
     /// `C` of `C.` and of `C[A, B].`, where the `.` stands at `dot`.
     fn receiver_before(&self, dot: usize) -> Option<&'a str> {
+        self.ident_at(self.receiver_at(dot)?)
+    }
+
+    fn receiver_at(&self, dot: usize) -> Option<usize> {
         let mut k = dot - 1;
         while self.op_at(k, "]") {
             k = (0..k).rev().find(|&k| self.op_at(k, "["))?.checked_sub(1)?;
         }
-        self.ident_at(k)
+        Some(k)
+    }
+
+    /// Does the receiver of the `.` at `dot` follow a type, as in `int C.twice()`? `Shape.Square(3)`
+    /// in a value makes a variant and declares nothing.
+    fn behind_a_type(&self, dot: usize) -> bool {
+        let before = self.receiver_at(dot).and_then(|k| k.checked_sub(1));
+        before.is_some_and(|k| {
+            matches!(
+                self.t[k].tok,
+                Tok::Ident(_) | Tok::Kw("void") | Tok::Op("]" | ")")
+            )
+        })
     }
 
     fn uses_modules(&self) -> bool {

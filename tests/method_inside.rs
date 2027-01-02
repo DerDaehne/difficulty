@@ -311,6 +311,13 @@ fn a_method_of_an_enum_moves_too() {
 }
 
 #[test]
+fn a_variant_in_a_case_is_no_bare_name_of_the_enum() {
+    let src = "enum Shape {\n\tDot\n\tSquare(int side)\n\n\tint area(self) {\n\t\treturn switch self {\n\t\t\tcase Dot: 0\n\t\t\tcase Square(s): s * s\n\t\t}\n\t}\n}\n\nvoid main() {\n\tprint(Shape.Square(3).area())\n}\n";
+    let want = "enum Shape {\n\tDot\n\tSquare(int side)\n}\n\nint Shape.area() {\n\treturn switch self {\n\t\tcase Dot: 0\n\t\tcase Square(s): s * s\n\t}\n}\n\nvoid main() {\n\tprint(Shape.Square(3).area())\n}\n";
+    becomes(src, want);
+}
+
+#[test]
 fn a_method_of_a_generic_struct_keeps_the_type_parameters() {
     let src = "struct Box[T] {\n\tT v\n\tT get() {\n\t\treturn self.v\n\t}\n}\n";
     let want = "struct Box[T] {\n\tT v\n}\n\nT Box[T].get() {\n\treturn self.v\n}\n";
