@@ -1,0 +1,10 @@
+// expect: error[R8] 8:12
+struct Point {
+	int x
+	int y = 0
+}
+
+void main() {
+	Point p = {x: 1}
+	print(p)
+}

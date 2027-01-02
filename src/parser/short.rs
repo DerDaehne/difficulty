@@ -166,7 +166,7 @@ impl<'a> Parser<'a> {
         }
         self.bump(); // :
         let stmt = self.short_statement(at, "`if`", format!("{braces} }}"))?;
-        self.no_else_behind(format!("{braces} else {{ … }} }}"))?;
+        self.no_else_behind(format!("{braces} else {{ … }} }}"), None)?;
         let body = Block {
             stmts: vec![stmt],
             pos: at,
@@ -273,16 +273,51 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// After `if c: statement`: an `else` behind it is an error; `hint` tells the way.
-    pub(super) fn no_else_behind(&mut self, hint: String) -> Option<()> {
+    /// After `if c: statement`: an `else` behind it is an error; `hint` tells the way, and `colon`
+    /// is where the `:` of an `if` stands that a fix may give braces.
+    pub(super) fn no_else_behind(&mut self, hint: String, colon: Option<u32>) -> Option<()> {
         let next = usize::from(*self.peek() == Tok::Nl);
         if *self.peek_n(next) != Tok::Kw("else") {
             return Some(());
         }
         let at = self.tok(next).pos;
         let msg = "this `else` follows an `if` with a one-line body, which takes no else";
-        self.err("R3.else_one_line", at, msg, Some(hint));
+        let mut d = Diag::new("R3.else_one_line", at, msg).hint(hint);
+        if let Some((from, to, text)) = colon.and_then(|colon| self.both_in_braces(colon, next)) {
+            d = d.fix(from, to, text);
+        }
+        self.report(d);
         self.skip_nl();
+        None
+    }
+
+    /// `: a() else: b()` as ` { a() } else { b() }`, where a simple statement stands behind the
+    /// `else:` at token `k`.
+    fn both_in_braces(&self, colon: u32, k: usize) -> Option<(u32, u32, String)> {
+        if *self.peek_n(k + 1) != Tok::Op(":") {
+            return None;
+        }
+        let first = k + 2;
+        let last = self.simple_statement_end(first)?;
+        let body = self.text(colon + 1, self.last_end).trim();
+        let other = self.text(self.tok(first).pos.offset, self.tok(last).end);
+        let text = format!(" {{ {body} }} else {{ {other} }}");
+        Some((colon, self.tok(last).end, text))
+    }
+
+    /// The last token of the statement that starts at token `k` and ends with its line or block.
+    fn simple_statement_end(&self, k: usize) -> Option<usize> {
+        let mut depth = 0usize;
+        for j in k.. {
+            match self.peek_n(j) {
+                Tok::Nl | Tok::Eof => return (j > k && depth == 0).then(|| j - 1),
+                Tok::Op("}") if depth == 0 => return (j > k).then(|| j - 1),
+                Tok::Op("(" | "[" | "{") => depth += 1,
+                Tok::Op(")" | "]" | "}") => depth = depth.checked_sub(1)?,
+                Tok::Kw("if" | "for" | "while" | "switch" | "else") if depth == 0 => return None,
+                _ => {}
+            }
+        }
         None
     }
 

@@ -43,7 +43,8 @@ fn in_main(body: &str) -> String {
 fn cannot_write(body: &str, after: &str, code: i32) {
     let dir = built(&in_main(body));
     for (to, reason) in [("> /dev/full", FULL), (">&-", CLOSED)] {
-        let got = shell(&dir, &format!("./program {to}"));
+        // a program that does not notice may run for ever
+        let got = shell(&dir, &format!("timeout 20 ./program {to}"));
         let want = (String::new(), format!("{reason}{after}"), Some(code));
         assert_eq!(got, want, "{body} {to}");
     }

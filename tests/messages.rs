@@ -78,3 +78,37 @@ fn empty_brackets_have_a_fix_and_a_range_of_dots_has_none() {
         assert!(out.contains(fixed.unwrap_or(wrong)), "{out}");
     }
 }
+
+/// Forms of other languages with one certain meaning: `dif fix` writes the right program itself.
+#[test]
+fn a_fix_writes_what_the_hint_says_for_structs_lists_and_else() {
+    let fixed_by = |line: &str, count: usize| {
+        let cases = cases();
+        let case = cases.iter().find(|c| c.wrong.contains(line)).unwrap();
+        let (out, left, n) = dif::fix_source("main.dif", &case.wrong, false);
+        assert_eq!((left, n), (vec![], count), "{out}");
+        assert_eq!(out.trim_end(), case.right.trim_end());
+    };
+    fixed_by("\tprint(Point(x: 1))\n", 6);
+    fixed_by("\tos.append(none)\n", 5);
+    fixed_by("\tif c: a() else: print(\"{n}\")\n", 4);
+    for line in ["print(Point(1, y: 2))", "xs += [4, 5]"] {
+        let all = cases();
+        let case = all.iter().find(|c| c.wrong.contains(line)).unwrap();
+        let (out, _, n) = dif::fix_source("main.dif", &case.wrong, false);
+        assert_eq!((out, n), (case.wrong.clone(), 0));
+    }
+    // the meaning or the place of a comment is not certain
+    for rest in [
+        "a() // why\n\telse: a()",
+        "a() else { a() }",
+        "a() else: if c: a()",
+    ] {
+        let wrong = format!(
+            "void a() {{ print(1) }}\nvoid main() {{\n\tbool c = true\n\tif c: {rest}\n}}\n"
+        );
+        let (out, left, n) = dif::fix_source("main.dif", &wrong, false);
+        assert_eq!((out, n), (wrong, 0));
+        assert_eq!(left[0].id, "R3.else_one_line");
+    }
+}

@@ -3328,11 +3328,12 @@ impl<'a> Parser<'a> {
         self.bump();
         let cond = self.head_expr();
         let short = self.is_op(":");
+        let colon = self.pos().offset;
         let head = flat(self.text(pos.offset, self.last_end));
         let body = self.body("if", pos.offset)?;
         self.mark_statement(&body, pos.offset, false);
         let braces = || format!("put both bodies in braces: {head} {{ … }} else {{ … }}");
-        if short && self.no_else_behind(braces()).is_none() {
+        if short && self.no_else_behind(braces(), Some(colon)).is_none() {
             return None;
         }
         let mut branches = vec![(cond, body)];

@@ -299,7 +299,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R3.colon_statement` |  | … stands behind the `:` of …, which takes only a call, an assignment, return, break or continue (return or continue; return, break, continue or a one-line if) |
 | `R3.elif` | ja | `elif` does not exist |
 | `R3.else_next_line` | ja | this `else` is on a new line, but belongs after the `}` of the line before |
-| `R3.else_one_line` |  | this `else` follows an `if` with a one-line body, which takes no else (this `…` has a one-line body, but only a single `if` takes one) |
+| `R3.else_one_line` | ja | this `else` follows an `if` with a one-line body, which takes no else (this `…` has a one-line body, but only a single `if` takes one) |
 | `R3.fields_one_per_line` |  | … follows the field `…` (the `{` of `…`) on the same line, but each field needs its own line |
 | `R3.if_behind_loop` |  | expected `:` and one statement for this `if` behind the `:` of `…`, found … |
 | `R3.prototype` | ja | `…` is declared twice, and here it has no body |
@@ -315,7 +315,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R4.field_twice` |  | `…` is given twice, first at … |
 | `R4.no_field` |  | `…` has no field `…` |
 | `R4.no_function` |  | `…` has no function `…` |
-| `R4.no_method` |  | `…` has no method `…` |
+| `R4.no_method` | ja | `…` has no method `…` |
 | `R4.not_enum` |  | `…` is not an enum of this module |
 | `R4.no_variant` |  | `…` has no variant `…` |
 | `R4.pass_const_mut` |  | cannot pass const `…` as mut |
@@ -378,6 +378,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R8.range_arity` |  | `range` takes 1 or 2 arguments, found … |
 | `R8.return_needs_value` |  | `…` returns …; give `return` a value |
 | `R8.return_void_value` |  | `…` returns nothing; remove the value (`…` is a value, but nothing is returned here: a call or an assignment stands behind this `:`) |
+| `R8.struct_form` | ja | `…` is a struct, and its fields stand in braces, not in `(…)` (this value of `…` does not name its type: `{` alone starts a map) |
 | `R8.switch_wrong_type` |  | `…` needs a switch over … found … |
 | `R8.test_return_value` |  | a test returns nothing; remove the value |
 | `R8.type_as_value` |  | `…` is a type, not a value |
@@ -847,6 +848,7 @@ typedef_decl = "typedef" type IDENT ;                 (* zweiter Name für einen
 - `void` und `void!E` stehen nur als Rückgabetyp.
 - Eine Variable wird bei der Deklaration immer initialisiert; `int n` ohne `=` ist `R2`, Hinweis `give it a value: int n = 0`. Der Wert im Hinweis folgt dem Typ: Ganzzahltypen und `f64` `0`, `str` `""`, `bool` `false`, `rune` `' '`, `[]T` `[]`, `map[K]V` `{}`, `?T` `none`; ein `struct` `Hall{}`, mit seinen Feldern ohne Vorgabe in ihrer Reihenfolge (`Seat{row: …}`); ein `enum` `Color.…`; `T!E`, Funktionstypen und unbekannte Typen `…`. Ein `typedef` zählt wie sein Ziel. Ein Typ eines anderen Moduls steht mit dem Modulnamen (`util.Hall{}`); lässt er sich so nicht schreiben (ohne `pub`, Ziel in einem dritten Modul), bleibt `…`. Eine `const` ohne Wert bekommt immer `…` (`const int N = …`).
 - Schreibweisen aus anderen Sprachen: `var x = 1`, `let x = 1`, `auto x = 1` sind `R2`, Hinweis mit dem abgeleiteten Typ (`int x = 1`, per `dif fix`). Den Typ zeigen Zahlen, `bool`, `str`, ein Struct-Literal (`var p = Point{x: 1}`: `Point p = Point{x: 1}`) und eine Variante mit ihren Werten (`Shape.Square(2)`). Sonst steht `T` im Hinweis, auch bei einem generischen Typ, dessen Typargumente das Literal nicht nennt, und bei `Shape.Square` ohne Werte, das auch die Funktion sein kann (R26). Auf oberster Ebene, wo eine `const` kein Struct-Literal halten kann, ist der Hinweis `declare it in main: Point p = …`, ohne Fix. `def`, `fn`, `function`, `func` vor einer Funktion sind `R2`, Hinweis `the return type of `…` comes after the parameters, but belongs in front of the name: int add(int a, int b)`.
+- **Structs und Listen in fremder Form.** `Point(x: 1)` mit einem benannten Wert ist `R8.struct_form` an der Stelle des Werts, Hinweis `write Point{x: 1}`; `Point p = {x: 1}`, also eine Map aus Namen, wo ein Struct stehen muss, ebenso. Sind alle Namen Felder, gibt es den Fix dazu, sonst nennt der Hinweis die Felder. `xs.append(4)` und `xs.add(4)` (`R4.no_method`) sowie `xs += [4]` (`R8.binary_types`) haben Hinweis und Fix `xs.push(4)`, wenn der Wert ein Element der Liste ist.
 - `name: T` in einer Parameterliste und `-> T` nach ihr sind `R2`, Hinweis mit der ganzen Kopfzeile in Typ-vorn-Schreibweise (`int add(int a, int b) {`). `void main(void)` ist `S1`, Hinweis `void main() {`.
 - Schleifenvariablen ohne Typ (`for i in range(10)`) sind `R2`, Hinweis `for int i in range(10)`.
 - Eine Zuweisung an einen unbekannten Namen ist `R2`, Hinweis `declare it with a type: int x = …`. Danach gilt der Name bis zum Ende seines Blocks als Variable mit dem Typ aus dem Hinweis; seine Benutzung gibt also nur Meldungen, die auch mit der Deklaration kämen. Ist der Typ des Werts nicht bekannt, geben spätere Benutzungen keine Meldung, die nur daraus folgt. Eine spätere Deklaration des Namens ist keine zweite (R4).
@@ -928,7 +930,7 @@ discard     = "_" "=" expr ;
 
 - **Einzeiliger Rumpf.** Hinter `if`, `for`, `while` und dem Kopf einer Funktion steht statt eines Blocks auch `:` und genau eine einfache Anweisung in derselben Zeile: ein Aufruf, eine Zuweisung, `return`, `break` oder `continue` (`if n < 0: return none`, `for int x in xs: print(x)`; hinter `case` kein `break`, R11). Fehlt sie (`if c:` am Zeilenende), ist es `R3` am `:`, Meldung `` nothing stands behind the `:` of `if` ``; eine andere Anweisung (`switch`, eine Schleife, eine Deklaration) ist `R3`, Meldung `` a declaration stands behind the `:` of `if`, which takes only a call, an assignment, return, break or continue ``; Hinweis jeweils `put the body in braces: if c { … }`.
 - **Ein `if` hinter einer Schleife.** Hinter `for …:` und `while …:` darf ein einzeiliges `if` stehen, `for bool b in seats: if b: n += 1`, und nur eines. Hat es ein `{` statt des `:`, ist das `R3`, Meldung `` expected `:` and one statement for this `if` behind the `:` of `for`, found `{` ``, Hinweis `put the body of the loop in braces: for bool b in seats { if b { … } }`. Zwei Bedingungen verbindet `&&`.
-- **Kein `else` hinter einem einzeiligen `if`**, auch nicht in der nächsten Zeile und nicht mit `else …:` hinter `}`: `R3`, Meldung `` this `else` follows an `if` with a one-line body, which takes no else `` (bzw. `` this `else` has a one-line body, but only a single `if` takes one ``), Hinweis `put both bodies in braces: if c { … } else { … }`. Als Wert hat `if` ein `else` (R15).
+- **Kein `else` hinter einem einzeiligen `if`**, auch nicht in der nächsten Zeile und nicht mit `else …:` hinter `}`: `R3`, Meldung `` this `else` follows an `if` with a one-line body, which takes no else `` (bzw. `` this `else` has a one-line body, but only a single `if` takes one ``), Hinweis `put both bodies in braces: if c { … } else { … }`. Als Wert hat `if` ein `else` (R15). Den Fix, der beide Rümpfe in Klammern setzt, gibt es bei einem einzelnen `if c: … else: …`, wenn hinter dem `else:` eine einfache Anweisung steht und kein Kommentar im Weg ist.
 - **Funktion mit einem Wert.** `int square(int n): n * n` gibt den Wert hinter dem `:` zurück, `void greet(str name): print(name)` führt die eine Anweisung aus. Bei `void!E` darf beides stehen: ein Aufruf ohne Ergebnis (`try save()`), eine Zuweisung, ein verworfenes Ergebnis (`_ = count()`) oder ein Wert vom Typ `void!E` (`save()`, `err E.V`). `: return x` ist `R3`, Meldung `` `return` stands behind this `:`, but the `:` already means that the value is returned ``, mit Fix.
 - **Zweiter Doppelpunkt.** `case 1:: print(1)` ist `R3` am zweiten `:`, Meldung `` a second `:` stands behind the `:` of `case` ``, Hinweis `remove it`, mit Fix; ebenso hinter dem `:` von `if`, `else`, `for`, `while`, einer Funktion und eines Funktionsliterals.
 - **`:` und `{` stehen nie zusammen.** `if c: {` ist `R3`, Meldung `` a `:` stands in front of this block, but a block follows its header directly ``, mit Fix. Hinter einem `:` ist `{` immer eine Map (R30): `map[str]int none_yet(): {}`.

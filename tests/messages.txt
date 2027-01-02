@@ -3832,3 +3832,170 @@ case Rect(_, height): height
 case Box(a, _, height): f64(a + height)
 default: 0
 }
+
+==
+struct Point {
+	int x
+	int y = 0
+}
+struct Cell[T] {
+	T v
+}
+Point origin(): {x: 0}
+void main() {
+	print(Point(x: 1))
+	Point p = {x: 1}
+	p = {y: 2, x: 3}
+	?Point q = {x: 1}
+	Cell[int] c = {v: 1}
+	print("{origin()} {p} {q} {c}")
+}
+-- 8:17 R8.struct_form: this value of `Point` does not name its type: `{` alone starts a map
+   write Point{x: 0}
+-- 10:8 R8.struct_form: `Point` is a struct, and its fields stand in braces, not in `(…)`
+   write Point{x: 1}
+-- 11:12 R8.struct_form: this value of `Point` does not name its type: `{` alone starts a map
+   write Point{x: 1}
+-- 12:6 R8.struct_form: this value of `Point` does not name its type: `{` alone starts a map
+   write Point{y: 2, x: 3}
+-- 13:13 R8.struct_form: this value of `Point` does not name its type: `{` alone starts a map
+   write Point{x: 1}
+-- 14:16 R8.struct_form: this value of `Cell[int]` does not name its type: `{` alone starts a map
+   write Cell{v: 1}
+->
+struct Point {
+	int x
+	int y = 0
+}
+struct Cell[T] {
+	T v
+}
+Point origin(): Point{x: 0}
+void main() {
+	print(Point{x: 1})
+	Point p = Point{x: 1}
+	p = Point{y: 2, x: 3}
+	?Point q = Point{x: 1}
+	Cell[int] c = Cell{v: 1}
+	print("{origin()} {p} {q} {c}")
+}
+
+==
+struct Point {
+	int x
+	int y = 0
+}
+void main() {
+	print(Point(x: 1, z: 2))
+	print(Point(1, y: 2))
+	Point p = {z: 1}
+	print(p)
+}
+-- 6:8 R8.struct_form: `Point` is a struct, and its fields stand in braces, not in `(…)`
+   write Point{x: …, y: …}
+-- 7:8 R8.struct_form: `Point` is a struct, and its fields stand in braces, not in `(…)`
+   write Point{x: …, y: …}
+-- 8:12 R8.struct_form: this value of `Point` does not name its type: `{` alone starts a map
+   write Point{x: …, y: …}
+->
+struct Point {
+	int x
+	int y = 0
+}
+void main() {
+	print(Point{x: 1, y: 2})
+	print(Point{x: 1, y: 2})
+	Point p = Point{x: 1}
+	print(p)
+}
+
+==
+struct Row {
+	[]u8 xs
+}
+void main() {
+	[]int xs = [1]
+	xs.append(4)
+	xs.add(4)
+	xs += [4]
+	Row r = Row{xs: [1]}
+	r.xs += [2 + 1]
+	[]?int os = []
+	os.append(none)
+	print("{xs} {r} {os}")
+}
+-- 6:2 R4.no_method: `[]int` has no method `append`
+   write xs.push(4)
+-- 7:2 R4.no_method: `[]int` has no method `add`
+   write xs.push(4)
+-- 8:5 R8.binary_types: cannot apply `+=` to []int and []int
+   write xs.push(4)
+-- 10:7 R8.binary_types: cannot apply `+=` to []u8 and []u8
+   write r.xs.push(2 + 1)
+-- 12:2 R4.no_method: `[]?int` has no method `append`
+   write os.push(none)
+->
+struct Row {
+	[]u8 xs
+}
+void main() {
+	[]int xs = [1]
+	xs.push(4)
+	xs.push(4)
+	xs.push(4)
+	Row r = Row{xs: [1]}
+	r.xs.push(2 + 1)
+	[]?int os = []
+	os.push(none)
+	print("{xs} {r} {os}")
+}
+
+==
+void main() {
+	[]int xs = [1]
+	xs.append(xs)
+	xs.add("a")
+	xs += xs
+	xs += [4, 5]
+	print(xs)
+}
+-- 3:2 R4.no_method: `[]int` has no method `append`
+-- 4:2 R4.no_method: `[]int` has no method `add`
+-- 5:5 R8.binary_types: cannot apply `+=` to []int and []int
+-- 6:5 R8.binary_types: cannot apply `+=` to []int and []int
+->
+void main() {
+	[]int xs = [1]
+	for int x in xs: xs.push(x)
+	print(xs)
+}
+
+==
+void a() { print(1) }
+void main() {
+	bool c = true
+	int n = 0
+	if c: a() else: print("{n}")
+	if c: n = 1 else: n = 2 // end
+	if c: a()
+	else: a()
+	while n < 1 { if c: break else: n += 1 }
+}
+-- 5:12 R3.else_one_line: this `else` follows an `if` with a one-line body, which takes no else
+   put both bodies in braces: if c { … } else { … }
+-- 6:14 R3.else_one_line: this `else` follows an `if` with a one-line body, which takes no else
+   put both bodies in braces: if c { … } else { … }
+-- 8:2 R3.else_one_line: this `else` follows an `if` with a one-line body, which takes no else
+   put both bodies in braces: if c { … } else { … }
+-- 9:28 R3.else_one_line: this `else` follows an `if` with a one-line body, which takes no else
+   put both bodies in braces: if c { … } else { … }
+->
+void a() { print(1) }
+void main() {
+	bool c = true
+	int n = 0
+	if c { a() } else { print("{n}") }
+	if c { n = 1 } else { n = 2 } // end
+	if c { a() } else { a() }
+	while n < 1 { if c { break } else { n += 1 } }
+}

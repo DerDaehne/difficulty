@@ -24,6 +24,7 @@ mod command;
 mod csv;
 mod derive;
 mod extern_fn;
+mod foreign;
 mod forms;
 mod generic;
 mod json;
@@ -2527,6 +2528,9 @@ impl<'a> Checker<'a> {
             }
             return;
         }
+        if op == "+=" && self.add_one_to_list(want, place, value, pos) {
+            return;
+        }
         let binop = &op[..op.len() - 1];
         let beside = if is_int_op(binop) { Ty::Int } else { want };
         let (rt, rv) = self.beside(beside, value);
@@ -4858,6 +4862,9 @@ impl<'a> Checker<'a> {
         if let Some(r) = self.variant_at(want, e) {
             self.exprs.insert((e.pos.offset, e.end), r.0);
             return r;
+        }
+        if self.struct_without_name(want, e) {
+            return (Ty::Err, Val::Runtime);
         }
         let r = match &e.kind {
             ExprKind::Paren(x) if !matches!(x.kind, ExprKind::Missing) => {

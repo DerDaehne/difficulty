@@ -1,0 +1,6 @@
+// expect: error[R4] 4:2
+void main() {
+	[]int xs = [1]
+	xs.append(4)
+	print(xs)
+}

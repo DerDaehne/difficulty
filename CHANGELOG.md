@@ -61,6 +61,8 @@ you; what is left, the compiler reports with a hint.
 - The hints for `x == ok 3` now name a way that compiles, `assert` without parentheses says so (and `dif fix` adds them), and types of the standard library are written as the program writes them.
 - `elif` in an `if` used as a value now gets the same message as in a statement, and `dif fix` writes `else if`.
 - Where `try` cannot pass an error on, the hint now names a variant of your error type and the line to write, instead of `E.V(…)`; without a fitting variant it says what to add.
+- Forms of other languages get the right form as a hint, and `dif fix` writes it: `Point{x: 1}` for `Point(x: 1)` and for
+  `Point p = {x: 1}`, `xs.push(4)` for `xs.append(4)`, `xs.add(4)` and `xs += [4]`, and braces for `if c: a() else: b()`.
 - The status line no longer flashes up again below the result or the error of a command.
 
 **C compilers**

@@ -18,11 +18,12 @@ default: -1
 }
 
 int nested(Shape s, int k): switch s {
-case Rect(w, h): switch k {
+case Rect(w, h):
+	switch k {
 	case 1: w * k
 	case 2: w * w
 	default: if k > 9: w * h * k else: h * h
-}
+	}
 default: k
 }
 

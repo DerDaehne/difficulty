@@ -1014,6 +1014,9 @@ impl<'a> Checker<'a> {
             n => Num::from_name(n).map_or(Ty::Err, Ty::Num),
         };
         let user = target == Ty::Err;
+        if user && self.struct_in_parens(e, name, args) {
+            return (Ty::Err, Val::Runtime);
+        }
         let name = &self.spell(name);
         if args.len() != 1 {
             let msg = format!("`{name}` takes 1 argument, found {}", args.len());
@@ -1265,6 +1268,9 @@ impl<'a> Checker<'a> {
     ) -> (Ty, Val) {
         self.uses_2c = true;
         let Some(mut s) = self.builtin_sig(bt, m) else {
+            if self.append_to_list(bt, base, (m, e.pos), args) {
+                return (Ty::Err, Val::Runtime);
+            }
             for a in args {
                 self.rvalue(a);
             }
