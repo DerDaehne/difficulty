@@ -1080,3 +1080,33 @@ fn an_assert_cuts_a_value_after_200_characters() {
     let start: String = format!("[{}", all.join(", ")).chars().take(200).collect();
     assert!(err.contains(&format!("\n    xs = {start}…\n")), "{err}");
 }
+
+/// An abort while a case holds what it took out of the value: no release runs, nothing is read.
+#[test]
+fn an_abort_in_a_case_that_took_its_part() {
+    let src = "enum Value {
+	List([]int xs)
+	Nothing
+}
+
+void main() {
+	Value v = List([1, 2])
+	switch v {
+	case List(xs):
+		xs.push(3)
+		print(xs)
+		print(xs[xs.len()])
+	case Nothing: print(0)
+	}
+}
+";
+    let r = run("abort_in_a_case", src);
+    assert_eq!(r.out, "[1, 2, 3]\n");
+    assert_eq!(r.code, 2, "{}", r.err);
+    assert!(
+        r.err.contains("index 3 out of bounds for length 3"),
+        "{}",
+        r.err
+    );
+    assert!(!r.err.contains("Sanitizer"), "{}", r.err);
+}

@@ -100,6 +100,14 @@ static inline void dif_eprint_buf(dif_buf *b) {
 }
 "#;
 
+/// A name of a pattern: its type and its place in C; `boxed` in a counted block (R5).
+struct Part {
+    name: String,
+    t: Ty,
+    from: String,
+    boxed: bool,
+}
+
 /// A function or method of the check of generic text (R27): it has no code.
 fn hidden(f: &Func) -> bool {
     f.name.contains('$') || f.recv.as_ref().is_some_and(|r| r.name.contains('$'))
@@ -722,7 +730,9 @@ enum Arg<'a> {
     Val(&'a Expr, Ty),
     Ref(&'a Expr),
     RefAt(&'a Expr, Ty),
-    Lend(&'a Expr, Ty),
+    /// `true`: what the call gives or changes can hold a part of the value, so a value at its last
+    /// use goes with the call and leaves that part to one owner.
+    Lend(&'a Expr, Ty, bool),
     Addr(&'a Expr),
     /// The default of this parameter, which the call leaves out (R25).
     Default(&'a Func, usize),
@@ -732,7 +742,7 @@ impl<'a> Arg<'a> {
     /// The operand if the call takes its value.
     fn value(&self) -> Option<&'a Expr> {
         match *self {
-            Arg::Val(e, _) | Arg::Ref(e) | Arg::RefAt(e, _) | Arg::Lend(e, _) => Some(e),
+            Arg::Val(e, _) | Arg::Ref(e) | Arg::RefAt(e, _) | Arg::Lend(e, ..) => Some(e),
             Arg::Addr(_) | Arg::Default(..) => None,
         }
     }
@@ -2224,15 +2234,14 @@ impl<'a> Emitter<'a> {
             };
             self.line(d + 1, &format!("{head}{{"));
             self.push_scope();
-            let binds = match case.pats.as_slice() {
-                [p] => self.pattern_binds(p, &s, st),
-                _ => Vec::new(),
-            };
-            for (name, t, from) in binds {
-                let copy = self.copy(t, &from);
-                self.line(d + 2, &format!("{} d_{name} = {copy};", self.c_ty(t)));
-                self.line(d + 2, &format!("(void)d_{name};"));
-                self.own_local(t, format!("d_{name}"));
+            if let [p] = case.pats.as_slice() {
+                let giver = match owned {
+                    true => Some(s.clone()),
+                    false => self.giver(subject, p),
+                };
+                for b in self.pattern_binds(p, giver.as_ref().unwrap_or(&s), st) {
+                    self.bind_part(b, giver.is_some(), d + 2);
+                }
             }
             let ends = body(self, &case.body, d + 2);
             self.pop_scope(d + 2, !ends);
@@ -2252,6 +2261,33 @@ impl<'a> Emitter<'a> {
         self.line(d, "}");
     }
 
+    /// The variable `subject`, if the case `p` takes its parts out of it (`live::moves`).
+    fn giver(&self, subject: &Expr, p: &Pattern) -> Option<String> {
+        let ExprKind::Ident(n) = &subject.without_parens().kind else {
+            return None;
+        };
+        let name = format!("d_{n}");
+        let binds = p.binds();
+        let last = (binds.iter()).all(|b| self.info.moves.contains(&live::bind_span(b)));
+        (last && self.owns(&name) && !self.derefs.contains(n.as_str())).then_some(name)
+    }
+
+    /// Declares the name of a pattern. With `take` the part leaves its value, which keeps an empty
+    /// place there and is released as before.
+    fn bind_part(&mut self, b: Part, take: bool, d: usize) {
+        let Part { name, t, from, .. } = b;
+        let copy = self.copy(t, &from);
+        let v = match (take && self.managed(t), b.boxed) {
+            (false, _) => copy,
+            (true, false) => format!("DIF_MOVE({from})"),
+            // others may hold the block too
+            (true, true) => format!("(dif_box_sole(&{from}) ? DIF_MOVE({from}) : {copy})"),
+        };
+        self.line(d, &format!("{} d_{name} = {v};", self.c_ty(t)));
+        self.line(d, &format!("(void)d_{name};"));
+        self.own_local(t, format!("d_{name}"));
+    }
+
     /// The member of the value `s` that `kind` holds, and its type.
     fn held_by(&self, kind: &str, s: &str, st: Ty) -> (String, Ty) {
         let (member, t) = match (st, kind) {
@@ -2263,8 +2299,8 @@ impl<'a> Emitter<'a> {
         (format!("{s}.{member}"), t)
     }
 
-    /// The names `p` binds, each with its type and its place in the value `s`.
-    fn pattern_binds(&mut self, p: &Pattern, s: &str, st: Ty) -> Vec<(String, Ty, String)> {
+    /// The names `p` binds to parts of the value `s`.
+    fn pattern_binds(&self, p: &Pattern, s: &str, st: Ty) -> Vec<Part> {
         match p {
             Pattern::Variant {
                 ty,
@@ -2279,8 +2315,13 @@ impl<'a> Emitter<'a> {
                 let named = (binds.iter().enumerate()).filter_map(|(j, b)| Some((j, b.as_ref()?)));
                 named
                     .map(|(j, b)| {
-                        let from = self.fld(eid, k, j, format!("{s}.u.v{k}.f{j}"));
-                        (b.name.clone(), fields[j], from)
+                        let t = fields[j];
+                        Part {
+                            name: b.name.clone(),
+                            t,
+                            from: self.fld(eid, k, j, format!("{s}.u.v{k}.f{j}")),
+                            boxed: self.boxed(eid, t),
+                        }
                     })
                     .collect()
             }
@@ -2290,7 +2331,13 @@ impl<'a> Emitter<'a> {
                 ..
             } => {
                 let (from, t) = self.held_by(kind, s, st);
-                vec![(b.name.clone(), t, from)]
+                let name = b.name.clone();
+                vec![Part {
+                    name,
+                    t,
+                    from,
+                    boxed: false,
+                }]
             }
             Pattern::Inside { kind, inner, .. } => {
                 let (held, t) = self.held_by(kind, s, st);
@@ -3187,8 +3234,8 @@ impl<'a> Emitter<'a> {
                     pre += &step;
                     vals.push(v);
                 }
-                Arg::Lend(e, want) => {
-                    let (step, v) = self.lend(e, want, early, items);
+                Arg::Lend(e, want, parts) => {
+                    let (step, v) = self.lend((e, parts), want, early, items);
                     pre += &step;
                     vals.push(v);
                 }
@@ -3386,7 +3433,7 @@ impl<'a> Emitter<'a> {
     /// `e` for the parameter `slot` (0 is `self`) of `func`, which has no `mut`.
     fn operand_for(&self, func: &Func, slot: usize, e: &'a Expr, want: Ty) -> Arg<'a> {
         match self.managed(want) && self.borrows(func, slot) {
-            true => Arg::Lend(e, want),
+            true => Arg::Lend(e, want, lend::can_keep_parts(func)),
             false => Arg::Val(e, want),
         }
     }

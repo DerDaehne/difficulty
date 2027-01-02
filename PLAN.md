@@ -1062,7 +1062,7 @@ Wann wir neu entscheiden: Wenn `dif run` auch mit diesem Umbau (§6.1) über 500
 ### 6.4 Speichermodell und Runtime
 
 - `str`, `[]T`, `map` sind referenzgezählt mit Copy-on-Write; structs liegen inline (Typen fester Länge `[N]T` gibt es nicht, ADR 017); rekursive `enum`s werden automatisch geboxt.
-- Das Lowering entfernt unnötige Zähleroperationen (Move bei letzter Nutzung, nicht entweichende Locals), angelehnt an Perceus (Koka).
+- Das Lowering entfernt unnötige Zähleroperationen (Move bei letzter Nutzung, auch des Inhalts, den ein `case` bindet; nicht entweichende Locals), angelehnt an Perceus (Koka).
 - Zählung nicht atomar; `par_map` (später) muss Werte darum kopieren oder übertragen.
 - Runtime ist ein einzelner Header `rt/dif_rt.h` (C, nur libc; `rt/dif_rt.c` macht aus demselben Text die Objektdatei für `dif run` und `dif test`; ihr Maß sind die Binary-Ziele in §10, kein Zeilenziel): Allokation, RC, Panic, UTF-8-Prüfung, Float-Formatierung, geordnete Map, `dl`-Laden. Stapelüberlauf wird per Guard-Page und `sigaltstack` als Panic gemeldet, nicht als Segfault.
 

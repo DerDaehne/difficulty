@@ -120,6 +120,9 @@ you; what is left, the compiler reports with a hint.
   `print`, `"{x}"` and `json.encode` all gain.
 - Programs built with `dif build` are faster where they call small functions or write into lists: a prime sieve takes about
   half the time. Larger programs also get smaller and build faster.
+- `case List(xs):` no longer copies the list or map inside the value if nothing reads the value afterwards. Taking a list out
+  of a `map[str]Value`, appending to it and putting it back 20 000 times takes 3 ms instead of 790. Put an empty value into
+  the map before you change the one you took out, or the map still holds the list and it is copied.
 
 ## 0.3.0
 

@@ -30,13 +30,13 @@ fn work(name: &str) -> PathBuf {
     dir
 }
 
-/// Counts the allocations that can hold the list of `BUMP`, and writes the number to stderr.
+/// Counts the allocations of at least `BIG` bytes, and writes the number to stderr.
 const COUNTER: &str = "#include <stdio.h>
 #include <stdlib.h>
 static int big_allocations;
 static void show_count(void) { fprintf(stderr, \"%d\", big_allocations); }
 static void count(size_t n) {
-    if (n >= 1000000 && big_allocations++ == 0) atexit(show_count);
+    if (n >= BIG && big_allocations++ == 0) atexit(show_count);
 }
 static void *counted_malloc(size_t n) { count(n); return malloc(n); }
 static void *counted_realloc(void *p, size_t n) { count(n); return realloc(p, n); }
@@ -44,8 +44,12 @@ static void *counted_realloc(void *p, size_t n) { count(n); return realloc(p, n)
 #define realloc counted_realloc
 ";
 
-/// How many big allocations the program makes, and its output.
+/// How many allocations that can hold the list of `BUMP` the program makes, and its output.
 fn big_allocations(name: &str, src: &str) -> (usize, String) {
+    allocations_from(1_000_000, name, src)
+}
+
+fn allocations_from(bytes: usize, name: &str, src: &str) -> (usize, String) {
     let c = dif::compile("main.dif", src.as_bytes()).unwrap_or_else(|d| panic!("{d:#?}"));
     let dir = work(name);
     let (c_file, exe) = (dir.join("main.c"), dir.join("main"));
@@ -55,6 +59,7 @@ fn big_allocations(name: &str, src: &str) -> (usize, String) {
     let built = Command::new(cc)
         .args(["-std=gnu11", "-O2", "-ffp-contract=off", "-include"])
         .arg(dir.join("count.h"))
+        .arg(format!("-DBIG={bytes}"))
         .arg("-o")
         .arg(&exe)
         .arg(&c_file)
@@ -101,6 +106,99 @@ fn last_use_does_not_copy() {
     );
     let (count, _) = big_allocations("copy", &keep);
     assert_eq!(count, 1001, "the list and one copy for each call");
+}
+
+/// Fills a list or a map inside of a variant with 2000 entries; `FILL` is the loop.
+const IN_A_VARIANT: &str = "enum Value {
+	Num(int n)
+	List([]Value pieces)
+	Table(map[str]Value m)
+}
+
+Value add(Value v, int i) {
+	switch v {
+	case List(xs):
+		xs.push(Num(i))
+		return List(xs)
+	default: return Num(0)
+	}
+}
+
+Value add_as_value(Value v, int i): switch v {
+	case List(xs):
+		xs.push(Num(i))
+		List(xs)
+	default: v
+	}
+
+int size(Value v): switch v {
+	case List(xs): xs.len()
+	case Table(m): m.len()
+	default: 0
+	}
+
+void main() {
+	map[str]Value all = {\"a\": List([]), \"t\": Table({})}
+	Value v = List([])
+	for int i in range(2000) {
+FILL
+	}
+	print(size(all[\"a\"] ?? v) + size(all[\"t\"] ?? v) + size(v))
+}
+";
+
+/// The ways to write the loop body of `IN_A_VARIANT` after which nobody reads the old value.
+const TAKEN: [(&str, &str); 5] = [
+    (
+        "list",
+        "		Value old = all[\"a\"] ?? Num(0)
+		all[\"a\"] = Num(0)
+		switch old {
+		case List(xs):
+			xs.push(Num(i))
+			all[\"a\"] = List(xs)
+		default: all[\"a\"] = old
+		}",
+    ),
+    (
+        "map",
+        "		Value old = all[\"t\"] ?? Num(0)
+		all[\"t\"] = Num(0)
+		switch old {
+		case Table(m):
+			m[\"k{i}\"] = Num(i)
+			all[\"t\"] = Table(m)
+		default: all[\"t\"] = old
+		}",
+    ),
+    ("parameter", "		v = add(v, i)"),
+    ("value", "		v = add_as_value(v, i)"),
+    (
+        "result",
+        "		switch add(v, i) {
+		case List(xs): v = List(xs)
+		default: v = Num(0)
+		}",
+    ),
+];
+
+#[test]
+fn a_case_takes_the_list_out_of_a_value_nobody_reads_again() {
+    let count = |name: &str, fill: &str| {
+        let src = IN_A_VARIANT.replace("FILL", fill);
+        let (count, out) = allocations_from(10_000, name, &src);
+        assert_eq!(out, "2000\n", "{name}");
+        count
+    };
+    for (name, fill) in TAKEN {
+        // the list and the map only double when they are full
+        let n = count(name, fill);
+        assert!(n < 20, "{name}: {n}");
+    }
+    let (_, list) = TAKEN[0];
+    let read = format!("{list}\n		_ = add(old, 1)");
+    let n = count("read", &read);
+    assert!(n > 1000, "a value read after the switch is copied: {n}");
 }
 
 fn hints(src: &str) -> Vec<String> {
@@ -317,6 +415,35 @@ fn c_function<'c>(c: &'c str, name: &str) -> Vec<&'c str> {
         .skip_while(|l| !(l.contains(name) && l.ends_with('{')))
         .take_while(body)
         .collect()
+}
+
+/// A function that walks a tree and only reads borrows every part: taking them out costs more.
+#[test]
+fn a_walk_over_a_tree_takes_nothing_out() {
+    let src = "enum Expr {
+	Num(int n)
+	Add(Expr a, Expr b)
+	Call(str name, []Expr args)
+}
+
+int eval(Expr e): switch e {
+	case Num(n): n
+	case Add(a, b): eval(a) + eval(b)
+	case Call(name, args):
+		int s = name.len()
+		for Expr x in args { s += eval(x) }
+		s
+	}
+
+void main() {
+	print(eval(Add(Num(1), Call(\"f\", [Num(2)]))))
+}
+";
+    let c = dif::compile("main.dif", src.as_bytes()).unwrap();
+    let body = c_function(&c, " d_eval(");
+    assert!(body.len() > 10, "{body:#?}");
+    let taken: Vec<_> = body.iter().filter(|l| l.contains("DIF_MOVE")).collect();
+    assert!(taken.is_empty(), "{taken:#?}");
 }
 
 /// A call that only reads its operands counts nothing, neither in the caller nor in the callee.

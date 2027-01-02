@@ -653,6 +653,7 @@ DIF_FN(void *, dif_box_new, (size_t n)) {
     h->t = NULL;
     return h + 1;
 }
+DIF_FN(bool, dif_box_sole, (const void *p)) { return ((const dif_boxh *)p - 1)->u.rc == 1; }
 DIF_FN(void, dif_box_inc, (void *p)) { // NULL: a value that was never filled
     if (p) ((dif_boxh *)p - 1)->u.rc++;
 }

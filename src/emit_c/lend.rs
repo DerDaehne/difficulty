@@ -11,6 +11,15 @@ use super::*;
 /// A parameter: the function by the offset of its name, and 0 for `self`, else 1, 2, …
 pub(super) type Slot = (u32, usize);
 
+/// The names whose way is followed: the parameters, and the parts that cases take out of them
+/// (the offset of the name, and 0).
+type Scope<'a> = Vec<(&'a str, Slot)>;
+
+fn slot_of(scope: &Scope, name: &str) -> Option<Slot> {
+    let found = scope.iter().rev().find(|(n, _)| *n == name);
+    found.map(|(_, slot)| *slot)
+}
+
 /// What a function does with its parameters, as far as it hands them on whole.
 #[derive(Default)]
 struct Uses {
@@ -53,26 +62,28 @@ impl<'a> Emitter<'a> {
         if changed("self") {
             uses.kept.insert((f.pos.offset, 0));
         }
-        for (k, p) in f.params.iter().enumerate() {
-            if changed(&p.name) {
-                uses.kept.insert((f.pos.offset, k + 1));
+        let slots = (f.params.iter().enumerate()).map(|(k, p)| (&*p.name, (f.pos.offset, k + 1)));
+        let scope: Scope = slots.collect();
+        for (name, slot) in &scope {
+            if changed(name) {
+                uses.kept.insert(*slot);
             }
         }
-        self.block_uses(f, &f.body, uses);
+        self.block_uses(&scope, &f.body, uses);
     }
 
-    fn block_uses(&self, f: &Func, b: &Block, uses: &mut Uses) {
+    fn block_uses(&self, scope: &Scope<'a>, b: &'a Block, uses: &mut Uses) {
         for s in &b.stmts {
-            self.stmt_uses(f, s, uses);
+            self.stmt_uses(scope, s, uses);
         }
     }
 
-    fn stmt_uses(&self, f: &Func, s: &Stmt, uses: &mut Uses) {
+    fn stmt_uses(&self, scope: &Scope<'a>, s: &'a Stmt, uses: &mut Uses) {
         match s {
-            Stmt::Var(v) => self.expr_uses(f, &v.value, false, uses),
+            Stmt::Var(v) => self.expr_uses(scope, &v.value, false, uses),
             Stmt::Assign { place, value, .. } => {
-                self.expr_uses(f, place, true, uses);
-                self.expr_uses(f, value, false, uses);
+                self.expr_uses(scope, place, true, uses);
+                self.expr_uses(scope, value, false, uses);
             }
             Stmt::If {
                 branches,
@@ -80,20 +91,20 @@ impl<'a> Emitter<'a> {
                 ..
             } => {
                 for (c, b) in branches {
-                    self.expr_uses(f, c, true, uses);
-                    self.block_uses(f, b, uses);
+                    self.expr_uses(scope, c, true, uses);
+                    self.block_uses(scope, b, uses);
                 }
                 if let Some(b) = otherwise {
-                    self.block_uses(f, b, uses);
+                    self.block_uses(scope, b, uses);
                 }
             }
             Stmt::While { cond, body, .. } => {
-                self.expr_uses(f, cond, true, uses);
-                self.block_uses(f, body, uses);
+                self.expr_uses(scope, cond, true, uses);
+                self.block_uses(scope, body, uses);
             }
             Stmt::For { iter, body, .. } => {
-                self.expr_uses(f, iter, true, uses);
-                self.block_uses(f, body, uses);
+                self.expr_uses(scope, iter, true, uses);
+                self.block_uses(scope, body, uses);
             }
             Stmt::Switch {
                 subject,
@@ -101,25 +112,88 @@ impl<'a> Emitter<'a> {
                 default,
                 ..
             } => {
-                self.expr_uses(f, subject, true, uses);
-                for b in cases.iter().map(|c| &c.body) {
-                    self.block_uses(f, b, uses);
+                self.expr_uses(scope, subject, true, uses);
+                for c in cases {
+                    let inner = self.parts_taken(scope, subject, &c.pats, uses);
+                    self.changed_parts(&inner, |n| self.changes(&c.body.stmts, n), uses);
+                    self.block_uses(&inner, &c.body, uses);
                 }
                 if let Some((b, _)) = default {
-                    self.block_uses(f, b, uses);
+                    self.block_uses(scope, b, uses);
                 }
             }
-            Stmt::Return(Some(e), _) | Stmt::Gives(e) => self.expr_uses(f, e, false, uses),
-            Stmt::Call(e) | Stmt::Discard(e, _) => self.expr_uses(f, e, true, uses),
-            Stmt::Defer(call, _) => self.stmt_uses(f, call, uses),
+            Stmt::Return(Some(e), _) | Stmt::Gives(e) => self.expr_uses(scope, e, false, uses),
+            Stmt::Call(e) | Stmt::Discard(e, _) => self.expr_uses(scope, e, true, uses),
+            Stmt::Defer(call, _) => self.stmt_uses(scope, call, uses),
             Stmt::Return(None, _) | Stmt::Break(_) | Stmt::Continue(_) => {}
         }
     }
 
-    /// The parameters of `f` that `e` moves on (`last_use`), or passes to a function. `read`: the
+    /// A `switch` as a value, whose cases run like those of the statement.
+    fn switch_uses(&self, scope: &Scope<'a>, s: &'a ValueSwitch, uses: &mut Uses) {
+        self.expr_uses(scope, &s.subject, true, uses);
+        for c in &s.cases {
+            let inner = self.parts_taken(scope, &s.subject, &c.pats, uses);
+            self.changed_parts(&inner, |n| self.block_sets(&c.body, n), uses);
+            self.value_uses(&inner, &c.body, uses);
+        }
+        if let Some((b, _)) = &s.default {
+            self.value_uses(scope, b, uses);
+        }
+    }
+
+    fn value_uses(&self, scope: &Scope<'a>, b: &'a ValueBlock, uses: &mut Uses) {
+        for s in &b.stmts {
+            self.stmt_uses(scope, s, uses);
+        }
+        if let Some(v) = &b.value {
+            self.expr_uses(scope, v, false, uses);
+        }
+    }
+
+    /// `scope` and the counted parts that a case takes out of the parameter `subject`: it stays
+    /// with the callee if one of them does.
+    fn parts_taken(
+        &self,
+        scope: &Scope<'a>,
+        subject: &Expr,
+        pats: &'a [Pattern],
+        uses: &mut Uses,
+    ) -> Scope<'a> {
+        let mut inner = scope.clone();
+        let whole = match &bare(subject).kind {
+            ExprKind::Ident(n) => slot_of(scope, n),
+            _ => None,
+        };
+        let (Some(whole), [p]) = (whole, pats) else {
+            return inner;
+        };
+        let parts = self.pattern_binds(p, "", self.ty(subject));
+        for (b, part) in p.binds().into_iter().zip(parts) {
+            if !self.managed(part.t) || !self.info.moves.contains(&live::bind_span(b)) {
+                continue;
+            }
+            let part = (b.pos.offset, 0);
+            uses.passed.push((whole, part));
+            inner.push((&b.name, part));
+        }
+        inner
+    }
+
+    /// The parts among the names of `scope` that the case changes stay with it.
+    fn changed_parts(&self, scope: &Scope, changed: impl Fn(&str) -> bool, uses: &mut Uses) {
+        let parts = scope.iter().filter(|(_, slot)| slot.1 == 0);
+        uses.kept
+            .extend(parts.filter(|(n, _)| changed(n)).map(|(_, slot)| *slot));
+    }
+
+    /// The names of `scope` that `e` moves on (`last_use`), or passes to a function. `read`: the
     /// value of `e` itself is only looked at. Taking a read for a move, or the other way round,
     /// costs time and is never wrong: caller and callee both follow the result.
-    fn expr_uses(&self, f: &Func, e: &Expr, read: bool, uses: &mut Uses) {
+    fn expr_uses(&self, scope: &Scope<'a>, e: &'a Expr, read: bool, uses: &mut Uses) {
+        if let ExprKind::SwitchExpr(s) = &bare(e).kind {
+            return self.switch_uses(scope, s, uses);
+        }
         let span = |x: &Expr| (x.pos.offset, x.end);
         let mut looked_at: HashSet<(u32, u32)> = HashSet::new();
         let mut arguments: HashMap<(u32, u32), Slot> = HashMap::new();
@@ -135,11 +209,8 @@ impl<'a> Emitter<'a> {
                 }
             }
             let ExprKind::Ident(n) = &x.kind else { return };
-            let k = f.params.iter().position(|p| p.name == *n);
-            let Some(k) = k.filter(|_| self.info.moves.contains(&span(x))) else {
-                return;
-            };
-            let slot = (f.pos.offset, k + 1);
+            let slot = slot_of(scope, n).filter(|_| self.info.moves.contains(&span(x)));
+            let Some(slot) = slot else { return };
             if let Some(to) = arguments.get(&span(x)) {
                 uses.passed.push((slot, *to));
             } else if !looked_at.contains(&span(x)) {
@@ -203,10 +274,10 @@ impl<'a> Emitter<'a> {
     }
 
     /// The operand `e` for a parameter of type `want` that the callee borrows: what runs before
-    /// the call, and the C value. `early`: the operands go into temporaries in their order.
+    /// the call, and the C value. `parts` as in `Arg::Lend`; `early`: the operands go into temporaries in their order.
     pub(super) fn lend(
         &mut self,
-        e: &'a Expr,
+        (e, parts): (&'a Expr, bool),
         want: Ty,
         early: bool,
         items: &[Arg<'a>],
@@ -222,7 +293,7 @@ impl<'a> Emitter<'a> {
             let name = self.temp(self.c_ty(want), "t");
             return (format!("{name} = {v}, "), name);
         }
-        if !self.rests(e, items) || self.last_use(e, t).is_some() {
+        if !self.rests(e, items) || parts && self.last_use(e, t).is_some() {
             let v = self.expr(e);
             let m = self.mtemp(t);
             let step = format!("{}, {m} = {v}", self.drop_e(t, &m));
@@ -265,6 +336,12 @@ impl<'a> Emitter<'a> {
         };
         !items.iter().any(changes)
     }
+}
+
+/// Can what a call of `f` gives or changes hold a part of an argument?
+pub(super) fn can_keep_parts(f: &Func) -> bool {
+    let plain = matches!(&*f.ret.name, "void" | "int" | "bool" | "f64" | "rune");
+    !plain || f.mut_self.is_some() || f.params.iter().any(|p| p.mut_pos.is_some())
 }
 
 /// `e` without parentheses and without the name of an argument.

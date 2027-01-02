@@ -51,7 +51,8 @@ pub fn lost(
 /// Last-use moves: the spans of the reads of a variable after which no path reads its root
 /// before it is assigned anew or the function ends. The backend moves such a read instead of
 /// copying it. A name that occurs twice in one expression is never moved (C leaves the order
-/// of operands open), nor is anything in an expression with a literal or an `if`.
+/// of operands open), nor is anything in an expression with a literal or an `if`. The span of a
+/// name in a pattern (`bind_span`) says that its `case` takes the parts out of the variable.
 pub fn moves(body: &Block, changes: &CallChanges, once: &Spans, escape: &[String]) -> Spans {
     let mut l = Live::new(changes, once, escape);
     let end = l.escape.clone();
@@ -96,6 +97,11 @@ struct Deferred {
     changes: Vec<(String, Pos)>,
     /// The paths of the places it changes: it reads them too.
     reads: Vec<String>,
+}
+
+/// Stands for the name `b` of a pattern in the result of `moves`; no expression is empty.
+pub fn bind_span(b: &Bind) -> (u32, u32) {
+    (b.pos.offset, b.pos.offset)
 }
 
 /// The path of a place and whether an index cut it (`p.xs[i].f` is `p.xs`).
@@ -166,7 +172,9 @@ impl<'c> Live<'c> {
         visit: fn(&mut Self, &Expr, Set) -> Set,
     ) -> Set {
         let mut counts = HashMap::new();
-        let mut off = has_complex(e);
+        // a `switch` that is the whole value runs in order, like the statement
+        let whole = matches!(e.without_parens().kind, ExprKind::SwitchExpr(_));
+        let mut off = has_complex(e) && !(whole && extra.is_empty());
         count(e, &mut counts);
         for x in extra {
             off |= has_complex(x);
@@ -226,7 +234,7 @@ impl<'c> Live<'c> {
             live = self.leave(self.pending.len() - 1, live);
         }
         if let Some(v) = value {
-            live = self.expr(v, live);
+            live = self.top(v, &[], live);
         }
         for s in stmts.iter().rev() {
             live = self.stmt(s, live);
@@ -397,18 +405,11 @@ impl<'c> Live<'c> {
                 default,
                 ..
             } => {
-                let mut acc = match default {
+                let other = match default {
                     Some((b, _)) => self.block(b, live.clone()),
                     None => live.clone(),
                 };
-                for c in cases {
-                    let mut inner = self.block(&c.body, live.clone());
-                    for b in c.pats.iter().flat_map(Pattern::binds) {
-                        kill(&mut inner, &b.name);
-                    }
-                    acc.extend(inner);
-                }
-                self.top(subject, &[], acc)
+                self.cases(subject, cases, other, &live, Self::block)
             }
             Stmt::Break(_) => self.leave_step(self.exit.last().cloned()),
             Stmt::Continue(_) => self.leave_step(self.head.last().cloned()),
@@ -437,6 +438,43 @@ impl<'c> Live<'c> {
                     None => live,
                 }
             }
+        }
+    }
+
+    /// The cases of a `switch`, then its head; `other` is live at the start of its `default`.
+    fn cases<B>(
+        &mut self,
+        subject: &Expr,
+        cases: &[Case<B>],
+        other: Set,
+        live: &Set,
+        body: fn(&mut Self, &B, Set) -> Set,
+    ) -> Set {
+        let mut acc = other;
+        for c in cases {
+            let mut inner = body(self, &c.body, live.clone());
+            let binds: Vec<&Bind> = c.pats.iter().flat_map(Pattern::binds).collect();
+            self.hand_over(subject, &binds, &inner);
+            for b in binds {
+                kill(&mut inner, &b.name);
+            }
+            acc.extend(inner);
+        }
+        self.top(subject, &[], acc)
+    }
+
+    /// The names `binds` take their parts out of the variable `subject` if the case, where `live`
+    /// is read, never reads it again.
+    fn hand_over(&mut self, subject: &Expr, binds: &[&Bind], live: &Set) {
+        let ExprKind::Ident(n) = &subject.without_parens().kind else {
+            return;
+        };
+        if !self.report {
+            return;
+        }
+        let last = self.off == 0 && !read(live, n);
+        for b in binds {
+            *self.last.entry(bind_span(b)).or_insert(true) &= last;
         }
     }
 
@@ -500,18 +538,11 @@ impl<'c> Live<'c> {
                 acc
             }
             ExprKind::SwitchExpr(s) => {
-                let mut acc = match &s.default {
+                let other = match &s.default {
                     Some((b, _)) => self.value_block(b, live.clone()),
                     None => Set::default(),
                 };
-                for c in &s.cases {
-                    let mut inner = self.value_block(&c.body, live.clone());
-                    for b in c.pats.iter().flat_map(Pattern::binds) {
-                        kill(&mut inner, &b.name);
-                    }
-                    acc.extend(inner);
-                }
-                self.expr(&s.subject, acc)
+                self.cases(&s.subject, &s.cases, other, &live, Self::value_block)
             }
             ExprKind::Str(segs) => {
                 for s in segs.iter().rev() {

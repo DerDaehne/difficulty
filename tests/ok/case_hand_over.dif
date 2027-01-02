@@ -1,0 +1,407 @@
+// A case takes the parts of a value that nobody reads again. Each program point below reads what
+// it must still find: the whole value, its other parts, or a copy someone else holds.
+enum Value {
+	Num(int n)
+	List([]Value pieces)
+	Pair([]int left, str name, []int right)
+	Table(map[str]Value m)
+}
+
+enum Tree {
+	Leaf([]int xs)
+	Node(Tree left, Tree right)
+}
+
+enum Fail {
+	Odd([]int xs)
+}
+
+struct Cell {
+	Value value
+	str name
+}
+
+Value pair(int n): Pair([n, n + 1], "p{n}", [n * 10])
+
+Value add(Value v, int n) {
+	switch v {
+	case List(xs):
+		xs.push(Num(n))
+		return List(xs)
+	default: return v
+	}
+}
+
+Value add_as_value(Value v, int n): switch v {
+case List(xs):
+	xs.push(Num(n))
+	List(xs)
+default: v
+}
+
+// binds one part, the others go with the value
+int one_part(int n) {
+	Value v = pair(n)
+	switch v {
+	case Pair(_, _, right):
+		right.push(1)
+		return right.len()
+	default: return 0
+	}
+}
+
+str all_parts(int n) {
+	Value v = pair(n)
+	switch v {
+	case Pair(left, name, right):
+		left.push(7)
+		right.push(8)
+		name += "!"
+		return "{left} {name} {right}"
+	default: return ""
+	}
+}
+
+str read_in_the_case() {
+	Value v = pair(1)
+	switch v {
+	case Pair(left, _, _):
+		left.push(9)
+		return "{left} {v}"
+	default: return ""
+	}
+}
+
+str read_after() {
+	Value v = pair(2)
+	int n = 0
+	switch v {
+	case Pair(left, _, _):
+		left.push(9)
+		n = left.len()
+	default: n = -1
+	}
+	return "{n} {v}"
+}
+
+str read_in_the_next_round() {
+	Value v = pair(3)
+	str s = ""
+	for int i in range(3) {
+		switch v {
+		case Pair(left, _, _):
+			left.push(i)
+			s += "{left}"
+		default: s += "-"
+		}
+	}
+	return s
+}
+
+str new_in_each_round() {
+	Value v = pair(4)
+	str s = ""
+	for int i in range(3) {
+		switch v {
+		case Pair(left, name, _):
+			left.push(i)
+			s += "{left}{name}"
+			v = pair(i)
+		default: s += "-"
+		}
+	}
+	return s
+}
+
+str continue_and_return() {
+	Value v = pair(5)
+	str s = ""
+	int i = 0
+	while true {
+		i += 1
+		switch v {
+		case Pair(left, name, _):
+			left.push(i)
+			s += "{left}"
+			if i == 2 {
+				v = Num(1)
+				continue
+			}
+			if i > 2: return s
+			v = Pair(left, name, [])
+		case Num(n): return "{s} num {n}"
+		default: s += "-"
+		}
+	}
+	return ""
+}
+
+str break_in_a_case() {
+	Value v = pair(5)
+	str s = ""
+	for int i in range(3) {
+		switch v {
+		case Pair(left, _, _):
+			for int k in range(9) {
+				left.push(k)
+				if k == i: break
+			}
+			s += "{left}"
+			v = Pair(left, "", [])
+		default: s = "-"
+		}
+	}
+	return s
+}
+
+void note(mut Value v, mut []str log) {
+	log.push("{v}")
+	v = Num(0)
+}
+
+// the deferred call is the only reader on the way out of the case
+void read_by_defer(mut []str log, bool leave) {
+	Value v = pair(6)
+	if log.len() == 0 {
+		defer note(mut v, mut log)
+		switch v {
+		case Pair(left, _, _):
+			left.push(1)
+			log.push("{left}")
+			if leave: return
+		default: log.push("-")
+		}
+	}
+	log.push("{v}")
+}
+
+void copied_by_defer(mut []str log) {
+	Value v = pair(7)
+	defer log.push("{v}")
+	switch v {
+	case Pair(left, _, _):
+		left.push(1)
+		log.push("{left}")
+	default: log.push("-")
+	}
+}
+
+str held_by_a_literal() {
+	Value v = pair(8)
+	str() show = (): "{v}"
+	switch v {
+	case Pair(left, _, _):
+		left.push(1)
+		return "{left} {show()}"
+	default: return ""
+	}
+}
+
+str held_by_a_variable() {
+	Value v = pair(9)
+	Value other = v
+	switch v {
+	case Pair(left, name, _):
+		left.push(1)
+		name += "?"
+		return "{left} {name} {other}"
+	default: return ""
+	}
+}
+
+str twice() {
+	Value v = pair(10)
+	str s = ""
+	switch v {
+	case Pair(left, _, _):
+		left.push(1)
+		switch v {
+		case Pair(again, _, _):
+			again.push(2)
+			s = "{left} {again}"
+		default: s = "-"
+		}
+	default: s = "-"
+	}
+	return s
+}
+
+str both(Value v, []int xs): "{v} {xs}"
+
+// the value is another operand of the same call
+str operand() {
+	Value v = pair(13)
+	return both(v, switch v {
+	case Pair(left, _, _):
+		left.push(1)
+		left
+	default: []
+	})
+}
+
+// the literal runs twice and finds what it captured
+str inside_a_literal() {
+	Value v = pair(14)
+	[]int() grow = () {
+		switch v {
+		case Pair(left, _, _):
+			left.push(1)
+			return left
+		default: return []
+		}
+	}
+	return "{grow()} {grow()}"
+}
+
+// the part of a part: a block that others may hold as well
+str tree_parts(bool shared) {
+	Tree t = Node(Leaf([1]), Node(Leaf([2]), Leaf([3])))
+	Tree other = Leaf([])
+	if shared: other = t
+	switch t {
+	case Node(a, b):
+		switch b {
+		case Node(c, _):
+			switch c {
+			case Leaf(xs):
+				xs.push(4)
+				return "{a} {xs} {other}"
+			default: return ""
+			}
+		default: return ""
+		}
+	default: return ""
+	}
+}
+
+Tree turned(Tree t): switch t {
+case Node(a, b): Node(turned(b), turned(a))
+case Leaf(xs):
+	xs.push(0)
+	Leaf(xs)
+}
+
+[]int|Fail check(int n) {
+	[]int xs = [n, n]
+	if n % 2 == 1: return err Odd(xs)
+	return xs
+}
+
+str results(int n) {
+	switch check(n) {
+	case ok xs:
+		xs.push(1)
+		return "ok {xs}"
+	case err Odd(xs):
+		xs.push(2)
+		return "err {xs}"
+	}
+}
+
+str result_in_a_variable(int n) {
+	[]int|Fail r = check(n)
+	switch r {
+	case ok xs:
+		xs.push(1)
+		return "ok {xs}"
+	case err e: return "err {e}"
+	}
+}
+
+str option(?[]int o) {
+	switch o {
+	case some xs:
+		xs.push(3)
+		return "{xs}"
+	case none: return "none"
+	}
+}
+
+// the failure leaves the case while the parts are taken out
+int|Fail try_in_a_case(int n) {
+	Value v = pair(n)
+	switch v {
+	case Pair(left, _, right):
+		[]int more = try check(n)
+		left.push(more.len())
+		return left.len() + right.len()
+	default: return 0
+	}
+}
+
+str field_and_element() {
+	Cell c = Cell{value: pair(11), name: "c"}
+	[]Value vs = [pair(12), Num(1)]
+	str s = ""
+	switch c.value {
+	case Pair(left, _, _):
+		left.push(1)
+		s = "{left}"
+	default: s = "-"
+	}
+	switch vs[0] {
+	case Pair(left, _, _):
+		left.push(1)
+		s += "{left}"
+	default: s += "-"
+	}
+	return "{s} {c.value} {vs}"
+}
+
+void in_place(mut Value v): switch v {
+case List(xs):
+	xs.push(Num(5))
+	print(xs.len())
+default: v = Num(0)
+}
+
+T first[T](?[]T o, T other) {
+	switch o {
+	case some xs:
+		xs.push(other)
+		return xs[0]
+	case none: return other
+	}
+}
+
+void main() {
+	Value v = List([])
+	for int i in range(3): v = add(v, i)
+	Value kept = v
+	v = add_as_value(v, 3)
+	Value more = add(v, 4)
+	print("{kept}\n{v}\n{more}\n{add(Num(1), 2)}")
+	in_place(mut v)
+	print(v)
+	print(one_part(1))
+	print(all_parts(1))
+	print(read_in_the_case())
+	print(read_after())
+	print(read_in_the_next_round())
+	print(new_in_each_round())
+	print(continue_and_return())
+	print(break_in_a_case())
+	[]str log = []
+	read_by_defer(mut log, true)
+	print(log)
+	log = []
+	read_by_defer(mut log, false)
+	copied_by_defer(mut log)
+	print(log)
+	print(held_by_a_literal())
+	print(held_by_a_variable())
+	print(twice())
+	print(operand())
+	print(inside_a_literal())
+	print(tree_parts(true))
+	print(tree_parts(false))
+	Tree t = Node(Leaf([1]), Leaf([2]))
+	print("{turned(t)} {t}")
+	print("{results(2)} {results(3)}")
+	print("{result_in_a_variable(2)} {result_in_a_variable(3)}")
+	str name = "x{log.len()}"
+	?[]int o = [1]
+	print("{option(o)} {option(none)} {first(o, 6)} {first([name], name)}")
+	print("{try_in_a_case(2) ?? -1} {try_in_a_case(3) ?? -1}")
+	print(field_and_element())
+}
