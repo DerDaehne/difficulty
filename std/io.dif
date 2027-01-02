@@ -18,6 +18,9 @@ use std.os
 
 // Makes the file or replaces all of its content, or changes nothing if that fails.
 //
+// For that a new file takes the place of the old one: other hard links keep the old content, and
+// extended attributes and ACLs are lost. So it is with `write_lines` and `replace: true`.
+//
 // `mode`: who may read and write it, in the digits of `chmod`: `mode: 0o600` is only you. Without
 // it, a file that is there keeps its mode, and a new one gets that of every new file (`umask`).
 pub void|io.Err write_file(str path, str text, ?int mode = none) {

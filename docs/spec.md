@@ -2148,7 +2148,47 @@ Teil 2b legt fest:
 - **`void|E main()`** ist neben `void main()` erlaubt; `E` ist jeder Typ; jede andere Form von `main` der Startdatei ist bei `dif run`/`dif build` `R1`, Meldung `` `main` returns …, but must return void or void|E ``. Kommt ein Fehler aus `main` heraus, schreibt das Programm `error: ` und den Text des Fehlers mit einem Zeilenumbruch auf stderr und endet mit Exit-Code 1; was vorher auf stdout stand, bleibt erhalten. Hat `E` eine Methode `str E.text()`, ist der Text ihr Ergebnis, sonst die Textform (R28; ein `str` unverändert, wie bei `print`). Einen Fehler gibt `main` an die Umgebung, ein Panic (R14) endet mit Exit-Code 2.
 - **`str E.text()`** ist eine gewöhnliche Methode (R7), die auch das Programm selbst aufrufen kann; nur das Ende von `main` ruft sie von sich aus auf. Es zählt genau diese Form: ohne Parameter, ohne `mut self`, Ergebnis `str`. Eine Methode `text` mit anderer Signatur bleibt ohne Meldung eine Methode wie jede andere, und am Ende steht die Textform. Eine Methode gehört zu ihrem Typ (R16), darum gilt sie auch für den Typ eines Moduls und für einen generischen Typ. `io.Err` (§4.6), `process.Err` (§4.6e), `json.Err` (§4.6f) und `http.Err` (§4.6j) haben sie. Enthält ein Fehler einen anderen, ruft seine Methode dessen `text()` selbst auf; ohne eigene Methode bleibt die ganze Textform, denn der Compiler kennt keinen Satz dafür, ohne zu raten. Bricht `text()` ab, gilt der gewöhnliche Abbruch.
 - **Warum nur dort.** Die Zeile am Ende von `main` liest meist jemand, der das Programm benutzt und nicht schreibt; er braucht einen Satz. `print`, `"{err}"`, `assert` und ein Test, der mit dem Fehler endet, zeigen weiter die Textform: wer einen Fehler sucht, braucht die Variante und ihre Werte, und die Textform bleibt so für jeden Typ dieselbe Regel.
+- **Ganz oder gar nicht.** `try` und `return err` machen nichts rückgängig: Hat eine Funktion ihren `mut`-Parameter schon zum Teil geändert, bleibt das so. Wer das nicht will, kopiert den Wert vor der ersten Änderung und setzt ihn bei einem Fehler zurück. Die Kopie kostet wenig: Listen und Maps teilen ihren Inhalt bis zur ersten Änderung (R5).
 - `switch` über `T|E` und `?T` steht in R10, Verwendungspflicht in R13, Gleichheit und Textform in R28.
+
+```dif
+struct Stock {
+	map[str]int count
+}
+
+enum Err {
+	Missing(str name)
+}
+
+void|Err take(mut Stock stock, str name) {
+	int there = stock.count[name] ?? 0
+	if there == 0: return err Missing(name)
+	stock.count[name] = there - 1
+}
+
+// Takes all of `names`, or none of them.
+void|Err take_all(mut Stock stock, []str names) {
+	Stock before = stock
+	for str name in names {
+		switch take(mut stock, name) {
+		case ok:
+		case err e:
+			stock = before
+			return err e
+		}
+	}
+}
+
+void main() {
+	Stock stock = Stock{count: {"cup": 1, "tea": 1}}
+	print(take_all(mut stock, ["tea", "cake"]))
+	print(stock)
+	print(take_all(mut stock, ["tea", "cup"]))
+	print(stock)
+}
+```
+
+Ausgabe: `err(Err.Missing("cake"))`, `Stock{count: {"cup": 1, "tea": 1}}`, `ok`, `Stock{count: {"cup": 0, "tea": 0}}`
 
 ```dif
 enum AgeErr {

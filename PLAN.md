@@ -17,7 +17,7 @@ Stand: 2026-11-22 · Status: Entwurf, alle Grundsatzentscheidungen getroffen (§
 | **Was** | Statisch typisierte, kompilierte Sprache. Optik von C (Typ vorn, `{}`), Einfachheit von Python (`for int i in range(n)`, keine Semikolons, keine Klammern um Bedingungen). |
 | **Für wen** | Wer native Programme in der Nähe von C schreiben will, ohne die Fallen von C. Dieselben Eigenschaften (eine Schreibweise, eindeutige Meldungen mit Reparaturvorschlag) helfen Werkzeugen und KI-Agenten: ein Agent soll ein korrektes Programm im ersten oder zweiten Anlauf schreiben, ohne die Sprache aus dem Training zu kennen; das misst §10. |
 | **Backend** | C11 → System-C-Compiler (gcc/clang). Schnell wie C, Binaries in KB statt MB. |
-| **C-Bibliotheken** | Header direkt importieren (`use c "sqlite3.h"`), `.so`/`.dll` linken oder zur Laufzeit laden, C-Quellen mitbauen. |
+| **C-Bibliotheken** | Header direkt importieren (`use c "sqlite3.h"`), `.so`/`.dll` linken, C-Quellen mitbauen. Geplant; heute gehen einfache C-Funktionen mit `extern`. |
 | **Speicher** | Wertsemantik + Referenzzählung + Copy-on-Write. Kein GC, keine Lifetimes, kein Borrow-Checker. |
 | **Testen** | `test`-Blöcke in der Sprache; `dif test` mit Prozess-Isolation prüft sie und die Beispiele in Kommentaren. |
 | **Compiler** | In Rust, ein einzelnes Binary `dif`, zunächst ohne Crate-Abhängigkeiten. |
@@ -49,7 +49,7 @@ Ein Agent, der difficulty nur aus einer kurzen Referenz kennt, soll ein korrekte
 | Ehrliche Tests | `test`-Blöcke in der Sprache, `assert` vergleicht Werte und zeigt Teilwerte, im Test und im Programm gleich |
 | Geschwindigkeit | nativer Code über C, Ziel ≤ 1,5× C `-O2`; Copy-on-Write statt Kopien |
 | Kleine Programme | Hello World ≤ 16 KB, keine Runtime außer einem kleinen C-Header |
-| C als Nachbar | C-Header importieren, `.so`/`.dll` linken oder laden |
+| C als Nachbar | C-Header importieren, `.so`/`.dll` linken |
 
 ---
 
@@ -62,13 +62,13 @@ Ein Agent, der difficulty nur aus einer kurzen Referenz kennt, soll ein korrekte
 Zehn Sätze, aus denen alle Regeln folgen. Wer sie kennt, kann die meisten Regeln selbst erraten.
 
 1. **Lesbar wie C, einfach wie Python.** Wo C, Python oder Go etwas schon gleich schreiben, schreiben wir es auch so.
-2. **Eine Sache, eine Schreibweise.** Keine Synonyme; `dif fmt` bringt jeden Code in dieselbe Form.
+2. **Eine Sache, eine Schreibweise.** Keine Synonyme. Wo es doch zwei Formen gibt (kurzer und langer Rumpf, `Free` und `Seat.Free`), wählt `dif fmt` eine, soweit beide sicher dasselbe bedeuten.
 3. **Nichts passiert heimlich.** Keine impliziten Umwandlungen, kein `null`, keine stillen Defaults, kein „wahr-ish“.
 4. **Was sich ändert, sieht man.** An einer Zuweisung, an `mut` in Signatur und Aufruf oder als Variable vor dem Punkt eines Methodenaufrufs.
-5. **Jede Deklaration nennt ihren Typ.** Man muss nie nachrechnen, was eine Variable ist.
+5. **Jede Deklaration nennt ihren Typ.** Man muss nie nachrechnen, was eine Variable ist. Nur Namen in `case`-Mustern stehen ohne Typ: Ihn nennt die Deklaration der Variante.
 6. **Werte statt Referenzen.** Kopieren ist billig, heimliches Teilen ist unmöglich.
 7. **Fehler sind Werte, Bugs sind Abbrüche.** Was schiefgehen kann, steht im Typ; was nie passieren darf, stoppt das Programm mit Position.
-8. **C ist ein Nachbar.** C-Header importieren, Bibliotheken linken oder laden, ohne Glue-Code.
+8. **C ist ein Nachbar.** C-Header importieren, Bibliotheken linken, ohne Glue-Code. Davon gibt es bisher `extern` für einfache Funktionen.
 9. **Tests gehören zum Code.** Sie stehen daneben und laufen mit einem Befehl.
 10. **Der Compiler erklärt sich.** Jede Regel hat eine Fehlermeldung, die sie nennt und einen Fix vorschlägt.
 
@@ -79,7 +79,7 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 | # | Regel | Beispiel |
 |---|---|---|
 | R1 | Ein Programm besteht nur aus Deklarationen: `const`, `struct`, `enum`, Funktionen, `test`, `use`, `extern`. Es startet in `void main()` oder `void\|E main()`. | `void main() { print("hi") }` |
-| R2 | Jede Deklaration nennt ihren Typ vorn: Variablen, Parameter, Felder, Schleifen- und `case`-Variablen. | `int n = 0` · `int add(int a, int b)` · `for int i in range(3)` |
+| R2 | Jede Deklaration nennt ihren Typ vorn: Variablen, Parameter, Felder und Schleifenvariablen. Namen in `case`-Mustern nehmen den Typ vom Wert der Variante. | `int n = 0` · `int add(int a, int b)` · `for int i in range(3)` |
 | R3 | Anweisungen enden am Zeilenende. Mehrere stehen in `{}`, eine einzige darf hinter `:` in der Zeile ihres Kopfs stehen. Bedingungen stehen ohne Klammern. Die Kopfzeile von `if`, `while`, `for` und `switch` endet am ersten `{` oder `:`. | `if n > 0: n -= 1` · `if hall.is_full() { … }` · `int square(int n): n * n` |
 | R4 | Variablen sind veränderlich, `const` nicht. `const` steht nur außerhalb von Funktionen, Variablen nur darin. Ein Name gilt bis zum Ende seines Blocks und wird darin nicht neu deklariert. | `const int MAX = 8` |
 | R5 | Zuweisung und Rückgabe kopieren den Wert; die Kopie ist unabhängig, intern aber billig. Ein **Griff** ist ein Wert, dessen Kopie dasselbe Objekt bezeichnet (Datei, C-Objekt und die Handle-Typen der Standardbibliothek wie `db.Conn`, `html.Page`, `xml.Writer`, `ui.Builder`): kopiert wird der Griff, nicht das Ding. Seine Methoden dürfen hinter den Griff schreiben, ohne den Wert zu ändern: kein `mut self`, kein `mut` am Aufruf, kein `R6`. Griffe entstehen nur in der Standardbibliothek und aus C (opake Typen); eigene Typen sind in v0 nie Griffe. Parameter ohne `mut` sind lokale Kopien, wie in C. | `Point b = a` · `b.x = 9` ändert `a` nicht |
@@ -1064,7 +1064,7 @@ Wann wir neu entscheiden: Wenn `dif run` auch mit diesem Umbau (§6.1) über 500
 - `str`, `[]T`, `map` sind referenzgezählt mit Copy-on-Write; structs liegen inline (Typen fester Länge `[N]T` gibt es nicht, ADR 017); rekursive `enum`s werden automatisch geboxt.
 - Das Lowering entfernt unnötige Zähleroperationen (Move bei letzter Nutzung, auch des Inhalts, den ein `case` bindet; nicht entweichende Locals), angelehnt an Perceus (Koka).
 - Zählung nicht atomar; `par_map` (später) muss Werte darum kopieren oder übertragen.
-- Runtime ist ein einzelner Header `rt/dif_rt.h` (C, nur libc; `rt/dif_rt.c` macht aus demselben Text die Objektdatei für `dif run` und `dif test`; ihr Maß sind die Binary-Ziele in §10, kein Zeilenziel): Allokation, RC, Panic, UTF-8-Prüfung, Float-Formatierung, geordnete Map, `dl`-Laden. Stapelüberlauf wird per Guard-Page und `sigaltstack` als Panic gemeldet, nicht als Segfault.
+- Runtime ist ein einzelner Header `rt/dif_rt.h` (C, nur libc; `rt/dif_rt.c` macht aus demselben Text die Objektdatei für `dif run` und `dif test`; ihr Maß sind die Binary-Ziele in §10, kein Zeilenziel): Allokation, RC, Panic, UTF-8-Prüfung, Float-Formatierung, geordnete Map. Stapelüberlauf wird per Guard-Page und `sigaltstack` als Panic gemeldet, nicht als Segfault.
 
 ### 6.5 Fehlermodell
 
@@ -1158,8 +1158,8 @@ Diagnosen für typisches Vorwissen greifen vor dem generischen Parserfehler, vie
 | Fehler erst beim Ausführen | `dif check`, statische Typen |
 | Tests, die nie scheitern | `assert` vergleicht Werte; `assert_panic` prüft nur die Meldung |
 | API-Namen raten | `dif doc` (auch für C-Header), einheitliches Benennungsschema, Did-you-mean mit Alias-Tabelle |
-| Typ einer Variable erraten | jede Deklaration nennt ihren Typ |
-| Unklare Präzedenz | Bit-Ops über Vergleichen, keine Vergleichsketten, `&&`/`||`-Mischung nur mit Klammern |
+| Typ einer Variable erraten | jede Deklaration nennt ihren Typ; ein Name im Muster hat den des Werts |
+| Unklare Präzedenz | Bit-Ops über Vergleichen, `a < b < c` vergleicht jedes Paar und nur in eine Richtung, `&&`/`||`-Mischung nur mit Klammern |
 | Nichtdeterministische Ausgabe | Maps in Einfügereihenfolge, feste Float-Ausgabe, kein Hash-Randomizing |
 | Stille Kürzung bei Konvertierungen | verlustbehaftete Konvertierung nur über benannte Funktionen |
 | Shadowing-Verwechslungen | kein Shadowing |
