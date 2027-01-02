@@ -1,14 +1,18 @@
-[1]
-[some(1)]
-[ok(1)]
-[none]
-[[]]
-[{}]
-[err("odd")]
+0.5
+[some(1)] [ok(1)] [none] [[]] [{}] [err("odd")]
 [some(Seat.Held(1)), none]
-2
+0.5 some([1]) [some(1)]
+Report{rates: [3.5]}
+0.5
+[some(1)] 2 0.5
 1.5
-2
+0.5
 1
+2.5
+0.5
+["a1"]
+0.5
+3
 10
-7
+3
+some(4)

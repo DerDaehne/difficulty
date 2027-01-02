@@ -27,7 +27,7 @@ int apply(
 	if xs.is_empty() { return f(0) } else if f(1) > 0 { return -1 }
 	while true: if f(2) == 0: break
 	for int i, ?int x in xs: print(i)
-	int(int) g = int(int q) { return q }
+	int(int) g = int q: q
 	[](int!str) kept = [parse("1"), parse("a")]
 	?(int(int)) h = g
 	return if f(3) > 0 {
@@ -77,7 +77,7 @@ int!str parse(str s): s.len()
 bool holds(bool(Point) f): f(Point{x: 2})
 
 void main() {
-	if holds(bool(Point p) {
+	if holds(Point p {
 		if (Point{x: 1}) == p: return false
 		return true
 	}) {

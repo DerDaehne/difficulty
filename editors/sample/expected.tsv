@@ -137,7 +137,7 @@
 132	parameter	Item ⟦b⟧:
 133	parameter	Item ⟦a⟧:
 133	field	a.⟦name⟧)
-134	parameter	str ⟦s⟧)
+134	parameter	str ⟦s⟧: 1
 135	keyword	= ⟦mut⟧
 135	parameter	Item ⟦it⟧:
 137	parameter	Item ⟦it⟧ {

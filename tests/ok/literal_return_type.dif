@@ -1,6 +1,11 @@
-// Function literals that keep their return type: neither the place nor the value tells it, or the
-// text without it would be read in another way.
+// The place tells what a function literal returns, also through `map` and through a generic function.
 enum Seat { Free, Held(int n) }
+
+enum Lazy[T] { Later(T() f), Now(T value) }
+
+struct Report {
+	[]f64 rates
+}
 
 T gen[T](T() f): f()
 
@@ -9,40 +14,76 @@ T either[T](T a, T() f) {
 	return f()
 }
 
+T first[T](T() f, T b) {
+	print(f())
+	return b
+}
+
+[]B conv[A, B]([]A xs, B(A) f) {
+	[]B out = []
+	for A x in xs: out.push(f(x))
+	return out
+}
+
+[]?T wrapped[T]([]T xs): xs.map(T x: x)
+
+[]f64 ones(): [1, 2].map(int x: 1)
+
+?[]f64 maybe(): [1].map(int x: 1)
+
 void main() {
-	print([1].map(f64(int x) { return 1 }))
-	print([1].map(?int(int x) { return x }))
-	print([1].map(int!str(int x) { return x }))
-	print([1].map(?int(int x) { return none }))
-	print([1].map([]int(int x) { return [] }))
-	print([1].map(map[str]int(int x) { return {} }))
-	print([1].map(int!str(int x) { return err "odd" }))
-	print([1, 2].map(?Seat(int x) {
+	[]f64 rates = [1].map(int x: 1)
+	print(rates[0] / 2)
+	[]?int known = [1].map(int x: x)
+	[](int!str) results = [1].map(int x: x)
+	[]?int nothing = [1].map(int x: none)
+	[][]int lists = [1].map(int x: [])
+	[]map[str]int counts = [1].map(int x: {})
+	[](int!str) odd = [1].map(int x: err "odd")
+	print("{known} {results} {nothing} {lists} {counts} {odd}")
+	[]?Seat seats = [1, 2].map(int x {
 		if x > 1: return none
 		return Held(x)
-	}))
-	print(gen(u8() { return 2 }))
-	print(either(1.5, f64() { return 2 }))
-	print([1].map(int a {
-		return f64(int b) { return 1 }
-	})[0](5))
+	})
+	print(seats)
+	print("{ones()[1] / 2} {maybe()} {wrapped([1])}")
+	Report report = Report{rates: [3].map(int x: f64(x) + 0.5)}
+	print(report)
+
+	[]f64 halves = conv([1], int x: 1)
+	print(halves[0] / 2)
+	[]?int kept = conv([1], int x: x)
+	u8 small = gen((): 2)
+	f64 half = gen((): 1)
+	print("{kept} {small} {half / 2}")
+	print(either(1.5, (): 2) / 4)
+	print(first((): 1, 2.5))
+	Lazy[f64] lazy = Later((): 1)
+	switch lazy {
+	case Later(f): print(f() / 2)
+	case Now(value): print(value)
+	}
+	// the value tells it where no place does
+	print(conv([1], int x: "a{x}"))
+
+	[](f64(int)) inner = [1].map(int a: int b: 1)
+	print(inner[0](5) / 2)
 	int(int) by_case = switch 1 {
 	case 1:
-		int(int x) { return x + 1 }
+		int x: x + 1
 	default:
-		int(int x) { return x }
+		int x: x
 	}
-	int(int) by_branch = if true {
-		int(int x) { return x * 2 }
-	} else {
-		int(int x) { return x }
-	}
+	int(int) by_branch = if true: int x {
+		print(x)
+		return x * 2
+	} else: int x: x
 	print(by_case(3) + by_branch(3))
-	int(int, int) add = int(
-		int a,
-		int b,
-	) { return a + b }
-	int(int) same = int( // why
-		int a) { return a }
-	print(add(1, 2) + same(4))
+	int(int, int) add = int a,
+		int b {
+			return a + b
+		}
+	print(add(1, 2))
+	?int last = gen((): [4].last())
+	print(last)
 }

@@ -668,9 +668,6 @@ struct Checker<'a> {
     lost_hints: HashMap<u32, String>,
     moves: HashSet<(u32, u32)>,
     hints: Vec<Diag>,
-    /// The values of branches and cases, by offset: `dif fmt` may set them on a line of their own,
-    /// where `int a { … }` would be a declaration.
-    branch_values: HashSet<u32>,
     /// Function literals, by offset, whose place does not tell their return type.
     untold_literals: HashSet<u32>,
     /// Function literals, by offset, that may lose or lack their return type: does their place
@@ -867,7 +864,6 @@ impl<'a> Checker<'a> {
             lost_hints: HashMap::new(),
             moves: HashSet::new(),
             hints: Vec::new(),
-            branch_values: HashSet::new(),
             untold_literals: HashSet::new(),
             own_values: Vec::new(),
             forms: Forms::default(),
@@ -4112,8 +4108,6 @@ impl<'a> Checker<'a> {
         for s in &vb.stmts {
             self.stmt(s);
         }
-        self.branch_values
-            .extend(vb.value.as_ref().map(|v| v.pos.offset));
         let found = (vb.value.as_ref()).map(|v| (v, self.branch_value(v, place)));
         self.scopes.pop();
         let Some((value, t)) = found else {
@@ -4463,13 +4457,13 @@ impl<'a> Checker<'a> {
         }
         let tid = match bt {
             Ty::Named(tid) if self.is_standard(tid) => {
-                return self.builtin_method(e, base, bt, m, args)
+                return self.builtin_method(e, base, bt, (m, args), place)
             }
             Ty::Named(tid) if self.types[tid as usize].opaque.is_none() => tid,
             Ty::Str | Ty::Rune | Ty::List(_) | Ty::Map(_) => {
-                return self.builtin_method(e, base, bt, m, args)
+                return self.builtin_method(e, base, bt, (m, args), place)
             }
-            t if t.is_number() => return self.builtin_method(e, base, bt, m, args),
+            t if t.is_number() => return self.builtin_method(e, base, bt, (m, args), place),
             _ => {
                 if bt != Ty::Err {
                     let (id, msg) = if bt == Ty::Void {

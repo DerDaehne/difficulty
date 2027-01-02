@@ -105,16 +105,8 @@ void nested(bool c, bool d) {
 }
 
 void values(bool c) {
-	int(int, int) f = if c {
-		larger
-	} else {
-		int(int a, int b) { return a - b }
-	}
-	?(int(int)) g = if c {
-		none
-	} else {
-		int(int a) { return a }
-	}
+	int(int, int) f = if c: larger else: int a, int b: a - b
+	?(int(int)) g = if c: none else: int a: a
 	[]str ss = if c: empty() else: ["s"]
 	Pair[u8, ?str] p = if c: Pair{first: 1, second: none} else: Pair{first: 2, second: "t"}
 	print("{f(2, 7)} {g == none} {ss} {p}")

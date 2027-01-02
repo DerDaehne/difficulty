@@ -68,7 +68,7 @@ void places(int n) {
 	print("{os} {m}")
 	print(a == if n == 0 { none } else { some(text(51)) })
 	print(list == if n == 0 { [text(52)] } else { [] })
-	?str() say = if n == 0 { ?str() { return given } } else { ?str() { return if n == 1 { given } else { none } } }
+	?str() say = if n == 0 { () { return given } } else { () { return if n == 1 { given } else { none } } }
 	print(say())
 }
 

@@ -1,5 +1,5 @@
-//! `R26.literal_return_type`: a function literal names its return type only where the type is
-//! needed. Every needless one is an error whose fix changes nothing, every needed one is valid.
+//! `R26.literal_return_type`: a function literal names no return type. Where its place or its value
+//! tells the type, the fix takes it away and changes nothing; elsewhere there is no fix.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -42,6 +42,16 @@ fn program(body: &str) -> String {
 
 fn ids(diags: &[Diag]) -> Vec<&str> {
     diags.iter().map(|d| d.id).collect()
+}
+
+/// The errors of `src` with a fix.
+fn fixable(src: &str) -> Vec<Diag> {
+    with_fix(dif::check_source(src))
+}
+
+fn with_fix(mut found: Vec<Diag>) -> Vec<Diag> {
+    found.retain(|d| d.fix.is_some());
+    found
 }
 
 struct Dir(std::path::PathBuf);
@@ -97,10 +107,19 @@ fn formatted(src: &str) -> String {
     dif::format_program(&start, &dif::Memory::default()).unwrap_or_else(|d| panic!("{d:#?}\n{src}"))
 }
 
+/// `src` after `dif fix`, which leaves nothing to do.
 fn fixed(src: &str) -> String {
-    let (out, left, _) = dif::fix_source("main.dif", src, true);
-    assert_eq!(left, vec![], "{out}");
+    let (out, left) = after_fix(src);
+    assert_eq!(left, 0, "{out}");
     out
+}
+
+/// `src` after `dif fix`, and the number of literals left that have no fix.
+fn after_fix(src: &str) -> (String, usize) {
+    let (out, left, _) = dif::fix_source("main.dif", src, true);
+    assert!(ids(&left).iter().all(|id| *id == LONG_LITERAL), "{left:#?}");
+    assert_eq!(with_fix(left.clone()), vec![], "{out}");
+    (out, left.len())
 }
 
 /// `src` with the literal of `d` written as the hint shows it.
@@ -116,48 +135,47 @@ fn as_hinted(src: &str, d: &Diag) -> Option<String> {
     (!shown.contains('…')).then(|| format!("{}{shown}{}", &src[..from], &src[body + end + 1..]))
 }
 
-/// A statement with one needless type, the message behind `…, but`, the hint and what it prints.
-const NEEDLESS: [(&str, &str, &str, &str); 20] = [
-	("bool(int) f = bool(int x) { return x > 1 }\nprint(f(2))", PLACE, "int x: x > 1", "true\n"),
-	("print(apply(int(int x) { return x + 1 }))", PLACE, "int x: x + 1", "4\n"),
-	("print([1, 2].filter(bool(int x) { return x > 1 }))", PLACE, "int x: x > 1", "[2]\n"),
-	("if [1].any(bool(int x) { return x > 0 }) { print(1) }", PLACE, "int x: x > 0", "1\n"),
-	("Button b = Button{click: void(mut int n) { n += 1 }}\nint c = 1\nb.click(mut c)\nprint(c)", PLACE, "mut int n { … }", "2\n"),
-	("[](int(int)) fs = [int(int x) { return -x }]\nprint(fs[0](1))", PLACE, "int x: -x", "-1\n"),
-	("map[str](int()) m = {\"a\": int() { return 1 }}\nprint(m.len())", PLACE, "(): 1", "1\n"),
-	("?int(int) f = ?int(int x) { return none }\nprint(f(1))", PLACE, "int x: none", "none\n"),
-	("int!str(int) f = int!str(int x) {\n\tif x > 1 { return err(\"big\") }\n\treturn x\n}\nprint(f(1))", PLACE, "int x { … }", "ok(1)\n"),
-	("f64(int) r = f64(int x) { return 1 / 2 }\nprint(r(2))", PLACE, "int x: 1 / 2", "0.5\n"),
-	("print([1].map(int(int x) { return x * 2 }))", VALUE, "int x: x * 2", "[2]\n"),
-	("print([1].map(?int(int x) { return some(x) }))", VALUE, "int x: some(x)", "[some(1)]\n"),
-	("print([1].map(Seat(int x) { return Seat.Held(x) }))", VALUE, "int x: Seat.Held(x)", "[Seat.Held(1)]\n"),
-	("print(gen(str() { return \"a\" }))", VALUE, "(): \"a\"", "a\n"),
+/// A statement with one type that its place or its value tells, the hint and what it prints.
+const NEEDLESS: [(&str, &str, &str); 23] = [
+	("bool(int) f = bool(int x) { return x > 1 }\nprint(f(2))", "int x: x > 1", "true\n"),
+	("print(apply(int(int x) { return x + 1 }))", "int x: x + 1", "4\n"),
+	("print([1, 2].filter(bool(int x) { return x > 1 }))", "int x: x > 1", "[2]\n"),
+	("if [1].any(bool(int x) { return x > 0 }) { print(1) }", "int x: x > 0", "1\n"),
+	("Button b = Button{click: void(mut int n) { n += 1 }}\nint c = 1\nb.click(mut c)\nprint(c)", "mut int n { … }", "2\n"),
+	("[](int(int)) fs = [int(int x) { return -x }]\nprint(fs[0](1))", "int x: -x", "-1\n"),
+	("map[str](int()) m = {\"a\": int() { return 1 }}\nprint(m.len())", "(): 1", "1\n"),
+	("?int(int) f = ?int(int x) { return none }\nprint(f(1))", "int x: none", "none\n"),
+	("int!str(int) f = int!str(int x) {\n\tif x > 1 { return err(\"big\") }\n\treturn x\n}\nprint(f(1))", "int x { … }", "ok(1)\n"),
+	("f64(int) r = f64(int x) { return 1 / 2 }\nprint(r(2))", "int x: 1 / 2", "0.5\n"),
+	("print([1].map(int(int x) { return x * 2 }))", "int x: x * 2", "[2]\n"),
+	("print([1].map(?int(int x) { return some(x) }))", "int x: some(x)", "[some(1)]\n"),
+	("print([1].map(Seat(int x) { return Seat.Held(x) }))", "int x: Seat.Held(x)", "[Seat.Held(1)]\n"),
+	("print(gen(str() { return \"a\" }))", "(): \"a\"", "a\n"),
 	// a whole number that stays an `int`
-	("print(gen(int() { return 2 }))", VALUE, "(): 2", "2\n"),
-	("print([1].map(int(int x) { return 7 }))", VALUE, "int x: 7", "[7]\n"),
-	("print(either(1, int() { return 2 }))", VALUE, "(): 2", "1\n2\n"),
-	("print(conv([1], []?int(int x) { return [some(x)] }))", VALUE, "int x: [some(x)]", "[[some(1)]]\n"),
-	("print([1].map(int a { return f64(int b) { return 1.5 } })[0](5))", VALUE, "int b: 1.5", "1.5\n"),
+	("print(gen(int() { return 2 }))", "(): 2", "2\n"),
+	("print([1].map(int(int x) { return 7 }))", "int x: 7", "[7]\n"),
+	("print(either(1, int() { return 2 }))", "(): 2", "1\n2\n"),
+	("print(conv([1], []?int(int x) { return [some(x)] }))", "int x: [some(x)]", "[[some(1)]]\n"),
+	("print([1].map(int a { return f64(int b) { return 1.5 } })[0](5))", "int b: 1.5", "1.5\n"),
     // alone `none` has no type, so `dif fmt` must keep the `some` that tells it
     (
         "print(conv([1], ?int(int x) { return if x > 0 { some(x) } else { none } }))",
-        VALUE,
         "int x: if x > 0 { some(x) } else { none }",
         "[some(1)]\n",
     ),
+	("[]f64 xs = [1].map(f64(int x) { return 1 })\nprint(xs[0] / 2)", "int x: 1", "0.5\n"),
+	("[]?int xs = conv([1], ?int(int x) { return x })\nprint(xs)", "int x: x", "[some(1)]\n"),
+	("f64 x = gen(f64() { return 1 })\nprint(x / 2)", "(): 1", "0.5\n"),
 ];
-
-const PLACE: &str = "its place already tells it";
-const VALUE: &str = "the value it returns already tells it";
 
 #[test]
 fn a_needless_return_type_is_an_error_whose_fix_and_hint_change_nothing() {
-    for (k, (body, why, hint, want)) in NEEDLESS.iter().enumerate() {
+    for (k, (body, hint, want)) in NEEDLESS.iter().enumerate() {
         let src = program(body);
         let found = dif::check_source(&src);
         assert_eq!(ids(&found), [LONG_LITERAL], "{body}");
         assert!(
-            found[0].msg.ends_with(&format!(", but {why}")),
+            found[0].msg.ends_with(", but a literal never does"),
             "{:?}",
             found[0]
         );
@@ -185,60 +203,65 @@ fn fix_and_fmt_end_in_the_same_text_in_both_orders() {
     }
 }
 
-/// A statement with a type that is needed, and the same without it.
-const NEEDED: [(&str, &str); 12] = [
-	("print([1].map(f64(int x) { return 1 / 2 }))", "print([1].map(int x { return 1 / 2 }))"),
-	("print([1].map(?int(int x) { return x }))", "print([1].map(int x { return x }))"),
-	("print([1].map(int!str(int x) { return x }))", "print([1].map(int x { return x }))"),
-	("print([1].map(?int(int x) { return none }))", "print([1].map(int x { return none }))"),
-	("print([1].map([]int(int x) { return [] }))", "print([1].map(int x { return [] }))"),
-	("print([1].map(map[str]int(int x) { return {} }))", "print([1].map(int x { return {} }))"),
-	("print([1].map(int!str(int x) { return err(\"a\") }))", "print([1].map(int x { return err(\"a\") }))"),
-	("print([1, 2].map(?int(int x) {\n\tif x > 1 { return x }\n\treturn none\n}))", "print([1, 2].map(int x {\n\tif x > 1 { return x }\n\treturn none\n}))"),
-	("print(gen(?int() { return 2 }))", "print(gen(() { return 2 }))"),
-	("print([1].map(int a { return f64(int b) { return 1 / 2 } })[0](5))", "print([1].map(int a { return int b { return 1 / 2 } })[0](5))"),
-	("int(int) f = switch 1 {\ncase 1:\n\tint(int x) { return x }\ndefault:\n\tint(int x) { return -x }\n}\nprint(f(1))", "int(int) f = switch 1 {\ncase 1:\n\tint x { return x }\ndefault:\n\tint x { return -x }\n}\nprint(f(1))"),
-	("int(int) f = if true {\n\tint(int x) { return x }\n} else {\n\tint(int x) { return -x }\n}\nprint(f(1))", "int(int) f = if true {\n\tint x { return x }\n} else {\n\tint x { return -x }\n}\nprint(f(1))"),
+/// A statement with a type that nothing else tells, and the same without it.
+const NEEDED: [(&str, &str); 10] = [
+    (
+        "print([1].map(f64(int x) { return 1 / 2 }))",
+        "print([1].map(int x { return 1 / 2 }))",
+    ),
+    (
+        "print([1].map(?int(int x) { return x }))",
+        "print([1].map(int x { return x }))",
+    ),
+    (
+        "print([1].map(int!str(int x) { return x }))",
+        "print([1].map(int x { return x }))",
+    ),
+    (
+        "print([1].map(?int(int x) { return none }))",
+        "print([1].map(int x { return none }))",
+    ),
+    (
+        "print([1].map([]int(int x) { return [] }))",
+        "print([1].map(int x { return [] }))",
+    ),
+    (
+        "print([1].map(map[str]int(int x) { return {} }))",
+        "print([1].map(int x { return {} }))",
+    ),
+    (
+        "print([1].map(int!str(int x) { return err(\"a\") }))",
+        "print([1].map(int x { return err(\"a\") }))",
+    ),
+    (
+        "print([1, 2].map(?int(int x) {\n\tif x > 1 { return x }\n\treturn none\n}))",
+        "print([1, 2].map(int x {\n\tif x > 1 { return x }\n\treturn none\n}))",
+    ),
+    (
+        "print(gen(?int() { return 2 }))",
+        "print(gen(() { return 2 }))",
+    ),
+    (
+        "print([1].map(int a { return f64(int b) { return 1 / 2 } })[0](5))",
+        "print([1].map(int a { return int b { return 1 / 2 } })[0](5))",
+    ),
 ];
 
 #[test]
-fn a_needed_return_type_stays_and_the_program_without_it_is_another_one() {
-    for (k, (with, without)) in NEEDED.iter().enumerate() {
+fn a_return_type_that_nothing_else_tells_has_no_fix_and_a_hint_at_a_variable() {
+    for (with, without) in NEEDED {
         let (with, without) = (program(with), program(without));
-        assert_eq!(
-            dif::check_hints("main.dif", with.as_bytes()),
-            vec![],
-            "{with}"
+        let found = dif::check_source(&with);
+        assert_eq!(ids(&found), [LONG_LITERAL], "{with}");
+        let hint = found[0].hint.as_deref().unwrap();
+        assert!(
+            hint.starts_with("declare a variable with the type first and write "),
+            "{hint}"
         );
-        assert_eq!(
-            dif::fix_source("main.dif", &with, true),
-            (with.clone(), vec![], 0)
-        );
-        let one_line = printed(&format!("with-{k}"), &with);
-        assert!(one_line.is_some());
-        assert_ne!(
-            one_line,
-            printed(&format!("without-{k}"), &without),
-            "{without}"
-        );
+        assert_eq!(dif::fix_source("main.dif", &with, true).0, with);
+        // without it the program is wrong or `dif fix` would have changed what it means
+        assert_ne!(dif::check_source(&without), found);
     }
-}
-
-/// `dif fmt` breaks the line of a whole branch, and keeps parameters on lines of their own.
-#[test]
-fn a_whole_branch_and_a_head_over_several_lines_may_name_the_type_in_every_layout() {
-    for body in [
-		"int(int) f = switch 1 {\ncase 1: int(int x) { return x }\ndefault: int(int x) { return -x }\n}\nprint(f(1))",
-		"int(int) f = if true: int(int x) { return x } else: int(int x) { return -x }\nprint(f(1))",
-		"int(int) f = int( // why\n\tint x) { return x }\nprint(f(1))",
-		"int(int, int) f = int(int a,\n\tint b) { return a + b }\nprint(f(1, 2))",
-		"int(int, int) f = int(\n\tint a,\n\tint b,\n) { return a + b }\nprint(f(1, 2))",
-	] {
-		let src = program(body);
-		assert_eq!(dif::check_hints("main.dif", src.as_bytes()), vec![], "{src}");
-		let laid_out = formatted(&src);
-		assert_eq!(dif::check_hints("main.dif", laid_out.as_bytes()), vec![], "{laid_out}");
-	}
 }
 
 #[test]
@@ -266,8 +289,11 @@ fn a_literal_in_generic_text_is_judged_for_all_instances_together() {
     assert!(found[0].msg.contains("`?T`"), "{:?}", found[0]);
     let want = "[some(1)]\n[some(some(3))]\n";
     assert_eq!(printed("generic", &fixed(&needless)).as_deref(), Some(want));
-    let needed = generic("?T(T x) { return x }");
-    assert_eq!(printed("generic-needed", &needed).as_deref(), Some(want));
+    let by_place = generic("?T(T x) { return x }");
+    assert_eq!(
+        printed("generic-place", &fixed(&by_place)).as_deref(),
+        Some(want)
+    );
 }
 
 /// The outer type can go only while the inner one stays, so the inner literal is no error; with
@@ -278,13 +304,13 @@ fn only_the_types_that_can_go_together_are_errors() {
         format!("print([1].map({outer} {{ return f64(int b) {{ return 1 }} }})[0](2))\n")
     };
     let one = program(&pair("Rate(int a)"));
-    let found = dif::check_source(&one);
+    let found = fixable(&one);
     assert_eq!(ids(&found), [LONG_LITERAL]);
     assert!(found[0].msg.contains("`Rate`"), "{:?}", found[0]);
-    assert_eq!(fixed(&one), program(&pair("int a")));
+    assert_eq!(after_fix(&one), (program(&pair("int a")), 1));
     assert_eq!(
-        fixed(&program(&pair("Rate(int a)").repeat(40))),
-        program(&pair("int a").repeat(40))
+        after_fix(&program(&pair("Rate(int a)").repeat(40))),
+        (program(&pair("int a").repeat(40)), 40)
     );
 }
 
@@ -294,10 +320,9 @@ const NEEDS_IT: [&str; 2] = [
 ];
 const NEEDS_IT_NOT: &str = "print(gen(int() { return 1 }))";
 
-/// The lines of `main` with an error.
+/// The lines of `main` with a type that the fix takes away.
 fn lines_of(body: &str) -> Vec<u32> {
-    let found = dif::check_source(&program(body));
-    assert!(ids(&found).iter().all(|id| *id == LONG_LITERAL));
+    let found = fixable(&program(body));
     let before = HEAD.lines().count() as u32 + 1;
     found.iter().map(|d| d.pos.line - before).collect()
 }
@@ -320,7 +345,7 @@ fn one_run_of_fix_ends_with_all_needed_and_no_needless_types() {
         program(&[three.as_str(); 50].join("\n"))
     };
     let want = with("print(gen(() { return 1 }))");
-    assert_eq!(fixed(&with(NEEDS_IT_NOT)), want);
+    assert_eq!(after_fix(&with(NEEDS_IT_NOT)), (want, 100));
 }
 
 /// In one statement a type may be needed only because another one goes.
@@ -357,7 +382,7 @@ fn an_error_in_generic_text_does_not_depend_on_its_callers() {
         format!("{twice}{}", program(callers))
     };
     for callers in ["print(twice(1))", "print(twice(gen(f64() { return 1 })))"] {
-        let found = dif::check_source(&src(callers));
+        let found = fixable(&src(callers));
         assert_eq!((ids(&found), found[0].pos.line), (vec![LONG_LITERAL], 1));
     }
 }
@@ -368,10 +393,7 @@ fn an_unused_instance_is_no_reason_to_keep_a_type() {
     let nested = "print([1].map(?int(int a) {\n\treturn gen(?int() {\n\t\treturn gen(?int() { return none })\n\t})\n})[0])";
     let other = "print(gen(str() { return \"a\" }))";
     assert_eq!(lines_of(&format!("{nested}\n{other}")), [1, 2, 6]);
-    assert_eq!(
-        printed("nested", &fixed(&program(nested))).as_deref(),
-        Some("none\n")
-    );
+    assert_eq!(after_fix(&program(nested)).1, 1);
 }
 
 /// The type of the elements is wrong at the variable of the loop.
@@ -388,7 +410,7 @@ fn a_needless_type_in_the_default_of_a_field_is_an_error() {
         "{src}{}",
         program(&format!("print(Step{{}}.next(1))\n{}", NEEDS_IT[0]))
     );
-    let found = dif::check_source(&src);
+    let found = fixable(&src);
     assert_eq!((ids(&found), found[0].pos.line), (vec![LONG_LITERAL], 2));
 }
 
@@ -465,7 +487,7 @@ fn every_command_reports_it_and_fix_rewrites_the_module_too() {
     let main = "use lib\n\nvoid main() {\n\tprint(lib.more([1]))\n}\n\ntest \"more\" {\n\texpect(lib.more([1]) == [2])\n}\n";
     dir.write("lib.dif", lib);
     dir.write("main.dif", main);
-    let said = "lib.dif:1:34: error[R26]: this function literal names its return type `int`, but the value it returns already tells it\n  hint: write int x: x + 1\n";
+    let said = "lib.dif:1:34: error[R26]: this function literal names its return type `int`, but a literal never does\n  hint: write int x: x + 1\n";
     for (command, code) in [("check", 1), ("run", 1), ("build", 1), ("test", 2)] {
         let (got, _, err) = dir.dif(&[command, "main.dif"]);
         assert_eq!(
@@ -522,11 +544,17 @@ fn the_types_of_a_module_go_only_as_far_as_they_can() {
     let main = "use lib\n\nvoid main() {\n\tprint(lib.rates([1])[0](2))\n}\n";
     let modules = dif::Memory([("lib.dif".to_string(), lib.into())].into());
     let start = dif::Start::single("main.dif", main.as_bytes());
-    let found = dif::check_program(&start, &modules, false).diags;
+    let found = with_fix(dif::check_program(&start, &modules, false).diags);
     let got: Vec<_> = (found.iter())
         .map(|d| (&*d.file, d.id, d.pos.line, d.pos.col))
         .collect();
-    assert_eq!(got, [("lib.dif", LONG_LITERAL, 4, 16)]);
+    assert_eq!(
+        got,
+        [
+            ("lib.dif", LONG_LITERAL, 4, 16),
+            ("lib.dif", LONG_LITERAL, 4, 37)
+        ]
+    );
 }
 
 #[test]
@@ -542,10 +570,42 @@ fn a_needed_type_in_a_module_does_not_hide_a_needless_one() {
     );
     let modules = dif::Memory([("lib.dif".to_string(), lib.into())].into());
     let start = dif::Start::single("main.dif", main.as_bytes());
-    let found = dif::check_program(&start, &modules, false).diags;
+    let found = with_fix(dif::check_program(&start, &modules, false).diags);
     let got: Vec<_> = found.iter().map(|d| (&*d.file, d.id, d.pos.line)).collect();
     assert_eq!(
         got,
         [("main.dif", LONG_LITERAL, 5), ("lib.dif", LONG_LITERAL, 3)]
     );
+}
+
+#[test]
+fn a_value_that_does_not_fit_or_has_no_type_is_reported_at_the_value() {
+    let typed = "declare a variable with the type first, for example";
+    for (body, id, col, hint) in [
+        ("[]str a = [1].map(int x: x)", "R8.type_mismatch", 27, None),
+        (
+            "[]str a = conv([1], int x: x)",
+            "R8.type_mismatch",
+            29,
+            None,
+        ),
+        (
+            "print([1].map(int x: none))",
+            "R12.none_place",
+            23,
+            Some(format!("{typed} []?int xs = [1].map(int x: none)")),
+        ),
+        (
+            "print([1].map(int x: []))",
+            "R8.empty_list_place",
+            23,
+            Some(format!("{typed} [][]int xs = [1].map(int x: [])")),
+        ),
+    ] {
+        let found = dif::check_source(&program(body));
+        let got: Vec<_> = (found.iter())
+            .map(|d| (d.id, d.pos.col, d.hint.clone()))
+            .collect();
+        assert_eq!(got, [(id, col, hint)], "{body}");
+    }
 }

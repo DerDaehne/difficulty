@@ -1,5 +1,5 @@
-//! `R26.literal_return_type`: a function literal names a return type that it does not need. It is
-//! an error only where the program without the type is checked and means the same.
+//! `R26.literal_return_type`: a function literal names a return type. The fix takes it away, but
+//! only where the program without the type is checked and means the same.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -14,8 +14,8 @@ use crate::{front, Front};
 // ponytail: from the fifth on they share a try, so one that depends on another may stay valid
 const MORE_TRIES: usize = 4;
 
-/// Takes the literals that may be too long out of the hints of `program` and returns those
-/// that are.
+/// Takes the literals with a return type out of the hints of `program`. Where its type changes
+/// the program, another place has to tell it, and there is no fix.
 pub(crate) fn errors(program: &mut Front, start: &Start, source: &dyn Source) -> Vec<Diag> {
     let hints = std::mem::take(&mut program.hints);
     let (found, hints) = hints.into_iter().partition(|d| d.id == LONG_LITERAL);
@@ -37,7 +37,24 @@ pub(crate) fn errors(program: &mut Front, start: &Start, source: &dyn Source) ->
     };
     trial.meaning = trial.meaning_of(program, &HashMap::new());
     let needless = trial.needless();
-    needless.into_iter().map(|k| found[k].clone()).collect()
+    let judged = found
+        .iter()
+        .enumerate()
+        .map(|(k, d)| match needless.contains(&k) {
+            true => d.clone(),
+            false => needs_a_place(d.clone()),
+        });
+    judged.collect()
+}
+
+fn needs_a_place(d: Diag) -> Diag {
+    let short = d.hint.as_deref().unwrap_or_default();
+    let hint = format!("declare a variable with the type first and {short} there");
+    Diag {
+        hint: Some(hint),
+        fix: None,
+        ..d
+    }
 }
 
 /// A place (from, to) in the source of the whole program.

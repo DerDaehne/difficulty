@@ -28,7 +28,8 @@ void main() {
 
 	// result types from the literal
 	print(words.map(str w: w.parse_int()))
-	print(words.map(int!str(str w) { return err w }).len())
+	[](int!str) failed = words.map(str w: err w)
+	print(failed.len())
 
 	// captures are copies
 	int limit = 4

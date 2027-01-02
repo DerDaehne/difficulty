@@ -4502,7 +4502,7 @@ impl<'a> Parser<'a> {
                 self.err("R15.branch_no_value", start, msg, Some(hint));
                 return None;
             }
-            if self.last_line() && !self.statement_line() {
+            if self.last_line() && (self.short_lit_ahead() || !self.statement_line()) {
                 let v = self.expr();
                 self.skip_nl();
                 return Some((stmts, Some(v)));

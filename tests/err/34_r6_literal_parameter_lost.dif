@@ -3,7 +3,7 @@ void run(void(int) f) {
 	f(1)
 }
 void main() {
-	run(void(int v) {
+	run(int v {
 		v += 1
 	})
 }

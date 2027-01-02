@@ -3,7 +3,7 @@ int apply(int(int) f) {
 	return f(1)
 }
 void main() {
-	print(apply(int(int x) {
+	print(apply(int x {
 		if x > 0 {
 			return 1
 		}

@@ -408,7 +408,7 @@ const WRAPPED: &[(&str, &str, &str)] = &[
     ("two in a list", "[]{L} a", "[{E}, {E}]"),
     ("in a map", "map[str]{L} a", "{\"k\": {E}}"),
     ("in a variant", "Tree[{P}] a", "Tree.Leaf({E})"),
-    ("in a function literal", "{L}() f", "{F}() { return {E} }"),
+    ("in a function literal", "{L}() f", "(): {E}"),
     ("in a call", "{P} a", "id({E})"),
     ("in a call, twice", "{P} a, {P} b", "id({E}), id(id({E}))"),
 ];
@@ -421,7 +421,6 @@ fn seen(form: &(&str, &str, &str), params: &str, args: &str, main: &str) -> Stri
             .replace("{E}", e)
             .replace("{P}", ty)
             .replace("{L}", elem)
-            .replace("{F}", &elem.replace('T', "f64"))
     };
     format!(
         "{DECLS}Pair[[]R, U] conv[R, U](U x) {{\n\treturn Pair{{first: [], second: x}}\n}}\n\nT see[T]({}, T d) {{\n\treturn d\n}}\n\nvoid main() {{\n{}}}\n",
@@ -479,15 +478,13 @@ fn a_fix_keeps_every_type() {
     let mut failed = Vec::new();
     for form in TELLS_F64 {
         for (place, params, args) in WRAPPED {
-            // a literal's result type is no generic type and no function type in this position
-            if *place == "in a function literal" && form.2.contains(['[', '(']) && form.1 != "[]T" {
+            // a function type as a result needs parentheses
+            if *place == "in a function literal" && form.1.contains('(') {
                 continue;
             }
             for (main, told) in mains {
                 let src = seen(form, params, args, main);
                 let (out, left, n) = dif::fix_source("main.dif", &src, false);
-                // a function literal names its result type itself
-                let told = told || *place == "in a function literal";
                 // the literal in it says `int` where the wrapper has no place of its own
                 let literal = form.0.contains('3');
                 let done = match (n, told) {

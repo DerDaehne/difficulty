@@ -997,12 +997,8 @@ impl<'a> Checker<'a> {
             },
             Pat::Func(r, ps) => match t {
                 Ty::Func(i) => {
-                    let (rt, pts) = self.ftys[i as usize].clone();
-                    self.unify(r, rt, from, binds)?;
-                    for (q, (pt, _)) in ps.iter().zip(pts) {
-                        self.unify(q, pt, from, binds)?;
-                    }
-                    Ok(())
+                    self.unify(r, self.ftys[i as usize].0, from, binds)?;
+                    self.unify_params(ps, i, from, binds)
                 }
                 _ => Ok(()),
             },
@@ -1018,6 +1014,21 @@ impl<'a> Checker<'a> {
                 _ => Ok(()),
             },
         }
+    }
+
+    /// Matches the written parameters of a function type with those of the function type `found`.
+    fn unify_params(
+        &mut self,
+        params: &[Pat],
+        found: u32,
+        from: usize,
+        binds: &mut Binds,
+    ) -> Result<(), (usize, Ty, usize)> {
+        let types = self.ftys[found as usize].1.clone();
+        for (p, (t, _)) in params.iter().zip(types) {
+            self.unify(p, t, from, binds)?;
+        }
+        Ok(())
     }
 
     /// Is the type an instance of the generic type `name` of file `k`?
@@ -1067,7 +1078,13 @@ impl<'a> Checker<'a> {
     ) -> bool {
         for (j, a) in pairs {
             let Some(t) = self.peek_ty(a) else { continue };
-            if let Err((i, b, from)) = self.unify(&pats[*j], t, *j, binds) {
+            let found = match (&pats[*j], t) {
+                (Pat::Func(_, params), Ty::Func(i)) if self.gives_untyped(a) => {
+                    self.unify_params(params, i, *j, binds)
+                }
+                (pat, t) => self.unify(pat, t, *j, binds),
+            };
+            if let Err((i, b, from)) = found {
                 let msg = format!(
                     "`{}` is {} from `{}`, found {}",
                     tps[i].name,
@@ -1080,6 +1097,43 @@ impl<'a> Checker<'a> {
             }
         }
         true
+    }
+
+    /// A function literal that does not write its return type.
+    fn gives_untyped(&self, a: &'a Expr) -> bool {
+        let a = strip(a);
+        self.is_literal(a) && matches!(&a.kind, ExprKind::FuncLit(l) if l.ret.is_none())
+    }
+
+    /// What the values of function literals tell about the parameters that neither another
+    /// argument nor the place tells: like every literal value they take the type of their place.
+    fn infer_from_values(&mut self, pats: &[Pat], pairs: &[(usize, &'a Expr)], binds: &mut Binds) {
+        for (j, a) in pairs {
+            let Pat::Func(ret, _) = &pats[*j] else {
+                continue;
+            };
+            if !self.gives_untyped(a) {
+                continue;
+            }
+            let Some(Ty::Func(i)) = self.peek_ty(a) else {
+                continue;
+            };
+            let mut told: Binds = vec![None; binds.len()];
+            let value = self.ftys[i as usize].0;
+            if self.unify(ret, value, *j, &mut told).is_err() {
+                continue;
+            }
+            for (k, t) in told.iter().enumerate() {
+                let Some((t, _)) = *t else { continue };
+                // the place of `?int n = f((): find(x))` counts as `int`, the value is a `?int`
+                let by_place = binds[k].filter(|(_, from)| *from == usize::MAX);
+                if by_place.is_some_and(|(p, _)| p != t && p == self.peeled(t)) {
+                    binds[k] = Some((t, *j));
+                }
+                // a type that does not fit is reported at the value, which gets it as its place
+                let _ = self.bind(k, t, *j, binds);
+            }
+        }
     }
 
     /// What the place says about the type parameters: `ret` (the type the expression has,
@@ -1486,6 +1540,8 @@ impl<'a> Checker<'a> {
         if !self.fill_from_place(ret, place, names, &pairs, &mut binds) {
             return (Ty::Err, Val::Runtime);
         }
+        self.infer_from_values(pats, &pairs, &mut told);
+        self.infer_from_values(pats, &pairs, &mut binds);
         // a parameter that is never used has its own message already
         let used = generics::mentioned(&Decl::Func(g.clone()));
         if names.iter().any(|p| !used.contains(&p.to_string())) {
@@ -1726,6 +1782,8 @@ impl<'a> Checker<'a> {
         if !self.fill_from_place(&shape.ret, place, names, &pairs, &mut binds) {
             return Some((Ty::Err, Val::Runtime));
         }
+        self.infer_from_values(pats, &pairs, &mut told);
+        self.infer_from_values(pats, &pairs, &mut binds);
         if let Some((from, _)) = targs {
             let (id, span) = ("R27.type_arg_inferred_variant", (from, base.end));
             if written.is_none() {

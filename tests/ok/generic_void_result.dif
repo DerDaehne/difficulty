@@ -42,5 +42,6 @@ void!str main() {
 	print(fail(3))
 	print([1, 2].map(int x: fail(x)))
 	print(save() == save())
-	try same(void!str() { return })()
+	void!str() nothing = () { return }
+	try same(nothing)()
 }

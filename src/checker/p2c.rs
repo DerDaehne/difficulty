@@ -1263,8 +1263,8 @@ impl<'a> Checker<'a> {
         e: &'a Expr,
         base: &'a Expr,
         bt: Ty,
-        m: &'a str,
-        args: &'a [Expr],
+        (m, args): (&'a str, &'a [Expr]),
+        place: Ty,
     ) -> (Ty, Val) {
         self.uses_2c = true;
         let Some(mut s) = self.builtin_sig(bt, m) else {
@@ -1292,7 +1292,7 @@ impl<'a> Checker<'a> {
             let el = self.lists[i as usize];
             if let [a] = args {
                 if matches!(&a.kind, ExprKind::FuncLit(l) if l.ret.is_none()) {
-                    return (self.map_short_lit(e, el, a), Val::Runtime);
+                    return (self.map_short_lit(e, el, a, place), Val::Runtime);
                 }
             }
             let r = if args.len() == 1 {

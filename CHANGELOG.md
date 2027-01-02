@@ -29,6 +29,11 @@ you; what is left, the compiler reports with a hint.
   device`. Before, the text was lost and the exit code was 0. A pipe that is closed (`| head`) ends the program as before.
 - `case Rect(w, h): w * h` is a product also where the enum stands on one line, `enum Shape { Rect(int w, int h), Dot }`. It was
   read as the declaration of a pointer.
+- The place tells a function literal what it returns also through `map` and through your own generic functions:
+  `[]f64 a = xs.map(int x: 1)`. Before, this was a list of `int` and an error.
+- **Change your code:** a function literal no longer names its return type, `int x: x + 1` is the only form. `dif fix` writes it
+  for `int(int x) { return x + 1 }`. In `print(xs.map(f64(int x) { return 1 }))` nothing else tells the type: declare a
+  variable first, `[]f64 a = xs.map(int x: 1)`.
 - **Change your code:** `case Rect(height, width)` is an error where the enum says `Rect(f64 width, f64 height)`. It gave each name
   the other value without a word. A name that no other value of the variant has is free, as before.
 

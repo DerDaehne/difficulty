@@ -1,5 +1,5 @@
 // expect: error[R8] 3:18
 void main() {
-	bool(int) big = int(int x) { return x }
+	bool(int) big = str x: true
 	print(big(1))
 }

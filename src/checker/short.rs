@@ -154,15 +154,25 @@ impl<'a> Checker<'a> {
         true
     }
 
-    /// `xs.map(T x: value)`: the type of the value is that of the new elements (§4.7).
-    pub(super) fn map_short_lit(&mut self, call: &'a Expr, el: Ty, a: &'a Expr) -> Ty {
-        self.arg_value(call, Ty::Err, a);
+    /// `xs.map(T x: value)`: a list at `place` tells the type of the new elements, else the value
+    /// does (§4.7).
+    pub(super) fn map_short_lit(&mut self, call: &'a Expr, el: Ty, a: &'a Expr, place: Ty) -> Ty {
+        let told = match self.peeled(place) {
+            Ty::List(i) => self.func_ty(self.lists[i as usize], vec![(el, false)]),
+            _ => Ty::Err,
+        };
+        self.arg_value(call, told, a);
         self.last_callee = None;
         self.last_effect = Some(false);
+        if told != Ty::Err {
+            let fits = self.exprs.get(&(a.pos.offset, a.end)) == Some(&told);
+            return if fits { self.peeled(place) } else { Ty::Err };
+        }
         let found = match self.exprs.get(&(a.pos.offset, a.end)) {
             Some(Ty::Func(i)) => self.ftys[*i as usize].0,
             _ => Ty::Err,
         };
+        self.hint_at_list_type(call, a);
         let want = self.func_ty(found, vec![(el, false)]);
         let got = self.exprs[&(a.pos.offset, a.end)];
         match found {
@@ -176,6 +186,32 @@ impl<'a> Checker<'a> {
                 Ty::Err
             }
             _ => self.list(found),
+        }
+    }
+}
+
+impl<'a> Checker<'a> {
+    /// `print(xs.map(int x: none))`: the value has no type, so a variable for the whole list
+    /// tells it, not one for `none`.
+    fn hint_at_list_type(&mut self, call: &Expr, a: &Expr) {
+        let ExprKind::FuncLit(l) = &a.kind else {
+            return;
+        };
+        let [Stmt::Return(Some(value), _) | Stmt::Gives(value)] = l.body.stmts.as_slice() else {
+            return;
+        };
+        let example = match &value.without_parens().kind {
+            ExprKind::NoneVal => "[]?int",
+            ExprKind::ListLit(v) if v.is_empty() => "[][]int",
+            ExprKind::MapLit(v) if v.is_empty() => "[]map[str]int",
+            _ => return,
+        };
+        let text = self.text(call);
+        let hint =
+            format!("declare a variable with the type first, for example {example} xs = {text}");
+        let at = value.pos.offset..value.end;
+        if let Some(d) = self.diags.last_mut().filter(|d| at.contains(&d.pos.offset)) {
+            d.hint = Some(hint);
         }
     }
 }

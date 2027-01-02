@@ -29,7 +29,7 @@ int apply(
 	for int i, ?int x in (xs) {
 		print(i,)
 	}
-	int(int) g = int(int q,) {
+	int(int) g = int q {
 		return q
 	}
 	[](int!str) kept = [parse("1"), parse("a"),]
@@ -82,7 +82,7 @@ int!str parse(str s) { return s.len() }
 bool holds(bool(Point) f) { return f(Point{x: 2}) }
 
 void main() {
-	if (holds(bool(Point p) {
+	if (holds(Point p {
 		if (Point{x: 1}) == p { return false }
 		return true
 	})) { print("held") }

@@ -131,7 +131,7 @@ void short_forms() {
 	[]Item items = [read("b"), read("a")]
 	items.sort_by(Item a, Item b: a.amount > b.amount)
 	[]str names = items.map(Item a: a.name)
-	[]f64 ones = names.map(f64(str s) { return 1 })
+	[]f64 ones = names.map(str s: 1)
 	void(mut Item) grow = mut Item it: it.amount += 1
 	grow(mut items[0])
 	grow = mut Item it {

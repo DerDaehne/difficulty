@@ -4,7 +4,7 @@
 
 use super::*;
 
-/// A function literal with a return type that it does not need.
+/// A function literal with a return type.
 pub(crate) const LONG_LITERAL: &str = "R26.literal_return_type";
 
 /// Most characters of a literal in a hint.
@@ -110,8 +110,8 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `bool(Item a) { … }` to `Item a { … }`; `value` is the first one it returns. The driver
-    /// reports it once it has seen that the program without the type means the same.
+    /// `bool(Item a) { … }` is `Item a { … }`; `value` is the first one it returns. The driver
+    /// reports it, and keeps the fix where the program without the type means the same.
     fn note_long_literal(
         &mut self,
         e: &Expr,
@@ -123,28 +123,21 @@ impl<'a> Checker<'a> {
         let told = matches!(place, Ty::Func(i) if self.ftys[i as usize].0 == ret);
         self.own_values.extend(value.map(|v| (at, told, v)));
         let known = |h: &Diag| h.id == LONG_LITERAL && h.pos.offset == at;
-        let several_lines = self.span(at, l.body.pos.offset).contains('\n');
-        let is_branch = self.branch_values.contains(&at);
-        if l.ret.is_none() || several_lines || is_branch || self.hints.iter().any(known) {
+        if l.ret.is_none() || self.hints.iter().any(known) {
             return;
         }
         let head = match (l.params.first(), l.params.last()) {
             (Some(first), Some(last)) => self.span(start_of(first), end_of(last)),
             _ => "()",
         };
-        // where a type parameter takes its type from the literal, that is no other place
-        let by_place = told && !self.untold_literals.contains(&at);
-        let who = match (by_place, value) {
-            (true, _) => "its place already tells it",
-            (false, Some(_)) => "the value it returns already tells it",
-            (false, None) => "it returns no value",
-        };
         let before = l.params.first().map_or(l.body.pos.offset, start_of);
         let before = self.span(at, before);
         let written = before.rfind('(').map_or(before, |end| &before[..end]);
-        let msg = format!("this function literal names its return type `{written}`, but {who}");
-        let d = Diag::new("R26.literal_return_type", e.pos, msg)
-            .hint(format!("write {}", self.short_literal(head, e, l)))
+        let msg = format!(
+            "this function literal names its return type `{written}`, but a literal never does"
+        );
+        let d = Diag::new(LONG_LITERAL, e.pos, msg)
+            .hint(format!("write {}", self.short_literal(&flat(head), e, l)))
             .fix(at, l.body.pos.offset, format!("{head} "));
         self.hints.push(d);
     }

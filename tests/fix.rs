@@ -871,8 +871,7 @@ fn test_a_pattern_with_module_types_is_fixed_and_prints_the_same() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Function literals with the return type that every place here tells, one inside the other, and
-/// two that keep it: `1` alone is an `int`, and a comment stands in the head.
+/// Function literals with the return type that every place here tells, one inside the other.
 const OLD_LITERALS: &str = r#"struct Item {
 	str name
 	int amount
@@ -910,16 +909,15 @@ void main() {
 	Item it = Item{name: "c", amount: 1}
 	up(mut it)
 	print(it.amount)
-	print([1, 2].map(f64(int x) { return 1 }))
-	print([1, 2].map(int( // why
-		int x) { return x }))
+	[]f64 ones = [1, 2].map(f64(int x) { return 1 })
+	print(ones)
 }
 "#;
 
 const LONG_LITERAL: &str = "R26.literal_return_type";
 
 /// The heads that `dif fix` shortens, in the order of the program.
-const HEADS: [(&str, &str); 8] = [
+const HEADS: [(&str, &str); 9] = [
     ("bool(Item a) {", "Item a {"),
     ("str(Item a) {", "Item a {"),
     ("int(Item a) {", "Item a {"),
@@ -928,6 +926,7 @@ const HEADS: [(&str, &str); 8] = [
     ("int() {", "() {"),
     ("twice(void!str(int n) {", "twice(int n {"),
     ("= void(mut Item a) {", "= mut Item a {"),
+    ("map(f64(int x) {", "map(int x {"),
 ];
 
 #[test]
@@ -940,13 +939,13 @@ fn function_literals_lose_the_return_type_their_place_tells() {
             s.replace(old, new)
         });
     assert_eq!((out.as_str(), n), (want.as_str(), HEADS.len()));
-    assert_eq!(left, vec![], "without --hints the rest is not shown");
+    assert_eq!(left, vec![]);
     assert_eq!(dif::fix_source("main.dif", &out, false), (out, vec![], 0));
 }
 
 /// The output is that of the program from when its literals were valid as they are.
 #[test]
-fn a_program_prints_the_same_without_the_needless_return_types() {
+fn a_program_prints_the_same_without_the_return_types() {
     let (out, _, _) = dif::fix_source("main.dif", OLD_LITERALS, false);
     let dir = std::env::temp_dir().join(format!("dif-fix-old-literals-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -955,41 +954,70 @@ fn a_program_prints_the_same_without_the_needless_return_types() {
     let ran = dif.current_dir(&dir).args(["run", "main.dif"]).output();
     std::fs::remove_dir_all(&dir).unwrap();
     let printed = String::from_utf8(ran.unwrap().stdout).unwrap();
-    assert_eq!(
-        printed,
-        "[\"b\"]\n[2, 2]\n1\n2\n41\n1\n2\nok\n2\n[1, 1]\n[1, 2]\n"
-    );
+    assert_eq!(printed, "[\"b\"]\n[2, 2]\n1\n2\n41\n1\n2\nok\n2\n[1, 1]\n");
 }
 
 #[test]
-fn a_return_type_that_a_comment_holds_back_is_valid() {
-    let (out, left, _) = dif::fix_source("main.dif", OLD_LITERALS, true);
-    assert_eq!(left, vec![]);
-    assert!(out.contains("map(int( // why\n"));
-    assert_eq!(ids(&dif::check_source(OLD_LITERALS)), [LONG_LITERAL; 8]);
+fn a_return_type_goes_with_a_comment_beside_it_only_by_hand() {
+    let src = "void main() {\n\tprint([1].map(int( // why\n\t\tint x) { return x }))\n}\n";
+    let (out, left, n) = dif::fix_source("main.dif", src, true);
+    assert_eq!((out.as_str(), n), (src, 0));
+    assert_eq!(left[0].hint.as_deref(), Some("write int x: x"));
 }
 
+/// A type parameter comes from the literal alone, and there `1` is an `int`.
 #[test]
-fn a_return_type_that_the_place_does_not_tell_stays() {
-    for literal in [
-        // a type parameter comes from the literal alone, and `1` is an `int`
-        "print([1].map(f64(int x) { return 1 }))",
-        "print([1].map(?int(int x) { return x }))",
-        "print([1].map(?int(int x) { return none }))",
-        "print([1].map(?int(int x) { return if x > 1: x else: none }))",
-        "print([1].map(map[str]?int(int x) { return {\"a\": some x, \"b\": none} }))",
-        "print([1].map(int!str(int x) { return x }))",
-        // parameters over several lines keep their layout
-        "int(int, int) f = int(int sum,\n\t\tint x) { return sum + x }\n\tprint(f(1, 2))",
-        "int(int, int) f = int(\n\t\tint sum, int x\n\t) { return sum + x }\n\tprint(f(1, 2))",
-        "int(int, int) f = int(\n\t\tint sum,\n\t\tint x,\n\t) { return sum + x }\n\tprint(f(1, 2))",
-        // at the start of a statement `int x {` is a declaration
-        "int(int) f = if true {\n\t\tint(int x) { return x }\n\t} else { int(int x) { return x } }\n\tprint(f(1))",
-        "int(int) f = switch 1 {\n\tcase 1: // why,\n\t\tint(int x) { return x }\n\tdefault:\n\t\tint(int x) { return x }\n\t}\n\tprint(f(1))",
+fn a_return_type_that_nothing_else_tells_is_an_error_without_a_fix() {
+    for (literal, short) in [
+        ("f64(int x) { return 1 }", "int x: 1"),
+        ("?int(int x) { return x }", "int x: x"),
+        ("?int(int x) { return none }", "int x: none"),
+        (
+            "?int(int x) { return if x > 1: x else: none }",
+            "int x: if x > 1: x else: none",
+        ),
+        (
+            "map[str]?int(int x) { return {\"a\": 1, \"b\": none} }",
+            "int x: {\"a\": 1, \"b\": none}",
+        ),
+        ("int!str(int x) { return x }", "int x: x"),
     ] {
-        let src = format!("T gen[T](T() f): f()\n\nvoid main() {{\n\t{literal}\n}}\n");
-        assert_eq!(dif::check_hints("main.dif", src.as_bytes()), vec![], "{src}");
-        assert_eq!(dif::fix_source("main.dif", &src, true), (src, vec![], 0));
+        let src = format!("void main() {{\n\tprint([1].map({literal}))\n}}\n");
+        let (out, left, n) = dif::fix_source("main.dif", &src, true);
+        assert_eq!((out, n), (src, 0));
+        assert_eq!(ids(&left), [LONG_LITERAL]);
+        let hint = format!("declare a variable with the type first and write {short} there");
+        assert_eq!(left[0].hint, Some(hint));
+    }
+}
+
+#[test]
+fn a_return_type_goes_from_a_branch_and_from_a_head_over_several_lines() {
+    let program = |body: &str| format!("void main() {{\n\t{body}\n\tprint(f(1, 2))\n}}\n");
+    for (old, new) in [
+        (
+            "int(int, int) f = int(int sum,\n\t\tint x) { return sum + x }",
+            "int(int, int) f = int sum,\n\t\tint x { return sum + x }",
+        ),
+        (
+            "int(int, int) f = int(\n\t\tint sum,\n\t\tint x,\n\t) { return sum + x }",
+            "int(int, int) f = int sum,\n\t\tint x { return sum + x }",
+        ),
+        (
+            "int(int, int) f = if true {\n\t\tint(int a, int b) { return a }\n\t} else { int(int a, int b) { return b } }",
+            "int(int, int) f = if true {\n\t\tint a, int b { return a }\n\t} else { int a, int b { return b } }",
+        ),
+        (
+            "int(int, int) f = switch 1 {\n\tcase 1: // why,\n\t\tint(int a, int b) { return a }\n\tdefault:\n\t\tint(int a, int b) { return b }\n\t}",
+            "int(int, int) f = switch 1 {\n\tcase 1: // why,\n\t\tint a, int b { return a }\n\tdefault:\n\t\tint a, int b { return b }\n\t}",
+        ),
+    ] {
+        let (out, left, _) = dif::fix_source("main.dif", &program(old), true);
+        assert_eq!((out, left), (program(new), vec![]));
+        let text = program(new);
+        let start = dif::Start::single("main.dif", text.as_bytes());
+        let laid_out = dif::format_program(&start, &dif::Memory::default()).unwrap();
+        assert_eq!(dif::check_source(&laid_out), vec![], "{laid_out}");
     }
 }
 
@@ -1063,7 +1091,7 @@ fn the_error_of_a_literal_names_its_type_and_shows_it_without() {
         assert_eq!(out.status.code(), Some(1));
         [out.stdout, out.stderr].map(|b| String::from_utf8(b).unwrap())
     };
-    let msg = "this function literal names its return type `bool`, but its place already tells it";
+    let msg = "this function literal names its return type `bool`, but a literal never does";
     let [_, text] = run(&["check", "main.dif"]);
     let [json, _] = run(&["check", "--json", "main.dif"]);
     std::fs::remove_dir_all(&dir).unwrap();
@@ -1083,16 +1111,12 @@ fn the_error_of_a_literal_names_its_type_and_shows_it_without() {
     }
 }
 
-/// Without the outer type the place of the inner literal tells its type no more.
 #[test]
-fn an_inner_literal_keeps_the_type_that_only_the_outer_one_told() {
-    let program = |outer: &str| {
-        format!("typedef f64(int) Rate\n\nvoid main() {{\n\t[]Rate rates = [1].map({outer}int a {{ return f64(int b) {{ return 1 }} }})\n\tRate rate = rates[0]\n\tprint(rate(2))\n}}\n")
+fn a_place_tells_the_types_of_a_literal_and_of_the_one_inside() {
+    let program = |outer: &str, inner: &str| {
+        format!("typedef f64(int) Rate\n\nvoid main() {{\n\t[](f64(int)) rates = [1].map({outer} {{ return {inner} {{ return 1 }} }})\n\tprint(rates[0](2))\n}}\n")
     };
-    let (old, new) = (
-        program("Rate(").replace("Rate(int a {", "Rate(int a) {"),
-        program(""),
-    );
-    dif::compile("main.dif", new.as_bytes()).unwrap_or_else(|d| panic!("{d:#?}"));
-    assert_eq!(dif::fix_source("main.dif", &old, true), (new, vec![], 1));
+    let old = program("Rate(int a)", "f64(int b)");
+    let new = program("int a", "int b");
+    assert_eq!(dif::fix_source("main.dif", &old, true), (new, vec![], 2));
 }
