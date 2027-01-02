@@ -5,7 +5,7 @@ use std::io::Result;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use dif::{Memory, Source, Start};
+use dif::{Disk, Memory, Source, Start};
 
 mod dif_command;
 mod in_parts;
@@ -341,4 +341,44 @@ fn a_hint_about_the_library_is_not_shown() {
     let src = "use std.io\n\nvoid main() {\n\tprint(io.size([1]))\n}\n";
     let start = Start::single("main.dif", src.as_bytes());
     assert_eq!(dif::check_program(&start, &library, true).diags, []);
+}
+
+/// The real library, with a function for a secret in `std.math` and `std.time`.
+struct WithSecret(Memory, String);
+
+impl Source for WithSecret {
+    fn identity(&self, path: &Path) -> Result<PathBuf> {
+        self.0.identity(path)
+    }
+
+    fn read(&self, path: &Path) -> Result<Vec<u8>> {
+        self.0.read(path)
+    }
+
+    fn standard(&self, module: &str) -> Option<&str> {
+        match module {
+            "math" | "time" => Some(&self.1),
+            _ => Disk.standard(module),
+        }
+    }
+}
+
+#[test]
+fn a_secret_stays_hidden_inside_of_other_modules_of_the_library() {
+    let text = "use std.secret\n\npub str send(secret.Text key) {\n\tassert(key.plain != \"stop\")\n\treturn \"{key} {[key]} {key.plain.len()}\"\n}\n";
+    let source = WithSecret(Memory::default(), text.into());
+    let main = "use std.math\nuse std.secret as s\nuse std.time\n\nvoid main() {\n\tprint(math.send(s.Text{plain: \"abcde\"}))\n\tprint(time.send(s.Text{plain: \"abc\"}))\n\tprint(math.send(s.Text{plain: \"stop\"}))\n}\n";
+    let start = Start::single("main.dif", main.as_bytes());
+    let code = dif::program_code(&start, &source).unwrap_or_else(|c| panic!("{c:#?}"));
+    let dir = Dir::new("secret");
+    let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
+    let runtime = in_parts::runtime(&cc, &["-O1"], &dir.0);
+    let program = in_parts::build(&cc, &["-O1"], &[code.whole()], &runtime, &dir.0);
+    let (out, err, code) = output(&mut Command::new(program));
+    assert_eq!(
+        (out.as_str(), code),
+        ("*** [***] 5\n*** [***] 3\n", Some(2)),
+        "{err}"
+    );
+    assert!(err.ends_with("    key.plain = ***\n"), "{err}");
 }

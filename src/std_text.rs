@@ -24,9 +24,10 @@ pub(crate) const TEXTS: &[(&str, &str)] = &[
 ];
 
 /// The modules without a function that the compiler provides. The loader takes such a file into
-/// the program like a module of the program, so it may declare types too.
+/// the program like a module of the program, so it may declare types too. A file may use only
+/// those behind it.
 pub(crate) const WHOLE: &[&str] = &[
-    "cli", "csv", "fs", "json", "math", "process", "random", "secret", "time",
+    "cli", "csv", "fs", "json", "math", "process", "random", "time", "secret",
 ];
 
 pub(crate) fn is_whole(module: &str) -> bool {

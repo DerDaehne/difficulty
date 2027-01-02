@@ -391,7 +391,9 @@ fn check_loaded(start: &Start, program: load::Program) -> Result<Front, Checked>
         modules.push(generics::moved(file.module, at.0, at.1));
     }
     let imports = checker::imports(&modules);
-    let standard = (0..modules.len()).filter(|&k| files.list[k].std.is_some());
+    // a file of the library uses only files behind it, and a used file comes first
+    let standard = (0..modules.len()).rev();
+    let standard = standard.filter(|&k| files.list[k].std.is_some());
     let own = checker::order(&modules).into_iter();
     let own = own.filter(|&k| files.list[k].std.is_none());
     let used: Vec<usize> = standard.chain(own).collect();
