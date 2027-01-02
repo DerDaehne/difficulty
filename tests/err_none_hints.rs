@@ -224,13 +224,13 @@ fn literal(ret: &str, value: &str) -> String {
 #[test]
 fn test_a_function_literal_is_called_the_literal() {
     let src = literal("?int", ERR);
-    let hint = "return none, or change the return type of the literal to int!str";
+    let hint = "return none, or declare `f` as int!str(int) f";
     mismatch(&src, ERR, "expected ?int, found err(…)", Some(hint));
     prints(&literal("?int", "none"), "none\n");
     prints(&literal("int!str", ERR), "err(\"odd\")\n");
 
     let src = literal("int", "none");
-    let hint = "change the return type of the literal to ?int";
+    let hint = "declare `f` as ?int(int) f";
     mismatch(&src, "none", "expected int, found none", Some(hint));
     prints(&literal("?int", "none"), "none\n");
 
@@ -243,7 +243,7 @@ fn test_a_function_literal_is_called_the_literal() {
         ERR,
         "R12.err_place",
         "`err(\"odd\")` is returned, but this function returns nothing",
-        Some("change the return type of the literal to void!str"),
+        Some("declare `f` as void!str(int) f"),
     );
     assert_eq!(check_source(&src), [want]);
     runs(
@@ -588,7 +588,7 @@ fn test_a_body_with_none_and_err_is_offered_the_type_that_takes_both() {
         prints(&two("?int!str", first, second), shown);
     }
     let src = literal_two("?int", "none", ERR);
-    let hint = "return none, or change the return type of the literal to ?int!str";
+    let hint = "return none, or declare `f` as ?int!str(int) f";
     mismatch(&src, ERR, "expected ?int, found err(…)", Some(hint));
     prints(&literal_two("?int!str", "none", ERR), "ok(none)\n");
 }
@@ -605,7 +605,7 @@ fn test_the_returns_of_an_inner_literal_are_its_own() {
     let hint = "return none, or change the return type of `f` to int!str";
     mismatch(src, "err", "expected ?int, found err(…)", Some(hint));
     let src = "?int f() {\n\tint() g = () {\n\t\treturn err(\"o\")\n\t}\n\tprint(g())\n\treturn none\n}\n\nvoid main() {\n}\n";
-    let hint = "change the return type of the literal to int!str";
+    let hint = "declare `g` as int!str() g";
     mismatch(src, "err", "expected int, found err(…)", Some(hint));
 }
 
@@ -722,20 +722,57 @@ fn test_an_unknown_name_in_the_error_of_a_void_function_is_reported() {
 
 #[test]
 fn test_the_hint_for_a_literal_returning_a_function_compiles_as_written() {
-    let map = |ret: &str| {
-        format!("typedef int(int) Op\n\nvoid main() {{\n\tprint([1].map({ret}(int i) {{\n\t\treturn none\n\t}}).len())\n}}\n")
-    };
-    let src = map("Op");
-    let hint = "change the return type of the literal to ?(int(int))";
-    mismatch(&src, "none", "expected int(int), found none", Some(hint));
-    let declared =
-        "void main() {\n\t[]?(int(int)) fs = [1].map(int i: none)\n\tprint(fs.len())\n}\n";
-    prints(declared, "1\n");
+    let start = "int inc(int i): i + 1\n\nvoid main() {\n\tprint([1, 2].map(int i {\n\t\tif i > 1 {\n\t\t\treturn inc\n\t\t}\n\t\treturn none\n\t}).len())\n}\n";
+    let hint = "put the list into a variable with its type: []?(int(int)) list = …";
+    mismatch(start, "none", "expected int(int), found none", Some(hint));
+    let followed = start
+        .replace("print([1", "[]?(int(int)) list = [1")
+        .replace("}).len())", "})\n\tprint(list.len())");
+    prints(&followed, "2\n");
+}
 
-    let src = map("?(int(int))").replace("none", "err(\"odd\")");
-    let at = "err(\"odd\")";
-    let message = "expected ?(int(int)), found err(…)";
-    mismatch(&src, at, message, Some("return none"));
+/// The literal returns `value` after a 1; `before` and `after` are the text around it.
+fn mapped(before: &str, value: &str, after: &str) -> String {
+    format!("void main() {{\n\t{before}[1, 9].map(int i {{\n\t\tif i < 5 {{\n\t\t\treturn 1\n\t\t}}\n\t\treturn {value}\n\t}}){after}\n\tprint(xs)\n}}\n")
+}
+
+#[test]
+fn test_the_hint_in_a_map_names_the_type_of_the_variable() {
+    for (value, ty, shown) in [
+        ("none", "[]?int", "[some(1), none]\n"),
+        (ERR, "[](int!str)", "[ok(1), err(\"odd\")]\n"),
+    ] {
+        let found = if value == "none" { "none" } else { "err(…)" };
+        let src = mapped("[]int xs = ", value, "");
+        let hint = format!("declare `xs` as {ty} xs");
+        let message = format!("expected int, found {found}");
+        mismatch(&src, value, &message, Some(&hint));
+        prints(&mapped(&format!("{ty} xs = "), value, ""), shown);
+    }
+}
+
+#[test]
+fn test_the_hint_for_a_literal_at_a_fixed_place_changes_the_value() {
+    let src = |ty: &str, value: &str| {
+        format!("{ty} apply({ty}() f): f()\n\nvoid main() {{\n\tprint(apply(() {{\n\t\treturn {value}\n\t}}))\n}}\n")
+    };
+    let hint = "the place of the literal asks for int: return an int";
+    mismatch(
+        &src("int", "none"),
+        "none",
+        "expected int, found none",
+        Some(hint),
+    );
+    mismatch(
+        &src("int", ERR),
+        ERR,
+        "expected int, found err(…)",
+        Some(hint),
+    );
+    prints(&src("int", "7"), "7\n");
+    let message = "expected ?int, found err(…)";
+    mismatch(&src("?int", ERR), ERR, message, Some("return none"));
+    prints(&src("?int", "none"), "none\n");
 }
 
 /// The program after doing what the hint of `d` says: the return type changed, or the value of

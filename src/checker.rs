@@ -686,7 +686,7 @@ struct Checker<'a> {
     tests: Vec<(&'a str, Pos)>,
     ftys: Vec<(Ty, Vec<(Ty, bool)>)>,
     /// The variable whose value is being checked: a literal in it cannot call it (R26).
-    declaring: Option<String>,
+    declaring: Option<&'a VarDecl>,
     /// The function literals being checked, innermost last.
     frames: Vec<LitFrame<'a>>,
     lits: HashMap<(u32, u32), LitInfo>,
@@ -791,6 +791,7 @@ impl GenType<'_> {
 
 /// A function literal being checked: names declared outside it are captured (R26).
 struct LitFrame<'a> {
+    spot: lit::Spot<'a>,
     ret: Ty,
     /// Nobody told `ret` yet: the next `return` with a value does.
     ret_open: bool,
@@ -2005,7 +2006,7 @@ impl<'a> Checker<'a> {
             self.report_typedef(name, pos, t, None, None);
             return;
         }
-        let hint = if self.declaring.as_deref() == Some(name) && !self.frames.is_empty() {
+        let hint = if self.declaring.is_some_and(|v| v.name == name) && !self.frames.is_empty() {
             Some("a function literal cannot call itself; use a named function".to_string())
         } else {
             let near = closest(name, self.visible().into_iter());
@@ -2203,7 +2204,7 @@ impl<'a> Checker<'a> {
                 let before = self.diags.len();
                 let ty = self.ty(&v.ty, false);
                 let typed = self.reported();
-                self.declaring = Some(v.name.clone());
+                self.declaring = Some(v);
                 let outer = std::mem::take(&mut self.declared);
                 let site = Site::Decl(&v.name);
                 let (_, val) = self.at_site(ty, &v.value, site);

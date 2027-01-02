@@ -10,6 +10,19 @@ pub(crate) const LONG_LITERAL: &str = "R26.literal_return_type";
 /// Most characters of a literal in a hint.
 const MOST_SHOWN: usize = 80;
 
+/// Where a literal stands, which decides where its return type can be written.
+#[derive(Clone, Copy)]
+pub(super) enum Spot<'a> {
+    /// The value of the variable, which has this function type.
+    Variable(&'a str, Ty),
+    /// The argument of a `map` whose list is the value of the variable.
+    MapInto(&'a str),
+    /// The argument of a `map` whose list has a place without a type.
+    Map,
+    /// The place has its type from a declaration elsewhere.
+    Fixed,
+}
+
 fn start_of(p: &Param) -> u32 {
     p.mut_pos.unwrap_or(p.ty.pos).offset
 }
@@ -457,6 +470,29 @@ impl<'a> Checker<'a> {
         }
     }
 
+    /// The place of the literal `lit`, whose type there is `place`.
+    fn spot_of(&self, lit: &Expr, place: Ty) -> Spot<'a> {
+        let is_lit = |x: &Expr| std::ptr::eq(x.without_parens(), lit);
+        let declared = self.declaring.map(|v| (v, v.value.without_parens()));
+        match declared {
+            Some((v, value)) if std::ptr::eq(value, lit) => return Spot::Variable(&v.name, place),
+            Some((v, value)) => {
+                if let ExprKind::Call(f, args) = &value.kind {
+                    let is_map = matches!(&f.kind, ExprKind::Field(_, m) if m == "map");
+                    if is_map && matches!(&args[..], [a] if is_lit(a)) {
+                        return Spot::MapInto(&v.name);
+                    }
+                }
+            }
+            None => {}
+        }
+        // only `map` checks a literal where no place tells a function type
+        match place {
+            Ty::Func(_) => Spot::Fixed,
+            _ => Spot::Map,
+        }
+    }
+
     /// The body of a literal: its function type. A return type that is not written is that of
     /// the function type at `place`; without one the first value the body gives tells it.
     fn lit_body(&mut self, e: &'a Expr, l: &'a FuncLit, place: Ty) -> Ty {
@@ -470,7 +506,9 @@ impl<'a> Checker<'a> {
         for p in &l.params {
             ps.push((self.ty(&p.ty, false), p.mut_pos.is_some()));
         }
+        let spot = self.spot_of(e, place);
         self.frames.push(LitFrame {
+            spot,
             ret: told.unwrap_or(Ty::Void),
             ret_open: told.is_none(),
             first_return: None,

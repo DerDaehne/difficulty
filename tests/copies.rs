@@ -1,9 +1,8 @@
 //! Fewer copies: the hint `H1.param_copy` of `dif check --hints`, and the
-//! measurement that `xs = bump(xs, k)` does not copy the list on every call.
+//! count that shows that `xs = bump(xs, k)` does not copy the list on every call.
 
 use std::path::PathBuf;
 use std::process::Command;
-use std::time::Instant;
 
 mod dif_command;
 
@@ -31,47 +30,62 @@ fn work(name: &str) -> PathBuf {
     dir
 }
 
-/// Best of five wall times (ms) of the program and its output.
-fn time(name: &str, src: &str) -> (f64, String) {
+/// Counts the allocations that can hold the list of `BUMP`, and writes the number to stderr.
+const COUNTER: &str = "#include <stdio.h>
+#include <stdlib.h>
+static int big_allocations;
+static void show_count(void) { fprintf(stderr, \"%d\", big_allocations); }
+static void count(size_t n) {
+    if (n >= 1000000 && big_allocations++ == 0) atexit(show_count);
+}
+static void *counted_malloc(size_t n) { count(n); return malloc(n); }
+static void *counted_realloc(void *p, size_t n) { count(n); return realloc(p, n); }
+#define malloc counted_malloc
+#define realloc counted_realloc
+";
+
+/// How many big allocations the program makes, and its output.
+fn big_allocations(name: &str, src: &str) -> (usize, String) {
     let c = dif::compile("main.dif", src.as_bytes()).unwrap_or_else(|d| panic!("{d:#?}"));
     let dir = work(name);
     let (c_file, exe) = (dir.join("main.c"), dir.join("main"));
     std::fs::write(&c_file, c).unwrap();
+    std::fs::write(dir.join("count.h"), COUNTER).unwrap();
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
     let built = Command::new(cc)
-        .args(["-std=c11", "-O2", "-ffp-contract=off", "-o"])
+        .args(["-std=gnu11", "-O2", "-ffp-contract=off", "-include"])
+        .arg(dir.join("count.h"))
+        .arg("-o")
         .arg(&exe)
         .arg(&c_file)
         .arg("-lm")
         .output()
         .unwrap();
-    assert!(built.status.success());
-    let mut best = f64::MAX;
-    let mut out = String::new();
-    for _ in 0..5 {
-        let t = Instant::now();
-        let r = Command::new(&exe).output().unwrap();
-        best = best.min(t.elapsed().as_secs_f64() * 1000.0);
-        out = String::from_utf8_lossy(&r.stdout).into_owned();
-    }
+    let errors = String::from_utf8_lossy(&built.stderr);
+    assert!(built.status.success(), "{errors}");
+    let r = Command::new(&exe).output().unwrap();
     let _ = std::fs::remove_dir_all(&dir);
-    (best, out)
+    let count = String::from_utf8_lossy(&r.stderr);
+    let count = count.parse().unwrap_or_else(|_| panic!("{count:?}"));
+    (count, String::from_utf8_lossy(&r.stdout).into_owned())
 }
 
 #[test]
 fn last_use_does_not_copy() {
-    let (ms, out) = time("move", BUMP);
-    assert_eq!(out, "1000002\n"); // xs[0] 1 + xs[999] 1 + len
-                                  // before the move this took ~150 ms (every call copied 8 MB); allow a loaded machine
-    assert!(ms < 40.0, "1000 x bump on 1 000 000 ints took {ms} ms");
+    // the list itself is the only big allocation of a program that copies nothing
+    let once = |name: &str, src: &str| {
+        let (count, out) = big_allocations(name, src);
+        assert_eq!(out, "1000002\n"); // xs[0] 1 + xs[999] 1 + len
+        assert_eq!(count, 1, "{name}");
+    };
+    once("move", BUMP);
     // the same if `bump` moves the list into a variable and changes that one
     let moved = BUMP.replacen(
         "    xs[k] = xs[k] + 1\n    return xs",
         "    []int ys = xs\n    ys[k] = ys[k] + 1\n    return ys",
         1,
     );
-    let (ms_moved, _) = time("moved", &moved);
-    assert!(ms_moved < 40.0, "through a variable it took {ms_moved} ms");
+    once("moved", &moved);
     // the same through a function that only passes it on
     let passed = BUMP
         .replace("xs = bump(xs, i)", "xs = pass(xs, i)")
@@ -79,15 +93,14 @@ fn last_use_does_not_copy() {
             "void bump_mut",
             "[]int pass([]int xs, int k): bump(xs, k)\n\nvoid bump_mut",
         );
-    let (ms_passed, _) = time("passed", &passed);
-    assert!(ms_passed < 40.0, "through `pass` it took {ms_passed} ms");
+    once("passed", &passed);
     // a caller that still needs the list pays the copy: the hint is about this case
     let keep = BUMP.replace(
         "xs = bump(xs, i)",
-        "[]int ys = bump(xs, i)\n        xs[0] += ys[0]",
+        "[]int ys = bump(xs, i)\n        xs[i] = ys[i]",
     );
-    let (slow, _) = time("copy", &keep);
-    assert!(slow > ms * 3.0, "{slow} ms against {ms} ms");
+    let (count, _) = big_allocations("copy", &keep);
+    assert_eq!(count, 1001, "the list and one copy for each call");
 }
 
 fn hints(src: &str) -> Vec<String> {

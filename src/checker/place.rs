@@ -1,6 +1,14 @@
 //! Hints for `none` and `err(…)` where their type does not fit (R12).
 
+use super::lit::Spot;
 use super::*;
+
+fn article(ty: &str) -> &'static str {
+    match ty.starts_with(|c: char| "aeiouAEIOU".contains(c)) {
+        true => "an",
+        false => "a",
+    }
+}
 
 /// Where a value stands, which decides what can be written there instead.
 #[derive(Clone, Copy)]
@@ -119,12 +127,10 @@ impl<'a> Checker<'a> {
                     _ => self.retype(&self.optional(ok), false),
                 };
                 let Some(e) = error else {
-                    return other;
+                    return other.or_else(|| self.value_for_literal(want));
                 };
                 let e = self.code_ty(e);
-                let vowel = |c: char| "aeiouAEIOU".contains(c);
-                let article = if e.starts_with(vowel) { "an" } else { "a" };
-                let give = format!("return err(…) with {article} {e}");
+                let give = format!("return err(…) with {} {e}", article(&e));
                 Some(match other {
                     Some(other) => format!("{give}, or {other}"),
                     None => give,
@@ -168,7 +174,7 @@ impl<'a> Checker<'a> {
                 };
                 let retype = result.and_then(|t| self.retype(&t, want == Ty::Void));
                 if !optional {
-                    return retype;
+                    return retype.or_else(|| self.value_for_literal(want));
                 }
                 Some(match retype {
                     Some(retype) => format!("return none, or {retype}"),
@@ -211,20 +217,52 @@ impl<'a> Checker<'a> {
         (!unwritable).then(|| format!("{}!{}", self.code_ty(ok), self.code_ty(error)))
     }
 
-    /// "change the return type of … to `ty`"; `main` can only return nothing or `void!E`.
+    /// "change the return type of … to `ty`"; `main` can only return nothing or `void!E`. The
+    /// type of a literal is written at its place.
     fn retype(&self, ty: &str, is_void: bool) -> Option<String> {
-        let who = match self.cur {
-            _ if !self.frames.is_empty() => "the literal".to_string(),
-            Some(id) => {
-                let name = self.fn_name(id);
-                if name == "main" && !is_void {
-                    return None;
-                }
-                format!("`{name}`")
-            }
-            None => return None,
+        if let Some(literal) = self.frames.last() {
+            return self.retype_at_place(literal, ty);
+        }
+        let name = self.fn_name(self.cur?);
+        if name == "main" && !is_void {
+            return None;
+        }
+        Some(format!("change the return type of `{name}` to {ty}"))
+    }
+
+    fn retype_at_place(&self, literal: &LitFrame, ty: &str) -> Option<String> {
+        let list = match ty.contains('!') {
+            true => format!("[]({ty})"),
+            false => format!("[]{ty}"),
         };
-        Some(format!("change the return type of {who} to {ty}"))
+        match literal.spot {
+            Spot::Variable(name, place) => {
+                let whole = self.code_ty(place);
+                let parameters = whole.strip_prefix(&self.code_ty(literal.ret))?;
+                Some(format!("declare `{name}` as {ty}{parameters} {name}"))
+            }
+            Spot::MapInto(name) => Some(format!("declare `{name}` as {list} {name}")),
+            Spot::Map => Some(format!(
+                "put the list into a variable with its type: {list} list = …"
+            )),
+            Spot::Fixed => None,
+        }
+    }
+
+    /// The value to return from a literal whose place has a type that cannot change here.
+    fn value_for_literal(&self, want: Ty) -> Option<String> {
+        self.frames.last()?;
+        match want {
+            Ty::Err => None,
+            Ty::Void => Some("write return without a value".to_string()),
+            _ => {
+                let ty = self.code_ty(want);
+                Some(format!(
+                    "the place of the literal asks for {ty}: return {} {ty}",
+                    article(&ty)
+                ))
+            }
+        }
     }
 
     /// `return none` or `return err(…)` where nothing is returned: one message with the way
