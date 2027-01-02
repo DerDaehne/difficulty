@@ -161,7 +161,7 @@ fn err_programs_give_their_diagnostic() {
             .unwrap_or_else(|| panic!("{}: first line must be // expect: …", f.display()));
         let got: Vec<String> = dif::check_source(&src)
             .iter()
-            .map(|d| format!("error[{}] {}:{}", d.code, d.pos.line, d.pos.col))
+            .map(|d| format!("error[{}] {}:{}", d.code(), d.pos.line, d.pos.col))
             .collect();
         assert_eq!(got, [want], "{}", f.display());
     }
@@ -263,7 +263,7 @@ fn doc_examples(doc: &str, tag: &str, san: bool) -> usize {
         };
         let start = dif::Start::single("main.dif", src.as_bytes());
         let diags = dif::check_program(&start, &modules, false).diags;
-        let codes: Vec<&str> = diags.iter().map(|d| d.code).collect();
+        let codes: Vec<&str> = diags.iter().map(|d| d.code()).collect();
         if let Some(code) = kind.strip_prefix("error ") {
             assert_eq!(codes, [code], "spec example {n}:\n{src}");
             if let Some(want) = &expected {

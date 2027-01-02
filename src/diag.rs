@@ -16,41 +16,54 @@ pub struct Fix {
     pub text: String,
 }
 
+/// The checker notes the function, `example::show` puts the example in its place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Example {
+    /// Where the function's name is declared in the whole source.
+    pub of: u32,
+    /// How the call names the function, then the example.
+    pub code: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diag {
     /// The file it is in, as its path was built; empty until the program front sets it.
     pub file: Box<str>,
-    pub code: &'static str,
     /// Stable kind of message, `<code>.<name>` (spec §0.3).
     pub id: &'static str,
     pub pos: Pos,
     pub msg: String,
     pub hint: Option<String>,
     pub fix: Option<Box<Fix>>,
+    /// Of a wrong call an example of the function (R18).
+    pub example: Option<Box<Example>>,
 }
 
 impl Diag {
     /// `note` for a hint (code `H…`), else `error`.
     pub fn severity(&self) -> &'static str {
-        if self.code.starts_with('H') {
+        if self.code().starts_with('H') {
             "note"
         } else {
             "error"
         }
     }
 
-    /// `id` is `<code>.<name>`; a bare code (no name yet) is its own id, which the
+    /// `<code>` of `<code>.<name>`; a bare code (no name yet) is its own id, which the
     /// id test rejects.
+    pub fn code(&self) -> &'static str {
+        self.id.split_once('.').map_or(self.id, |(code, _)| code)
+    }
+
     pub fn new(id: &'static str, pos: Pos, msg: impl Into<String>) -> Self {
-        let code = id.split_once('.').map_or(id, |(c, _)| c);
         Diag {
             file: Box::default(),
-            code,
             id,
             pos,
             msg: msg.into(),
             hint: None,
             fix: None,
+            example: None,
         }
     }
 
@@ -75,12 +88,16 @@ impl Diag {
             self.pos.line,
             self.pos.col,
             self.severity(),
-            self.code,
+            self.code(),
             self.msg
         );
         if let Some(h) = &self.hint {
             s.push_str("\n  hint: ");
             s.push_str(h);
+        }
+        if let Some(e) = &self.example {
+            s.push_str("\n  example: ");
+            s.push_str(&e.code);
         }
         s
     }
@@ -88,7 +105,7 @@ impl Diag {
     pub fn json(&self) -> String {
         let mut s = format!(
             "{{\"v\":1,\"code\":{},\"id\":{},\"severity\":{},\"file\":{},\"line\":{},\"col\":{},\"offset\":{},\"message\":{}",
-            json_str(self.code),
+            json_str(self.code()),
             json_str(self.id),
             json_str(self.severity()),
             json_str(&self.file),
@@ -100,6 +117,10 @@ impl Diag {
         if let Some(h) = &self.hint {
             s.push_str(",\"hint\":");
             s.push_str(&json_str(h));
+        }
+        if let Some(e) = &self.example {
+            s.push_str(",\"example\":");
+            s.push_str(&json_str(&e.code));
         }
         if let Some(f) = &self.fix {
             s.push_str(&format!(

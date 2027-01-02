@@ -10,7 +10,7 @@ fn one(src: &str) -> (&'static str, String, String, String) {
     let d = &ds[0];
     let at = format!("{}:{}", d.pos.line, d.pos.col);
     (
-        d.code,
+        d.code(),
         at,
         d.msg.clone(),
         d.hint.clone().unwrap_or_default(),
@@ -788,7 +788,7 @@ fn assert_panic_r18() {
     for lit in ["int n {\n    print(n)\n}", "() {\n    return 1\n}"] {
         let src = in_test(&format!("assert_panic(\"m\", {lit})"));
         assert_eq!(check_source(&src).len(), 1, "{src}");
-        assert_eq!(check_source(&src)[0].code, "R8", "{src}");
+        assert_eq!(check_source(&src)[0].code(), "R8", "{src}");
     }
     let src = in_test("assert_panic(\"m\", () {\n    int n = try get()\n    print(n)\n})");
     assert_eq!(ids(&src), ["R12.try_needs_result_fn"], "{src}");

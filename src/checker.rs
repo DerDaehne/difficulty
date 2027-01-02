@@ -23,6 +23,7 @@ mod cli;
 mod command;
 mod csv;
 mod derive;
+mod example;
 mod extern_fn;
 mod foreign;
 mod forms;
@@ -4256,7 +4257,12 @@ impl<'a> Checker<'a> {
             _ => {}
         }
         if self.gen_funcs.contains_key(name) {
-            return self.generic_call(e, f, name, None, args, place);
+            let since = self.diags.len();
+            let value = self.generic_call(e, f, name, None, args, place);
+            if let Some(of) = self.gen_funcs.get(name).map(|g| g.pos) {
+                self.wrong_call(since, e, args, of);
+            }
+            return value;
         }
         let Some(&id) = self.funcs.get(name) else {
             if self.consts.contains_key(name) {
@@ -4504,7 +4510,10 @@ impl<'a> Checker<'a> {
         changeable: Vec<&'a Expr>,
     ) -> bool {
         let name = self.fn_name(id);
-        self.args_of(e, id, &name, args, changeable)
+        let (since, of) = (self.diags.len(), self.fns[id].decl.pos);
+        let fits = self.args_of(e, id, &name, args, changeable);
+        self.wrong_call(since, e, args, of);
+        fits
     }
 
     /// The same for a function that messages call `name`.

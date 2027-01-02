@@ -78,7 +78,7 @@ fn put(text: &mut Text, diag: &Diag, file: Option<&File>) {
     let is_error = diag.severity() == "error";
     let style = if is_error { Style::Bad } else { Style::Strong };
     let place = format!("{}:{}:{}", diag.file, diag.pos.line, diag.pos.col);
-    text.put(style, &format!("{}[{}]", diag.severity(), diag.code))
+    text.put(style, &format!("{}[{}]", diag.severity(), diag.code()))
         .put(Style::Strong, &format!(": {}", diag.msg))
         .end_line()
         .put(Style::Plain, "  ")
@@ -93,6 +93,11 @@ fn put(text: &mut Text, diag: &Diag, file: Option<&File>) {
         let start = if k == 0 { "  hint: " } else { "        " };
         text.put(Style::Minor, start).put(Style::Plain, line);
         text.end_line();
+    }
+    if let Some(example) = &diag.example {
+        text.put(Style::Minor, "  example: ")
+            .put(Style::Plain, &example.code)
+            .end_line();
     }
     text.end_line();
 }

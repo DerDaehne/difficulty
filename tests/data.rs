@@ -42,7 +42,7 @@ fn one(src: &str) -> (&'static str, String) {
         1,
         "expected one diagnostic for\n{src}\ngot {ds:#?}"
     );
-    (ds[0].code, ds[0].msg.clone())
+    (ds[0].code(), ds[0].msg.clone())
 }
 
 fn clean(src: &str) {

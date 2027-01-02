@@ -85,7 +85,7 @@ auf stderr und Exit-Code 2. Ein Fehler, der aus `void|E main()` herauskommt, end
 
 - `"code"`: der Regelcode (`R15`, `L3`, `S1`, …), wie im Text.
 - `"id"`: die **stabile Kennung der Meldungsart**, `<Code>.<name>` mit kleinen Buchstaben, Ziffern und `_` im Namen (`R15.if_needs_else`, `R6.mut_missing`, `L3.semicolon`). Eine ID bezeichnet genau eine Meldung (der Text ohne die eingesetzten Namen und Werte); sie ändert sich nicht, auch wenn der Wortlaut sich ändert. Werkzeuge schalten nach `id`, nicht nach dem Text; die Liste aller IDs steht in §0.5.
-- `"severity"`, `"file"`, `"line"`, `"col"`, `"offset"` (Byte-Offset ab 0), `"message"` und, wo es einen gibt, `"hint"`.
+- `"severity"`, `"file"`, `"line"`, `"col"`, `"offset"` (Byte-Offset ab 0), `"message"` und, wo es einen gibt, `"hint"`. Bei einem falschen Aufruf `"example"`, das erste Beispiel der Funktion (R18).
 - `"fix"` (nur wenn vorhanden): `{"offset": …, "end": …, "text": …}`. Er ersetzt die Bytes `[offset, end)` des Quelltexts durch `text`. Ein `fix` gibt es nur, wenn der Hinweis ein eindeutiger, reiner Ersatz ist (ohne `…`, ohne Wahl zwischen mehreren Möglichkeiten); sonst fehlt das Feld. Kein `fix` entfernt einen Kommentar oder macht Code zu Kommentar: kann der Ersatz einen Kommentar seines Bereichs nicht behalten (gleicher Text, hinter `//` folgt ein Zeilenende), fehlt das Feld, die Meldung mit Hinweis bleibt (Ausnahme `L2.doc_comment`: aus `///` wird `//`). Mehrere `fix` einer Datei verschiebt man von hinten nach vorn an; nach dem Anwenden prüft man die Datei neu, denn zuvor verdeckte Meldungen können erscheinen.
 
 Die Textausgabe ändert sich dadurch nicht. Beispiel (`var x = 5` in Zeile 2 von `main.dif`):
@@ -3233,6 +3233,7 @@ test result: 4 passed, 1 failed (5 examples)
   - `R18.example_place`: Die Zeile ist ein ganzes Beispiel, ruft aber eine andere Funktion auf (etwa nach einem neuen Namen) oder steht nicht direkt über ihrer Funktion.
   - `R18.example_function`: Die Funktion gibt `void` zurück oder ändert mit `mut` eine Variable.
   - Jeder andere Fehler behält seinen Code; die Meldung beginnt mit `this example does not compile: `.
+- **Falscher Aufruf.** Stimmt die Zahl der Argumente (`R8.arg_count`) oder der Typ eines Arguments nicht (`R8.type_mismatch`, `R27.infer_conflict`), zeigt die Meldung nach dem Hinweis das erste Beispiel der aufgerufenen Funktion, je Aufruf einmal und so, wie der Aufruf sie nennt: `  example: geo.area(2.0) == 12.0`. Das gilt auch für Funktionen der Standardbibliothek, die in difficulty geschrieben sind und ein Beispiel haben.
 - **Andere Befehle** lesen Beispiele als Kommentar: Ein Kommentar entscheidet nie, ob ein Programm gültig ist, darum meldet `dif check` nichts, und `dif fix` ändert nie einen Kommentar (§0.3a). `dif doc` zeigt ein Beispiel der Standardbibliothek als Code, mit dem Namen des Moduls: `fs.join("/etc", "hosts") == "/etc/hosts"`.
 
 ### R19 — *gestrichen*

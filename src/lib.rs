@@ -412,6 +412,7 @@ fn check_loaded(start: &Start, program: load::Program) -> Result<Front, Checked>
             })
         }
         Err(mut diags) => {
+            example::show(&files, &mut diags);
             diags.iter_mut().for_each(|d| files.localize(d));
             for file in files.list.iter().filter(|f| f.std.is_some()) {
                 let own = diags.iter().find(|d| *d.file == *file.path);

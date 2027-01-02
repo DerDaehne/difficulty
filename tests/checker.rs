@@ -17,7 +17,7 @@ fn one(src: &str) -> (&'static str, String, String) {
         "expected one diagnostic for {src:?}, got {ds:#?}"
     );
     let d = &ds[0];
-    (d.code, d.msg.clone(), d.hint.clone().unwrap_or_default())
+    (d.code(), d.msg.clone(), d.hint.clone().unwrap_or_default())
 }
 
 fn clean(src: &str) {
@@ -268,7 +268,7 @@ fn long_chains_are_bounded() {
     consts += "const int A20000 = 0\n";
     let ds = check_source(&consts);
     assert_eq!(ds.len(), 1, "{:?}", &ds[..ds.len().min(3)]);
-    assert_eq!(ds[0].code, "R4");
+    assert_eq!(ds[0].code(), "R4");
     // a call with the wrong number of arguments is one mistake, not also R13
     assert_eq!(
         one("int f(int a) {\n    return a\n}\n\nvoid main() {\n    f(1, 2)\n}\n").0,

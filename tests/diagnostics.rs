@@ -7,7 +7,7 @@ use dif::diag::Diag;
 mod dif_command;
 
 fn codes(src: &str) -> Vec<&'static str> {
-    check_source(src).into_iter().map(|d| d.code).collect()
+    check_source(src).into_iter().map(|d| d.code()).collect()
 }
 
 /// The source wrapped in `void main() { … }`, each line indented by 4.
@@ -47,18 +47,18 @@ fn examples_are_clean() {
 #[test]
 fn foreign_syntax() {
     let d = one(&in_main("int i = 0\ni++"));
-    assert_eq!((d.code, hint(&d)), ("L7", "use i += 1"));
+    assert_eq!((d.code(), hint(&d)), ("L7", "use i += 1"));
     let d = one(&in_main("var x = 5\nprint(x)"));
     assert_eq!(
-        (d.code, d.pos.line, d.pos.col, hint(&d)),
+        (d.code(), d.pos.line, d.pos.col, hint(&d)),
         ("R2", 2, 5, "the value is an int, so write int x = 5")
     );
     let d = one("fn add(a: int) {\n}\n");
-    assert_eq!(d.code, "R2");
+    assert_eq!(d.code(), "R2");
     assert!(hint(&d).contains("return type comes first"));
     let d = one(&in_main("for (int i = 0; i < 3; i++) {\n    print(i);\n}"));
     assert_eq!(
-        (d.code, d.pos.col, hint(&d)),
+        (d.code(), d.pos.col, hint(&d)),
         ("R11", 5, "for int i in range(3)")
     );
     let d = one(&in_main("for (int i = 2; i < n; i += 1) {\n}"));
@@ -75,7 +75,7 @@ fn elif_where_it_is_written() {
         "elif x {\n}",
     ] {
         let d = one(&in_main(body));
-        assert_eq!((d.code, hint(&d)), ("R3", "use else if"), "{body}");
+        assert_eq!((d.code(), hint(&d)), ("R3", "use else if"), "{body}");
     }
     // the branch after `elif` is still read: its errors are its own
     assert_eq!(
@@ -135,12 +135,12 @@ fn elif_as_a_name_behind_the_colon_of_an_if_stays_a_declaration() {
 fn precedence_errors() {
     assert_eq!(codes(&in_main("bool b = 1 < 2 <= 3 < 4")), NONE);
     let d = one(&in_main("bool b = 1 < 2 > 0"));
-    assert_eq!((d.code, hint(&d)), ("S2", "write 1 < 2 && 2 > 0"));
+    assert_eq!((d.code(), hint(&d)), ("S2", "write 1 < 2 && 2 > 0"));
     let d = one(&in_main("bool b = 1 < 2 == true"));
     assert_eq!(hint(&d), "write 1 < 2 && 2 == true");
     let d = one(&in_main("bool b = true && false || true"));
     assert_eq!(
-        (d.code, hint(&d)),
+        (d.code(), hint(&d)),
         ("S3", "add parentheses: (true && false) || true")
     );
     let d = one(&in_main("bool x = true\nbool b = x || x || x && x"));
@@ -152,10 +152,10 @@ fn precedence_errors() {
 #[test]
 fn statement_and_block_rules() {
     let d = one("print(\"Hallo\")\n");
-    assert_eq!((d.code, d.pos.line, d.pos.col), ("R1", 1, 1));
+    assert_eq!((d.code(), d.pos.line, d.pos.col), ("R1", 1, 1));
     let d = one(&in_main("int n = 3\nif n > 0\n{\n    n -= 1\n}"));
     assert_eq!(
-        (d.code, d.pos.line, d.pos.col, hint(&d)),
+        (d.code(), d.pos.line, d.pos.col, hint(&d)),
         ("R3", 3, 13, "if n > 0 {")
     );
     assert_eq!(codes(&in_main("int a = 1 int b = 2")), ["R3"]);
@@ -208,32 +208,32 @@ fn one_cause_one_message() {
     ];
     for (body, code, h) in cases {
         let d = one(&in_main(body));
-        assert_eq!((d.code, hint(&d)), (*code, *h), "{body}");
+        assert_eq!((d.code(), hint(&d)), (*code, *h), "{body}");
     }
     // the missing `)` is reported where it was opened
     let d = one(&in_main("print(1\nprint(2)"));
     assert_eq!((d.pos.line, d.pos.col), (2, 10));
     // headers in other spellings: one R2 with the whole header
     let d = one("int add(a: int, b: int) {\n    return a + b\n}\n");
-    assert_eq!((d.code, hint(&d)), ("R2", "int add(int a, int b) {"));
+    assert_eq!((d.code(), hint(&d)), ("R2", "int add(int a, int b) {"));
     let d = one("void add(int a, int b) -> int {\n    return a + b\n}\n");
-    assert_eq!((d.code, hint(&d)), ("R2", "int add(int a, int b) {"));
+    assert_eq!((d.code(), hint(&d)), ("R2", "int add(int a, int b) {"));
     let d = one("void main(void) {\n}\n");
-    assert_eq!((d.code, hint(&d)), ("S1", "void main() {"));
+    assert_eq!((d.code(), hint(&d)), ("S1", "void main() {"));
     let d = one("void main {\n}\n");
-    assert_eq!((d.code, hint(&d)), ("S1", "void main() {"));
+    assert_eq!((d.code(), hint(&d)), ("S1", "void main() {"));
     // top level
     let d = one("let x = 5\n");
     assert_eq!(
-        (d.code, hint(&d)),
+        (d.code(), hint(&d)),
         ("R2", "the value is an int, so write const int x = 5")
     );
     let d = one("int x\n");
     let moved =
         "if it never changes: const int x = …; else declare it in main and pass it with mut";
-    assert_eq!((d.code, hint(&d)), ("R4", moved));
+    assert_eq!((d.code(), hint(&d)), ("R4", moved));
     let d = one("}\nvoid main() {\n}\n");
-    assert_eq!((d.code, d.pos.line), ("S1", 1));
+    assert_eq!((d.code(), d.pos.line), ("S1", 1));
     assert_eq!(
         codes("def main():\n    print(\"hi\")\n\nvoid f() {\n}\n"),
         ["R2"]
@@ -245,13 +245,16 @@ fn missing_brace() {
     // at the end of the file: once, at the innermost open block
     let d = one("void main() {\n    if true {\n");
     assert_eq!(
-        (d.code, d.pos.line, d.pos.col, hint(&d)),
+        (d.code(), d.pos.line, d.pos.col, hint(&d)),
         ("S1", 2, 13, "add `}`")
     );
     // before the next function: once, and the next function is read normally
     let src = "void main() {\n    if true {\n    }\n\nvoid f() {\n    var y = 1\n}\n";
     let ds = check_source(src);
-    assert_eq!(ds.iter().map(|d| d.code).collect::<Vec<_>>(), ["S1", "R2"]);
+    assert_eq!(
+        ds.iter().map(|d| d.code()).collect::<Vec<_>>(),
+        ["S1", "R2"]
+    );
     assert_eq!((ds[0].pos.line, hint(&ds[0])), (1, "add `}` before line 5"));
 }
 
@@ -264,7 +267,7 @@ fn literals_and_characters() {
     assert_eq!(codes(&in_main("print(\"\\u{1_F600}\")")), ["L6"]);
     // invisible characters are named, not printed
     let d = one("\u{FEFF}void main() {\n}\n");
-    assert_eq!(d.code, "L1");
+    assert_eq!(d.code(), "L1");
     assert!(d.msg.contains("U+FEFF"), "{}", d.msg);
     let d = one(&in_main("int x =\u{A0}1"));
     assert!(d.msg.contains("U+00A0"), "{}", d.msg);
@@ -274,12 +277,12 @@ fn literals_and_characters() {
 fn hints_fix_the_error() {
     // N3: S4 hints do not suggest new errors
     let d = one(&in_main("int a = 1\na == 1"));
-    assert_eq!((d.code, hint(&d)), ("S4", "to assign, write a = 1"));
+    assert_eq!((d.code(), hint(&d)), ("S4", "to assign, write a = 1"));
     let d = one(&in_main("print"));
     assert_eq!(hint(&d), "to call it, write print(…)");
     // N7: L7 also for prefix forms
     let d = one(&in_main("int i = 0\n++i"));
-    assert_eq!((d.code, hint(&d)), ("L7", "use i += 1"));
+    assert_eq!((d.code(), hint(&d)), ("L7", "use i += 1"));
     let d = one(&in_main("int i = --1"));
     assert_eq!(hint(&d), "write -(-1)");
 }
@@ -348,7 +351,7 @@ fn declaration_cut_off_by_end_of_file_is_one_message() {
         "void main() {\n    int x =",
         "void main() {\n    int x =\n",
     ] {
-        assert_eq!(one(src).code, "S1", "{src:?}");
+        assert_eq!(one(src).code(), "S1", "{src:?}");
     }
 }
 
@@ -489,7 +492,7 @@ fn a_byte_order_mark_has_a_fix_and_its_hint_depends_on_the_place() {
     );
     // an empty file is valid UTF-8
     assert_eq!(
-        of_bytes(b"").iter().map(|d| d.code).collect::<Vec<_>>(),
+        of_bytes(b"").iter().map(|d| d.code()).collect::<Vec<_>>(),
         ["R1"]
     );
 }

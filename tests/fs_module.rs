@@ -447,7 +447,7 @@ fn the_example_finds_files_with_the_same_content() {
 fn diags(src: &str) -> Vec<String> {
     let line = |d: &dif::diag::Diag| {
         let hint = d.hint.as_ref().map_or(String::new(), |h| format!(" | {h}"));
-        let place = format!("{}:{} {}", d.pos.line, d.pos.col, d.code);
+        let place = format!("{}:{} {}", d.pos.line, d.pos.col, d.code());
         format!(
             "{place} {}{hint}{}",
             d.msg,

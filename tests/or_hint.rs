@@ -14,7 +14,7 @@ fn program(types: &str) -> String {
 fn hint(src: &str) -> String {
     let ds = check_source(src);
     assert_eq!(ds.len(), 1, "{src}\n{ds:#?}");
-    assert_eq!(ds[0].code, "R12", "{src}");
+    assert_eq!(ds[0].code(), "R12", "{src}");
     ds[0].hint.clone().unwrap()
 }
 

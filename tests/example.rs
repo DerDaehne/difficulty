@@ -231,6 +231,7 @@ const BROKEN: &[Broken] = &[
 fn message(name: &str, src: &str) -> [String; 4] {
     let (out, err, code) = run(name, src, "test", &["--json"]);
     assert_eq!((code, out.lines().count()), (2, 1), "{src}\n{out}{err}");
+    assert!(!out.contains("\"fix\""), "{out}");
     let field = |key: &str| {
         let rest = out.split_once(&format!("\"{key}\":")).unwrap().1;
         let text = rest.trim_start_matches('"');
@@ -401,4 +402,80 @@ fn doc_shows_an_example_as_code_with_the_name_a_program_calls() {
         fs.join(\"/etc\", \"hosts\") == \"/etc/hosts\"
 ";
     assert_eq!((out.as_str(), code), (want, 0));
+}
+
+const CALLS: &str = "use geo.circle as c
+use std.fs
+
+// What a position costs: worth(1, 1.0) is the price.
+// worth(3, 2.5) == 7.5
+// worth(0, 2.5) == 0.0
+f64 worth(int n, f64 price): f64(n) * price
+
+// total([1, 2]) == 3
+int total([]int xs, int more = 0): xs.len() + more
+
+// first([7, 8], 0) == 7
+T first[T]([]T xs, T other): if xs.len() > 0 { xs[0] } else { other }
+
+// Counts. No example.
+int plain(int n): n
+
+struct P {
+	int x
+}
+
+// P{x: 2}.times(3) == 6
+int P.times(int n): self.x * n
+
+void main() {
+	P p = P{x: 1}
+@
+}
+";
+
+/// What `dif check` prints for `call` in `main` of `CALLS`, without the place.
+fn wrong_call(call: &str) -> String {
+    let main = CALLS.replace('@', &format!("\tprint({call})"));
+    let circle = "// area(2.0) == 12.0\npub f64 area(f64 r): r * r * 3.0\n";
+    let files = [("main.dif", main.as_str()), ("geo/circle.dif", circle)];
+    let (_, err, code) = Dir::new("calls", &files).dif(&["check", "main.dif"]);
+    assert_eq!(code, 1, "{call}");
+    let messages: Vec<String> = (err.lines())
+        .map(|l| l.split_once("]: ").map_or(l, |(_, msg)| msg).to_string())
+        .collect();
+    messages.join("\n")
+}
+
+#[test]
+fn a_wrong_call_shows_the_first_example_of_the_function() {
+    for (call, want) in [
+        ("worth(3)", "`worth` takes 2 arguments, found 1\n  example: worth(3, 2.5) == 7.5"),
+        ("worth(\"3\", 2.5)", "expected int, found str\n  example: worth(3, 2.5) == 7.5"),
+        // once for each call
+        ("worth(\"3\", \"2\")", "expected int, found str\n  example: worth(3, 2.5) == 7.5\nexpected f64, found str"),
+        // of the function that is called wrongly, not of the one around it or below it
+        ("worth(total(\"a\"), 2.5)", "expected []int, found str\n  example: total([1, 2]) == 3"),
+        ("worth(total([\"a\"]), 2.5)", "expected int, found str\n  example: total([1, 2]) == 3"),
+        ("worth(plain(\"a\"), 2.5)", "expected int, found str"),
+        ("plain(1, 2)", "`plain` takes 1 argument, found 2"),
+        ("first([1], \"a\")", "`T` is int from `xs`, found str\n  example: first([7, 8], 0) == 7"),
+        ("p.times(\"a\")", "expected int, found str\n  example: P{x: 2}.times(3) == 6"),
+        ("c.area()", "`area` takes 1 argument, found 0\n  example: c.area(2.0) == 12.0"),
+        ("fs.join(\"a\")", "`join` takes 2 arguments, found 1\n  example: fs.join(\"/etc\", \"hosts\") == \"/etc/hosts\""),
+        // a value deeper in an argument is not the argument
+        ("worth(P{x: \"a\"}.x, 2.5)", "expected int, found str"),
+        // the hint comes first
+        ("worth(2.5, 2.5)", "expected int, found f64\n  hint: int(2.5)\n  example: worth(3, 2.5) == 7.5"),
+    ] {
+        assert_eq!(wrong_call(call), want, "{call}");
+    }
+}
+
+#[test]
+fn json_has_the_example_of_a_wrong_call() {
+    let src = "// one(1) == 1\nint one(int n): n\n\nvoid main() { print(one()) }\n";
+    let (out, _, _) = run("call-json", src, "check", &["--json"]);
+    let end = "\"message\":\"`one` takes 1 argument, found 0\",\"example\":\"one(1) == 1\"}\n";
+    assert!(out.ends_with(end), "{out}");
 }

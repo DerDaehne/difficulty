@@ -401,7 +401,7 @@ int|str run(mut []int log, bool b) {
     let diags = dif::check_source(&format!("{head}{text}\n\tlog.push(0)\n\treturn 0\n}}\n"));
     let first = head.lines().count() as u32;
     let lost = |d: &dif::diag::Diag| {
-        assert!(d.code == "R6", "{text}: {d:#?}");
+        assert!(d.code() == "R6", "{text}: {d:#?}");
         d.pos.line - first
     };
     diags.iter().map(lost).collect()

@@ -364,6 +364,17 @@ fn a_wrong_example_is_shown_as_code_and_counted() {
 }
 
 #[test]
+fn a_wrong_call_shows_the_example_below_the_hint() {
+    let d = Dir::new("wrong-call");
+    let src = "// one(1) == 1\nint one(int n): n\n\nvoid main() { print(one(2.5)) }\n";
+    let (text, code) = run(&mut d.file("one.dif", src).dif(&["check", "one.dif"]));
+    assert_eq!(code, 1);
+    let shown = plain(&text);
+    let want = "  hint: int(2.5)\n  example: one(1) == 1\n\n";
+    assert!(shown.contains(want), "{shown}");
+}
+
+#[test]
 fn build_names_the_program_its_size_and_the_time() {
     let d = Dir::new("build");
     let (text, code) = run(&mut d.file("kino.dif", HELLO).dif(&["build", "kino.dif"]));

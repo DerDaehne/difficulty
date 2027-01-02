@@ -96,7 +96,8 @@ you; what is left, the compiler reports with a hint.
 - An example in the comment right above a function is checked: `dif test` runs `// worth(3, 2.5) == 7.5` like a test and says how
   many examples there were. It is one line with one call and one value; for a method the value stands in front, as in
   `// Point{x: 1}.len() == 1`. A line that starts like an example and cannot be checked is an error of `dif test`, so none is
-  skipped in silence. In `dif test --json` every entry has a `kind` now, `test` or `example`.
+  skipped in silence. A call with the wrong number or type of arguments shows the first example of the function:
+  `example: worth(3, 2.5) == 7.5`, or `"example"` in `dif check --json`. In `dif test --json` every entry has a `kind` now, `test` or `example`.
 
 **Looking things up**
 

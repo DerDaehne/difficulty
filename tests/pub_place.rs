@@ -352,7 +352,7 @@ fn a_brace_missing_in_the_last_declaration_is_reported() {
         let (out, left, _) = fix_source("main.dif", &src, false);
         assert_eq!(out, src);
         assert!(
-            !left.is_empty() && !left.iter().any(|d| d.code == "R16"),
+            !left.is_empty() && !left.iter().any(|d| d.code() == "R16"),
             "{left:?}"
         );
     }
@@ -407,7 +407,7 @@ fn the_fix_removes_every_blank_behind_pub() {
 #[test]
 fn pub_in_the_middle_of_an_expression_stays_a_syntax_error() {
     let got = check_source(&main_of("\tint x = pub 1\n"));
-    assert_eq!(got.iter().map(|d| d.code).collect::<Vec<_>>(), ["S1"]);
+    assert_eq!(got.iter().map(|d| d.code()).collect::<Vec<_>>(), ["S1"]);
     assert!(got[0].fix.is_none());
 }
 

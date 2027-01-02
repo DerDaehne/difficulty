@@ -196,7 +196,7 @@ fn test_neighbouring_forms_are_unchanged() {
         assert_eq!(lines(src), Vec::<String>::new(), "{src}");
     }
     let zero = "struct Hall {\n\tint rows = 1\n}\n\nvoid main() {\n\tHall hall = 0\n}\n";
-    assert_eq!(dif::check_source(zero)[0].code, "R8");
+    assert_eq!(dif::check_source(zero)[0].code(), "R8");
     let parameter = "void f(int xs[]) {\n\tprint(xs)\n}\n\nvoid main() {\n}\n";
     assert_eq!(lines(parameter), ["R5.list_form 1:14 []int xs | []int xs"]);
     let nested =

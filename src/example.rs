@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use crate::ast::{Decl, Func, Module, TestDecl};
 use crate::diag::{Diag, Pos};
+use crate::files::Files;
 use crate::lexer::{self, StrPart, Tok, Token};
 use crate::{parser, std_text};
 
@@ -31,6 +32,14 @@ impl Example {
         match self.is_method {
             true => self.text.clone(),
             false => format!("{module}.{}", self.text),
+        }
+    }
+
+    /// With the function named as in a call, where `geo.area` may be `area` or `g.area`.
+    fn named_as(&self, written: &str) -> String {
+        match written.rsplit_once('.') {
+            Some((module, _)) => self.qualified(module),
+            None => self.text.clone(),
         }
     }
 }
@@ -236,6 +245,28 @@ fn elsewhere(line: &Line, functions: &[&Func]) -> Option<Result<Example, Diag>> 
     Some(Err(Diag::new(PLACE, line.pos, msg).hint(hint)))
 }
 
+/// The messages about a wrong call get the first example of the function.
+pub(crate) fn show(files: &Files, diags: &mut [Diag]) {
+    let mut known: HashMap<usize, Vec<Example>> = HashMap::new();
+    for d in diags {
+        let Some(called) = d.example.take() else {
+            continue;
+        };
+        let k = files.of_offset(called.of);
+        let examples = known.entry(k).or_insert_with(|| {
+            let src = files.text(k);
+            let (toks, lexical) = lexer::lex(src);
+            find(src, &parser::parse(src, &toks, &lexical).0).0
+        });
+        let at = called.of - files.start(k).offset;
+        let example = examples.iter().find(|e| e.of.offset == at);
+        d.example = example.map(|e| {
+            let code = e.named_as(&called.code);
+            Box::new(crate::diag::Example { code, ..*called })
+        });
+    }
+}
+
 fn tokens(line: &Line) -> (Vec<Token>, Vec<Diag>) {
     let (mut toks, diags) = lexer::lex_at(line.text, line.pos);
     toks.retain(|t| !matches!(t.tok, Tok::Nl | Tok::Eof));
@@ -367,7 +398,7 @@ pub(crate) fn tell(d: Diag, src: &str) -> Diag {
     let at = d.pos.offset as usize;
     let start = src[..at].rfind('\n').map_or(0, |k| k + 1);
     let before = src[start..at].trim_start().strip_prefix("//");
-    let Some(before) = before.filter(|b| !b.starts_with('/') && d.code != "R18") else {
+    let Some(before) = before.filter(|b| !b.starts_with('/') && d.code() != "R18") else {
         return d;
     };
     let is_over = lexer::lex(before).0.iter().map(nesting).sum::<i32>() == 0;
@@ -386,6 +417,7 @@ pub(crate) fn tell(d: Diag, src: &str) -> Diag {
         msg,
         hint: Some(hint.unwrap_or_else(|| ONLY.to_string())),
         fix: None,
+        example: None,
         ..d
     }
 }

@@ -165,7 +165,7 @@ fn every_diagnostic_has_a_listed_id_and_fixes_work() {
             n += 1;
             assert!(well_formed(d.id), "{name}: bad id {:?}", d.id);
             assert!(
-                d.id.starts_with(&format!("{}.", d.code)),
+                d.id.starts_with(&format!("{}.", d.code())),
                 "{name}: {}",
                 d.id
             );

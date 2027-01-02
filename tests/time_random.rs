@@ -31,7 +31,7 @@ fn diags(uses: &str, body: &str) -> Vec<String> {
     let src = format!("{uses}\n\nvoid main() {{\n\t{body}\n}}\n");
     let line = |d: &dif::diag::Diag| {
         let hint = d.hint.as_ref().map_or(String::new(), |h| format!(" | {h}"));
-        format!("{}:{} {} {}{hint}", d.pos.line, d.pos.col, d.code, d.msg)
+        format!("{}:{} {} {}{hint}", d.pos.line, d.pos.col, d.code(), d.msg)
     };
     dif::check_source(&src).iter().map(line).collect()
 }

@@ -20,7 +20,7 @@ fn diags(src: &str) -> Vec<String> {
                 .as_ref()
                 .map(|h| format!(" | {h}"))
                 .unwrap_or_default();
-            format!("{}:{} {} {}{hint}", d.pos.line, d.pos.col, d.code, d.msg)
+            format!("{}:{} {} {}{hint}", d.pos.line, d.pos.col, d.code(), d.msg)
         })
         .collect()
 }

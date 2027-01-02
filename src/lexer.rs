@@ -1083,7 +1083,7 @@ mod tests {
     }
 
     fn codes(src: &str) -> Vec<&'static str> {
-        lex(src).1.into_iter().map(|d| d.code).collect()
+        lex(src).1.into_iter().map(|d| d.code()).collect()
     }
 
     #[test]

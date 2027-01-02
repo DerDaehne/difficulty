@@ -126,7 +126,7 @@ fn read<'a>(
 ) -> (Module, Parser<'a>) {
     let breaks = lex
         .iter()
-        .filter(|d| matches!(d.code, "L1" | "L5"))
+        .filter(|d| matches!(d.code(), "L1" | "L5"))
         .map(|d| d.pos.offset)
         .collect();
     let mut p = Parser::new(src, toks, breaks);
@@ -1576,7 +1576,7 @@ impl<'a> Parser<'a> {
         let d = Diag::new("R1.stmt_outside_fn", start, "statement outside a function")
             .hint("move it into a function, e.g. void main() { … }");
         if let Some(f) = self.frames.last_mut() {
-            if !f.as_ref().is_some_and(|(d, _)| d.code == "R16") {
+            if !f.as_ref().is_some_and(|(d, _)| d.code() == "R16") {
                 *f = Some((d, start.offset));
             }
         }
