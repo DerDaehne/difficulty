@@ -24,6 +24,7 @@ void|io.Err act([]str args) {
 	case "make_dir": try fs.make_dir(args[1])
 	case "remove": try fs.remove(args[1])
 	case "real_path": print(try fs.real_path(args[1]))
+	case "read_link": print(try fs.read_link(args[1]))
 	case "rename": try fs.rename(args[1], args[2])
 	default: nul("d\0x")
 	}
@@ -33,6 +34,7 @@ void nul(str path) {
 	print(fs.list(path))
 	print(fs.info(path))
 	print(fs.real_path(path))
+	print(fs.read_link(path))
 	print(fs.make_dir(path))
 	print(fs.remove(path))
 	print(fs.rename(path, "to"))
@@ -190,6 +192,58 @@ fn real_path_says_why_there_is_none() {
     if let Some((_, stderr, code)) = out {
         let want = dif_command::io_error_line("NoPermission(\"closed/inside\")");
         assert_eq!((stderr, code), (want, Some(1)));
+    }
+}
+
+#[test]
+fn read_link_gives_the_stored_target() {
+    let dir = fresh_dir("fs-read-link");
+    fs::create_dir(dir.join("folder")).unwrap();
+    fs::write(dir.join("file"), "").unwrap();
+    // around the sizes of a buffer that doubles, and the longest target Linux stores
+    let long = [255, 256, 257, 511, 512, 513, 4095]
+        .map(|n| "ä/".repeat(n)[..n / 3 * 3].to_string() + &"x".repeat(n % 3));
+    let targets = [
+        "file",
+        "folder",
+        "folder/",
+        "gone",
+        "../a/./b//c",
+        "/",
+        "/no/such file",
+        "ü",
+        "one",
+    ];
+    for target in targets.into_iter().chain(long.iter().map(String::as_str)) {
+        symlink(target, dir.join("one")).unwrap();
+        assert_prints(&dir, &["read_link", "one"], &format!("{target}\n"));
+        fs::remove_file(dir.join("one")).unwrap();
+    }
+    symlink("file", dir.join("first")).unwrap();
+    symlink("first", dir.join("folder/second")).unwrap();
+    // one step only, and as written: not from the folder of the link
+    assert_prints(&dir, &["read_link", "folder/second"], "first\n");
+}
+
+#[test]
+fn read_link_says_why_there_is_no_target() {
+    let dir = fresh_dir("fs-read-link-errors");
+    fs::create_dir(dir.join("folder")).unwrap();
+    fs::write(dir.join("file"), "").unwrap();
+    symlink("folder", dir.join("link")).unwrap();
+    symlink(OsStr::from_bytes(b"bad\xff"), dir.join("odd")).unwrap();
+    for (path, error) in [
+        ("file", "Other(\"file\", \"not a link\")"),
+        ("folder", "Other(\"folder\", \"not a link\")"),
+        // with the `/` it is the folder behind the link
+        ("link/", "Other(\"link/\", \"not a link\")"),
+        ("gone", "NotFound(\"gone\")"),
+        ("gone/link", "NotFound(\"gone/link\")"),
+        ("", "NotFound(\"\")"),
+        ("file/link", "Other(\"file/link\", \"Not a directory\")"),
+        ("odd", "InvalidUtf8(\"odd\")"),
+    ] {
+        assert_fails(&dir, &["read_link", path], error);
     }
 }
 
@@ -390,7 +444,7 @@ fn a_path_with_a_nul_is_an_error_and_never_cut_off() {
     let dir = fresh_dir("fs-nul");
     fs::create_dir(dir.join("d")).unwrap();
     let error = "err(Err.Other(\"d\\0x\", \"Invalid argument\"))\n";
-    assert_prints(&dir, &["nul"], &error.repeat(9));
+    assert_prints(&dir, &["nul"], &error.repeat(10));
     let left: Vec<_> = fs::read_dir(&dir).unwrap().collect();
     assert_eq!(left.len(), 1);
 }
@@ -494,6 +548,7 @@ fn messages_about_the_module_are_those_of_any_module() {
         "fs_names",
         "fs_status",
         "fs_real_path",
+        "fs_read_link",
         "fs_make_dir",
         "fs_remove",
         "fs_rename",

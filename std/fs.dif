@@ -65,6 +65,11 @@ default: Other
 // the same place if it is equal: `try fs.real_path(a) == try fs.real_path(b)`.
 pub str|io.Err real_path(str path): os.fs_real_path(path)
 
+// Where a link points, exactly as it stands in the link, also if nothing is there:
+// `str target = try fs.read_link("bin/tool")`. A target without `/` in front counts from the
+// folder of the link: `fs.join("bin", target)`. A path that is no link is an error.
+pub str|io.Err read_link(str path): os.fs_read_link(path)
+
 // Makes the folder and the missing ones above it; one that is there already is no error.
 pub void|io.Err make_dir(str path): os.fs_make_dir(path)
 

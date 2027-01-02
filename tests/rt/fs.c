@@ -225,6 +225,10 @@ static void test_list_and_status(void) {
     CHECK(!dif_os_fs_real_path(DIF_S("dir/odd"), &real, &e) && e.kind == DIF_IO_INVALID_UTF8);
     CHECK(dif_eq(e.path, DIF_S("dir/odd")));
     dif_ioerr_dec(&e);
+    CHECK(!dif_os_fs_read_link(DIF_S("dir/odd"), &real, &e) && e.kind == DIF_IO_INVALID_UTF8);
+    dif_ioerr_dec(&e);
+    CHECK(!dif_os_fs_read_link(DIF_S("dir/a"), &real, &e) && e.kind == DIF_IO_OTHER);
+    dif_ioerr_dec(&e);
     remove("dir/odd");
     remove("dir/a");
     remove("dir/b");

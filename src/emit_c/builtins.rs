@@ -743,7 +743,7 @@ impl<'a> Emitter<'a> {
                 v.join(", "),
                 io_err = self.helper(Helper::IoErr)
             ),
-            ("os", "cache_dir" | "fs_real_path") => format!(
+            ("os", "cache_dir" | "fs_real_path" | "fs_read_link") => format!(
                 "({{ dif_str o_; dif_ioerr x_; {r} r_ = {{0}}; if (dif_os_{name}({}, &o_, &x_)) {{ r_.ok = true; r_.v = o_; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
                 v[0],
                 io_err = self.helper(Helper::IoErr)

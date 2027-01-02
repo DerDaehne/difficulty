@@ -2558,6 +2558,29 @@ DIF_FN(bool, dif_os_fs_real_path, (dif_str path, dif_str *out, dif_ioerr *e)) {
     free(real);
     return valid || (dif_ioerr_set(e, DIF_IO_INVALID_UTF8, path, NULL), false);
 }
+// the target exactly as it is stored in the link. The size that lstat tells can be 0 or old, so the
+// buffer grows until the system leaves room in it
+DIF_FN(bool, dif_os_fs_read_link, (dif_str path, dif_str *out, dif_ioerr *e)) {
+    char *z = dif_cpath(path), *target = NULL;
+    if (!z) return dif_ioerr_errno(e, path, EINVAL), false;
+    size_t room = 128;
+    ssize_t n;
+    do {
+        room *= 2;
+        free(target);
+        target = dif_alloc(room);
+        n = readlink(z, target, room);
+    } while (n >= 0 && (size_t)n == room);
+    int err = n < 0 ? errno : 0;
+    free(z);
+    bool valid = !err && dif_utf8_valid(target, (int64_t)n);
+    if (valid) *out = dif_str_new(target, (int64_t)n);
+    free(target);
+    if (valid) return true;
+    if (err == EINVAL) return dif_ioerr_set(e, DIF_IO_OTHER, path, "not a link"), false;
+    if (err) return dif_ioerr_errno(e, path, err), false;
+    return dif_ioerr_set(e, DIF_IO_INVALID_UTF8, path, NULL), false;
+}
 DIF_FN(bool, dif_os_fs_make_dir, (dif_str path, dif_ioerr *e)) { return dif_make_dirs(path, 0777, e); }
 DIF_FN(bool, dif_os_fs_remove, (dif_str path, dif_ioerr *e)) {
     char *z = dif_cpath(path);

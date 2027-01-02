@@ -1506,7 +1506,7 @@ impl<'a> Checker<'a> {
                 let numbers = self.list(int);
                 Some((vec![st], self.res(numbers, io_err), false))
             }
-            ("os", "fs_real_path") if self.in_library() => {
+            ("os", "fs_real_path" | "fs_read_link") if self.in_library() => {
                 Some((vec![st], self.res(st, io_err), false))
             }
             ("os", "fs_make_dir" | "fs_remove") if self.in_library() => {

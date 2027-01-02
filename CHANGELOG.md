@@ -124,6 +124,7 @@ you; what is left, the compiler reports with a hint.
   the mode of a file: `info.mode == 0o600`.
 - `fs.real_path` gives the absolute path without links, `.` and `..`: `try fs.real_path("../link")`. Two paths that lead to the
   same file give the same text.
+- `fs.read_link` tells where a link points, also if nothing is there: `try fs.read_link("current")`.
 - `io.copy_file` never overwrites anything unless you write `replace: true`, not even a file that another program makes at the
   same moment.
 
