@@ -1,8 +1,11 @@
 // Reads and writes JSON: straight into your own types, or as a tree for any JSON.
 //
 // A type of your own is filled by the names of its fields. A missing field takes its default, a
-// `?T` becomes `none`, else it is an error; an unknown one is skipped. An enum is `"Red"`, or
-// `{"Circle": {"radius": 2}}` if the variant has values.
+// `?T` becomes `none`, else it is an error. An enum is `"Red"`, or `{"Circle": {"radius": 2}}` if
+// the variant has values.
+//
+// A key that the type has no field for is skipped, so a service may add some. In a file that people
+// write it is mostly a slip: `json.decode(text, strict: true)` makes it an error that names it.
 //
 // JSON is read strictly, as RFC 8259 has it: a key that is there twice is an error.
 //
@@ -53,6 +56,7 @@ str Err.text(): "line {self.line}, column {self.column}: {self.reason}"
 // `next` is the character at the byte `at`, NUL at the end: JSON has that one nowhere as it is.
 struct Reader {
 	str text
+	bool strict = false
 	int at = 0
 	rune next = '\0'
 }
@@ -72,8 +76,9 @@ void Reader.go_to(mut self, int at) {
 pub Value|Err parse(str text): whole(text)
 
 // Reads the text into the type of the place: `User user = try json.decode(text)`.
-pub T|Err decode[T](str text) {
-	T|Err result = whole(text)
+// `strict`: a key that the type has no field for is an error, else it is skipped.
+pub T|Err decode[T](str text, bool strict = false) {
+	T|Err result = whole(text, strict: strict)
 	return switch result {
 	case ok value: value
 	case err e: err at_path(text, e)
@@ -88,8 +93,9 @@ pub str encode[T](T value) {
 	return out
 }
 
-T|Err whole[T](str text) {
+T|Err whole[T](str text, bool strict = false) {
 	Reader reader = reader_of(text)
+	reader.strict = strict
 	if text.starts_with(BOM) {
 		return err reader.error("a byte order mark (BOM) in front: save the text as UTF-8 without BOM")
 	}
@@ -555,12 +561,51 @@ str|Err Reader.key(mut self) {
 	return self.string()
 }
 
-// A field that the type does not have: `seen` are those before it.
-bool|Err Reader.unknown(mut self, str key, int start, mut map[str]bool seen, int depth) {
+// A field that the type does not have: `seen` are those before it. `has_no` is the beginning of the
+// message, `known` are the fields it has, with a comma between them.
+bool|Err Reader.unknown(mut self, str key, int start, mut map[str]bool seen, int depth, str has_no, str known) {
+	if self.strict {
+		str way = switch closest(key, known.split(",")) {
+		case some near: "; did you mean `{near}`?"
+		case none: ""
+		}
+		return err error_at(self.text, start, "{has_no} {quoted(key)}{way}")
+	}
 	try self.colon(key, start, seen.has(key))
 	seen[key] = true
 	_ = try self.value(depth)
 	return true
+}
+
+// The name that is closest to the `wrong` one, if one is close enough.
+?str closest(str wrong, []str names) {
+	int least = (wrong.len() + 1) / 3 + 1
+	?str best = none
+	for str known in names {
+		int away = distance(wrong.lower(), known.lower(), least)
+		if away < least {
+			least = away
+			best = known
+		}
+	}
+	return best
+}
+
+// How many letters to change, add or remove; `limit` if it is at least that many.
+int distance(str a, str b, int limit) {
+	if (a.len() - b.len()).abs() >= limit: return limit
+	[]rune other = b.runes()
+	[]int row = range(0, other.len() + 1)
+	for int i, rune c in a.runes() {
+		int before = row[0]
+		row[0] = i + 1
+		for int j, rune d in other {
+			int changed = before + (if c == d: 0 else: 1)
+			before = row[j + 1]
+			row[j + 1] = changed.min(row[j] + 1).min(before + 1)
+		}
+	}
+	return row[other.len()].min(limit)
 }
 
 // The name in `"Red"` or in front of the values in `{"Circle": {"radius": 2}}`.

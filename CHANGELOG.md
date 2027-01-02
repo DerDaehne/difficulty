@@ -120,6 +120,9 @@ you; what is left, the compiler reports with a hint.
   row names the columns, `First Name` is the field `first_name`. `csv.parse` and `csv.write` have rows of texts. Every function
   takes another separator, for example for files from a German Excel: `csv.decode(text, separator: ';')`. Every error names its
   line and column.
+- `json.decode(text, strict: true)` and `csv.decode(text, strict: true)` refuse a name that the type does not have, which is good
+  for files that people write: ``line 1, column 17: `User` has no field "agee"; did you mean `age`?`` Without it such a name is
+  skipped, as before, so a service may add fields.
 - `std.cli` reads the command line into a struct and writes the help: `Options options = cli.options()`. A field without a default
   is an argument, one with a default is an option: `int max_size = 10` is `--max-size 5`. The comments above the fields are the
   text of `--help`. A wrong call ends with exit code 2 and one line that names the way out: ``there is no option `--lmit`; did

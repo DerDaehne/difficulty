@@ -150,7 +150,8 @@ impl<'a> Checker<'a> {
                         default: f.default.is_some(),
                     })
                     .collect();
-                self.write_object(w, 1, &parts, 1);
+                let has_no = format!("`{}` has no field", self.own_name(id));
+                self.write_object(w, 1, &parts, 1, &has_no);
                 let given = parts.iter().enumerate().filter(|(_, p)| !p.default);
                 let given: Vec<String> = given
                     .map(|(i, p)| format!("{}: {}", p.name, self.field_value(i, p)))
@@ -177,8 +178,15 @@ impl<'a> Checker<'a> {
     }
 
     /// Reads an object into `field0`, `field1`, …; `start` is its first byte. With it `levels` more
-    /// objects are open than around the value.
-    fn write_object(&self, w: &mut Writer, depth: usize, parts: &[Part], levels: usize) {
+    /// objects are open than around the value. `has_no` begins the message for an unknown key.
+    fn write_object(
+        &self,
+        w: &mut Writer,
+        depth: usize,
+        parts: &[Part],
+        levels: usize,
+        has_no: &str,
+    ) {
         w.line(depth, "int start = reader.at");
         for (i, p) in parts.iter().enumerate() {
             let key = match p.ty {
@@ -208,8 +216,13 @@ impl<'a> Checker<'a> {
             let call = format!("{step}(mut reader, {fields}, key, at, depth + {levels})");
             w.line(depth + 1, format!("case \"{}\": {call}", p.name));
         }
-        let unknown = format!("reader.unknown(key, at, mut unknown, depth + {levels})");
-        w.line(depth + 1, format!("default: {unknown}"));
+        let names: Vec<&str> = parts.iter().map(|p| p.name).collect();
+        let names = names.join(",");
+        let seen = format!("key, at, mut unknown, depth + {levels}");
+        w.line(
+            depth + 1,
+            format!("default: reader.unknown({seen}, \"{has_no}\", \"{names}\")"),
+        );
         w.line(depth + 1, "}");
         w.line(depth + 1, "_ = try taken");
         w.line(depth + 1, "more = try reader.another('}')");
@@ -265,7 +278,7 @@ impl<'a> Checker<'a> {
                 default: false,
             })
             .collect();
-        self.write_object(w, 2, &parts, 2);
+        self.write_object(w, 2, &parts, 2, &format!("`{}` has no value", v.name));
         let values = parts.iter().enumerate();
         let values: Vec<String> = values.map(|(i, p)| self.field_value(i, p)).collect();
         w.line(

@@ -144,6 +144,11 @@ impl<'a> Checker<'a> {
         w.line(1, format!("return {value}"));
     }
 
+    /// The name as the declaration has it, like a printed value shows it.
+    pub(super) fn own_name(&self, id: u32) -> &str {
+        generics::base_of(self.types[id as usize].name)
+    }
+
     /// Does a part of `t` still wait for an instance, or has it an error of its own?
     pub(super) fn has_open_part(&self, t: Ty) -> bool {
         let Ty::Named(id) = t else { return false };

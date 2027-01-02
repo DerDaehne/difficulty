@@ -91,7 +91,10 @@ impl<'a> Checker<'a> {
         let columns = columns.join(", ");
         w.line(
             1,
-            format!("[]int columns = try reader.columns([{columns}])"),
+            format!(
+                "[]int columns = try reader.columns(\"{}\", [{columns}])",
+                self.own_name(id)
+            ),
         );
         w.line(1, "[]T0 rows = []");
         w.line(1, "while reader.has_more() {");

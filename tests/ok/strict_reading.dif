@@ -1,0 +1,78 @@
+use std.csv
+use std.json
+
+enum Shape {
+	Dot
+	Circle(int radius, str color)
+}
+
+struct User {
+	str name
+	int age = 0
+	?str mail
+}
+
+struct Group[T] {
+	[]T users
+	map[str]int limits = {}
+	json.Value more = Null
+}
+
+struct Sale {
+	str product
+	int unit_price
+	?int count
+}
+
+void user(str text) {
+	User|json.Err loose = json.decode(text)
+	print(loose ?? User{name: "-", mail: none})
+	User|json.Err read = json.decode(text, strict: true)
+	switch read {
+	case ok u: print("strict: {u}")
+	case err e: print("strict: {e.text()}")
+	}
+}
+
+void group(str text) {
+	Group[User]|json.Err read = json.decode(text, strict: true)
+	switch read {
+	case ok g: print(g)
+	case err e: print(e.text())
+	}
+}
+
+void shapes(str text) {
+	[]Shape|json.Err read = json.decode(text, strict: true)
+	switch read {
+	case ok all: print(all)
+	case err e: print(e.text())
+	}
+}
+
+void sales(str text) {
+	[]Sale|csv.Err read = csv.decode(text, strict: true)
+	switch read {
+	case ok all: print(all)
+	case err e: print(e.text())
+	}
+}
+
+void main() {
+	user("\{\"name\": \"Ada\", \"age\": 36\}")
+	user("\{\"name\": \"Ada\", \"agee\": 36\}")
+	user("\{\"name\": \"Ada\", \"Mail\": \"a@example.com\"\}")
+	user("\{\"name\": \"Ada\", \"colour of eyes\": 1\}")
+	// the slip comes before the field that is missing because of it
+	user("\{\"nme\": \"Ada\"\}")
+	group("\{\"users\": [], \"limits\": \{\"any\": 1\}, \"more\": \{\"thing\": 2\}\}")
+	group("\{\"users\": [\{\"name\": \"Ada\"\}, \{\"name\": \"Bo\", \"ag\": 1\}]\}")
+	group("\{\"users\": [], \"limit\": \{\}\}")
+	shapes("[\"Dot\", \{\"Circle\": \{\"radius\": 2, \"color\": \"red\"\}\}]")
+	shapes("[\"Dot\", \{\"Circle\": \{\"radius\": 2, \"colour\": \"red\"\}\}]")
+	sales("Product,Unit Price\nTea,3\n")
+	sales("Product,Unit Pryce\nTea,3\n")
+	sales("Product,Unit Price,Notes\nTea,3,x\n")
+	sales("Product,Unit Price,\nTea,3,\n")
+	sales("Product;Unit Price\nTea;3\n")
+}

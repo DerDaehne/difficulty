@@ -1,0 +1,20 @@
+User{name: "Ada", age: 36, mail: none}
+strict: User{name: "Ada", age: 36, mail: none}
+User{name: "Ada", age: 0, mail: none}
+strict: line 1, column 17: `User` has no field "agee"; did you mean `age`?
+User{name: "Ada", age: 0, mail: none}
+strict: line 1, column 17: `User` has no field "Mail"; did you mean `mail`?
+User{name: "Ada", age: 0, mail: none}
+strict: line 1, column 17: `User` has no field "colour of eyes"
+User{name: "-", age: 0, mail: none}
+strict: line 1, column 2: `User` has no field "nme"; did you mean `name`?
+Group{users: [], limits: {"any": 1}, more: Value.Object({"thing": Value.Number("2")})}
+line 1, column 44: users[1]: `User` has no field "ag"; did you mean `age`?
+line 1, column 15: `Group` has no field "limit"; did you mean `limits`?
+[Shape.Dot, Shape.Circle(2, "red")]
+line 1, column 34: [1].Circle: `Circle` has no value "colour"; did you mean `color`?
+[Sale{product: "Tea", unit_price: 3, count: none}]
+line 1, column 2 "Unit Pryce": `Sale` has no field for this column; did you mean `unit_price`?
+line 1, column 3 "Notes": `Sale` has no field for this column
+line 1, column 3 "": `Sale` has no field for this column
+line 1, column 1 "Product;Unit Price": `Sale` has no field for this column; the first row contains ';', if that is the separator: `csv.decode(text, separator: ';')`

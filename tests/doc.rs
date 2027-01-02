@@ -50,8 +50,9 @@ fn a_name_gives_its_signature_and_comment() {
         doc("print"),
         "void print[T](T value)\n    Writes the value and a line end to stdout.\n"
     );
-    let decode = "T|Err decode[T](str text)
+    let decode = "T|Err decode[T](str text, bool strict = false)
     Reads the text into the type of the place: `User user = try json.decode(text)`.
+    `strict`: a key that the type has no field for is an error, else it is skipped.
 ";
     assert_eq!(doc("json.decode"), decode);
     assert_eq!(doc("std.json.decode"), decode);

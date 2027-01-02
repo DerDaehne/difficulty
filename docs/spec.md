@@ -5357,7 +5357,7 @@ struct Err {
 
 | Signatur | Verhalten | Wirkung |
 |---|---|---|
-| `T\|json.Err json.decode[T](str text)` | liest genau einen Wert vom Typ der Stelle (R27): `User u = try json.decode(text)`, `[]User users = json.decode(text) ?? []` | |
+| `T\|json.Err json.decode[T](str text, bool strict = false)` | liest genau einen Wert vom Typ der Stelle (R27): `User u = try json.decode(text)`, `[]User users = json.decode(text) ?? []`. Mit `strict: true` ist ein Schlüssel ohne Feld ein Fehler | |
 | `str json.encode[T](T value)` | schreibt ihn ohne Leerraum | |
 | `json.Value\|json.Err json.parse(str text)` | liest genau einen Wert | |
 | `str json.write(json.Value value)` | schreibt ihn ohne Leerraum: `{"a":1,"b":[true,null]}` | |
@@ -5445,7 +5445,7 @@ Ein generischer Typ zählt mit seinen Argumenten, und ob ein Typ `pub` ist, spie
 **Lesen.** Es gelten alle Regeln von `parse`, dazu:
 
 - **Ein Feld fehlt:** `?T` ohne Standardwert ist `none`, ein Feld mit Standardwert bekommt ihn. Sonst ist es ein Fehler am Anfang des Objekts, `` the field `age` is missing ``. Werte einer Variante haben keinen Standardwert.
-- **Ein Schlüssel ohne Feld** wird übersprungen, auch sein Wert muss aber gültiges JSON sein. Ein Dienst darf so Felder ergänzen, ohne dass das Programm bricht. Der Preis: beim Zurückschreiben fehlen sie, und ein Tippfehler in einer Datei fällt nicht auf. Groß- und Kleinschreibung zählt.
+- **Ein Schlüssel ohne Feld** wird übersprungen, auch sein Wert muss aber gültiges JSON sein. Ein Dienst darf so Felder ergänzen, ohne dass das Programm bricht. Der Preis: beim Zurückschreiben fehlen sie, und ein Tippfehler in einer Datei fällt nicht auf. Mit `strict: true` ist ein solcher Schlüssel ein Fehler an seiner Stelle, mit dem ähnlichsten Feld, falls eines ähnlich genug ist: `` `User` has no field "agee"; did you mean `age`? ``. Das gilt auf jeder Ebene und für die Werte einer Variante (`` `Circle` has no value "colour" ``); `map[str]T` und `json.Value` nehmen weiter jeden Schlüssel. Der unbekannte Schlüssel wird vor einem fehlenden Feld gemeldet, denn meist ist er der Grund dafür. Groß- und Kleinschreibung zählt.
 - **`null`** passt nur zu `?T` und `json.Value`, auch wenn das Feld einen Standardwert hat. Ganz außen zählt an einer Stelle `?T` nur `T` (R27): `?int n = try json.decode("null")` ist ein Fehler.
 - **Nichts wird umgedeutet:** `"12"`, `1.0` und `1e3` sind keine ganzen Zahlen; eine Zahl, die nicht in den Typ passt, ist ein Fehler.
 - **Der Grund nennt den Weg** zur Stelle, wenn sie nicht ganz außen liegt: `users[2].age: expected a whole number, found "x"`. Ein Schlüssel, der kein Name sein könnte, steht so da: `limits["max-files"]`.
@@ -5703,7 +5703,7 @@ struct Err {
 
 | Signatur | Verhalten | Wirkung |
 |---|---|---|
-| `[]T\|csv.Err csv.decode[T](str text, rune separator = ',')` | liest eine Tabelle, deren erste Zeile die Spalten nennt; `T` ist ein `struct` und kommt von der Stelle (R27): `[]Sale sales = try csv.decode(text)` | |
+| `[]T\|csv.Err csv.decode[T](str text, rune separator = ',', bool strict = false)` | liest eine Tabelle, deren erste Zeile die Spalten nennt; `T` ist ein `struct` und kommt von der Stelle (R27): `[]Sale sales = try csv.decode(text)`. Mit `strict: true` ist eine Spalte ohne Feld ein Fehler | |
 | `str csv.encode[T]([]T rows, rune separator = ',')` | schreibt die Feldnamen und darunter jeden Wert | |
 | `[][]str\|csv.Err csv.parse(str text, rune separator = ',')` | liest die Zellen, wie sie sind; die Namen der Spalten sind Zeile 0 | |
 | `str csv.write([][]str rows, rune separator = ',')` | schreibt Zeilen aus Zellen. Hat eine keine Zelle oder nicht so viele wie die erste, bricht es ab: `write: rows[2] has 1 cell, rows[0] has 2` (R14) | |
@@ -5741,7 +5741,7 @@ Leerraum gehört zur Zelle, auch bei Zahlen: `" 7"` ist ein Fehler. Ebenso `1,5`
 
 - **Spalte und Feld** gehören zusammen, wenn sie gleich sind, nachdem alles klein geschrieben ist, jede Folge von Zeichen außer `a`–`z` und `0`–`9` zu einem `_` wurde und `_` am Rand entfällt: `First Name` ist `first_name`, `Price (EUR)` ist `price_eur`, `Größe` ist `gr_e`. Zwei Spalten für ein Feld sind ein Fehler an der zweiten.
 - **Eine Spalte fehlt:** ein Feld mit Standardwert bekommt ihn, `?T` ohne einen ist `none`. Sonst ist es ein Fehler in Zeile 1 mit `column: 0`. Dasselbe gilt, wenn keine einzige Spalte zu einem Feld gehört, und für einen leeren Text. Enthält die erste Zeile ein anderes übliches Trennzeichen (`;`, Tab, `,`, `|`), nennt der Grund es mit dem Aufruf, der es nimmt.
-- **Eine Spalte ohne Feld** wird übersprungen.
+- **Eine Spalte ohne Feld** wird übersprungen. Mit `strict: true` ist die erste davon ein Fehler, auch wenn sie keinen Namen hat: `` line 1, column 2 "Unit Pryce": `Sale` has no field for this column; did you mean `unit_price`? ``. Er kommt vor dem einer fehlenden Spalte.
 - **Eine leere Zelle** ist bei allen Feldern außer `str` und `?T` ein Fehler, auch wenn das Feld einen Standardwert hat.
 
 **Schreiben.** Zeilen enden mit `\n`, auch die letzte. In Anführungszeichen stehen nur Zellen, die sonst anders zurückkämen: mit Trennzeichen, `"`, `\n` oder `\r` darin, die leere als einzige ihrer Zeile und ein U+FEFF am Anfang des Textes. `parse` nach `write` ergibt dieselben Zeilen, `decode` nach `encode` dieselben Werte; ausgenommen sind `some("")` in einem `?str`, das als `none` zurückkommt, und `NaN`, das sich selbst nicht gleich ist. Am Inhalt ändert `csv` nichts: eine Zelle, die mit `=`, `+`, `-` oder `@` beginnt, kann ein Tabellenprogramm als Formel ausführen.

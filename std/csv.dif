@@ -3,7 +3,8 @@
 // The first row names the columns. A column belongs to the field that is spelled the same when
 // only small letters, digits and `_` count: `First Name` and `first-name` are `first_name`,
 // `Price (EUR)` is `price_eur`. A missing column takes the default of its field, a `?T` becomes
-// `none`, else it is an error; an unknown one is skipped.
+// `none`, else it is an error. A column without a field is skipped; with
+// `csv.decode(text, strict: true)` it is an error that names it.
 //
 // A field is a `str`, `rune`, `bool` (`true`, `false`), number, enum without values, or `?T` of
 // one. An empty cell is `none` for a `?T`, also for `?str`, and `""` for a `str`. Anywhere else it
@@ -66,8 +67,10 @@ str Err.text() {
 }
 
 // Reads the rows into the type of the place: `[]Sale sales = try csv.decode(text)`.
-pub []T|Err decode[T](str text, rune separator = ',') {
+// `strict`: a column without a field is an error, else it is skipped.
+pub []T|Err decode[T](str text, rune separator = ',', bool strict = false) {
 	Reader reader = reader_of(text, separator)
+	reader.strict = strict
 	reader.has_names = true
 	return read_rows(mut reader)
 }
@@ -124,6 +127,7 @@ struct Reader {
 	str text
 	rune separator
 	bool has_names = false
+	bool strict = false
 	int at = 0
 	int start = 0
 	// the cell that is being read or turned into a value, counted from 0
@@ -305,13 +309,14 @@ struct Field {
 	bool needed
 }
 
-// Reads the first row: the index of the column for each field, -1 if it has none.
-[]int|Err Reader.columns(mut self, []Field fields) {
+// Reads the first row: the index of the column for each field of `owner`, -1 if it has none.
+[]int|Err Reader.columns(mut self, str owner, []Field fields) {
 	if !self.has_more() {
 		return err no_column("the text is empty, but its first row has to name the columns")
 	}
 	try self.row()
 	[]str words = self.cells.map(str cell: simplified(cell))
+	if self.strict: try self.all_known(words, owner, fields.map(Field field: field.name))
 	[]int columns = []
 	for Field field in fields {
 		str word = simplified(field.name)
@@ -332,6 +337,50 @@ struct Field {
 		return err no_column("the first row has no column for any field" + self.other_separator())
 	}
 	return columns
+}
+
+// `words`: the names of the columns as they are compared.
+void|Err Reader.all_known([]str words, str owner, []str fields) {
+	[]str known = fields.map(str field: simplified(field))
+	for int i, str word in words {
+		if known.contains(word): continue
+		str way = switch closest(word, fields) {
+		case some near: "; did you mean `{near}`?"
+		case none: self.other_separator()
+		}
+		return err self.error_in(i, "`{owner}` has no field for this column{way}")
+	}
+}
+
+// The name that is closest to the `wrong` one, if one is close enough.
+?str closest(str wrong, []str names) {
+	int least = (wrong.len() + 1) / 3 + 1
+	?str best = none
+	for str known in names {
+		int away = distance(wrong.lower(), known.lower(), least)
+		if away < least {
+			least = away
+			best = known
+		}
+	}
+	return best
+}
+
+// How many letters to change, add or remove; `limit` if it is at least that many.
+int distance(str a, str b, int limit) {
+	if (a.len() - b.len()).abs() >= limit: return limit
+	[]rune other = b.runes()
+	[]int row = range(0, other.len() + 1)
+	for int i, rune c in a.runes() {
+		int before = row[0]
+		row[0] = i + 1
+		for int j, rune d in other {
+			int changed = before + (if c == d: 0 else: 1)
+			before = row[j + 1]
+			row[j + 1] = changed.min(row[j] + 1).min(before + 1)
+		}
+	}
+	return row[other.len()].min(limit)
 }
 
 Err no_column(str reason): Err{line: 1, column: 0, name: none, reason}
