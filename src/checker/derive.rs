@@ -7,7 +7,7 @@ use super::*;
 use crate::generics::Derived;
 
 /// The modules with functions whose body the compiler writes.
-const MODULES: [&str; 3] = ["cli", "csv", "json"];
+const MODULES: [&str; 4] = ["cli", "csv", "http", "json"];
 
 /// A function whose body the compiler writes instead of copying the one in `std/*.dif`.
 #[derive(Clone, Copy)]
@@ -20,6 +20,8 @@ enum Work {
     CsvConverted,
     CsvPutRows,
     CsvPut,
+    HttpAnswered,
+    HttpContent,
 }
 
 #[derive(Default)]
@@ -57,6 +59,8 @@ impl<'a> Checker<'a> {
             ("csv", "converted") => Some(Work::CsvConverted),
             ("csv", "put_rows") => Some(Work::CsvPutRows),
             ("csv", "put") => Some(Work::CsvPut),
+            ("http", "answered") => Some(Work::HttpAnswered),
+            ("http", "content_of") => Some(Work::HttpContent),
             _ => None,
         }
     }
@@ -87,6 +91,8 @@ impl<'a> Checker<'a> {
             Work::CliFill => self.no_cli_form(t),
             Work::CsvReadRows | Work::CsvPutRows => self.no_csv_form(t).into_iter().collect(),
             Work::CliConverted | Work::CsvConverted | Work::CsvPut => Vec::new(),
+            // `json` finds what has no form, in the call inside of the body
+            Work::HttpAnswered | Work::HttpContent => Vec::new(),
         };
         self.cur_mod = asker;
         if !no_form.is_empty() {
@@ -105,6 +111,8 @@ impl<'a> Checker<'a> {
                 Work::CsvConverted => format!("{own} converted(mut Reader reader, int column) {{"),
                 Work::CsvPutRows => format!("void put_rows(mut Writer writer, []{own} rows) {{"),
                 Work::CsvPut => format!("void put(mut Writer writer, {own} value) {{"),
+                Work::HttpAnswered => format!("{own}|Err answered(Response response, str url) {{"),
+                Work::HttpContent => format!("Content content_of({own} value) {{"),
             },
         );
         match work {
@@ -116,12 +124,24 @@ impl<'a> Checker<'a> {
             Work::CsvConverted => self.write_converted_cell(&mut w, t),
             Work::CsvPutRows => self.write_put_rows(&mut w, t),
             Work::CsvPut => self.write_put_cell(&mut w, t),
+            Work::HttpAnswered => self.write_answered(&mut w, t),
+            Work::HttpContent => write_content(&mut w, t),
         }
         w.line(0, "}");
         Some(Derived::Body {
             text: w.text,
             env: w.env,
         })
+    }
+
+    /// What an answer of `std.http` gives at a place of this type.
+    fn write_answered(&self, w: &mut Writer, t: Ty) {
+        let value = match t {
+            Ty::Str => "response.body",
+            t if self.is_declared_in("http", "Response", t) => "response",
+            _ => "from_json(response, url)",
+        };
+        w.line(1, format!("return {value}"));
     }
 
     /// Does a part of `t` still wait for an instance, or has it an error of its own?
@@ -135,4 +155,13 @@ impl<'a> Checker<'a> {
             }
         }
     }
+}
+
+/// How `http.post` sends a value of this type.
+fn write_content(w: &mut Writer, t: Ty) {
+    let content = match t {
+        Ty::Str => "Content{kind: PLAIN, text: value}",
+        _ => "json_content(value)",
+    };
+    w.line(1, format!("return {content}"));
 }

@@ -1325,6 +1325,21 @@ impl<'a> Checker<'a> {
         self.place_hint(s, pairs, binds, binds, open)
     }
 
+    /// A request of `std.http` without a place: what its answer can be.
+    fn http_place_missing(&mut self, function: &Expr, for_text: String) {
+        let written = self.text(function);
+        let msg = format!("no place says what `{written}` gives: a text, JSON or the whole answer");
+        let line = for_text.replace(
+            "declare a variable with the type first, for example int",
+            "str",
+        );
+        let module = written.split('.').next().unwrap_or("http");
+        let hint = format!(
+            "write `{line}` for the text, or take a struct for JSON or a `{module}.Response`"
+        );
+        self.err("R27.type_arg_missing", function.pos, msg, Some(hint));
+    }
+
     /// The hint of the value inside the argument `a` that had no place when it was looked at.
     fn placeless_hint(&self, a: &Expr) -> Option<String> {
         let look = self.looks.get(&(a.pos.offset, a.end))?;
@@ -1578,6 +1593,11 @@ impl<'a> Checker<'a> {
                 "cannot infer `{}` for `{}`: no place names the type",
                 names[i], g.name
             );
+            if self.whole.files.list[self.module_at(g.pos)].std == Some("http") {
+                let hint = self.missing_type_hint(&shape, &pairs, &binds, &open);
+                self.http_place_missing(base, hint);
+                return (Ty::Err, Val::Runtime);
+            }
             let hint = self.missing_type_hint(&shape, &pairs, &binds, &open);
             self.err("R27.type_arg_missing", base.pos, msg, Some(hint));
             return (Ty::Err, Val::Runtime);

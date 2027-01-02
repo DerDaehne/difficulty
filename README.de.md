@@ -327,9 +327,10 @@ macht `dif fix`. Was da ist, steht im [Changelog](CHANGELOG.md) (auf Englisch).
   Unicode, eigene Generics, Funktionen als Werte, Module und einfache C-Funktionen mit `extern`.
 - **Standardbibliothek:** Dateien und Standardeingabe (`io`, `os`), Ordner (`fs`), andere Programme (`process`), JSON (`json`),
   Tabellen (`csv`), Optionen und Hilfe eines Programms (`cli`),
-  Uhrzeit und Datum (`time`), Zufall (`random`), Geheimnisse, die nie gedruckt werden (`secret`),
+  Uhrzeit und Datum (`time`), Zufall (`random`),
+  Daten aus dem Netz holen und senden (`http`, noch ohne https), Geheimnisse, die nie gedruckt werden (`secret`),
   Mathematik (`math` und die Methoden von `f64`).
-- **Es fehlen:** Netzwerk, Threads und C-Bibliotheken, die mit
+- **Es fehlen:** https, Server und Sockets, Threads und C-Bibliotheken, die mit
   Zeigern arbeiten.
 - **Systeme:** Linux auf x86_64 und aarch64. Andere hat niemand geprüft.
 

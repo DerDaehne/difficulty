@@ -733,17 +733,26 @@ impl<'a> Emitter<'a> {
                 "({{ dif_str o_; dif_ioerr x_; {r} r_ = {{0}}; int k_ = dif_io_read_line(&o_, &x_); if (k_ > 0) {{ r_.ok = true; r_.v.some = true; r_.v.v = o_; }} else if (k_ == 0) {{ r_.ok = true; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
                 io_err = self.helper(Helper::IoErr)
             ),
-            ("os", "fs_names" | "fs_status" | "process_run") => format!(
+            ("os", "fs_names" | "fs_status" | "process_run" | "net_read") => format!(
                 "({{ dif_list *o_; dif_ioerr x_; {r} r_ = {{0}}; if (dif_os_{name}({}, &o_, &x_)) {{ r_.ok = true; r_.v = o_; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
                 v.join(", "),
                 io_err = self.helper(Helper::IoErr)
             ),
-            ("os", "file_write" | "file_copy" | "fs_make_dir" | "fs_remove" | "fs_rename") => format!(
+            (
+                "os",
+                "file_write" | "file_copy" | "fs_make_dir" | "fs_remove" | "fs_rename" | "net_write",
+            ) => format!(
                 "({{ dif_ioerr x_; {r} r_ = {{0}}; if (dif_os_{name}({}, &x_)) {{ r_.ok = true; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
                 v.join(", "),
                 io_err = self.helper(Helper::IoErr)
             ),
-            ("os", "cache_dir" | "fs_real_path" | "fs_read_link") => format!(
+            ("os", "net_open") => format!(
+                "({{ int64_t o_; dif_ioerr x_; {r} r_ = {{0}}; if (dif_os_net_open({}, &o_, &x_)) {{ r_.ok = true; r_.v = o_; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
+                v.join(", "),
+                io_err = self.helper(Helper::IoErr)
+            ),
+            ("os", "net_close") => format!("dif_os_net_close({})", v[0]),
+            ("os", "cache_dir" | "fs_real_path" | "fs_read_link" | "net_text") => format!(
                 "({{ dif_str o_; dif_ioerr x_; {r} r_ = {{0}}; if (dif_os_{name}({}, &o_, &x_)) {{ r_.ok = true; r_.v = o_; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
                 v[0],
                 io_err = self.helper(Helper::IoErr)

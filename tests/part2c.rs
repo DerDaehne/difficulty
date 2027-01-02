@@ -657,7 +657,7 @@ fn std_modules() {
     );
     assert_eq!(
         diags("use std.net\n"),
-        ["1:9 R16 unknown standard module `net` | available: c, cli, csv, fs, io, json, math, os, process, random, secret, time"]
+        ["1:9 R16 unknown standard module `net` | available: c, cli, csv, fs, http, io, json, math, os, process, random, secret, time"]
     );
     assert_eq!(
         diags("void main() {\n    for str line in io.lines() {\n        print(line)\n    }\n}\n"),

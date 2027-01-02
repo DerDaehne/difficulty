@@ -108,6 +108,10 @@ you; what is left, the compiler reports with a hint.
 
 **The standard library**
 
+- `std.http` gets data from the web and sends it: `str page = try http.get(url)` is the text, `Weather now = try http.get(url)` reads
+  JSON, and `Answer a = try http.post(url, question, token: key, limit: 5s)` sends a value as JSON. Every request has a time limit
+  for everything together, a status of 400 and above is an error, and no token or header follows a redirect to another server. It
+  needs no program and no library. Still missing is https: such an address gives an error, and nothing is sent.
 - `std.csv` reads tables straight into a struct and writes them: `[]Sale sales = try csv.decode(text)`, `csv.encode(sales)`. The first
   row names the columns, `First Name` is the field `first_name`. `csv.parse` and `csv.write` have rows of texts. Every function
   takes another separator, for example for files from a German Excel: `csv.decode(text, separator: ';')`. Every error names its

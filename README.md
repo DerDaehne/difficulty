@@ -322,8 +322,9 @@ these changes. The [changelog](CHANGELOG.md) lists what is there.
   text, generics, functions as values, modules, and simple C functions through `extern`.
 - **The standard library:** files and standard input (`io`, `os`), folders (`fs`), other programs (`process`), JSON (`json`),
   tables (`csv`), options and help of a program (`cli`), clock and dates (`time`), random numbers (`random`),
+  data from the web and to it (`http`, still without https),
   secrets that are never printed (`secret`), maths (`math` and the methods of `f64`).
-- **Missing:** network, threads, and C libraries that work with pointers.
+- **Missing:** https, servers and sockets, threads, and C libraries that work with pointers.
 - **Systems:** Linux on x86_64 and aarch64. Nobody has checked others.
 
 Next come the keys of the terminal, then C libraries through their header

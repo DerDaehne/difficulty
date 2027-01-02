@@ -3657,6 +3657,42 @@ void|io.Err main() {
 }
 
 ==
+use std.http
+
+void|http.Err main() {
+	print(try http.get("http://example.com/", limit: 5))
+}
+-- 4:12 R27.type_arg_missing: no place says what `http.get` gives: a text, JSON or the whole answer
+   write `str x = try http.get("http://example.com/", limit: 5)` for the text, or take a struct for JSON or a `http.Response`
+->
+use std.http
+
+void|http.Err main() {
+	str x = try http.get("http://example.com/", limit: 5s)
+	print(x)
+}
+
+==
+use std.http
+
+void|http.Err main() {
+	str page = try http.get("http://example.com/", token: "abc", limit: 5)
+	print(page)
+}
+-- 4:56 R8.type_mismatch: expected ?std.secret.Text, found str
+   secret.Text{plain: "abc"}
+-- 4:70 R29.limit_unit: `5` is 5 nanoseconds here, so `limit` ends the request at once
+   write 5s for seconds or 5ms for milliseconds
+->
+use std.http
+use std.secret
+
+void|http.Err main() {
+	str page = try http.get("http://example.com/", token: secret.Text{plain: "abc"}, limit: 5s)
+	print(page)
+}
+
+==
 use std.process
 
 void main() {

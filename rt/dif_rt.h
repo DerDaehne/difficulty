@@ -26,6 +26,7 @@
 #include <inttypes.h>
 #include <limits.h>
 #include <math.h>
+#include <netdb.h>
 #include <poll.h>
 #include <setjmp.h>
 #include <stdarg.h>
@@ -38,6 +39,7 @@
 #include <signal.h>
 #include <sys/ioctl.h>
 #include <sys/resource.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -2899,6 +2901,137 @@ DIF_FN(bool, dif_os_process_run, (const dif_list *args, dif_str input, int64_t l
     sigaction(SIGPIPE, &old_pipe, NULL);
     sigaction(SIGCHLD, &old_child, NULL);
     return ok;
+}
+
+// ---- connections, only for std/http.dif ----
+// The library passes a connection on as a number. Every call ends at `end`, a time of
+// `dif_monotonic`; ETIMEDOUT comes from here only when that time is over.
+
+// Waits until there is something to do. Returns 0 or an errno.
+DIF_FN(int, dif_net_poll, (struct pollfd *w, int n, int64_t until)) {
+    int64_t left = until - dif_monotonic();
+    if (left <= 0) return ETIMEDOUT;
+    int64_t ms = (left - 1) / 1000000 + 1;
+    return poll(w, (nfds_t)n, ms > INT_MAX ? INT_MAX : (int)ms) < 0 && errno != EINTR ? errno : 0;
+}
+// Starts to connect without waiting. Returns 0 or an errno; *fd is then -1.
+DIF_FN(int, dif_net_start, (const struct addrinfo *a, int *fd)) {
+    *fd = dif_high_fd(socket(a->ai_family, a->ai_socktype, a->ai_protocol));
+    if (*fd < 0) return errno;
+    int err = fcntl(*fd, F_SETFL, O_NONBLOCK) != 0 || connect(*fd, a->ai_addr, a->ai_addrlen) != 0 ? errno : 0;
+    if (err == 0 || err == EINPROGRESS || err == EINTR) return 0;
+    dif_drop_fd(fd);
+    return err;
+}
+// Takes the first of the started connections that stands; drops those that failed.
+DIF_FN(int, dif_net_pick, (struct pollfd *w, int *n, int *err)) {
+    for (int i = *n - 1; i >= 0; i--) {
+        if (!w[i].revents) continue;
+        int state = 0;
+        socklen_t size = sizeof state;
+        if (getsockopt(w[i].fd, SOL_SOCKET, SO_ERROR, &state, &size) != 0) state = errno;
+        int fd = w[i].fd;
+        w[i] = w[--*n];
+        if (!state) return fd;
+        *err = state;
+        close(fd);
+    }
+    return -1;
+}
+// A name can have several addresses and the first ones may be dead: the next one starts when one
+// fails, or after a quarter of a second beside those that still wait (RFC 8305). The first that
+// stands wins. Returns 0 or an errno.
+DIF_FN(int, dif_net_race, (const struct addrinfo *a, int64_t end, int *fd)) {
+    enum { AT_ONCE = 8 };
+    struct pollfd w[AT_ONCE];
+    int n = 0, err = ECONNREFUSED;
+    int64_t next = 0;
+    *fd = -1;
+    while (*fd < 0 && (a || n > 0)) {
+        int64_t now = dif_monotonic();
+        if (now >= end) {
+            err = ETIMEDOUT;
+            break;
+        }
+        if (a && n < AT_ONCE && (n == 0 || now >= next)) {
+            w[n] = (struct pollfd){-1, POLLOUT, 0};
+            int failed = dif_net_start(a, &w[n].fd);
+            if (failed) err = failed;
+            else n++;
+            a = a->ai_next;
+            next = now + 250000000;
+            continue;
+        }
+        bool one_more = a && n < AT_ONCE && next < end;
+        for (int i = 0; i < n; i++) w[i].revents = 0;
+        int failed = dif_net_poll(w, n, one_more ? next : end);
+        if (failed && failed != ETIMEDOUT) {
+            err = failed;
+            break;
+        }
+        *fd = dif_net_pick(w, &n, &err);
+    }
+    for (int i = 0; i < n; i++) close(w[i].fd);
+    return *fd < 0 ? err : 0;
+}
+// *out is the connection. DIF_IO_NOTFOUND: nobody has this name. The system looks the name up in
+// its own time (usually up to 10 seconds without an answer), no program can shorten that.
+DIF_FN(bool, dif_os_net_open, (dif_str host, int64_t port, int64_t end, int64_t *out, dif_ioerr *e)) {
+    struct addrinfo wanted, *list = NULL;
+    memset(&wanted, 0, sizeof wanted);
+    wanted.ai_socktype = SOCK_STREAM;
+    char service[24], *name = dif_cpath(host);
+    if (!name) return dif_ioerr_errno(e, host, EINVAL), false;
+    snprintf(service, sizeof service, "%" PRId64, port);
+    dif_flush();
+    int failed = getaddrinfo(name, service, &wanted, &list);
+    free(name);
+    if (failed == EAI_AGAIN || failed == EAI_FAIL || failed == EAI_MEMORY || failed == EAI_SYSTEM)
+        return dif_ioerr_set(e, DIF_IO_OTHER, host, gai_strerror(failed)), false;
+    if (failed) return dif_ioerr_set(e, DIF_IO_NOTFOUND, host, NULL), false;
+    int fd, err = dif_net_race(list, end, &fd);
+    freeaddrinfo(list);
+    if (err) return dif_ioerr_set(e, DIF_IO_OTHER, host, strerror(err)), false;
+    *out = fd;
+    return true;
+}
+DIF_FN(bool, dif_net_again, (int err)) { return err == EAGAIN || err == EWOULDBLOCK || err == EINTR; }
+// The bytes that are there, at least one; an empty list when the other side has ended.
+DIF_FN(bool, dif_os_net_read, (int64_t line, int64_t end, dif_list **out, dif_ioerr *e)) {
+    char part[65536];
+    ssize_t n = 0;
+    int err;
+    do {
+        struct pollfd w = {(int)line, POLLIN, 0};
+        err = dif_net_poll(&w, 1, end);
+        if (err) break;
+        n = recv((int)line, part, sizeof part, 0);
+        err = n < 0 ? errno : 0;
+    } while (dif_net_again(err));
+    if (err) return dif_ioerr_set(e, DIF_IO_OTHER, DIF_EMPTY, strerror(err)), false;
+    *out = dif_list_from(&dif_ty_u8, part, n);
+    return true;
+}
+// Writes everything. A connection that the other side has closed is an error, no signal.
+DIF_FN(bool, dif_os_net_write, (int64_t line, dif_str text, int64_t end, dif_ioerr *e)) {
+    for (int64_t at = 0; at < text.n;) {
+        struct pollfd w = {(int)line, POLLOUT, 0};
+        int err = dif_net_poll(&w, 1, end);
+        ssize_t n = err ? 0 : send((int)line, text.p + at, (size_t)(text.n - at), MSG_NOSIGNAL);
+        if (n < 0 && !dif_net_again(errno)) err = errno;
+        if (err) return dif_ioerr_set(e, DIF_IO_OTHER, DIF_EMPTY, strerror(err)), false;
+        if (n > 0) at += n;
+    }
+    return true;
+}
+DIF_FN(void, dif_os_net_close, (int64_t line)) { close((int)line); }
+// The bytes as a text, if they are UTF-8.
+DIF_FN(bool, dif_os_net_text, (const dif_list *bytes, dif_str *out, dif_ioerr *e)) {
+    const char *p = dif_list_data(bytes);
+    int64_t n = dif_list_len(bytes);
+    if (!dif_utf8_valid(p, n)) return dif_ioerr_set(e, DIF_IO_INVALID_UTF8, DIF_EMPTY, NULL), false;
+    *out = dif_str_new(p, n);
+    return true;
 }
 
 #endif // DIF_RT_H

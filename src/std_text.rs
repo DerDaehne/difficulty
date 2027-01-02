@@ -14,6 +14,7 @@ pub(crate) const TEXTS: &[(&str, &str)] = &[
     ("cli", include_str!("../std/cli.dif")),
     ("csv", include_str!("../std/csv.dif")),
     ("fs", include_str!("../std/fs.dif")),
+    ("http", include_str!("../std/http.dif")),
     ("io", include_str!("../std/io.dif")),
     ("json", include_str!("../std/json.dif")),
     ("math", include_str!("../std/math.dif")),
@@ -27,7 +28,7 @@ pub(crate) const TEXTS: &[(&str, &str)] = &[
 /// the program like a module of the program, so it may declare types too. A file may use only
 /// those behind it.
 pub(crate) const WHOLE: &[&str] = &[
-    "cli", "csv", "fs", "json", "math", "process", "random", "time", "secret",
+    "cli", "csv", "fs", "http", "json", "math", "process", "random", "time", "secret",
 ];
 
 pub(crate) fn is_whole(module: &str) -> bool {

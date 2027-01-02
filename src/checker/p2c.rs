@@ -8,7 +8,8 @@ use missing::interpolatable;
 
 /// The standard modules (R16).
 pub const STD_MODULES: &[&str] = &[
-    "c", "cli", "csv", "fs", "io", "json", "math", "os", "process", "random", "secret", "time",
+    "c", "cli", "csv", "fs", "http", "io", "json", "math", "os", "process", "random", "secret",
+    "time",
 ];
 
 /// Signature of a builtin method or function (§4).
@@ -664,6 +665,14 @@ impl<'a> Checker<'a> {
 
     /// The hint for a value of the wrong number type: the conversion (R31).
     pub(super) fn conv_hint(&self, want: Ty, got: Ty, e: &Expr) -> Option<String> {
+        let inner = match want {
+            Ty::Opt(i) => self.opts[i as usize],
+            t => t,
+        };
+        if got == Ty::Str && self.is_secret(inner) {
+            let module = self.secret_module();
+            return Some(format!("{module}.Text{{plain: {}}}", self.text(e)));
+        }
         let ok = (want.is_int() && (got.is_number() || got == Ty::Rune))
             || (want.is_float() && got.is_int())
             || (want == Ty::Rune && got.is_int())
@@ -1550,6 +1559,21 @@ impl<'a> Checker<'a> {
                 let texts = self.list(st);
                 Some((vec![texts, st, int], self.res(texts, io_err), true))
             }
+            ("os", "net_open") if self.in_library() => {
+                Some((vec![st, int, int], self.res(int, io_err), true))
+            }
+            ("os", "net_read") if self.in_library() => {
+                let bytes = self.list(Ty::Num(Num::U8));
+                Some((vec![int, int], self.res(bytes, io_err), true))
+            }
+            ("os", "net_write") if self.in_library() => {
+                Some((vec![int, st, int], self.res(Ty::Void, io_err), true))
+            }
+            ("os", "net_close") if self.in_library() => Some((vec![int], Ty::Void, true)),
+            ("os", "net_text") if self.in_library() => {
+                let bytes = self.list(Ty::Num(Num::U8));
+                Some((vec![bytes], self.res(st, io_err), false))
+            }
             _ => {
                 for a in args {
                     self.rvalue(a);
@@ -1606,12 +1630,16 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `process.run(args, limit: 5)` stops the program after 5 nanoseconds.
+    /// `process.run(args, limit: 5)` stops the program after 5 nanoseconds, `http.get(url, limit: 5)`
+    /// the request.
     pub(super) fn limit_unit(&mut self, id: usize, value: &'a Expr) {
         let file = &self.whole.files.list[self.module_at(self.fns[id].decl.pos)];
-        if file.std == Some("process") {
-            self.time_unit("R29.limit_unit", value, "`limit` stops the program at once");
-        }
+        let effect = match file.std {
+            Some("process") => "`limit` stops the program at once",
+            Some("http") => "`limit` ends the request at once",
+            _ => return,
+        };
+        self.time_unit("R29.limit_unit", value, effect);
     }
 
     /// `mode: 644` has the bits of 0o1204. Three or four digits that an octal number may have are

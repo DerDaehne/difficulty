@@ -1,0 +1,694 @@
+// Gets data from the web and sends it. This version speaks only http: an address with https:// gives
+// the error `Insecure`, and nothing is sent.
+//
+// The place says what comes back: a `str` is the text of the answer, an `http.Response` has the
+// status and the headers too, every other type is read from JSON.
+//
+// Nothing waits for ever: a request ends after 30 seconds unless its `limit` says otherwise. A status
+// of 400 and above is an error, not an answer. Redirects are followed, except where a secret could
+// reach another server: with headers, a token, a body or a password in the address.
+//
+// ```dif
+// use std.http
+// use std.secret
+//
+// struct Weather {
+// 	f64 temperature
+// }
+//
+// f64|http.Err temperature(str server) {
+// 	Weather now = try http.get("{server}/weather")
+// 	return now.temperature
+// }
+//
+// // `post` sends a str as it is and every other value as JSON.
+// str|http.Err report(str server, Weather weather, secret.Text key) {
+// 	return try http.post("{server}/reports", weather, token: key, limit: 5s)
+// }
+//
+// void main() {
+// 	print(temperature("example.com") ?? -1.0) // -1
+// 	secret.Text key = secret.Text{plain: "only-for-tests"}
+// 	str answer = switch report("example.com", Weather{temperature: 21.5}, key) {
+// 	case ok text: text
+// 	case err Status(_, response): "refused with status {response.status}"
+// 	case err e: e.text()
+// 	}
+// 	print(answer) // cannot send the request: the address lacks http:// or https://
+// }
+// ```
+
+use std.io
+use std.json
+use std.os
+use std.secret
+use std.time
+
+// What the server answered.
+pub struct Response {
+	int status
+	// The names are in small letters. Values of a name that comes twice stand behind each other,
+	// with `, ` between them, those of `set-cookie` with a line end.
+	map[str]str headers
+	str body
+}
+
+// Why there is no answer, or not the one that was asked for. `host` is the server, with its port
+// if the address names one.
+pub enum Err {
+	// nothing was sent: the address, a header, the token or the method is wrong
+	BadRequest(str reason)
+	UnknownHost(str host)
+	// nobody listens there, or the server cannot be reached
+	NoConnection(str host)
+	// no whole answer within `limit`
+	TimedOut(str host)
+	// no safe connection: nothing was sent
+	Insecure(str host, str reason)
+	// the server answered with 400 or above; its text is `response.body`
+	Status(str host, Response response)
+	// the server points to `target`, and that is not followed; empty if it names none
+	Redirected(str host, str target)
+	// more than `max_size` bytes
+	TooLarge(str host, int max_size)
+	InvalidUtf8(str host)
+	// the answer is not the JSON that was asked for
+	BadJson(str host, json.Err error)
+	// the connection broke, or the answer is not right HTTP
+	Other(str host, str reason)
+}
+
+// Gets what is at the address: `str page = try http.get(url)`, `Weather now = try http.get(url)`.
+// `token` goes into the header `authorization: Bearer …`. `limit` is the longest time for
+// everything, `max_size` the most bytes of an answer. A `limit` or `max_size` of 0 or less aborts.
+pub T|Err get[T](
+	str url,
+	map[str]str headers = {},
+	?secret.Text token = none,
+	int limit = 30s,
+	int max_size = 50_000_000,
+) {
+	Request request = Request{method: "GET", url, headers, token, limit, max_size}
+	return answered(try request.send(), url)
+}
+
+// Sends the value and gives the answer: `Answer a = try http.post(url, question)`. A str goes as
+// `text/plain`, every other value as JSON; a header `content-type` overrules the name of the kind.
+pub T|Err post[T, V](
+	str url,
+	V value,
+	map[str]str headers = {},
+	?secret.Text token = none,
+	int limit = 30s,
+	int max_size = 50_000_000,
+) {
+	Content content = content_of(value)
+	Request request = Request{method: "POST", url, headers, content, token, limit, max_size}
+	return answered(try request.send(), url)
+}
+
+// The same with any other method: `str _ = try http.send("DELETE", url)`. The body is a text; for
+// JSON write `body: json.encode(value)` and the header `content-type`.
+pub T|Err send[T](
+	str method,
+	str url,
+	str body = "",
+	map[str]str headers = {},
+	?secret.Text token = none,
+	int limit = 30s,
+	int max_size = 50_000_000,
+) {
+	Content content = Content{kind: if body == "": "" else: PLAIN, text: body}
+	Request request = Request{method, url, headers, content, token, limit, max_size}
+	return answered(try request.send(), url)
+}
+
+// The error as a sentence for the user; never with headers, a body, a token or more of the address
+// than the server, they may be secret.
+str Err.text(): switch self {
+case BadRequest(reason): "cannot send the request: {reason}"
+case UnknownHost(host): "there is no server {host}"
+case NoConnection(host): "no connection to {host}"
+case TimedOut(host): "{host} did not answer in time"
+case Insecure(host, reason): "no safe connection to {host}: {reason}"
+case Status(host, response): "{host} answered with status {response.status}"
+case Redirected(host, target):
+	str to = if target == "": "another address" else: server_of(target)
+	"{host} sends the request on to {to}, and that is not followed"
+case TooLarge(host, max_size): "the answer of {host} has more than {max_size} bytes"
+case InvalidUtf8(host): "the answer of {host} is not UTF-8"
+case BadJson(host, error):
+	"{host} did not send the expected JSON: see line {error.line}, column {error.column} of its answer"
+case Other(host, reason): "no answer from {host}: {reason}"
+}
+
+// ---- what the place and the value decide ----
+
+// The compiler writes this function for each `T`: a str, a `Response`, or JSON with `from_json`.
+T|Err answered[T](Response response, str url): from_json(response, url)
+
+T|Err from_json[T](Response response, str url) {
+	T|json.Err value = json.decode(response.body)
+	return switch value {
+	case ok answer: answer
+	case err e: err BadJson(server_of(url), e)
+	}
+}
+
+// The body of a request. Without a `kind` there is no header `content-type`.
+struct Content {
+	str kind = ""
+	str text = ""
+}
+
+const str PLAIN = "text/plain; charset=utf-8"
+
+// The compiler writes this function for each `T`: a str is a plain text.
+Content content_of[T](T value): json_content(value)
+
+Content json_content[T](T value): Content{kind: "application/json", text: json.encode(value)}
+
+// ---- one request, with its redirects ----
+
+const int MAX_REDIRECTS = 10
+
+struct Request {
+	str method
+	str url
+	map[str]str headers
+	Content content = Content{}
+	?secret.Text token
+	int limit
+	int max_size
+}
+
+Response|Err Request.send() {
+	if self.limit <= 0: os.panic("a limit of {self.limit} nanoseconds is not more than 0")
+	if self.max_size <= 0: os.panic("a max_size of {self.max_size} bytes is not more than 0")
+	// one end for all connections and redirects together
+	int end = time.ticks() + self.limit.min(LONGEST)
+	?str mistake = self.mistake()
+	if mistake != none: return err BadRequest(mistake ?? "")
+	Request step = self
+	for int _ in range(MAX_REDIRECTS) {
+		Response|Err answer = exchange(step, end)
+		?str target = self.target_to_follow(step.url, answer)
+		if target == none: return answer
+		step.url = target ?? ""
+	}
+	return exchange(step, end)
+}
+
+// So that no sum of times overflows: about 100 years.
+const int LONGEST = 36_500d
+
+// Headers, a token, a body and a password may be secret: they only go where the program sends them.
+?str Request.target_to_follow(str from, Response|Err answer) {
+	bool open = self.headers.len() == 0 && self.token == none && self.content.text == ""
+	if self.method != "GET" || !open || authority_of(self.url).contains("@"): return none
+	switch answer {
+	case err Redirected(_, target):
+		bool less_safe = is_https(from) && !is_https(target)
+		switch address_of(target) {
+		case ok _: return if less_safe: none else: target
+		case err _: return none
+		}
+	default: return none
+	}
+}
+
+// What the module writes itself: another value could give the request a second meaning.
+const []str OWN_HEADERS = [
+	"connection",
+	"content-length",
+	"expect",
+	"host",
+	"te",
+	"trailer",
+	"transfer-encoding",
+	"upgrade",
+]
+
+// What is wrong with the request, never with a value of it.
+?str Request.mistake() {
+	if !is_token(self.method): return "the method is not one word"
+	if self.method == "HEAD" && self.content.text != "": return "HEAD takes no body"
+	for str name, str value in self.headers {
+		if !is_token(name): return "the name of a header is empty or has a character that it cannot have"
+		if OWN_HEADERS.contains(name.lower()): return "the header `{name}` is written by std.http itself"
+		if !is_header_value(value) {
+			return "the header `{name}` has a line break or another control character"
+		}
+	}
+	str token = (self.token ?? secret.Text{plain: "none"}).plain
+	if token == "" || !token.runes().all(rune c: '!' <= c <= '~') {
+		return "the token is empty or has a blank, a line break or a character outside of ASCII"
+	}
+	int ways = 0
+	if self.token != none: ways += 1
+	if self.has_header("authorization"): ways += 1
+	if authority_of(self.url).contains("@"): ways += 1
+	return if ways > 1 {
+		"give only one: a token, a password in the address or the header `authorization`"
+	} else {
+		none
+	}
+}
+
+bool Request.has_header(str name): self.headers.keys().any(str key: key.lower() == name)
+
+bool is_control(rune c): c < ' ' || '\u{7F}' <= c <= '\u{9F}'
+
+bool is_header_value(str value): !value.runes().any(rune c: is_control(c) && c != '\t')
+
+// The names of headers and methods in HTTP.
+bool is_token(str name) {
+	return name != "" && name.runes().all(rune c {
+		return '!' <= c <= '~' && !"\"(),/:;<=>?@[\\]\{\}".contains(str(c))
+	})
+}
+
+// ---- addresses ----
+
+struct Address {
+	bool secure
+	// as the header `host` has it: with the port if the address names one
+	str server
+	// what the system looks up, without the brackets of an IPv6 address
+	str host
+	int port
+	// path and query
+	str target
+	// what stands before the `@`
+	str login
+}
+
+bool is_https(str url): url.lower().starts_with("https://")
+
+// Everything between `://` and the path.
+str authority_of(str url) {
+	str rest = url.slice((url.find("://") ?? -3) + 3)
+	for str end in ["/", "?", "#"]: rest = rest.split(end)[0]
+	return rest
+}
+
+// The server and port, without the user and password in front of them.
+str server_of(str url): authority_of(url).split("@").last() ?? ""
+
+Address|Err address_of(str url) {
+	bool secure = is_https(url)
+	if !secure && !url.lower().starts_with("http://") {
+		return err BadRequest("the address lacks http:// or https://")
+	}
+	if url.runes().any(rune c: c == ' ' || is_control(c)) {
+		return err BadRequest("the address has a blank or a control character, write a blank as %20")
+	}
+	str authority = authority_of(url)
+	str server = server_of(url)
+	str target = url.slice((url.find("://") ?? 0) + 3 + authority.len()).split("#")[0]
+	[]str place = try host_and_port(server)
+	int port = if secure: 443 else: 80
+	if place.len() == 2: port = number(place[1]) ?? 0
+	if !(1 <= port <= 65_535) {
+		return err BadRequest("the port in the address is no number from 1 to 65535")
+	}
+	return Address{
+		secure,
+		server,
+		host: place[0],
+		port,
+		target: with_escapes(if target.starts_with("/"): target else: "/" + target),
+		login: authority.slice(0, authority.len() - server.len()),
+	}
+}
+
+// The host, and the port behind it if there is one.
+[]str|Err host_and_port(str server) {
+	if server == "": return err BadRequest("the address names no server")
+	if server.starts_with("[") {
+		[]str parts = server.slice(1).split_once("]") ?? ["", ""]
+		bool right = parts[0].contains(":") && parts[0].runes().all(rune c {
+			return hex_digit(c) != none || c == ':' || c == '.'
+		})
+		if !right || !(parts[1] == "" || parts[1].starts_with(":")) {
+			return err BadRequest("the IPv6 address in the brackets is malformed")
+		}
+		return if parts[1] == "": [parts[0]] else: [parts[0], parts[1].slice(1)]
+	}
+	[]str parts = server.split(":")
+	if parts.len() > 2: return err BadRequest("an IPv6 address stands in brackets, like http://[::1]/")
+	if parts[0].runes().any(rune c: c > '~') {
+		return err BadRequest("the name of the server has letters outside of ASCII, write its form with xn--")
+	}
+	bool right = parts[0] != "" && parts[0].runes().all(rune c {
+		return 'a' <= c <= 'z' || 'A' <= c <= 'Z' || '0' <= c <= '9' || ".-_".contains(str(c))
+	})
+	return if right {
+		parts
+	} else {
+		err BadRequest("the name of the server has a character that it cannot have")
+	}
+}
+
+// Characters outside of ASCII as the bytes of their UTF-8, each as `%C3`. They can mean nothing
+// else; a `%` stays, it is an escape already.
+str with_escapes(str target) {
+	str escaped = ""
+	for rune c in target.runes() {
+		if c <= '~' {
+			escaped += str(c)
+			continue
+		}
+		for int byte in utf8(c): escaped += "%{HEX_DIGITS[byte / 16]}{HEX_DIGITS[byte % 16]}"
+	}
+	return escaped
+}
+
+const str HEX_DIGITS = "0123456789ABCDEF"
+
+[]int utf8(rune c) {
+	int n = int(c)
+	if n < 0x80: return [n]
+	if n < 0x800: return [0xC0 | n >> 6, 0x80 | n & 0x3F]
+	if n < 0x10000: return [0xE0 | n >> 12, 0x80 | n >> 6 & 0x3F, 0x80 | n & 0x3F]
+	return [0xF0 | n >> 18, 0x80 | n >> 12 & 0x3F, 0x80 | n >> 6 & 0x3F, 0x80 | n & 0x3F]
+}
+
+?int hex_digit(rune c) {
+	if '0' <= c <= '9': return int(c) - int('0')
+	if 'a' <= c <= 'f': return int(c) - int('a') + 10
+	if 'A' <= c <= 'F': return int(c) - int('A') + 10
+	return none
+}
+
+// Only digits: `parse_int` takes a sign too.
+?int number(str digits) {
+	return if digits.runes().all(rune c: '0' <= c <= '9'): digits.parse_int() else: none
+}
+
+// The address that `location` means, seen from the page `from`.
+str resolved(str from, str location) {
+	str first = location.split("?")[0].split("#")[0].split("/")[0]
+	if first.contains(":"): return location
+	str scheme = from.slice(0, (from.find("://") ?? 0) + 3)
+	if location.starts_with("//"): return scheme + location.slice(2)
+	str root = scheme + authority_of(from)
+	if location.starts_with("/"): return root + location
+	str path = from.slice(root.len()).split("#")[0].split("?")[0]
+	if first == "": return root + path + location
+	[]str folders = path.split("/")
+	_ = folders.pop()
+	[]str parts = location.split_once("?") ?? [location]
+	parts[0] = without_dots(folders.join("/") + "/" + parts[0])
+	return root + parts.join("?")
+}
+
+// `/a/b/../c` is `/a/c`.
+str without_dots(str path) {
+	[]str kept = []
+	[]str parts = path.split("/")
+	for int i, str part in parts {
+		if part == ".." && kept.len() > 1: _ = kept.pop()
+		if part != ".." && part != ".": kept.push(part)
+		if (part == ".." || part == ".") && i == parts.len() - 1: kept.push("")
+	}
+	return kept.join("/")
+}
+
+// ---- one connection ----
+
+Response|Err exchange(Request request, int end) {
+	Address address = try address_of(request.url)
+	str host = address.server
+	str text = try request_text(request, address)
+	if address.secure: return err Insecure(host, "this version of difficulty cannot speak https yet")
+	int connection = switch os.net_open(address.host, address.port, end) {
+	case ok connection: connection
+	case err NotFound: return err UnknownHost(host)
+	case err _: return err(if time.ticks() >= end: TimedOut(host) else: NoConnection(host))
+	}
+	defer os.net_close(connection)
+	// A server may refuse a long body before it has read all of it. So the answer decides, and if
+	// writing failed without one, reading fails too.
+	_ = os.net_write(connection, text, end)
+	Stream stream = Stream{host, connection, end, max_size: request.max_size}
+	Response response = try stream.read_response(request.method == "HEAD")
+	if response.status >= 400: return err Status(host, response)
+	if [301, 302, 303, 307, 308].contains(response.status) {
+		str location = response.headers["location"] ?? ""
+		return err Redirected(host, if location == "": "" else: resolved(request.url, location))
+	}
+	return response
+}
+
+str|Err request_text(Request request, Address address) {
+	[]str lines = ["{request.method} {address.target} HTTP/1.1", "host: {address.server}", "connection: close"]
+	if !request.has_header("user-agent"): lines.push("user-agent: difficulty")
+	if address.login != "": lines.push("authorization: Basic {try basic(address.login)}")
+	if request.token != none {
+		lines.push("authorization: Bearer {(request.token ?? secret.Text{plain: ""}).plain}")
+	}
+	Content content = request.content
+	if content.text != "" || ["POST", "PUT", "PATCH"].contains(request.method) {
+		lines.push("content-length: {content.text.len()}")
+	}
+	if content.kind != "" && !request.has_header("content-type") {
+		lines.push("content-type: {content.kind}")
+	}
+	for str name, str value in request.headers: lines.push("{name}: {value}")
+	return lines.join("\r\n") + "\r\n\r\n" + content.text
+}
+
+// `user:password@` as base64, with its escapes like `%40` read.
+str|Err basic(str login) {
+	str text = login.slice(0, login.len() - 1)
+	if !text.contains(":"): text += ":"
+	[]rune letters = text.runes()
+	[]int bytes = []
+	int i = 0
+	while i < letters.len() {
+		if letters[i] != '%' {
+			for int byte in utf8(letters[i]): bytes.push(byte)
+			i += 1
+			continue
+		}
+		int high = if i + 2 < letters.len(): hex_digit(letters[i + 1]) ?? -1 else: -1
+		int low = if i + 2 < letters.len(): hex_digit(letters[i + 2]) ?? -1 else: -1
+		if high < 0 || low < 0 {
+			return err BadRequest("a % in the user or password stands before two hex digits, write it as %25")
+		}
+		bytes.push(high * 16 + low)
+		i += 3
+	}
+	return base64(bytes)
+}
+
+const str BASE64_DIGITS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+str base64([]int bytes) {
+	str text = ""
+	for int start in range((bytes.len() + 2) / 3) {
+		[]int three = bytes.slice(start * 3, (start * 3 + 3).min(bytes.len()))
+		int filled = three.len()
+		while three.len() < 3: three.push(0)
+		int bits = three[0] << 16 | three[1] << 8 | three[2]
+		for int k in range(4) {
+			text += if k > filled: "=" else: str(BASE64_DIGITS[bits >> (18 - 6 * k) & 63])
+		}
+	}
+	return text
+}
+
+// ---- reading an answer ----
+
+// The most bytes of all lines of an answer around its body, and the most headers.
+const int MAX_HEAD = 200_000
+const int MAX_HEADERS = 1000
+const u8 LINE_FEED = 10
+
+// A connection and what came from it but was not used yet.
+struct Stream {
+	str host
+	int connection
+	int end
+	int max_size
+	[]u8 buffer = []
+	int at = 0
+	int head_left = MAX_HEAD
+}
+
+Err Stream.wrong(str reason): Other(self.host, reason)
+
+// The next bytes; false when the server has closed the connection.
+bool|Err Stream.fill(mut self) {
+	switch os.net_read(self.connection, self.end) {
+	case ok bytes:
+		self.buffer = bytes
+		self.at = 0
+		return bytes.len() > 0
+	case err _:
+		if time.ticks() >= self.end: return err TimedOut(self.host)
+		return err self.wrong("the connection broke before the whole answer was there")
+	}
+}
+
+// The same where more bytes have to come.
+void|Err Stream.need_more(mut self) {
+	if !(try self.fill()) {
+		return err self.wrong("the connection ended before the whole answer was there")
+	}
+}
+
+// The next line without its `\n`; a `\r` stays.
+str|Err Stream.read_line(mut self) {
+	[]u8 line = []
+	while true {
+		if self.at == self.buffer.len(): try self.need_more()
+		u8 next = self.buffer[self.at]
+		self.at += 1
+		self.head_left -= 1
+		if self.head_left < 0: return err self.wrong("its headers have more than {MAX_HEAD} bytes")
+		if next == LINE_FEED: break
+		line.push(next)
+	}
+	return text_of(line, self.host)
+}
+
+str|Err text_of([]u8 bytes, str host): switch os.net_text(bytes) {
+case ok text: text
+case err _: err InvalidUtf8(host)
+}
+
+// A line of the head; here a lone `\n` ends a line too, small servers send that.
+str|Err Stream.read_head_line(mut self) {
+	str line = try self.read_line()
+	return if line.ends_with("\r"): line.slice(0, line.len() - 1) else: line
+}
+
+Response|Err Stream.read_response(mut self, bool only_head) {
+	Response response = try self.read_head()
+	// interim answers like 103 stand before the real one
+	while response.status < 200 {
+		if response.status == 101: return err self.wrong("it changes to another protocol")
+		response = try self.read_head()
+	}
+	if !only_head && response.status != 204 && response.status != 304 {
+		response.body = try self.read_body(response.headers)
+	}
+	return response
+}
+
+// The status and the headers.
+Response|Err Stream.read_head(mut self) {
+	[]str parts = (try self.read_head_line()).split(" ")
+	bool right = ["HTTP/1.0", "HTTP/1.1"].contains(parts[0]) && parts.len() > 1 && parts[1].len() == 3
+	int status = if right: number(parts[1]) ?? 0 else: 0
+	if status < 100: return err self.wrong("the answer is not HTTP/1.1")
+	map[str]str headers = {}
+	str name = ""
+	for int count in range(MAX_HEADERS + 1) {
+		str line = try self.read_head_line()
+		if line == "": return Response{status, headers, body: ""}
+		if !is_header_value(line): break
+		// an old form: a line that begins with a blank goes on with the value before
+		if name != "" && (line.starts_with(" ") || line.starts_with("\t")) {
+			headers[name] = (headers[name] ?? "") + " " + line.trim()
+			continue
+		}
+		[]str header = line.split_once(":") ?? ["", ""]
+		if !is_token(header[0]): break
+		name = header[0].lower()
+		str between = if name == "set-cookie": "\n" else: ", "
+		str value = header[1].trim()
+		headers[name] = if headers.has(name): (headers[name] ?? "") + between + value else: value
+		if count == MAX_HEADERS: return err self.wrong("it has more than {MAX_HEADERS} headers")
+	}
+	return err self.wrong("one of its headers is malformed")
+}
+
+// What the headers say about the end of the body; if two of them could disagree it is an error.
+str|Err Stream.read_body(mut self, map[str]str headers) {
+	str packed = (headers["content-encoding"] ?? "").lower()
+	if packed != "" && packed != "identity" {
+		return err self.wrong("the answer is packed, which was not asked for")
+	}
+	[]u8 body = []
+	?str coding = headers["transfer-encoding"]
+	?str length = headers["content-length"]
+	if coding != none {
+		if length != none: return err self.wrong("it states the length of the answer in two ways")
+		if (coding ?? "").lower() != "chunked" {
+			return err self.wrong("the answer is packed in an unknown way")
+		}
+		try self.read_chunks(mut body)
+	} else if length != none {
+		try self.read_bytes(mut body, try self.stated_length(length ?? ""))
+	} else {
+		try self.read_to_the_end(mut body)
+	}
+	return text_of(body, self.host)
+}
+
+// The same length twice is no contradiction.
+int|Err Stream.stated_length(str text) {
+	[]str all = text.split(",").map(str one: one.trim())
+	bool right = all.all(str one {
+		return one == all[0] && one != "" && one.runes().all(rune c: '0' <= c <= '9')
+	})
+	if !right: return err self.wrong("the length that it states is no number")
+	// a number that no int can hold is too large as well
+	return all[0].parse_int() ?? INT_MAX
+}
+
+const int INT_MAX = 0x7FFF_FFFF_FFFF_FFFF
+
+// Appends `count` bytes to the body.
+void|Err Stream.read_bytes(mut self, mut []u8 body, int count) {
+	if count > self.max_size - body.len(): return err TooLarge(self.host, self.max_size)
+	int missing = count
+	while missing > 0 {
+		if self.at == self.buffer.len(): try self.need_more()
+		int there = missing.min(self.buffer.len() - self.at)
+		for int i in range(self.at, self.at + there): body.push(self.buffer[i])
+		self.at += there
+		missing -= there
+	}
+}
+
+void|Err Stream.read_to_the_end(mut self, mut []u8 body) {
+	bool more = true
+	while more {
+		try self.read_bytes(mut body, self.buffer.len() - self.at)
+		more = try self.fill()
+	}
+}
+
+void|Err Stream.read_chunks(mut self, mut []u8 body) {
+	while true {
+		int size = try self.read_chunk_size()
+		if size == 0: break
+		try self.read_bytes(mut body, size)
+		if (try self.read_line()) != "\r" {
+			return err self.wrong("a part of the answer has the wrong length")
+		}
+		// every part has a byte at least, so `max_size` bounds their number
+		self.head_left = MAX_HEAD
+	}
+	// trailers: headers behind the body, which nobody asked for
+	while (try self.read_line()) != "\r": continue
+}
+
+// `1a3;name=value`: only the number counts.
+int|Err Stream.read_chunk_size(mut self) {
+	str line = try self.read_line()
+	str digits = line.split(";")[0].trim_end()
+	// 15 digits are more than any `max_size` and still fit into an int
+	bool right = line.ends_with("\r") && 1 <= digits.len() <= 15
+	int size = 0
+	for rune c in digits.runes() {
+		int digit = hex_digit(c) ?? -1
+		if digit < 0 || !right: return err self.wrong("the length of a part is no number")
+		size = size * 16 + digit
+	}
+	return if right: size else: err self.wrong("the length of a part is no number")
+}

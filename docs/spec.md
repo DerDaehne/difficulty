@@ -2144,7 +2144,7 @@ Teil 2b legt fest:
 - **`a ?? b`** ist `a`, wenn `a` einen Wert hat, sonst `b`; `a` ist ein `?T` oder `T|E`, `b` und das Ergebnis sind `T`. `b` wird nur ausgewertet, wenn es gebraucht wird. `??` bindet am schwächsten und ist rechtsassoziativ: `a ?? b ?? c` ist `a ?? (b ?? c)`. Ist `a` weder `?T` noch `T|E`, ist es `R12` am `??`, Meldung `` `??` needs a ?T or T|E on the left, found int ``, Hinweis `remove the ?? and its default`. Ein `b` anderen Typs ist `R8`. Ein generischer Aufruf als `a` bekommt die Stelle von `a ?? b` wie hinter `try` (`[]User us = decode(s) ?? []`); ob er ein `?T` oder `T|E` gibt, sagt seine Signatur, und `b` legt für ihn nichts fest.
 - **`try` an einer Schleife.** `for T x in try xs` (R11) wendet `try` auf jedes Element einer Folge von Ergebnissen an (Liste `[](T|E)` oder `[](?T)`, `io.lines()`): `x` hat den Typ `T`, ein Element, das ein Fehler oder `none` ist, beendet die Schleife und kehrt aus der Funktion zurück, genau wie `try` an einem Einzelwert. Für Fehlertyp der Funktion, `or` und die Tabelle oben gilt jeweils das Element als `x`; alle Meldungen von `try` stehen unverändert an dem `try` vor der Quelle. Ist die Quelle selbst ein `T|E` oder `?T`, gilt `try` ihr und nicht den Elementen: es wird einmal vor der Schleife ausgewertet (R11, „Ergebnis mit Liste oder Map“). Jede andere Quelle ist `R12`, Meldung `` `try` needs a result of type T|E or ?T, found []int ``, Hinweis `remove try`. Eine Schleife mit `try` darf nur in einer Funktion oder einem `test`-Block stehen (wie `try`).
 - **`void|E main()`** ist neben `void main()` erlaubt; `E` ist jeder Typ; jede andere Form von `main` der Startdatei ist bei `dif run`/`dif build` `R1`, Meldung `` `main` returns …, but must return void or void|E ``. Kommt ein Fehler aus `main` heraus, schreibt das Programm `error: ` und den Text des Fehlers mit einem Zeilenumbruch auf stderr und endet mit Exit-Code 1; was vorher auf stdout stand, bleibt erhalten. Hat `E` eine Methode `str E.text()`, ist der Text ihr Ergebnis, sonst die Textform (R28; ein `str` unverändert, wie bei `print`). Einen Fehler gibt `main` an die Umgebung, ein Panic (R14) endet mit Exit-Code 2.
-- **`str E.text()`** ist eine gewöhnliche Methode (R7), die auch das Programm selbst aufrufen kann; nur das Ende von `main` ruft sie von sich aus auf. Es zählt genau diese Form: ohne Parameter, ohne `mut self`, Ergebnis `str`. Eine Methode `text` mit anderer Signatur bleibt ohne Meldung eine Methode wie jede andere, und am Ende steht die Textform. Eine Methode gehört zu ihrem Typ (R16), darum gilt sie auch für den Typ eines Moduls und für einen generischen Typ. `io.Err` (§4.6), `process.Err` (§4.6e) und `json.Err` (§4.6f) haben sie. Enthält ein Fehler einen anderen, ruft seine Methode dessen `text()` selbst auf; ohne eigene Methode bleibt die ganze Textform, denn der Compiler kennt keinen Satz dafür, ohne zu raten. Bricht `text()` ab, gilt der gewöhnliche Abbruch.
+- **`str E.text()`** ist eine gewöhnliche Methode (R7), die auch das Programm selbst aufrufen kann; nur das Ende von `main` ruft sie von sich aus auf. Es zählt genau diese Form: ohne Parameter, ohne `mut self`, Ergebnis `str`. Eine Methode `text` mit anderer Signatur bleibt ohne Meldung eine Methode wie jede andere, und am Ende steht die Textform. Eine Methode gehört zu ihrem Typ (R16), darum gilt sie auch für den Typ eines Moduls und für einen generischen Typ. `io.Err` (§4.6), `process.Err` (§4.6e), `json.Err` (§4.6f) und `http.Err` (§4.6j) haben sie. Enthält ein Fehler einen anderen, ruft seine Methode dessen `text()` selbst auf; ohne eigene Methode bleibt die ganze Textform, denn der Compiler kennt keinen Satz dafür, ohne zu raten. Bricht `text()` ab, gilt der gewöhnliche Abbruch.
 - **Warum nur dort.** Die Zeile am Ende von `main` liest meist jemand, der das Programm benutzt und nicht schreibt; er braucht einen Satz. `print`, `"{err}"`, `assert` und ein Test, der mit dem Fehler endet, zeigen weiter die Textform: wer einen Fehler sucht, braucht die Variante und ihre Werte, und die Textform bleibt so für jeden Typ dieselbe Regel.
 - `switch` über `T|E` und `?T` steht in R10, Verwendungspflicht in R13, Gleichheit und Textform in R28.
 
@@ -2803,10 +2803,10 @@ use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;
 
 **Standardbibliothek.**
 
-- `use std.io`, `std.os`, `std.cli`, `std.csv`, `std.fs`, `std.json`, `std.math`, `std.process`, `std.random`, `std.secret` und `std.time` machen den Namen `io`, `os`, `cli`, `csv`, `fs`, `json`, `math`, `process`, `random`, `secret` bzw. `time` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.Err`, `io.Err.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.Err` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.Err`; Typen anderer Module der Standardbibliothek schreiben sie ebenso mit dem Namen, den das Programm bindet (`json.Err`, nach `as js` `js.Err`), außer ein eigenes Modul heißt so, dann mit `std.` davor; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `Err`, heißt der Standardtyp in Meldungen `std.io.Err`; in einer Datei mit `use std.io` ist `io.Err` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
-- Ein Modul, das nicht existiert (`use std.net`), ist `R16` am Namen, Meldung `` unknown standard module `net` ``, Hinweis `available: c, cli, csv, fs, io, json, math, os, process, random, secret, time`. Die Platte wird für `std.…` nie gelesen.
-- Ein Teil der Funktionen ist selbst in difficulty geschrieben (`std/*.dif` im Compiler). Das ist nirgends zu sehen: Meldungen stehen am Aufruf, und ein Abbruch in einer solchen Funktion nennt die Stelle, an der das Programm sie aufruft (R14). Ganz so geschrieben sind `std.fs`, `std.json`, `std.math`, `std.process`, `std.random`, `std.secret` und `std.time`: ihre Namen gelten wie die eines eigenen Moduls (`fs.join` ist auch ein Funktionswert, Meldungen nennen den Typ `std.fs.Info`); was sie nicht zeigen, gibt es für ein Programm nicht (`R4`).
-- Die Benutzung von `io.…`, `os.…`, `fs.…`, `json.…`, `math.…`, `process.…`, `random.…`, `secret.…` oder `time.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file` (nach einem Alias `` `io` is imported as `sio` ``). `use std.c` bringt nur Typen und keine Funktionen (R17). Ein solcher Name oder `c` als Variable, Parameter oder Funktion ist `R4`, sobald das passende `use std.…` ohne `as` in der Datei steht.
+- `use std.io`, `std.os`, `std.cli`, `std.csv`, `std.fs`, `std.http`, `std.json`, `std.math`, `std.process`, `std.random`, `std.secret` und `std.time` machen den Namen `io`, `os`, `cli`, `csv`, `fs`, `http`, `json`, `math`, `process`, `random`, `secret` bzw. `time` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.Err`, `io.Err.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.Err` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.Err`; Typen anderer Module der Standardbibliothek schreiben sie ebenso mit dem Namen, den das Programm bindet (`json.Err`, nach `as js` `js.Err`), außer ein eigenes Modul heißt so, dann mit `std.` davor; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `Err`, heißt der Standardtyp in Meldungen `std.io.Err`; in einer Datei mit `use std.io` ist `io.Err` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
+- Ein Modul, das nicht existiert (`use std.net`), ist `R16` am Namen, Meldung `` unknown standard module `net` ``, Hinweis `available: c, cli, csv, fs, http, io, json, math, os, process, random, secret, time`. Die Platte wird für `std.…` nie gelesen.
+- Ein Teil der Funktionen ist selbst in difficulty geschrieben (`std/*.dif` im Compiler). Das ist nirgends zu sehen: Meldungen stehen am Aufruf, und ein Abbruch in einer solchen Funktion nennt die Stelle, an der das Programm sie aufruft (R14). Ganz so geschrieben sind `std.fs`, `std.http`, `std.json`, `std.math`, `std.process`, `std.random`, `std.secret` und `std.time`: ihre Namen gelten wie die eines eigenen Moduls (`fs.join` ist auch ein Funktionswert, Meldungen nennen den Typ `std.fs.Info`); was sie nicht zeigen, gibt es für ein Programm nicht (`R4`).
+- Die Benutzung von `io.…`, `os.…`, `fs.…`, `http.…`, `json.…`, `math.…`, `process.…`, `random.…`, `secret.…` oder `time.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file` (nach einem Alias `` `io` is imported as `sio` ``). `use std.c` bringt nur Typen und keine Funktionen (R17). Ein solcher Name oder `c` als Variable, Parameter oder Funktion ist `R4`, sobald das passende `use std.…` ohne `as` in der Datei steht.
 - Die Textform eines Typs aus einem Modul nennt ihn ohne Modul (`Err.NotFound("a.txt")`, R28).
 
 **Laden.**
@@ -5871,6 +5871,86 @@ void main() {
 - Der Speicher wird nicht gelöscht; der Klartext kann in einem Speicherabbild stehen.
 - `==` dauert je nach Text verschieden lange.
 - Die Argumente eines Programms sind für andere Benutzer des Rechners sichtbar, auch die von `process.run`. Ein Geheimnis gehört in die Umgebung, in eine Datei oder in `input: key.plain`.
+
+### 4.6j `http`
+
+`std.http` (R16) holt Daten aus dem Netz und sendet sie, mit HTTP/1.1. Es braucht auf dem Rechner kein Programm und keine Bibliothek. Diese Fassung kann nur `http://`; eine Adresse mit `https://` ist der Fehler `Insecure`, und nichts wird gesendet.
+
+| Name | Bedeutung |
+|---|---|
+| `T\|http.Err http.get[T](str url, …)` | holt, was unter der Adresse steht |
+| `T\|http.Err http.post[T, V](str url, V value, …)` | sendet den Wert und liefert die Antwort |
+| `T\|http.Err http.send[T](str method, str url, str body = "", …)` | dasselbe mit jeder anderen Methode; der Inhalt ist ein Text |
+| `struct Response { int status  map[str]str headers  str body }` | die ganze Antwort |
+| `str http.Err.text()` | der Fehler als Satz |
+
+**Die Stelle entscheidet.** `T` ist der Typ der Stelle: `str` ist der Text der Antwort, `http.Response` die ganze Antwort, jeder andere Typ wird wie von `json.decode` gelesen (§4.6f). Nennt keine Stelle einen Typ, ist das `R27.type_arg_missing`, Meldung `` no place says what `http.get` gives: a text, JSON or the whole answer ``, Hinweis mit der fertigen Zeile (``write `str x = try http.get(url)` for the text, or take a struct for JSON or a `http.Response` ``). Ein `str` als `value` von `post` geht als `text/plain; charset=utf-8`, jeder andere Wert wie von `json.encode` als `application/json`. Was kein JSON ist, ist `R28.no_json_form` am Aufruf.
+
+**Optionen** (R25) aller drei Funktionen:
+
+| Option | Vorgabe | Bedeutung |
+|---|---|---|
+| `map[str]str headers` | `{}` | eigene Kopfzeilen; `content-type` und `user-agent` ersetzen die des Moduls |
+| `?secret.Text token` | `none` | wird `authorization: Bearer …` (§4.6i) |
+| `int limit` | `30s` | die längste Zeit für alles zusammen |
+| `int max_size` | `50_000_000` | die meisten Bytes der Antwort |
+
+0 oder weniger bei `limit` und `max_size` bricht ab. Ein Literal von 1 bis 999 999 als `limit` ist `R29.limit_unit` wie in §4.6e, hier mit dem Ende `` so `limit` ends the request at once ``.
+
+```dif
+use std.http
+
+struct Weather {
+	f64 temperature
+}
+
+f64|http.Err temperature(str server) {
+	Weather now = try http.get("{server}/weather", limit: 5s)
+	return now.temperature
+}
+
+void main() {
+	print(temperature("example.com"))
+	str|http.Err page = http.get("https://example.com/")
+	switch page {
+	case ok text: print(text)
+	case err e: print(e.text())
+	}
+}
+```
+
+```
+err(Err.BadRequest("the address lacks http:// or https://"))
+no safe connection to example.com: this version of difficulty cannot speak https yet
+```
+
+**Fehler.** `host` ist immer der Rechner, mit dem Port, wenn die Adresse einen nennt.
+
+| Variante von `http.Err` | Bedeutung |
+|---|---|
+| `BadRequest(str reason)` | nichts wurde gesendet: Adresse, Kopfzeile, Token oder Methode ist falsch |
+| `UnknownHost(str host)` | der Name existiert nicht |
+| `NoConnection(str host)` | dort antwortet niemand, oder der Name ließ sich nicht nachschlagen |
+| `TimedOut(str host)` | keine ganze Antwort innerhalb von `limit` |
+| `Insecure(str host, str reason)` | keine sichere Verbindung; nichts wurde gesendet |
+| `Status(str host, http.Response response)` | ein Status ab 400 |
+| `Redirected(str host, str target)` | eine Umleitung, der das Modul nicht folgt; `target` ist leer, wenn die Antwort kein Ziel nennt |
+| `TooLarge(str host, int max_size)` | die Antwort hat mehr Bytes |
+| `InvalidUtf8(str host)` | Kopfzeilen oder Inhalt sind kein UTF-8 |
+| `BadJson(str host, json.Err error)` | der Inhalt ist nicht das JSON der Stelle |
+| `Other(str host, str reason)` | die Verbindung brach ab, oder die Antwort ist kein richtiges HTTP |
+
+`text()` nennt nie Kopfzeilen, Inhalt, Token, Passwort oder von einer Adresse mehr als den Rechner. Die Textform des Fehlers (`print(e)`) zeigt dagegen alle seine Werte, auch `response.body` und `target`.
+
+**Frist.** `limit` läuft vom Aufruf bis zum letzten Byte, über Nachschlagen, Verbinden, Senden, Lesen und alle Umleitungen; auch eine Antwort, die Byte für Byte tropft, endet dann. Eine Ausnahme: Das Nachschlagen des Namens macht das System, und kein Programm kann es abbrechen. Antwortet der Namensserver nicht, dauert der Aufruf bis zum Aufgeben des Systems (meist 10 bis 30 Sekunden), auch bei kürzerem `limit`; danach ist das Ergebnis sofort `TimedOut`. Hat ein Name mehrere Adressen, beginnt der Versuch mit der nächsten, sobald einer scheitert, sonst nach 250 ms neben den laufenden; die erste Verbindung, die steht, gilt.
+
+**Umleitungen** (301, 302, 303, 307, 308). Gefolgt wird nur bei `GET` ohne eigene Kopfzeilen, ohne Token, ohne Inhalt und ohne Passwort in der Adresse, höchstens zehnmal und nie von `https` nach `http`. So erreicht kein Geheimnis einen anderen Rechner. Jede andere Umleitung ist `Redirected`.
+
+**Adresse.** `http://[user[:password]@]host[:port][/path][?query][#part]`. Benutzer und Passwort werden zu `authorization: Basic …`, ihre `%XX` sind vorher gelesen; `#part` wird nicht gesendet. Eine IPv6-Adresse steht in `[ ]`. Zeichen außerhalb von ASCII in Pfad und Frageteil gehen als `%XX` ihrer UTF-8-Bytes hinaus, denn etwas anderes können sie nicht bedeuten; im Namen des Rechners sind sie ein Fehler. Ein Leerzeichen ist ein Fehler mit dem Hinweis auf `%20`: meist fehlt dann auch das Escape für `&` oder `#`, oder es ist der Rest einer Zeile. Steuerzeichen sind immer ein Fehler, in Adresse, Kopfzeile, Token und Methode. Token, Passwort in der Adresse und eine eigene Kopfzeile `authorization` schließen einander aus. `connection`, `content-length`, `expect`, `host`, `te`, `trailer`, `transfer-encoding` und `upgrade` schreibt nur das Modul.
+
+**Antwort.** Die Namen der Kopfzeilen stehen in Kleinbuchstaben; Werte eines doppelten Namens stehen mit `, ` hintereinander, die von `set-cookie` mit `\n`. Das Ende des Inhalts sagt `content-length`, `transfer-encoding: chunked` oder, ohne beide, das Ende der Verbindung; nur im letzten Fall kann das Modul einen Abbruch nicht erkennen. Bei `HEAD`, 204 und 304 gibt es keinen Inhalt, Antworten mit 1xx werden überlesen. `Other` sind: beide Längenangaben zugleich, verschiedene oder falsche Längen, ein falscher Teil, ein zu frühes Ende, ein gepackter Inhalt (das Modul verlangt keinen), eine falsche Kopfzeile, mehr als 1000 Kopfzeilen oder 200 000 Bytes davon. Ein kürzerer Text wird nie als ganzer geliefert.
+
+Jede Anfrage öffnet eine eigene Verbindung und schließt sie. Proxys aus der Umgebung gelten nicht.
 
 ### 4.7 Listen mit Funktionsargument (Teil 2d)
 
