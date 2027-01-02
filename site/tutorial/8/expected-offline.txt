@@ -1,6 +1,5 @@
 Rob listens: move 3, charge, say hello, memory, ask why, quit
 > Let me think.
-Air scatters blue light more than red light.
-So blue reaches you from the whole sky.
+I got no answer: no connection to localhost:8643
 > Rob is at 1, battery 9
 > 

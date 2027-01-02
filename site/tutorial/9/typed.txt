@@ -1,3 +1,0 @@
-ask why is the sky blue?
-move 1
-quit

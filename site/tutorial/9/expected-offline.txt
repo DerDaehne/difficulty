@@ -1,5 +1,0 @@
-Rob listens: move 3, charge, say hello, memory, ask why, quit
-> Let me think.
-I got no answer: curl ended with exit code 6: curl: (6) Could not resolve host: nowhere.example
-> Rob is at 1, battery 9
-> 

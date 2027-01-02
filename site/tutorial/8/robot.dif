@@ -1,7 +1,7 @@
+use std.http
 use std.io
-use std.json
 use std.os
-use std.process
+use std.secret
 
 const int FULL = 10
 const str MEMORY_FILE = "memory.txt"
@@ -19,7 +19,7 @@ enum Trouble {
 	NotANumber(str word)
 	Unknown(str word)
 	NoBrain
-	NoAnswer
+	NoAnswer(http.Err reason)
 	UnclearAnswer
 }
 
@@ -40,18 +40,6 @@ struct Choice {
 struct Answer {
 	[]Choice choices
 }
-
-const str ANSWER = `
-	{
-		"object": "chat.completion",
-		"choices": [
-			{
-				"index": 0,
-				"message": {"role": "assistant", "content": "A robot has as many legs as you build."}
-			}
-		]
-	}
-	`
 
 struct Robot {
 	str name
@@ -96,32 +84,10 @@ str|Trouble Robot.obey(mut self, Command command) {
 str|Trouble ask(str question) {
 	str address = try os.env("ROB_ADDRESS") or NoBrain
 	str model = try os.env("ROB_MODEL") or NoBrain
-	str key = os.env("ROB_KEY") ?? ""
+	?secret.Text key = secret.env("ROB_KEY")
 	print("Let me think.")
-	[]str curl = ["curl", "--silent", "--show-error", "--fail", "--config", "-"]
-	str options = curl_options(address, model, key, question)
-	process.Output output = try process.output(curl, input: options, limit: 60s) or NoAnswer
-	return read_answer(output.stdout)
-}
-
-// The key is in here, so this text goes only into the input of curl.
-str curl_options(str address, str model, str key, str question) {
 	Request request = Request{model, messages: [Message{role: "user", content: question}]}
-	[]str lines = [
-		option("url", address),
-		option("header", "Content-Type: application/json"),
-		option("data", json.encode(request)),
-	]
-	if key != "": lines.push(option("header", "Authorization: Bearer {key}"))
-	return lines.join("\n")
-}
-
-// curl reads \" \\ \n between quotes as JSON does, so no value can end its line.
-str option(str name, str value): "{name} = {json.encode(value)}"
-
-// The text inside the JSON that an AI service sends.
-str|Trouble read_answer(str text) {
-	Answer answer = try json.decode(text) or UnclearAnswer
+	Answer answer = try http.post(address, request, token: key, limit: 60s) or NoAnswer
 	Choice first = try answer.choices.first() or UnclearAnswer
 	return plain(first.message.content)
 }
@@ -152,8 +118,17 @@ case LowBattery(needed, left): "That takes {needed}, I have {left}. Please charg
 case NotANumber(word): "How far is \"{word}\"? Give me a number."
 case Unknown(word): "I do not know \"{word}\"."
 case NoBrain: "I have no brain yet. Set ROB_ADDRESS and ROB_MODEL, then start me again."
-case NoAnswer: "I got no answer."
+case NoAnswer(reason): why(reason)
 case UnclearAnswer: "I do not understand what the service sent."
+}
+
+// Why there is no answer, in words that help.
+str why(http.Err reason): switch reason {
+case TimedOut: "I waited a minute, but no answer came."
+case BadJson: "I do not understand what the service sent."
+case Status(_, response):
+	if response.status == 401: "The service does not accept the key in ROB_KEY." else: reason.text()
+default: "I got no answer: {reason.text()}"
 }
 
 // The lines Rob kept; none if he has never run here.
@@ -200,4 +175,14 @@ test "typed words become commands" {
 	assert(try parse("move 3") == Move(3))
 	assert(try parse("say good morning") == Say("good morning"))
 	assert(parse("move far") == err NotANumber("far"))
+}
+
+test "an answer loses its control characters" {
+	assert(plain("red\u{1b}[31m\nend") == "red[31m\nend")
+}
+
+test "a refused key has its own excuse" {
+	http.Response refused = http.Response{status: 401, headers: {}, body: ""}
+	Trouble trouble = NoAnswer(Status("ai.example", refused))
+	assert(trouble.excuse() == "The service does not accept the key in ROB_KEY.")
 }

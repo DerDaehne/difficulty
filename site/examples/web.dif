@@ -1,0 +1,11 @@
+use std.http
+
+struct Robot {
+	str name
+	int battery
+}
+
+void|http.Err main() {
+	Robot rob = try http.get("http://localhost:8642/rob")
+	print("{rob.name} has battery {rob.battery}")
+}

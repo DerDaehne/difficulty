@@ -1,5 +1,7 @@
+use std.http
 use std.io
-use std.json
+use std.os
+use std.secret
 
 const int FULL = 10
 const str MEMORY_FILE = "memory.txt"
@@ -16,12 +18,19 @@ enum Trouble {
 	LowBattery(int needed, int left)
 	NotANumber(str word)
 	Unknown(str word)
+	NoBrain
+	NoAnswer(http.Err reason)
 	UnclearAnswer
 }
 
 struct Message {
 	str role
 	str content
+}
+
+struct Request {
+	str model
+	[]Message messages
 }
 
 struct Choice {
@@ -31,18 +40,6 @@ struct Choice {
 struct Answer {
 	[]Choice choices
 }
-
-const str ANSWER = `
-	{
-		"object": "chat.completion",
-		"choices": [
-			{
-				"index": 0,
-				"message": {"role": "assistant", "content": "A robot has as many legs as you build."}
-			}
-		]
-	}
-	`
 
 struct Robot {
 	str name
@@ -80,16 +77,25 @@ str|Trouble Robot.obey(mut self, Command command) {
 		self.memory.push(text)
 		return text
 	case Memory: return self.recall()
-	case Ask: return read_answer(ANSWER)
+	case Ask(question): return ask(question)
 	}
 }
 
-// The text inside the JSON that an AI service sends.
-str|Trouble read_answer(str text) {
-	Answer answer = try json.decode(text) or UnclearAnswer
+str|Trouble ask(str question) {
+	str address = try os.env("ROB_ADDRESS") or NoBrain
+	str model = try os.env("ROB_MODEL") or NoBrain
+	?secret.Text key = secret.env("ROB_KEY")
+	print("Let me think.")
+	Request request = Request{model, messages: [Message{role: "user", content: question}]}
+	Answer answer = try http.post(address, request, token: key, limit: 60s) or NoAnswer
 	Choice first = try answer.choices.first() or UnclearAnswer
-	return first.message.content
+	return plain(first.message.content)
 }
+
+// Without control characters, which could move the cursor or change the colours of the terminal.
+str plain(str text): text.runes().filter(is_plain).map(rune r: str(r)).join("")
+
+bool is_plain(rune r): r == '\n' || r == '\t' || (r >= ' ' && !('\u{7f}' <= r <= '\u{9f}'))
 
 // parse("move 3") == Move(3)
 Command|Trouble parse(str line) {
@@ -111,6 +117,8 @@ str Trouble.excuse(): switch self {
 case LowBattery(needed, left): "That takes {needed}, I have {left}. Please charge me."
 case NotANumber(word): "How far is \"{word}\"? Give me a number."
 case Unknown(word): "I do not know \"{word}\"."
+case NoBrain: "I have no brain yet. Set ROB_ADDRESS and ROB_MODEL, then start me again."
+case NoAnswer(reason): "I got no answer: {reason.text()}"
 case UnclearAnswer: "I do not understand what the service sent."
 }
 

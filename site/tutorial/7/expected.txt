@@ -1,4 +1,6 @@
 Rob listens: move 3, charge, say hello, memory, ask why, quit
-> A robot has as many legs as you build.
+> Let me think.
+Air scatters blue light more than red light.
+So blue reaches you from the whole sky.
 > Rob is at 1, battery 9
 > 

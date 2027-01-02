@@ -145,7 +145,6 @@ footer .links { margin-top: var(--rk-space-s); }
 @media (min-width: 1240px) {
   .compare { grid-template-columns: repeat(3, 1fr); gap: 0 var(--rk-space-l); }
   .compare > * { display: grid; grid-template-rows: subgrid; grid-row: span 4; align-content: start; }
-  .with { grid-template-columns: repeat(3, 1fr); }
 }
 @media (min-width: 2200px) {
   .features:not(.with) { grid-template-columns: repeat(3, 1fr); }

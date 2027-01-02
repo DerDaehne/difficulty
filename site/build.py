@@ -43,6 +43,7 @@ RUNS = {
     "fix": ("dif fix fix.dif", 0, "fixed 4 in fix.dif"),
     "fixed": ("dif run fix.dif", 0, "battery: 8"),
     "gives": ("dif run gives.dif", 0, "[4, 7]"),
+    "web": ("dif run web.dif", 0, "Rob has battery 7"),
     "robot": ("dif run robot.dif", 0, ROBOT_OUTPUT),
     "build": ("dif build robot.dif -o robot", 0, ""),
     "built": ("./robot", 0, ROBOT_OUTPUT),
@@ -66,6 +67,13 @@ NUMBERS = [
     (False, "21 ms gegen 41 ms = 0,5×"),
 ]
 
+# Starts the stand-in for a service and waits until it listens, at most ten seconds.
+SERVICE = """python3 tutorial/service.py 2> service.log &
+service=$!
+trap 'kill $service' EXIT
+for _ in {1..100}; do (: < /dev/tcp/127.0.0.1/8642) 2> /dev/null && break; sleep 0.1; done
+kill -0 $service || { echo "SERVICE_MISSING: tutorial/service.py does not run; is port 8642 in use?"; cat service.log; exit 1; }"""
+
 LANGUAGES = {".dif": "dif", ".c": "c", ".rs": "rust"}
 
 
@@ -80,7 +88,7 @@ def arguments():
 
 def run_examples(work, wrapper):
     """Runs all commands in one shell, so that a wrapper starts only once."""
-    script = ['cd "$(dirname "$0")"', 'export PATH="$PWD:$PATH" TMPDIR="$PWD" CC=gcc']
+    script = ['cd "$(dirname "$0")"', 'export PATH="$PWD:$PATH" TMPDIR="$PWD" CC=gcc', SERVICE]
     for name, (command, _, _) in RUNS.items():
         script.append(f"{command} > {name}.stdout 2>&1 < /dev/null; echo $? > {name}.status")
     script += tutorial.prepare(work)
