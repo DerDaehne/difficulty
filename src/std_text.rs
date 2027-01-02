@@ -140,7 +140,6 @@ pub(crate) fn start(d: &Decl) -> u32 {
         Decl::Const(v) => v.ty.pos,
         Decl::Struct(s) => s.pos,
         Decl::Enum(e) => e.pos,
-        Decl::Typedef(t) => t.ty.pos,
         Decl::Test(t) => t.pos,
         Decl::Use(u) => u.pos,
     };

@@ -6,7 +6,7 @@ endif
 syn sync fromstart
 
 syn keyword difKeyword const struct enum if else while for in break continue return
-syn keyword difKeyword switch case default try or mut pub test extern void self defer typedef
+syn keyword difKeyword switch case default try or mut pub test extern void self defer
 syn keyword difKeyword use nextgroup=difUsePath skipwhite
 syn keyword difBoolean true false
 syn keyword difConstant none some ok err

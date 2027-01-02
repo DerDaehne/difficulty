@@ -1,4 +1,4 @@
-// expect: error[S1] 2:17
+// expect: error[R2] 2:1
 typedef []T List[T]
 
 void main() {

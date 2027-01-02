@@ -5,7 +5,7 @@
 ; ---- words ----
 
 [
-	"const" "struct" "enum" "typedef" "test" "use" "as" "pub" "extern"
+	"const" "struct" "enum" "test" "use" "as" "pub" "extern"
 	"if" "else" "while" "for" "in" "switch" "case" "default"
 	(break_statement) (continue_statement) "return" "defer" "try" "or"
 	"mut" "void"

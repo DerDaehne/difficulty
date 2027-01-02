@@ -109,7 +109,7 @@ impl Same {
                 defaults.for_each(|e| self.expr(e));
             }
             Decl::Test(t) => self.block(&mut t.body),
-            Decl::Enum(_) | Decl::Use(_) | Decl::Typedef(_) => {}
+            Decl::Enum(_) | Decl::Use(_) => {}
         }
     }
 

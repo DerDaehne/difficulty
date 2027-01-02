@@ -46,7 +46,7 @@ fn ids_in_sources() -> BTreeSet<String> {
         "lib",
         "checker/modules",
         "checker/options",
-        "checker/typedef",
+        "second_name",
         "checker/extern_fn",
         "parser/extern_block",
         "parser/short",

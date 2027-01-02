@@ -1,17 +1,15 @@
-typedef int(int) Fn
-
 struct Step {
-	Fn run
+	int(int) run
 }
 
 int twice(int n): n * 2
 
-Fn pick(): twice
+int(int) pick(): twice
 
 void main() {
 	[]int xs = [1, 2]
-	[]Fn fs = [twice]
-	?Fn o = none
+	[](int(int)) fs = [twice]
+	?(int(int)) o = none
 	print(xs.map(fs[0]))
 	print(xs.map(Step{run: twice}.run))
 	print(xs.map(pick()))

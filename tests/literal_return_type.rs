@@ -12,8 +12,6 @@ const LONG_LITERAL: &str = "R26.literal_return_type";
 
 const HEAD: &str = "enum Seat { Free, Held(int n) }
 
-typedef f64(int) Rate
-
 struct Button {
 	void(mut int) click
 }
@@ -293,15 +291,15 @@ fn a_literal_in_generic_text_is_judged_for_all_instances_together() {
 #[test]
 fn only_the_types_that_can_go_together_are_errors() {
     let pair = |outer: &str| {
-        format!("print([1].map({outer} {{ return f64(int b) {{ return 1 }} }})[0](2))\n")
+        format!("print([1].map({outer} {{ return [f64(int b) {{ return 1 }}] }})[0][0](2))\n")
     };
-    let one = program(&pair("Rate(int a)"));
+    let one = program(&pair("[](f64(int))(int a)"));
     let found = fixable(&one);
     assert_eq!(ids(&found), [LONG_LITERAL]);
-    assert!(found[0].msg.contains("`Rate`"), "{:?}", found[0]);
+    assert!(found[0].msg.contains("`[](f64(int))`"), "{:?}", found[0]);
     assert_eq!(after_fix(&one), (program(&pair("int a")), 1));
     assert_eq!(
-        after_fix(&program(&pair("Rate(int a)").repeat(40))),
+        after_fix(&program(&pair("[](f64(int))(int a)").repeat(40))),
         (program(&pair("int a").repeat(40)), 40)
     );
 }
@@ -532,8 +530,8 @@ fn the_hint_shows_a_block_for_a_long_and_for_a_nested_body() {
 /// The program without the types is one with new texts of its modules, too.
 #[test]
 fn the_types_of_a_module_go_only_as_far_as_they_can() {
-    let lib = "pub typedef f64(int) Rate\n\npub []Rate rates([]int xs) {\n\treturn xs.map(Rate(int a) { return f64(int b) { return 1 } })\n}\n";
-    let main = "use lib\n\nvoid main() {\n\tprint(lib.rates([1])[0](2))\n}\n";
+    let lib = "pub [][](f64(int)) rates([]int xs) {\n\treturn xs.map([](f64(int))(int a) { return [f64(int b) { return 1 }] })\n}\n";
+    let main = "use lib\n\nvoid main() {\n\tprint(lib.rates([1])[0][0](2))\n}\n";
     let modules = dif::Memory([("lib.dif".to_string(), lib.into())].into());
     let start = dif::Start::single("main.dif", main.as_bytes());
     let found = with_fix(dif::check_program(&start, &modules, false).diags);
@@ -543,8 +541,8 @@ fn the_types_of_a_module_go_only_as_far_as_they_can() {
     assert_eq!(
         got,
         [
-            ("lib.dif", LONG_LITERAL, 4, 16),
-            ("lib.dif", LONG_LITERAL, 4, 37)
+            ("lib.dif", LONG_LITERAL, 2, 16),
+            ("lib.dif", LONG_LITERAL, 2, 46)
         ]
     );
 }

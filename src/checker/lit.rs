@@ -294,7 +294,6 @@ impl<'a> Checker<'a> {
 
     fn is_type_name(&self, n: &str) -> bool {
         self.type_ids.contains_key(n)
-            || self.typedef_tys.contains_key(n)
             || self.gen_types.contains_key(generics::base_of(n))
             || matches!(n, "int" | "bool" | "str" | "rune")
             || Num::from_name(n).is_some()

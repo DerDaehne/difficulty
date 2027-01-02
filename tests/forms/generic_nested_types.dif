@@ -1,7 +1,4 @@
-// types that only a type parameter or a type name can build, `??int` among them
-typedef ?int Oi
-typedef int!str Res
-typedef int(int) Fn
+// types that only a type parameter can build, `??int` among them
 
 struct Box[T] {
 	?T v
@@ -170,18 +167,26 @@ bool given[T](?(T(int)) g) {
 	return g != none
 }
 
-typedef Fn(str) Maker
-
-Fn adder(str s) {
+int(int) adder(str s) {
 	return int n { return n + s.len() }
+}
+
+// with `?int` for `T` these are `??int` and an error that is a `?int`
+void nested[T](T x) {
+	?T q = none
+	print(q)
+	q = x
+	print(q)
+	int!T w = err(x)
+	print(w)
 }
 
 void main() {
 	?int one = 1
 	?int no = none
-	Res good_int = 4
-	Res failed = err("e")
-	Fn twice = int n { return 2 * n }
+	int!str good_int = 4
+	int!str failed = err("e")
+	int(int) twice = int n { return 2 * n }
 	print("-- ?int")
 	show(one)
 	compare(one)
@@ -201,8 +206,8 @@ void main() {
 	kinds(good_int)
 	kinds(twice)
 	print(given(twice))
-	Maker make = adder
-	Maker kept = same(make)
+	int(int)(str) make = adder
+	int(int)(str) kept = same(make)
 	print(kept("ab")(1))
 	print("-- built-in")
 	[]?int xs = [none, 4]
@@ -211,17 +216,13 @@ void main() {
 	print(xs.last())
 	print(xs.pop())
 	print(xs)
-	[]Res rs = [failed]
+	[](int!str) rs = [failed]
 	print(rs.first())
 	print(head(rs))
-	print("-- typed by name")
-	?Oi q = none
-	print(q)
-	q = one
-	print(q)
-	int!Oi w = err(no)
-	print(w)
-	?Res u = failed
+	print("-- typed by a parameter")
+	nested(no)
+	nested(one)
+	?(int!str) u = failed
 	print(u)
 	Box[?int] box = Box{v: none, e: 1}
 	print(box)

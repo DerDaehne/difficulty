@@ -466,11 +466,6 @@ impl<'a> Checker<'a> {
     fn named_ty(&mut self, n: &str, pos: Pos) -> Ty {
         match self.type_ids.get(n).copied() {
             Some(id) => Ty::Named(id),
-            None if self.typedefs.contains_key(n) => self.typedef_ty(n),
-            // `m.T` for a `pub typedef` of a module
-            None if self.typedef_tys.contains_key(n) => {
-                *self.typedef_tys.get(n).unwrap_or(&Ty::Err)
-            }
             None if self.no_module_type(n, pos) || self.no_c_type(n, pos) => Ty::Err,
             None => {
                 let prims = ["int", "bool", "str", "rune", "f64", "u8", "i32"];
@@ -537,31 +532,6 @@ impl<'a> Checker<'a> {
         let text = self.tn(t);
         self.pasting.set(outer);
         self.spell(&text)
-    }
-
-    /// The type a `typedef` name stands for (R2), resolved on first use. A name met again while
-    /// it is being resolved closes a cycle: `R2.typedef_cycle` at the later declaration in it.
-    pub(super) fn typedef_ty(&mut self, name: &str) -> Ty {
-        let Some((&key, &td)) = self.typedefs.get_key_value(name) else {
-            return Ty::Err;
-        };
-        if let Some(&t) = self.typedef_tys.get(key) {
-            return t;
-        }
-        if let Some(k) = self.typedef_busy.iter().position(|&b| b == key) {
-            let cycle: Vec<&'a str> = self.typedef_busy[k..].to_vec();
-            let last = (cycle.iter())
-                .map(|&n| self.typedefs[n])
-                .max_by_key(|t| t.pos.offset)
-                .unwrap_or(td);
-            let msg = format!("`{}` is defined by itself", last.name);
-            self.err("R2.typedef_cycle", last.pos, msg, None);
-            return Ty::Err;
-        }
-        self.typedef_busy.push(key);
-        let t = self.ty(&td.ty, false);
-        self.typedef_busy.pop();
-        *self.typedef_tys.entry(key).or_insert(t)
     }
 
     pub(super) fn not_imported(&mut self, m: &str, pos: Pos) {

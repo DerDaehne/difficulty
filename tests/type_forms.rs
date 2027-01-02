@@ -83,10 +83,6 @@ const PLACES: &[(&str, &str)] = &[
         "const $T A = $V\n\nvoid main() {\n\tprint(A)\n}\n",
     ),
     (
-        "typedef",
-        "typedef $T Name\n\nvoid main() {\n\tName a = $V\n\tprint(a)\n}\n",
-    ),
-    (
         "variant",
         "enum E {\n\tV($T a)\n}\n\nvoid main() {\n\tprint(E.V($V))\n}\n",
     ),
@@ -1045,7 +1041,7 @@ fn every_nested_type_is_fixed_to_its_own_tree_or_not_at_all() {
             for place in [
                 "void f($T a) {\n}\n",
                 "struct S {\n\t$T a\n}\n",
-                "typedef $T N\n",
+                "enum E {\n\tV($T a)\n}\n",
             ] {
                 let src = place.replace("$T", &t.text);
                 let start = place.find("$T").unwrap();
@@ -1351,8 +1347,7 @@ fn one_array_form_without_a_fix_outweighs_one_with_a_fix() {
 
 #[test]
 fn a_call_of_an_element_declares_no_type_name() {
-    let src = "typedef int(int) Op\ntypedef []Op Ops\n\n\
-               void g(Ops fs, int i, int k) { print(fs[i](3)) }\n\n\
+    let src = "void g([](int(int)) fs, int i, int k) { print(fs[i](3)) }\n\n\
                void h(int i, int k) {\n\ti * k\n}\n";
     let ids: Vec<_> = dif::check_source(src).iter().map(|d| d.id).collect();
     assert_eq!(ids, ["S4.no_effect"]);

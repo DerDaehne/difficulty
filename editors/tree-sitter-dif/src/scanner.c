@@ -36,7 +36,7 @@ typedef enum { NO_TYPE, TYPE, FUNCTION_LITERAL } Shape;
 static const char *const KEYWORDS[] = {
 	"const", "struct", "enum", "if", "else", "while", "for", "in", "break", "continue", "return",
 	"switch", "case", "default", "try", "or", "mut", "use", "pub", "test", "extern", "self",
-	"defer", "typedef", "true", "false", "none", "some", "ok", "err",
+	"defer", "true", "false", "none", "some", "ok", "err",
 };
 
 static const char *const PRIMITIVE_TYPES[] = {

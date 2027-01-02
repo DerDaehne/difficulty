@@ -1,0 +1,6 @@
+// expect: error[R2] 2:1
+typedef int(int) Step // one step
+
+void main() {
+	print(1)
+}

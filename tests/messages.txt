@@ -437,10 +437,9 @@ void f(?int x) { print(1) }
 
 ==
 typedef []T Row[T]
--- 1:16 S1.typedef_params: `Row` is a typedef and cannot have type parameters
-   name a type with its arguments written out: typedef []int Ints
+-- 1:1 R2.second_name: `typedef` does not exist: a type has no second name
+   write the type at each place instead of `Row`
 ->
-typedef []int Ints
 
 ==
 int f(int a, int b) {
@@ -576,10 +575,14 @@ int f(int a) { return a }
 
 ==
 type Id = int
--- 1:1 R2.typedef_form: `type Id = …` does not exist: `typedef` gives a type a second name
-   typedef int Id
+
+int f(Id a): a + 1
+-- 1:1 R2.second_name: `type Id = …` does not exist: a type has no second name
+   write int instead of `Id` and remove this line
+-- 3:7 R2.second_name_use: `Id` is only a second name for `int`
+   write int
 ->
-typedef int Id
+int f(int a): a + 1
 
 ==
 void f()
@@ -1186,7 +1189,7 @@ struct P {
 
 ==
 pub use std.io
--- 1:1 R16.pub_target: `pub` cannot go before `use`: only a struct, enum, function, const or typedef can be public
+-- 1:1 R16.pub_target: `pub` cannot go before `use`: only a struct, enum, function or const can be public
    remove pub
 ->
 use std.io
@@ -1291,7 +1294,7 @@ pub extern "math.h" {
 void main() {
 	print(1)
 }
--- 1:1 R16.pub_target: `pub` cannot go before `extern`: only a struct, enum, function, const or typedef can be public
+-- 1:1 R16.pub_target: `pub` cannot go before `extern`: only a struct, enum, function or const can be public
    remove pub
 ->
 extern "math.h" {
@@ -2246,21 +2249,11 @@ f64 power(f64 x, f64 y = 2.0): pow(x, y)
 void main(): print(power(1.0))
 
 ==
-typedef int(int = 5) Fn
-
-void main() {
-	Fn f = int x: x
-	print(f(1))
-}
--- 1:17 R25.no_options: `int` has a default, but a function type has no options
+int once(int(int = 5) f): f(1)
+-- 1:18 R25.no_options: `int` has a default, but a function type has no options
    remove the default; a function with options fits too, and they take their defaults
 ->
-typedef int(int) Fn
-
-void main() {
-	Fn f = int x: x
-	print(f(1))
-}
+int once(int(int) f): f(1)
 
 ==
 enum E {

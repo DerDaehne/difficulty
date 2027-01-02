@@ -14,6 +14,8 @@ pub struct Module {
     pub headers: Vec<CHeader>,
     /// The modules whose types the file names without a `use` line (R16).
     pub missing: std::collections::HashSet<String>,
+    /// `typedef` and `type Name = T`, which are gone (R2).
+    pub second_names: Vec<SecondName>,
 }
 
 /// `"math.h"` of an `extern` block (R17).
@@ -31,15 +33,20 @@ pub enum Decl {
     Enum(EnumDecl),
     Test(TestDecl),
     Use(UseDecl),
-    Typedef(TypedefDecl),
 }
 
-/// `typedef T Name` (R2): a second name for the type `T`, not a new type.
+/// `typedef T Name` or `type Name = T`, which are gone (R2): a second name for the type `T`.
 #[derive(Debug, Clone)]
-pub struct TypedefDecl {
+pub struct SecondName {
     pub ty: TypeRef,
+    pub ty_end: u32,
     pub name: String,
-    pub pos: Pos,
+    /// From `pub` on, if it has one.
+    pub start: Pos,
+    pub end: u32,
+    pub is_pub: bool,
+    pub is_typedef: bool,
+    pub has_parameters: bool,
 }
 
 /// `use std.io`, `use net.http as h` (R16).

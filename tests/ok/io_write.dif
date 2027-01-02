@@ -10,8 +10,6 @@ struct Lamp {
 	Light light
 }
 
-typedef str Name
-
 void show[T](T value): io.write(value)
 
 void main() {
@@ -33,7 +31,7 @@ void main() {
 	io.write("7".parse_int())
 	io.write("x".parse_int())
 	print("")
-	Name name = "Ö"
+	str name = "Ö"
 	io.write(name)
 	io.write("{name}\n")
 	for int i in range(3): io.write("{i},")

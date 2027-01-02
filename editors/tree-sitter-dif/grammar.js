@@ -103,7 +103,6 @@ module.exports = grammar({
 			choice(
 				$.use_declaration,
 				$.const_declaration,
-				$.typedef_declaration,
 				$.struct_declaration,
 				$.enum_declaration,
 				$.function_declaration,
@@ -131,8 +130,6 @@ module.exports = grammar({
 				"=",
 				field("value", $._expression),
 			),
-
-		typedef_declaration: ($) => seq("typedef", field("type", $._type), field("name", type_name($))),
 
 		struct_declaration: ($) =>
 			seq(

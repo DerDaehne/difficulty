@@ -159,6 +159,13 @@ fn every_id_with_a_fix_is_fixed() {
             assert_ne!(out, src, "{name}: {} has a fix", d.id);
         }
     }
+    // another file may use a public second name, so only a run over a folder takes it away
+    let public = "pub typedef int Id\n\nvoid main() {\n\tId a = 1\n\tprint(a)\n}\n";
+    let without = "void main() {\n\tint a = 1\n\tprint(a)\n}\n";
+    let start = dif::Start::single("main.dif", public.as_bytes());
+    let fixed = dif::fix_file_of(&start, &dif::Memory::default(), false, true);
+    assert_eq!(fixed, (without.to_string(), vec![], 2));
+    done.extend(["R2.second_name_pub", "R2.second_name_use"].map(String::from));
     // notes with a fix (`H…`) come from the programs of tests/ok, checked with hints
     // no program there still writes the return type of a function literal
     let literal = "void main() {\n\tbool(int) f = bool(int x) { return x > 1 }\n\tprint(f(2))\n}\n";
@@ -724,6 +731,8 @@ fn a_program_may_declare_the_old_names_of_the_checks() {
 fn one_run_changes_every_old_form_of_a_test() {
     let d = Dir::new("old-checks");
     let old = "\
+typedef int(int) Step
+
 int twice(int n, int by = 2) {
 	return n * by
 }
@@ -732,6 +741,8 @@ void positive(int n): assert(n > 0)
 
 test \"old\" {
 	var x = 5
+	[]Step steps = [int(int y) { return y + 1 }]
+	expect(steps[0](1) == 2)
 	[]int ys = [1, 2].map(int(int y) { return y * x })
 	expect(ys == [5, 10]) // both
 	expect(twice(2, 3) == 6)
@@ -756,6 +767,8 @@ void positive(int n): assert(n > 0)
 
 test \"old\" {
 	int x = 5
+	[](int(int)) steps = [int y { return y + 1 }]
+	assert(steps[0](1) == 2)
 	[]int ys = [1, 2].map(int y { return y * x })
 	assert(ys == [5, 10]) // both
 	assert(twice(2, by: 3) == 6)
@@ -922,16 +935,6 @@ fn test_dif_fix_removes_the_types_without_hints_and_keeps_output_and_comments() 
     assert_eq!(out, want);
 }
 
-/// `type Op = T` (Go, Rust) becomes `typedef T Op`, and the program is then error-free (R2).
-#[test]
-fn type_alias_becomes_typedef() {
-    let src = std::fs::read_to_string(Path::new(ROOT).join("tests/err/typedef_form.dif")).unwrap();
-    let (out, diags, n) = dif::fix_source("main.dif", &src, false);
-    assert_eq!((n, diags), (1, vec![]));
-    assert_eq!(out.lines().nth(1), Some("typedef int(int, int) Op"));
-    assert!(dif::check_source(&out).is_empty(), "{out}");
-}
-
 #[test]
 fn empty_type_parameters_are_removed_and_the_program_runs() {
     let before = "// one\npub int one[]() { // gives one\n\treturn 1\n}\n\nstruct P[] { // a point\n\tint x\n}\n\nint P.get[ ]() {\n\treturn self.x\n}\n\nenum E[]{\n\tA\n}\n\nvoid main() {\n\tP p = P{x: 3}\n\tprint(one())\n\tprint(p.get())\n\tprint(E.A)\n}\n";
@@ -999,8 +1002,6 @@ const OLD_LITERALS: &str = r#"struct Item {
 	str name
 	int amount
 }
-
-typedef void!str(int) Job
 
 void!str twice(void!str(int) f, int n) {
 	try f(n)
@@ -1231,9 +1232,9 @@ fn the_error_of_a_literal_names_its_type_and_shows_it_without() {
 #[test]
 fn a_place_tells_the_types_of_a_literal_and_of_the_one_inside() {
     let program = |outer: &str, inner: &str| {
-        format!("typedef f64(int) Rate\n\nvoid main() {{\n\t[](f64(int)) rates = [1].map({outer} {{ return {inner} {{ return 1 }} }})\n\tprint(rates[0](2))\n}}\n")
+        format!("void main() {{\n\t[][](f64(int)) rates = [1].map({outer} {{ return [{inner} {{ return 1 }}] }})\n\tprint(rates[0][0](2))\n}}\n")
     };
-    let old = program("Rate(int a)", "f64(int b)");
+    let old = program("[](f64(int))(int a)", "f64(int b)");
     let new = program("int a", "int b");
     assert_eq!(dif::fix_source("main.dif", &old, true), (new, vec![], 2));
 }

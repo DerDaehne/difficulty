@@ -1,5 +1,3 @@
-typedef ?int Oi
-
 int!str f(): 2
 
 void!str g() {
@@ -9,6 +7,14 @@ void!str g() {
 
 void h[T](?T x): print(x)
 
+void present[T](T x) {
+	?T q = x
+	switch q {
+	case some n: print(n == x)
+	case none: print(false)
+	}
+}
+
 void main() {
 	?int y = f() ?? 0
 	print(y)
@@ -17,11 +23,7 @@ void main() {
 	case ok n: print(n)
 	case err e: print(e)
 	}
-	Oi a = 1
+	?int a = 1
 	h(a)
-	?Oi q = a
-	switch q {
-	case some n: print(n == a)
-	case none: print(false)
-	}
+	present(a)
 }

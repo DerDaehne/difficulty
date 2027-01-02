@@ -5117,10 +5117,6 @@
           "named": true
         },
         {
-          "type": "typedef_declaration",
-          "named": true
-        },
-        {
           "type": "use_declaration",
           "named": true
         }
@@ -5978,68 +5974,6 @@
           "named": true
         }
       ]
-    }
-  },
-  {
-    "type": "typedef_declaration",
-    "named": true,
-    "fields": {
-      "name": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "type_identifier",
-            "named": true
-          }
-        ]
-      },
-      "type": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "generic_type",
-            "named": true
-          },
-          {
-            "type": "list_type",
-            "named": true
-          },
-          {
-            "type": "map_type",
-            "named": true
-          },
-          {
-            "type": "optional_type",
-            "named": true
-          },
-          {
-            "type": "primitive_type",
-            "named": true
-          },
-          {
-            "type": "qualified_type",
-            "named": true
-          },
-          {
-            "type": "result_type",
-            "named": true
-          },
-          {
-            "type": "type_identifier",
-            "named": true
-          },
-          {
-            "type": "void",
-            "named": false
-          }
-        ]
-      }
     }
   },
   {
@@ -7126,10 +7060,6 @@
   {
     "type": "type_identifier",
     "named": true
-  },
-  {
-    "type": "typedef",
-    "named": false
   },
   {
     "type": "u16",

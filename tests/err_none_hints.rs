@@ -998,7 +998,7 @@ fn test_nested_types_stand_in_messages_as_they_are_written() {
 /// `f` of type `ret` with the body `body`, next to `inc` and `g`, which gives an `int!str`.
 fn beside_g(ret: &str, body: &str) -> String {
     format!(
-        "typedef int(int) Fn\n\nint inc(int x) {{\n\treturn x + 1\n}}\n\nint!str g() {{\n\treturn 1\n}}\n\n{ret} f(?int a) {{\n{body}}}\n\nvoid main() {{\n}}\n"
+        "int inc(int x) {{\n\treturn x + 1\n}}\n\nint!str g() {{\n\treturn 1\n}}\n\n{ret} f(?int a) {{\n{body}}}\n\nvoid main() {{\n}}\n"
     )
 }
 
@@ -1010,11 +1010,14 @@ fn first_hint(src: &str) -> Option<String> {
 fn test_try_hint_writes_a_return_type_that_compiles() {
     let body = "\tint n = try a\n\tprint(n)\n\treturn inc\n";
     let hint = "change the return type to ?(int(int)), or use ?? or switch";
-    assert_eq!(first_hint(&beside_g("Fn", body)), Some(hint.to_string()));
+    assert_eq!(
+        first_hint(&beside_g("int(int)", body)),
+        Some(hint.to_string())
+    );
     assert_eq!(check_source(&beside_g("?(int(int))", body)), []);
     let body = "\tint n = try g()\n\tprint(n)\n\treturn inc\n";
     let hint = Some("use ?? or switch".to_string());
-    assert_eq!(first_hint(&beside_g("Fn", body)), hint);
+    assert_eq!(first_hint(&beside_g("int(int)", body)), hint);
 }
 
 #[test]

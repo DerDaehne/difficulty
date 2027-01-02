@@ -12,7 +12,7 @@ const INNER: (&str, &str, &str) = (
 );
 const TARGET: (&str, &str, &str) = (
     "R16.pub_target",
-    ": only a struct, enum, function, const or typedef can be public",
+    ": only a struct, enum, function or const can be public",
     "remove pub",
 );
 
@@ -147,7 +147,7 @@ fn pub_before_the_form_of_another_language_keeps_the_message_of_that_form() {
     for (rest, id) in [
         ("fn f() {\n}\n", "R2.foreign_fn_keyword"),
         ("let x = 1\n", "R2.decl_needs_type"),
-        ("type A = int\n", "R2.typedef_form"),
+        ("type A = int\n", "R2.second_name_pub"),
     ] {
         let got: Vec<_> = check_source(&format!("pub {rest}"))
             .iter()
@@ -155,11 +155,8 @@ fn pub_before_the_form_of_another_language_keeps_the_message_of_that_form() {
             .collect();
         assert_eq!(got, [id], "{rest}");
     }
-    let (out, left, _) = fix_source("main.dif", "pub let x = 1\npub type A = int\n", false);
-    assert_eq!(
-        (out.as_str(), left),
-        ("pub const int x = 1\npub typedef int A\n", vec![])
-    );
+    let (out, left, _) = fix_source("main.dif", "pub let x = 1\n", false);
+    assert_eq!((out.as_str(), left), ("pub const int x = 1\n", vec![]));
 }
 
 #[test]
@@ -196,11 +193,10 @@ fn pub_before_an_indented_declaration_in_a_block_is_reported_and_removed() {
 }
 
 /// Every kind of declaration `pub` may stand before.
-const PUB_DECLS: [&str; 6] = [
+const PUB_DECLS: [&str; 5] = [
     "pub struct Q {\n\tint x\n}\n",
     "pub enum Q {\n\tA\n}\n",
     "pub const int N = 1\n",
-    "pub typedef int Id\n",
     "pub int g() {\n\treturn 1\n}\n",
     "pub T g[T](T x) {\n\treturn x\n}\n",
 ];
@@ -283,7 +279,7 @@ fn a_surplus_or_lost_brace_keeps_the_pub_of_a_generic_return_type() {
 }
 
 /// Every form `pub` stands before, generic return types included.
-const EVERY_PUB_FORM: &str = "pub struct P {\n\tint x\n}\n\npub struct Maybe[T] {\n\tbool has\n\tT v\n}\n\npub enum E {\n\tA(int n),\n\tB\n}\n\npub enum Opt[T] {\n\tSome(T v),\n\tNone\n}\n\npub const []int L = [1, 2]\n\npub typedef int Id\n\npub int f(int x) {\n\treturn (x + 1) * 2\n}\n\npub T g[T](T x) {\n\treturn x\n}\n\npub Maybe[T] wrap[T](T x) {\n\treturn Maybe{has: true, v: x}\n}\n\npub Maybe[int] three() {\n\treturn wrap(3)\n}\n\npub []int list() {\n\treturn [L[0]]\n}\n\npub map[str]int table() {\n\treturn {\"a\": 1}\n}\n\npub int!str may() {\n\treturn 1\n}\n\nint P.get() {\n\treturn self.x\n}\n";
+const EVERY_PUB_FORM: &str = "pub struct P {\n\tint x\n}\n\npub struct Maybe[T] {\n\tbool has\n\tT v\n}\n\npub enum E {\n\tA(int n),\n\tB\n}\n\npub enum Opt[T] {\n\tSome(T v),\n\tNone\n}\n\npub const []int L = [1, 2]\n\npub int f(int x) {\n\treturn (x + 1) * 2\n}\n\npub T g[T](T x) {\n\treturn x\n}\n\npub Maybe[T] wrap[T](T x) {\n\treturn Maybe{has: true, v: x}\n}\n\npub Maybe[int] three() {\n\treturn wrap(3)\n}\n\npub []int list() {\n\treturn [L[0]]\n}\n\npub map[str]int table() {\n\treturn {\"a\": 1}\n}\n\npub int!str may() {\n\treturn 1\n}\n\nint P.get() {\n\treturn self.x\n}\n";
 
 /// Each bracket of each file deleted once and doubled once.
 #[test]
@@ -434,15 +430,10 @@ fn only_of(line: &str) -> (&'static str, String) {
 
 #[test]
 fn pub_before_a_mistyped_keyword_names_that_keyword() {
-    for (typed, keyword, rest) in [
-        ("cosnt", "const", "int N = 1"),
-        ("typdef", "typedef", "int I"),
-    ] {
-        let want = ("R16.pub_target", format!("did you mean {keyword}?"));
-        assert_eq!(only_of(&format!("pub {typed} {rest}")), want);
-        let followed = format!("pub {keyword} {rest}\n\n{}", main_of(""));
-        assert_eq!(check_source(&followed), [], "{followed}");
-    }
+    let want = ("R16.pub_target", "did you mean const?".to_string());
+    assert_eq!(only_of("pub cosnt int N = 1"), want);
+    let followed = format!("pub const int N = 1\n\n{}", main_of(""));
+    assert_eq!(check_source(&followed), [], "{followed}");
 }
 
 #[test]

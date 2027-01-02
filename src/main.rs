@@ -383,14 +383,32 @@ fn show_fixed(f: &FixFile, is_named: bool) {
 }
 
 /// Passes over all files until none changes: a module that still has syntax errors holds back
-/// the fixes of the files that use it. Returns 2 if a file could not be read or written.
+/// the fixes of the files that use it. The public second names of a folder go last, when no file
+/// uses them any more. Returns 2 if a file could not be read or written.
 fn fix_all(files: &mut [FixFile], base: Option<&str>, hints: bool) -> u8 {
+    let code = fix_until_still(files, base, hints, false);
+    let is_used = |f: &FixFile| match std::fs::read(&f.path) {
+        Ok(bytes) => dif::may_use_second_names(&f.start(&bytes, base), &dif::Disk),
+        Err(_) => true,
+    };
+    if files.len() < 2 || files.iter().any(is_used) {
+        return code;
+    }
+    code.max(fix_until_still(files, base, hints, true))
+}
+
+fn fix_until_still(
+    files: &mut [FixFile],
+    base: Option<&str>,
+    hints: bool,
+    users_are_fixed: bool,
+) -> u8 {
     let mut code = 0;
     for _ in 0..files.len().min(10) + 1 {
         let mut changed = false;
         for f in files.iter_mut().filter(|f| !f.failed) {
             status_line::step("fixing", &f.name);
-            match fix_file(f, base, hints) {
+            match fix_file(f, base, hints, users_are_fixed) {
                 Ok(n) => {
                     f.fixed += n;
                     changed |= n > 0;
@@ -411,10 +429,16 @@ fn fix_all(files: &mut [FixFile], base: Option<&str>, hints: bool) -> u8 {
 
 /// Fixes one file and returns the number of fixes; writes it only if it changed (see
 /// `replace_file`).
-fn fix_file(f: &mut FixFile, base: Option<&str>, hints: bool) -> Result<usize, String> {
+fn fix_file(
+    f: &mut FixFile,
+    base: Option<&str>,
+    hints: bool,
+    users_are_fixed: bool,
+) -> Result<usize, String> {
     let file = &f.name;
     let bytes = std::fs::read(&f.path).map_err(|e| format!("cannot read {file}: {e}"))?;
-    let (fixed, _, n) = dif::fix_program(&f.start(&bytes, base), &dif::Disk, hints);
+    let (fixed, _, n) =
+        dif::fix_file_of(&f.start(&bytes, base), &dif::Disk, hints, users_are_fixed);
     if n > 0 && fixed.as_bytes() != bytes {
         replace_file(&f.path, &fixed).map_err(|e| format!("cannot write {file}: {e}"))?;
         let before = f.written.take().map_or(bytes, |(before, _)| before);

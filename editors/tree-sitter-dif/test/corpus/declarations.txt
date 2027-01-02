@@ -92,7 +92,6 @@ use net.http as h
 use geo
 
 pub const int LIMIT = 3
-typedef int(int) Step
 
 test "adds" {
 	assert(1 == 1)
@@ -116,12 +115,6 @@ test "adds" {
     (primitive_type)
     (identifier)
     (integer))
-  (typedef_declaration
-    (function_type
-      (primitive_type)
-      (parameter_types
-        (primitive_type)))
-    (type_identifier))
   (test_declaration
     (string
       (string_content))

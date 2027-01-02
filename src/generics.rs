@@ -293,6 +293,7 @@ pub fn split(m: Module, mark: String) -> (Templates, Module) {
             public,
             headers,
             missing,
+            second_names: Vec::new(),
         },
     )
 }
@@ -692,6 +693,16 @@ pub fn moved(mut m: Module, offset: u32, lines: u32) -> Module {
     m
 }
 
+/// Every type the file writes.
+pub fn written_types(m: &Module) -> Vec<TypeRef> {
+    let mut walk = Walk::new(&[], 0);
+    walk.collect = true;
+    for d in &mut m.decls.clone() {
+        walk.decl(d);
+    }
+    walk.written
+}
+
 /// A copy of the syntax tree with the type parameters replaced and every byte offset moved.
 struct Walk<'e> {
     env: &'e [(String, String)],
@@ -702,6 +713,7 @@ struct Walk<'e> {
     /// Only collect the names the types mention.
     collect: bool,
     seen: Vec<String>,
+    written: Vec<TypeRef>,
 }
 
 impl<'e> Walk<'e> {
@@ -713,6 +725,7 @@ impl<'e> Walk<'e> {
             spread: None,
             collect: false,
             seen: Vec::new(),
+            written: Vec::new(),
         }
     }
 
@@ -722,10 +735,6 @@ impl<'e> Walk<'e> {
             Decl::Func(f) => self.func(f),
             Decl::Struct(s) => self.struct_decl(s),
             Decl::Enum(e) => self.enum_decl(e),
-            Decl::Typedef(t) => {
-                self.ty(&mut t.ty);
-                self.pos(&mut t.pos);
-            }
             Decl::Test(t) => {
                 self.pos(&mut t.pos);
                 self.pos(&mut t.name_pos);
@@ -774,6 +783,7 @@ impl<'e> Walk<'e> {
         self.pos(&mut t.pos);
         if self.collect {
             self.seen.extend(idents(&t.name));
+            self.written.push(t.clone());
         } else {
             t.name = subst_text(&t.name, self.env);
         }

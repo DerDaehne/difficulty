@@ -10,8 +10,6 @@ struct Tree[T] {
 	[]T items = []
 }
 
-typedef Hall Room
-
 struct Box {
 	Hall h = Hall{}
 	Tree[int] t = Tree{}
@@ -33,7 +31,7 @@ void main() {
 	?(int(int)) k = none
 	Hall l = Hall{}
 	Tree[int] m = Tree{}
-	Room n = Hall{}
+	Hall n = Hall{}
 	[]int o = repeat(0, 3)
 	[][]int p = repeat(repeat(0, 4), 3)
 	[]Seat q = []

@@ -2112,8 +2112,6 @@ enum E { Bad, Of(?int v) }
 
 enum Tree[T] { Leaf(T v), Maybe(?T v), Plain(?int v) }
 
-typedef ?int Perhaps
-
 int make(int n): 6 / n
 
 ?int give(?int a): a

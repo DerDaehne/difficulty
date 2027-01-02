@@ -38,7 +38,6 @@ mod span;
 use modules::Names;
 mod p2c;
 mod place;
-mod typedef;
 mod variant;
 pub use forms::Forms;
 pub(crate) use forms::Span;
@@ -275,8 +274,8 @@ pub struct Info {
     /// By file index: a type written with type arguments by the key of the instance it means, with
     /// the mark of its file if that is another one.
     pub aliases: Vec<HashMap<String, String>>,
-    /// By file index: `typedef` names by the type they stand for (R2).
-    pub typedefs: Vec<HashMap<String, Ty>>,
+    /// By file index: the names of types from other files, `m.T`.
+    pub type_names: Vec<HashMap<String, Ty>>,
     /// Types that only exist for the check of generic text; they get no code.
     pub hidden: HashSet<Ty>,
     /// The distance of the byte offsets of two copies of generic text: `offset % stride` is the
@@ -313,7 +312,7 @@ pub fn check(whole: &Whole, stride: u32) -> (Vec<Diag>, Info, Asked) {
         proven = c.proven_old_forms(&bare);
     }
     let hidden = c.hidden_types();
-    let typedefs = (0..c.stored.len()).map(|k| c.names_of_types(k)).collect();
+    let type_names = (0..c.stored.len()).map(|k| c.names_of_types(k)).collect();
     let aliases = c.stored.iter_mut();
     let aliases = aliases.map(|names| std::mem::take(&mut names.aliases));
     let aliases = aliases.collect();
@@ -365,7 +364,7 @@ pub fn check(whole: &Whole, stride: u32) -> (Vec<Diag>, Info, Asked) {
         callees: c.callees,
         enum_bases: c.enum_bases,
         aliases,
-        typedefs,
+        type_names,
         hidden,
         stride,
         statements: c.statements,
@@ -631,11 +630,6 @@ struct Checker<'a> {
     /// Names declared in the function being checked (for lost changes, R6).
     fn_locals: HashSet<String>,
     diags: Vec<Diag>,
-    /// `typedef T Name` (R2): the declarations, the types they stand for once resolved, and
-    /// the names being resolved (a name met again there is a cycle).
-    typedefs: HashMap<&'a str, &'a TypedefDecl>,
-    typedef_tys: HashMap<&'a str, Ty>,
-    typedef_busy: Vec<&'a str>,
     folded: Folded,
     exprs: HashMap<(u32, u32), Ty>,
     opts: Vec<Ty>,
@@ -841,9 +835,6 @@ impl<'a> Checker<'a> {
             complete: HashSet::new(),
             fn_locals: HashSet::new(),
             diags: Vec::new(),
-            typedefs: HashMap::new(),
-            typedef_tys: HashMap::new(),
-            typedef_busy: Vec::new(),
             folded: HashMap::new(),
             exprs: HashMap::new(),
             opts: Vec::new(),
@@ -1108,7 +1099,7 @@ impl<'a> Checker<'a> {
 
     // ---- module ----
 
-    /// The names of all types and what each `typedef` stands for.
+    /// The names of all types.
     fn declare_types(&mut self) {
         let m = self.m;
         // 0. `use std.…` lines (R16)
@@ -1149,21 +1140,6 @@ impl<'a> Checker<'a> {
             }
         }
         self.own_types.end = self.types.len();
-        // 1b. typedef names, then what each stands for (R2): in any order, a cycle reported once
-        for d in &m.decls {
-            if let Decl::Typedef(t) = d {
-                if self.new_module_name(&t.name, t.pos) {
-                    self.typedefs.insert(&t.name, t);
-                }
-            }
-        }
-        for d in &m.decls {
-            if let Decl::Typedef(t) = d {
-                if self.typedefs.contains_key(t.name.as_str()) {
-                    self.typedef_ty(&t.name);
-                }
-            }
-        }
     }
 
     fn fields_and_variants(&mut self) {
@@ -1322,11 +1298,6 @@ impl<'a> Checker<'a> {
             if self.no_module_type(&recv.name, recv.pos) {
                 return false;
             }
-            if let Some(t) = self.typedef_of(&recv.name) {
-                // checked as a method of the type, so that its calls add no message
-                let own = self.typedef_receiver(f, recv, t);
-                return own.is_some_and(|tid| self.method_of(tid, f, recv.pos));
-            }
             let msg = format!("`{}` is not a struct or enum of this module", recv.name);
             let hint = "methods are declared for struct and enum types of this module".to_string();
             self.err("R7.method_receiver", recv.pos, msg, Some(hint));
@@ -1482,9 +1453,6 @@ impl<'a> Checker<'a> {
         }
         if let Some(&id) = self.type_ids.get(name) {
             return Some(self.types[id as usize].pos);
-        }
-        if let Some(t) = self.typedefs.get(name) {
-            return Some(t.pos);
         }
         match self.consts.get(name) {
             Some(ConstState::Todo(v)) => Some(v.pos),
@@ -1958,9 +1926,7 @@ impl<'a> Checker<'a> {
     }
 
     fn names_type(&self, name: &str) -> bool {
-        self.typedefs.contains_key(name)
-            || self.type_ids.contains_key(name)
-            || self.gen_types.contains_key(name)
+        self.type_ids.contains_key(name) || self.gen_types.contains_key(name)
     }
 
     /// The variable that a call of `name` means: a variable that holds no function and has the
@@ -2002,10 +1968,6 @@ impl<'a> Checker<'a> {
             return;
         }
         self.unknown.push(name.to_string());
-        if let Some(t) = self.typedef_of(name) {
-            self.report_typedef(name, pos, t, None, None);
-            return;
-        }
         let hint = if self.declaring.is_some_and(|v| v.name == name) && !self.frames.is_empty() {
             Some("a function literal cannot call itself; use a named function".to_string())
         } else {
@@ -2797,12 +2759,8 @@ impl<'a> Checker<'a> {
                     None
                 };
                 let found = (of_place.or_else(|| self.enum_id(ty)))
-                    .or_else(|| self.generic_enum_of(ty, over))
-                    .or_else(|| self.typedef_pattern(ty, name, binds, *pos, over));
+                    .or_else(|| self.generic_enum_of(ty, over));
                 let Some(eid) = found else {
-                    if self.typedef_of(ty).is_some() {
-                        return None;
-                    }
                     if self.no_module_type(ty, *pos) {
                         return None;
                     }
@@ -3270,9 +3228,6 @@ impl<'a> Checker<'a> {
             ExprKind::Call(f, args) => self.call(e, f, args, place),
             ExprKind::Field(base, name) => {
                 if let Some(r) = self.generic_variant(e, base, name, None, place) {
-                    return r;
-                }
-                if let Some(r) = self.typedef_variant(e, base, name, None, place) {
                     return r;
                 }
                 let ctor = matches!(place, Ty::Func(_))
@@ -3908,14 +3863,7 @@ impl<'a> Checker<'a> {
                 None => return (Ty::Err, Val::Runtime),
             }
         } else {
-            match (self.type_ids.get(name), self.typedef_of(name)) {
-                (Some(&id), _) => Some(id),
-                (None, Some(t)) => match self.typedef_literal(e, name, t, place) {
-                    Some(id) => Some(id),
-                    None => return (Ty::Err, Val::Runtime),
-                },
-                (None, None) => None,
-            }
+            self.type_ids.get(name).copied()
         };
         let Some(id) = id else {
             if self.no_module_type(name, e.pos) {
@@ -4131,11 +4079,6 @@ impl<'a> Checker<'a> {
                     self.last_effect = Some(false);
                     return r;
                 }
-                if let Some(r) = self.typedef_variant(e, base, m, Some(args), place) {
-                    self.last_callee = None;
-                    self.last_effect = Some(false);
-                    return r;
-                }
                 if let Some(r) = self.removed_command_run(e, base, m, args) {
                     return r;
                 }
@@ -4302,9 +4245,6 @@ impl<'a> Checker<'a> {
             return self.generic_call(e, f, name, None, args, place);
         }
         let Some(&id) = self.funcs.get(name) else {
-            if let Some(t) = self.typedef_of(name) {
-                return self.typedef_conversion(e, f, name, args, t);
-            }
             if self.consts.contains_key(name) {
                 let msg = format!("`{name}` is a const, not a function");
                 self.err("R8.const_not_fn", f.pos, msg, None);

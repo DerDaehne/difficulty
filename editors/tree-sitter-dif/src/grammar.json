@@ -82,10 +82,6 @@
         },
         {
           "type": "SYMBOL",
-          "name": "typedef_declaration"
-        },
-        {
-          "type": "SYMBOL",
           "name": "struct_declaration"
         },
         {
@@ -225,36 +221,6 @@
           "content": {
             "type": "SYMBOL",
             "name": "_expression"
-          }
-        }
-      ]
-    },
-    "typedef_declaration": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "typedef"
-        },
-        {
-          "type": "FIELD",
-          "name": "type",
-          "content": {
-            "type": "SYMBOL",
-            "name": "_type"
-          }
-        },
-        {
-          "type": "FIELD",
-          "name": "name",
-          "content": {
-            "type": "ALIAS",
-            "content": {
-              "type": "SYMBOL",
-              "name": "identifier"
-            },
-            "named": true,
-            "value": "type_identifier"
           }
         }
       ]

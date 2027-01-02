@@ -971,9 +971,10 @@ fn test_some_of_an_optional_at_a_generic_function_says_to_use_it_directly() {
     prints(&src.replace("some(a)", "a"), "some(1)\n");
 }
 
-/// `??int` as `q`, `?int` as `a`, and `compared` printed.
+/// `??int` as `q`, which only generic code can make, `?int` as `a`, and `compared` printed.
 fn nested(compared: &str) -> String {
-    format!("typedef ?int Oi\n\nvoid main() {{\n\tOi a = 1\n\t?Oi q = a\n\tprint({compared})\n}}\n")
+    let compared = compared.replace('q', "optional(a)");
+    format!("?T optional[T](T x): x\n\nvoid main() {{\n\t?int a = 1\n\tprint({compared})\n}}\n")
 }
 
 #[test]

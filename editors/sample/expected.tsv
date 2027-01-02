@@ -11,138 +11,136 @@
 7	type	const ⟦int⟧
 7	constant	⟦LIMIT⟧
 7	number	⟦0x1f⟧
-8	keyword	⟦typedef⟧
-8	type	) ⟦Step⟧
-10	keyword	⟦struct⟧
-10	type	struct ⟦Task⟧
-11	plain	str ⟦title⟧
-12	type	[]⟦str⟧
-13	operator	⟦?⟧geo
-13	module	?⟦geo⟧
-13	type	.⟦Point⟧
-13	constant	= ⟦none⟧
-16	keyword	⟦enum⟧
-16	type	enum ⟦Shape⟧
-17	type	⟦Square⟧(
-17	parameter	int ⟦side⟧)
-21	keyword	⟦void⟧ Task
-21	type	void ⟦Task⟧
-21	function	.⟦scale⟧(
-21	keyword	(⟦mut⟧ self
-21	keyword	mut ⟦self⟧
-21	parameter	int ⟦times⟧)
-22	keyword	⟦self⟧.title =
-22	field	self.⟦title⟧ =
-22	function	.⟦repeat⟧(
-22	plain	(⟦times⟧)
-25	type	⟦int⟧!
-25	operator	int⟦!⟧
-25	module	!⟦io⟧
-25	type	.⟦IoErr⟧
-25	function	⟦count⟧(
-25	type	[]⟦Task⟧
-25	parameter	Task ⟦tasks⟧,
-25	type	⟦map⟧[
-25	parameter	) ⟦steps⟧)
-26	plain	int ⟦total⟧
-26	number	= ⟦0⟧
-27	keyword	⟦for⟧ int
-27	plain	int ⟦i⟧,
-27	type	, ⟦Task⟧
-27	plain	Task ⟦task⟧ in
-27	keyword	⟦in⟧ tasks
-28	field	task.⟦title⟧
-28	function	.⟦len⟧(
-30	keyword	⟦return⟧
-33	type	⟦T⟧ max
-33	function	⟦max⟧[
-33	parameter	T ⟦a⟧,
-33	parameter	T ⟦b⟧)
-34	keyword	⟦if⟧ a
-34	keyword	⟦else⟧
-37	function	⟦main⟧(
-38	type	⟦f64⟧
-38	number	⟦1_000.5e-3⟧
-39	constant	⟦false⟧
-40	type	⟦rune⟧
-40	string	'⟦"⟧'
-41	string	"⟦a⟧ //
-41	string	a ⟦//⟧
-41	escape	⟦\"⟧b
-41	escape	⟦\{⟧
-41	interpolation	⟦{⟧max
-41	function	{⟦max⟧(
-41	constant	(⟦LIMIT⟧,
-41	number	, ⟦2⟧)
-41	interpolation	1⟦}⟧
-41	escape	⟦\u{1F600}⟧
-42	string	= ⟦`⟧
-43	string	⟦"⟧not
-43	string	⟦//⟧ {
-43	string	⟦{⟧a}
-43	string	⟦\n⟧ `
-43	string	tick` ⟦comment⟧
-45	module	⟦geo⟧.Point p
-45	type	.⟦Point⟧ p
-45	plain	Point ⟦p⟧ =
-45	field	{⟦x⟧:
-45	field	, ⟦y⟧:
-45	function	.⟦status⟧(
-46	variant	.⟦Square⟧(
-46	type	= ⟦Shape⟧.
-48	keyword	⟦switch⟧
-49	keyword	⟦case⟧
-49	variant	.⟦Square⟧
-50	builtin	⟦print⟧(
-51	variant	.⟦Dot⟧
-52	field	p.⟦x⟧
-52	plain	{⟦done⟧}
-52	comment	⟦//⟧ trailing
-52	comment	trailing "⟦quote⟧
-54	type	⟦int⟧(
-54	function	.⟦round⟧(
-55	builtin	⟦print⟧(
-88	keyword	⟦extern⟧
-88	string	"⟦stdlib⟧
-89	module	⟦c⟧.long labs
-89	type	c.⟦long⟧ labs
-89	function	⟦labs⟧
-89	type	(c.⟦long⟧
-89	parameter	⟦number⟧
-89	comment	⟦//⟧
-90	function	⟦srand⟧
-90	parameter	⟦seed⟧
-93	type	c.⟦size⟧ next
-93	function	⟦next⟧
-93	parameter	size ⟦size⟧
-94	type	c.⟦size⟧(
-108	function	int ⟦square⟧(
-108	parameter	int ⟦n⟧):
-110	function	.⟦add⟧(
-112	plain	{⟦name⟧,
-112	field	, ⟦amount⟧:
-115	keyword	⟦return⟧ x
-120	constant	⟦err⟧ "
-121	keyword	⟦while⟧
-121	number	⟦2min⟧
-121	number	⟦1h⟧
-125	type	⟦Stock⟧ s
-125	keyword	⟦switch⟧
-126	keyword	⟦case⟧ Out
-126	type	case ⟦Out⟧
-126	string	: "⟦out⟧"
-132	parameter	Item ⟦a⟧,
-132	parameter	Item ⟦b⟧:
-133	parameter	Item ⟦a⟧:
-133	field	a.⟦name⟧)
-134	parameter	str ⟦s⟧: 1
-135	keyword	= ⟦mut⟧
-135	parameter	Item ⟦it⟧:
-137	parameter	Item ⟦it⟧ {
-142	builtin	⟦print⟧(
-144	type	⟦Out⟧ else
-144	keyword	Out ⟦else⟧
-145	keyword	) ⟦else⟧
-147	constant	⟦ok⟧ v
-148	constant	⟦err⟧ e
-153	constant	⟦some⟧ x
+9	keyword	⟦struct⟧
+9	type	struct ⟦Task⟧
+10	plain	str ⟦title⟧
+11	type	[]⟦str⟧
+12	operator	⟦?⟧geo
+12	module	?⟦geo⟧
+12	type	.⟦Point⟧
+12	constant	= ⟦none⟧
+15	keyword	⟦enum⟧
+15	type	enum ⟦Shape⟧
+16	type	⟦Square⟧(
+16	parameter	int ⟦side⟧)
+20	keyword	⟦void⟧ Task
+20	type	void ⟦Task⟧
+20	function	.⟦scale⟧(
+20	keyword	(⟦mut⟧ self
+20	keyword	mut ⟦self⟧
+20	parameter	int ⟦times⟧)
+21	keyword	⟦self⟧.title =
+21	field	self.⟦title⟧ =
+21	function	.⟦repeat⟧(
+21	plain	(⟦times⟧)
+24	type	⟦int⟧!
+24	operator	int⟦!⟧
+24	module	!⟦io⟧
+24	type	.⟦IoErr⟧
+24	function	⟦count⟧(
+24	type	[]⟦Task⟧
+24	parameter	Task ⟦tasks⟧,
+24	type	⟦map⟧[
+24	parameter	) ⟦steps⟧)
+25	plain	int ⟦total⟧
+25	number	= ⟦0⟧
+26	keyword	⟦for⟧ int
+26	plain	int ⟦i⟧,
+26	type	, ⟦Task⟧
+26	plain	Task ⟦task⟧ in
+26	keyword	⟦in⟧ tasks
+27	field	task.⟦title⟧
+27	function	.⟦len⟧(
+29	keyword	⟦return⟧
+32	type	⟦T⟧ max
+32	function	⟦max⟧[
+32	parameter	T ⟦a⟧,
+32	parameter	T ⟦b⟧)
+33	keyword	⟦if⟧ a
+33	keyword	⟦else⟧
+36	function	⟦main⟧(
+37	type	⟦f64⟧
+37	number	⟦1_000.5e-3⟧
+38	constant	⟦false⟧
+39	type	⟦rune⟧
+39	string	'⟦"⟧'
+40	string	"⟦a⟧ //
+40	string	a ⟦//⟧
+40	escape	⟦\"⟧b
+40	escape	⟦\{⟧
+40	interpolation	⟦{⟧max
+40	function	{⟦max⟧(
+40	constant	(⟦LIMIT⟧,
+40	number	, ⟦2⟧)
+40	interpolation	1⟦}⟧
+40	escape	⟦\u{1F600}⟧
+41	string	= ⟦`⟧
+42	string	⟦"⟧not
+42	string	⟦//⟧ {
+42	string	⟦{⟧a}
+42	string	⟦\n⟧ `
+42	string	tick` ⟦comment⟧
+44	module	⟦geo⟧.Point p
+44	type	.⟦Point⟧ p
+44	plain	Point ⟦p⟧ =
+44	field	{⟦x⟧:
+44	field	, ⟦y⟧:
+44	function	.⟦status⟧(
+45	variant	.⟦Square⟧(
+45	type	= ⟦Shape⟧.
+47	keyword	⟦switch⟧
+48	keyword	⟦case⟧
+48	variant	.⟦Square⟧
+49	builtin	⟦print⟧(
+50	variant	.⟦Dot⟧
+51	field	p.⟦x⟧
+51	plain	{⟦done⟧}
+51	comment	⟦//⟧ trailing
+51	comment	trailing "⟦quote⟧
+53	type	⟦int⟧(
+53	function	.⟦round⟧(
+54	builtin	⟦print⟧(
+87	keyword	⟦extern⟧
+87	string	"⟦stdlib⟧
+88	module	⟦c⟧.long labs
+88	type	c.⟦long⟧ labs
+88	function	⟦labs⟧
+88	type	(c.⟦long⟧
+88	parameter	⟦number⟧
+88	comment	⟦//⟧
+89	function	⟦srand⟧
+89	parameter	⟦seed⟧
+92	type	c.⟦size⟧ next
+92	function	⟦next⟧
+92	parameter	size ⟦size⟧
+93	type	c.⟦size⟧(
+107	function	int ⟦square⟧(
+107	parameter	int ⟦n⟧):
+109	function	.⟦add⟧(
+111	plain	{⟦name⟧,
+111	field	, ⟦amount⟧:
+114	keyword	⟦return⟧ x
+119	constant	⟦err⟧ "
+120	keyword	⟦while⟧
+120	number	⟦2min⟧
+120	number	⟦1h⟧
+124	type	⟦Stock⟧ s
+124	keyword	⟦switch⟧
+125	keyword	⟦case⟧ Out
+125	type	case ⟦Out⟧
+125	string	: "⟦out⟧"
+131	parameter	Item ⟦a⟧,
+131	parameter	Item ⟦b⟧:
+132	parameter	Item ⟦a⟧:
+132	field	a.⟦name⟧)
+133	parameter	str ⟦s⟧: 1
+134	keyword	= ⟦mut⟧
+134	parameter	Item ⟦it⟧:
+136	parameter	Item ⟦it⟧ {
+141	builtin	⟦print⟧(
+143	type	⟦Out⟧ else
+143	keyword	Out ⟦else⟧
+144	keyword	) ⟦else⟧
+146	constant	⟦ok⟧ v
+147	constant	⟦err⟧ e
+152	constant	⟦some⟧ x

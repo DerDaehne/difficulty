@@ -1,7 +1,5 @@
 use std.json
 
-typedef map[str][]?int Table
-
 enum Tree {
 	Leaf
 	Node(Tree left, int value, Tree right)
@@ -81,7 +79,7 @@ Wrap wrapped(int depth) {
 }
 
 void round_trips() {
-	Table table = {"a b": [1, none], "": [], "\"": [2]}
+	map[str][]?int table = {"a b": [1, none], "": [], "\"": [2]}
 	back(table)
 	back(Tree.Node(Leaf, 1, Many([Leaf, Node(Leaf, 2, Leaf)])))
 	back(Nothing{})

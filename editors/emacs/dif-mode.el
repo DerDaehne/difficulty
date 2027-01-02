@@ -15,7 +15,7 @@
 (defconst dif-keywords
   '("const" "struct" "enum" "if" "else" "while" "for" "in" "break" "continue"
     "return" "switch" "case" "default" "try" "or" "mut" "use" "pub" "test"
-    "extern" "void" "self" "defer" "typedef"))
+    "extern" "void" "self" "defer"))
 
 (defconst dif-context-keywords '("as"))
 

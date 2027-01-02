@@ -1,5 +1,5 @@
 //! `Name() { … }` is a function literal wherever `Name` is a type (R26): a type parameter with
-//! any type argument (R27), a typedef, an instance of a generic type, a type of a module.
+//! any type argument (R27), an instance of a generic type, a type of a module.
 //! Every program is built and run; the expected text of a value is written out by hand.
 
 use std::path::{Path, PathBuf};
@@ -14,8 +14,6 @@ const GEO: &str = "pub struct Spot {
 pub struct Wrap[T] {
 	T v
 }
-
-pub typedef ?int Maybe
 ";
 
 const DECLS: &str = "enum Err {
@@ -34,8 +32,6 @@ struct Point {
 struct Box[T] {
 	T v
 }
-
-typedef ?int Maybe
 
 int one() {
 	return 1
@@ -118,8 +114,7 @@ const ARGS: &[(&str, &str, &str)] = &[
     ("[](int(int))", "[inc]", "[inc]"),
     ("Point", "Point{x: 3}", "Point{x: 3}"),
     ("Color", "Color.Mix(4)", "Color.Mix(4)"),
-    ("Maybe", "2", "some(2)"),
-    ("Maybe!Err", "3", "ok(some(3))"),
+    ("?int!Err", "3", "ok(some(3))"),
     ("Box[?int]", "Box{v: 1}", "Box{v: some(1)}"),
     ("Box[int()]", "Box{v: one}", "Box{v: one}"),
 ];
@@ -129,7 +124,6 @@ const MODULE_ARGS: &[(&str, &str, &str)] = &[
     ("geo.Spot", "geo.Spot{x: 8}", "Spot{x: 8}"),
     ("?geo.Spot", "geo.Spot{x: 8}", "some(Spot{x: 8})"),
     ("geo.Wrap[?int]", "geo.Wrap{v: 6}", "Wrap{v: some(6)}"),
-    ("geo.Maybe", "2", "some(2)"),
 ];
 
 struct Dir(PathBuf);
@@ -226,28 +220,20 @@ fn a_literal_of_a_type_parameter_is_an_argument_in_an_instance() {
 }
 
 #[test]
-fn a_typedef_and_an_instance_of_a_generic_type_name_a_literal() {
+fn a_generic_type_and_a_type_of_a_module_name_a_literal() {
     let main = "void main() {
-	print(apply(() {
-		Maybe first = 1
-		return first
-	}))
 	print(apply(() {
 		Box[int] second = Box{v: 1}
 		return second
 	}))
 	print(apply(geo.Spot() { return geo.Spot{x: 1} }))
 	print(apply(() {
-		geo.Maybe third = 2
-		return third
-	}))
-	print(apply(() {
 		geo.Wrap[str] fourth = geo.Wrap{v: \"w\"}
 		return fourth
 	}))
 }
 ";
-    let want = "some(1)\nBox{v: 1}\nSpot{x: 1}\nsome(2)\nWrap{v: \"w\"}\n";
+    let want = "Box{v: 1}\nSpot{x: 1}\nWrap{v: \"w\"}\n";
     prints(&format!("use geo\n\n{DECLS}{main}"), want);
 }
 
@@ -268,7 +254,6 @@ fn map_checks_the_parameters_of_every_literal() {
     for (name, shown, value) in [
         ("T", "T", "a"),
         ("Point", "Point", "Point{x: 1}"),
-        ("Maybe", "?int", "1"),
         ("Box[int]", "Box[int]", "Box{v: 1}"),
     ] {
         let body = format!("print([a].map({name}() {{ return {value} }}))");
@@ -279,7 +264,7 @@ fn map_checks_the_parameters_of_every_literal() {
 
 #[test]
 fn a_literal_is_no_statement_whatever_type_it_names() {
-    for name in ["T", "Point", "Maybe", "Box[int]", "int"] {
+    for name in ["T", "Point", "Box[int]", "int"] {
         let literal = format!("{name}() {{ return a }}");
         let want = format!("S4.no_effect 1:2 `{literal}` does nothing as a statement");
         assert_eq!(messages(&literal), [want], "{name}");

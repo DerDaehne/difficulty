@@ -1,0 +1,6 @@
+// expect: error[R2] 2:1
+type Op = int(int, int)
+
+void main() {
+	print(1)
+}

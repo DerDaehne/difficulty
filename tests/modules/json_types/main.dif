@@ -1,13 +1,11 @@
 use std.json as j
 use shapes
 
-typedef shapes.Box[?str] Texts
-
 void main() {
-	Texts box = shapes.Box{item: "a", inner: [shapes.Box{item: none}]}
+	shapes.Box[?str] box = shapes.Box{item: "a", inner: [shapes.Box{item: none}]}
 	str text = j.encode(box)
 	print(text)
-	Texts!j.Err again = j.decode(text)
+	shapes.Box[?str]!j.Err again = j.decode(text)
 	switch again {
 	case ok found: print(found == box)
 	case err e: print(e.text())

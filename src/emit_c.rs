@@ -766,10 +766,10 @@ impl<'a> Emitter<'a> {
         self.parse_top(&mut s, self.cur)
     }
 
-    /// The type called `name` in file `k`, `m.T` and a `typedef` included; a standard type
+    /// The type called `name` in file `k`, `m.T` included; a standard type
     /// has one entry for every file.
     fn type_id(&self, name: &str, k: usize) -> Option<usize> {
-        if let Some(&Ty::Named(id)) = self.info.typedefs[k].get(name) {
+        if let Some(&Ty::Named(id)) = self.info.type_names[k].get(name) {
             return Some(id as usize);
         }
         let types = self.info.types.iter().zip(&self.info.type_modules);
@@ -890,7 +890,7 @@ impl<'a> Emitter<'a> {
         if n.starts_with('#') {
             return self.parse_base(&mut { n }, file);
         }
-        if let Some(&t) = self.info.typedefs[file].get(n) {
+        if let Some(&t) = self.info.type_names[file].get(n) {
             return t;
         }
         match n {
@@ -1364,7 +1364,7 @@ impl<'a> Emitter<'a> {
                         self.names.imports.insert(u.bound().0, module);
                     }
                 }
-                Decl::Enum(_) | Decl::Typedef(_) | Decl::Test(_) => {}
+                Decl::Enum(_) | Decl::Test(_) => {}
             }
         }
     }

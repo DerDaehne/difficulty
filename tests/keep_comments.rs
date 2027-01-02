@@ -17,7 +17,7 @@ const LOSING: &[(&str, &str)] = &[
     ("R3.else_next_line", "void main() {\n\tint x = if true {\n\t\t1\n\t} // keep\n\telse {\n\t\t2\n\t}\n\tprint(x)\n}\n"),
     ("R2.decl_needs_type", "void main() {\n\tvar x = // keep\n\t1\n\tprint(x)\n}\n"),
     ("R2.decl_needs_type", "void main() {\n\tlet x = // keep\n\t1\n\tprint(x)\n}\n"),
-    ("R2.typedef_form", "type Op = // keep\nint\n\nvoid main() {\n\tOp x = 1\n\tprint(x)\n}\n"),
+    ("R2.second_name", "type Op = // keep\nint\n\nvoid main() {\n\tprint(1)\n}\n"),
     ("R25.named_argument", "int f(int x): x\n\nvoid main() {\n\tprint(f(x: // keep\n\t1))\n}\n"),
     ("R6.mut_extra", "void f(int a) {\n\tprint(a)\n}\n\nvoid main() {\n\tint a = 1\n\tf(mut // keep\n\ta)\n}\n"),
     ("R4.unknown_name", "struct P {\n\tint x\n}\n\nint P.get() {\n\treturn self.x\n}\n\nvoid main() {\n\tP p = P{x: 1}\n\tprint(get(p // keep\n\t))\n}\n"),

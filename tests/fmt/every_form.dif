@@ -5,7 +5,7 @@ use net.http as h
 // Doc of LIMIT.
 const int LIMIT = -5
 
-typedef map[str][](int!str) Table
+const map[str][](int!str) TABLE = {}
 
 pub struct Pair[A, ordered B] {
 	A first

@@ -5,7 +5,6 @@ use geo
 use net.http as h
 
 const int LIMIT = 0x1f
-typedef int(int) Step
 
 struct Task {
 	str title

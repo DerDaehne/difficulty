@@ -265,7 +265,6 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `S1.too_deep` |  | nesting is deeper than … levels |
 | `S1.too_many_ops` |  | this expression has more than … operators |
 | `S1.type_nested` |  | `…` has a `?` or `!E` too many |
-| `S1.typedef_params` |  | `…` is a typedef and cannot have type parameters |
 | `S1.unclosed_bracket` |  | `(` (`[`) is never closed |
 | `S1.unexpected_token` |  | unexpected … after … |
 | `S2.chained_cmp` |  | `…` changes the direction: a chain only rises or only falls (chains `==` or `!=`, but these compare only two values) |
@@ -283,10 +282,10 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R2.needs_value` |  | `…` needs a value |
 | `R2.not_declared` |  | `…` is not declared |
 | `R2.return_first` |  | the return type of `…` comes after the parameters, but belongs in front of the name |
+| `R2.second_name` | ja | `typedef` (`type … = …`) does not exist: a type has no second name |
+| `R2.second_name_pub` | ja | `typedef` (`type … = …`) does not exist: a type has no second name |
+| `R2.second_name_use` | ja | `…` is only a second name for `…` |
 | `R2.type_first` |  | the type of `…` comes after its name, but belongs in front of it |
-| `R2.typedef_as_value` | ja | `…` is a typedef; write the type it names: `…` |
-| `R2.typedef_cycle` |  | `…` is defined by itself |
-| `R2.typedef_form` | ja | `type … = …` does not exist: `typedef` gives a type a second name |
 | `R3.body_expected_brace` |  | expected `{` to start the body of … (`if`, the function), found … |
 | `R3.body_next_line` | ja | the `{` of … is on the next line, but belongs at the end of this one (of this function literal …, but belongs behind its parameters) |
 | `R3.branch_expected_brace` |  | expected `{` to start a branch, found … (expected `:` behind `else`, found …) |
@@ -444,7 +443,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R16.not_public` |  | `…` is not public in module `…` |
 | `R16.private_in_pub` |  | `…` is public but its type `…` is not |
 | `R16.pub_inner` | ja | this `pub` is before …, but only a declaration at the top level can be public |
-| `R16.pub_target` | ja | `pub` cannot go before …: only a struct, enum, function, const or typedef can be public |
+| `R16.pub_target` | ja | `pub` cannot go before …: only a struct, enum, function or const can be public |
 | `R16.unknown_module` |  | unknown standard module `…` |
 | `R16.use_cycle` |  | `use` makes a cycle: … |
 | `R16.use_order` |  | `use …` comes after another declaration, but every `use` belongs above them |
@@ -693,11 +692,11 @@ main.dif:2:11: error[L9]: `'ab'` holds more than one character, but a rune is ex
 
 ### 1.5 Wörter
 
-**Schlüsselwörter** (25), nie als Namen nutzbar:
+**Schlüsselwörter** (24), nie als Namen nutzbar:
 
 ```
 const struct enum if else while for in break continue return switch case default
-try or mut use pub test extern void self defer typedef
+try or mut use pub test extern void self defer
 ```
 
 **Reserviert für nach v0:** `f32`. `f32` als Typ ist `S1`, Meldung `` `f32` is not available in v0 ``, Hinweis `use f64`.
@@ -804,7 +803,7 @@ Ausdrücke und Argumente werden **von links nach rechts** ausgewertet (R29).
 
 ```ebnf
 module   = { NL } [ decl { NL { NL } decl } { NL } ] ;
-decl     = use_decl | const_decl | func_decl | struct_decl | enum_decl | method_decl | test_decl | typedef_decl | extern_decl ;   (* use_decl: R16; extern_decl: R17; typedef_decl: R2 *)
+decl     = use_decl | const_decl | func_decl | struct_decl | enum_decl | method_decl | test_decl | extern_decl ;   (* use_decl: R16; extern_decl: R17 *)
 ```
 
 - Eine Anweisung auf oberster Ebene ist `R1`, Hinweis `move it into a function, e.g. void main() { … }`.
@@ -832,7 +831,7 @@ main.dif:1:1: error[R1]: statement outside a function
 type       = [ "?" ] base_type [ "!" base_type ] ;         (* ?T und T!E: R12 *)
 base_type  = prim_type | list_type | map_type | named_type ;
 prim_type  = "int" | "i8" | "i16" | "i32" | "u8" | "u16" | "u32" | "u64" | "f64" | "bool" | "str" | "rune" | "void" ;
-named_type = IDENT [ "." IDENT ] ;                      (* struct, enum oder typedef; mit Modul: io.IoErr (R16) *)
+named_type = IDENT [ "." IDENT ] ;                      (* struct oder enum; mit Modul: io.IoErr (R16) *)
 list_type  = "[" "]" elem_type ;                        (* R5 *)
 map_type   = "map" "[" elem_type "]" elem_type ;        (* R30 *)
 elem_type  = [ "?" ] base_type | "(" type ")" ;         (* []?int: Liste von ?int; ?[]int: ?Liste; [](int!E): Liste von Ergebnissen *)
@@ -842,19 +841,18 @@ func_body  = block | ":" expr | ":" simple | ":" gives ;   (* expr: der Rückgab
 params     = param { "," param } [ "," ] ;
 param      = [ "mut" ] type IDENT | type IDENT "=" expr ;   (* mut: R6; mit Vorgabe eine Option: R25 *)
 var_decl   = [ "const" ] type IDENT "=" expr ;
-typedef_decl = "typedef" type IDENT ;                 (* zweiter Name für einen Typ *)
 ```
 
 - `void` und `void!E` stehen nur als Rückgabetyp.
-- Eine Variable wird bei der Deklaration immer initialisiert; `int n` ohne `=` ist `R2`, Hinweis `give it a value: int n = 0`. Der Wert im Hinweis folgt dem Typ: Ganzzahltypen und `f64` `0`, `str` `""`, `bool` `false`, `rune` `' '`, `[]T` `[]`, `map[K]V` `{}`, `?T` `none`; ein `struct` `Hall{}`, mit seinen Feldern ohne Vorgabe in ihrer Reihenfolge (`Seat{row: …}`); ein `enum` `Color.…`; `T!E`, Funktionstypen und unbekannte Typen `…`. Ein `typedef` zählt wie sein Ziel. Ein Typ eines anderen Moduls steht mit dem Modulnamen (`util.Hall{}`); lässt er sich so nicht schreiben (ohne `pub`, Ziel in einem dritten Modul), bleibt `…`. Eine `const` ohne Wert bekommt immer `…` (`const int N = …`).
+- Eine Variable wird bei der Deklaration immer initialisiert; `int n` ohne `=` ist `R2`, Hinweis `give it a value: int n = 0`. Der Wert im Hinweis folgt dem Typ: Ganzzahltypen und `f64` `0`, `str` `""`, `bool` `false`, `rune` `' '`, `[]T` `[]`, `map[K]V` `{}`, `?T` `none`; ein `struct` `Hall{}`, mit seinen Feldern ohne Vorgabe in ihrer Reihenfolge (`Seat{row: …}`); ein `enum` `Color.…`; `T!E`, Funktionstypen und unbekannte Typen `…`. Ein Typ eines anderen Moduls steht mit dem Modulnamen (`util.Hall{}`); lässt er sich so nicht schreiben (ohne `pub`), bleibt `…`. Eine `const` ohne Wert bekommt immer `…` (`const int N = …`).
 - Schreibweisen aus anderen Sprachen: `var x = 1`, `let x = 1`, `auto x = 1` sind `R2`, Hinweis mit dem abgeleiteten Typ (`int x = 1`, per `dif fix`). Den Typ zeigen Zahlen, `bool`, `str`, ein Struct-Literal (`var p = Point{x: 1}`: `Point p = Point{x: 1}`) und eine Variante mit ihren Werten (`Shape.Square(2)`). Sonst steht `T` im Hinweis, auch bei einem generischen Typ, dessen Typargumente das Literal nicht nennt, und bei `Shape.Square` ohne Werte, das auch die Funktion sein kann (R26). Auf oberster Ebene, wo eine `const` kein Struct-Literal halten kann, ist der Hinweis `declare it in main: Point p = …`, ohne Fix. `def`, `fn`, `function`, `func` vor einer Funktion sind `R2`, Hinweis `the return type of `…` comes after the parameters, but belongs in front of the name: int add(int a, int b)`.
 - **Structs und Listen in fremder Form.** `Point(x: 1)` mit einem benannten Wert ist `R8.struct_form` an der Stelle des Werts, Hinweis `write Point{x: 1}`; `Point p = {x: 1}`, also eine Map aus Namen, wo ein Struct stehen muss, ebenso. Sind alle Namen Felder, gibt es den Fix dazu, sonst nennt der Hinweis die Felder. `xs.append(4)` und `xs.add(4)` (`R4.no_method`) sowie `xs += [4]` (`R8.binary_types`) haben Hinweis und Fix `xs.push(4)`, wenn der Wert ein Element der Liste ist.
 - `name: T` in einer Parameterliste und `-> T` nach ihr sind `R2`, Hinweis mit der ganzen Kopfzeile in Typ-vorn-Schreibweise (`int add(int a, int b) {`). `void main(void)` ist `S1`, Hinweis `void main() {`.
 - Schleifenvariablen ohne Typ (`for i in range(10)`) sind `R2`, Hinweis `for int i in range(10)`.
 - Eine Zuweisung an einen unbekannten Namen ist `R2`, Hinweis `declare it with a type: int x = …`. Danach gilt der Name bis zum Ende seines Blocks als Variable mit dem Typ aus dem Hinweis; seine Benutzung gibt also nur Meldungen, die auch mit der Deklaration kämen. Ist der Typ des Werts nicht bekannt, geben spätere Benutzungen keine Meldung, die nur daraus folgt. Eine spätere Deklaration des Namens ist keine zweite (R4).
-- **`typedef T Name`** gibt einem Typ einen zweiten Namen, wie in C: `typedef int(int, int) Op`, dann `map[str]Op`. Es ist eine Deklaration auf oberster Ebene (R1), in beliebiger Reihenfolge zu ihren Benutzungen, auch auf einen anderen typedef. `Name` ist kein neuer Typ: Werte beider Schreibweisen sind ohne Umwandlung zuweisbar (R8), Meldungen und Textformen zeigen den Typ ausgeschrieben. Erlaubt ist jeder Typ, der an einer Variablen stehen darf (`void` ist `R8` wie dort); ein typedef hat keine Typparameter (`typedef []T List[T]` ist `S1` an der `[`, Meldung `` `…` is a typedef and cannot have type parameters ``). Für Funktionstypen als Elementtyp ist er der lesbare Ausweg zu `map[str](int(int, int))`. Der Name folgt R4 (schon vergeben: `R4.already_declared`, vordefiniert: `R4.predefined_name`).
-- Ein typedef-Name ist kein Wert. Wo der Typ selbst stehen muss (`P{x: 1}`, `C.Red`, `C.Rgb(1)`, `case C.Red:`, `int P.get()`, `Id(x)`, auch `geo.Pt{…}` für ein `pub typedef` eines Moduls) oder ein Wert, ist das `R2` am Namen, Meldung `` `P` is a typedef; write the type it names: `Point` ``. Der Hinweis ist die Stelle mit diesem Typ (`Point{x: 1}`), der Fix ersetzt den Namen; bei einer Instanz ohne Typargumente (`typedef Box[int] IB`: `Box{v: 1}`) nur, wenn die Stelle denselben Typ verlangt. Ohne Fix bleibt die Meldung, wenn der Typ so nicht stehen kann (`?Point`, `[]int`, Funktionstyp, `S(1)` mit `typedef str S`, eine Methode an keinem eigenen `struct` oder `enum`, `P.zero()`). Muster zählen für das `switch`, ihre Bindungen gelten, und die Methode gehört zum Typ. Im Funktionsliteral `P() { … }` steht `P` an einer Typstelle und bleibt (R26). Trägt eine lokale Variable den Namen (`R4.already_declared`), meinen ihre Benutzungen sie.
-- `type Op = int(int, int)` (Go, Rust) ist `R2` am `type`, Meldung `` `type … = …` does not exist: `typedef` gives a type a second name ``, Hinweis und Fix `typedef int(int, int) Op`. Ein Kreis (`typedef []B A` und `typedef A B`) ist `R2` am Namen der späteren Deklaration im Kreis, Meldung `` `B` is defined by itself ``.
+- **Ein Typ hat genau einen Namen.** `typedef T Name` (C) und `type Name = T` (Go, Rust) gibt es nicht. Die Deklaration ist `R2.second_name`, mit `pub` davor `R2.second_name_pub`, Meldung `` `typedef` does not exist: a type has no second name `` bzw. `` `type Op = …` does not exist: a type has no second name ``, Hinweis `write int(int, int) instead of `Op` and remove this line`. Jede Benutzung ist `R2.second_name_use` am Namen, Meldung `` `Op` is only a second name for `int(int, int)` ``, Hinweis und Fix der Typ selbst, in Klammern, wo er sie braucht: aus `map[str]Op` wird `map[str](int(int, int))`, aus `map[Op]int` wird `map[(int(int, int))]int`. Solange ein Programm zweite Namen hat, zeigt der Compiler außer Fehlern der Syntax nur diese. `typedef` und `type` sind gewöhnliche Namen.
+- `dif fix` setzt den Typ an jeder Benutzung ein und entfernt die Zeile der Deklaration; ein Kommentar hinter ihr bleibt. Eine Deklaration mit `pub` entfernt es nur im Lauf über einen Ordner und erst, wenn keine Datei darin den Namen noch benutzt oder einen Fehler der Syntax hat. Der Typ eines anderen Moduls wird geschrieben, wie die Datei ihn nennt (`geo.Point`).
+- Nur den Hinweis gibt es, wo der Typ so nicht stehen kann: `?Oi` und `Oi!str` mit `Oi` gleich `?int` bzw. `int!str`, ein Name, der über andere zu sich selbst führt, einer mit Typparametern, ein doppelt vergebener oder einer, den in der Datei auch ein Typparameter trägt, und in einer anderen Datei ein Typ ohne `pub` oder aus einem Modul, das sie nicht einbindet. Vor `{`, `.` und `(` (`P{x: 1}`, `C.Red`, `Id(x)`) ersetzt der Fix nur durch einen einfachen Namen; eine Variante desselben Namens bleibt, wie sie ist. An einem Funktionsliteral `Op(int a) { … }` mit `Op` gleich `int(int)` steht der Hinweis `a function literal names no return type: write int a { … }` (R26). Bleibt so eine Benutzung in der Datei, bleibt auch die Deklaration.
 
 ```dif
 int add(int a, int b): a + b
@@ -878,16 +876,13 @@ main.dif:2:2: error[R2]: `x` has no type: `var` does not say which one
 ```
 
 ```dif
-typedef int(int, int) Op
-typedef map[str]Op Ops
-
 int add(int a, int b): a + b
 
 int mul(int a, int b): a * b
 
 void main() {
-	Ops ops = {"add": add, "mul": mul}
-	Op f = ops["mul"] ?? add
+	map[str](int(int, int)) ops = {"add": add, "mul": mul}
+	int(int, int) f = ops["mul"] ?? add
 	print(f(3, 4))
 }
 ```
@@ -895,7 +890,7 @@ void main() {
 Ausgabe: `12`.
 
 ```dif error R2
-type Op = int(int, int)
+typedef int(int, int) Op
 
 void main() {
 	print(1)
@@ -903,8 +898,8 @@ void main() {
 ```
 
 ```
-main.dif:1:1: error[R2]: `type Op = …` does not exist: `typedef` gives a type a second name
-  hint: typedef int(int, int) Op
+main.dif:1:1: error[R2]: `typedef` does not exist: a type has no second name
+  hint: write int(int, int) instead of `Op` and remove this line
 ```
 
 ### R3 — Zeilen, Blöcke, Kopfzeilen
@@ -2054,7 +2049,7 @@ try_or   = "or" postfix ;   (* Wert vom Fehlertyp der Funktion oder F.V *)
 
 Teil 2b legt fest:
 
-- **Typen.** `?T` ist ein `T` oder `none`; `T!E` ist ein `T` oder ein Fehler `E`; `void!E` ist „nichts oder ein Fehler“. `E` ist ein beliebiger Typ (`enum`, `struct`, `str`, …) ohne Sonderregel; ausgegeben wird er in der Textform von R28. In Typen bindet `!E` am schwächsten: `?int!E` ist `(?int)!E`. Weiter verschachtelt (`??int`, `int!A!B`) ist `S1`, Hinweis `a type has at most one ? and one !E`; ein `?` vor einem `?` ist also nie zu schreiben, auch nicht in Klammern (`?(?int)`). Die Grenze gilt nur für das Geschriebene: über einen Typnamen (`typedef ?int Oi`, `?Oi`) oder einen Typparameter (`?T` mit `T` gleich `?int`) entstehen auch `??int`, `(int!str)!str` und jeder Fehlertyp; sie verhalten sich wie jeder andere Typ, so wie `xs.first()` auf `[]?int` ein `??int` gibt. Die Grenze gilt für jeden `type` einzeln: der Elementtyp einer Liste oder einer Map ist ein eigener Typ (R2, Teil 2c), darum sind `?[]?int` (optionale Liste optionaler Zahlen, kein verschachteltes Optional) und `[](int!E)!F` gültig. Klammern um einen Elementtyp sind nur für ein `!E` (`[](int!E)`, denn `[]int!E` ist „Liste oder Fehler“) und für einen Funktionstyp (`[](int(int))`, `?(int(int))`) nötig; `[](?int)` ist dasselbe wie `[]?int`, und `dif fmt` entfernt die Klammern (§0). `?void` ist `R12`, Meldung `?void has no value that could be missing`, Hinweis `use void!E`. `void!E` steht wie `void` nur als Rückgabetyp; sonst darf `?T` und `T!E` überall stehen, wo ein Typ steht (Variablen, Parameter, Felder).
+- **Typen.** `?T` ist ein `T` oder `none`; `T!E` ist ein `T` oder ein Fehler `E`; `void!E` ist „nichts oder ein Fehler“. `E` ist ein beliebiger Typ (`enum`, `struct`, `str`, …) ohne Sonderregel; ausgegeben wird er in der Textform von R28. In Typen bindet `!E` am schwächsten: `?int!E` ist `(?int)!E`. Weiter verschachtelt (`??int`, `int!A!B`) ist `S1`, Hinweis `a type has at most one ? and one !E`; ein `?` vor einem `?` ist also nie zu schreiben, auch nicht in Klammern (`?(?int)`). Die Grenze gilt nur für das Geschriebene: über einen Typparameter (`?T` mit `T` gleich `?int`) entstehen auch `??int`, `(int!str)!str` und jeder Fehlertyp; sie verhalten sich wie jeder andere Typ, so wie `xs.first()` auf `[]?int` ein `??int` gibt. Die Grenze gilt für jeden `type` einzeln: der Elementtyp einer Liste oder einer Map ist ein eigener Typ (R2, Teil 2c), darum sind `?[]?int` (optionale Liste optionaler Zahlen, kein verschachteltes Optional) und `[](int!E)!F` gültig. Klammern um einen Elementtyp sind nur für ein `!E` (`[](int!E)`, denn `[]int!E` ist „Liste oder Fehler“) und für einen Funktionstyp (`[](int(int))`, `?(int(int))`) nötig; `[](?int)` ist dasselbe wie `[]?int`, und `dif fmt` entfernt die Klammern (§0). `?void` ist `R12`, Meldung `?void has no value that could be missing`, Hinweis `use void!E`. `void!E` steht wie `void` nur als Rückgabetyp; sonst darf `?T` und `T!E` überall stehen, wo ein Typ steht (Variablen, Parameter, Felder).
 - **Erfolg.** Ein `T` passt dort, wo `?T` oder `T!E` erwartet wird (R31): bei `return`, Initialisierung, Zuweisung und Argument; als Operand von `==` ebenso (R28). Eine `void!E`-Funktion endet mit `return` oder am Ende ihres Rumpfs und ist damit erfolgreich; jede andere braucht auf jedem Weg ein `return` mit Wert (R8).
 - **`none`** ist der leere Wert von `?T`, **`err(e)`** der Fehlerwert von `T!E`; `e` hat den Typ `E` (sonst `R8`). `none` und `err(e)` nehmen ihren Typ von ihrer **Stelle** (R8; bei `==` und `!=` ist der andere Operand die Stelle, `r == err(E.X)` und `x == none` sind also gültig; in einem Zweig eines `if` ist es die Stelle des `if`, R15). Dieselbe Regel gibt generischen Werten ihre Typparameter (R27, „Typ aus der Stelle“).
 - **`err x` ohne Klammern** bindet wie `try`: es nimmt den Wert direkt dahinter, mit seinen Aufrufen, Indizes und Feldern (`return err E.Odd(n)`, `r == err xs[0]`). Mit einem `+` oder `<` dahinter könnte kein solcher Wert rechnen; es fehlen Klammern: `return err n + 1` ist `S2` am Wort, Meldung `` `err` takes only `n` here, not `n + 1` ``, Hinweis und Fix `err (n + 1)`. `==`, `!=`, `&&`, `||` und `??` dahinter gehören nicht zum Wert.
@@ -2103,7 +2098,7 @@ Teil 2b legt fest:
 - **`a ?? b`** ist `a`, wenn `a` einen Wert hat, sonst `b`; `a` ist ein `?T` oder `T!E`, `b` und das Ergebnis sind `T`. `b` wird nur ausgewertet, wenn es gebraucht wird. `??` bindet am schwächsten und ist rechtsassoziativ: `a ?? b ?? c` ist `a ?? (b ?? c)`. Ist `a` weder `?T` noch `T!E`, ist es `R12` am `??`, Meldung `` `??` needs a ?T or T!E on the left, found int ``, Hinweis `remove the ?? and its default`. Ein `b` anderen Typs ist `R8`. Ein generischer Aufruf als `a` bekommt die Stelle von `a ?? b` wie hinter `try` (`[]User us = decode(s) ?? []`); ob er ein `?T` oder `T!E` gibt, sagt seine Signatur, und `b` legt für ihn nichts fest.
 - **`try` an einer Schleife.** `for T x in try xs` (R11) wendet `try` auf jedes Element einer Folge von Ergebnissen an (Liste `[](T!E)` oder `[](?T)`, `io.lines()`): `x` hat den Typ `T`, ein Element, das ein Fehler oder `none` ist, beendet die Schleife und kehrt aus der Funktion zurück, genau wie `try` an einem Einzelwert. Für Fehlertyp der Funktion, `or` und die Tabelle oben gilt jeweils das Element als `x`; alle Meldungen von `try` stehen unverändert an dem `try` vor der Quelle. Ist die Quelle selbst ein `T!E` oder `?T`, gilt `try` ihr und nicht den Elementen: es wird einmal vor der Schleife ausgewertet (R11, „Ergebnis mit Liste oder Map“). Jede andere Quelle ist `R12`, Meldung `` `try` needs a result of type T!E or ?T, found []int ``, Hinweis `remove try`. Eine Schleife mit `try` darf nur in einer Funktion oder einem `test`-Block stehen (wie `try`).
 - **`void!E main()`** ist neben `void main()` erlaubt; `E` ist jeder Typ; jede andere Form von `main` der Startdatei ist bei `dif run`/`dif build` `R1`, Meldung `` `main` returns …, but must return void or void!E ``. Kommt ein Fehler aus `main` heraus, schreibt das Programm `error: ` und den Text des Fehlers mit einem Zeilenumbruch auf stderr und endet mit Exit-Code 1; was vorher auf stdout stand, bleibt erhalten. Hat `E` eine Methode `str E.text()`, ist der Text ihr Ergebnis, sonst die Textform (R28; ein `str` unverändert, wie bei `print`). Einen Fehler gibt `main` an die Umgebung, ein Panic (R14) endet mit Exit-Code 2.
-- **`str E.text()`** ist eine gewöhnliche Methode (R7), die auch das Programm selbst aufrufen kann; nur das Ende von `main` ruft sie von sich aus auf. Es zählt genau diese Form: ohne Parameter, ohne `mut self`, Ergebnis `str`. Eine Methode `text` mit anderer Signatur bleibt ohne Meldung eine Methode wie jede andere, und am Ende steht die Textform. Eine Methode gehört zu ihrem Typ (R16), darum gilt sie auch für den Typ eines Moduls, für einen `typedef` auf den Typ und für einen generischen Typ. `io.IoErr` (§4.6), `process.Err` (§4.6e) und `json.Err` (§4.6f) haben sie. Enthält ein Fehler einen anderen, ruft seine Methode dessen `text()` selbst auf; ohne eigene Methode bleibt die ganze Textform, denn der Compiler kennt keinen Satz dafür, ohne zu raten. Bricht `text()` ab, gilt der gewöhnliche Abbruch.
+- **`str E.text()`** ist eine gewöhnliche Methode (R7), die auch das Programm selbst aufrufen kann; nur das Ende von `main` ruft sie von sich aus auf. Es zählt genau diese Form: ohne Parameter, ohne `mut self`, Ergebnis `str`. Eine Methode `text` mit anderer Signatur bleibt ohne Meldung eine Methode wie jede andere, und am Ende steht die Textform. Eine Methode gehört zu ihrem Typ (R16), darum gilt sie auch für den Typ eines Moduls und für einen generischen Typ. `io.IoErr` (§4.6), `process.Err` (§4.6e) und `json.Err` (§4.6f) haben sie. Enthält ein Fehler einen anderen, ruft seine Methode dessen `text()` selbst auf; ohne eigene Methode bleibt die ganze Textform, denn der Compiler kennt keinen Satz dafür, ohne zu raten. Bricht `text()` ab, gilt der gewöhnliche Abbruch.
 - **Warum nur dort.** Die Zeile am Ende von `main` liest meist jemand, der das Programm benutzt und nicht schreibt; er braucht einen Satz. `print`, `"{err}"`, `assert` und ein Test, der mit dem Fehler endet, zeigen weiter die Textform: wer einen Fehler sucht, braucht die Variante und ihre Werte, und die Textform bleibt so für jeden Typ dieselbe Regel.
 - `switch` über `T!E` und `?T` steht in R10, Verwendungspflicht in R13, Gleichheit und Textform in R28.
 
@@ -2780,8 +2775,8 @@ use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;
 
 **Namen aus Modulen.**
 
-- `pub` steht vor `struct`, `enum`, `const`, `typedef` und vor einer Funktion ohne Empfänger. Außerhalb ihrer Datei sind nur so deklarierte Namen zu nennen, und zwar immer mit dem gebundenen Modulnamen davor: `geo.dist(x, y)`, `geo.LIMIT`, `geo.dist` als Funktionswert. Eine `pub const` ist auch dort ein Wert, der beim Kompilieren feststeht.
-- Falsch steht `pub` vor einem Feld, einer Variante, einem Parameter, einer Schleifenvariablen, einem `case`, einer Methode, einer Anweisung in einem Block und auf oberster Ebene vor allem, was kein Ziel ist. Das ist `R16` am `pub`; der Fix entfernt es mit den Leerzeichen dahinter. Mitten in einem Ausdruck, Typ oder Muster bleibt `pub` der gewöhnliche Syntaxfehler. Vor einem Feld, einer Variante, einem Parameter, einer Methode und in einem Block: `` this `pub` is before …, but only a declaration at the top level can be public ``, Hinweis `fields and methods of a pub type are visible; remove pub`. Sonst auf oberster Ebene (vor `use`, `test`, einer Variablen, einem weiteren `pub` …): `` `pub` cannot go before …: only a struct, enum, function, const or typedef can be public ``, Hinweis `remove pub`; ist das Wort hinter einem `pub` in Spalte 1 ein vertipptes `const`, `typedef`, `struct` oder `enum` (und kein Typname der Datei), ist der Hinweis stattdessen `did you mean const?` (entsprechend das gemeinte Wort). Vor der Form einer anderen Sprache (`fn`, `let`, `type A = …`) steht nur deren `R2`.
+- `pub` steht vor `struct`, `enum`, `const` und vor einer Funktion ohne Empfänger. Außerhalb ihrer Datei sind nur so deklarierte Namen zu nennen, und zwar immer mit dem gebundenen Modulnamen davor: `geo.dist(x, y)`, `geo.LIMIT`, `geo.dist` als Funktionswert. Eine `pub const` ist auch dort ein Wert, der beim Kompilieren feststeht.
+- Falsch steht `pub` vor einem Feld, einer Variante, einem Parameter, einer Schleifenvariablen, einem `case`, einer Methode, einer Anweisung in einem Block und auf oberster Ebene vor allem, was kein Ziel ist. Das ist `R16` am `pub`; der Fix entfernt es mit den Leerzeichen dahinter. Mitten in einem Ausdruck, Typ oder Muster bleibt `pub` der gewöhnliche Syntaxfehler. Vor einem Feld, einer Variante, einem Parameter, einer Methode und in einem Block: `` this `pub` is before …, but only a declaration at the top level can be public ``, Hinweis `fields and methods of a pub type are visible; remove pub`. Sonst auf oberster Ebene (vor `use`, `test`, einer Variablen, einem weiteren `pub` …): `` `pub` cannot go before …: only a struct, enum, function or const can be public ``, Hinweis `remove pub`; ist das Wort hinter einem `pub` in Spalte 1 ein vertipptes `const`, `struct` oder `enum` (und kein Typname der Datei), ist der Hinweis stattdessen `did you mean const?` (entsprechend das gemeinte Wort). Vor der Form einer anderen Sprache (`fn`, `let`, `type A = …`) steht nur deren `R2`.
 - `R16` an `pub` gibt es nur, wenn alle Klammern `{} () []` der Datei paarweise stimmen (sonst steht die Klammermeldung ohne `R16`, die nach der Reparatur folgt), und in Spalte 1 hat es einen Fix nur vor `use`, `test`, `extern`, einem weiteren `pub` oder einer Methode.
 - Modulnamen gelten nur in der Datei mit dem `use`; sie werden nicht weitergereicht. Zwei Module dürfen dieselben Namen deklarieren.
 - Ein Name ohne `pub` ist `R16` am Modulnamen, Meldung `` `length` is not public in module `net.geo` ``, Hinweis `add pub before the declaration at net/geo.dif:5:1`.
@@ -2792,12 +2787,12 @@ use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;
 
 **Typen aus Modulen.**
 
-- Ein `struct`, `enum` oder `typedef` mit `pub` heißt außerhalb seiner Datei `geo.Point` und steht so überall, wo ein Typ steht (`[]geo.Point`, `map[str]geo.Point`, `?geo.Point`, `geo.Point!geo.Err`). Werte schreibt man `geo.Point{x: 1.0}` (in Kopfzeilen gilt R3 wie für `Point{…}`), `geo.Shape.Rect(2.0, 3.0)` und `geo.Unit.Meter`, Muster `case geo.Shape.Rect(w, h):`. Ein Typ ist Modul und Name: gleich benannte Typen zweier Module sind verschieden. Einen Wert, dessen Typ die Datei nicht nennt, benutzt sie wie jeden anderen.
+- Ein `struct` oder `enum` mit `pub` heißt außerhalb seiner Datei `geo.Point` und steht so überall, wo ein Typ steht (`[]geo.Point`, `map[str]geo.Point`, `?geo.Point`, `geo.Point!geo.Err`). Werte schreibt man `geo.Point{x: 1.0}` (in Kopfzeilen gilt R3 wie für `Point{…}`), `geo.Shape.Rect(2.0, 3.0)` und `geo.Unit.Meter`, Muster `case geo.Shape.Rect(w, h):`. Ein Typ ist Modul und Name: gleich benannte Typen zweier Module sind verschieden. Einen Wert, dessen Typ die Datei nicht nennt, benutzt sie wie jeden anderen.
 - Ein `pub`-Typ zeigt alles: jede Datei, die einen Wert hat, liest und schreibt seine Felder, ruft seine Methoden und kennt alle Varianten. Feld-Vorgaben gelten mit den Namen der Datei des `struct`.
 - Methoden stehen in der Datei ihres Typs. Eine Methode an einem Typ einer anderen Datei oder der Standardbibliothek ist `R16` am Typ, Meldung `` `…` cannot be a method here: its type `…` belongs to another module ``, Hinweis `put scale in net/geo.dif` (bei `std`: `put scale in the module of the type`).
 - Fehlt die `use`-Zeile, ist ein Typ eines eigenen Moduls `R16` am Modulnamen, einmal je Modul, Meldung `` `geo` is not imported ``, Hinweis `add use geo at the top of the file` (nach einem Alias `` `geo` is imported as `g` ``, bei einem fast gleichen Namen einer `use`-Zeile `did you mean shapes?`). Das gilt an jeder Stelle eines Typs, für `geo.Point{…}` und für `geo.Unit.Meter`. Als Modul gilt ein Name mit kleinem Anfangsbuchstaben, der in der Datei nur vor einem `.` steht, wenn ein großer Anfangsbuchstabe folgt oder eine ganze Deklaration (`geo.meters m = …`); eine Variable, ein Parameter oder eine Funktion ist keines: `p.x` als Anweisung bleibt `S4`. Nennt die Datei keinen Typ des Moduls (`geo.dist(x, y)` allein), ist der Name unbekannt (`R4`).
 - Ein Typ ohne `pub` ist von außen `R16` am Modulnamen, `` `Hidden` is not public in module `net.geo` ``; ein unbekannter ist `R4` `unknown type`, vorgeschlagen werden nur `pub`-Typen.
-- Was eine andere Datei sieht, zeigt keinen Typ ohne `pub`: nicht Parameter, Rückgabe und Fehlertyp einer `pub`-Funktion oder einer Methode eines `pub`-Typs, nicht Felder eines `pub struct`, Varianten eines `pub enum`, der Typ einer `pub const` oder das Ziel eines `pub typedef`, auch nicht verschachtelt (`[]Hidden`) oder als `typedef` ohne `pub`. Das ist `R16` am Typ, einmal je Deklaration und Typ, Meldung `` `make` is public but its type `Hidden` is not ``, Hinweis `add pub to Hidden or keep make private` (bei einer Methode `Point.raw` und `add pub to Hidden or make raw a function without pub`).
+- Was eine andere Datei sieht, zeigt keinen Typ ohne `pub`: nicht Parameter, Rückgabe und Fehlertyp einer `pub`-Funktion oder einer Methode eines `pub`-Typs, nicht Felder eines `pub struct`, Varianten eines `pub enum` oder der Typ einer `pub const`, auch nicht verschachtelt (`[]Hidden`). Das ist `R16` am Typ, einmal je Deklaration und Typ, Meldung `` `make` is public but its type `Hidden` is not ``, Hinweis `add pub to Hidden or keep make private` (bei einer Methode `Point.raw` und `add pub to Hidden or make raw a function without pub`).
 - Die Textform nennt den Typ ohne Modul (`Point{x: 1, y: 0}`, R28). Meldungen nennen den Typ einer anderen Datei mit dem Modulpfad (`net.geo.Point`, `a.x.Point` gegen `b.x.Point`); was ein Hinweis zum Einsetzen schreibt, nennt den gebundenen Namen (`geo.Point`), ohne `use` des Moduls den Pfad.
 
 **Generics aus Modulen.**
@@ -3503,7 +3498,7 @@ func_type = type "(" [ ftype_param { "," ftype_param } [ "," ] ] ")" ;
 elem_type = [ "?" ] base_type | "(" type ")" ;   (* Klammern auch, wenn der Elementtyp ein `func_type` ist: [](int(int)) *)
 ```
 
-- **Wo.** Ein Funktionswert darf in einer Variable, einem Feld, einem Element einer Liste oder einer Map (auch als Schlüssel), als Wert von `?T` und `T!E`, als Rückgabewert und als Argument stehen. `int(int)` ohne Klammern in einem Elementtyp wäre die Funktion mit dem Rückgabetyp `[]int`; darum steht eine Liste von Funktionen als `[](int(int))` und eine Map als `map[str](int(int))` (dieselbe Klammerregel wie bei `!E`, R2). Lesbarer ist ein zweiter Name: `typedef int(int) Fn`, dann `[]Fn` und `map[str]Fn` (R2). Ein `?` vor `R(…)` gehört zum Rückgabetyp; ein optionaler Funktionswert steht darum als `?(void())`, und `?void()` ist die Funktion mit dem Rückgabetyp `?void` (`R12`). Ein Funktionstyp ist `R(T1, mut T2)` wie in Teil 2d, ohne Namen und ohne Defaults (R25).
+- **Wo.** Ein Funktionswert darf in einer Variable, einem Feld, einem Element einer Liste oder einer Map (auch als Schlüssel), als Wert von `?T` und `T!E`, als Rückgabewert und als Argument stehen. `int(int)` ohne Klammern in einem Elementtyp wäre die Funktion mit dem Rückgabetyp `[]int`; darum steht eine Liste von Funktionen als `[](int(int))` und eine Map als `map[str](int(int))` (dieselbe Klammerregel wie bei `!E`, R2). Ein `?` vor `R(…)` gehört zum Rückgabetyp; ein optionaler Funktionswert steht darum als `?(void())`, und `?void()` ist die Funktion mit dem Rückgabetyp `?void` (`R12`). Ein Funktionstyp ist `R(T1, mut T2)` wie in Teil 2d, ohne Namen und ohne Defaults (R25).
 - **Wert.** Ein Literal wird ausgewertet, wo es steht, und ist dann ein Wert aus Funktion und den eingefangenen Kopien (Teil 2d, „Umgebung“). Wer es ablegt, legt diese Kopien ab; später geänderte Variablen ringsum ändern den gespeicherten Wert nie. Eine Kopie eines Griffs ist derselbe Griff (R5): eine Wirkung auf einen Griff sieht, wer den Griff hält. Der Wert eines Funktionstyps wird kopiert wie jeder Wert (Zähler, Copy-on-Write); es gibt keinen Wert „keine Funktion“ ohne `?` (`?(void()) cb = none`).
 - **Aufruf.** `f(x)` ruft den Wert, den `f` benennt; ebenso `h.on_press(x)` (Feld) und `ops[0](3)` (Element). Ein Feld und eine Methode eines Typs heißen nie gleich (R4). `mut` am Argument genau dort, wo der Funktionstyp es verlangt. Zuweisen, Vergleichen und Ausgeben folgen R28, Teil 2d.
 - **Methoden** sind keine Werte: `Point.moved` oder `p.moved` ohne Aufruf ist `R26` am Ausdruck, Meldung `` `Point.moved` is a function and can only be called or passed as an argument `` (bei `p.moved` nur mit dem Namen der Methode), ohne Hinweis (Vorschlag, offen: wer eine Methode ablegen will, schreibt ein Literal `Point(int dx) { … }`).
@@ -5334,7 +5329,7 @@ err(Err{line: 2, column: 2, reason: "the key \"a\" is there twice"})
 | `enum` | eine Variante ohne Werte ist ihr Name als Text, `"Red"`; eine mit Werten ein Objekt mit dem Namen als einzigem Schlüssel, `{"Circle": {"radius": 2}}` |
 | `json.Value` | jedes JSON; so bleibt ein Teil ohne feste Form lesbar |
 
-Ein `typedef` zählt als sein Typ (R2), ein generischer Typ mit seinen Argumenten, und ob ein Typ `pub` ist, spielt keine Rolle. `decode` nach `encode` ergibt denselben Wert, solange er höchstens 256 Ebenen hat.
+Ein generischer Typ zählt mit seinen Argumenten, und ob ein Typ `pub` ist, spielt keine Rolle. `decode` nach `encode` ergibt denselben Wert, solange er höchstens 256 Ebenen hat.
 
 **Lesen.** Es gelten alle Regeln von `parse`, dazu:
 
@@ -5631,7 +5626,7 @@ Fehler nennen die Zeile des Textes, in der die Zelle beginnt (eine Zelle kann me
 | `enum` ohne Werte | der Name der Variante, `Red` |
 | `?T` | eine leere Zelle ist `none`, sonst `T` |
 
-Ein `typedef` zählt als sein Typ. Leerraum gehört zur Zelle, auch bei Zahlen: `" 7"` ist ein Fehler. Ebenso `1,5`, mit einem Grund, der den Dezimalpunkt nennt.
+Leerraum gehört zur Zelle, auch bei Zahlen: `" 7"` ist ein Fehler. Ebenso `1,5`, mit einem Grund, der den Dezimalpunkt nennt.
 
 - **Spalte und Feld** gehören zusammen, wenn sie gleich sind, nachdem alles klein geschrieben ist, jede Folge von Zeichen außer `a`–`z` und `0`–`9` zu einem `_` wurde und `_` am Rand entfällt: `First Name` ist `first_name`, `Price (EUR)` ist `price_eur`, `Größe` ist `gr_e`. Zwei Spalten für ein Feld sind ein Fehler an der zweiten.
 - **Eine Spalte fehlt:** ein Feld mit Standardwert bekommt ihn, `?T` ohne einen ist `none`. Sonst ist es ein Fehler in Zeile 1 mit `column: 0`. Dasselbe gilt, wenn keine einzige Spalte zu einem Feld gehört, und für einen leeren Text. Enthält die erste Zeile ein anderes übliches Trennzeichen (`;`, Tab, `,`, `|`), nennt der Grund es mit dem Aufruf, der es nimmt.

@@ -59,7 +59,7 @@ pub struct Token {
 pub const KEYWORDS: &[&str] = &[
     "const", "struct", "enum", "if", "else", "while", "for", "in", "break", "continue", "return",
     "switch", "case", "default", "try", "or", "mut", "use", "pub", "test", "extern", "void",
-    "self", "defer", "typedef", "true", "false", "none", "some", "ok", "err",
+    "self", "defer", "true", "false", "none", "some", "ok", "err",
 ];
 
 /// Operators and punctuation, longest first.

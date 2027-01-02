@@ -85,13 +85,24 @@ fn every_kind_of_error_type_has_its_say() {
     let generic = "struct Fail[T] {\n\tT value\n\t[]str notes\n}\n\nstr Fail[T].text(): \"{self.value} {self.notes}\"\n\n";
     let value = "Fail{value: \"x\", notes: [\"a\"]}";
     for (main, text) in [
-        ("void!str main(): err \"as it is\"\n".to_string(), "as it is"),
+        (
+            "void!str main(): err \"as it is\"\n".to_string(),
+            "as it is",
+        ),
         ("void!int main(): err 7\n".into(), "7"),
         ("void![]str main(): err [\"a\"]\n".into(), "[\"a\"]"),
-        (format!("{generic}void!Fail[str] main(): err {value}\n"), "x [\"a\"]"),
-        (format!("{generic}typedef Fail[str] F\n\nvoid!F main(): err {value}\n"), "x [\"a\"]"),
-        ("use std.time\n\nvoid!time.Date main(): err time.utc(0)\n".into(), "1970-01-01T00:00:00Z"),
-        ("typedef str Line\n\nenum E {\n\tA\n}\n\nLine E.text(): \"a line\"\n\nvoid!E main(): err A\n".into(), "a line"),
+        (
+            format!("{generic}void!Fail[str] main(): err {value}\n"),
+            "x [\"a\"]",
+        ),
+        (
+            "use std.time\n\nvoid!time.Date main(): err time.utc(0)\n".into(),
+            "1970-01-01T00:00:00Z",
+        ),
+        (
+            "enum E {\n\tA\n}\n\nstr E.text(): \"a line\"\n\nvoid!E main(): err A\n".into(),
+            "a line",
+        ),
     ] {
         ends_with(&main, &[], text);
     }

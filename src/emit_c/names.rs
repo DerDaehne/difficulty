@@ -279,7 +279,7 @@ fn start_of(d: &Decl) -> Option<(crate::diag::Pos, String)> {
         Decl::Const(v) => Some((v.pos, sanitize(&v.name))),
         Decl::Struct(s) => Some((s.pos, generic(&s.name))),
         Decl::Test(t) => Some((t.pos, hashed(&t.name))),
-        Decl::Enum(_) | Decl::Typedef(_) | Decl::Use(_) => None,
+        Decl::Enum(_) | Decl::Use(_) => None,
     }
 }
 

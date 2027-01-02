@@ -3,7 +3,7 @@ import html
 import re
 
 KEYWORDS = {
-    "dif": "break case const continue default defer else enum err extern for if in mut none ok or pub return self some struct switch test true false try typedef use while",
+    "dif": "break case const continue default defer else enum err extern for if in mut none ok or pub return self some struct switch test true false try use while",
     "c": "break case const continue default else enum false for if return sizeof static struct switch true typedef while include",
     "rust": "as break const else enum fn for if impl in let match mut pub return self struct use while",
 }

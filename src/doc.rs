@@ -204,7 +204,6 @@ fn public_name(decl: &Decl, module: &Module) -> Option<(Option<String>, String)>
         Decl::Const(v) => (None, &v.name),
         Decl::Struct(s) => (None, &s.name),
         Decl::Enum(e) => (None, &e.name),
-        Decl::Typedef(t) => (None, &t.name),
         Decl::Test(_) | Decl::Use(_) => return None,
     };
     let is_public = module.public.contains(of.as_ref().unwrap_or(name));

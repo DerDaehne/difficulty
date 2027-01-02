@@ -319,42 +319,36 @@ fn a_nested_type_survives_the_way_into_an_instance() {
         ("[]X", "[x]", "[*]"),
         ("map[int]X", "{2: x}", "{2: *}"),
     ];
-    let mut printed_of = vec!["1".to_string()];
-    let (mut decls, mut body, mut expected) = (String::new(), String::new(), String::new());
-    let mut level = vec![0];
-    for _ in 0..3 {
-        let mut next = Vec::new();
-        for of in level {
-            for (ty, value, text) in ways {
-                let n = printed_of.len();
-                let name = if of == 0 {
-                    "int".into()
-                } else {
-                    format!("T{of}")
-                };
-                decls += &format!("typedef {} T{n}\n", ty.replace('X', &name));
-                let from = if of == 0 {
-                    "1".into()
-                } else {
-                    format!("v{of}")
-                };
-                body += &format!(
-                    "\tT{n} v{n} = {}\n\tshow(v{n})\n",
-                    value.replace('x', &from)
-                );
-                let printed = text.replace('*', &printed_of[of]);
-                expected +=
-                    &format!("some({printed})\nerr({printed})\nok({printed})\n[{printed}]\n");
-                printed_of.push(printed);
-                next.push(n);
-            }
+    // one function per level builds every type around its `T` and hands it to the next
+    let mut levels = String::new();
+    for level in 1..=3 {
+        let deeper = |n: usize| match level {
+            3 => String::new(),
+            _ => format!("\tlevel{}(v{n})\n", level + 1),
+        };
+        levels += &format!("void level{level}[T](T x) {{\n");
+        for (n, (ty, value, _)) in ways.into_iter().enumerate() {
+            let ty = ty.replace('X', "T");
+            levels += &format!("\t{ty} v{n} = {value}\n\tshow(v{n})\n{}", deeper(n));
         }
-        level = next;
+        levels += "}\n\n";
     }
+    fn printed(of: &str, depth: usize, texts: [&str; 5]) -> String {
+        let text = |t: &str| {
+            let p = t.replace('*', of);
+            let deeper = match depth {
+                3 => String::new(),
+                _ => printed(&p, depth + 1, texts),
+            };
+            format!("some({p})\nerr({p})\nok({p})\n[{p}]\n{deeper}")
+        };
+        texts.map(text).concat()
+    }
+    let expected = printed("1", 1, ways.map(|w| w.2));
     let show =
         "void show[T](T x) {\n\t?T o = x\n\tint!T e = err(x)\n\tT!str r = x\n\t[]T l = [x]\n\
-                \tprint(o)\n\tprint(e)\n\tprint(r)\n\tprint(l)\n}\n";
-    let (out, _) = build_run(&format!("{decls}{show}void main() {{\n{body}}}\n"));
+                \tprint(o)\n\tprint(e)\n\tprint(r)\n\tprint(l)\n}\n\n";
+    let (out, _) = build_run(&format!("{show}{levels}void main() {{\n\tlevel1(1)\n}}\n"));
     assert_eq!(out, expected);
 }
 
@@ -363,20 +357,17 @@ fn a_nested_type_survives_the_way_into_an_instance() {
 #[test]
 fn a_generic_body_means_the_same_for_every_type() {
     let bodies = include_str!("generic_bodies.dif");
-    let program = |ty: &str, x: &str, y: &str| {
+    let program = |x: &str, y: &str| {
         format!(
             "{bodies}
 struct S {{
 	int a
 }}
-typedef ?int Oi
-typedef ?Oi Ooi
-typedef int!str Rs
-typedef int!bool Rb
-typedef ?Rs Ors
-typedef int!Oi Roi
-typedef int(int) Fn
-typedef []?int L
+
+?T some_of[T](T x): x
+?T none_of[T](T x): none
+int!T ok_beside[T](T x): 1
+int!T err_of[T](T x): err x
 
 int twice(int n) {{
 	return 2 * n
@@ -387,33 +378,62 @@ int half(int n) {{
 }}
 
 void main() {{
-	Oi missing = none
-	Rs failed_before = err(\"e\")
-	{ty} x = {x}
-	{ty} y = {y}
+	?int missing = none
+	?int one = 1
+	int!str good = 1
+	int!str broken = err(\"e\")
+	int!bool good_or_bool = 2
+	int!bool failed_bool = err(true)
 	print(missing)
-	print(failed_before)
-	all(x, y)
+	print(broken)
+	print(good)
+	print([good_or_bool, failed_bool])
+	print(one)
+	all({x}, {y})
 }}
 "
         )
     };
-    let print_head = "none\nerr(\"e\")\n";
-    let (plain, _) = build_run(&program("S", "S{a: 1}", "S{a: 2}"));
+    let print_head = "none\nerr(\"e\")\nok(1)\n[ok(2), err(true)]\nsome(1)\n";
+    let (plain, _) = build_run(&program("S{a: 1}", "S{a: 2}"));
     assert!(plain.starts_with(print_head) && plain.ends_with("unused_results\nS{a: 1}\nS{a: 2}\n"));
-    // the type, the values of `x` and `y`, and how they print
+    // the type, two values of it, and how they print; generic code makes what cannot be written
     let types = [
-        ("Oi", "1", "none", "some(1)", "none"),
-        ("Ooi", "missing", "none", "some(none)", "none"),
-        ("Rs", "1", "err(\"e\")", "ok(1)", "err(\"e\")"),
-        ("Rb", "err(true)", "2", "err(true)", "ok(2)"),
-        ("Ors", "failed_before", "none", "some(err(\"e\"))", "none"),
-        ("Roi", "1", "err(missing)", "ok(1)", "err(none)"),
-        ("Fn", "twice", "half", "twice", "half"),
-        ("L", "[missing, 1]", "[]", "[none, some(1)]", "[]"),
+        ("?int", "one", "missing", "some(1)", "none"),
+        (
+            "??int",
+            "some_of(missing)",
+            "none_of(missing)",
+            "some(none)",
+            "none",
+        ),
+        ("int!str", "good", "broken", "ok(1)", "err(\"e\")"),
+        (
+            "int!bool",
+            "failed_bool",
+            "good_or_bool",
+            "err(true)",
+            "ok(2)",
+        ),
+        (
+            "?(int!str)",
+            "some_of(broken)",
+            "none_of(broken)",
+            "some(err(\"e\"))",
+            "none",
+        ),
+        (
+            "int!(?int)",
+            "ok_beside(missing)",
+            "err_of(missing)",
+            "ok(1)",
+            "err(none)",
+        ),
+        ("int(int)", "twice", "half", "twice", "half"),
+        ("[]?int", "[missing, 1]", "[]", "[none, some(1)]", "[]"),
     ];
     for (ty, x, y, x_text, y_text) in types {
-        let (out, _) = build_run(&program(ty, x, y));
+        let (out, _) = build_run(&program(x, y));
         let expected = plain.replace("S{a: 1}", x_text).replace("S{a: 2}", y_text);
         assert_eq!(out, expected, "with {ty} for T");
     }

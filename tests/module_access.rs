@@ -310,7 +310,7 @@ fn what_cannot_be_done_with_a_name_of_the_start_file_cannot_be_done_with_one_of_
 
 #[test]
 fn pub_before_a_declaration_is_read_and_elsewhere_has_its_own_message() {
-    let ok = "pub struct P {\n\tint x\n}\n\npub enum E {\n\tA\n}\n\npub typedef int Id\n\npub const Id N = 1\n\npub int f() {\n\treturn N\n}\n\nvoid main() {\n\tprint(f())\n}\n";
+    let ok = "pub struct P {\n\tint x\n}\n\npub enum E {\n\tA\n}\n\npub const int N = 1\n\npub int f() {\n\treturn N\n}\n\nvoid main() {\n\tprint(f())\n}\n";
     prints(&[("main.dif", ok)], "1\n");
     let head = "struct P {\n\tint x\n}\n\n";
     let tail = "\nvoid main() {\n}\n";
@@ -335,7 +335,7 @@ fn pub_before_a_declaration_is_read_and_elsewhere_has_its_own_message() {
 fn equal_names_of_two_modules_are_two_things() {
     let module = |n: &str, text: &str| {
         format!(
-            "struct P {{\n\tint x\n}}\n\nenum E {{\n\tA(int v)\n\tB\n}}\n\ntypedef {text} Num\n\nconst int K = {n}\n\nint helper() {{\n\treturn K\n}}\n\nT same[T](T v) {{\n\treturn v\n}}\n\npub int get() {{\n\tP p = P{{x: same(helper())}}\n\tE e = E.A(p.x)\n\tNum t = 0\n\tswitch e {{\n\tcase E.A(v):\n\t\treturn v + int(t)\n\tcase E.B:\n\t\treturn 0\n\t}}\n}}\n"
+            "struct P {{\n\tint x\n}}\n\nenum E {{\n\tA(int v)\n\tB\n}}\n\nconst int K = {n}\n\nint helper() {{\n\treturn K\n}}\n\nT same[T](T v) {{\n\treturn v\n}}\n\npub int get() {{\n\tP p = P{{x: same(helper())}}\n\tE e = E.A(p.x)\n\t{text} t = 0\n\tswitch e {{\n\tcase E.A(v):\n\t\treturn v + int(t)\n\tcase E.B:\n\t\treturn 0\n\t}}\n}}\n"
         )
     };
     let (a, b) = (module("1", "int"), module("2", "f64"));
@@ -895,10 +895,6 @@ pub enum E {
 	Wrapped(P p)
 }
 
-pub typedef int Id
-
-pub typedef P Alias
-
 pub const P ORIGIN = P{x: 0, y: 0}
 
 pub P mk(int x) {
@@ -951,12 +947,8 @@ struct Box{n} {
 	[]{q}P many = []
 	map[str]{q}P byName = {}
 	?{q}P maybe = none
-	{q}Id id = 4
+	int id = 4
 }
-
-typedef {q}P Mine{n}
-
-typedef []{q}E Es{n}
 
 const {q}P C{n} = {q}P{x: 7, y: 0}
 
@@ -1003,12 +995,12 @@ void run{n}() {
 	print(m)
 	int(int) dbl = int x { return {q}mk(x).x * 2 }
 	print(dbl(3))
-	Mine{n} mine = {q}P{x: 4}
+	{q}P mine = {q}P{x: 4}
 	mine.bump()
 	print(mine)
-	{q}Alias al = {q}mk(6)
+	{q}P al = {q}mk(6)
 	print(al.sum())
-	Es{n} list = [{q}E.One, {q}E.Two(1)]
+	[]{q}E list = [{q}E.One, {q}E.Two(1)]
 	for {q}E e in list {
 		switch e {
 		case {q}E.One:
@@ -1129,7 +1121,7 @@ const HIDES: &str = "struct Hidden {
 \tint x = 1
 }
 
-typedef int Id
+enum Id { One }
 
 pub struct Point {
 \tint x = 1
@@ -1159,7 +1151,7 @@ pub enum En {
 
 pub const Hidden H = Hidden{x: 1}
 
-pub typedef map[str]Hidden Name
+pub const map[str]Hidden NAME = {}
 
 pub []Hidden all() {
 \treturn []
@@ -1168,13 +1160,13 @@ pub []Hidden all() {
 pub void ids(Id a, void(Hidden) f) {
 }
 
-typedef Point Own
+enum Own { One }
 
 pub ?Own own() {
 \treturn none
 }
 
-pub typedef int Idx
+pub enum Idx { One }
 
 pub void more(void(Idx, Id) f) {
 }
@@ -1215,7 +1207,7 @@ fn a_type_without_pub_in_what_others_see_is_said_once_at_the_declaration() {
             shows(24, 2, "S", "Hidden", "keep S private"),
             shows(29, 4, "En", "Hidden", "keep En private"),
             shows(33, 11, "H", "Hidden", "keep H private"),
-            shows(35, 21, "Name", "Hidden", "keep Name private"),
+            shows(35, 19, "NAME", "Hidden", "keep NAME private"),
             shows(37, 7, "all", "Hidden", "keep all private"),
             shows(41, 14, "ids", "Id", "keep ids private"),
             shows(41, 25, "ids", "Hidden", "keep ids private"),
@@ -1339,11 +1331,11 @@ fn following_the_hints_about_types_of_a_module_gives_a_program_that_runs() {
 /// `main` has a value of a type of a module it does not use itself.
 #[test]
 fn a_value_of_a_type_of_a_module_that_is_not_used_keeps_its_type() {
-    let a = "use net.geo\n\nstruct W[T] {\n\tT v\n}\n\npub geo.Point mk() {\n\tW[geo.Point] w = W{v: geo.Point{y: 2}}\n\treturn w.v\n}\n\npub typedef geo.Point Spot\n";
-    let main = "use a\n\nvoid main() {\n\ta.Spot s = a.mk()\n\tprint(s)\n\tprint(a.mk().y)\n}\n";
+    let a = "use net.geo\n\nstruct W[T] {\n\tT v\n}\n\npub geo.Point mk() {\n\tW[geo.Point] w = W{v: geo.Point{y: 2}}\n\treturn w.v\n}\n";
+    let main = "use a\n\nvoid main() {\n\tprint(a.mk())\n\tprint(a.mk().y)\n}\n";
     let files = [("main.dif", main), ("a.dif", a), ("net/geo.dif", PUBLIC)];
     prints(&files, "Point{x: 1, y: 2}\n2\n");
-    let wrong = main.replace("a.Spot s", "int s");
+    let wrong = main.replace("print(a.mk())", "int s = a.mk()");
     let files = [
         ("main.dif", wrong.as_str()),
         ("a.dif", a),
@@ -1427,9 +1419,6 @@ T first[T]([]T xs) {
 	return xs[0]
 }
 
-typedef Box[geo.P] Pb
-typedef Box[io.IoErr] Eb
-
 const Box[geo.P] C = Box{v: geo.P{x: 7}}
 
 void own() {
@@ -1455,7 +1444,7 @@ void foreign() {
 	map[str]Box[geo.P] m = {"a": b}
 	Opt[Box[geo.P]] o = Opt.Some(b)
 	Box[geo.E] e = Box{v: geo.E.B(4)}
-	Pb t = mk(geo.mk())
+	Box[geo.P] t = mk(geo.mk())
 	?Box[geo.P] q = t
 	print(b.get())
 	print(n.get().get().x)
@@ -1487,7 +1476,7 @@ void standard() {
 	[]Box[io.IoErr] l = [b]
 	map[str]Box[io.IoErr] m = {"a": b}
 	Opt[Box[io.IoErr]] o = Opt.Some(b)
-	Eb t = mk(io.IoErr.NotFound("t"))
+	Box[io.IoErr] t = mk(io.IoErr.NotFound("t"))
 	Opt[io.IoErr] p = Opt.Some(b.get())
 	print(b.get())
 	print(n.get().get())
@@ -1615,7 +1604,6 @@ fn a_generic_type_of_a_module_is_one_wherever_it_is_written() {
     let written = [
         "void f(geo.Box[int] b) {\n\tprint(b.v)\n}",
         "struct S {\n\tgeo.Box[int] b\n}",
-        "typedef geo.Box[int] A",
         "struct B[T] {\n\tT v\n}\n\nvoid f(B[geo.Box[int]] b) {\n\tprint(b.v.v)\n}",
         "void f() {\n\tgeo.Box[int] b = geo.Box{v: 1}\n\tprint(b)\n}",
         "void f[T](T v) {\n\tgeo.Box[T] b = geo.Box{v: v}\n\tprint(b)\n}",
@@ -1728,7 +1716,6 @@ fn a_type_of_a_module_with_arguments_is_one_message_in_every_nesting() {
         "T() h() {\n}",
         "struct S {\n\tvoid(T) f\n}",
         "void h() {\n\tvoid(T) f = h\n}",
-        "typedef void(T) F",
         "void h([]T x) {\n}",
         "void h(map[T]str x) {\n}",
         "void h(map[str]T x) {\n}",

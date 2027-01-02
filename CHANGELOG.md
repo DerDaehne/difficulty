@@ -37,12 +37,16 @@ you; what is left, the compiler reports with a hint.
 - **Change your code:** `assert` is the one way to check something, in a test as in the rest of the program. `expect` is now
   `assert` and `expect_panic` is now `assert_panic`; `dif fix` writes it. A function that several tests share can check
   with `assert`, too. A failed check in a test says `assertion failed: a + 2 == 5`, shows every value in full, and has the kind
-  `assert` in `dif test --json`; the test ends there, as before.
+  `assert` in `dif test --json`; the test ends there, as before. `assert_panic` is now a taken name: a function of yours
+  with this name needs another one.
 - `x == 3` works where `x` may be missing (`?int`) or an error (`int!E`), in both orders: it is true only if there is a value
   and it is 3. A list or map literal takes its type from the other side: `xs == [1, none]`, or `xs == [1, 2]` for a `[]f64`.
 - **Change your code:** `some` is only a pattern (`case some n:`). Write the value alone: `?int x = 3`, `x == 3`. `dif fix`
   writes it where the value alone means the same. In `print(some 3)` nothing else tells the type: declare a variable first,
   `?int x = 3`.
+- **Change your code:** `typedef` is gone: a type has one name. `dif fix` with the folder of your program writes the type
+  itself at every use, `map[str](int(int))` for `map[str]Step`, and removes the line. In one file alone it keeps a
+  `pub typedef`, because another file may use it. Where the type cannot stand, as in `?Name` for a `?int`, you get a hint.
 - **Change your code:** `case Rect(height, width)` is an error where the enum says `Rect(f64 width, f64 height)`. It gave each name
   the other value without a word. A name that no other value of the variant has is free, as before.
 

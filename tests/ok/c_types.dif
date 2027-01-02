@@ -4,8 +4,6 @@ const c.int LIMIT = 2147483647
 const c.long FAR = -5000000000
 const c.size LARGE = 18446744073709551615
 
-typedef c.int Fd
-
 struct Entry {
 	c.int id = -1
 	?c.long next
@@ -63,7 +61,7 @@ void main() {
 	[]c.size sizes = [1, 2]
 	show(mut sizes)
 	print(sizes.len())
-	Fd fd = 3
+	c.int fd = 3
 	print(fd + 1)
 	print([kind(0), kind(2), kind(a)])
 }

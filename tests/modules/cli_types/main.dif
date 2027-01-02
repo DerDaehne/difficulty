@@ -7,7 +7,7 @@ struct Find {
 }
 
 void main() {
-	shapes.Numbers!cli.Err numbers = cli.parse(["1", "2"])
+	shapes.Pair[int]!cli.Err numbers = cli.parse(["1", "2"])
 	print(numbers)
 	shapes.Pair[str]!cli.Err texts = cli.parse(["a", "b", "--format", "plain-text"])
 	print(texts)

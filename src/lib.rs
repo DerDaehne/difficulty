@@ -16,6 +16,7 @@ pub mod live;
 pub mod load;
 mod long_literal;
 pub mod parser;
+mod second_name;
 mod std_text;
 mod value_hint;
 
@@ -108,19 +109,44 @@ pub fn fix_source(file: &str, src: &str, hints: bool) -> (String, Vec<Diag>, usi
 }
 
 /// `fix_source` for the start file of a program: fixes of other files are never applied,
-/// their diagnostics remain.
+/// their diagnostics remain. A public second name stays, because files that use it would break.
 pub fn fix_program(start: &Start, source: &dyn Source, hints: bool) -> (String, Vec<Diag>, usize) {
+    fix_file_of(start, source, hints, false)
+}
+
+/// `fix_program` for a file of a folder; with `users_are_fixed` no other file uses its public
+/// second names any more, and they go away.
+pub fn fix_file_of(
+    start: &Start,
+    source: &dyn Source,
+    hints: bool,
+    users_are_fixed: bool,
+) -> (String, Vec<Diag>, usize) {
     let diags_of = |text: &str| {
         let start = Start {
             bytes: text.as_bytes(),
             ..*start
         };
-        check_program(&start, source, hints).diags
+        let mut diags = check_program(&start, source, hints).diags;
+        for d in diags.iter_mut().filter(|d| d.id == second_name::PUBLIC) {
+            d.fix = d.fix.take().filter(|_| users_are_fixed);
+        }
+        diags
     };
     match lexer::decode(start.bytes) {
         Ok(src) => fix_with(start.path, src, diags_of),
         Err(_) => (String::new(), check_program(start, source, hints).diags, 0),
     }
+}
+
+/// Whether the start file uses a second name, its own or that of a module. Yes, too, if a message
+/// of its syntax or of a `use` hides what it uses.
+pub fn may_use_second_names(start: &Start, source: &dyn Source) -> bool {
+    on_big_stack(|| {
+        let program = load::load(start, source);
+        let is_used = |d: &Diag| d.id == second_name::USED && *d.file == *start.path;
+        !program.diags.is_empty() || second_name::errors(&program.files).iter().any(is_used)
+    })
 }
 
 fn fix_with(
@@ -331,6 +357,14 @@ fn check_loaded(start: &Start, program: load::Program) -> Result<Front, Checked>
         diags.sort_by_key(|d| (order(d), d.pos.offset));
         return Err(Checked {
             diags,
+            cycles: program.cycles,
+        });
+    }
+    let mut second_names = second_name::errors(&program.files);
+    if !second_names.is_empty() {
+        second_names.sort_by_key(|d| (order(d), d.pos.offset));
+        return Err(Checked {
+            diags: second_names,
             cycles: program.cycles,
         });
     }

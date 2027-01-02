@@ -7,7 +7,7 @@ use dif::check_source;
 /// the hint.
 fn messages(body: &str) -> Vec<String> {
     let src = format!(
-        "typedef int(int) Fn\n\nint f(int n) {{\n\treturn n + 1\n}}\n\nbool g(int n) {{\n\treturn n > 0\n}}\n\nbool less(int a, int b) {{\n\treturn a < b\n}}\n\nvoid log(int n) {{\n\tprint(n)\n}}\n\nT apply[T](T(T) k, T x) {{\n\treturn k(x)\n}}\n\nvoid main() {{\n\t[]int xs = [1, 2]\n\t[]Fn fs = [f]\n\t?Fn o = f\n\tprint(\"{{xs}} {{fs.len()}} {{o != none}}\")\n\t{body}\n}}\n"
+        "int f(int n) {{\n\treturn n + 1\n}}\n\nbool g(int n) {{\n\treturn n > 0\n}}\n\nbool less(int a, int b) {{\n\treturn a < b\n}}\n\nvoid log(int n) {{\n\tprint(n)\n}}\n\nT apply[T](T(T) k, T x) {{\n\treturn k(x)\n}}\n\nvoid main() {{\n\t[]int xs = [1, 2]\n\t[](int(int)) fs = [f]\n\t?(int(int)) o = f\n\tprint(\"{{xs}} {{fs.len()}} {{o != none}}\")\n\t{body}\n}}\n"
     );
     let line = |d: &dif::diag::Diag| {
         let at = &src[d.pos.offset as usize..];
@@ -137,7 +137,7 @@ fn test_an_unknown_name_as_argument_of_map_is_one_message() {
 fn test_map_of_a_stored_function_counts_as_an_effect_like_filter() {
     for call in ["[1].map(fs[0])", "[1].map(o ?? fs[0])"] {
         let src = format!(
-            "typedef int(int) Fn\n\nvoid main() {{\n\t[]Fn fs = []\n\t?Fn o = none\n\tprint(o == none)\n\t{call}\n}}\n"
+            "void main() {{\n\t[](int(int)) fs = []\n\t?(int(int)) o = none\n\tprint(o == none)\n\t{call}\n}}\n"
         );
         assert_eq!(check_source(&src), [], "{call}");
     }

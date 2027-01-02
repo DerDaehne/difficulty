@@ -383,8 +383,7 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
 
 - **Function type** `R(T1, mut T2)`: a type like any other (parameter, variable, field, element,
   return type). A `?` or `!E` before `(` belongs to `R`: an optional function is `?(void())`, a list
-  `[](int(int))`, a map `map[str](int(int))`; or name it: `typedef int(int) Fn`, then `[]Fn`
-  (top level, a second name, not a new type). Call it with
+  `[](int(int))`, a map `map[str](int(int))`. Call it with
   `f(x)`, `h.on_press(x)`, `ops[0](x)`; `mut` where the type says.
 - **Literal** `T x: value`: `Item a, Item b: a.n > b.n`, without parameters `(): f(1)`. The place tells the return type, also through `map`
   and `B(A) f`: `[]f64 a = xs.map(int x: 1)`; else the value does. Where nothing is returned one call or assignment:

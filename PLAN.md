@@ -150,7 +150,7 @@ Zwei einfache Bilder genügen: Ein Funktionsaufruf `f(x)` liest `x`, `f(mut x)` 
 - Ein neues Schlüsselwort kommt nur, wenn keine Bibliotheksfunktion reicht.
 - Regelnummern sind stabil, weil sie Fehlercodes sind; neue Regeln hängen hinten an.
 
-Schlüsselwörter (25): `const struct enum if else while for in break continue return switch case default try or mut use pub test extern void self defer typedef`. Genaue Einteilung (reservierte Literale, Kontextwörter, vordefinierte Namen): docs/spec.md §1.5
+Schlüsselwörter (24): `const struct enum if else while for in break continue return switch case default try or mut use pub test extern void self defer`. Genaue Einteilung (reservierte Literale, Kontextwörter, vordefinierte Namen): docs/spec.md §1.5
 Kontextwörter: `as` in `use`-Zeilen (Build-Angaben stehen nach ADR 017 in `dif.build`, nicht im Quelltext)
 Literale/Konstruktoren: `true false none some ok err` · eingebaute Funktionen: `print range repeat assert assert_panic`
 
@@ -1253,7 +1253,7 @@ M3b, gebaute Formen (alt → neu):
 | 10 | `///` | Dokumentation ist der `//`-Block direkt über der Deklaration |
 | 11 | `+% -% *%` | Methoden `a.wrap_add(b)`, `a.wrap_sub(b)`, `a.wrap_mul(b)` |
 | 12 | Typen in Mustern `case ok(ed.Reply r):`, `case Shape.Rect(int w, int h):` | ohne Typen: `case ok(r):`, `case Shape.Rect(w, h):`; im Übergang (M3b) galten beide, seit M4 ist die alte Form ein Fehler mit Fix; `dif fmt` schreibt die neue |
-| 13 | lange Funktionstypen `map[str](void(mut Ed, []str))` | neues Wort `typedef` wie in C, für jeden Typ: `typedef void(mut Ed, []str) Command`, dann `map[str]Command` |
+| 13 | lange Funktionstypen `map[str](void(mut Ed, []str))` | so ausgeschrieben. Ein zweiter Name (`typedef` wie in C) war in 0.3 dabei und entfällt: ein Typ hat einen Namen, und wer `map[str]Command` las, musste nachschlagen |
 | 14 | `pub` vor Typen, Funktionen, Feldern und Methoden (R16) | `pub` nur vor Deklarationen auf oberster Ebene; Felder und Methoden eines `pub`-Typs sind sichtbar |
 
 Geplante Formen, die so nicht kommen: `use c … link … pkg … source … impl … load … strip … release … with … send` (→ `use "x.h"` und `dif.build`, M5), `unsafe`, `*T`, `p.is_null()`, `xs.ptr()` (→ Abbildung im Import, M5), `user: mut app` im struct-Literal (→ Parameterpaar, M5), `export`, `json.decode[T]` (→ `json.decode`, der Typ kommt von der Stelle), `spawn`, `parallel for … yield` (→ `par_map`, später), Builder-Griff mit Block-Argument für UI (→ Baum aus Werten, M7). `defer` wertet seine Argumente sofort aus (M4).
@@ -1294,7 +1294,7 @@ Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate)
 | Methoden | `Rückgabetyp Typ.name(…)`; `self` ist in jeder Methode der Ort, an dem sie aufgerufen wird; ändert sie ihn, steht `mut self` als erster Parameter |
 | Übergabe | `mut` in Signatur und Aufruf (`void shift(mut Point p, int dx)`, `shift(mut p, 5)`); Parameter ohne `mut` sind lokale Kopien wie in C; eine nie gelesene Änderung ist ein Fehler (R6) |
 | Methodenaufruf | `hall.book(3, 5)` ohne `mut` (auch bei `mut self`): `self` ist der Ort vor dem Punkt; ein Aufruf ohne Wirkung ist ein Fehler (R13); kein `mut` am Methodenaufruf (entschieden, ADR 017) |
-| Syntax-Umfang | ADR 017 (§10): eine Form je Sache, nichts, was C nicht braucht; Block-Argument, Formatangaben, `[N]T`, `///`, `+%`, Typen in Mustern, `unsafe`/`*T`, `export`, `spawn`/`parallel`/`yield` entfallen; neu ist nur `typedef` |
+| Syntax-Umfang | ADR 017 (§10): eine Form je Sache, nichts, was C nicht braucht; Block-Argument, Formatangaben, `[N]T`, `///`, `+%`, Typen in Mustern, `unsafe`/`*T`, `export`, `spawn`/`parallel`/`yield` entfallen |
 | Regeln | Design-Grundsätze und Regeln R1–R31 ohne Sonderfälle (§3); Fehlercodes = Regelnummern |
 | Fehler | `int!AgeErr parse_age(str s)`, `void!BookErr`, `?str`; `try`, `err(...)` |
 | Verzweigung | `switch`/`case`, kein Fallthrough, vollständig |

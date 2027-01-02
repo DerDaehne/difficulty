@@ -21,8 +21,6 @@ pub struct Box[T] {
 	T v
 }
 
-pub typedef f64 meters
-
 pub const int LIMIT = 9
 
 pub Req make(int n): Req{n: n}
@@ -110,7 +108,6 @@ const TYPE_PLACES: &[(&str, &str)] = &[
         "2:26",
         "void f() {\n\tfor int i, geo.Req r in geo.all(): print(i + r.n)\n}\n",
     ),
-    ("1:9", "typedef geo.Req R\n"),
     ("1:7", "const geo.Req FIRST = geo.Req{n: 1}\n"),
     ("2:8", "void f() {\n\tprint(geo.Req{n: 1})\n}\n"),
     (
@@ -124,7 +121,6 @@ const TYPE_PLACES: &[(&str, &str)] = &[
         "2:2",
         "test \"x\" {\n\tgeo.Req r = geo.make(1)\n\tassert(r.n == 1)\n}\n",
     ),
-    ("1:8", "void f(geo.meters m) {\n\tprint(m)\n}\n"),
 ];
 
 #[test]

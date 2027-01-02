@@ -35,8 +35,6 @@ pub(super) struct Names<'a> {
     type_ids: HashMap<&'a str, u32>,
     pub(super) funcs: HashMap<&'a str, usize>,
     consts: HashMap<&'a str, ConstState<'a>>,
-    typedefs: HashMap<&'a str, &'a TypedefDecl>,
-    typedef_tys: HashMap<&'a str, Ty>,
     gen_funcs: HashMap<&'a str, &'a Func>,
     gen_types: HashMap<&'a str, GenType<'a>>,
     pub(super) aliases: HashMap<String, String>,
@@ -49,23 +47,13 @@ pub(super) struct Names<'a> {
 }
 
 impl<'a> Names<'a> {
-    /// Where the module declares the type and what its name stands for; a generic one stands
-    /// for none.
-    fn declared_type(&self, name: &str) -> Option<(Option<Pos>, Option<Ty>)> {
-        if let Some(&id) = self.type_ids.get(name) {
-            return Some((None, Some(Ty::Named(id))));
-        }
-        if let Some(t) = self.typedefs.get(name) {
-            return Some((Some(t.pos), self.typedef_tys.get(name).copied()));
-        }
-        let generic = self.gen_types.get(name)?;
-        Some((Some(generic.pos), None))
+    fn declares_type(&self, name: &str) -> bool {
+        self.type_ids.contains_key(name) || self.gen_types.contains_key(name)
     }
 
     /// The names of the types the module declares: they have no `.`.
     fn type_names(&self) -> impl Iterator<Item = &'a str> + '_ {
-        let ids = self.type_ids.keys().chain(self.typedefs.keys());
-        ids.chain(self.gen_types.keys()).copied()
+        self.type_ids.keys().chain(self.gen_types.keys()).copied()
     }
 }
 
@@ -159,8 +147,6 @@ impl<'a> Checker<'a> {
         swap(&mut self.type_ids, &mut names.type_ids);
         swap(&mut self.funcs, &mut names.funcs);
         swap(&mut self.consts, &mut names.consts);
-        swap(&mut self.typedefs, &mut names.typedefs);
-        swap(&mut self.typedef_tys, &mut names.typedef_tys);
         swap(&mut self.gen_funcs, &mut names.gen_funcs);
         swap(&mut self.gen_types, &mut names.gen_types);
         swap(&mut self.aliases, &mut names.aliases);
@@ -236,7 +222,7 @@ impl<'a> Checker<'a> {
             return text.to_string();
         }
         let of_file = |w: &str| {
-            let declares = |k: usize, n: &str| self.stored[k].declared_type(n).is_some();
+            let declares = |k: usize, n: &str| self.stored[k].declares_type(n);
             let (k, name) = self.declaration(home, w);
             !params.contains(&w) && k != self.cur_mod && declares(k, &name)
         };
@@ -277,10 +263,9 @@ impl<'a> Checker<'a> {
         // bound under another name than its key: taken from a module or the standard library
         let taken = names.type_ids.iter();
         let taken = taken.filter(|(n, &id)| **n != self.types[id as usize].key);
-        let taken = taken.map(|(n, &id)| (n.to_string(), Ty::Named(id)));
-        let typedefs = names.typedef_tys.iter().filter(|(_, t)| **t != Ty::Err);
-        let typedefs = typedefs.map(|(n, &t)| (n.to_string(), t));
-        taken.chain(typedefs).collect()
+        taken
+            .map(|(n, &id)| (n.to_string(), Ty::Named(id)))
+            .collect()
     }
 
     /// The names of the used modules this file may write.
@@ -301,15 +286,9 @@ impl<'a> Checker<'a> {
             if let Some(g) = names.gen_types.get(name) {
                 self.gen_types.insert(&import.qualified, g.imported());
             }
-            match names.declared_type(name) {
-                Some((None, Some(Ty::Named(id)))) => {
-                    // never over the standard `io.IoErr`
-                    self.type_ids.entry(&import.qualified).or_insert(id);
-                }
-                Some((_, Some(ty))) => {
-                    self.typedef_tys.insert(&import.qualified, ty);
-                }
-                _ => {}
+            if let Some(&id) = names.type_ids.get(name) {
+                // never over the standard `io.IoErr`
+                self.type_ids.entry(&import.qualified).or_insert(id);
             }
         }
     }
@@ -362,9 +341,7 @@ impl<'a> Checker<'a> {
         let own = self.whole.files.list[target].std.is_none();
         if let Some(at) = declared.filter(|_| own && !public.contains(name)) {
             self.not_public(target, name, at, pos);
-        } else if let Some(t) = self.typedef_of(&written) {
-            self.report_typedef(&written, pos, t, None, None);
-        } else if names.declared_type(name).is_some() {
+        } else if names.declares_type(name) {
             let msg = format!("`{written}` is a type, not a value");
             self.err("R8.type_as_value", pos, msg, None);
         } else {
@@ -422,7 +399,7 @@ impl<'a> Checker<'a> {
         };
         let names = &self.stored[target];
         let public = &self.whole.modules[target].public;
-        let found = names.declared_type(name).is_some();
+        let found = names.declares_type(name);
         if found && public.contains(name) {
             return false;
         }
@@ -545,10 +522,8 @@ impl<'a> Checker<'a> {
             ConstState::Done(_, _, p) => Some(*p),
             ConstState::Busy => None,
         });
-        let ty = names.declared_type(name).and_then(|(at, ty)| match ty {
-            Some(Ty::Named(id)) if at.is_none() => Some(self.types[id as usize].pos),
-            _ => at,
-        });
+        let named = (names.type_ids.get(name)).map(|&id| self.types[id as usize].pos);
+        let ty = named.or_else(|| names.gen_types.get(name).map(|g| g.pos));
         func.or(generic).or(constant).or(ty)
     }
 
@@ -603,7 +578,6 @@ fn shown<'a>(d: &'a Decl, public: &std::collections::HashSet<String>) -> Option<
             (&e.name, fields.map(|f| &f.ty).collect())
         }
         Decl::Const(v) => (&v.name, vec![&v.ty]),
-        Decl::Typedef(t) => (&t.name, vec![&t.ty]),
         Decl::Test(_) | Decl::Use(_) => return None,
     };
     if !public.contains(owner) {
@@ -646,9 +620,7 @@ impl<'a> Checker<'a> {
     /// A type of this file without `pub`.
     fn hidden_type(&self, name: &str) -> bool {
         // `m.T` and the standard `io.IoErr` are of another file
-        let own = self.type_ids.contains_key(name)
-            || self.typedefs.contains_key(name)
-            || self.gen_types.contains_key(name);
+        let own = self.type_ids.contains_key(name) || self.gen_types.contains_key(name);
         own && !name.contains('.') && !self.m.public.contains(name)
     }
 }
@@ -664,7 +636,6 @@ fn declares_io_err(d: &Decl) -> bool {
     let name = match d {
         Decl::Struct(s) => &s.name,
         Decl::Enum(e) => &e.name,
-        Decl::Typedef(t) => &t.name,
         _ => return false,
     };
     name == "IoErr"

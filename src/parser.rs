@@ -229,7 +229,14 @@ fn declared_names(toks: &[Token]) -> (HashSet<String>, HashSet<String>) {
                     })
                     .map(|(_, n)| n.clone()),
             ),
-            Some(Tok::Kw("typedef")) => types.extend(idents.next_back().map(|(_, n)| n.clone())),
+            Some(Tok::Ident(w)) if depth == 0 && w == "typedef" => {
+                types.extend(idents.next_back().map(|(_, n)| n.clone()))
+            }
+            Some(Tok::Ident(w))
+                if depth == 0 && w == "type" && words.get(2) == Some(&&Tok::Op("=")) =>
+            {
+                types.extend(idents.nth(1).map(|(_, n)| n.clone()))
+            }
             Some(Tok::Kw("const")) => consts.extend(
                 idents
                     .take_while(|(k, _)| !words[..*k].contains(&&Tok::Op("=")))
@@ -481,6 +488,7 @@ struct Parser<'a> {
     /// The functions of the `extern` blocks read last, and the headers of all.
     extern_fns: Vec<Decl>,
     headers: Vec<CHeader>,
+    second_names: Vec<SecondName>,
     /// The names bound to `std.c`.
     c_names: HashSet<String>,
     out: Vec<Diag>,
@@ -538,6 +546,7 @@ impl<'a> Parser<'a> {
             c_names: HashSet::new(),
             extern_fns: Vec::new(),
             headers: Vec::new(),
+            second_names: Vec::new(),
             out: Vec::new(),
             unfilled: Vec::new(),
         }
@@ -1339,11 +1348,12 @@ impl<'a> Parser<'a> {
             decls,
             public: std::mem::take(&mut self.public),
             headers: std::mem::take(&mut self.headers),
+            second_names: std::mem::take(&mut self.second_names),
             missing: self.missing_types.take(),
         }
     }
 
-    /// `pub` before a `struct`, `enum`, `const`, `typedef` or a function without a receiver
+    /// `pub` before a `struct`, `enum`, `const` or a function without a receiver
     /// (R16), or before another language's form of one, which gets its own message: reads it
     /// away and reports true.
     fn takes_pub(&mut self) -> bool {
@@ -1352,13 +1362,10 @@ impl<'a> Parser<'a> {
         let k = self.type_len();
         let head = |n: usize| matches!(self.peek_n(n), Tok::Op("(" | "[" | "{"));
         let function = k > 0 && matches!(self.peek_n(k), Tok::Ident(_)) && head(k + 1);
-        let keyword = ["struct", "enum", "const", "typedef"]
-            .iter()
-            .any(|w| self.is_kw(w));
+        let keyword = ["struct", "enum", "const"].iter().any(|w| self.is_kw(w));
         let foreign = self.name_at(1)
-            && (self.word_at(0, FOREIGN_FUNC)
-                || self.word_at(0, FOREIGN_VAR)
-                || (self.word_at(0, &["type"]) && *self.peek_n(2) == Tok::Op("=")));
+            && (self.word_at(0, FOREIGN_FUNC) || self.word_at(0, FOREIGN_VAR))
+            || self.at_second_name();
         let taken = keyword || foreign || (function && !(self.balanced && self.method_start()));
         if !taken {
             self.i = pub_at;
@@ -1406,13 +1413,13 @@ impl<'a> Parser<'a> {
         } else {
             (
                 "R16.pub_target",
-                format!("`pub` cannot go before {next}: only a struct, enum, function, const or typedef can be public"),
+                format!("`pub` cannot go before {next}: only a struct, enum, function or const can be public"),
                 "remove pub",
             )
         };
         let hint = match self.peek_n(1) {
             Tok::Ident(word) if !removable && !inner && !self.types.contains(word) => {
-                closest(word, ["const", "typedef", "struct", "enum"].into_iter())
+                closest(word, ["const", "struct", "enum"].into_iter())
                     .map_or(hint.to_string(), |keyword| {
                         format!("did you mean {keyword}?")
                     })
@@ -1465,7 +1472,6 @@ impl<'a> Parser<'a> {
                 Decl::Func(f) => &f.name,
                 Decl::Struct(s) => &s.name,
                 Decl::Enum(e) => &e.name,
-                Decl::Typedef(t) => &t.name,
                 Decl::Test(t) => &t.name,
                 Decl::Use(u) => &u.path[0],
             });
@@ -1496,14 +1502,8 @@ impl<'a> Parser<'a> {
         if self.is_kw("enum") {
             return self.enum_decl().map(Decl::Enum);
         }
-        if self.is_kw("typedef") {
-            return self.typedef_decl().map(Decl::Typedef);
-        }
-        if matches!(self.peek(), Tok::Ident(w) if w == "type")
-            && self.name_at(1)
-            && *self.peek_n(2) == Tok::Op("=")
-        {
-            self.type_alias(start);
+        if self.at_second_name() {
+            self.second_name();
             return None;
         }
         if self.method_start() {
@@ -1538,39 +1538,46 @@ impl<'a> Parser<'a> {
         None
     }
 
-    /// `typedef T Name` (R2): a second name for any type; it has no type parameters.
-    fn typedef_decl(&mut self) -> Option<TypedefDecl> {
-        self.bump(); // typedef
-        let ty = self.type_ref();
-        let (name, pos) = self.name()?;
-        if self.is_op("[") {
-            let msg = format!("`{name}` is a typedef and cannot have type parameters");
-            let hint = "name a type with its arguments written out: typedef []int Ints";
-            self.err("S1.typedef_params", self.pos(), msg, Some(hint.into()));
-            while !matches!(self.peek(), Tok::Nl | Tok::Eof) {
-                self.bump();
-            }
-            return None;
-        }
-        Some(TypedefDecl { ty, name, pos })
+    fn at_second_name(&self) -> bool {
+        let is_alias = self.name_at(1) && *self.peek_n(2) == Tok::Op("=");
+        self.word_at(0, &["typedef"]) || (is_alias && self.word_at(0, &["type"]))
     }
 
-    /// `type Name = T` from Go or Rust (R2): one message with `typedef T Name` as fix.
-    fn type_alias(&mut self, start: Pos) {
-        self.bump(); // type
-        let (name, _) = self.name().unwrap_or_default();
-        self.bump(); // =
-        let from = self.pos().offset;
-        self.type_ref();
-        let text = format!("typedef {} {name}", self.text(from, self.last_end));
-        let d = Diag::new(
-            "R2.typedef_form",
+    /// `typedef T Name` or `type Name = T` (R2): noted, and reported with its uses.
+    fn second_name(&mut self) {
+        let is_typedef = self.word_at(0, &["typedef"]);
+        let before = self.i.checked_sub(1).map(|k| &self.t[k]);
+        let public = before.filter(|t| t.tok == Tok::Kw("pub"));
+        let (is_pub, start) = (public.is_some(), public.map_or(self.pos(), |t| t.pos));
+        self.bump();
+        let mut name = String::new();
+        if !is_typedef {
+            name = self.name().unwrap_or_default().0;
+            self.bump(); // =
+        }
+        let ty = self.type_ref();
+        let ty_end = self.last_end;
+        if is_typedef {
+            let Some((written, _)) = self.name() else {
+                return;
+            };
+            name = written;
+        }
+        let has_parameters = self.is_op("[");
+        while has_parameters && !matches!(self.peek(), Tok::Nl | Tok::Eof) {
+            self.bump();
+        }
+        let end = self.last_end;
+        self.second_names.push(SecondName {
+            ty,
+            ty_end,
+            name,
             start,
-            format!("`type {name} = …` does not exist: `typedef` gives a type a second name"),
-        )
-        .hint(text.clone())
-        .fix(start.offset, self.last_end, text);
-        self.report(d);
+            end,
+            is_pub,
+            is_typedef,
+            has_parameters,
+        });
     }
 
     /// `def/fn/function/func name …`: one R2; the header and its body are skipped,

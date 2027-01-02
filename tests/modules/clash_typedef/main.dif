@@ -1,6 +1,0 @@
-use geo
-
-typedef int geo
-
-void main() {
-}

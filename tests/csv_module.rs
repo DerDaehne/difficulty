@@ -10,8 +10,6 @@ use std::sync::OnceLock;
 const PROGRAM: &str = r#"use std.csv
 use std.os
 
-typedef int Cents
-
 enum Color {
 	Red
 	DarkBlue
@@ -23,7 +21,7 @@ enum Only {
 
 struct Sale {
 	str first_name
-	Cents price
+	int price
 	int count = 7
 	?str note
 	?int size = 42

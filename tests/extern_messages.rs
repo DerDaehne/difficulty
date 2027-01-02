@@ -73,7 +73,7 @@ fn a_block_names_its_header() {
         ("extern \"a\\nb\" {\n}\n", "1:8 R17.header `a b` is not the name of a C header | extern \"math.h\" {"),
         ("extern f64 cbrt(f64 x)\n", "1:8 R17.header `extern` does not say which C header declares the functions | name the header before the functions: extern \"math.h\" {"),
         ("extern \"math.h\" { f64 cbrt(f64 x) }\n", "1:19 R17.extern_form the line goes on behind the `{`, but each function of an `extern` block has its own line | put each C function on its own line"),
-        ("pub extern \"math.h\" {\n}\n", "1:1 R16.pub_target `pub` cannot go before `extern`: only a struct, enum, function, const or typedef can be public | remove pub"),
+        ("pub extern \"math.h\" {\n}\n", "1:1 R16.pub_target `pub` cannot go before `extern`: only a struct, enum, function or const can be public | remove pub"),
     ];
     for (src, want) in cases {
         assert_eq!(check(src)[0], want, "{src}");

@@ -5,9 +5,7 @@ use dif::diag::Diag;
 use dif::{Memory, Start};
 
 const TYPES: &str = "struct Hall {\n\tint rows = 1\n}\n\nstruct Seat {\n\tint row\n\tint col = 0\n\
-\tstr name\n}\n\nstruct Tree[T] {\n\t[]T items = []\n}\n\nenum Color {\n\tRed\n}\n\n\
-typedef Hall Room\ntypedef Room Office\ntypedef ?int Maybe\ntypedef int(int) Op\n\
-typedef Tree[int] Numbers\n\n";
+\tstr name\n}\n\nstruct Tree[T] {\n\t[]T items = []\n}\n\nenum Color {\n\tRed\n}\n\n";
 
 /// `id line:col hint | fix`, the fix as the text it puts in.
 fn line(d: &Diag) -> String {
@@ -65,11 +63,6 @@ fn test_hint_offers_a_value_of_the_declared_type() {
         ("int(int)", "…"),
         ("Nope", "…"),
         ("float", "…"),
-        ("Room", "Hall{}"),
-        ("Office", "Hall{}"),
-        ("Maybe", "none"),
-        ("Op", "…"),
-        ("Numbers", "Tree{}"),
     ];
     for (ty, value) in table {
         let got = in_main(&format!("{ty} v"));
@@ -216,15 +209,13 @@ fn test_neighbouring_forms_are_unchanged() {
 fn test_hint_for_a_type_of_a_module_names_only_what_can_be_written() {
     let util =
         "use other\n\npub struct Hall {\n\tint rows = 1\n}\n\npub struct Seat {\n\tint row\n}\n\n\
-                struct Hidden {\n\tint a = 1\n}\n\npub enum Color {\n\tRed\n}\n\n\
-                pub typedef Hall Room\npub typedef []Hall Halls\npub typedef other.Far Far\n";
+                struct Hidden {\n\tint a = 1\n}\n\npub enum Color {\n\tRed\n}\n";
     let table = [
         ("util.Hall", "util.Hall{}"),
         ("util.Seat", "util.Seat{row: …}"),
         ("util.Hidden", "…"),
         ("util.Color", "util.Color.…"),
-        ("util.Room", "util.Hall{}"),
-        ("util.Halls", "[]"),
+        ("[]util.Hall", "[]"),
         ("util.Far", "…"),
         ("util.Nope", "…"),
     ];

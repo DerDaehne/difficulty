@@ -3,7 +3,13 @@ struct P {
 	str name
 }
 
-typedef ?int Oi
+// with `?int` for `T` the elements are `??int`
+void deep[T](T x) {
+	[]?T l = [none, x]
+	print(l.contains(x))
+	print(l.index_of(x))
+	print(l.count(x))
+}
 
 str word(): "a{1}"
 
@@ -12,10 +18,8 @@ void numbers() {
 	print(l.contains(1))
 	print(l.index_of(1))
 	print(l.count(1))
-	[]?Oi deep = [none, 3]
-	print(deep.contains(3))
-	print(deep.index_of(3))
-	print(deep.count(3))
+	?int three = 3
+	deep(three)
 }
 
 void texts() {

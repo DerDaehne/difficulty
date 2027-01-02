@@ -1,14 +1,12 @@
-// typedef gives a type a second name, in any order (R2)
-typedef int(int, int) Op
-typedef map[str]Op Ops
+// functions in a variable, a field, a list, a map and a type argument (R26)
 
 int add(int a, int b): a + b
 
 int mul(int a, int b): a * b
 
 void main() {
-	Ops ops = {"add": add, "mul": mul}
-	Op f = ops["mul"] ?? add
+	map[str](int(int, int)) ops = {"add": add, "mul": mul}
+	int(int, int) f = ops["mul"] ?? add
 	print(f(3, 4))
 	more()
 }
@@ -19,27 +17,23 @@ struct Pair[A, B] {
 }
 
 struct Calc {
-	List ops
-	?Fn last
+	[](int(int)) ops
+	?(int(int)) last
 }
-
-typedef []Fn List
-typedef Unary Fn
-typedef int(int) Unary
 
 int twice(int x): 2 * x
 
-Fn pick(List fs, int k): fs[k]
+int(int) pick([](int(int)) fs, int k): fs[k]
 
 void more() {
 	int(int) raw = twice
-	Fn g = raw
+	int(int) g = raw
 	int(int) back = g
 	Calc c = Calc{ops: [twice, back], last: none}
 	print(pick(c.ops, 1)(5))
-	Pair[Fn, Fn] p = Pair{left: twice, right: g}
+	Pair[int(int), int(int)] p = Pair{left: twice, right: g}
 	print(p.left(2) + p.right(3))
-	[]Fn copy = c.ops
+	[](int(int)) copy = c.ops
 	print(copy.len())
 	print(c.last == none)
 	int unsafe = 1

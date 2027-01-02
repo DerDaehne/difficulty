@@ -16,13 +16,11 @@ struct P {
 	?f64 f = 1.0
 }
 
-typedef ?int Oi
-
 void show[T](?T x): print(x)
 void all[T]([]?T xs): print(xs)
 T id[T](T x): x
 ?T told[T](): none
-int!Oi fail(): err 3
+int!T failed[T](T e): err e
 
 ";
 
@@ -71,7 +69,10 @@ fn the_value_alone_replaces_some_where_it_means_the_same() {
         ("E e = Odd(some n)\n\tprint(e)", "E e = Odd(n)\n\tprint(e)"),
         ("show(some n)", "show(n)"),
         ("print(id(some n) == some 2)", "print(id(some n) == 2)"),
-        ("print(fail() == err some 3)", "print(fail() == err 3)"),
+        (
+            "print(failed(x) == err some 1)",
+            "print(failed(x) == err 1)",
+        ),
         (
             "[]?int ys = [1].map(int q: some q)\n\tprint(ys)",
             "[]?int ys = [1].map(int q: q)\n\tprint(ys)",

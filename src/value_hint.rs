@@ -12,9 +12,6 @@ use crate::parser::{grouped, unwrapped};
 
 const UNKNOWN: &str = "…";
 
-/// Deepest chain of typedefs that is followed; a longer one is a cycle.
-const MAX_ALIASES: u32 = 32;
-
 /// A hint waiting for its value, found again by the position of its diagnostic.
 pub(crate) struct Unfilled {
     pub at: Pos,
@@ -48,7 +45,7 @@ fn hint(files: &[File], file: usize, u: &Unfilled) -> String {
         file,
         prefix: String::new(),
     };
-    let mut value = scope.value(&u.ty, 0);
+    let mut value = scope.value(&u.ty);
     let own = u.owner.as_deref();
     if own.is_some_and(|owner| scope.builds(&u.ty, owner, &mut HashSet::new())) {
         value = UNKNOWN.to_string();
@@ -77,7 +74,7 @@ struct Scope<'a> {
 }
 
 impl<'a> Scope<'a> {
-    fn value(&self, ty: &str, aliases: u32) -> String {
+    fn value(&self, ty: &str) -> String {
         if let Some(value) = plain_value(ty) {
             return value.to_string();
         }
@@ -93,7 +90,6 @@ impl<'a> Scope<'a> {
         match decl {
             Decl::Struct(s) => literal(&written, &s.fields),
             Decl::Enum(_) => format!("{written}.{UNKNOWN}"),
-            Decl::Typedef(t) if aliases < MAX_ALIASES => scope.value(&t.ty.name, aliases + 1),
             _ => UNKNOWN.to_string(),
         }
     }
@@ -110,7 +106,7 @@ impl<'a> Scope<'a> {
         if !prefix.is_empty() && !module.public.contains(name) {
             return None;
         }
-        let is_type = |d: &&Decl| matches!(d, Decl::Struct(_) | Decl::Enum(_) | Decl::Typedef(_));
+        let is_type = |d: &&Decl| matches!(d, Decl::Struct(_) | Decl::Enum(_));
         let decl = (module.decls.iter())
             .filter(is_type)
             .find(|d| decl_name(d) == name)?;
@@ -160,7 +156,6 @@ impl<'a> Scope<'a> {
                 .fields
                 .iter()
                 .any(|f| self.builds(&f.ty.name, owner, seen)),
-            Decl::Typedef(t) => self.builds(&t.ty.name, owner, seen),
             _ => false,
         }
     }
@@ -170,7 +165,6 @@ fn decl_name(decl: &Decl) -> &str {
     match decl {
         Decl::Struct(s) => &s.name,
         Decl::Enum(e) => &e.name,
-        Decl::Typedef(t) => &t.name,
         _ => "",
     }
 }
