@@ -306,13 +306,9 @@ pub fn write_out(bytes: &[u8]) {
         let mut out = std::io::stdout();
         written = out.write_all(bytes).and_then(|()| out.flush());
     });
-    match written {
-        Err(e) if e.kind() != ErrorKind::BrokenPipe => {
-            if !LOST.swap(true, Ordering::Relaxed) {
-                failure(&format!("cannot write to stdout: {e}"));
-            }
-        }
-        _ => {}
+    let Err(e) = written else { return };
+    if e.kind() != ErrorKind::BrokenPipe && !LOST.swap(true, Ordering::Relaxed) {
+        failure(&format!("cannot write to stdout: {e}"));
     }
 }
 
