@@ -132,12 +132,14 @@ static void say_what_is_wrong(const tls_client *c, uint32_t wrong, char *to, siz
 static int refuse(tls_client *c, int result) {
     char *to = c->calls.reason;
     size_t room = sizeof c->calls.reason;
+    int alert = result == MBEDTLS_ERR_SSL_FATAL_ALERT_MESSAGE ? mbedtls_ssl_get_fatal_alert(&c->ssl) : 0;
+    if (alert == MBEDTLS_SSL_ALERT_MSG_PROTOCOL_VERSION) result = MBEDTLS_ERR_SSL_BAD_PROTOCOL_VERSION;
     switch (result) {
     case MBEDTLS_ERR_X509_CERT_VERIFY_FAILED:
         say_what_is_wrong(c, mbedtls_ssl_get_verify_result(&c->ssl), to, room);
         break;
     case MBEDTLS_ERR_SSL_FATAL_ALERT_MESSAGE:
-        snprintf(to, room, "the server refuses the handshake (TLS alert %d)", mbedtls_ssl_get_fatal_alert(&c->ssl));
+        snprintf(to, room, "the server refuses the handshake (TLS alert %d)", alert);
         break;
     case MBEDTLS_ERR_SSL_BAD_PROTOCOL_VERSION:
         snprintf(to, room, "the server speaks neither TLS 1.2 nor TLS 1.3");

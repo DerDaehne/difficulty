@@ -63,7 +63,11 @@ pub fn build(
             };
             let mut command = Command::new(cc);
             command.args(FLAGS).args(more);
-            command.args(INCLUDES.iter().map(|i| format!("-I{}", root.join(i).display())));
+            command.args(
+                INCLUDES
+                    .iter()
+                    .map(|i| format!("-I{}", root.join(i).display())),
+            );
             run(command.arg("-c").arg(source).arg("-o").arg(&objects[k]))?;
         }
     };
@@ -77,7 +81,12 @@ pub fn build(
 
 /// One object of all; without the parts that nobody reaches where the linker can do that.
 fn merge(cc: &str, objects: &[PathBuf], out: &Path) -> Result<(), String> {
-    let small = ["-Wl,--gc-sections", "-Wl,-u,dif_tls_start", "-Wl,-e,dif_tls_start", "-Wl,-S"];
+    let small = [
+        "-Wl,--gc-sections",
+        "-Wl,-u,dif_tls_start",
+        "-Wl,-e,dif_tls_start",
+        "-Wl,-S",
+    ];
     let link = |more: &[&str]| {
         let mut command = Command::new(cc);
         command.args(["-r", "-nostdlib"]).args(more).arg("-o");

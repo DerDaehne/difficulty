@@ -14,6 +14,12 @@ use std::time::{Duration, Instant};
 
 use http_program::*;
 
+fn run(function: &str, call: &str) -> Ended {
+    let mut command = Command::new("timeout");
+    command.args(["-s", "KILL", "60"]).arg(program());
+    ended(command.arg(function), call.as_bytes())
+}
+
 // ---- the server ----
 
 /// What one connection brought.

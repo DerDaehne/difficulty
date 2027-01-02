@@ -6,6 +6,7 @@ mod http_program;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpStream};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -28,13 +29,25 @@ fn folder() -> &'static Path {
         fs::create_dir_all(&folder).unwrap();
         in_folder(&folder, "authority", EC, None, "CA:TRUE", "", ALL_TIME);
         in_folder(&folder, "stranger", EC, None, "CA:TRUE", "", ALL_TIME);
-        in_folder(&folder, "between", EC, Some("authority"), "CA:TRUE", "", ALL_TIME);
+        in_folder(
+            &folder,
+            "between",
+            EC,
+            Some("authority"),
+            "CA:TRUE",
+            "",
+            ALL_TIME,
+        );
         folder
     })
 }
 
 fn openssl(folder: &Path, args: &[&str]) {
-    let out = Command::new("openssl").args(args).current_dir(folder).output();
+    let out = Command::new("openssl")
+        .args(args)
+        .current_dir(folder)
+        .stdin(Stdio::null())
+        .output();
     let out = out.expect("these tests need the program openssl");
     assert!(out.status.success(), "{args:?}: {}", text(&out.stderr));
 }
@@ -58,13 +71,22 @@ fn in_folder(
     let subject = format!("/CN=test {name}");
     let (key_file, request) = (file("key"), file("csr"));
     let wish = [
-        &["req", "-new", "-nodes", "-subj", &subject, "-keyout", &key_file, "-out", &request],
+        &[
+            "req", "-new", "-nodes", "-subj", &subject, "-keyout", &key_file, "-out", &request,
+        ],
         key,
     ];
     openssl(folder, &wish.concat());
     let (extensions, certificate) = (file("ext"), file("pem"));
     let mut sign = vec!["x509", "-req", "-in", &request, "-out", &certificate];
-    sign.extend(["-extfile", &extensions, "-not_before", from, "-not_after", to]);
+    sign.extend([
+        "-extfile",
+        &extensions,
+        "-not_before",
+        from,
+        "-not_after",
+        to,
+    ]);
     let by = issuer.map(|i| [format!("{i}.pem"), format!("{i}.key")]);
     match &by {
         Some([pem, key]) => sign.extend(["-CA", pem, "-CAkey", key]),
@@ -83,6 +105,13 @@ fn usual() -> &'static str {
     static MADE: OnceLock<()> = OnceLock::new();
     MADE.get_or_init(|| certificate("usual", EC, Some("authority"), "DNS:www.example", ALL_TIME));
     "usual"
+}
+
+/// For the address of this computer, which needs no name server.
+fn own_address() -> &'static str {
+    static MADE: OnceLock<()> = OnceLock::new();
+    MADE.get_or_init(|| certificate("address", EC, Some("authority"), "IP:127.0.0.1", ALL_TIME));
+    "address"
 }
 
 // ---- servers ----
@@ -110,15 +139,25 @@ fn s_server(name: &str, more: &[&str]) -> OpenSsl {
     let port = free_port();
     let (pem, key) = (format!("{name}.pem"), format!("{name}.key"));
     let mut command = Command::new("openssl");
-    command.args(["s_server", "-quiet", "-accept", &format!("127.0.0.1:{port}")]);
+    command.args([
+        "s_server",
+        "-quiet",
+        "-accept",
+        &format!("127.0.0.1:{port}"),
+    ]);
     command.args(["-cert", &pem, "-key", &key]).args(more);
     command.current_dir(folder()).stdin(Stdio::piped());
     command.stdout(Stdio::piped()).stderr(Stdio::null());
-    let child = command.spawn().expect("these tests need the program openssl");
+    let child = command
+        .spawn()
+        .expect("these tests need the program openssl");
     let server = OpenSsl { child, port };
     let start = Instant::now();
     while !listens(port) {
-        assert!(start.elapsed() < Duration::from_secs(20), "s_server does not start");
+        assert!(
+            start.elapsed() < Duration::from_secs(20),
+            "s_server does not start"
+        );
         std::thread::sleep(Duration::from_millis(10));
     }
     server
@@ -127,7 +166,9 @@ fn s_server(name: &str, more: &[&str]) -> OpenSsl {
 /// Asks the system, so that no connection disturbs the server.
 fn listens(port: u16) -> bool {
     let wanted = format!("0100007F:{port:04X} 00000000:0000 0A");
-    fs::read_to_string("/proc/net/tcp").unwrap().contains(&wanted)
+    fs::read_to_string("/proc/net/tcp")
+        .unwrap()
+        .contains(&wanted)
 }
 
 /// A server that answers `GET /<name>.http` with that file, byte for byte.
@@ -156,7 +197,10 @@ fn ask(function: &str, call: &str) -> Ended {
 
 fn ask_with(store: &str, function: &str, call: &str) -> Ended {
     let mut command = Command::new("timeout");
-    command.args(["-s", "KILL", "60"]).arg(program()).arg(function);
+    command
+        .args(["-s", "KILL", "60"])
+        .arg(program())
+        .arg(function);
     command.current_dir(folder()).env("SSL_CERT_FILE", store);
     ended(&mut command, call.as_bytes())
 }
@@ -200,12 +244,21 @@ fn between(port: u16, drop: usize) -> (u16, Line) {
     (host.rsplit(':').next().unwrap().parse().unwrap(), line)
 }
 
-fn pass_records(mut server: TcpStream, mut client: TcpStream, drop: usize, (notes, before): (&Line, usize)) {
+fn pass_records(
+    mut server: TcpStream,
+    mut client: TcpStream,
+    drop: usize,
+    (notes, before): (&Line, usize),
+) {
     let mut held = std::collections::VecDeque::new();
     while let Some(record) = read_record(&mut server) {
         let ends = says_the_end(&record);
         held.push_back(record);
-        let keep = if asked(&notes.lock().unwrap()[0][before..]) { drop } else { 0 };
+        let keep = if asked(&notes.lock().unwrap()[0][before..]) {
+            drop
+        } else {
+            0
+        };
         while held.len() > keep {
             let next: Vec<u8> = held.pop_front().unwrap();
             notes.lock().unwrap()[1].extend(&next);
@@ -256,7 +309,13 @@ fn has(bytes: &[u8], word: &str) -> bool {
 fn both_versions_both_kinds_of_keys_and_all_ciphers_work() {
     certificate("rsa", RSA, Some("authority"), "DNS:www.example", ALL_TIME);
     let p384 = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-384"];
-    certificate("p384", &p384, Some("authority"), "DNS:www.example", ALL_TIME);
+    certificate(
+        "p384",
+        &p384,
+        Some("authority"),
+        "DNS:www.example",
+        ALL_TIME,
+    );
     let page = hello();
     for name in [usual(), "rsa", "p384"] {
         for version in ["-tls1_2", "-tls1_3"] {
@@ -267,13 +326,35 @@ fn both_versions_both_kinds_of_keys_and_all_ciphers_work() {
             }
         }
     }
-    for cipher in ["AES_128_GCM_SHA256", "AES_256_GCM_SHA384", "CHACHA20_POLY1305_SHA256"] {
-        let server = files("rsa", &["-tls1_3", "-ciphersuites", &format!("TLS_{cipher}")]);
-        assert_eq!(get("www.example", server.port, &page), printed("hello"), "{cipher}");
+    for cipher in [
+        "AES_128_GCM_SHA256",
+        "AES_256_GCM_SHA384",
+        "CHACHA20_POLY1305_SHA256",
+    ] {
+        let server = files(
+            "rsa",
+            &["-tls1_3", "-ciphersuites", &format!("TLS_{cipher}")],
+        );
+        assert_eq!(
+            get("www.example", server.port, &page),
+            printed("hello"),
+            "{cipher}"
+        );
     }
-    for cipher in ["AES128-GCM-SHA256", "AES256-GCM-SHA384", "CHACHA20-POLY1305"] {
-        let server = files("rsa", &["-tls1_2", "-cipher", &format!("ECDHE-RSA-{cipher}")]);
-        assert_eq!(get("www.example", server.port, &page), printed("hello"), "{cipher}");
+    for cipher in [
+        "AES128-GCM-SHA256",
+        "AES256-GCM-SHA384",
+        "CHACHA20-POLY1305",
+    ] {
+        let server = files(
+            "rsa",
+            &["-tls1_2", "-cipher", &format!("ECDHE-RSA-{cipher}")],
+        );
+        assert_eq!(
+            get("www.example", server.port, &page),
+            printed("hello"),
+            "{cipher}"
+        );
     }
 }
 
@@ -286,7 +367,10 @@ fn a_name_by_wildcard_an_address_and_a_last_dot_are_the_right_name() {
         assert_eq!(get(name, server.port, &page), printed("hello"), "{name}");
     }
     for name in ["wide.example", "a.b.wide.example", "www.example"] {
-        let want = insecure(&format!("{name}:{}", server.port), "its certificate is for another name");
+        let want = insecure(
+            &format!("{name}:{}", server.port),
+            "its certificate is for another name",
+        );
         assert_eq!(get(name, server.port, &page), want);
     }
 }
@@ -306,9 +390,47 @@ fn a_certificate_between_that_the_server_sends_is_used() {
 #[test]
 fn a_long_answer_arrives_whole() {
     let body = "0123456789abcdef".repeat(200_000);
-    let long = page(&format!("HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n{body}", body.len()));
+    let long = page(&format!(
+        "HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n{body}",
+        body.len()
+    ));
     let server = files(usual(), &[]);
     assert!(get("www.example", server.port, &long) == printed(&body));
+}
+
+/// The object that `dif` carries does not fit everywhere; then it builds its own, once.
+#[test]
+fn where_the_carried_object_does_not_fit_dif_builds_one_and_keeps_it() {
+    let (server, page) = (files(own_address(), &[]), hello());
+    let place = folder().join("own-build");
+    fs::create_dir_all(&place).unwrap();
+    let real = std::env::var("CC").unwrap_or_else(|_| "cc".into());
+    let script = format!(
+        "#!/bin/sh\necho \"$*\" >>{}/calls\nexec {real} \"$@\"\n",
+        place.display()
+    );
+    let cc = place.join("cc");
+    fs::write(&cc, script).unwrap();
+    fs::set_permissions(&cc, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut builds = Vec::new();
+    for text in ["first", "second"] {
+        let program = format!(
+            "use std.http\n\nvoid|http.Err main() {{\n\tstr page = \
+             try http.get(\"https://127.0.0.1:{}/{page}\")\n\tprint(\"{text} {{page}}\")\n}}\n",
+            server.port
+        );
+        fs::write(place.join("a.dif"), program).unwrap();
+        let mut dif = Command::new(env!("CARGO_BIN_EXE_dif"));
+        dif.args(["run", "a.dif"])
+            .current_dir(&place)
+            .env("CC", &cc);
+        dif.env("XDG_CACHE_HOME", &place).env("DIF_TLS_BUILD", "1");
+        dif.env("SSL_CERT_FILE", folder().join("authority.pem"));
+        assert_eq!(ended(&mut dif, b""), printed(&format!("{text} hello")));
+        let calls = fs::read_to_string(place.join("calls")).unwrap();
+        builds.push(calls.matches("dif_tls.c").count());
+    }
+    assert_eq!(builds, [1, 1]);
 }
 
 // ---- what is refused ----
@@ -318,7 +440,9 @@ fn is_refused(name: &str, reason: &str, more: &[&str]) {
     for version in ["-tls1_2", "-tls1_3"] {
         let mut server = s_server(name, &[&[version], more].concat());
         let (port, line) = between(server.port, 0);
-        let call = format!("url https://www.example:{port}/secret-path\ntoken secret-token\n\nsecret-body");
+        let call = format!(
+            "url https://www.example:{port}/secret-path\ntoken secret-token\n\nsecret-body"
+        );
         let want = insecure(&format!("www.example:{port}"), reason);
         assert_eq!(ask("send", &call), want, "{name} {version}");
         server.child.kill().unwrap();
@@ -345,11 +469,17 @@ fn a_certificate_that_is_not_right_is_refused_before_anything_is_sent() {
     let unknown = "comes from an issuer that this computer does not know";
     for (name, reason) in [
         ("expired", "has expired"),
-        ("future", "is not valid yet (or the clock of this computer is wrong)"),
+        (
+            "future",
+            "is not valid yet (or the clock of this computer is wrong)",
+        ),
         ("other", "is for another name"),
         ("unknown", unknown),
         ("self", "is signed by itself"),
-        ("all", &format!("{unknown} and is for another name and has expired")),
+        (
+            "all",
+            &format!("{unknown} and is for another name and has expired"),
+        ),
     ] {
         is_refused(name, &format!("its certificate {reason}"), &[]);
     }
@@ -367,8 +497,19 @@ fn a_server_certificate_signs_no_other_certificate() {
 fn older_versions_of_tls_are_refused() {
     for version in ["-tls1", "-tls1_1"] {
         let server = files(usual(), &[version, "-cipher", "ALL:@SECLEVEL=0"]);
-        let got = get("www.example", server.port, &hello());
-        assert!(got.0.starts_with("Err.Insecure("), "{version}: {got:?}");
+        let other = format!("127.0.0.1:{}", server.port);
+        let client = [
+            "s_client",
+            "-connect",
+            &other,
+            version,
+            "-cipher",
+            "ALL:@SECLEVEL=0",
+        ];
+        openssl(folder(), &client); // the server works, for who wants that
+        let reason = "the server speaks neither TLS 1.2 nor TLS 1.3";
+        let want = insecure(&format!("www.example:{}", server.port), reason);
+        assert_eq!(get("www.example", server.port, &hello()), want, "{version}");
     }
 }
 
@@ -382,7 +523,10 @@ fn a_server_without_tls_gets_no_request() {
         notes.lock().unwrap().extend(&part[..n]);
         let _ = stream.write_all(b"HTTP/1.1 400 Bad Request\r\ncontent-length: 2\r\n\r\nno");
     });
-    let got = ask("get", &format!("url https://{host}/secret-path\ntoken secret-token"));
+    let got = ask(
+        "get",
+        &format!("url https://{host}/secret-path\ntoken secret-token"),
+    );
     assert_eq!(got, insecure(&host, "what the server answers is not TLS"));
     let received = received.lock().unwrap();
     assert!(!received.is_empty() && !has(&received, "secret") && !has(&received, "GET"));
@@ -394,7 +538,13 @@ fn a_server_that_ends_during_the_handshake_is_refused() {
         let _ = stream.read(&mut [0; 4096]);
     });
     let got = ask("get", &format!("url https://{host}/"));
-    assert_eq!(got, insecure(&host, "the server ended the connection during the handshake"));
+    assert_eq!(
+        got,
+        insecure(
+            &host,
+            "the server ended the connection during the handshake"
+        )
+    );
 }
 
 // ---- the certificates of this computer ----
@@ -409,7 +559,10 @@ fn with_stores(name: &str, stores: &[(&str, Vec<u8>)], port: u16, page: &str) ->
     let mut command = Command::new("timeout");
     command.args(["-s", "KILL", "60"]).arg(program()).arg("get");
     command.current_dir(place).env_remove("SSL_CERT_FILE");
-    ended(&mut command, format!("url https://www.example:{port}/{page}").as_bytes())
+    ended(
+        &mut command,
+        format!("url https://www.example:{port}/{page}").as_bytes(),
+    )
 }
 
 #[test]
@@ -419,8 +572,17 @@ fn certificates_are_looked_for_in_one_place_after_the_other() {
     for (name, stores) in [
         ("first", vec![("first.pem", pem("authority"))]),
         ("second", vec![("second.pem", pem("authority"))]),
-        ("empty-first", vec![("first.pem", vec![]), ("second.pem", pem("authority"))]),
-        ("only-folder", vec![("folder/a.pem", pem("stranger")), ("folder/b.pem", pem("authority"))]),
+        (
+            "empty-first",
+            vec![("first.pem", vec![]), ("second.pem", pem("authority"))],
+        ),
+        (
+            "only-folder",
+            vec![
+                ("folder/a.pem", pem("stranger")),
+                ("folder/b.pem", pem("authority")),
+            ],
+        ),
     ] {
         let got = with_stores(name, &stores, server.port, &page);
         assert_eq!(got, printed("hello"), "{name}");
@@ -468,11 +630,16 @@ fn without_random_numbers_there_is_no_connection() {
     let (server, page) = (files(usual(), &[]), hello());
     let mut command = Command::new("timeout");
     command.args(["-s", "KILL", "60"]).arg(program()).arg("get");
-    command.current_dir(folder()).env("SSL_CERT_FILE", "authority.pem");
+    command
+        .current_dir(folder())
+        .env("SSL_CERT_FILE", "authority.pem");
     let call = format!("url https://www.example:{}/{page}", server.port);
     let got = ended(command.env("TEST_NO_RANDOM", "1"), call.as_bytes());
     let reason = "this computer gives no random numbers";
-    assert_eq!(got, insecure(&format!("www.example:{}", server.port), reason));
+    assert_eq!(
+        got,
+        insecure(&format!("www.example:{}", server.port), reason)
+    );
 }
 
 // ---- time, ends and early answers ----
@@ -481,9 +648,15 @@ fn ends_in_time(host: &str) {
     let start = Instant::now();
     let got = ask("send", &format!("url https://{host}/\nlimit 400"));
     let error = format!("TimedOut(\"{host}\")");
-    assert_eq!(got, failed(&error, &format!("{host} did not answer in time")));
+    assert_eq!(
+        got,
+        failed(&error, &format!("{host} did not answer in time"))
+    );
     let took = start.elapsed();
-    assert!(took >= Duration::from_millis(400) && took < Duration::from_secs(10), "{took:?}");
+    assert!(
+        took >= Duration::from_millis(400) && took < Duration::from_secs(10),
+        "{took:?}"
+    );
 }
 
 #[test]
@@ -549,7 +722,10 @@ fn an_answer_that_comes_while_the_body_is_still_sent_is_read() {
     let mut input = server.child.stdin.take().unwrap();
     input.write_all(answer.as_bytes()).unwrap();
     let body = "b".repeat(20_000_000);
-    let call = format!("url https://www.example:{}/\nmethod POST\nlimit 2000\n\n{body}", server.port);
+    let call = format!(
+        "url https://www.example:{}/\nmethod POST\nlimit 2000\n\n{body}",
+        server.port
+    );
     let got = ask("send", &call);
     drop(input);
     assert_eq!(got, printed("status 200\ncontent-length=5\nbody=early"));
@@ -566,7 +742,10 @@ fn a_token_arrives_and_is_never_on_the_line() {
         let mut input = server.child.stdin.take().unwrap();
         input.write_all(answer.as_bytes()).unwrap();
         let url = format!("url https://www.example:{port}/secret-path");
-        let got = ask("post_text", &format!("{url}\nx-key secret-key\n\nsecret-body"));
+        let got = ask(
+            "post_text",
+            &format!("{url}\nx-key secret-key\n\nsecret-body"),
+        );
         assert_eq!(got, printed("secret-answer"));
         let call = format!("{url}\ntoken secret-token");
         input.write_all(answer.as_bytes()).unwrap();
@@ -576,11 +755,19 @@ fn a_token_arrives_and_is_never_on_the_line() {
         let mut arrived = Vec::new();
         let mut out = server.child.stdout.take().unwrap();
         out.read_to_end(&mut arrived).unwrap();
-        for word in ["secret-path", "secret-key", "secret-body", "Bearer secret-token"] {
+        for word in [
+            "secret-path",
+            "secret-key",
+            "secret-body",
+            "Bearer secret-token",
+        ] {
             assert!(has(&arrived, word), "{word}");
         }
         let line = line.lock().unwrap();
-        assert!(has(&line[0], "www.example"), "the name of the server is in clear");
+        assert!(
+            has(&line[0], "www.example"),
+            "the name of the server is in clear"
+        );
         assert!(!has(&line[0], "secret") && !has(&line[1], "secret"));
     }
 }
@@ -594,19 +781,28 @@ fn a_redirect_goes_up_to_https_and_never_down() {
     let plain = listen(move |mut stream| {
         *count.lock().unwrap() += 1;
         let _ = stream.read(&mut [0; 4096]);
-        let answer = format!("HTTP/1.1 302 Found\r\nlocation: {target}\r\ncontent-length: 0\r\n\r\n");
+        let answer =
+            format!("HTTP/1.1 302 Found\r\nlocation: {target}\r\ncontent-length: 0\r\n\r\n");
         let _ = stream.write_all(answer.as_bytes());
     });
-    assert_eq!(ask("get", &format!("url http://{plain}/")), printed("hello"));
+    assert_eq!(
+        ask("get", &format!("url http://{plain}/")),
+        printed("hello")
+    );
     assert_eq!(*asked.lock().unwrap(), 1);
     let down = format!("http://{plain}/");
-    let down_page =
-        page(&format!("HTTP/1.1 302 Found\r\nlocation: {down}\r\ncontent-length: 0\r\n\r\n"));
+    let down_page = page(&format!(
+        "HTTP/1.1 302 Found\r\nlocation: {down}\r\ncontent-length: 0\r\n\r\n"
+    ));
     let host = format!("www.example:{}", server.port);
     let want = failed(
         &format!("Redirected(\"{host}\", \"{down}\")"),
         &format!("{host} sends the request on to {plain}, and that is not followed"),
     );
     assert_eq!(get("www.example", server.port, &down_page), want);
-    assert_eq!(*asked.lock().unwrap(), 1, "no request went to the plain server");
+    assert_eq!(
+        *asked.lock().unwrap(),
+        1,
+        "no request went to the plain server"
+    );
 }

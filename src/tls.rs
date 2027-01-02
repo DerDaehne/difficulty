@@ -11,13 +11,15 @@ use crate::{cc_identity, tls_build, work};
 const OBJECT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/dif_tls.o"));
 /// The source, packed by `build.rs`.
 const SOURCE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tls_source"));
-/// Stands for both in the store: with another version of the library every program is made anew.
-pub const VERSION: &str = env!("DIF_TLS_VERSION");
 
 /// Writes the object that `dif` carries into `dir`, if it has one; once for all programs of this run.
 pub fn carried(dir: &Path) -> Option<&'static Path> {
     static WRITTEN: OnceLock<Option<PathBuf>> = OnceLock::new();
     let write = || {
+        // for tests: as if it did not fit
+        if std::env::var_os("DIF_TLS_BUILD").is_some() {
+            return None;
+        }
         let object = dir.join("dif_tls.o");
         (!OBJECT.is_empty() && std::fs::write(&object, OBJECT).is_ok()).then_some(object)
     };
@@ -34,7 +36,8 @@ pub fn built(cc: &str, dir: &Path) -> Result<&'static Path, String> {
 fn stored_or_new(cc: &str, dir: &Path) -> Result<PathBuf, String> {
     let object = dir.join("dif_tls_built.o");
     let store = cc_identity::known_before(cc).and_then(|identity| {
-        Some((Cache::open()?, format!("tls\n{VERSION}\n{identity}").into_bytes()))
+        // it names this `dif` too, so another version of the library is built anew
+        Some((Cache::open()?, format!("tls\n{identity}").into_bytes()))
     });
     if let Some(kept) = store.as_ref().and_then(|(cache, key)| cache.load(key)) {
         std::fs::write(&object, kept).map_err(|e| e.to_string())?;

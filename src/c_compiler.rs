@@ -25,8 +25,7 @@ const PART: &[&str] = &["-c", "-DDIF_RT_SHARED"];
 /// Everything that decides which program comes out, for the store of `dif run`.
 pub fn key(compiler: &str, flags: &[&str], link_flags: &[&str], code: &Code) -> Vec<u8> {
     let arguments = (LANGUAGE, flags, SEMANTICS, link_flags, LIBRARIES);
-    let tls = if code.speaks_tls() { tls::VERSION } else { "" };
-    format!("{compiler}\n{arguments:?}\n{tls}\n{}", code.whole()).into_bytes()
+    format!("{compiler}\n{arguments:?}\n{}", code.whole()).into_bytes()
 }
 
 /// The same for the object file of one part, whose C follows.
@@ -126,7 +125,10 @@ impl Compiler<'_> {
         self.show_step("compiling");
         let c_file = with_suffix(base, ".c");
         write(&c_file, code.whole().as_bytes())?;
-        let inputs: Vec<&Path> = [Some(c_file.as_path()), tls].into_iter().flatten().collect();
+        let inputs: Vec<&Path> = [Some(c_file.as_path()), tls]
+            .into_iter()
+            .flatten()
+            .collect();
         let compiled = self.call(&[], &inputs, out);
         if compiled.is_err() && self.runtime.is_none() {
             self.check_externs(code, base)?;

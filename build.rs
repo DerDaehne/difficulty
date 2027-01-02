@@ -4,7 +4,6 @@
 //! instead, and TLS once, from the source that it carries too.
 
 use std::collections::HashMap;
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -28,13 +27,8 @@ fn main() {
     println!("cargo:rerun-if-env-changed=CC");
     let out = PathBuf::from(var("OUT_DIR"));
     let native = machine("HOST") == machine("TARGET");
-    let source = tls_source();
-    std::fs::write(out.join("tls_source"), packed(&source)).expect("OUT_DIR is writable");
+    std::fs::write(out.join("tls_source"), packed(&tls_source())).expect("OUT_DIR is writable");
     tls(native, &out);
-    let object = std::fs::read(out.join("dif_tls.o")).expect("it was just written");
-    let mut version = DefaultHasher::new();
-    (source, object).hash(&mut version);
-    println!("cargo:rustc-env=DIF_TLS_VERSION={:016x}", version.finish());
     let object = out.join("dif_rt.o");
     if native && compilers().iter().any(|cc| compile(cc, &object)) {
         return;
@@ -156,7 +150,10 @@ fn longest_repetition(
         pairs.take_while(|(a, b)| a == b).count()
     };
     let latest = known.into_iter().flatten().rev().take(TRIES);
-    latest.map(|&from| (same(from), from)).max().unwrap_or_default()
+    latest
+        .map(|&from| (same(from), from))
+        .max()
+        .unwrap_or_default()
 }
 
 fn put(new: &[u8], length: usize, back: usize, to: &mut Vec<u8>) {

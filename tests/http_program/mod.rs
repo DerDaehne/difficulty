@@ -173,12 +173,6 @@ pub fn text(bytes: &[u8]) -> String {
 /// stdout, stderr, exit code
 pub type Ended = (String, String, Option<i32>);
 
-pub fn run(function: &str, call: &str) -> Ended {
-    let mut command = Command::new("timeout");
-    command.args(["-s", "KILL", "60"]).arg(program());
-    ended(command.arg(function), call.as_bytes())
-}
-
 pub fn ended(command: &mut Command, input: &[u8]) -> Ended {
     let pipes = command.stdin(Stdio::piped()).stdout(Stdio::piped());
     let mut child = pipes.stderr(Stdio::piped()).spawn().unwrap();
@@ -215,4 +209,3 @@ pub fn listen(serve: impl Fn(TcpStream) + Send + Sync + 'static) -> String {
     });
     host
 }
-
