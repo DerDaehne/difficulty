@@ -173,6 +173,11 @@ impl Code {
         c
     }
 
+    /// Whether the program needs the object of `rt/dif_tls.c`.
+    pub fn speaks_tls(&self) -> bool {
+        self.code.contains("dif_tls_start")
+    }
+
     /// Bytes of C that belong to the program itself, without the runtime.
     pub fn size(&self) -> usize {
         let helpers: usize = self.helpers.iter().map(|h| h.def.len()).sum();

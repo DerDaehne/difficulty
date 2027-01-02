@@ -130,6 +130,7 @@ pub fn run(
         flags: c_compiler::QUICK,
         link_flags: &[],
         stored: None,
+        dir: &dir,
         runtime: runtime.as_deref(),
         total: built.clone().map(|u| u.code.size()).sum(),
         shown_as: None,

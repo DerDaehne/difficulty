@@ -424,13 +424,13 @@ Response|Err exchange(Request request, int end) {
 	Address address = try address_of(request.url)
 	str host = address.server
 	str text = try request_text(request, address)
-	if address.secure: return err Insecure(host, "this version of difficulty cannot speak https yet")
 	int connection = switch os.net_open(address.host, address.port, end) {
 	case ok connection: connection
 	case err NotFound: return err UnknownHost(host)
 	case err _: return err(if time.ticks() >= end: TimedOut(host) else: NoConnection(host))
 	}
 	defer os.net_close(connection)
+	if address.secure: try secured(connection, address, end)
 	// A server may answer a long body, or refuse it, before it has read all of it. So the answer
 	// decides, and if writing failed without one, reading fails too.
 	int most = request.max_size.min(INT_MAX - MAX_HEAD) + MAX_HEAD
@@ -443,6 +443,17 @@ Response|Err exchange(Request request, int end) {
 		return err Redirected(host, if location == "": "" else: resolved(request.url, location))
 	}
 	return response
+}
+
+// Before this is done not one byte of the request goes out.
+void|Err secured(int connection, Address address, int end) {
+	switch os.net_secure(connection, address.host, end) {
+	case ok: return
+	case err Other(_, reason):
+		if time.ticks() >= end: return err TimedOut(address.server)
+		return err Insecure(address.server, reason)
+	case err _: return err Insecure(address.server, "the handshake did not start")
+	}
 }
 
 str|Err request_text(Request request, Address address) {

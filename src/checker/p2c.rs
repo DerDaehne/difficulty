@@ -1562,6 +1562,9 @@ impl<'a> Checker<'a> {
             ("os", "net_open") if self.in_library() => {
                 Some((vec![st, int, int], self.res(int, io_err), true))
             }
+            ("os", "net_secure") if self.in_library() => {
+                Some((vec![int, st, int], self.res(Ty::Void, io_err), true))
+            }
             ("os", "net_read") if self.in_library() => {
                 let bytes = self.list(Ty::Num(Num::U8));
                 Some((vec![int, int], self.res(bytes, io_err), true))

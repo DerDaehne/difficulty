@@ -6,7 +6,7 @@ use std::process::Command;
 use crate::dif_test::par_map;
 use crate::headers::Headers;
 use crate::part_store::StoredParts;
-use crate::{status_line, work};
+use crate::{status_line, tls, work};
 use dif::diag::Diag;
 use dif::Code;
 
@@ -25,7 +25,8 @@ const PART: &[&str] = &["-c", "-DDIF_RT_SHARED"];
 /// Everything that decides which program comes out, for the store of `dif run`.
 pub fn key(compiler: &str, flags: &[&str], link_flags: &[&str], code: &Code) -> Vec<u8> {
     let arguments = (LANGUAGE, flags, SEMANTICS, link_flags, LIBRARIES);
-    format!("{compiler}\n{arguments:?}\n{}", code.whole()).into_bytes()
+    let tls = if code.speaks_tls() { tls::VERSION } else { "" };
+    format!("{compiler}\n{arguments:?}\n{tls}\n{}", code.whole()).into_bytes()
 }
 
 /// The same for the object file of one part, whose C follows.
@@ -67,6 +68,8 @@ pub struct Compiler<'a> {
     pub flags: &'a [&'a str],
     /// `-s` where the program needs no names.
     pub link_flags: &'a [&'a str],
+    /// The folder for the files that come with `dif`.
+    pub dir: &'a Path,
     /// With it the C compiler sees only the program's own code.
     pub runtime: Option<&'a Path>,
     /// The program in parts that are kept for the next time.
@@ -84,8 +87,38 @@ impl Compiler<'_> {
     /// the `runtime` (made for another machine or C library, or too many processes at once), one
     /// file with everything follows: only what this second attempt says is about the program.
     pub fn compile(&self, code: &Code, base: &Path, out: &Path) -> Result<(), Failure> {
+        if !code.speaks_tls() {
+            return self.compile_with(code, base, out, None);
+        }
+        if let Some(tls) = tls::carried(self.dir) {
+            match self.compile_with(code, base, out, Some(tls)) {
+                Err(failure) if failure.diags.is_empty() => {}
+                done => return done,
+            }
+        }
+        self.show_step("compiling TLS for");
+        let tls = tls::built(self.cc, self.dir).map_err(|said| Failure {
+            message: format!(
+                "`{}` cannot compile the library for https (Mbed TLS) that comes with dif; set CC to gcc or clang\n{said}",
+                self.cc
+            ),
+            code: 2,
+            diags: Vec::new(),
+        })?;
+        self.compile_with(code, base, out, Some(tls))
+    }
+
+    /// `tls`: the object that a program with https needs too.
+    fn compile_with(
+        &self,
+        code: &Code,
+        base: &Path,
+        out: &Path,
+        tls: Option<&Path>,
+    ) -> Result<(), Failure> {
         if let Some(runtime) = self.runtime {
-            if self.compile_linked(code, base, out, runtime).is_ok() {
+            let objects: Vec<&Path> = [Some(runtime), tls].into_iter().flatten().collect();
+            if self.compile_linked(code, base, out, &objects).is_ok() {
                 return Ok(());
             }
             self.check_externs(code, base)?;
@@ -93,7 +126,8 @@ impl Compiler<'_> {
         self.show_step("compiling");
         let c_file = with_suffix(base, ".c");
         write(&c_file, code.whole().as_bytes())?;
-        let compiled = self.call(&[], &[&c_file], out);
+        let inputs: Vec<&Path> = [Some(c_file.as_path()), tls].into_iter().flatten().collect();
+        let compiled = self.call(&[], &inputs, out);
         if compiled.is_err() && self.runtime.is_none() {
             self.check_externs(code, base)?;
         }
@@ -106,10 +140,10 @@ impl Compiler<'_> {
         code: &Code,
         base: &Path,
         out: &Path,
-        runtime: &Path,
+        libraries: &[&Path],
     ) -> Result<(), Failure> {
         if let Some(stored) = self.stored {
-            let objects = self.link_parts(&stored.parts(), base, out, runtime)?;
+            let objects = self.link_parts(&stored.parts(), base, out, libraries)?;
             stored.keep_new(&objects);
             return Ok(());
         }
@@ -118,11 +152,12 @@ impl Compiler<'_> {
             self.show_step("compiling");
             let c_file = with_suffix(base, ".c");
             write(&c_file, code.whole().as_bytes())?;
-            return self.call(&["-DDIF_RT_SHARED"], &[&c_file, runtime], out);
+            let inputs = [&[c_file.as_path()], libraries].concat();
+            return self.call(&["-DDIF_RT_SHARED"], &inputs, out);
         }
         let parts = code.parts(count);
         let parts: Vec<Part> = parts.iter().map(|c| Part { c, object: None }).collect();
-        self.link_parts(&parts, base, out, runtime).map(drop)
+        self.link_parts(&parts, base, out, libraries).map(drop)
     }
 
     /// Compiles the parts without an object and links all; returns where the objects are.
@@ -131,7 +166,7 @@ impl Compiler<'_> {
         parts: &[Part],
         base: &Path,
         out: &Path,
-        runtime: &Path,
+        libraries: &[&Path],
     ) -> Result<Vec<PathBuf>, Failure> {
         let objects: Vec<PathBuf> = (0..parts.len())
             .map(|k| with_suffix(base, &format!("_{k}.o")))
@@ -152,7 +187,7 @@ impl Compiler<'_> {
         });
         compiled.into_iter().collect::<Result<(), Failure>>()?;
         let mut inputs: Vec<&Path> = objects.iter().map(PathBuf::as_path).collect();
-        inputs.push(runtime);
+        inputs.extend(libraries);
         self.show_step("linking");
         self.call(&[], &inputs, out)?;
         Ok(objects)

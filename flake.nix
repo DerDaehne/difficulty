@@ -33,8 +33,9 @@
 
       devShells = forAll (pkgs: {
         default = pkgs.mkShell {
-          # gcc first: it stays `cc`; clang and tcc are for the tests that check the C with all
-          packages = with pkgs; [ cargo rustc clippy rustfmt gcc clang tinycc.out ];
+          # gcc first: it stays `cc`; clang and tcc are for the tests that check the C with all; openssl
+          # is the server of the https tests
+          packages = with pkgs; [ cargo rustc clippy rustfmt gcc clang tinycc.out openssl ];
         };
       });
     };

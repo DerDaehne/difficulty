@@ -743,6 +743,11 @@ impl<'a> Emitter<'a> {
                 v.join(", "),
                 io_err = self.helper(Helper::IoErr)
             ),
+            ("os", "net_secure") => format!(
+                "({{ dif_ioerr x_; {r} r_ = {{0}}; if (dif_os_net_secure({}, dif_tls_start, &x_)) {{ r_.ok = true; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
+                v.join(", "),
+                io_err = self.helper(Helper::IoErr)
+            ),
             ("os", "net_open") => format!(
                 "({{ int64_t o_; dif_ioerr x_; {r} r_ = {{0}}; if (dif_os_net_open({}, &o_, &x_)) {{ r_.ok = true; r_.v = o_; }} else {{ r_.e = {io_err}(x_); }} r_; }})",
                 v.join(", "),

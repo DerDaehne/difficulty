@@ -23,6 +23,8 @@ mod headers;
 mod part_store;
 mod status_line;
 mod term;
+mod tls;
+mod tls_build;
 mod work;
 
 /// Command, arguments and what it does; the last only in a terminal.
@@ -687,6 +689,7 @@ fn compile(
         cc,
         flags,
         link_flags: LINK_FLAGS,
+        dir: &dir,
         runtime: runtime.as_deref(),
         stored: store.parts,
         total: code.size(),

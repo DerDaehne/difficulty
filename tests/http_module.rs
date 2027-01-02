@@ -1,5 +1,7 @@
 //! `std.http` (spec §4.6j) against servers on this computer that note what they receive. Dead
-//! addresses and the name server are in `tests/rt/net.c`.
+//! addresses and the name server are in `tests/rt/net.c`, https is in `tests/https_module.rs`.
+
+mod http_program;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -10,160 +12,7 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-/// The call stands on stdin: lines `field value`, then an empty line and the body. The argument
-/// is the function to call; `many` gets each address in turn.
-const PROGRAM: &str = r#"use std.http
-use std.io
-use std.os
-use std.secret
-
-struct Weather {
-	str city
-	f64 degrees
-}
-
-struct Question {
-	str text
-	[]int numbers
-}
-
-struct Call {
-	str url = ""
-	str method = "GET"
-	str body = ""
-	map[str]str headers = {}
-	?secret.Text token = none
-	int limit = 30s
-	int max_size = 50_000_000
-}
-
-str text_of(http.Response r) {
-	str lines = "status {r.status}\n"
-	[]str names = r.headers.keys()
-	names.sort()
-	for str name in names {
-		str value = r.headers[name] ?? ""
-		lines += "{name}={value}\n"
-	}
-	return lines + "body={r.body}"
-}
-
-Call call_from(str text) {
-	[]str parts = text.split_once("\n\n") ?? [text, ""]
-	Call call = Call{body: parts[1]}
-	for str line in parts[0].lines() {
-		[]str field = line.split_once(" ") ?? [line, ""]
-		str value = field[1].replace("<LF>", "\n").replace("<CR>", "\r")
-		switch field[0] {
-		case "url": call.url = value
-		case "method": call.method = value
-		case "token": call.token = secret.Text{plain: value}
-		case "limit": call.limit = (value.parse_int() ?? 0) * 1ms
-		case "max_size": call.max_size = value.parse_int() ?? 0
-		default: call.headers[field[0]] = value
-		}
-	}
-	return call
-}
-
-str|http.Err asked(str function, Call c) {
-	Question question = Question{text: "a \"b\"", numbers: [1, 2]}
-	switch function {
-	case "get": return try http.get(c.url, headers: c.headers, token: c.token, limit: c.limit, max_size: c.max_size)
-	case "get_json":
-		Weather w = try http.get(c.url)
-		return "{w}"
-	case "get_response":
-		http.Response r = try http.get(c.url)
-		return text_of(r)
-	case "post_json":
-		Weather w = try http.post(c.url, question, headers: c.headers, token: c.token)
-		return "{w}"
-	case "post_text": return try http.post(c.url, c.body, headers: c.headers)
-	default:
-		http.Response r = try http.send(
-			c.method, c.url, body: c.body, headers: c.headers, token: c.token, limit: c.limit, max_size: c.max_size
-		)
-		return text_of(r)
-	}
-}
-
-void|io.Err main() {
-	str input = try io.read_file("/dev/stdin")
-	if os.args()[0] == "many" {
-		for str url in input.lines(): print(asked("get", Call{url, limit: 10s}))
-		return
-	}
-	switch asked(os.args()[0], call_from(input)) {
-	case ok text: print(text)
-	case err e:
-		print(e)
-		io.eprint(e.text())
-	}
-}
-"#;
-
-/// With `DIF_SAN=1` under AddressSanitizer and UBSan, a leak included.
-fn program() -> &'static Path {
-    static BUILT: OnceLock<PathBuf> = OnceLock::new();
-    BUILT.get_or_init(|| {
-        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("http-program");
-        fs::create_dir_all(&dir).unwrap();
-        let c = dif::compile("h.dif", PROGRAM.as_bytes()).unwrap_or_else(|d| panic!("{d:#?}"));
-        fs::write(dir.join("h.c"), c).unwrap();
-        let san: &[&str] = match std::env::var_os("DIF_SAN") {
-            Some(_) => &[
-                "-fno-wrapv",
-                "-fsanitize=address,undefined",
-                "-fno-sanitize-recover=undefined",
-            ],
-            None => &["-Werror"],
-        };
-        let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
-        let mut cc = Command::new(cc);
-        cc.args(["-std=c11", "-O2", "-Wall", "-Wextra"]).args(san);
-        let out = cc.args(["-o", "h", "h.c", "-lm"]).current_dir(&dir);
-        let out = out.output().unwrap();
-        assert!(out.status.success(), "{}", text(&out.stderr));
-        dir.join("h")
-    })
-}
-
-fn text(bytes: &[u8]) -> String {
-    String::from_utf8(bytes.to_vec()).unwrap()
-}
-
-/// stdout, stderr, exit code
-type Ended = (String, String, Option<i32>);
-
-fn run(function: &str, call: &str) -> Ended {
-    let mut command = Command::new("timeout");
-    command.args(["-s", "KILL", "60"]).arg(program());
-    ended(command.arg(function), call.as_bytes())
-}
-
-fn ended(command: &mut Command, input: &[u8]) -> Ended {
-    let pipes = command.stdin(Stdio::piped()).stdout(Stdio::piped());
-    let mut child = pipes.stderr(Stdio::piped()).spawn().unwrap();
-    child.stdin.take().unwrap().write_all(input).unwrap();
-    let out = child.wait_with_output().unwrap();
-    (text(&out.stdout), text(&out.stderr), out.status.code())
-}
-
-fn printed(text: &str) -> Ended {
-    (format!("{text}\n"), String::new(), Some(0))
-}
-
-/// The error in its text form and as the sentence of `text()`.
-fn failed(error: &str, sentence: &str) -> Ended {
-    (format!("Err.{error}\n"), format!("{sentence}\n"), Some(0))
-}
-
-/// The error `Other`, with its reason.
-fn no_answer(host: &str, reason: &str) -> Ended {
-    let error = format!("Other(\"{host}\", \"{reason}\")");
-    failed(&error, &format!("no answer from {host}: {reason}"))
-}
+use http_program::*;
 
 // ---- the server ----
 
@@ -191,20 +40,6 @@ struct Server {
     /// `127.0.0.1:4711`
     host: String,
     received: Arc<Mutex<Vec<Received>>>,
-}
-
-/// A server that gets the bare connections, each on its own thread, as long as the tests run.
-fn listen(serve: impl Fn(TcpStream) + Send + Sync + 'static) -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let host = listener.local_addr().unwrap().to_string();
-    let serve = Arc::new(serve);
-    std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let serve = serve.clone();
-            std::thread::spawn(move || serve(stream.unwrap()));
-        }
-    });
-    host
 }
 
 impl Server {
@@ -482,27 +317,6 @@ fn a_request_that_is_wrong_is_never_sent() {
         assert_eq!(run("send", &call), want, "{call:?}");
     }
     assert!(server.received().is_empty());
-}
-
-#[test]
-fn https_is_an_error_and_not_one_byte_is_sent() {
-    let connections = Arc::new(Mutex::new(0));
-    let count = connections.clone();
-    let host = listen(move |_| *count.lock().unwrap() += 1);
-    let reason = "this version of difficulty cannot speak https yet";
-    let want = failed(
-        &format!("Insecure(\"{host}\", \"{reason}\")"),
-        &format!("no safe connection to {host}: {reason}"),
-    );
-    for call in [
-        format!("url https://{host}/?key=geheim\ntoken geheim"),
-        format!("url HTTPS://{host}/"),
-    ] {
-        assert_eq!(run("get", &call), want);
-    }
-    let plain = Server::always(redirect(301, &format!("https://{host}/")));
-    assert_eq!(run("get", &format!("url {}", plain.url("/"))), want);
-    assert_eq!(*connections.lock().unwrap(), 0);
 }
 
 #[test]
