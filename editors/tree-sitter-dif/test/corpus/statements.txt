@@ -97,7 +97,7 @@ void main() {
 	}
 	while i < limit {
 	}
-	for int i, T x in xs.filter(bool(T x) { return ok_for(x) }) {
+	for int i, T x in xs.filter(T x { return ok_for(x) }) {
 		f()
 	}
 	if done {}
@@ -154,8 +154,7 @@ void main() {
             (identifier)
             (field_identifier))
           (arguments
-            (function_literal
-              (primitive_type)
+            (short_function_literal
               (parameters
                 (parameter
                   (type_identifier)

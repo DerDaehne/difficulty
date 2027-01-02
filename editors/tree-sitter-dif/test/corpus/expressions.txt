@@ -54,12 +54,11 @@ void main() {
 	f(() {
 		g()
 	})
-	f(int(int a, mut []int b) { a })
-	f(int(int)(int a) { h })
+	f(int a, mut []int b { a })
+	f(int(int) a { h })
 	f(g(h(x)), int(x))
 	f(int(a) + 1, g())
-	f(f64
-		() { g() })
+	f(() { g() })
 	return if b {
 		int c = f()
 		{"a": c}
@@ -87,8 +86,7 @@ void main() {
         (call_expression
           (identifier)
           (arguments
-            (function_literal
-              (primitive_type)
+            (short_function_literal
               (parameters
                 (parameter
                   (primitive_type)
@@ -104,14 +102,13 @@ void main() {
         (call_expression
           (identifier)
           (arguments
-            (function_literal
-              (function_type
-                (primitive_type)
-                (parameter_types
-                  (primitive_type)))
+            (short_function_literal
               (parameters
                 (parameter
-                  (primitive_type)
+                  (function_type
+                    (primitive_type)
+                    (parameter_types
+                      (primitive_type)))
                   (identifier)))
               (block
                 (expression_statement
@@ -148,8 +145,7 @@ void main() {
         (call_expression
           (identifier)
           (arguments
-            (function_literal
-              (primitive_type)
+            (short_function_literal
               (parameters)
               (block
                 (expression_statement
@@ -632,9 +628,9 @@ A value behind a colon, a value without parentheses, a switch as a value
 void main() {
 	int m = if a < b: a else: b * 2
 	f(if a: 1 else if b: 2 else: return)
-	x = some y.z
+	x = err y.z
 	r = err NoSeat(3)
-	if x == some 3: f(some(x).y)
+	if x == err 3: f(err(x).y)
 	str s = switch n {
 	case 1: "one"
 	default: "many"

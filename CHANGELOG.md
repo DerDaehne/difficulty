@@ -5,6 +5,49 @@ you; what is left, the compiler reports with a hint.
 
 ## Unreleased
 
+**Change your code**
+
+`dif fix <folder>` makes the changes marked with ✓ in all files of your program. The others are yours to change.
+
+- ✓ `assert` is the one way to check something, in a test as in the rest of the program: `expect(a == 3)` is `assert(a == 3)`, and
+  `expect_panic("text", (): f(1))` is `assert_panic("text", (): f(1))`. A function of yours called `assert_panic` needs another
+  name, which you choose.
+- ✓ `some` is only a pattern (`case some n:`). Write the value alone: `?int x = some(3)` is `?int x = 3`, and `x == some 3` is
+  `x == 3`. By hand where nothing else tells the type: for `print(some 3)` declare a variable first, `?int x = 3`.
+- ✓ A function literal never names its return type: `[]int ys = xs.map(int(int x) { return x + 1 })` is
+  `[]int ys = xs.map(int x { return x + 1 })`, or short `xs.map(int x: x + 1)`. By hand where nothing else tells the type: for
+  `print(xs.map(f64(int x) { return 1 }))` declare a variable first, `[]f64 a = xs.map(int x: 1)`.
+- ✓ `typedef` is gone, a type has one name: with `typedef int(int) Step`, `map[str]Step` is now `map[str](int(int))`. `dif fix`
+  with one file alone keeps a `pub typedef`, because another file may use it. By hand where the type cannot stand, as in
+  `?Name` for a `?int`.
+- ✓ `const` stands only outside of functions: inside, `const int K = 3` is `int K = 3`. By hand where the compiler calculated with
+  the value beyond its type, as in `big + 1 - 1` with the largest `int`: a variable would overflow, so move the `const` out of
+  the function.
+- ✓ The constants of `std.time` are gone, a span of time is a number with a unit: `5 * time.SECOND` is `5s`, `time.SECOND` is
+  `1s`, and `n * time.SECOND` is `n * 1s`. The same goes for `MILLISECOND`, `MINUTE`, `HOUR` and `DAY`.
+- ✓ `process.Command` is gone: `process.Command{args: ["sort"], input: text}.run()` is `process.output(["sort"], input: text)`. By
+  hand where the command is in a variable, or where its `limit` comes from one. This program
+
+  ```dif snippet
+  process.Command sort = process.Command{args: ["sort"], input: text, limit: 60 * time.SECOND}
+  process.Output output = try sort.run() or NoAnswer
+  ```
+
+  becomes
+
+  ```dif snippet
+  process.Output output = try process.output(["sort"], input: text, limit: 60s) or NoAnswer
+  ```
+
+  No limit is now no `limit`; 0 ends the program with an error.
+- `case Rect(height, width)` is an error where the enum says `Rect(f64 width, f64 height)`, because it gave each name the other
+  value without a word. Write `case Rect(width, height)`. A name that no other value of the variant has is free, as before.
+- **Results change** without a message: numbers written next to an `f64` are calculated as `f64`. `celsius * (9 / 5) + 32` gave
+  132 for 100 degrees, because `9 / 5` was calculated as `int`; now it is 212. The same holds for `9 / 5 * celsius`,
+  `half == 1 / 2`, `x *= 1 / 2`, `[half, 1 / 2]` and `9 / 5 * 1.0`. If you want the whole number, calculate it in an `int`
+  variable first. An `int` variable next to an `f64` is an error as before.
+- `dif fmt` writes some functions shorter than before (see below), so `dif fmt --check` may fail until you run `dif fmt` once.
+
 **The language**
 
 - Functions have options: a parameter with a default may be left out of a call, or is written with its name.
@@ -20,40 +63,19 @@ you; what is left, the compiler reports with a hint.
 - A span of time is a number with a unit: `time.sleep(20ms)`, `limit: 2min`, `span / 1ms`. The units are `ns`, `us`, `ms`, `s`,
   `min`, `h` and `d`, the value is an `int` in nanoseconds as before, and no `use std.time` is needed for it. A span that
   does not fit into an `int` is an error when you compile. Slips such as `5sec`, `5m`, `1.5s` or `2min30s` get the right form.
-- **Change your code:** `time.MILLISECOND`, `time.SECOND`, `time.MINUTE`, `time.HOUR` and `time.DAY` are gone. `dif fix` writes
-  `5s` for `5 * time.SECOND`, `1s` for `time.SECOND` and `n * 1s` for `n * time.SECOND`.
-- **Results change:** numbers written next to an `f64` are calculated as `f64`. `celsius * (9 / 5) + 32` gave 132 for 100
-  degrees, because `9 / 5` was calculated as `int`; now it is 212. The same holds for `9 / 5 * celsius`, `half == 1 / 2`,
-  `x *= 1 / 2`, `[half, 1 / 2]` and `9 / 5 * 1.0`. An `int` variable next to an `f64` is an error as before.
 - A program whose output cannot be written says so and ends with exit code 1: `error: cannot write to stdout: No space left on
   device`. Before, the text was lost and the exit code was 0. A pipe that is closed (`| head`) ends the program as before.
 - `case Rect(w, h): w * h` is a product also where the enum stands on one line, `enum Shape { Rect(int w, int h), Dot }`. It was
   read as the declaration of a pointer.
 - The place tells a function literal what it returns also through `map` and through your own generic functions:
   `[]f64 a = xs.map(int x: 1)`. Before, this was a list of `int` and an error.
-- **Change your code:** a function literal no longer names its return type, `int x: x + 1` is the only form. `dif fix` writes it
-  for `int(int x) { return x + 1 }`. In `print(xs.map(f64(int x) { return 1 }))` nothing else tells the type: declare a
-  variable first, `[]f64 a = xs.map(int x: 1)`.
-- **Change your code:** `assert` is the one way to check something, in a test as in the rest of the program. `expect` is now
-  `assert` and `expect_panic` is now `assert_panic`; `dif fix` writes it. A function that several tests share can check
-  with `assert`, too. A failed check in a test says `assertion failed: a + 2 == 5`, shows every value in full, and has the kind
-  `assert` in `dif test --json`; the test ends there, as before. `assert_panic` is now a taken name: a function of yours
-  with this name needs another one.
+- `assert` works the same in a test and in a function that several tests share. A failed check in a test says
+  `assertion failed: a + 2 == 5`, shows every value in full, and has the kind `assert` in `dif test --json`; the test ends there,
+  as `expect` did.
 - `x == 3` works where `x` may be missing (`?int`) or an error (`int!E`), in both orders: it is true only if there is a value
   and it is 3. A list or map literal takes its type from the other side: `xs == [1, none]`, or `xs == [1, 2]` for a `[]f64`.
-- **Change your code:** `some` is only a pattern (`case some n:`). Write the value alone: `?int x = 3`, `x == 3`. `dif fix`
-  writes it where the value alone means the same. In `print(some 3)` nothing else tells the type: declare a variable first,
-  `?int x = 3`.
-- **Change your code:** `typedef` is gone: a type has one name. `dif fix` with the folder of your program writes the type
-  itself at every use, `map[str](int(int))` for `map[str]Step`, and removes the line. In one file alone it keeps a
-  `pub typedef`, because another file may use it. Where the type cannot stand, as in `?Name` for a `?int`, you get a hint.
-- **Change your code:** `case Rect(height, width)` is an error where the enum says `Rect(f64 width, f64 height)`. It gave each name
-  the other value without a word. A name that no other value of the variant has is free, as before.
 - A `switch` can be the whole body of a function without a result: `void show(Shape s): switch s {`. `dif fmt` writes it so, and
   where every case only returns a value it writes `int area(Shape s): switch s {` with `case Dot: 0` instead of `case Dot: return 0`.
-- **Change your code:** `const` stands only outside of functions. Inside, `const int K = 3` is now the variable `int K = 3`, and
-  `dif fix` writes it. Where the compiler calculated with the value beyond its type, as in `big + 1 - 1` with the largest `int`,
-  a variable would overflow: move the `const` out of the function.
 
 **Looking things up**
 
@@ -75,9 +97,6 @@ you; what is left, the compiler reports with a hint.
   `tasks add "buy milk" --urgent`. A field that no command line can fill is an error when you compile.
 - `process.run` takes an input and a time limit: `try process.run(["sort"], input: text, limit: 5s)`. `process.output` takes the
   same and gives both outputs, stdout and stderr.
-- **Change your code:** `process.Command` is gone. `dif fix` writes `process.output(["sort"], input: text)` for
-  `process.Command{args: ["sort"], input: text}.run()`. Where it cannot tell that both do the same, for example with a
-  `limit` from a variable, the message shows the new call. No limit is now no `limit`; 0 ends the program with an error.
 
 **Messages**
 

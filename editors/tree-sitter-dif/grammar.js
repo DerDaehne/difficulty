@@ -63,7 +63,7 @@ const unary = (operand) =>
 const attempt = (operand) =>
 	prec.right(seq("try", field("value", operand), optional(seq("or", field("error", operand)))));
 
-const prefixed = (operand) => prec(-1, seq(choice("some", "err"), field("value", operand)));
+const prefixed = (operand) => prec(-1, seq("err", field("value", operand)));
 
 const call = ($, callee) => seq(field("function", callee), field("arguments", $.arguments));
 
@@ -453,7 +453,6 @@ module.exports = grammar({
 				$.type_instance,
 				$.struct_literal,
 				$.map_literal,
-				$.function_literal,
 				$.switch_expression,
 			),
 
@@ -528,9 +527,9 @@ module.exports = grammar({
 
 		parenthesized_expression: ($) => seq("(", $._expression, ")"),
 
-		wrapped_value: ($) => prec(1, seq(choice("some", "ok", "err"), "(", $._expression, ")")),
+		wrapped_value: ($) => prec(1, seq(choice("ok", "err"), "(", $._expression, ")")),
 
-		// `some x` and `err x` take what stands directly behind them, with its calls and fields.
+		// `err x` takes what stands directly behind it, with its calls and fields.
 		_prefixed_value: ($) => prefixed($._postfix),
 		_header_prefixed_value: ($) => prefixed($._header_postfix),
 
@@ -551,14 +550,6 @@ module.exports = grammar({
 
 		map_entry: ($) => seq(field("key", $._expression), ":", field("value", $._expression)),
 
-		function_literal: ($) =>
-			seq(
-				$._function_literal_start,
-				field("return_type", $._type),
-				field("parameters", alias($._literal_parameters, $.parameters)),
-				field("body", $.block),
-			),
-
 		// `Item a: a.n`, `mut App a { … }`, `(): f()`: the place tells the return type. The body
 		// behind `:` reaches as far as it can, so an operator behind it belongs to it.
 		short_function_literal: ($) =>
@@ -576,8 +567,6 @@ module.exports = grammar({
 		_short_parameters: ($) => seq($.parameter, repeat(seq(",", $.parameter))),
 
 		_no_parameters: () => seq("(", ")"),
-
-		_literal_parameters: ($) => seq("(", optional(comma_separated($.parameter)), ")"),
 
 		// The value behind the last `:` reaches as far as any expression, so nothing but an
 		// operator may stand behind the whole `if`: it is no operand of a call or a field.

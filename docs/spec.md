@@ -788,7 +788,7 @@ args     = arg { "," arg } [ "," ] ;
 arg      = [ "mut" ] expr | func_lit                 (* nach mut steht ein Ort (place, R3); R6; func_lit: R26 *)
          | IDENT ":" ( expr | func_lit ) ;           (* eine Option, R25 *)
 primary  = INT | FLOAT | STRING | RUNE | "true" | "false" | IDENT | "self" | "(" expr ")"
-         | struct_lit | variant_val | if_expr | switch_expr | "none" | err_val | some_val
+         | struct_lit | variant_val | if_expr | switch_expr | "none" | err_val
          | list_lit | map_lit ;   (* R5, R7, R15, R12, R30 *)
 ```
 
@@ -2045,11 +2045,10 @@ main.dif:4:18: error[R11]: cannot loop over []str!str
 
 ```ebnf
 err_val  = "err" unary ;                    (* auch err(expr) *)
-some_val = "some" unary ;                   (* auch some(expr) *)
 try_or   = "or" postfix ;   (* Wert vom Fehlertyp der Funktion oder F.V *)
 ```
 
-**Grammatik:** `type` (R2), `try_expr`, `none` und `??` (§2), `err_val`, `some_val` und `try_or` hier, die Muster `ok`, `err`, `some`, `none` in R10.
+**Grammatik:** `type` (R2), `try_expr`, `none` und `??` (§2), `err_val` und `try_or` hier, die Muster `ok`, `err`, `some`, `none` in R10.
 
 Teil 2b legt fest:
 
