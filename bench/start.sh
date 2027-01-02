@@ -22,7 +22,7 @@ again() {
 	XDG_CACHE_HOME=$store many "$@"
 }
 
-cp "$here/../examples/kino.dif" "$here/../site/tutorial/9/robot.dif" "$here"/{fib,sieve,wc}.dif .
+cp "$here/../examples/kino.dif" "$here/../site/tutorial/8/robot.dif" "$here"/{fib,sieve,wc}.dif .
 DIF=$dif "$here/build_time.sh" write 10000 "$PWD/big.dif" >/dev/null
 awk 'BEGIN {
 	srand(42)
