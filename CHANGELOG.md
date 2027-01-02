@@ -3,7 +3,7 @@
 Before 1.0, a new version may ask you to change your code. `dif fix` makes many of these changes for
 you; what is left, the compiler reports with a hint.
 
-## Unreleased
+## 0.4.0
 
 **Change your code**
 
@@ -88,7 +88,7 @@ you; what is left, the compiler reports with a hint.
 - `assert` works the same in a test and in a function that several tests share. A failed check in a test says
   `assertion failed: a + 2 == 5`, shows every value in full, and has the kind `assert` in `dif test --json`; the test ends there,
   as `expect` did.
-- `x == 3` works where `x` may be missing (`?int`) or an error (`int!E`), in both orders: it is true only if there is a value
+- `x == 3` works where `x` may be missing (`?int`) or an error (`int|E`), in both orders: it is true only if there is a value
   and it is 3. A list or map literal takes its type from the other side: `xs == [1, none]`, or `xs == [1, 2]` for a `[]f64`.
 - A `switch` can be the whole body of a function without a result: `void show(Shape s): switch s {`. `dif fmt` writes it so, and
   where every case only returns a value it writes `int area(Shape s): switch s {` with `case Dot: 0` instead of `case Dot: return 0`.

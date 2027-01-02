@@ -286,13 +286,13 @@ p1 = 'Rob is finished for now: {{length 8}} lines, tests included. <a href="{{so
 
 [get]
 title = 'Get it'
-p1 = 'Version 0.3.0 runs on Linux, on x86_64 and on ARM64.'
+p1 = 'Version 0.4.0 runs on Linux, on x86_64 and on ARM64.'
 p2 = 'difficulty hands your program to the C compiler of your machine, so it needs gcc or clang.'
 p3 = 'If the terminal does not find <code>dif</code> afterwards, add <code>~/.local/bin</code> to your <code>PATH</code>.'
 p4 = '<a href="{{source}}">Source code on GitHub</a>, under the MIT licence.'
 heading1 = 'Download it'
 label1 = 'Download and unpack'
-p5 = 'On ARM64, write <code>aarch64</code> instead of <code>x86_64</code>, or take <a href="{{source}}/releases/download/v0.3.0/dif-0.3.0-aarch64-linux.tar.gz">the ARM64 archive</a>.'
+p5 = 'On ARM64, write <code>aarch64</code> instead of <code>x86_64</code>, or take <a href="{{source}}/releases/download/v0.4.0/dif-0.4.0-aarch64-linux.tar.gz">the ARM64 archive</a>.'
 heading2 = 'A C compiler, if you have none'
 label2 = 'Install a C compiler'
 heading3 = 'Your first program'

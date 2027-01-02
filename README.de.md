@@ -40,11 +40,11 @@ achtmal so lang. Das lohnt sich beim Schreiben und Ausprobieren; das fertige Pro
 Für x86_64; auf einem Rechner mit 64-Bit-ARM steht `aarch64` statt `x86_64`.
 
 ```sh
-curl -LO https://github.com/DerDaehne/difficulty/releases/download/v0.3.0/dif-0.3.0-x86_64-linux.tar.gz
-curl -LO https://github.com/DerDaehne/difficulty/releases/download/v0.3.0/SHA256SUMS
+curl -LO https://github.com/DerDaehne/difficulty/releases/download/v0.4.0/dif-0.4.0-x86_64-linux.tar.gz
+curl -LO https://github.com/DerDaehne/difficulty/releases/download/v0.4.0/SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
-tar xzf dif-0.3.0-x86_64-linux.tar.gz
-install -D dif-0.3.0-x86_64-linux/dif ~/.local/bin/dif
+tar xzf dif-0.4.0-x86_64-linux.tar.gz
+install -D dif-0.4.0-x86_64-linux/dif ~/.local/bin/dif
 ```
 
 `dif` ist eine einzige Datei. Findet das Terminal sie danach nicht, nimm `~/.local/bin` in deinen `PATH` auf:
