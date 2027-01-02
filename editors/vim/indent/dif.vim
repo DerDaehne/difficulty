@@ -15,10 +15,18 @@ function! s:InString(line) abort
   return synIDattr(synID(a:line, 1, 0), "name") ==# "difString"
 endfunction
 
+let s:rune = '''\%(\\u{\x\+}\|\\.\|[^''\\]\)'''
+" a value in a string holds strings and braces of its own, here up to three levels deep
+let s:value = '{\%(\\.\|[^{}\\]\)*}'
+for s:level in range(3)
+  let s:value = '{\%(\\.\|[^{}\\]\|' . s:value . '\)*}'
+endfor
+let s:string = '"\%(\\.\|' . s:value . '\|[^"\\]\)*"'
+
 " the line without its strings and comment, so that their brackets do not count
 function! s:Code(line) abort
-  let text = substitute(getline(a:line), '"\%(\\.\|[^"\\]\)*"\|''\%(\\.\|[^''\\]\)*''', '', 'g')
-  return substitute(text, '\s*//.*$', '', '')
+  let text = substitute(getline(a:line), s:rune, '', 'g')
+  return substitute(substitute(text, s:string, '', 'g'), '\s*//.*$', '', '')
 endfunction
 
 function! s:Previous(line) abort

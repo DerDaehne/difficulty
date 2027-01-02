@@ -103,7 +103,7 @@ wraps around. `/` rounds toward 0,
 Literals and `const` are computed exactly at compile time, only the result must fit.
 
 **Text.** `"…"` on one line. Escapes `\n \t \r \\ \" \{ \} \0 \u{1F600}`.
-`{expr}` inserts any int, bool or str; no strings, braces or comments (L2.interp_comment) inside;
+`{expr}` inserts any int, bool or str: `"{xs.join(", ")}"`; no comments (L2.interp_comment);
 braces are `\{` and `\}`. `print(x)` writes `x` and a newline.
 Raw string, over several lines: a backtick at the end of the line, the text, a backtick alone on the last
 line, whose indent is cut from each line; no escapes, no `{x}`.

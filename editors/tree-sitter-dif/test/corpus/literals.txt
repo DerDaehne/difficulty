@@ -110,3 +110,51 @@ void main() {
             (float)
             (float)
             (float)))))))
+
+==================
+Strings and braces in an interpolation
+==================
+void main() {
+	print("{xs.join(", ")} {wrap("{n}")} {P{x: 1}.x} {'}'}")
+}
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (string
+              (interpolation
+                (call_expression
+                  (field_expression
+                    (identifier)
+                    (field_identifier))
+                  (arguments
+                    (string
+                      (string_content)))))
+              (string_content)
+              (interpolation
+                (call_expression
+                  (identifier)
+                  (arguments
+                    (string
+                      (interpolation
+                        (identifier))))))
+              (string_content)
+              (interpolation
+                (field_expression
+                  (struct_literal
+                    (type_identifier)
+                    (field_initializer
+                      (field_identifier)
+                      (integer)))
+                  (field_identifier)))
+              (string_content)
+              (interpolation
+                (rune
+                  (string_content))))))))))

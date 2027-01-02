@@ -62,15 +62,55 @@
   "The delimiter of the string around POSITION, nil outside of strings."
   (save-excursion (save-match-data (nth 3 (syntax-ppss position)))))
 
-(defun dif--match-interpolation (limit)
-  "Find the next `{expr}' of a \"…\" string before LIMIT."
-  (let (found)
-    (while (and (not found)
-                (re-search-forward
-                 "\\\\u{[0-9a-fA-F]+}\\|\\\\.\\|\\({\\)\\([^{}\n\"]*\\)\\(}\\)" limit t))
-      (setq found (and (match-beginning 1)
-                       (eq ?\" (dif--string-delimiter (match-beginning 1))))))
-    found))
+(defconst dif--rune "'\\(?:\\\\u{[0-9a-fA-F]+}\\|\\\\.\\|[^'\\\n]\\)'")
+
+(defun dif--string-parts ()
+  "Move from behind a `\"' to behind the `\"' that ends its string.
+Return the values and strings inside as lists (KIND START END), outermost first."
+  (let (parts)
+    (while (progn (skip-chars-forward "^\"\\\\{\n")
+                  (memq (char-after) '(?\\ ?{)))
+      (cond
+       ((eq (char-after) ?{) (setq parts (append (dif--value-parts) parts)))
+       ((looking-at "\\\\u{[0-9a-fA-F]+}\\|\\\\.") (goto-char (match-end 0)))
+       (t (forward-char))))
+    (when (eq (char-after) ?\") (forward-char))
+    parts))
+
+(defun dif--value-parts ()
+  "Move from the `{' of a string to behind its `}', or to the end of the line.
+Return what `dif--string-parts' returns, this value included."
+  (let ((open (point)) (depth 0) parts)
+    (while (progn (forward-char)
+                  (skip-chars-forward "^\"'{}\n")
+                  (let ((start (point)))
+                    (pcase (char-after)
+                      (?\" (forward-char)
+                           (setq parts (append (dif--string-parts) parts))
+                           (push (list 'string start (point)) parts)
+                           (backward-char))
+                      (?' (when (looking-at dif--rune)
+                            (goto-char (1- (match-end 0)))
+                            (push (list 'string start (1+ (point))) parts)))
+                      (?{ (setq depth (1+ depth)))
+                      (?} (setq depth (1- depth)))))
+                  (not (or (eolp) (< depth 0)))))
+    ;; without its `}' the quotes are those of the code around it
+    (when (eq (char-after) ?})
+      (forward-char)
+      (cons (list 'value open (point)) parts))))
+
+(defun dif--fontify-values (limit)
+  "Give the code inside the strings before LIMIT the faces of code; match nothing."
+  (while (search-forward "\"" limit t)
+    (when (eq (nth 8 (save-excursion (syntax-ppss))) (1- (point)))
+      (pcase-dolist (`(,kind ,start ,end) (dif--string-parts))
+        (if (eq kind 'string)
+            (put-text-property start end 'face 'font-lock-string-face)
+          (put-text-property start end 'face nil)
+          (put-text-property start (1+ start) 'face 'dif-interpolation-face)
+          (put-text-property (1- end) end 'face 'dif-interpolation-face)))))
+  nil)
 
 (defun dif--match-escape (limit)
   "Find the next escape of a string or rune before LIMIT."
@@ -94,8 +134,7 @@
     found))
 
 (defconst dif-font-lock-keywords
-  `((dif--match-interpolation
-     (1 'dif-interpolation-face t) (2 nil t) (3 'dif-interpolation-face t))
+  `((dif--fontify-values)
     (dif--match-escape 0 'dif-escape-face t)
     ;; `use net.http as h'
     ("^[ \t]*use\\_>.*?\\_<\\(as\\)\\_>" 1 font-lock-keyword-face)
@@ -155,8 +194,20 @@
                    (not (eq (1+ (nth 8 state)) (line-end-position)))))))
       (string-to-syntax "|")))))
 
+(defun dif--propertize-inner-quotes (position)
+  "Let no quote inside the string that starts at POSITION end it."
+  (unless (nth 8 (save-excursion (syntax-ppss position)))
+    (save-excursion
+      (goto-char (1+ position))
+      (pcase-dolist (`(,kind ,start ,end) (dif--string-parts))
+        (when (eq kind 'string)
+          (put-text-property start (1+ start) 'syntax-table (string-to-syntax "."))
+          (put-text-property (1- end) end 'syntax-table (string-to-syntax ".")))))
+    nil))
+
 (defconst dif--syntax-propertize
   (syntax-propertize-rules
+   ("\"" (0 (dif--propertize-inner-quotes (match-beginning 0))))
    ;; a rune: '"' opens no string
    ("\\('\\)\\(?:\\\\u{[0-9a-fA-F]+}\\|\\\\.\\|[^'\\\\\n]\\)\\('\\)"
     (1 (unless (nth 8 (save-excursion (syntax-ppss (match-beginning 0))))

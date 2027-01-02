@@ -75,6 +75,9 @@ you; what is left, the compiler reports with a hint.
 - A span of time is a number with a unit: `time.sleep(20ms)`, `limit: 2min`, `span / 1ms`. The units are `ns`, `us`, `ms`, `s`,
   `min`, `h` and `d`, the value is an `int` in nanoseconds as before, and no `use std.time` is needed for it. A span that
   does not fit into an `int` is an error when you compile. Slips such as `5sec`, `5m`, `1.5s` or `2min30s` get the right form.
+- A string may stand inside the `{…}` of a string, and so may braces: `"{xs.join(", ")}"`, `"{names.map(str n: "<{n}>").join("")}"`.
+  Before, this needed a variable. `"{", x, "}"` stays an error: for the characters write `\{` and `\}`. A quote or a brace too
+  many or too few in such a string is reported where it stands.
 - Octal numbers are written with `0o`: `0o755`. `0755` stays an error, and its hint names both readings.
 - A program whose output cannot be written says so and ends with exit code 1: `error: cannot write to stdout: No space left on
   device`. Before, the text was lost and the exit code was 0. A pipe that is closed (`| head`) ends the program as before.

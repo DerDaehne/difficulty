@@ -49,6 +49,7 @@ syn match difFloat "\<\d[0-9_]*[eE][+-]\=\d[0-9_]*\>"
 " Strings, runes and raw strings
 syn match difEscape contained "\\[ntr\\\"'{}0]\|\\u{\x\+}"
 syn region difInterp contained matchgroup=difInterpDelim start="{" end="}" contains=TOP oneline
+syn region difInterpBraces transparent contained containedin=difInterp,difInterpBraces start="{" end="}" contains=TOP oneline
 syn region difString start=+"+ skip=+\\.+ end=+"+ oneline contains=difEscape,difInterp
 syn match difString "'\%(\\u{\x\+}\|\\.\|[^\\']\)'" contains=difEscape
 syn match difString "`[^`]*`"

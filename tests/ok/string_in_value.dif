@@ -1,0 +1,37 @@
+use std.io as files
+
+struct Point {
+	int x
+	str name = "p"
+}
+
+enum Shape {
+	Dot
+	Named(str name)
+}
+
+const str SEP = " | "
+
+str greet(str who, int times = 1): "hi {who}".repeat(times)
+
+str wrap(str s): "<{s}>"
+
+void main() {
+	[]str xs = ["a", "b"]
+	map[str]int ages = {"Ann": 7}
+	int n = 3
+	print("{xs.join(", ")}")
+	print("{xs.map(str x: "<{x}>").join("-")} and {xs.join(SEP)}")
+	print("{wrap("\}")} {wrap("\{")} {wrap("\"")} {wrap("a\\")}")
+	print("{'"'} {'}'} {'{'} {'\''} {'\u{41}'}")
+	print("{Point{x: 1, name: "q"}} {Point{x: 2}.name}")
+	print("{ages["Ann"] ?? 0} {(if n == 3: "three" else: "more")}")
+	print("{wrap("{wrap("{wrap("{n}")}")}")}")
+	print("{greet("http://x.de // y", times: 2)} {n}")
+	print("{"=".repeat(5)} {"a" == "b"} {wrap(":")}")
+	print("{xs.map(str x { return x.pad_left(3) })}")
+	print("{files.read_file("no")}")
+	print("{files.Err.NotFound("x")} {Shape.Named("dot")}")
+	print("{xs.filter(str x: x != "a")}{wrap("")}{"ä".len()}")
+	assert("{xs.join("")}" == "ab")
+}

@@ -190,19 +190,9 @@ fn a_colon_before_the_comment_is_still_a_format() {
 }
 
 #[test]
-fn nested_braces_are_reported_before_the_comment() {
-    let src = program("a{x // {y}}b");
-    let all = got(&src);
-    assert_eq!(
-        all[0],
-        (
-            "S1.interp_forbidden".to_string(),
-            "3:16".to_string(),
-            "`{` cannot be used inside the `{…}` of a string".to_string(),
-            "compute the value in a variable first".to_string()
-        )
-    );
-    assert!(all.iter().all(|d| d.0 != IC), "{all:?}");
+fn braces_and_strings_around_a_comment_do_not_hide_it() {
+    rejected("a{x // {y}}b", &[ic("3:13")]);
+    rejected("a{x + f(\"//\") // {y}}b", &[ic("3:23")]);
 }
 
 #[test]

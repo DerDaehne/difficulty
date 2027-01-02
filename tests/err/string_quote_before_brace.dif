@@ -1,0 +1,5 @@
+// expect: error[L6] 4:15
+void main() {
+	int n = 1
+	print("n = {n"})
+}

@@ -54,7 +54,7 @@
 							"name": "meta.interpolation.dif",
 							"contentName": "meta.embedded.line.dif",
 							"begin": "\\{",
-							"end": "\\}|(?=\"|$)",
+							"end": "\\}|(?=$)",
 							"beginCaptures": {
 								"0": {
 									"name": "punctuation.section.interpolation.begin.dif"
@@ -67,16 +67,7 @@
 							},
 							"patterns": [
 								{
-									"include": "#words"
-								},
-								{
-									"include": "#names"
-								},
-								{
-									"include": "#numbers"
-								},
-								{
-									"include": "#runes"
+									"include": "#value"
 								}
 							]
 						}
@@ -84,6 +75,31 @@
 				},
 				{
 					"include": "#runes"
+				}
+			]
+		},
+		"value": {
+			"patterns": [
+				{
+					"include": "#strings"
+				},
+				{
+					"begin": "\\{",
+					"end": "\\}|(?=$)",
+					"patterns": [
+						{
+							"include": "#value"
+						}
+					]
+				},
+				{
+					"include": "#words"
+				},
+				{
+					"include": "#names"
+				},
+				{
+					"include": "#numbers"
 				}
 			]
 		},

@@ -31,7 +31,9 @@ fn ids_in_sources() -> BTreeSet<String> {
     let mut ids = BTreeSet::new();
     for f in [
         "lexer",
+        "lexer/inner",
         "lexer/span",
+        "lexer/value",
         "parser/old_io_err",
         "parser",
         "checker",

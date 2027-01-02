@@ -248,14 +248,14 @@ fn lines_inside_a_block_are_text() {
 
 #[test]
 fn raw_in_an_interpolation_is_still_s1() {
-    // the interpolation refuses the backtick like any string: one message, no fix
+    // it begins with a line break, and a `{…}` stands on one line: one message, no fix
     no_fix(
         "void main() {\n\tprint(\"v={`x\\y`}\")\n}\n",
         &[(
             "S1.interp_forbidden",
             "2:12",
-            "`\"` cannot be used inside the `{…}` of a string",
-            "compute the value in a variable first",
+            "a raw string cannot stand inside the `{…}` of a string",
+            "write it with \"…\", or put it into a variable first",
         )],
     );
 }

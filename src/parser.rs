@@ -25,7 +25,7 @@ pub(crate) mod old_io_err;
 mod short;
 
 /// Deepest nesting of blocks and expressions; deeper input is S1, not a stack overflow.
-const MAX_DEPTH: u32 = 256;
+pub(crate) const MAX_DEPTH: u32 = 256;
 
 /// Most binary operators in one expression (a chain is a deep tree as well).
 const MAX_OPS: u32 = 1024;
@@ -4103,17 +4103,30 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Reads the value of a `{…}`: it knows the names the code around it knows.
+    fn for_value(&self, toks: &'a [Token]) -> Parser<'a> {
+        let mut sub = Parser::new(self.src, toks, Vec::new());
+        sub.depth = self.depth;
+        sub.reserved = self.reserved.clone();
+        sub.generics = self.generics.clone();
+        sub.loaded = self.loaded;
+        sub.types = self.types.clone();
+        sub.consts = self.consts.clone();
+        sub.modules = self.modules.clone();
+        sub.own_modules = self.own_modules.clone();
+        sub.missing = self.missing.clone();
+        sub.io_names = self.io_names.clone();
+        sub.c_names = self.c_names.clone();
+        sub
+    }
+
     fn string_parts(&mut self, parts: &[StrPart]) -> Vec<StrSeg> {
         let mut segs = Vec::new();
         for part in parts {
             match part {
                 StrPart::Lit(s) => segs.push(StrSeg::Lit(s.clone())),
                 StrPart::Expr(toks) | StrPart::Fmt(toks, _) => {
-                    let mut sub = Parser::new(self.src, toks, Vec::new());
-                    sub.reserved = self.reserved.clone();
-                    sub.generics = self.generics.clone();
-                    sub.loaded = self.loaded;
-                    sub.own_modules = self.own_modules.clone();
+                    let mut sub = self.for_value(toks);
                     let e = match part {
                         StrPart::Fmt(..) if sub.short_if_as_format() => sub.missing(sub.pos()),
                         _ => sub.expr(),
@@ -4126,6 +4139,9 @@ impl<'a> Parser<'a> {
                         );
                         sub.err("S1.interp_extra", p, msg, None);
                     }
+                    self.unfilled.extend(sub.unfilled);
+                    let missing = sub.missing_types.into_inner();
+                    self.missing_types.borrow_mut().extend(missing);
                     for d in sub.out {
                         self.report(d);
                     }

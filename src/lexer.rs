@@ -3,7 +3,9 @@
 
 use crate::diag::{Diag, Fix, Pos};
 
+mod inner;
 mod span;
+mod value;
 pub use span::{int_text, unit_size};
 
 /// The unit of a span of time (§1.4): `s` in `5s`. The value next to it is in nanoseconds.
@@ -156,6 +158,10 @@ struct Lexer<'a> {
     base: u32,
     /// Inside an interpolation: no `Nl` tokens.
     fragment: bool,
+    /// How many strings stand around this value.
+    depth: u32,
+    /// The string was left behind a broken `{…}`, past its closing quote.
+    string_over: bool,
     brackets: Vec<char>,
     /// Names with non-ASCII letters already reported (L1).
     foreign_words: Vec<String>,
@@ -174,6 +180,8 @@ impl<'a> Lexer<'a> {
             col: start.col,
             base: start.offset,
             fragment,
+            depth: 0,
+            string_over: false,
             brackets: Vec::new(),
             foreign_words: Vec::new(),
             toks: Vec::new(),
@@ -211,6 +219,12 @@ impl<'a> Lexer<'a> {
             } else {
                 self.col += 1;
             }
+        }
+    }
+
+    fn adv_to(&mut self, i: usize) {
+        while self.i < i && self.peek().is_some() {
+            self.adv();
         }
     }
 
@@ -642,6 +656,7 @@ impl<'a> Lexer<'a> {
                     match self.interpolation() {
                         Some((toks, Some(f))) => parts.push(StrPart::Fmt(toks, f)),
                         Some((toks, None)) => parts.push(StrPart::Expr(toks)),
+                        None if std::mem::take(&mut self.string_over) => break,
                         None => {}
                     }
                 }
@@ -919,97 +934,6 @@ impl<'a> Lexer<'a> {
         self.adv();
     }
 
-    /// Lexes `{expr}` into its own token list (§1.4).
-    fn interpolation(&mut self) -> Option<(Vec<Token>, Option<Fmt>)> {
-        let open = self.pos();
-        self.adv();
-        let start = self.pos();
-        let from = self.i;
-        loop {
-            match self.peek() {
-                Some('}') => break,
-                None | Some('\n') => return None, // reported as L5 by the caller
-                Some('"') if !self.rest_of_line_has('}') => {
-                    // the string ends here; the `{` was meant literally or never closed
-                    self.err(
-                        "L6.brace_unclosed",
-                        open,
-                        "`{` in a string is not closed",
-                        Some("close it with `}`, or write \\{ for a literal brace"),
-                    );
-                    return None;
-                }
-                Some(c @ ('"' | '{' | '`')) => {
-                    let q = self.pos();
-                    self.err(
-                        "S1.interp_forbidden",
-                        q,
-                        format!(
-                            "`{}` cannot be used inside the `{{…}}` of a string",
-                            if c == '`' { '"' } else { c }
-                        ),
-                        Some("compute the value in a variable first"),
-                    );
-                    while !matches!(self.peek(), None | Some('\n') | Some('}')) {
-                        self.adv();
-                    }
-                    if self.peek() == Some('}') {
-                        self.adv();
-                    }
-                    return None;
-                }
-                Some(_) => self.adv(),
-            }
-        }
-        let a = self.chars[from].0;
-        let b = self.chars[self.i].0;
-        let mut text = &self.src[a..b];
-        self.adv();
-        // the earliest of `//`, `/*` and `:` wins: a comment start before any colon makes the
-        // whole text an expression with a comment, not an expression with a format
-        let comment = [text.find("//"), text.find("/*")]
-            .into_iter()
-            .flatten()
-            .min();
-        if comment.is_some_and(|c| format_colon(text).is_none_or(|k| c < k)) {
-            let mut sub = Lexer::new(text, start, true);
-            sub.run();
-            self.diags.extend(sub.diags);
-            self.comments.extend(sub.comments);
-            return None;
-        }
-        // a format after `:` no longer exists; it is kept for the checker's message
-        let mut fmt = None;
-        if let Some(k) = format_colon(text) {
-            fmt = Some(Fmt {
-                pos: Pos {
-                    line: start.line,
-                    col: start.col + text[..k].chars().count() as u32,
-                    offset: start.offset + k as u32,
-                },
-                expr: text[..k].trim().to_string(),
-                spec: text[k + 1..].to_string(),
-                from: start.offset,
-                to: start.offset + text.len() as u32,
-            });
-            text = &text[..k];
-        }
-        if text.trim().is_empty() {
-            self.err(
-                "S1.empty_interp",
-                open,
-                "the `{}` in this string holds no value",
-                Some("write \\{\\} for literal braces"),
-            );
-            return None;
-        }
-        let mut sub = Lexer::new(text, start, true);
-        sub.run();
-        self.diags.extend(sub.diags);
-        self.comments.extend(sub.comments);
-        Some((sub.toks, fmt))
-    }
-
     fn op(&mut self) {
         let p = self.pos();
         let rest = &self.src[self.chars[self.i].0..];
@@ -1086,14 +1010,6 @@ impl<'a> Lexer<'a> {
         };
         OPS.contains(&pair.as_str()) || matches!(pair.as_str(), "//" | "/*" | "*/")
     }
-
-    fn rest_of_line_has(&self, want: char) -> bool {
-        self.chars[self.i..]
-            .iter()
-            .map(|&(_, c)| c)
-            .take_while(|&c| c != '\n')
-            .any(|c| c == want)
-    }
 }
 
 /// A character that shows nothing and is no space, tab or line end.
@@ -1154,34 +1070,6 @@ fn describe_indent(ind: &str) -> String {
         (t, 0) => plural(t, "tab"),
         (t, s) => format!("{} and {}", plural(t, "tab"), plural(s, "space")),
     }
-}
-
-/// The `:` that starts the removed format of an interpolation (§1.4): the first one outside
-/// brackets and rune literals, so `{f(':')}` and `{xs[i]}` are plain expressions.
-fn format_colon(text: &str) -> Option<usize> {
-    let mut depth = 0i32;
-    let mut chars = text.char_indices();
-    while let Some((i, c)) = chars.next() {
-        match c {
-            '(' | '[' => depth += 1,
-            ')' | ']' => depth -= 1,
-            '\'' => {
-                // a rune literal: up to its closing quote, past an escaped one
-                while let Some((_, c)) = chars.next() {
-                    match c {
-                        '\\' => {
-                            chars.next();
-                        }
-                        '\'' => break,
-                        _ => {}
-                    }
-                }
-            }
-            ':' if depth == 0 => return Some(i),
-            _ => {}
-        }
-    }
-    None
 }
 
 #[cfg(test)]

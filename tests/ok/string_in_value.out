@@ -1,0 +1,13 @@
+a, b
+<a>-<b> and a | b
+<}> <{> <"> <a\>
+" } { ' A
+Point{x: 1, name: "q"} p
+7 three
+<<<3>>>
+hi http://x.de // yhi http://x.de // y 3
+===== false <:>
+["  a", "  b"]
+err(Err.NotFound("no"))
+Err.NotFound("x") Shape.Named("dot")
+["b"]<>2

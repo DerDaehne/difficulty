@@ -405,13 +405,45 @@ void main() { print("{1} {2}") }
 
 ==
 void main() { print("{"a"}") }
--- 1:23 S1.interp_forbidden: `"` cannot be used inside the `{…}` of a string
-   compute the value in a variable first
+-- 1:22 S1.interp_string: this `{…}` holds only the string `"a"`, which needs no `{…}`
+   write \{ if you mean the character `{`
 ->
-void main() {
-	str a = "a"
-	print("{a}")
-}
+void main() { print("\{\"a\"\}") }
+
+==
+void main() { print("{{1}}") }
+-- 1:22 S1.interp_forbidden: `{{` opens a `{…}` in a string, whose value cannot begin with `{`
+   write \{ for the character `{`, or put the value into a variable first
+->
+void main() { print("\{1\}") }
+
+==
+void main() { print("{["a"].join(", )}") }
+-- 1:34 L5.string_in_value: the string that starts here, inside `{…}`, is not closed
+   add `"` at its end, before the `}`
+->
+void main() { print("{["a"].join(", ")}") }
+
+==
+void main() { print("{["a"].join(-")}") }
+-- 1:35 L5.string_in_value: the string that starts here, inside `{…}`, is not closed
+   add `"` at its end, before the `}`
+->
+void main() { print("{["a"].join("-")}") }
+
+==
+void main() { print("{[1].len()", 1, "{2}") }
+-- 1:22 L6.brace_unclosed: `{` in a string is not closed
+   close it with `}`, or write \{ for a literal brace
+->
+void main() { print("{[1].len()} {2}") }
+
+==
+void main() { print("{["a"].join(\", \")}") }
+-- 1:34 S1.interp_escape: a string inside the `{…}` of a string begins and ends with `"`, not with `\"`
+   remove the \ in front of each " between { and }
+->
+void main() { print("{["a"].join(", ")}") }
 
 ==
 void outer() {

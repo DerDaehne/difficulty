@@ -52,6 +52,7 @@ void main() {
 	}
 	_ = half ?? int(ratio.round())
 	print("{text} {raw} {quote}")
+	print("{[text].map(str word: "<{word}>\n").join(", ")} {[geo.Point{x: 1}].len()} {'}'}") // end
 }
 
 // Layout: the checkers re-indent this file and compare it with what is written.

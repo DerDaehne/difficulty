@@ -100,47 +100,63 @@
 53	type	⟦int⟧(
 53	function	.⟦round⟧(
 54	builtin	⟦print⟧(
-87	keyword	⟦extern⟧
-87	string	"⟦stdlib⟧
-88	module	⟦c⟧.long labs
-88	type	c.⟦long⟧ labs
-88	function	⟦labs⟧
-88	type	(c.⟦long⟧
-88	parameter	⟦number⟧
-88	comment	⟦//⟧
-89	function	⟦srand⟧
-89	parameter	⟦seed⟧
-92	type	c.⟦size⟧ next
-92	function	⟦next⟧
-92	parameter	size ⟦size⟧
-93	type	c.⟦size⟧(
-107	function	int ⟦square⟧(
-107	parameter	int ⟦n⟧):
-109	function	.⟦add⟧(
-111	plain	{⟦name⟧,
-111	field	, ⟦amount⟧:
-114	keyword	⟦return⟧ x
-119	constant	⟦err⟧ "
-120	keyword	⟦while⟧
-120	number	⟦2min⟧
-120	number	⟦1h⟧
-124	type	⟦Stock⟧ s
-124	keyword	⟦switch⟧
-125	keyword	⟦case⟧ Out
-125	type	case ⟦Out⟧
-125	string	: "⟦out⟧"
-131	parameter	Item ⟦a⟧,
-131	parameter	Item ⟦b⟧:
-132	parameter	Item ⟦a⟧:
-132	field	a.⟦name⟧)
-133	parameter	str ⟦s⟧: 1
-134	keyword	= ⟦mut⟧
-134	parameter	Item ⟦it⟧:
-136	parameter	Item ⟦it⟧ {
-141	builtin	⟦print⟧(
-143	type	⟦Out⟧ else
-143	keyword	Out ⟦else⟧
-144	keyword	) ⟦else⟧
-146	constant	⟦ok⟧ v
-147	constant	⟦err⟧ e
-152	constant	⟦some⟧ x
+55	interpolation	"⟦{⟧[text]
+55	parameter	str ⟦word⟧:
+55	string	: ⟦"<⟧{
+55	interpolation	<⟦{⟧word
+55	interpolation	word⟦}⟧>
+55	string	}⟦>⟧\n
+55	escape	⟦\n⟧
+55	function	.⟦join⟧(
+55	string	(⟦", "⟧)
+55	interpolation	)⟦}⟧ {[
+55	type	geo.⟦Point⟧
+55	field	⟦x⟧: 1
+55	function	.⟦len⟧(
+55	string	{⟦'}'⟧}
+55	interpolation	'⟦}⟧")
+55	comment	⟦// end⟧
+88	keyword	⟦extern⟧
+88	string	"⟦stdlib⟧
+89	module	⟦c⟧.long labs
+89	type	c.⟦long⟧ labs
+89	function	⟦labs⟧
+89	type	(c.⟦long⟧
+89	parameter	⟦number⟧
+89	comment	⟦//⟧
+90	function	⟦srand⟧
+90	parameter	⟦seed⟧
+93	type	c.⟦size⟧ next
+93	function	⟦next⟧
+93	parameter	size ⟦size⟧
+94	type	c.⟦size⟧(
+108	function	int ⟦square⟧(
+108	parameter	int ⟦n⟧):
+110	function	.⟦add⟧(
+112	plain	{⟦name⟧,
+112	field	, ⟦amount⟧:
+115	keyword	⟦return⟧ x
+120	constant	⟦err⟧ "
+121	keyword	⟦while⟧
+121	number	⟦2min⟧
+121	number	⟦1h⟧
+125	type	⟦Stock⟧ s
+125	keyword	⟦switch⟧
+126	keyword	⟦case⟧ Out
+126	type	case ⟦Out⟧
+126	string	: "⟦out⟧"
+132	parameter	Item ⟦a⟧,
+132	parameter	Item ⟦b⟧:
+133	parameter	Item ⟦a⟧:
+133	field	a.⟦name⟧)
+134	parameter	str ⟦s⟧: 1
+135	keyword	= ⟦mut⟧
+135	parameter	Item ⟦it⟧:
+137	parameter	Item ⟦it⟧ {
+142	builtin	⟦print⟧(
+144	type	⟦Out⟧ else
+144	keyword	Out ⟦else⟧
+145	keyword	) ⟦else⟧
+147	constant	⟦ok⟧ v
+148	constant	⟦err⟧ e
+153	constant	⟦some⟧ x

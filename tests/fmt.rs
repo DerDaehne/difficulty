@@ -1410,7 +1410,12 @@ fn in_braces(src: &str, dice: &mut Dice) -> String {
     // the end of a loop that keeps its `:`: an `if` behind it does so too
     let mut kept = None;
     for (k, body) in meaning::bodies(src).into_iter().enumerate() {
-        if !src[body.at..].starts_with(':') {
+        // the layout keeps the text in the `{…}` of a string
+        let in_a_string = |t: &lexer::Token| {
+            let holds = (t.pos.offset as usize..t.end as usize).contains(&body.at);
+            holds && matches!(t.tok, Tok::Str(_))
+        };
+        if !src[body.at..].starts_with(':') || toks.iter().any(in_a_string) {
             continue;
         }
         let end = body.end.unwrap_or_else(|| statement_end(body.at));
