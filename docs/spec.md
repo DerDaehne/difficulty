@@ -180,7 +180,7 @@ Die Texte dieser Spezifikation gelten für jeden Ausgabekanal, der **kein Termin
 | Code | `dif check`, `dif fix`, `dif fmt` | `dif run`, `dif build`, `dif test` |
 |---|---|---|
 | 0 | keine Diagnose (bei `dif fix` nach dem Anwenden der Fixes; Hinweise zählen nicht); bei `dif fmt` alles angeordnet | gebaut, bei `dif run` gelaufen: der Exit-Code des Programms; bei `dif test` alle Tests bestehen |
-| 1 | Diagnosen (bei `dif fix` bleibt nach dem Anwenden ein Fehler); bei `dif fmt` nur lexikalische und syntaktische, bei `dif fmt --check` auch: eine Datei weicht ab | Diagnosen (die Datei lässt sich nicht übersetzen, oder ein `extern`-Block passt nicht zu seinem Header, R17); bei `dif test` scheitert ein Test (R18); bei `dif run` der Exit-Code des Programms, 1 bei einem Fehler aus `main` |
+| 1 | Diagnosen (bei `dif fix` bleibt nach dem Anwenden ein Fehler); bei `dif fmt` nur lexikalische und syntaktische, bei `dif fmt --check` auch: eine Datei weicht ab | Diagnosen (die Datei lässt sich nicht übersetzen, oder ein `extern`-Block passt nicht zu seinem Header, R17); bei `dif test` scheitert ein Test (R18); bei `dif run` der Exit-Code des Programms, 1 bei einem Fehler aus `main` und bei Ausgabe, die sich nicht schreiben lässt (§4.1) |
 | 2 | falscher Aufruf, Datei nicht lesbar (bei `dif fix` und `dif fmt` auch: Datei nicht schreibbar) | falscher Aufruf, Datei nicht lesbar, kein C-Compiler gefunden (`$CC`, sonst `cc`, `gcc`, `clang`); bei `dif test` Diagnosen (R18); bei `dif run` ein Abbruch des Programms (R14) oder ein Signal |
 | 3 | – | **interner Fehler:** der C-Compiler lehnt das C ab, das `dif` erzeugt hat. Das ist ein Fehler von `dif`, nicht des Programms (falsche `extern`-Blöcke sind Diagnosen, R17): stderr nennt die Meldung des C-Compilers, es entsteht kein Programm und kein Test läuft |
 
@@ -4448,6 +4448,8 @@ Signaturen stehen wie Deklarationen (R7): `R T.name(params)`; `T` ist der Elemen
 
 `print` ist ein Aufruf mit Ein-/Ausgabe und erfüllt damit R13, ebenso `assert`. `expect` und `expect_panic` gelten nur in `test`-Blöcken und sind dort eine Wirkung. stdout wird beim Programmende, vor jedem Lesen von stdin (§4.6), vor `time.sleep`, vor dem Start eines Programms (§4.6e), vor jedem `io.eprint` und vor der Meldung eines Abbruchs geschrieben, damit Eingabeaufforderungen und die Reihenfolge der Ausgabe stimmen.
 
+**Ausgabe, die sich nicht schreiben lässt.** Ist der Datenträger voll oder stdout geschlossen, geht kein Text still verloren: das Programm schreibt eine Zeile auf stderr, `error: cannot write to stdout: ` und den Grund des Systems (`No space left on device`), und endet mit Exit-Code 1. Das gilt für `print` und `io.write`, und zwar dort, wo der gesammelte Text geschrieben wird: wenn der Puffer voll ist und an den Stellen des vorigen Absatzes, auch bei `os.exit`, gleich mit welchem Code. `defer` läuft dabei nicht (R23). Ein Fehler aus `main` (R12) kommt danach trotzdem auf stderr, ein Abbruch (R14) behält seine Meldung und den Exit-Code 2. Liest am anderen Ende einer Pipe niemand mehr (`| head`), endet das Programm wie üblich durch `SIGPIPE`, ohne Meldung. Was sich auf stderr nicht schreiben lässt, ändert nichts.
+
 ### 4.2 `str` und `rune`
 
 Ein `str` ist unveränderlich (R5, Teil 2c). Längen, Positionen und `slice` zählen Bytes (UTF-8); `s[i]` ist das Zeichen, das am Byte `i` beginnt (R5). `lower` und `upper` bilden Zeichen für Zeichen nach der einfachen Fallzuordnung von Unicode (`UnicodeData`) ab, ohne Mehrzeichen-Abbildungen: `"Äpfel".lower()` ist `"äpfel"`, `"straße".upper()` ist `"STRAßE"`. `is_letter` gilt für Zeichen der Unicode-Kategorien `L*`, `is_digit` für `Nd`, `is_space` und `trim` für die Unicode-Eigenschaft `White_Space` (Leerzeichen, Tabulator, Zeilenumbrüche, U+00A0 …). Länge, Position und `slice` zählen weiter Bytes.
@@ -4755,7 +4757,7 @@ void!io.IoErr main(): print(try io.read_file("no-such.txt"))
 | `void io.eprint(text T x)` | schreibt `"{x}"` und einen Zeilenumbruch auf stderr | ändert stderr |
 | `void io.write(text T x)` | schreibt `"{x}"` auf stdout, ohne Zeilenumbruch (siehe „Eingabeaufforderung“ unten) | ändert stdout |
 | `[]str os.args()` | die Argumente des Programms ohne den Programmnamen; bei `dif run` alles hinter dem Dateinamen (§0.4) | |
-| `void os.exit(int code)` | schreibt stdout und stderr, beendet das Programm mit Exit-Code `code` (0 … 255, sonst Abbruch); `defer` läuft nicht (R23) | beendet |
+| `void os.exit(int code)` | schreibt stdout und stderr, beendet das Programm mit Exit-Code `code` (0 … 255, sonst Abbruch; 1, wenn sich stdout nicht schreiben lässt, §4.1); `defer` läuft nicht (R23) | beendet |
 | `?str os.env(str name)` | der Wert der Umgebungsvariablen; `none`, wenn sie nicht gesetzt ist, `some("")`, wenn sie leer ist | |
 | `str!io.IoErr os.cache_dir(str app)` | der Ordner für Zwischenergebnisse des Programms `app`; er besteht danach (siehe „Cache-Ordner“ unten) | legt fehlende Ordner an |
 

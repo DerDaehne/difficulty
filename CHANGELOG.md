@@ -25,6 +25,8 @@ you; what is left, the compiler reports with a hint.
 - **Results change:** numbers written next to an `f64` are calculated as `f64`. `celsius * (9 / 5) + 32` gave 132 for 100
   degrees, because `9 / 5` was calculated as `int`; now it is 212. The same holds for `9 / 5 * celsius`, `half == 1 / 2`,
   `x *= 1 / 2`, `[half, 1 / 2]` and `9 / 5 * 1.0`. An `int` variable next to an `f64` is an error as before.
+- A program whose output cannot be written says so and ends with exit code 1: `error: cannot write to stdout: No space left on
+  device`. Before, the text was lost and the exit code was 0. A pipe that is closed (`| head`) ends the program as before.
 
 **Looking things up**
 

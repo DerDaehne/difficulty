@@ -135,6 +135,20 @@ DIF_COLD(_Noreturn void, dif_panicf, (int line, int col, const char *fmt, ...)) 
     va_end(ap);
     dif_panic(m, line, col);
 }
+// Text that cannot be written is lost: the program says so and ends, whatever code it wanted to end
+// with. Only a panic and an error of `main` still say what they have to say.
+DIF_COLD(void, dif_say_unwritten, (int reason)) {
+    fprintf(stderr, dif_err_color() ? "\033[1;31merror\033[0m: cannot write to stdout: %s\n" : "error: cannot write to stdout: %s\n",
+            strerror(reason));
+    fflush(stderr);
+}
+DIF_OWN_COLD(_Noreturn void, dif_unwritten, (void)) {
+    dif_say_unwritten(errno);
+    DIF_EXIT(1);
+}
+DIF_FN(void, dif_flush, (void)) {
+    if (fflush(stdout) != 0) dif_unwritten();
+}
 // No position is known inside the allocator: the message names the file only.
 DIF_OWN_COLD(_Noreturn void, dif_oom, (void)) {
     fflush(stdout);
@@ -468,13 +482,14 @@ DIF_FN(void, dif_put_quoted, (dif_buf *b, dif_str s)) {
     dif_put(b, "\"", 1);
 }
 
-// Output. stdout is flushed before stderr is written and before stdin is read.
+// Output. stdout is flushed before stderr is written and before stdin is read. A call that finds the
+// buffer full writes it, so each one can fail.
 DIF_FN(void, dif_print_str, (dif_str s)) {
-    if (s.n) fwrite(s.p, 1, (size_t)s.n, stdout);
-    putchar('\n');
+    if (s.n && fwrite(s.p, 1, (size_t)s.n, stdout) < (size_t)s.n) dif_unwritten();
+    if (putchar('\n') == EOF) dif_unwritten();
 }
 DIF_FN(void, dif_eprint_str, (dif_str s)) {
-    fflush(stdout);
+    dif_flush();
     if (s.n) fwrite(s.p, 1, (size_t)s.n, stderr);
     fputc('\n', stderr);
     fflush(stderr);
@@ -483,11 +498,15 @@ DIF_FN(void, dif_eprint_str, (dif_str s)) {
 DIF_FN(void, dif_write_str, (dif_str s)) {
     static int terminal = -1;
     if (terminal < 0) terminal = isatty(1);
-    if (s.n) fwrite(s.p, 1, (size_t)s.n, stdout);
-    if (terminal) fflush(stdout);
+    if (s.n && fwrite(s.p, 1, (size_t)s.n, stdout) < (size_t)s.n) dif_unwritten();
+    if (terminal) dif_flush();
 }
-DIF_FN(void, dif_print_int, (int64_t v)) { printf("%" PRId64 "\n", v); }
-DIF_FN(void, dif_print_bool, (bool v)) { puts(v ? "true" : "false"); }
+DIF_FN(void, dif_print_int, (int64_t v)) {
+    if (printf("%" PRId64 "\n", v) < 0) dif_unwritten();
+}
+DIF_FN(void, dif_print_bool, (bool v)) {
+    if (puts(v ? "true" : "false") == EOF) dif_unwritten();
+}
 
 // Search and slicing (bytes). `find` gives the byte position or -1.
 DIF_FN(int64_t, dif_find, (dif_str s, dif_str t)) {
@@ -2280,7 +2299,7 @@ DIF_FN(bool, dif_io_write_lines, (dif_str path, const dif_list *lines, dif_ioerr
 // the end of the input, -1 with *e (owned) for invalid UTF-8 (the line is used up) or a
 // read error. stdout is written first, so prompts appear before the program waits.
 DIF_FN(int, dif_io_read_line, (dif_str *out, dif_ioerr *e)) {
-    fflush(stdout);
+    dif_flush();
     static char *line; // one reused line buffer; the str gets its own exact-size block
     static size_t cap;
     dif_str path = DIF_S("<stdin>");
@@ -2510,7 +2529,7 @@ DIF_FN(bool, dif_os_fs_rename, (dif_str from, dif_str to, dif_ioerr *e)) {
 }
 static inline _Noreturn void dif_os_exit(int64_t code, int l, int c) {
     if (code < 0 || code > 255) dif_panicf(l, c, "exit code %" PRId64 " out of range 0..255", code);
-    fflush(stdout);
+    dif_flush();
     fflush(stderr);
     DIF_EXIT((int)code);
 }
@@ -2527,7 +2546,7 @@ DIF_FN(int64_t, dif_os_clock, (clockid_t clock, int l, int c)) {
 }
 // Shows first what the program has printed. A signal does not shorten the wait.
 DIF_FN(void, dif_os_sleep, (int64_t ns)) {
-    fflush(stdout);
+    dif_flush();
     struct timespec t = {(time_t)(ns / 1000000000), (long)(ns % 1000000000)};
     while (nanosleep(&t, &t) != 0 && errno == EINTR) {}
 }
@@ -2788,7 +2807,7 @@ DIF_FN(bool, dif_os_process_run, (const dif_list *args, dif_str input, int64_t l
     dif_str program = *(const dif_str *)dif_list_data(args);
     char **argv = dif_c_args(args);
     if (!argv) return dif_ioerr_set(e, DIF_IO_OTHER, program, "an argument holds a NUL character"), false;
-    fflush(stdout);
+    dif_flush();
     // Writing to a program that reads no more is no signal, and its end stays until it is asked for.
     struct sigaction sa, old_pipe, old_child;
     memset(&sa, 0, sizeof sa);
