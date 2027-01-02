@@ -3772,3 +3772,63 @@ test "t" {
 		case err(_): true
 	})
 }
+
+==
+enum Shape { Rect(f64 width, f64 height), Box(int a, int b, int c), Dot }
+f64 area(Shape s): switch s {
+case Rect(height, width): width - height
+case Box(x, a, _): f64(x + a)
+case Dot: 0
+}
+f64 wide(?Shape s): switch s {
+case some Rect(_, width): width
+case some Shape.Box(c, a, b): f64(a + b + c)
+default: 0
+}
+-- 3:11 R10.swapped_names: `height` stands for the value `width` of `Shape.Rect` here, but `height` is another value of it
+   write Rect(width, height), or a name that no other value has
+-- 4:13 R10.swapped_names: `a` stands for the value `b` of `Shape.Box` here, but `a` is another value of it
+   write Box(a, _, _), or a name that no other value has
+-- 8:19 R10.swapped_names: `width` stands for the value `height` of `Shape.Rect` here, but `width` is another value of it
+   write Rect(width, _), or a name that no other value has
+-- 9:21 R10.swapped_names: `c` stands for the value `a` of `Shape.Box` here, but `c` is another value of it
+   write Shape.Box(a, b, c), or a name that no other value has
+->
+enum Shape { Rect(f64 width, f64 height), Box(int a, int b, int c), Dot }
+f64 area(Shape s): switch s {
+case Rect(width, height): width - height
+case Box(a, x, _): f64(x + a)
+case Dot: 0
+}
+f64 wide(?Shape s): switch s {
+case some Rect(width, _): width
+case some Shape.Box(a, b, c): f64(a + b + c)
+default: 0
+}
+
+==
+enum Shape { Rect(f64 width, f64 height), Box(int a, int b, int c), Dot }
+f64 area(Shape s): switch s {
+case Rect(height, h): h
+case Box(a, x, c): f64(a + x + c)
+case Dot: 0
+}
+f64 high(Shape s): switch s {
+case Rect(_, height): height
+case Box(a, _, height): f64(a + height)
+default: 0
+}
+-- 3:11 R10.swapped_names: `height` stands for the value `width` of `Shape.Rect` here, but `height` is another value of it
+   write Rect(_, height), or a name that no other value has
+->
+enum Shape { Rect(f64 width, f64 height), Box(int a, int b, int c), Dot }
+f64 area(Shape s): switch s {
+case Rect(_, height): height
+case Box(a, x, c): f64(a + x + c)
+case Dot: 0
+}
+f64 high(Shape s): switch s {
+case Rect(_, height): height
+case Box(a, _, height): f64(a + height)
+default: 0
+}

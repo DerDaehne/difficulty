@@ -1,0 +1,9 @@
+// expect: error[R10] 5:11
+enum Shape { Rect(f64 width, f64 height), Dot }
+
+f64 excess(Shape s): switch s {
+case Rect(height, width): width - height
+default: 0
+}
+
+void main() { print(excess(Shape.Rect(5, 2))) }

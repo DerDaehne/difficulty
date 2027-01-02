@@ -29,6 +29,8 @@ you; what is left, the compiler reports with a hint.
   device`. Before, the text was lost and the exit code was 0. A pipe that is closed (`| head`) ends the program as before.
 - `case Rect(w, h): w * h` is a product also where the enum stands on one line, `enum Shape { Rect(int w, int h), Dot }`. It was
   read as the declaration of a pointer.
+- **Change your code:** `case Rect(height, width)` is an error where the enum says `Rect(f64 width, f64 height)`. It gave each name
+  the other value without a word. A name that no other value of the variant has is free, as before.
 
 **Looking things up**
 

@@ -2896,6 +2896,7 @@ impl<'a> Checker<'a> {
                         }
                     }
                     self.pattern_types(&code, bs);
+                    self.swapped_names(&key, &code, bs, &vfields);
                 }
                 Some((key, *pos))
             }

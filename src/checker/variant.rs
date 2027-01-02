@@ -350,6 +350,43 @@ impl<'a> Checker<'a> {
         Some(id)
     }
 
+    /// A binding with the name of another value of its variant, `Rect(height, width)` where the
+    /// values are `width, height`: the types often agree, so only the names tell the slip (R10).
+    pub(super) fn swapped_names(
+        &mut self,
+        key: &str,
+        code: &str,
+        binds: &[Option<Bind>],
+        values: &[(Ty, &str)],
+    ) {
+        let is_value = |name: &str| values.iter().any(|v| v.1 == name);
+        let is_bound = |name: &str| binds.iter().flatten().any(|b| b.name == name);
+        let pairs = || binds.iter().zip(values.iter().map(|v| v.1));
+        let swapped = pairs().find_map(|(bind, value)| {
+            let bind = bind.as_ref()?;
+            (bind.name != value && is_value(&bind.name)).then_some((bind, value))
+        });
+        let Some((bind, value)) = swapped else {
+            return;
+        };
+        let in_order: Vec<&str> = pairs()
+            .map(|(bind, value)| match bind {
+                _ if is_bound(value) => value,
+                Some(b) if !is_value(&b.name) => &b.name,
+                _ => "_",
+            })
+            .collect();
+        let name = &bind.name;
+        let msg = format!(
+            "`{name}` stands for the value `{value}` of `{key}` here, but `{name}` is another value of it"
+        );
+        let hint = format!(
+            "write {code}({}), or a name that no other value has",
+            in_order.join(", ")
+        );
+        self.err("R10.swapped_names", bind.pos, msg, Some(hint));
+    }
+
     /// `err BadLine(line)`: a pattern for what `ok`, `err` or `some` holds.
     pub(super) fn inside_pattern(
         &mut self,
