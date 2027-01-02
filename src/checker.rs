@@ -18,6 +18,7 @@ use crate::lexer::{int_text, Fmt};
 use crate::live::{self, CallChanges};
 use crate::parser::written_as;
 
+mod beside;
 mod cli;
 mod command;
 mod csv;
@@ -2526,8 +2527,9 @@ impl<'a> Checker<'a> {
             }
             return;
         }
-        let (rt, rv) = self.expr(value);
         let binop = &op[..op.len() - 1];
+        let beside = if is_int_op(binop) { Ty::Int } else { want };
+        let (rt, rv) = self.beside(beside, value);
         self.arith(binop, op, (place, want, Val::Runtime), (value, rt, rv), pos);
     }
 
@@ -3470,8 +3472,12 @@ impl<'a> Checker<'a> {
         if matches!(op, "==" | "!=") && self.names_a_variant(r) {
             return self.equal_at(op, l, r, opos, true);
         }
-        let (lt, lv) = self.expr(l);
-        let (rt, rv) = self.expr(r);
+        let ((lt, lv), (rt, rv)) = if is_int_op(op) {
+            (self.expr(l), self.expr(r))
+        } else {
+            let found = self.side_by_side(&[l, r], Self::expr);
+            (found[0], found[1])
+        };
         self.arith(op, op, (l, lt, lv), (r, rt, rv), opos)
     }
 
@@ -5542,7 +5548,7 @@ fn lit_only(e: &Expr) -> bool {
         ExprKind::Int(_, unit) => unit.is_none(),
         ExprKind::Float(_) => true,
         ExprKind::Paren(x) | ExprKind::Unary("-", x) => lit_only(x),
-        ExprKind::Binary("+" | "-" | "*" | "/" | "%", l, r, _) => lit_only(l) && lit_only(r),
+        ExprKind::Binary("+" | "-" | "*" | "/" | "%", l, r, _) => lit_only(r) && lit_only(l),
         _ => false,
     }
 }

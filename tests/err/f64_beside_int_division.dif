@@ -1,0 +1,6 @@
+// expect: error[R8] 5:10
+void main() {
+	f64 x = 2
+	int n = 3
+	print(x * (n / 2))
+}

@@ -5,7 +5,7 @@ use super::*;
 impl<'a> Checker<'a> {
     /// `a <= b < c`: every pair is compared as if it stood alone (R9).
     pub(super) fn chain(&mut self, terms: &'a [Expr], ops: &[(&'static str, Pos)]) -> (Ty, Val) {
-        let found: Vec<(Ty, Val)> = terms.iter().map(|x| self.expr(x)).collect();
+        let found = self.side_by_side(&terms.iter().collect::<Vec<_>>(), Self::expr);
         let (mut result, mut value) = (Ty::Bool, Val::Known);
         for (k, (op, opos)) in ops.iter().enumerate() {
             let left = (&terms[k], found[k].0, found[k].1);

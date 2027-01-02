@@ -22,6 +22,9 @@ you; what is left, the compiler reports with a hint.
   does not fit into an `int` is an error when you compile. Slips such as `5sec`, `5m`, `1.5s` or `2min30s` get the right form.
 - **Change your code:** `time.MILLISECOND`, `time.SECOND`, `time.MINUTE`, `time.HOUR` and `time.DAY` are gone. `dif fix` writes
   `5s` for `5 * time.SECOND`, `1s` for `time.SECOND` and `n * 1s` for `n * time.SECOND`.
+- **Results change:** numbers written next to an `f64` are calculated as `f64`. `celsius * (9 / 5) + 32` gave 132 for 100
+  degrees, because `9 / 5` was calculated as `int`; now it is 212. The same holds for `9 / 5 * celsius`, `half == 1 / 2`,
+  `x *= 1 / 2`, `[half, 1 / 2]` and `9 / 5 * 1.0`. An `int` variable next to an `f64` is an error as before.
 
 **Looking things up**
 

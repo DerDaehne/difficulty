@@ -276,7 +276,7 @@ fn is_name(e: &Expr, name: &str) -> bool {
 
 /// Does `x` hold a calculation of integer literals? In `some(1 / 2)` it is one of `int`, at a
 /// place `?f64` one of `f64`.
-fn computes_ints(x: &Expr) -> bool {
+pub(super) fn computes_ints(x: &Expr) -> bool {
     match &x.kind {
         ExprKind::Paren(x) => computes_ints(x),
         ExprKind::Unary("-", n) if matches!(n.kind, ExprKind::Int(1.., _)) => false,

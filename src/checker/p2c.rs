@@ -760,7 +760,8 @@ impl<'a> Checker<'a> {
     /// Items without a place get one type, whatever their order (R5, Teil 2c): the type
     /// of the first that is not a literal, else `f64` if one is a float literal, else `int`.
     fn common(&mut self, items: &'a [Expr]) -> (Ty, Vec<(Ty, Val)>) {
-        let raw: Vec<(Ty, Val)> = items.iter().map(|x| self.part(x, "list")).collect();
+        let all: Vec<_> = items.iter().collect();
+        let raw = self.side_by_side(&all, |c, x| c.part(x, "list"));
         let concrete = raw
             .iter()
             .map(|r| r.0)
@@ -842,10 +843,10 @@ impl<'a> Checker<'a> {
                 ty
             }
             _ => {
-                let keys: Vec<(Ty, Val)> =
-                    entries.iter().map(|(k, _)| self.part(k, "map")).collect();
-                let vals: Vec<(Ty, Val)> =
-                    entries.iter().map(|(_, v)| self.part(v, "map")).collect();
+                let keys: Vec<_> = entries.iter().map(|(k, _)| k).collect();
+                let keys = self.side_by_side(&keys, |c, k| c.part(k, "map"));
+                let vals: Vec<_> = entries.iter().map(|(_, v)| v).collect();
+                let vals = self.side_by_side(&vals, |c, v| c.part(v, "map"));
                 let pick = |raw: &[(Ty, Val)]| {
                     let concrete = raw
                         .iter()
