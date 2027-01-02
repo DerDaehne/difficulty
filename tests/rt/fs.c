@@ -209,6 +209,11 @@ static void test_list_and_status(void) {
     CHECK(dif_os_fs_status(DIF_S("dir/a"), &got, &e) && dif_list_len(got) == 3);
     CHECK(((const int64_t *)dif_list_data(got))[1] == 3);
     dif_list_dec(&dif_ty_int, got);
+    // the text of a path is released, that of one that is not UTF-8 too
+    dif_str real = DIF_EMPTY;
+    CHECK(dif_os_fs_real_path(DIF_S("dir/../dir/a"), &real, &e) && real.n > 6 && real.p[0] == '/');
+    CHECK(memcmp(real.p + real.n - 6, "/dir/a", 6) == 0);
+    dif_str_dec(real);
     put_file("dir/b", "");
     put_file("dir/c\xff", "");
     CHECK(!dif_os_fs_names(DIF_S("dir"), &got, &e) && e.kind == DIF_IO_INVALID_UTF8 && dif_eq(e.path, DIF_S("dir")));
@@ -216,6 +221,11 @@ static void test_list_and_status(void) {
     CHECK(!dif_os_fs_names(DIF_S("dir/a"), &got, &e) && e.kind == DIF_IO_OTHER);
     dif_ioerr_dec(&e);
     CHECK(next_fd() == before);
+    CHECK(symlink("c\xff", "dir/odd") == 0);
+    CHECK(!dif_os_fs_real_path(DIF_S("dir/odd"), &real, &e) && e.kind == DIF_IO_INVALID_UTF8);
+    CHECK(dif_eq(e.path, DIF_S("dir/odd")));
+    dif_ioerr_dec(&e);
+    remove("dir/odd");
     remove("dir/a");
     remove("dir/b");
     remove("dir/c\xff");

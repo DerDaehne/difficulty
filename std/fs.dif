@@ -61,6 +61,10 @@ case 0xa000: Link
 default: Other
 }
 
+// The absolute path of a file or folder that is there, without links, `.` and `..`. Two paths mean
+// the same place if it is equal: `try fs.real_path(a) == try fs.real_path(b)`.
+pub str|io.IoErr real_path(str path): os.fs_real_path(path)
+
 // Makes the folder and the missing ones above it; one that is there already is no error.
 pub void|io.IoErr make_dir(str path): os.fs_make_dir(path)
 

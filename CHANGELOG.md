@@ -108,6 +108,8 @@ you; what is left, the compiler reports with a hint.
 - `io.write_file` and `io.write_lines` set who may read and write the file: `io.write_file("key", key, mode: 0o600)`. Nobody else
   can read it at any moment, not even while it is written. `mode: 644` is an error, and `dif fix` writes `0o644`. `fs.info` tells
   the mode of a file: `info.mode == 0o600`.
+- `fs.real_path` gives the absolute path without links, `.` and `..`: `try fs.real_path("../link")`. Two paths that lead to the
+  same file give the same text.
 - `io.copy_file` never overwrites anything unless you write `replace: true`, not even a file that another program makes at the
   same moment.
 

@@ -370,7 +370,7 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
 
 - `cli`: the command line as a struct, with `--help` and commands: `Options o = cli.options()`.
 - `csv`: tables, a struct per row: `[]Sale s = try csv.decode(text)`, `csv.encode(s)`.
-- `fs`: list, make, rename, remove files and folders: `[]str names = try fs.list("src")`.
+- `fs`: list, make, rename, resolve, remove files and folders: `[]str names = try fs.list("src")`.
 - `json`: into your types and back, or any JSON as a tree: `User u = try json.decode(text)`, `json.encode(u)`.
 - `math`: pi; `sin`, `sqrt` and so on are methods of `f64`: `2.0 * math.PI`.
 - `os`: arguments, environment, exit code: `[]str args = os.args()`, `os.exit(1)`.

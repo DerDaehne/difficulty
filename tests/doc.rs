@@ -91,7 +91,7 @@ fn a_module_shows_what_is_public_and_nothing_else() {
     assert_eq!(of("cli").join(" "), "Err options parse Err.text");
     let process = "Output Err run output Err.text";
     assert_eq!(of("process").join(" "), process);
-    let fs = "Kind Info list info make_dir remove rename join";
+    let fs = "Kind Info list info real_path make_dir remove rename join";
     assert_eq!(of("fs").join(" "), fs);
     assert_eq!(of("math"), ["PI"]);
     assert!(!doc("fs").contains("pub "));

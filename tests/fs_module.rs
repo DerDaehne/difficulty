@@ -23,6 +23,7 @@ void|io.IoErr act([]str args) {
 	case "info": print(try fs.info(args[1]))
 	case "make_dir": try fs.make_dir(args[1])
 	case "remove": try fs.remove(args[1])
+	case "real_path": print(try fs.real_path(args[1]))
 	case "rename": try fs.rename(args[1], args[2])
 	default: nul("d\0x")
 	}
@@ -31,6 +32,7 @@ void|io.IoErr act([]str args) {
 void nul(str path) {
 	print(fs.list(path))
 	print(fs.info(path))
+	print(fs.real_path(path))
 	print(fs.make_dir(path))
 	print(fs.remove(path))
 	print(fs.rename(path, "to"))
@@ -126,6 +128,69 @@ fn a_name_that_is_not_utf8_is_an_error_with_the_path() {
     fs::write(dir.join("d/fine"), "").unwrap();
     fs::write(dir.join("d").join(OsStr::from_bytes(b"bad\xff")), "").unwrap();
     assert_fails(&dir, &["list", "d"], "InvalidUtf8(\"d\")");
+}
+
+#[test]
+fn real_path_is_absolute_without_links_and_dots() {
+    let dir = fs::canonicalize(fresh_dir("fs-real-path")).unwrap();
+    fs::create_dir_all(dir.join("sub/deep")).unwrap();
+    fs::write(dir.join("sub/fi le"), "").unwrap();
+    symlink("sub/deep", dir.join("link")).unwrap();
+    symlink("link", dir.join("chain")).unwrap();
+    symlink("../fi le", dir.join("sub/deep/to-file")).unwrap();
+    for (path, real) in [
+        (".", ""),
+        ("sub", "/sub"),
+        ("./sub//deep/", "/sub/deep"),
+        ("sub/deep/../fi le", "/sub/fi le"),
+        // `..` is that of the folder behind the link, not the text before it
+        ("chain/..", "/sub"),
+        ("link/to-file", "/sub/fi le"),
+    ] {
+        let want = format!("{}{real}\n", dir.display());
+        assert_prints(&dir, &["real_path", path], &want);
+        let absolute = format!("{}/{path}", dir.display());
+        assert_prints(&dir, &["real_path", &absolute], &want);
+    }
+    assert_prints(&dir, &["real_path", "/.."], "/\n");
+}
+
+#[test]
+fn real_path_says_why_there_is_none() {
+    let dir = fresh_dir("fs-real-path-errors");
+    fs::write(dir.join("file"), "").unwrap();
+    fs::create_dir(dir.join("closed")).unwrap();
+    fs::write(dir.join("closed/inside"), "").unwrap();
+    symlink("gone", dir.join("dangling")).unwrap();
+    symlink("two", dir.join("one")).unwrap();
+    symlink("one", dir.join("two")).unwrap();
+    let odd = OsStr::from_bytes(b"bad\xff");
+    fs::create_dir(dir.join(odd)).unwrap();
+    symlink(odd, dir.join("odd")).unwrap();
+    for (path, error) in [
+        ("gone", "NotFound(\"gone\")"),
+        ("gone/../file", "NotFound(\"gone/../file\")"),
+        ("dangling", "NotFound(\"dangling\")"),
+        ("", "NotFound(\"\")"),
+        ("file/", "Other(\"file/\", \"Not a directory\")"),
+        (
+            "one",
+            "Other(\"one\", \"Too many levels of symbolic links\")",
+        ),
+        ("odd", "InvalidUtf8(\"odd\")"),
+    ] {
+        assert_fails(&dir, &["real_path", path], error);
+    }
+    let closed = dir.join("closed");
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).unwrap();
+    // root may go through every folder
+    let refused = fs::metadata(closed.join("inside")).is_err();
+    let out = refused.then(|| run(&dir, &["real_path", "closed/inside"]));
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).unwrap();
+    if let Some((_, stderr, code)) = out {
+        let want = dif_command::io_error_line("NoPermission(\"closed/inside\")");
+        assert_eq!((stderr, code), (want, Some(1)));
+    }
 }
 
 #[test]
@@ -325,7 +390,7 @@ fn a_path_with_a_nul_is_an_error_and_never_cut_off() {
     let dir = fresh_dir("fs-nul");
     fs::create_dir(dir.join("d")).unwrap();
     let error = "err(IoErr.Other(\"d\\0x\", \"Invalid argument\"))\n";
-    assert_prints(&dir, &["nul"], &error.repeat(8));
+    assert_prints(&dir, &["nul"], &error.repeat(9));
     let left: Vec<_> = fs::read_dir(&dir).unwrap().collect();
     assert_eq!(left.len(), 1);
 }
@@ -428,6 +493,7 @@ fn messages_about_the_module_are_those_of_any_module() {
     for name in [
         "fs_names",
         "fs_status",
+        "fs_real_path",
         "fs_make_dir",
         "fs_remove",
         "fs_rename",

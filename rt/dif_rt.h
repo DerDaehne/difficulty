@@ -2545,6 +2545,19 @@ DIF_FN(bool, dif_os_fs_status, (dif_str path, dif_list **out, dif_ioerr *e)) {
     for (int i = 0; i < 3; i++) dif_list_push(&dif_ty_int, out, &status[i]);
     return true;
 }
+// the absolute path without links, `.` and `..`
+DIF_FN(bool, dif_os_fs_real_path, (dif_str path, dif_str *out, dif_ioerr *e)) {
+    char *z = dif_cpath(path);
+    char *real = z ? realpath(z, NULL) : NULL;
+    int err = real ? 0 : z ? errno : EINVAL;
+    free(z);
+    if (err) return dif_ioerr_errno(e, path, err), false;
+    size_t n = strlen(real);
+    bool valid = dif_utf8_valid(real, (int64_t)n);
+    if (valid) *out = dif_str_new(real, (int64_t)n);
+    free(real);
+    return valid || (dif_ioerr_set(e, DIF_IO_INVALID_UTF8, path, NULL), false);
+}
 DIF_FN(bool, dif_os_fs_make_dir, (dif_str path, dif_ioerr *e)) { return dif_make_dirs(path, 0777, e); }
 DIF_FN(bool, dif_os_fs_remove, (dif_str path, dif_ioerr *e)) {
     char *z = dif_cpath(path);
