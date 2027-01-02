@@ -38,7 +38,7 @@ MISTAKES = {
     "no_case": ("3", "\tcase Memory: return self.recall()\n", "", "check", 1, "switch does not handle Command.Memory"),
     "no_try": ("4", "\t\ttry self.move(steps)", "\t\tself.move(steps)", "check", 1, "result of `self.move(steps)` is never used"),
     "no_abs": ("5", "steps.abs()", "steps", "test", 1, "rob.battery = 7"),
-    "no_file": ("6", "try load_memory()", "io.read_lines(MEMORY_FILE)", "check", 1, "expected []str, found []str!io.IoErr"),
+    "no_file": ("6", "try load_memory()", "io.read_lines(MEMORY_FILE)", "check", 1, "expected []str, found []str|io.IoErr"),
     "no_or": ("7", "json.decode(text) or UnclearAnswer", "json.decode(text)", "check", 1, "json.Err"),
     "no_unit": ("8", "60s", "60", "check", 1, "`60` is 60 nanoseconds here"),
     "no_quotes": ("9", "{json.encode(value)}", "{value}", "test", 1, "a value cannot add an option for curl"),

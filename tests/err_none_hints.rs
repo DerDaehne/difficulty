@@ -8,7 +8,7 @@ use dif::check_source;
 use dif::diag::{Diag, Pos};
 
 const NONE_HINT: &str = "give it a variable with a type first, for example ?int x = none";
-const ERR_HINT: &str = "return it from a function that returns T!E, with E the type of this error";
+const ERR_HINT: &str = "return it from a function that returns T|E, with E the type of this error";
 
 /// The diagnostic `id` at the first `at` of `src`.
 fn diag(src: &str, at: &str, id: &'static str, msg: &str, hint: Option<&str>) -> Diag {
@@ -81,18 +81,18 @@ const ERR: &str = "err(\"odd\")";
 
 #[test]
 fn test_err_in_an_optional_function_offers_none_or_a_result() {
-    let hint = "return none, or change the return type of `half` to int!str";
+    let hint = "return none, or change the return type of `half` to int|str";
     let src = half("?int", ERR);
     mismatch(&src, ERR, "expected ?int, found err(…)", Some(hint));
     let src = half("?int", "(err(\"odd\"))");
     mismatch(&src, ERR, "expected ?int, found err(…)", Some(hint));
     prints(&half("?int", "none"), "none\n");
-    prints(&half("int!str", ERR), "err(\"odd\")\n");
+    prints(&half("int|str", ERR), "err(\"odd\")\n");
 }
 
 #[test]
 fn test_err_in_a_plain_function_offers_a_result() {
-    let hint = "change the return type of `half` to int!str";
+    let hint = "change the return type of `half` to int|str";
     let src = half("int", ERR);
     mismatch(&src, ERR, "expected int, found err(…)", Some(hint));
 }
@@ -107,26 +107,26 @@ fn test_none_in_a_plain_function_offers_an_optional() {
 
 #[test]
 fn test_none_in_a_result_function_offers_err_or_an_optional() {
-    let src = half("int!str", "none");
+    let src = half("int|str", "none");
     let hint = "return err(…) with a str, or change the return type of `half` to ?int";
-    mismatch(&src, "none", "expected int!str, found none", Some(hint));
-    prints(&half("int!str", ERR), "err(\"odd\")\n");
+    mismatch(&src, "none", "expected int|str, found none", Some(hint));
+    prints(&half("int|str", ERR), "err(\"odd\")\n");
     prints(&half("?int", "none"), "none\n");
     // the article follows the error type
-    let src = half("int!int", "none");
+    let src = half("int|int", "none");
     let hint = "return err(…) with an int, or change the return type of `half` to ?int";
-    mismatch(&src, "none", "expected int!int, found none", Some(hint));
-    prints(&half("int!int", "err(3)"), "err(3)\n");
+    mismatch(&src, "none", "expected int|int, found none", Some(hint));
+    prints(&half("int|int", "err(3)"), "err(3)\n");
 }
 
 #[test]
 fn test_none_in_a_void_result_function_offers_err_or_a_bare_return() {
-    let src = nothing("void!str", " none", "void!str", "try half");
+    let src = nothing("void|str", " none", "void|str", "try half");
     let hint = "return err(…) with a str, or write return without a value";
-    mismatch(&src, "none", "expected void!str, found none", Some(hint));
-    let err = nothing("void!str", " err(\"odd\")", "void!str", "try half");
+    mismatch(&src, "none", "expected void|str, found none", Some(hint));
+    let err = nothing("void|str", " err(\"odd\")", "void|str", "try half");
     runs(&err, "", "error: odd\n", 1);
-    prints(&nothing("void!str", "", "void!str", "try half"), "done\n");
+    prints(&nothing("void|str", "", "void|str", "try half"), "done\n");
 }
 
 #[test]
@@ -137,10 +137,10 @@ fn test_err_in_a_void_function_is_one_message_that_offers_void_result() {
         ERR,
         "R12.err_place",
         "`err(\"odd\")` is returned, but this function returns nothing",
-        Some("change the return type of `half` to void!str"),
+        Some("change the return type of `half` to void|str"),
     );
     assert_eq!(check_source(&src), [want]);
-    let fixed = nothing("void!str", " err(\"odd\")", "void!str", "try half");
+    let fixed = nothing("void|str", " err(\"odd\")", "void|str", "try half");
     runs(&fixed, "", "error: odd\n", 1);
 }
 
@@ -168,12 +168,12 @@ fn test_main_can_become_a_void_result_but_nothing_else() {
         ERR,
         "R12.err_place",
         "`err(\"odd\")` is returned, but this function returns nothing",
-        Some("change the return type of `main` to void!str"),
+        Some("change the return type of `main` to void|str"),
     );
     assert_eq!(check_source(src), [want]);
-    let fixed = "void!str main() {\n\tprint(1)\n\treturn err(\"odd\")\n}\n";
+    let fixed = "void|str main() {\n\tprint(1)\n\treturn err(\"odd\")\n}\n";
     runs(fixed, "1\n", "error: odd\n", 1);
-    // `main` returns nothing or `void!E`: no other return type is offered
+    // `main` returns nothing or `void|E`: no other return type is offered
     let src = "int main() {\n\treturn err(\"odd\")\n}\n";
     mismatch(src, ERR, "expected int, found err(…)", None);
     let src = "int main() {\n\treturn none\n}\n";
@@ -207,11 +207,11 @@ fn test_a_method_and_a_generic_function_are_named_in_the_hint() {
         Some(hint),
     );
     prints(&get("?T", "none"), "none\n");
-    let hint = "return none, or change the return type of `get` to T!T";
+    let hint = "return none, or change the return type of `get` to T|T";
     let src = get("?T", "err(x)");
     mismatch(&src, "err", "expected ?T, found err(…)", Some(hint));
     prints(&get("?T", "none"), "none\n");
-    prints(&get("T!T", "err(x)"), "err(1)\n");
+    prints(&get("T|T", "err(x)"), "err(1)\n");
 }
 
 /// The literal `f` of type `ret(int)`, whose body returns `value`; `main` prints `f(1)`.
@@ -224,10 +224,10 @@ fn literal(ret: &str, value: &str) -> String {
 #[test]
 fn test_a_function_literal_is_called_the_literal() {
     let src = literal("?int", ERR);
-    let hint = "return none, or declare `f` as int!str(int) f";
+    let hint = "return none, or declare `f` as int|str(int) f";
     mismatch(&src, ERR, "expected ?int, found err(…)", Some(hint));
     prints(&literal("?int", "none"), "none\n");
-    prints(&literal("int!str", ERR), "err(\"odd\")\n");
+    prints(&literal("int|str", ERR), "err(\"odd\")\n");
 
     let src = literal("int", "none");
     let hint = "declare `f` as ?int(int) f";
@@ -235,7 +235,7 @@ fn test_a_function_literal_is_called_the_literal() {
     prints(&literal("?int", "none"), "none\n");
 
     let void = |ret: &str, value: &str, call: &str| {
-        format!("void!str main() {{\n\t{ret}(int) f = int n {{\n\t\tprint(n)\n\t\treturn{value}\n\t}}\n\t{call}(1)\n}}\n")
+        format!("void|str main() {{\n\t{ret}(int) f = int n {{\n\t\tprint(n)\n\t\treturn{value}\n\t}}\n\t{call}(1)\n}}\n")
     };
     let src = void("void", " err(\"odd\")", "f");
     let want = diag(
@@ -243,11 +243,11 @@ fn test_a_function_literal_is_called_the_literal() {
         ERR,
         "R12.err_place",
         "`err(\"odd\")` is returned, but this function returns nothing",
-        Some("declare `f` as void!str(int) f"),
+        Some("declare `f` as void|str(int) f"),
     );
     assert_eq!(check_source(&src), [want]);
     runs(
-        &void("void!str", " err(\"odd\")", "try f"),
+        &void("void|str", " err(\"odd\")", "try f"),
         "1\n",
         "error: odd\n",
         1,
@@ -272,17 +272,17 @@ fn in_main(body: &str) -> String {
 #[test]
 fn test_a_declaration_offers_the_declaration_that_fits() {
     let src = in_main("?int x = err(\"odd\")\nprint(x)");
-    let hint = "write none, or declare it as int!str x";
+    let hint = "write none, or declare it as int|str x";
     mismatch(&src, ERR, "expected ?int, found err(…)", Some(hint));
     prints(&in_main("?int x = none\nprint(x)"), "none\n");
     prints(
-        &in_main("int!str x = err(\"odd\")\nprint(x)"),
+        &in_main("int|str x = err(\"odd\")\nprint(x)"),
         "err(\"odd\")\n",
     );
 
-    let src = in_main("int!str x = none\nprint(x)");
+    let src = in_main("int|str x = none\nprint(x)");
     let hint = "declare it as ?int x";
-    mismatch(&src, "none", "expected int!str, found none", Some(hint));
+    mismatch(&src, "none", "expected int|str, found none", Some(hint));
     prints(&in_main("?int x = none\nprint(x)"), "none\n");
 }
 
@@ -310,32 +310,32 @@ fn test_the_error_type_of_the_hint_is_that_of_the_err_argument() {
         format!("enum CalcErr {{\n\tDivByZero\n}}\n\n{}", half(ret, value))
     };
     let value = "err(CalcErr.DivByZero)";
-    let hint = "return none, or change the return type of `half` to int!CalcErr";
+    let hint = "return none, or change the return type of `half` to int|CalcErr";
     mismatch(
         &with("?int", value),
         value,
         "expected ?int, found err(…)",
         Some(hint),
     );
-    prints(&with("int!CalcErr", value), "err(CalcErr.DivByZero)\n");
+    prints(&with("int|CalcErr", value), "err(CalcErr.DivByZero)\n");
 
-    let hint = "return none, or change the return type of `half` to int!int";
+    let hint = "return none, or change the return type of `half` to int|int";
     mismatch(
         &half("?int", "err(5)"),
         "err",
         "expected ?int, found err(…)",
         Some(hint),
     );
-    prints(&half("int!int", "err(5)"), "err(5)\n");
+    prints(&half("int|int", "err(5)"), "err(5)\n");
 
-    let hint = "change the return type of `half` to int![]int";
+    let hint = "change the return type of `half` to int|[]int";
     mismatch(
         &half("int", "err([5])"),
         "err",
         "expected int, found err(…)",
         Some(hint),
     );
-    prints(&half("int![]int", "err([5])"), "err([5])\n");
+    prints(&half("int|[]int", "err([5])"), "err([5])\n");
 }
 
 #[test]
@@ -343,7 +343,7 @@ fn test_an_error_type_that_cannot_follow_the_bang_leaves_that_part_out() {
     // a `?str`, a result and a function type cannot be written after `!`
     for (param, value) in [
         ("?str", "err(e)"),
-        ("int!str", "err(e)"),
+        ("int|str", "err(e)"),
         ("int(int)", "err(e)"),
     ] {
         let src = |ret: &str| {
@@ -404,11 +404,11 @@ fn test_every_return_type_takes_its_own_values_without_a_hint() {
         ("?int", "none"),
         ("?int", "1"),
         ("int", "1"),
-        ("int!str", ERR),
-        ("int!str", "1"),
-        ("?int!str", "none"),
-        ("?int!str", ERR),
-        ("?int!str", "1"),
+        ("int|str", ERR),
+        ("int|str", "1"),
+        ("?int|str", "none"),
+        ("?int|str", ERR),
+        ("?int|str", "1"),
     ] {
         assert_eq!(check_source(&half(ret, value)), [], "{ret} {value}");
         assert_eq!(
@@ -417,10 +417,10 @@ fn test_every_return_type_takes_its_own_values_without_a_hint() {
             "literal {ret} {value}"
         );
     }
-    let src = nothing("void!str", " err(\"odd\")", "void!str", "try half");
+    let src = nothing("void|str", " err(\"odd\")", "void|str", "try half");
     assert_eq!(check_source(&src), []);
-    let src = nothing("void!str", " 3", "void!str", "try half");
-    mismatch(&src, "3\n", "expected void!str, found int", None);
+    let src = nothing("void|str", " 3", "void|str", "try half");
+    mismatch(&src, "3\n", "expected void|str, found int", None);
     let src = nothing("void", " 3", "void", "half");
     let want = diag(
         &src,
@@ -439,7 +439,7 @@ fn test_neighbours_keep_their_message_and_hint() {
         &src,
         ERR,
         "expected int, found err(…)",
-        Some("declare it as int!str y"),
+        Some("declare it as int|str y"),
     );
     let src = in_main("int n = none\nprint(n)");
     mismatch(
@@ -462,7 +462,7 @@ fn test_neighbours_keep_their_message_and_hint() {
     );
     mismatch(&src, "err", "expected ?int, found err(…)", None);
     // a wrong error type is the argument's mismatch
-    let src = half("int!str", "err(5)");
+    let src = half("int|str", "err(5)");
     mismatch(&src, "5)", "expected str, found int", None);
 }
 
@@ -484,7 +484,7 @@ fn test_without_a_place_and_in_a_test_block_the_messages_stay() {
         (
             "print(err(1))",
             "R12.err_place",
-            "`err(1)` has no type here: it needs a place of type T!E",
+            "`err(1)` has no type here: it needs a place of type T|E",
             ERR_HINT,
         ),
     ] {
@@ -507,7 +507,7 @@ fn test_without_a_place_and_in_a_test_block_the_messages_stay() {
             src,
             "err",
             "R12.err_place",
-            "`err(\"odd\")` has no type here: it needs a place of type T!E",
+            "`err(\"odd\")` has no type here: it needs a place of type T|E",
             Some(ERR_HINT),
         ),
         diag(
@@ -526,22 +526,22 @@ fn test_a_list_type_stands_whole_in_the_suggested_return_type() {
     let src = |ret: &str, value: &str| {
         format!("{ret} f() {{\n\treturn {value}\n}}\n\nvoid main() {{\n\tprint(f())\n}}\n")
     };
-    let hint = "return none, or change the return type of `f` to []int!str";
+    let hint = "return none, or change the return type of `f` to []int|str";
     mismatch(
         &src("?[]int", ERR),
         ERR,
         "expected ?[]int, found err(…)",
         Some(hint),
     );
-    prints(&src("[]int!str", ERR), "err(\"odd\")\n");
-    let hint = "change the return type of `f` to [](int!str)!str";
+    prints(&src("[]int|str", ERR), "err(\"odd\")\n");
+    let hint = "change the return type of `f` to [](int|str)|str";
     mismatch(
-        &src("[](int!str)", ERR),
+        &src("[](int|str)", ERR),
         ERR,
-        "expected [](int!str), found err(…)",
+        "expected [](int|str), found err(…)",
         Some(hint),
     );
-    prints(&src("[](int!str)!str", ERR), "err(\"odd\")\n");
+    prints(&src("[](int|str)|str", ERR), "err(\"odd\")\n");
 }
 
 #[test]
@@ -564,14 +564,14 @@ fn two(ret: &str, first: &str, second: &str) -> String {
 
 #[test]
 fn test_a_body_with_none_and_err_is_offered_the_type_that_takes_both() {
-    let both = "change the return type of `half` to ?int!str";
+    let both = "change the return type of `half` to ?int|str";
     for (first, second) in [("none", ERR), (ERR, "none")] {
         let optional = format!("return none, or {both}");
         let src = two("?int", first, second);
         mismatch(&src, ERR, "expected ?int, found err(…)", Some(&optional));
         let result = format!("return err(…) with a str, or {both}");
-        let src = two("int!str", first, second);
-        mismatch(&src, "none", "expected int!str, found none", Some(&result));
+        let src = two("int|str", first, second);
+        mismatch(&src, "none", "expected int|str, found none", Some(&result));
         // a plain `T` gets the same type from both lines
         let src = two("int", first, second);
         let hints: Vec<_> = check_source(&src).into_iter().map(|d| d.hint).collect();
@@ -585,12 +585,12 @@ fn test_a_body_with_none_and_err_is_offered_the_type_that_takes_both() {
         } else {
             "ok(none)\n"
         };
-        prints(&two("?int!str", first, second), shown);
+        prints(&two("?int|str", first, second), shown);
     }
     let src = literal_two("?int", "none", ERR);
-    let hint = "return none, or declare `f` as ?int!str(int) f";
+    let hint = "return none, or declare `f` as ?int|str(int) f";
     mismatch(&src, ERR, "expected ?int, found err(…)", Some(hint));
-    prints(&literal_two("?int!str", "none", ERR), "ok(none)\n");
+    prints(&literal_two("?int|str", "none", ERR), "ok(none)\n");
 }
 
 fn literal_two(ret: &str, first: &str, second: &str) -> String {
@@ -602,10 +602,10 @@ fn literal_two(ret: &str, first: &str, second: &str) -> String {
 #[test]
 fn test_the_returns_of_an_inner_literal_are_its_own() {
     let src = "?int f() {\n\t?int() g = () {\n\t\treturn none\n\t}\n\tprint(g())\n\treturn err(\"o\")\n}\n\nvoid main() {\n}\n";
-    let hint = "return none, or change the return type of `f` to int!str";
+    let hint = "return none, or change the return type of `f` to int|str";
     mismatch(src, "err", "expected ?int, found err(…)", Some(hint));
     let src = "?int f() {\n\tint() g = () {\n\t\treturn err(\"o\")\n\t}\n\tprint(g())\n\treturn none\n}\n\nvoid main() {\n}\n";
-    let hint = "declare `g` as int!str() g";
+    let hint = "declare `g` as int|str() g";
     mismatch(src, "err", "expected int, found err(…)", Some(hint));
 }
 
@@ -674,7 +674,7 @@ fn test_a_function_type_is_optional_in_parentheses_and_takes_no_bang() {
 fn test_the_article_fits_a_capital_vowel_and_a_renamed_module() {
     let src = format!(
         "enum AgeErr {{\n\tOld\n}}\n\n{}",
-        nothing("void!AgeErr", " none", "void", "print")
+        nothing("void|AgeErr", " none", "void", "print")
     );
     let hint = "return err(…) with an AgeErr, or write return without a value";
     let got: Vec<_> = check_source(&src)
@@ -689,19 +689,19 @@ fn test_the_article_fits_a_capital_vowel_and_a_renamed_module() {
     };
     let hint = "return err(…) with a sio.IoErr, or change the return type of `f` to ?int";
     mismatch(
-        &std("int!sio.IoErr", "none"),
+        &std("int|sio.IoErr", "none"),
         "none",
-        "expected int!io.IoErr, found none",
+        "expected int|io.IoErr, found none",
         Some(hint),
     );
-    let hint = "change the return type of `f` to int!sio.IoErr";
+    let hint = "change the return type of `f` to int|sio.IoErr";
     mismatch(
         &std("int", "err(e)"),
         "err",
         "expected int, found err(…)",
         Some(hint),
     );
-    assert_eq!(check_source(&std("int!sio.IoErr", "err(e)")), []);
+    assert_eq!(check_source(&std("int|sio.IoErr", "err(e)")), []);
 }
 
 #[test]
@@ -740,7 +740,7 @@ fn mapped(before: &str, value: &str, after: &str) -> String {
 fn test_the_hint_in_a_map_names_the_type_of_the_variable() {
     for (value, ty, shown) in [
         ("none", "[]?int", "[some(1), none]\n"),
-        (ERR, "[](int!str)", "[ok(1), err(\"odd\")]\n"),
+        (ERR, "[](int|str)", "[ok(1), err(\"odd\")]\n"),
     ] {
         let found = if value == "none" { "none" } else { "err(…)" };
         let src = mapped("[]int xs = ", value, "");
@@ -836,14 +836,14 @@ fn follow_to_the_end(start: &str, ret: &str, change: bool, two_errors: bool) {
 #[test]
 fn test_following_the_hints_ends_in_a_program_that_compiles() {
     let head = "enum E {\n\tA\n}\n\n";
-    let returns = ["int", "?int", "int!str", "int!E"];
+    let returns = ["int", "?int", "int|str", "int|E"];
     let values = ["none", ERR, "err(E.A)", "n"];
     for ret in returns {
         for first in values {
             for second in values {
-                // in `T!E` another error type is a wrong argument, not a wrong return type
-                let foreign = (ret == "int!str" && [first, second].contains(&"err(E.A)"))
-                    || (ret == "int!E" && [first, second].contains(&ERR));
+                // in `T|E` another error type is a wrong argument, not a wrong return type
+                let foreign = (ret == "int|str" && [first, second].contains(&"err(E.A)"))
+                    || (ret == "int|E" && [first, second].contains(&ERR));
                 if foreign {
                     continue;
                 }
@@ -857,7 +857,7 @@ fn test_following_the_hints_ends_in_a_program_that_compiles() {
             }
         }
     }
-    for ret in ["void", "void!str"] {
+    for ret in ["void", "void|str"] {
         for first in ["", " none", " err(\"o\")"] {
             for second in ["", " none", " err(\"o\")"] {
                 let src = format!("{ret} half(int n) {{\n\tif n > 5 {{\n\t\treturn{first}\n\t}}\n\tif n > 1 {{\n\t\treturn{second}\n\t}}\n\tprint(n)\n}}\n\nvoid main() {{\n}}\n");
@@ -870,16 +870,16 @@ fn test_following_the_hints_ends_in_a_program_that_compiles() {
     let ret = "int(int)";
     for values in [("none", "g"), (ERR, "none"), ("none", "none")] {
         let src = format!("{ret} half(int(int) g, int n) {{\n\tif n > 5 {{\n\t\treturn {}\n\t}}\n\treturn {}\n}}\n\nvoid main() {{\n}}\n", values.0, values.1);
-        // a function type has no `!E`, so an `err(…)` there has no hint
+        // a function type has no `|E`, so an `err(…)` there has no hint
         follow_to_the_end(&src, ret, true, values.0 == ERR);
     }
 }
 
-/// `none` at a `?T!E` place is the empty value, not an error: the type the hints suggest.
+/// `none` at a `?T|E` place is the empty value, not an error: the type the hints suggest.
 #[test]
 fn test_none_at_an_optional_result_is_no_error() {
-    let decls = "struct S {\n\t?int!str a = none\n}\n\n?int!str f() {\n\treturn (none)\n}\n\nvoid show(?int!str v) {\n\tprint(v)\n}\n\n";
-    let body = "print(f())\n?int!str x = none\nprint(x)\nx = none\nprint(x == none)\nshow(none)\nS s = S{}\nprint(s.a)\n[](?int!str) xs = [none, 1]\nprint(xs)";
+    let decls = "struct S {\n\t?int|str a = none\n}\n\n?int|str f() {\n\treturn (none)\n}\n\nvoid show(?int|str v) {\n\tprint(v)\n}\n\n";
+    let body = "print(f())\n?int|str x = none\nprint(x)\nx = none\nprint(x == none)\nshow(none)\nS s = S{}\nprint(s.a)\n[](?int|str) xs = [none, 1]\nprint(xs)";
     let src = format!("{decls}{}", in_main(body));
     prints(
         &src,
@@ -887,36 +887,36 @@ fn test_none_at_an_optional_result_is_no_error() {
     );
 }
 
-/// `?(int!str) a = <value>` in `main`, after `enum E`.
+/// `?(int|str) a = <value>` in `main`, after `enum E`.
 fn declared(value: &str) -> String {
-    format!("enum E {{\n\tA\n}}\n\nvoid main() {{\n\t?(int!str) a = {value}\n\tprint(a)\n}}\n")
+    format!("enum E {{\n\tA\n}}\n\nvoid main() {{\n\t?(int|str) a = {value}\n\tprint(a)\n}}\n")
 }
 
 #[test]
 fn test_err_at_an_optional_result_declares_the_result_itself() {
-    let msg = "expected ?(int!str), found err(…)";
-    let hint = "write none, or declare it as int!str a";
+    let msg = "expected ?(int|str), found err(…)";
+    let hint = "write none, or declare it as int|str a";
     mismatch(&declared(ERR), "err", msg, Some(hint));
     mismatch(&declared("err(E.A)"), "err", msg, Some("write none"));
     prints(&declared("none"), "none\n");
     prints(
-        &declared(ERR).replace("?(int!str)", "int!str"),
+        &declared(ERR).replace("?(int|str)", "int|str"),
         "err(\"odd\")\n",
     );
 }
 
-/// `f` of type `?(int!str)` with the body `body`; `main` prints `f(1)`.
+/// `f` of type `?(int|str)` with the body `body`; `main` prints `f(1)`.
 fn optional_result_fn(body: &str) -> String {
-    format!("?(int!str) f(int n) {{\n{body}}}\n\nvoid main() {{\n\tprint(f(1))\n}}\n")
+    format!("?(int|str) f(int n) {{\n{body}}}\n\nvoid main() {{\n\tprint(f(1))\n}}\n")
 }
 
 #[test]
 fn test_return_err_in_an_optional_result_function_names_a_type_that_can_be_written() {
-    let msg = "expected ?(int!str), found err(…)";
+    let msg = "expected ?(int|str), found err(…)";
     let plain = optional_result_fn("\treturn err(\"odd\")\n");
-    let hint = "return none, or change the return type of `f` to int!str";
+    let hint = "return none, or change the return type of `f` to int|str";
     mismatch(&plain, "err", msg, Some(hint));
-    prints(&plain.replace("?(int!str)", "int!str"), "err(\"odd\")\n");
+    prints(&plain.replace("?(int|str)", "int|str"), "err(\"odd\")\n");
 
     let other = optional_result_fn("\treturn err(3)\n");
     mismatch(&other, "err", msg, Some("return none"));
@@ -924,19 +924,19 @@ fn test_return_err_in_an_optional_result_function_names_a_type_that_can_be_writt
 
     let with_none =
         optional_result_fn("\tif n == 0 {\n\t\treturn none\n\t}\n\treturn err(\"odd\")\n");
-    let hint = "return none, or change the return type of `f` to ?int!str";
+    let hint = "return none, or change the return type of `f` to ?int|str";
     mismatch(&with_none, "err", msg, Some(hint));
     prints(
-        &with_none.replace("?(int!str)", "?int!str"),
+        &with_none.replace("?(int|str)", "?int|str"),
         "err(\"odd\")\n",
     );
 }
 
 #[test]
 fn test_err_as_argument_and_field_value_names_the_optional_result_in_parentheses() {
-    let types = "struct S {\n\t?(int!str) v\n}\n\nvoid g(?(int!str) x) {\n\tprint(x)\n}\n\n";
-    let msg = "expected ?(int!str), found err(…)";
-    let hint = "write none; a ?(int!str) holds no error";
+    let types = "struct S {\n\t?(int|str) v\n}\n\nvoid g(?(int|str) x) {\n\tprint(x)\n}\n\n";
+    let msg = "expected ?(int|str), found err(…)";
+    let hint = "write none; a ?(int|str) holds no error";
     for body in [
         "g(@)",
         "print(S{v: @})",
@@ -954,18 +954,18 @@ fn test_nested_types_stand_in_messages_as_they_are_written() {
     let head = "int inc(int x) {\n\treturn x + 1\n}\n\nstruct Box[T] {\n\tT v\n}\n\n";
     let cases = [
         ("?(int(int))", "inc"),
-        ("?(int!str)", "some(1)"),
+        ("?(int|str)", "some(1)"),
         ("[](int(int))", "[inc]"),
         ("map[str](int(int))", "{\"a\": inc}"),
         ("map[(int(int))]int", "{}"),
-        ("Box[?(int!str)]", "Box{v: some(1)}"),
-        ("[](int!str)", "[1]"),
-        ("map[(int!str)]int", "{}"),
+        ("Box[?(int|str)]", "Box{v: some(1)}"),
+        ("[](int|str)", "[1]"),
+        ("map[(int|str)]int", "{}"),
         ("[]?int", "[1]"),
-        ("?int!str", "1"),
+        ("?int|str", "1"),
         ("?int(int)", "lookup"),
         ("Box[int(int)]", "Box{v: inc}"),
-        ("Box[int!str]", "Box{v: 1}"),
+        ("Box[int|str]", "Box{v: 1}"),
     ];
     for (ty, value) in cases {
         let value = if value == "lookup" {
@@ -985,20 +985,20 @@ fn test_nested_types_stand_in_messages_as_they_are_written() {
         );
     }
     let src = format!(
-        "int!str g() {{\n\treturn 1\n}}\n\n?int!str f() {{\n\treturn g()\n}}\n\n{}",
-        in_main("?(int!str) a = some(1)\n?int!str b = f()\na = b")
+        "int|str g() {{\n\treturn 1\n}}\n\n?int|str f() {{\n\treturn g()\n}}\n\n{}",
+        in_main("?(int|str) a = some(1)\n?int|str b = f()\na = b")
     );
-    let msg = "expected ?(int!str), found ?int!str";
+    let msg = "expected ?(int|str), found ?int|str";
     assert_eq!(
         check_source(&src).pop().map(|d| d.msg),
         Some(msg.to_string())
     );
 }
 
-/// `f` of type `ret` with the body `body`, next to `inc` and `g`, which gives an `int!str`.
+/// `f` of type `ret` with the body `body`, next to `inc` and `g`, which gives an `int|str`.
 fn beside_g(ret: &str, body: &str) -> String {
     format!(
-        "int inc(int x) {{\n\treturn x + 1\n}}\n\nint!str g() {{\n\treturn 1\n}}\n\n{ret} f(?int a) {{\n{body}}}\n\nvoid main() {{\n}}\n"
+        "int inc(int x) {{\n\treturn x + 1\n}}\n\nint|str g() {{\n\treturn 1\n}}\n\n{ret} f(?int a) {{\n{body}}}\n\nvoid main() {{\n}}\n"
     )
 }
 
@@ -1023,12 +1023,12 @@ fn test_try_hint_writes_a_return_type_that_compiles() {
 #[test]
 fn test_or_hint_writes_no_second_bang() {
     let body = "\treturn try g() or 2\n";
-    let hint = "remove the or part, or return int!str";
+    let hint = "remove the or part, or return int|str";
     assert_eq!(
-        first_hint(&beside_g("?(int!str)", body)),
+        first_hint(&beside_g("?(int|str)", body)),
         Some(hint.to_string())
     );
-    assert_eq!(check_source(&beside_g("int!str", "\treturn try g()\n")), []);
+    assert_eq!(check_source(&beside_g("int|str", "\treturn try g()\n")), []);
     let body = "\tint n = try g() or 2\n\tprint(n)\n\treturn inc\n";
     let hint = Some("remove the or part".to_string());
     assert_eq!(first_hint(&beside_g("?(int(int))", body)), hint);

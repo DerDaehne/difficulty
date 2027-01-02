@@ -1,5 +1,5 @@
 //! `dif test` (R18): selection, one process per test, exit codes, `--json`, and the
-//! error exit of `void!E main` (R12). The spec examples are in tests/golden.rs.
+//! error exit of `void|E main` (R12). The spec examples are in tests/golden.rs.
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -276,7 +276,7 @@ fn a_loop_in_a_test_ends_the_test_if_its_source_failed() {
     let d = Dir::new("loop");
     d.file(
         "t.dif",
-        "[]str!str names(int n) {
+        "[]str|str names(int n) {
     if n < 0 { return err(\"no names\") }
     return [\"a{n}\", \"b{n}\"]
 }
@@ -308,11 +308,11 @@ fn run_and_build_leave_tests_out_and_main_errors_exit_one() {
     Bad(str why)
 }
 
-void!E fail() {
+void|E fail() {
     return err(E.Bad(\"no \\\"way\\\"\"))
 }
 
-void!E main() {
+void|E main() {
     print(\"before\")
     try fail()
     print(\"after\")
@@ -330,7 +330,7 @@ test \"never runs\" {
     );
     d.file(
         "s.dif",
-        "void!str main() {\n    return err(\"plain text\")\n}\n",
+        "void|str main() {\n    return err(\"plain text\")\n}\n",
     );
     let (out, err, code) = d.dif(&["run", "s.dif"]);
     assert_eq!(

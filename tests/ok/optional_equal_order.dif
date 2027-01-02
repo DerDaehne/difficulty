@@ -11,7 +11,7 @@ int plain(int n) {
 	return n
 }
 
-int!str tried(int n) {
+int|str tried(int n) {
 	print("tried {n}")
 	return n
 }

@@ -96,11 +96,11 @@ impl<'a> Checker<'a> {
         w.line(
             0,
             match work {
-                Work::JsonRead => format!("{own}!Err read(mut Reader reader, int depth) {{"),
+                Work::JsonRead => format!("{own}|Err read(mut Reader reader, int depth) {{"),
                 Work::JsonPut => format!("void put(mut str out, {own} value) {{"),
-                Work::CliFill => format!("{own}!Err fill(mut Line line) {{"),
-                Work::CliConverted => format!("{own}!Err converted(Field field, str text) {{"),
-                Work::CsvReadRows => format!("[]{own}!Err read_rows(mut Reader reader) {{"),
+                Work::CliFill => format!("{own}|Err fill(mut Line line) {{"),
+                Work::CliConverted => format!("{own}|Err converted(Field field, str text) {{"),
+                Work::CsvReadRows => format!("[]{own}|Err read_rows(mut Reader reader) {{"),
                 Work::CsvConverted => format!("{own} converted(mut Reader reader, int column) {{"),
                 Work::CsvPutRows => format!("void put_rows(mut Writer writer, []{own} rows) {{"),
                 Work::CsvPut => format!("void put(mut Writer writer, {own} value) {{"),

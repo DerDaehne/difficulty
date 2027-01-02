@@ -37,7 +37,7 @@ const str ANSWER = `
 	`
 
 void show(str text) {
-	Answer!json.Err answer = json.decode(text)
+	Answer|json.Err answer = json.decode(text)
 	switch answer {
 	case ok found:
 		for Choice choice in found.choices: print("{choice.message.role}: {choice.message.content}")

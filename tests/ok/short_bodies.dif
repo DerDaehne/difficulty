@@ -10,36 +10,36 @@ void greet(str name): print("hi {name}")
 
 void set(mut []int xs, int n): xs[0] = n
 
-int!E half(int n) {
+int|E half(int n) {
 	if n % 2 == 1: return err Odd(n)
 	return n / 2
 }
 
-void!E need_even(int n): _need(n)
+void|E need_even(int n): _need(n)
 
-void!E _need(int n) {
+void|E _need(int n) {
 	int h = try half(n)
 	print("half {h}")
 }
 
-void!E both(int n): try _need(n)
+void|E both(int n): try _need(n)
 
-void!E never(): err Odd(0)
+void|E never(): err Odd(0)
 
-void!E tried(int n): _ = half(n)
+void|E tried(int n): _ = half(n)
 
-void!E run(void!E() step): step()
+void|E run(void|E() step): step()
 
 struct Lift {
 	int floor
 }
 
-void!str rise(mut Lift l) {
+void|str rise(mut Lift l) {
 	if l.floor > 1: return err "top"
 	l.floor += 1
 }
 
-void!str again(mut Lift l): rise(mut l)
+void|str again(mut Lift l): rise(mut l)
 
 ?int first([]int xs) {
 	for int x in xs: return x
@@ -80,7 +80,7 @@ void main() {
 	}
 	?int minus = -square(2)
 	print(minus)
-	int!E bad = err Odd(5)
+	int|E bad = err Odd(5)
 	print(bad)
 	print(tried(3))
 	print(run((): _ = half(3)))

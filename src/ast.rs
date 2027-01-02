@@ -104,7 +104,7 @@ pub struct TestDecl {
     pub pos: Pos,
 }
 
-/// A written type; `name` is its text without spaces: `int`, `?int`, `int!AgeErr`, `void!E`.
+/// A written type; `name` is its text without spaces: `int`, `?int`, `int|AgeErr`, `void|E`.
 #[derive(Debug, Clone)]
 pub struct TypeRef {
     pub name: String,

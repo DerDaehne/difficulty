@@ -283,7 +283,7 @@ fn doc_examples(doc: &str, tag: &str, san: bool) -> usize {
                 "spec example {n}: {err}"
             );
         } else if let Some(text) = kind.strip_prefix("fails ") {
-            // `void!E main()` ends with `error: <text>` on stderr and exit code 1 (R12)
+            // `void|E main()` ends with `error: <text>` on stderr and exit code 1 (R12)
             let (_, err, code) = run_in(&format!("{tag}{n}"), &src, san);
             assert_eq!(code, 1, "spec example {n}");
             assert_eq!(

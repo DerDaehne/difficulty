@@ -56,7 +56,7 @@ const TEXT: &str = "str E.text(): \"row {self.row} is full\"\n\n";
 
 /// A `struct E` with these methods that ends `main`.
 fn full_row(methods: &str) -> String {
-    format!("struct E {{\n\tint row\n}}\n\n{methods}void!E main(): err E{{row: 3}}\n")
+    format!("struct E {{\n\tint row\n}}\n\n{methods}void|E main(): err E{{row: 3}}\n")
 }
 
 #[test]
@@ -72,7 +72,7 @@ fn only_a_method_of_exactly_this_form_counts() {
         "str E.text(int width): \"no {width}\"\n\n",
         "int E.text(): 1\n\n",
         "?str E.text(): \"no\"\n\n",
-        "str!int E.text(): \"no\"\n\n",
+        "str|int E.text(): \"no\"\n\n",
         "str E.sentence(): \"no\"\n\n",
         "str text(E e): \"no {e}\"\n\n",
     ] {
@@ -86,21 +86,21 @@ fn every_kind_of_error_type_has_its_say() {
     let value = "Fail{value: \"x\", notes: [\"a\"]}";
     for (main, text) in [
         (
-            "void!str main(): err \"as it is\"\n".to_string(),
+            "void|str main(): err \"as it is\"\n".to_string(),
             "as it is",
         ),
-        ("void!int main(): err 7\n".into(), "7"),
-        ("void![]str main(): err [\"a\"]\n".into(), "[\"a\"]"),
+        ("void|int main(): err 7\n".into(), "7"),
+        ("void|[]str main(): err [\"a\"]\n".into(), "[\"a\"]"),
         (
-            format!("{generic}void!Fail[str] main(): err {value}\n"),
+            format!("{generic}void|Fail[str] main(): err {value}\n"),
             "x [\"a\"]",
         ),
         (
-            "use std.time\n\nvoid!time.Date main(): err time.utc(0)\n".into(),
+            "use std.time\n\nvoid|time.Date main(): err time.utc(0)\n".into(),
             "1970-01-01T00:00:00Z",
         ),
         (
-            "enum E {\n\tA\n}\n\nstr E.text(): \"a line\"\n\nvoid!E main(): err A\n".into(),
+            "enum E {\n\tA\n}\n\nstr E.text(): \"a line\"\n\nvoid|E main(): err A\n".into(),
             "a line",
         ),
     ] {
@@ -111,14 +111,14 @@ fn every_kind_of_error_type_has_its_say() {
 #[test]
 fn a_type_of_a_module_brings_its_method_along() {
     let hall = "pub enum Err {\n\tNoSeat(int n)\n}\n\nstr Err.text() {\n\tswitch self {\n\tcase NoSeat(n): return words(n)\n\t}\n}\n\nstr words(int n): \"no seat {n}\"\n";
-    let main = "use hall\n\nvoid!hall.Err main(): err NoSeat(4)\n";
+    let main = "use hall\n\nvoid|hall.Err main(): err NoSeat(4)\n";
     ends_with(main, &[("hall.dif", hall)], "no seat 4");
     // the type of the program has the same name and no method
-    let own = "use hall\n\nenum Err {\n\tNoSeat(int n)\n}\n\nvoid!Err main() {\n\thall.Err other = NoSeat(1)\n\tassert(other.text() == \"no seat 1\")\n\treturn err NoSeat(4)\n}\n";
+    let own = "use hall\n\nenum Err {\n\tNoSeat(int n)\n}\n\nvoid|Err main() {\n\thall.Err other = NoSeat(1)\n\tassert(other.text() == \"no seat 1\")\n\treturn err NoSeat(4)\n}\n";
     ends_with(own, &[("hall.dif", hall)], "Err.NoSeat(4)");
     // `io` is a module of the program here, not the standard one
     let io = "pub enum IoErr {\n\tGone\n}\n\nstr IoErr.text(): \"my own\"\n";
-    let main = "use io\nuse std.fs\n\nvoid!io.IoErr main() {\n\tassert(!(fs.list(\"no-such\") ?? []).contains(\"a\"))\n\treturn err Gone\n}\n";
+    let main = "use io\nuse std.fs\n\nvoid|io.IoErr main() {\n\tassert(!(fs.list(\"no-such\") ?? []).contains(\"a\"))\n\treturn err Gone\n}\n";
     ends_with(main, &[("io.dif", io)], "my own");
 }
 
@@ -140,12 +140,12 @@ str AppErr.text() {
 
 #[test]
 fn an_error_that_holds_others_can_say_theirs() {
-    let main = format!("{NESTED}void!AppErr main(): print(try io.read_file(\"no-such\") or Io)\n");
+    let main = format!("{NESTED}void|AppErr main(): print(try io.read_file(\"no-such\") or Io)\n");
     let want = "start: no-such was not found: no such file or folder";
     ends_with(&main, &[], want);
     let many =
         "err Many([NotFound(\"a\" + \"b\"), Other(\"c\", \"d\")], {\"k\" + \"1\": [\"v\" + \"2\"]})";
-    let main = format!("{NESTED}void!AppErr main(): {many}\n");
+    let main = format!("{NESTED}void|AppErr main(): {many}\n");
     let want = "ab was not found: no such file or folder; cannot use c: d {\"k1\": [\"v2\"]}";
     ends_with(&main, &[], want);
 }
@@ -154,7 +154,7 @@ fn an_error_that_holds_others_can_say_theirs() {
 fn only_the_end_of_main_uses_the_method() {
     let lines = "\tE e = E{row: 3}\n\tprint(e)\n\tprint(\"{e} {[e]}\")\n\tprint(e.text())\n";
     let main = format!(
-        "struct E {{\n\tint row\n}}\n\n{TEXT}void!E fail(): err E{{row: 3}}\n\nvoid!E main() {{\n{lines}\tprint(fail())\n\ttry fail()\n}}\n"
+        "struct E {{\n\tint row\n}}\n\n{TEXT}void|E fail(): err E{{row: 3}}\n\nvoid|E main() {{\n{lines}\tprint(fail())\n\ttry fail()\n}}\n"
     );
     let want = "E{row: 3}\nE{row: 3} [E{row: 3}]\nrow 3 is full\nerr(E{row: 3})\n";
     let ended = (want.into(), "error: row 3 is full\n".into(), Some(1));
@@ -193,7 +193,7 @@ fn the_method_of_a_file_error_gives_the_sentence_that_ends_main() {
         "Other(\"ä\", \"a \\\"b\\\"\")",
     ];
     for error in errors {
-        let main = format!("use std.io as files\n\nvoid!files.IoErr main() {{\n\tfiles.IoErr e = {error}\n\tprint(\"error: \" + e.text())\n\treturn err e\n}}\n");
+        let main = format!("use std.io as files\n\nvoid|files.IoErr main() {{\n\tfiles.IoErr e = {error}\n\tprint(\"error: \" + e.text())\n\treturn err e\n}}\n");
         let (out, err, code) = run(&main, &[]);
         assert_eq!((&out, code), (&err, Some(1)), "{error}");
         assert!(err.len() > "error: \n".len(), "{error}");
@@ -231,7 +231,7 @@ fn messages_know_the_method_of_a_file_error() {
 /// Ends `main` with the error, whose outputs are `o`.
 fn process_error(error: &str, stderr: &str) -> String {
     let output = format!("process.Output{{stdout: \"out\", stderr: \"{stderr}\"}}");
-    format!("use std.process\n\nvoid!process.Err main() {{\n\tprocess.Output o = {output}\n\tassert(o.stdout == \"out\")\n\treturn err {error}\n}}\n")
+    format!("use std.process\n\nvoid|process.Err main() {{\n\tprocess.Output o = {output}\n\tassert(o.stdout == \"out\")\n\treturn err {error}\n}}\n")
 }
 
 #[test]
@@ -294,6 +294,6 @@ fn every_error_of_a_started_program_is_a_sentence() {
 #[test]
 fn a_started_program_that_fails_ends_main_without_its_input_and_arguments() {
     let call = "process.output([\"sh\", \"-c\", \"cat >/dev/null; echo broken >&2; exit 3\", \"key1\"], input: \"key2\")";
-    let main = format!("use std.process\n\nvoid!process.Err main(): print(try {call})\n");
+    let main = format!("use std.process\n\nvoid|process.Err main(): print(try {call})\n");
     ends_with(&main, &[], "sh ended with exit code 3: broken");
 }

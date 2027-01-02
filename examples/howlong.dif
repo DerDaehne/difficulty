@@ -7,7 +7,7 @@ use std.time
 
 const int TIMES = 10
 
-[]int!process.Err durations([]str args, int times) {
+[]int|process.Err durations([]str args, int times) {
 	[]int found = []
 	for int i in range(times) {
 		int start = time.ticks()
@@ -20,7 +20,7 @@ const int TIMES = 10
 
 str milliseconds(int ns): "{(f64(ns) / f64(1ms)).fixed(1)} ms"
 
-void!process.Err main() {
+void|process.Err main() {
 	[]str args = os.args()
 	?int times = if args.len() > 1: args[0].parse_int() else: none
 	if times != none: args = args.slice(1)

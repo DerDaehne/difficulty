@@ -80,7 +80,7 @@ void touch(mut {s}.IoErr e) {
 \te = {s}.IoErr.NotFound(\"touched\")
 }
 
-int!{s}.IoErr fail() {
+int|{s}.IoErr fail() {
 \treturn err({s}.IoErr.NotFound(\"gone\"))
 }
 
@@ -168,7 +168,7 @@ fn hints_name_the_standard_type_the_way_the_file_does() {
             "try",
             "R12.try_needs_result_fn",
             "`try` hands a failure to the caller, but this function returns nothing",
-            Some("change the return type to void!{s}.IoErr, or use ?? or switch"),
+            Some("change the return type to void|{s}.IoErr, or use ?? or switch"),
         );
         broken(
             n,
@@ -224,10 +224,10 @@ fn a_name_that_is_not_std_io_never_means_it() {
     ] {
         for body in [
             "int f(io.IoErr e) {\n\treturn 1\n}\n",
-            "int!io.IoErr f() {\n\treturn 1\n}\n",
+            "int|io.IoErr f() {\n\treturn 1\n}\n",
         ] {
-            let needle = if body.starts_with("int!") {
-                "int!"
+            let needle = if body.starts_with("int|") {
+                "int|"
             } else {
                 "io.IoErr"
             };
@@ -341,10 +341,10 @@ fn a_try_between_failure_types_names_the_enum_under_the_alias() {
     for n in &NAMINGS {
         broken(
             n,
-            "int!str g() {\n\treturn 1\n}\n\nint!{s}.IoErr f() {\n\tint x = try g()\n\treturn x\n}\n\nvoid main() {\n}\n",
+            "int|str g() {\n\treturn 1\n}\n\nint|{s}.IoErr f() {\n\tint x = try g()\n\treturn x\n}\n\nvoid main() {\n}\n",
             "try",
             "R12.try_error_mismatch",
-            "`try` gives str, but the function returns int!io.IoErr",
+            "`try` gives str, but the function returns int|io.IoErr",
             Some("translate it with a variant of {s}.IoErr that fits, for example try g() or {s}.IoErr.NotFound"),
         );
     }

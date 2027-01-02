@@ -139,7 +139,7 @@ pub enum Ty {
     Named(u32),
     /// `?T`: index of `T` in `Info::opts`.
     Opt(u32),
-    /// `T!E`: index of `(T, E)` in `Info::ress`.
+    /// `T|E`: index of `(T, E)` in `Info::ress`.
     Res(u32),
     /// `[]T`: index of `T` in `Info::lists`.
     List(u32),
@@ -405,9 +405,9 @@ pub fn main_diag(m: &Module) -> Option<Diag> {
     };
     match main {
         None => Some(Diag::new("R1.no_main", start, "no `main` function").hint(hint)),
-        Some(f) if f.ret.name != "void" && !f.ret.name.starts_with("void!") => {
+        Some(f) if f.ret.name != "void" && !f.ret.name.starts_with("void|") => {
             let msg = format!(
-                "`main` returns {}, but must return void or void!E",
+                "`main` returns {}, but must return void or void|E",
                 f.ret.name.replace("_.", "")
             );
             Some(Diag::new("R1.main_signature", f.pos, msg).hint(hint))
@@ -956,7 +956,7 @@ impl<'a> Checker<'a> {
             Ty::Opt(i) => format!("?{}", self.tn_elem(self.opts[i as usize])),
             Ty::Res(i) => {
                 let (t, e) = self.ress[i as usize];
-                format!("{}!{}", self.tn(t), self.tn(e))
+                format!("{}|{}", self.tn(t), self.tn(e))
             }
             Ty::List(i) => format!("[]{}", self.tn_elem(self.lists[i as usize])),
             Ty::Map(i) => {
@@ -975,7 +975,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// An element type: a result needs parentheses (`[](int!E)`).
+    /// An element type: a result needs parentheses (`[](int|E)`).
     fn tn_elem(&self, t: Ty) -> String {
         match t {
             Ty::Res(_) | Ty::Func(_) => format!("({})", self.tn(t)),
@@ -1021,7 +1021,7 @@ impl<'a> Checker<'a> {
         Ty::Opt(interned(&mut self.opts, &mut self.index.opts, t))
     }
 
-    /// `t!e`.
+    /// `t|e`.
     fn res(&mut self, t: Ty, e: Ty) -> Ty {
         if t == Ty::Err || e == Ty::Err {
             return Ty::Err;
@@ -1056,7 +1056,7 @@ impl<'a> Checker<'a> {
         Ty::Map(interned(&mut self.maps, &mut self.index.maps, (k, v)))
     }
 
-    /// The `T` of `?T` and `T!E`.
+    /// The `T` of `?T` and `T|E`.
     fn inner(&self, t: Ty) -> Option<Ty> {
         match t {
             Ty::Opt(i) => Some(self.opts[i as usize]),
@@ -1066,13 +1066,13 @@ impl<'a> Checker<'a> {
     }
 
     /// Does a value of type `got` fit where `want` is expected? A `T` fits `?T` and
-    /// `T!E`, and so `?T!E` (R31).
+    /// `T|E`, and so `?T|E` (R31).
     fn fits_place(&self, want: Ty, got: Ty) -> bool {
         want == got
             || (got != Ty::Void && self.inner(want).is_some_and(|w| self.fits_place(w, got)))
     }
 
-    /// Functions that end without a value: `void` and `void!E`.
+    /// Functions that end without a value: `void` and `void|E`.
     fn no_value(&self, t: Ty) -> bool {
         t == Ty::Void || self.inner(t) == Some(Ty::Void) && matches!(t, Ty::Res(_))
     }
@@ -2558,7 +2558,7 @@ impl<'a> Checker<'a> {
             }
         };
         let mut seen: Vec<(String, Pos)> = Vec::new();
-        // the first `ok` over `?T` (or `some` over `T!E`) is the one message for them all
+        // the first `ok` over `?T` (or `some` over `T|E`) is the one message for them all
         let mut mixed_up = false;
         let mut broken = false;
         for case in cases {
@@ -2908,7 +2908,7 @@ impl<'a> Checker<'a> {
         self.err("R10.case_multi_bind", pos, msg, Some(hint));
     }
 
-    /// The cases a switch over `?T`, `T!E` or `void!E` has.
+    /// The cases a switch over `?T`, `T|E` or `void|E` has.
     fn cases_of(&self, over: Ty) -> Option<String> {
         let (value, error) = match over {
             Ty::Opt(_) => (Some(self.unused_name("n")), None),
@@ -2946,7 +2946,7 @@ impl<'a> Checker<'a> {
             .unwrap_or_default()
     }
 
-    /// `ok`, `err`, `some`, `none` over `T!E` and `?T` (R10, R12).
+    /// `ok`, `err`, `some`, `none` over `T|E` and `?T` (R10, R12).
     fn result_pattern(
         &mut self,
         kind: &'static str,
@@ -2975,7 +2975,7 @@ impl<'a> Checker<'a> {
             _ => None,
         };
         let Some((ok_t, err_t)) = value else {
-            let form = if want_res { "T!E" } else { "?T" };
+            let form = if want_res { "T|E" } else { "?T" };
             let msg = format!(
                 "`{kind}` needs a switch over {form}, found {}",
                 self.tn(over)
@@ -3278,11 +3278,11 @@ impl<'a> Checker<'a> {
             ExprKind::ErrVal(_) => {
                 self.uses_2b = true;
                 let msg = format!(
-                    "`{}` has no type here: it needs a place of type T!E",
+                    "`{}` has no type here: it needs a place of type T|E",
                     flat(self.text(e))
                 );
                 let hint =
-                    "return it from a function that returns T!E, with E the type of this error";
+                    "return it from a function that returns T|E, with E the type of this error";
                 self.err("R12.err_place", e.pos, msg, Some(hint.into()));
                 (Ty::Err, Val::Runtime)
             }
@@ -3504,7 +3504,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Of the same type, or one is a `T` and the other a `?T` or `T!E` (R28).
+    /// Of the same type, or one is a `T` and the other a `?T` or `T|E` (R28).
     fn comparable(&self, a: Ty, b: Ty) -> bool {
         self.fits_place(a, b) || self.fits_place(b, a)
     }
@@ -4730,7 +4730,7 @@ impl<'a> Checker<'a> {
                 self.note_none(site);
                 match want {
                     Ty::Opt(_) | Ty::Err => (want, Val::Known),
-                    // `?T!E`: `none` is a `?T` that is not an error
+                    // `?T|E`: `none` is a `?T` that is not an error
                     Ty::Res(i) if matches!(self.ress[i as usize].0, Ty::Opt(_)) => {
                         (want, Val::Known)
                     }
@@ -4872,11 +4872,11 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// The `?T` or `T!E` in `try x` and `x ?? y`, where its `T` stands at `place`: the place
+    /// The `?T` or `T|E` in `try x` and `x ?? y`, where its `T` stands at `place`: the place
     /// tells the type parameters of a generic call as it would for the call alone (R27).
     fn operand(&mut self, x: &'a Expr, around: Option<&Expr>, place: Ty) -> Ty {
         self.note_opened(x, around);
-        // behind the `:` of a `void!E` function stands a statement, which has no place
+        // behind the `:` of a `void|E` function stands a statement, which has no place
         self.place_ty = if place == Ty::Void { Ty::Err } else { place };
         self.rvalue(x).0
     }
@@ -4898,7 +4898,7 @@ impl<'a> Checker<'a> {
                 return (Ty::Err, Val::Runtime);
             }
             _ => {
-                let msg = format!("`??` needs a ?T or T!E on the left, found {}", self.tn(lt));
+                let msg = format!("`??` needs a ?T or T|E on the left, found {}", self.tn(lt));
                 let hint = "remove the ?? and its default".to_string();
                 self.err("R12.coalesce_left", opos, msg, Some(hint));
                 self.rvalue(r);
@@ -4925,7 +4925,7 @@ impl<'a> Checker<'a> {
 
     /// The `or` part of `try x or …` for a function whose error type is `f` (R12): a
     /// value of type `f`, or the short form `F.V` of a variant that holds exactly the
-    /// cause of a `T!E`.
+    /// cause of a `T|E`.
     fn try_or(&mut self, o: &'a TryOr, xt: Ty, f: Ty) {
         let cause = match xt {
             Ty::Res(i) => Some(self.ress[i as usize].1),
@@ -5020,7 +5020,7 @@ impl<'a> Checker<'a> {
         let Some(value) = self.inner(xt) else {
             if xt != Ty::Err {
                 let msg = format!(
-                    "`try` needs a result of type T!E or ?T, found {}",
+                    "`try` needs a result of type T|E or ?T, found {}",
                     self.tn(xt)
                 );
                 self.err("R12.try_operand", e.pos, msg, Some("remove try".into()));
@@ -5093,7 +5093,7 @@ impl<'a> Checker<'a> {
                             format!("remove the or part, or return {}", self.code_ty(t))
                         }
                         Ty::Func(_) => "remove the or part".to_string(),
-                        t => format!("remove the or part, or return {}!F", self.code_ty(t)),
+                        t => format!("remove the or part, or return {}|F", self.code_ty(t)),
                     };
                     self.err("R12.or_needs_result_fn", o.pos, msg, Some(hint));
                     return (Ty::Err, Val::Runtime);
@@ -5485,7 +5485,7 @@ fn format_methods(spec: &str, t: Ty) -> Option<String> {
     Some(format!("{out}.pad_{side}({w})"))
 }
 
-/// `ok` or `err` over `?T`, `some` or `none` over `T!E`.
+/// `ok` or `err` over `?T`, `some` or `none` over `T|E`.
 fn of_the_other_form(pat: &Pattern, over: Ty) -> bool {
     let (Pattern::Result { kind, .. } | Pattern::Inside { kind, .. }) = pat else {
         return false;

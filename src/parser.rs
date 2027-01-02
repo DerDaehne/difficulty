@@ -94,6 +94,8 @@ pub(crate) enum Mark {
     Returned,
     /// The `return` of a case in such a `switch`.
     NeedlessReturn,
+    /// The `|` of a type `T|E`, which has no spaces around it.
+    ErrorSign,
 }
 
 impl Mark {
@@ -269,7 +271,7 @@ fn type_params(words: &[&Tok]) -> Vec<String> {
     let Some(close) = words.iter().position(|t| **t == Tok::Op("]")) else {
         return Vec::new();
     };
-    // without a name before it, `[N](int!str)` is a type
+    // without a name before it, `[N](int|str)` is a type
     let named = matches!(words.get(open.wrapping_sub(1)), Some(Tok::Ident(_)));
     if !named || close < open || words.get(close + 1) != Some(&&Tok::Op("(")) {
         return Vec::new();
@@ -307,6 +309,8 @@ struct Forms {
     lengths: usize,
     /// A `[]` suffix behind `?` or a map value: it may belong inside or outside.
     ambiguous: bool,
+    /// The signs that stand for the `|` of `T|E`, each with its end.
+    signs: Vec<(Pos, u32)>,
 }
 
 impl Forms {
@@ -903,7 +907,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Number of tokens of a type written here (`T`, `?T`, `T!E`, `[]T`, `[N]T`,
+    /// Number of tokens of a type written here (`T`, `?T`, `T|E`, `[]T`, `[N]T`,
     /// `map[K]V`, …), 0 if none. Only looks; `type_ref` reads (and reports malformed types).
     fn type_len(&self) -> usize {
         self.type_end(0).unwrap_or(0)
@@ -925,13 +929,50 @@ impl<'a> Parser<'a> {
         } else {
             self.value_end(k)?
         };
-        while *self.peek_n(k) == Tok::Op("!") {
+        while self.error_sign_at(k, start) {
             match self.base_end(k + 1) {
                 Some(e) => k = e,
                 None => break,
             }
         }
         Some(self.fn_type_end(k, inner).unwrap_or(k))
+    }
+
+    /// Does the `|` of a type `T|E` stand at `k`, or a sign somebody may write for it, where the
+    /// type starts at `start`? `a || b` joins two conditions unless `a` is the name of a type.
+    fn error_sign_at(&self, k: usize, start: usize) -> bool {
+        match self.peek_n(k) {
+            Tok::Op("|" | "!") => true,
+            Tok::Op("||") => self.type_at(start),
+            _ => false,
+        }
+    }
+
+    /// Is the `T|E` at `start`, whose tokens end at `end`, a calculation in the place of a value?
+    /// A type is no operand, so the name of a type on either side decides.
+    fn is_bit_or(&self, start: usize, end: usize) -> bool {
+        let mut depth = 0;
+        for k in start..end {
+            match self.peek_n(k) {
+                Tok::Op("[" | "(") => depth += 1,
+                Tok::Op("]" | ")") => depth -= 1,
+                Tok::Op("|") if depth == 0 => {
+                    return !self.names_type(start) && !self.names_type(k + 1);
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+
+    /// `type_at`, where a small letter behind the name of a module is no type: `bits.mask`.
+    fn names_type(&self, k: usize) -> bool {
+        match (self.peek_n(k), self.peek_n(k + 2)) {
+            (Tok::Ident(m), Tok::Ident(n)) if self.modules.contains(m) && self.qualified_at(k) => {
+                could_be_variant(n)
+            }
+            _ => self.type_at(k),
+        }
     }
 
     /// The end of a function type `(T1, mut T2)` after its return type that is followed by a
@@ -1018,7 +1059,7 @@ impl<'a> Parser<'a> {
             return None;
         }
         let name_only = e == j + 1 && !self.type_at(j);
-        // `[N](int!Err)`: no name follows a `(`, but a `const` in brackets is a length
+        // `[N](int|Err)`: no name follows a `(`, but a `const` in brackets is a length
         let const_length = name_only
             && matches!(self.peek_n(j), Tok::Ident(n) if self.consts.contains(n))
             && *self.peek_n(e + 1) == Tok::Op("(");
@@ -1093,7 +1134,7 @@ impl<'a> Parser<'a> {
             j += width;
         }
         let follows =
-            self.name_at(j) || matches!(self.peek_n(j), Tok::Op("," | ")" | "]" | "*" | "!"));
+            self.name_at(j) || matches!(self.peek_n(j), Tok::Op("," | ")" | "]" | "*" | "|" | "!"));
         (j > from && follows).then_some(j)
     }
 
@@ -1610,7 +1651,7 @@ impl<'a> Parser<'a> {
         self.skip_block();
     }
 
-    /// A type: `T`, `?T`, `T!E`, `[]T`, `[N]T`, `map[K]V`, `[](T!E)`; the text of the
+    /// A type: `T`, `?T`, `T|E`, `[]T`, `[N]T`, `map[K]V`, `[](T|E)`; the text of the
     /// type without spaces is its name.
     fn type_ref(&mut self) -> TypeRef {
         let p = self.pos();
@@ -1630,14 +1671,14 @@ impl<'a> Parser<'a> {
         if !(declaring && self.length_counts_value(first, &name)) {
             self.keep_length();
         }
-        self.report_forms(&name, (first, before), p);
+        self.report_forms(&name, (first, before), p, nested);
         if nested {
-            let hint = "a type has at most one ? and one !E".to_string();
+            let hint = "a type has at most one ? and one |E".to_string();
             self.err(
                 "S1.type_nested",
                 p,
                 format!(
-                    "`{}` has a `?` or `!E` too many",
+                    "`{}` has a `?` or `|E` too many",
                     flat(self.text(p.offset, self.last_end))
                 ),
                 Some(hint),
@@ -1676,8 +1717,12 @@ impl<'a> Parser<'a> {
     }
 
     /// The one message for the foreign forms of the type written from `p`, whose name is `name`.
-    fn report_forms(&mut self, name: &str, start: (usize, u32), p: Pos) {
+    /// One that is `nested` gets its own message.
+    fn report_forms(&mut self, name: &str, start: (usize, u32), p: Pos, nested: bool) {
         let forms = std::mem::take(&mut self.forms);
+        if forms.at.is_none() && !nested {
+            self.report_error_signs(&forms.signs, name, p);
+        }
         let at = match (forms.at, forms.array) {
             (_, Some((array, false))) => return self.report(array),
             (None, Some((array, true))) => return self.report(array),
@@ -1709,6 +1754,26 @@ impl<'a> Parser<'a> {
             d = d.fix(p.offset, self.last_end, text);
         }
         self.report(d);
+    }
+
+    /// One message for all `signs` of the type `name` at `p`; its fix leaves what stands between
+    /// them as it is.
+    fn report_error_signs(&mut self, signs: &[(Pos, u32)], name: &str, p: Pos) {
+        let (Some(&(first, _)), Some(&(_, end))) = (signs.first(), signs.last()) else {
+            return;
+        };
+        let mut fixed = String::new();
+        let mut at = first.offset;
+        for (sign, behind) in signs {
+            fixed.push_str(self.text(at, sign.offset));
+            fixed.push('|');
+            at = *behind;
+        }
+        let name = name.replace(',', ", ");
+        let written = flat(self.text(p.offset, self.last_end));
+        let msg = format!("a type with an error is written `{name}`, not `{written}`");
+        let d = Diag::new("R12.error_sign", first, msg).hint(name);
+        self.emit(d.fix(first.offset, end, fixed));
     }
 
     /// `text` to put in front of `end`, with a space where it would run into the next word.
@@ -1755,15 +1820,21 @@ impl<'a> Parser<'a> {
             return false;
         }
         let mut errs = 0;
-        while self.is_op("!") {
+        while matches!(self.peek(), Tok::Op("|" | "!" | "||")) {
             let at = self.pos();
+            let is_bar = self.is_op("|");
             self.bump();
+            if is_bar {
+                self.mark(at, Mark::ErrorSign);
+            } else {
+                self.forms.signs.push((at, self.last_end));
+            }
             if !matches!(self.peek(), Tok::Ident(_) | Tok::Kw("void") | Tok::Op("[")) {
                 let msg = format!(
-                    "expected the error type after `!`, found {}",
+                    "expected the error type after `|`, found {}",
                     describe(self.peek())
                 );
-                let hint = "name the type of the error, for example int!str";
+                let hint = "name the type of the error, for example int|str";
                 self.err("S1.expected_error_type", at, msg, Some(hint.into()));
                 return false;
             }
@@ -1773,7 +1844,7 @@ impl<'a> Parser<'a> {
                 return false;
             }
             if errs == 1 {
-                name.push('!');
+                name.push('|');
                 name.push_str(&e);
             } else {
                 *nested = true;
@@ -2264,11 +2335,11 @@ impl<'a> Parser<'a> {
             if !self.type_within(&mut inner, nested) || !self.close(open, ")") {
                 return false;
             }
-            if !inner.contains(['!', '(']) {
+            if !inner.contains(['|', '(']) {
                 self.mark(open, Mark::Parens);
             }
-            // only `!E` needs the parentheses; `[](?int)` is `[]?int`
-            if inner.contains('!') || inner.contains('(') {
+            // only `|E` needs the parentheses; `[](?int)` is `[]?int`
+            if inner.contains('|') || inner.contains('(') {
                 inner = format!("({inner})");
             }
             name.push_str(&inner);
@@ -5161,7 +5232,15 @@ impl<'a> Parser<'a> {
         while *self.peek_n(k) == Tok::Op(".") && matches!(self.peek_n(k + 1), Tok::Ident(_)) {
             k += 2;
         }
-        let ends = !matches!(self.peek_n(k), Tok::Ident(_) | Tok::Op("[" | "!"));
+        let type_and_name = || {
+            let end = self.type_end(0);
+            end.is_some_and(|e| matches!(self.peek_n(e), Tok::Ident(_)))
+        };
+        let ends = match self.peek_n(k) {
+            Tok::Ident(_) | Tok::Op("[" | "!") => false,
+            Tok::Op("|") => !type_and_name(),
+            _ => true,
+        };
         ends && (k > 1 || could_be_variant(first))
     }
 
@@ -5435,11 +5514,11 @@ pub(crate) fn grouped(text: &str) -> bool {
     text.starts_with('(') && closing(text, '(', ')') + 1 == text.len()
 }
 
-/// The name of a type as a list element: `!E` and a function type need parentheses there,
+/// The name of a type as a list element: `|E` and a function type need parentheses there,
 /// unless they already stand in some.
 fn element_name(name: String) -> String {
     let rest = unwrapped(&name);
-    if rest.contains(['!', '(']) && !grouped(rest) {
+    if rest.contains(['|', '(']) && !grouped(rest) {
         format!("({name})")
     } else {
         name
@@ -5606,7 +5685,7 @@ impl<'a> Parser<'a> {
             Tok::Op("?" | "[") | Tok::Ident(_) | Tok::Kw("void") => self.type_end(0)?,
             _ => return None,
         };
-        if *self.peek_n(k) != Tok::Op("(") {
+        if *self.peek_n(k) != Tok::Op("(") || self.is_bit_or(0, k) {
             return None;
         }
         let empty = *self.peek_n(k + 1) == Tok::Op(")");

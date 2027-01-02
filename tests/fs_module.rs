@@ -17,7 +17,7 @@ const PROGRAM: &str = r#"use std.fs
 use std.io
 use std.os
 
-void!io.IoErr act([]str args) {
+void|io.IoErr act([]str args) {
 	switch args[0] {
 	case "list": print(try fs.list(args[1]))
 	case "info": print(try fs.info(args[1]))
@@ -39,7 +39,7 @@ void nul(str path) {
 	print(fs.rename(path, path))
 }
 
-void!io.IoErr main(): try act(os.args())
+void|io.IoErr main(): try act(os.args())
 "#;
 
 fn program() -> &'static Path {

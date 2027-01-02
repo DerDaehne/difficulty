@@ -66,7 +66,7 @@ fn pub_before_a_field_a_variant_or_a_payload_is_reported_at_each_word() {
 fn pub_before_a_method_is_reported_whatever_its_receiver_and_return_type() {
     for head in [
         "int P.get()",
-        "int!str P.get()",
+        "int|str P.get()",
         "[]int P.get()",
         "void P.set(mut self)",
     ] {
@@ -279,7 +279,7 @@ fn a_surplus_or_lost_brace_keeps_the_pub_of_a_generic_return_type() {
 }
 
 /// Every form `pub` stands before, generic return types included.
-const EVERY_PUB_FORM: &str = "pub struct P {\n\tint x\n}\n\npub struct Maybe[T] {\n\tbool has\n\tT v\n}\n\npub enum E {\n\tA(int n),\n\tB\n}\n\npub enum Opt[T] {\n\tSome(T v),\n\tNone\n}\n\npub const []int L = [1, 2]\n\npub int f(int x) {\n\treturn (x + 1) * 2\n}\n\npub T g[T](T x) {\n\treturn x\n}\n\npub Maybe[T] wrap[T](T x) {\n\treturn Maybe{has: true, v: x}\n}\n\npub Maybe[int] three() {\n\treturn wrap(3)\n}\n\npub []int list() {\n\treturn [L[0]]\n}\n\npub map[str]int table() {\n\treturn {\"a\": 1}\n}\n\npub int!str may() {\n\treturn 1\n}\n\nint P.get() {\n\treturn self.x\n}\n";
+const EVERY_PUB_FORM: &str = "pub struct P {\n\tint x\n}\n\npub struct Maybe[T] {\n\tbool has\n\tT v\n}\n\npub enum E {\n\tA(int n),\n\tB\n}\n\npub enum Opt[T] {\n\tSome(T v),\n\tNone\n}\n\npub const []int L = [1, 2]\n\npub int f(int x) {\n\treturn (x + 1) * 2\n}\n\npub T g[T](T x) {\n\treturn x\n}\n\npub Maybe[T] wrap[T](T x) {\n\treturn Maybe{has: true, v: x}\n}\n\npub Maybe[int] three() {\n\treturn wrap(3)\n}\n\npub []int list() {\n\treturn [L[0]]\n}\n\npub map[str]int table() {\n\treturn {\"a\": 1}\n}\n\npub int|str may() {\n\treturn 1\n}\n\nint P.get() {\n\treturn self.x\n}\n";
 
 /// Each bracket of each file deleted once and doubled once.
 #[test]

@@ -26,13 +26,13 @@ Bag rename(Bag b, str label) {
 
 Cons push_front(Cons c, int n): Link(n, c)
 
-int!Fail check([]int xs, int n) {
+int|Fail check([]int xs, int n) {
 	if n % 2 == 1: return err Odd(n)
 	return xs.len() + n
 }
 
 // the last use is before `try`: the list moves into the call, the failure releases the rest
-int!Fail before_try([]int xs, int n) {
+int|Fail before_try([]int xs, int n) {
 	[]int ys = xs
 	int a = try check(xs, n)
 	return a + ys.len()

@@ -5,10 +5,10 @@ enum AgeErr {
 
 struct Box {
 	?int v
-	str!AgeErr r
+	str|AgeErr r
 }
 
-int!AgeErr check_age(int n) {
+int|AgeErr check_age(int n) {
 	if n < 0: return err Negative
 	return n
 }
@@ -18,7 +18,7 @@ int!AgeErr check_age(int n) {
 	return n / 2
 }
 
-void!AgeErr book(int n) {
+void|AgeErr book(int n) {
 	if n > 5: return err TooOld(n)
 	print("booked {n}")
 }
@@ -28,19 +28,19 @@ void!AgeErr book(int n) {
 	return h + 1
 }
 
-int!AgeErr twice(int n): try check_age(n) * 2
+int|AgeErr twice(int n): try check_age(n) * 2
 
-void!AgeErr run() {
+void|AgeErr run() {
 	try book(3)
 	int a = try check_age(4)
 	print(a)
 }
 
-void!AgeErr main() {
+void|AgeErr main() {
 	?int x = 4
-	int!AgeErr r = 3
+	int|AgeErr r = 3
 	?int y = none
-	int!AgeErr e = err Negative
+	int|AgeErr e = err Negative
 	print(x == 4)
 	print(x == none)
 	print(r == err Negative)

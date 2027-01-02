@@ -14,7 +14,7 @@ mod dif_command;
 const PROGRAM: &str = r#"use std.io
 use std.os
 
-void!io.IoErr main() {
+void|io.IoErr main() {
 	[]str args = os.args()
 	if args[0] == "cache" {
 		print(try os.cache_dir(args[1]))
@@ -223,7 +223,7 @@ fn test_programs_that_ask_at_the_same_time_all_get_the_folder() {
 #[test]
 fn test_error_of_os_is_the_io_error_in_every_file_of_the_program() {
     let folder = "pub str folder(str app) {\n\treturn os.cache_dir(app) ?? \"none\"\n}\n";
-    let main = "\nstr!io.IoErr missing() {\n\treturn try os.cache_dir(\"\")\n}\n\nvoid main() {\n\tprint(folders.folder(\"\"))\n\tprint(missing())\n\tprint(missing() == os.cache_dir(\"\"))\n}\n";
+    let main = "\nstr|io.IoErr missing() {\n\treturn try os.cache_dir(\"\")\n}\n\nvoid main() {\n\tprint(folders.folder(\"\"))\n\tprint(missing())\n\tprint(missing() == os.cache_dir(\"\"))\n}\n";
     for (k, uses) in [
         "use folders\nuse std.io\nuse std.os\n",
         "use std.os\nuse std.io\nuse folders\n",

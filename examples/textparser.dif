@@ -35,7 +35,7 @@ case EmptyKey(line): "line {line}: the key is empty"
 case BadValue(line, text): "line {line}: cannot read `{text}` as int, bool or quoted text"
 }
 
-Value!ParseErr parse_value(int line, str text) {
+Value|ParseErr parse_value(int line, str text) {
 	if text == "true": return Flag(true)
 	if text == "false": return Flag(false)
 	if text.len() >= 2 && text.starts_with("\"") && text.ends_with("\"") {
@@ -46,7 +46,7 @@ Value!ParseErr parse_value(int line, str text) {
 }
 
 // `line` is not blank and not a comment.
-Entry!ParseErr parse_entry(int no, str line) {
+Entry|ParseErr parse_entry(int no, str line) {
 	[]str parts = try line.split_once("=") or NoEquals(no)
 	str key = parts[0].trim()
 	if key == "": return err EmptyKey(no)
@@ -54,7 +54,7 @@ Entry!ParseErr parse_entry(int no, str line) {
 	return Entry{key, value}
 }
 
-void!io.IoErr main() {
+void|io.IoErr main() {
 	[]Entry entries = []
 	[]str errors = []
 	int no = 0
@@ -83,7 +83,7 @@ test "values" {
 }
 
 test "entries" {
-	Entry!ParseErr want = Entry{key: "port", value: Int(80)}
+	Entry|ParseErr want = Entry{key: "port", value: Int(80)}
 	assert(parse_entry(1, "port = 80") == want)
 	assert(parse_entry(2, "port 80") == err NoEquals(2))
 	assert(parse_entry(4, " = 1") == err EmptyKey(4))

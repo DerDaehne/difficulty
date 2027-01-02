@@ -5,7 +5,7 @@ use net.http as h
 // Doc of LIMIT.
 const int LIMIT = -5
 
-const map[str][](int!str) TABLE = {}
+const map[str][](int|str) TABLE = {}
 
 pub struct Pair[A, ordered B] {
 	A first
@@ -24,7 +24,7 @@ int Pair[A, B].size(mut self, int(int) f) {
 	return f(1)
 }
 
-int!io.IoErr read([]?int xs, mut map[str]int m) {
+int|io.IoErr read([]?int xs, mut map[str]int m) {
 	int x = xs.len() + LIMIT * (-3) -
 		~2
 	x += try h.get(m["a"], mut m) or io.IoErr.NotFound("p")

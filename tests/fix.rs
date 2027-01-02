@@ -48,7 +48,7 @@ fn rounds_until_stable() {
 #[test]
 fn a_fix_in_the_head_of_a_loop_over_a_result_keeps_the_loop() {
     let with = |or: &str| {
-        format!("enum E {{ Bad }}\nenum F {{ Far(E cause) }}\n\n[]str!E names() {{ return [\"a\"] }}\n\nvoid!F main() {{\n\tfor str s in try names() or {or} {{ print(s) }}\n}}\n")
+        format!("enum E {{ Bad }}\nenum F {{ Far(E cause) }}\n\n[]str|E names() {{ return [\"a\"] }}\n\nvoid|F main() {{\n\tfor str s in try names() or {or} {{ print(s) }}\n}}\n")
     };
     let (out, diags, n) = dif::fix_source("main.dif", &with("err(E e): F.Far(e)"), false);
     assert_eq!((out, n), (with("F.Far"), 1));
@@ -737,6 +737,11 @@ int twice(int n, int by = 2) {
 	return n * by
 }
 
+int!str half(int n) { // int!str
+	if n % 2 == 1: return err \"odd\"
+	return n / 2
+}
+
 void positive(int n): assert(n > 0)
 
 test \"old\" {
@@ -747,6 +752,8 @@ test \"old\" {
 	[]int ys = [1, 2].map(int(int y) { return y * x })
 	expect(ys == [5, top]) // both
 	expect(twice(2, 3) == 6)
+	[](int!str) halves = [half(4), err \"odd\"]
+	expect(halves == [2, half(1)]) // int!str
 	?int found = some(x)
 	expect(found == some 5) // found
 	expect_panic(\"assertion failed\") {
@@ -764,6 +771,11 @@ int twice(int n, int by = 2) {
 	return n * by
 }
 
+int|str half(int n) { // int!str
+	if n % 2 == 1: return err \"odd\"
+	return n / 2
+}
+
 void positive(int n): assert(n > 0)
 
 test \"old\" {
@@ -774,6 +786,8 @@ test \"old\" {
 	[]int ys = [1, 2].map(int y { return y * x })
 	assert(ys == [5, top]) // both
 	assert(twice(2, by: 3) == 6)
+	[](int|str) halves = [half(4), err \"odd\"]
+	assert(halves == [2, half(1)]) // int!str
 	?int found = x
 	assert(found == 5) // found
 	assert_panic(\"assertion failed\", () {
@@ -797,6 +811,21 @@ test \"head\" {
         (out.as_str(), code),
         ("test result: 2 passed, 0 failed\n", 0)
     );
+}
+
+#[test]
+fn a_run_over_a_folder_changes_the_error_sign_in_every_file() {
+    let d = Dir::new("error-sign");
+    let lib = "pub int!str half(int n) { // int!str\n\tif n == 1: return err \"odd!\"\n\treturn n / 2\n}\n";
+    let main = "use lib\n\nvoid main() {\n\tint!str r = lib.half(1)\n\tprint(r)\n}\n";
+    d.file("lib.dif", lib.as_bytes());
+    d.file("main.dif", main.as_bytes());
+    let (_, err, code) = d.dif(&["fix", "."]);
+    assert_eq!((err.as_str(), code), ("", 0));
+    for (name, old) in [("lib.dif", lib), ("main.dif", main)] {
+        let new = old.replacen("int!str", "int|str", 1);
+        assert_eq!(String::from_utf8_lossy(&d.read(name)), new);
+    }
 }
 
 /// `dif fix` turns the wrapping operators into methods, the result runs like the old program
@@ -891,7 +920,7 @@ fn said(src: &str) -> Vec<String> {
 
 /// Every kind of pattern with types: variants of a plain and a generic `enum`, `some`, `ok` and
 /// `err`, all typed and mixed, a wrong type, and one in a generic function.
-const TYPED: &str = "enum Shape {\n\tRect(int w, int h)\n\tDot\n}\n\nenum Tree[T] {\n\tLeaf\n\tNode(T value, Tree[T] left, Tree[T] right)\n}\n\nint area(Shape s) {\n\tswitch s {\n\tcase Shape.Rect(int w, int h):\n\t\treturn w * h\n\tcase Shape.Dot:\n\t\treturn 0\n\t}\n}\n\nint width(Shape s) {\n\tswitch s {\n\tcase Shape.Rect(w, str h):\n\t\treturn w + h - h\n\tcase Shape.Dot:\n\t\treturn 0\n\t}\n}\n\nint sum(Tree[int] t) {\n\tswitch t {\n\tcase Tree.Leaf:\n\t\treturn 0\n\tcase Tree.Node(int v, _, Tree[int] r):\n\t\treturn v + sum(r)\n\t}\n}\n\nvoid show[T](?T o) {\n\tswitch o {\n\tcase some(T v):\n\t\tprint(\"{v}\")\n\tcase none:\n\t\tprint(0)\n\t}\n}\n\nvoid main() {\n\tprint(area(Shape.Rect(2, 3)) + width(Shape.Dot) + sum(Tree.Leaf))\n\tshow(\"42\".parse_int())\n\tshow(\"a\")\n\tswitch \"42\".parse_int() {\n\tcase some(str n):\n\t\tprint(n + 1)\n\tcase none:\n\t\tprint(0)\n\t}\n\tint!str r = err(\"bad\")\n\tswitch r {\n\tcase ok(int // the value\n\t):\n\tcase err(str e): // why\n\t\tprint(e)\n\t}\n}\n";
+const TYPED: &str = "enum Shape {\n\tRect(int w, int h)\n\tDot\n}\n\nenum Tree[T] {\n\tLeaf\n\tNode(T value, Tree[T] left, Tree[T] right)\n}\n\nint area(Shape s) {\n\tswitch s {\n\tcase Shape.Rect(int w, int h):\n\t\treturn w * h\n\tcase Shape.Dot:\n\t\treturn 0\n\t}\n}\n\nint width(Shape s) {\n\tswitch s {\n\tcase Shape.Rect(w, str h):\n\t\treturn w + h - h\n\tcase Shape.Dot:\n\t\treturn 0\n\t}\n}\n\nint sum(Tree[int] t) {\n\tswitch t {\n\tcase Tree.Leaf:\n\t\treturn 0\n\tcase Tree.Node(int v, _, Tree[int] r):\n\t\treturn v + sum(r)\n\t}\n}\n\nvoid show[T](?T o) {\n\tswitch o {\n\tcase some(T v):\n\t\tprint(\"{v}\")\n\tcase none:\n\t\tprint(0)\n\t}\n}\n\nvoid main() {\n\tprint(area(Shape.Rect(2, 3)) + width(Shape.Dot) + sum(Tree.Leaf))\n\tshow(\"42\".parse_int())\n\tshow(\"a\")\n\tswitch \"42\".parse_int() {\n\tcase some(str n):\n\t\tprint(n + 1)\n\tcase none:\n\t\tprint(0)\n\t}\n\tint|str r = err(\"bad\")\n\tswitch r {\n\tcase ok(int // the value\n\t):\n\tcase err(str e): // why\n\t\tprint(e)\n\t}\n}\n";
 
 #[test]
 fn test_a_pattern_with_types_is_one_error_at_its_first_type() {
@@ -1005,7 +1034,7 @@ const OLD_LITERALS: &str = r#"struct Item {
 	int amount
 }
 
-void!str twice(void!str(int) f, int n) {
+void|str twice(void|str(int) f, int n) {
 	try f(n)
 	try f(n + 1)
 }
@@ -1022,7 +1051,7 @@ void main() {
 	print(items.map(int(Item a) { return [1, 2].map(int(int x) { return x * a.amount }).len() }))
 	each([1, 2], void(int x) { print(x) })
 	print(call(int() { return 41 }))
-	switch twice(void!str(int n) {
+	switch twice(void|str(int n) {
 		if n > 2 { return err("big") }
 		print(n)
 	}, 1) {
@@ -1050,7 +1079,7 @@ const HEADS: [(&str, &str); 9] = [
     ("map(int(int x) {", "map(int x {"),
     ("void(int x) {", "int x {"),
     ("int() {", "() {"),
-    ("twice(void!str(int n) {", "twice(int n {"),
+    ("twice(void|str(int n) {", "twice(int n {"),
     ("= void(mut Item a) {", "= mut Item a {"),
     ("map(f64(int x) {", "map(int x {"),
 ];
@@ -1106,7 +1135,7 @@ fn a_return_type_that_nothing_else_tells_is_an_error_without_a_fix() {
             "map[str]?int(int x) { return {\"a\": 1, \"b\": none} }",
             "int x: {\"a\": 1, \"b\": none}",
         ),
-        ("int!str(int x) { return x }", "int x: x"),
+        ("int|str(int x) { return x }", "int x: x"),
     ] {
         let src = format!("void main() {{\n\tprint([1].map({literal}))\n}}\n");
         let (out, left, n) = dif::fix_source("main.dif", &src, true);

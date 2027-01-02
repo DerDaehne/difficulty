@@ -53,7 +53,7 @@ struct Names {
 void main() {
 	Types types = cli.options()
 	Order order = cli.options()
-	Names!cli.Err names = cli.parse([])
+	Names|cli.Err names = cli.parse([])
 	Command command = cli.options()
 	int number = cli.options()
 	process.Output output = cli.options()

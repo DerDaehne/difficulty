@@ -28,7 +28,7 @@ void main() {
 
 	// result types from the literal
 	print(words.map(str w: w.parse_int()))
-	[](int!str) failed = words.map(str w: err w)
+	[](int|str) failed = words.map(str w: err w)
 	print(failed.len())
 
 	// captures are copies

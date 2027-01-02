@@ -70,21 +70,21 @@ Doc same_doc(int n) {
 	return d
 }
 
-str!Err check(str s) {
+str|Err check(str s) {
 	if s.len() > 3: return err Bad("long {s}")
 	return "{s}!"
 }
 
 str join(str a, []str b, str c): "{a}{b}{c}"
 
-str!Err middle(str s) {
+str|Err middle(str s) {
 	[]str xs = [s]
 	defer done_list(xs)
 	defer print(try check("ok"))
 	return join("{s}-", [s, "{s}+"], try check(s))
 }
 
-str!Err wrapped(str s) {
+str|Err wrapped(str s) {
 	Tree t = Node(Leaf, s, Leaf)
 	defer done_tree(t)
 	return join("{s}-", ["{s}+"], try check(s) or Err.Tree(t))

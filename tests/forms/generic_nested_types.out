@@ -76,7 +76,7 @@ true
 true
 true
 true
--- int!str
+-- int|str
 some(ok(4))
 none
 some(ok(4))
@@ -115,7 +115,7 @@ true
 true
 true
 true
--- int!str err
+-- int|str err
 some(err("e"))
 none
 some(err("e"))

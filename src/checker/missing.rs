@@ -1,4 +1,4 @@
-//! Hints where a value may be missing (`?T`, `T!E`) and a `T` is needed (R8, R9, R31).
+//! Hints where a value may be missing (`?T`, `T|E`) and a `T` is needed (R8, R9, R31).
 
 use super::{Checker, Ty, Val};
 use crate::ast::{Expr, ExprKind};
@@ -96,7 +96,7 @@ impl<'a> Checker<'a> {
     }
 
     /// The hint for a value `e` of type `got` where `want` is needed: a plain type, or a `?T`
-    /// for a `T!E`.
+    /// for a `T|E`.
     pub(super) fn missing_value(&self, want: Ty, got: Ty, e: &Expr) -> Option<String> {
         let inner = self.inner(got)?;
         let takes_value =
@@ -128,7 +128,7 @@ impl<'a> Checker<'a> {
         self.switch_over(t)
     }
 
-    /// The hint to take a `T!E` apart; a `void!E` has no value to look at.
+    /// The hint to take a `T|E` apart; a `void|E` has no value to look at.
     pub(super) fn switch_over(&self, t: Ty) -> Option<String> {
         let name = self.tn(t);
         let article = if name.starts_with(['a', 'e', 'i', 'o', 'u']) {

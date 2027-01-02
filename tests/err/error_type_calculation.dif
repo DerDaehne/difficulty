@@ -1,0 +1,6 @@
+// expect: error[S4] 5:2
+void main() {
+	int a = 1
+	int b = 2
+	a | b
+}

@@ -63,15 +63,15 @@ fn test_a_declaration_is_offered_the_type_that_takes_every_branch() {
     // the declared type, the two branches, the type the hints name, how many of them there are
     let cases = [
         ("int", "3", "none", "?int", 1),
-        ("int", "3", "err(E.Neg)", "int!E", 1),
+        ("int", "3", "err(E.Neg)", "int|E", 1),
         ("int", "some(3)", "none", "?int", 2),
-        ("int", "none", "err(E.Neg)", "?int!E", 2),
-        ("int", "some(3)", "err(E.Neg)", "?int!E", 2),
-        ("?int", "none", "err(E.Neg)", "?int!E", 1),
-        ("?int", "some(3)", "err(E.Neg)", "?int!E", 1),
-        ("?int", "3", "err(E.Neg)", "int!E", 1),
-        ("int!E", "err(E.Neg)", "none", "?int!E", 1),
-        ("int!E", "3", "none", "?int", 1),
+        ("int", "none", "err(E.Neg)", "?int|E", 2),
+        ("int", "some(3)", "err(E.Neg)", "?int|E", 2),
+        ("?int", "none", "err(E.Neg)", "?int|E", 1),
+        ("?int", "some(3)", "err(E.Neg)", "?int|E", 1),
+        ("?int", "3", "err(E.Neg)", "int|E", 1),
+        ("int|E", "err(E.Neg)", "none", "?int|E", 1),
+        ("int|E", "3", "none", "?int", 1),
     ];
     for (ty, a, b, better, count) in cases {
         for (a, b) in [(a, b), (b, a)] {
@@ -97,7 +97,7 @@ fn test_two_error_types_offer_no_declaration() {
 fn test_a_declaration_inside_a_branch_has_its_own_hint() {
     let block = "\n\t\tint y = err(E.Neg)\n\t\tprint(y)\n\t\t3\n\t";
     let inner =
-        "err(E.Neg) | R8.type_mismatch | expected int, found err(…) | declare it as int!E y";
+        "err(E.Neg) | R8.type_mismatch | expected int, found err(…) | declare it as int|E y";
     let outer = "none | R8.type_mismatch | expected int, found none | declare it as ?int x";
     let got = declared("int", &format!("if c {{{block}}} else {{ none }}"));
     assert_eq!(got, [inner, outer]);
@@ -112,20 +112,20 @@ fn test_a_return_is_offered_the_type_that_takes_every_branch() {
             "{ret} f(int n) {{\n\treturn if n > 1 {{ none }} else if n > 0 {{ err(\"x\") }} else {{ n }}\n}}\n\nvoid main() {{\n\tprint(f(1))\n}}\n"
         )
     };
-    let hint = "change the return type of `f` to ?int!str";
+    let hint = "change the return type of `f` to ?int|str";
     let want = [
         format!("none | R8.type_mismatch | expected int, found none | {hint}"),
         format!("err(\"x\") | R8.type_mismatch | expected int, found err(…) | {hint}"),
     ];
     assert_eq!(found(&body("int")), want);
-    assert_eq!(found(&body("?int!str")), NONE);
+    assert_eq!(found(&body("?int|str")), NONE);
 }
 
 #[test]
 fn test_an_operand_of_equality_takes_a_plain_value_in_a_branch() {
     assert_eq!(messages("print(q == if c { n } else { none })"), NONE);
     assert_eq!(messages("print(if c { none } else { n } != q)"), NONE);
-    let result = "int!E r = 3\n\tprint(r == if c { n } else { err(E.Neg) })";
+    let result = "int|E r = 3\n\tprint(r == if c { n } else { err(E.Neg) })";
     assert_eq!(messages(result), NONE);
 }
 

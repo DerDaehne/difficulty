@@ -430,8 +430,8 @@ void f(P p) { if p == (P{x: 0}) { print(1) } }
 
 ==
 void f(??int x) { print(1) }
--- 1:8 S1.type_nested: `??int` has a `?` or `!E` too many
-   a type has at most one ? and one !E
+-- 1:8 S1.type_nested: `??int` has a `?` or `|E` too many
+   a type has at most one ? and one |E
 ->
 void f(?int x) { print(1) }
 
@@ -469,11 +469,11 @@ bool f(int a, int b, bool c) { return a < b == c }
 bool f(int a, int b, bool c) { return (a < b) == c }
 
 ==
-int!int f(int n) { return err n + 1 }
+int|int f(int n) { return err n + 1 }
 -- 1:27 S2.word_operand: `err` takes only `n` here, not `n + 1`
    write err (n + 1)
 ->
-int!int f(int n) { return err (n + 1) }
+int|int f(int n) { return err (n + 1) }
 
 ==
 struct P {
@@ -504,20 +504,20 @@ void main() {
 ==
 int f() { return try -g() }
 
-int!str g() { return 1 }
+int|str g() { return 1 }
 -- 1:22 S1.expected_expr: expected an expression, found `-`
    the sign goes before try: -try g()
 ->
-int!str f() { return -try g() }
+int|str f() { return -try g() }
 
-int!str g() { return 1 }
+int|str g() { return 1 }
 
 ==
-int! f() { return 1 }
+int| f() { return 1 }
 -- 1:1 R1.stmt_outside_fn: statement outside a function
    move it into a function, e.g. void main() { … }
 ->
-int!str f() { return 1 }
+int|str f() { return 1 }
 
 ==
 void main() {
@@ -1086,7 +1086,7 @@ void main() { print(io.lines()) }
 ->
 use std.io
 
-void!io.IoErr main() { for str line in try io.lines() { print(line) } }
+void|io.IoErr main() { for str line in try io.lines() { print(line) } }
 
 ==
 void f(map[str]int m) { for str k in m { print(k) } }
@@ -1097,10 +1097,10 @@ void f(map[str]int m) { for str k, int v in m { print("{k} {v}") } }
 
 ==
 void main() { print(err("a")) }
--- 1:21 R12.err_place: `err("a")` has no type here: it needs a place of type T!E
-   return it from a function that returns T!E, with E the type of this error
+-- 1:21 R12.err_place: `err("a")` has no type here: it needs a place of type T|E
+   return it from a function that returns T|E, with E the type of this error
 ->
-int!str f() { return err("a") }
+int|str f() { return err("a") }
 
 ==
 void main() { print(none) }
@@ -1122,40 +1122,40 @@ void f() { return }
 ==
 void f() { return err("a") }
 -- 1:19 R12.err_place: `err("a")` is returned, but this function returns nothing
-   change the return type of `f` to void!str
+   change the return type of `f` to void|str
 ->
-void!str f() { return err("a") }
+void|str f() { return err("a") }
 
 ==
 void main() {
-	int!str r = ok(4)
+	int|str r = ok(4)
 	print(r)
 }
 -- 2:14 R12.ok_pattern: `ok(4)` is used as a value, but `ok` works only in a case of a switch
-   write the value itself: int!str r = 4
+   write the value itself: int|str r = 4
 ->
 void main() {
-	int!str r = 4
+	int|str r = 4
 	print(r)
 }
 
 ==
-int!str f() { return ok(4) }
+int|str f() { return ok(4) }
 -- 1:22 R12.ok_pattern: `ok(4)` is used as a value, but `ok` works only in a case of a switch
-   write the value itself: int!str f() { return 4 }
+   write the value itself: int|str f() { return 4 }
 ->
-int!str f() { return 4 }
+int|str f() { return 4 }
 
 ==
-int!str g() { return 1 }
+int|str g() { return 1 }
 
 int f() { return try g() }
 -- 3:18 R12.try_needs_result_fn: `try` hands a failure to the caller, but this function returns int
-   change the return type to int!str, or use ?? or switch
+   change the return type to int|str, or use ?? or switch
 ->
-int!str g() { return 1 }
+int|str g() { return 1 }
 
-int!str f() { return try g() }
+int|str f() { return try g() }
 
 ==
 void main() { print(1 / 0) }
@@ -2654,7 +2654,7 @@ Seat f() { return Seat.Taken }
 
 ==
 enum Seat { Free, Taken }
-void f(int!Seat r) {
+void f(int|Seat r) {
 	switch r {
 	case ok n:
 		print(n)
@@ -2668,7 +2668,7 @@ void f(int!Seat r) {
    did you mean Taken?
 ->
 enum Seat { Free, Taken }
-void f(int!Seat r) {
+void f(int|Seat r) {
 	switch r {
 	case ok n:
 		print(n)
@@ -2681,7 +2681,7 @@ void f(int!Seat r) {
 
 ==
 enum Seat { Free, Taken }
-void f(int!Seat r) {
+void f(int|Seat r) {
 	switch r {
 	case ok n:
 		print(n)
@@ -2693,7 +2693,7 @@ void f(int!Seat r) {
    add case err Seat.Free: …, or default:
 ->
 enum Seat { Free, Taken }
-void f(int!Seat r) {
+void f(int|Seat r) {
 	switch r {
 	case ok n:
 		print(n)
@@ -2797,11 +2797,11 @@ void f([]int xs) {
 }
 
 ==
-bool f(int!int o, int n) { return o == err n < 3 }
+bool f(int|int o, int n) { return o == err n < 3 }
 -- 1:40 S2.word_operand: `err` takes only `n` here, not `n < 3`
    write err (n < 3)
 ->
-bool f(int!int o, int n) { return o == err n && n < 3 }
+bool f(int|int o, int n) { return o == err n && n < 3 }
 
 ==
 void f(int n) {
@@ -2865,7 +2865,7 @@ const E X = E.B
 
 const E Y = (X)
 
-int!E h(int n): if n == 0: err A else: err B
+int|E h(int n): if n == 0: err A else: err B
 
 void f(?E o) {
 	switch h(0) {
@@ -2886,7 +2886,7 @@ void f(?E o) {
 ->
 enum E { A, B }
 
-int!E h(int n): if n == 0: err A else: err B
+int|E h(int n): if n == 0: err A else: err B
 
 void f(?E o) {
 	switch h(0) {
@@ -2941,7 +2941,7 @@ const P START = P{x: 1}
 
 const ?int NONE = none
 
-void f(P!str p, ?int o) {
+void f(P|str p, ?int o) {
 	switch p {
 	case ok START: print(1)
 	default: print(2)
@@ -2960,7 +2960,7 @@ struct P {
 	int x
 }
 
-void f(P!str p, ?int o) {
+void f(P|str p, ?int o) {
 	switch p {
 	case ok q: print(q == P{x: 1})
 	default: print(2)
@@ -2993,7 +2993,7 @@ void f(int n, int limit) {
 }
 
 ==
-int!str g(): 1
+int|str g(): 1
 
 void f(int n) {
 	switch g() {
@@ -3018,7 +3018,7 @@ void f(int n) {
 -- 13:7 R4.unknown_name: `Big` is not a const, and int has no variants
    a new name in a pattern starts with a lower case letter
 ->
-int!str g(): 1
+int|str g(): 1
 
 void f(int n) {
 	switch g() {
@@ -3247,14 +3247,14 @@ enum E { A }
 
 void nothing(): print(2)
 
-void!E b(): (nothing())
+void|E b(): (nothing())
 -- 5:13 R8.return_void_value: `(nothing())` is a value, but nothing is returned here: a call or an assignment stands behind this `:`
 ->
 enum E { A }
 
 void nothing(): print(2)
 
-void!E b(): nothing()
+void|E b(): nothing()
 
 ==
 int f(): 1
@@ -3270,15 +3270,15 @@ const bool EARLY = 1 < 2 < 3
 ==
 T same[T](T x): x
 
-void!str save(): err "full"
+void|str save(): err "full"
 
 void main(): print(same(save()))
--- 5:20 R27.void_type_arg: `T` of `same` cannot be void!str: `void!str` is only a return type
-   handle the void!str first, with try or switch
+-- 5:20 R27.void_type_arg: `T` of `same` cannot be void|str: `void|str` is only a return type
+   handle the void|str first, with try or switch
 ->
 T same[T](T x): x
 
-void!str save(): err "full"
+void|str save(): err "full"
 
 void main() {
 	switch save() {
@@ -3291,14 +3291,14 @@ void main() {
 T made[T](T() make): make()
 
 void main() {
-	print(made(void!str() { return err("a") }))
+	print(made(void|str() { return err("a") }))
 }
--- 4:8 R27.void_type_arg: `T` of `made` cannot be void!str: `void!str` is only a return type
-   handle the void!str first, with try or switch
+-- 4:8 R27.void_type_arg: `T` of `made` cannot be void|str: `void|str` is only a return type
+   handle the void|str first, with try or switch
 ->
 T made[T](T() make): make()
 
-void!str fail(): err "a"
+void|str fail(): err "a"
 
 str reason() {
 	switch fail() {
@@ -3314,17 +3314,17 @@ struct Box[T] {
 	T x
 }
 
-void!str save(): err "full"
+void|str save(): err "full"
 
 void main(): print(Box{x: [save()]})
--- 7:20 R27.void_type_arg: `T` of `Box` cannot be [](void!str): `void!str` is only a return type
-   handle the void!str first, with try or switch
+-- 7:20 R27.void_type_arg: `T` of `Box` cannot be [](void|str): `void|str` is only a return type
+   handle the void|str first, with try or switch
 ->
 struct Box[T] {
 	T x
 }
 
-void!str save(): err "full"
+void|str save(): err "full"
 
 void main() {
 	Box[str] b = Box{x: ""}
@@ -3556,7 +3556,7 @@ void main(): t.sleep((1ms))
 ==
 use std.process as p
 
-p.Output!p.Err sorted(str input, []str args): p.Command{input, args, limit: 1s}.run()
+p.Output|p.Err sorted(str input, []str args): p.Command{input, args, limit: 1s}.run()
 
 void main(): print(sorted("b\na", ["sort"]))
 -- 3:47 R4.process_command: `p.Command` does not exist: `p.output` takes `input` and `limit` in the call
@@ -3564,7 +3564,7 @@ void main(): print(sorted("b\na", ["sort"]))
 ->
 use std.process as p
 
-p.Output!p.Err sorted(str input, []str args): p.output(args, input: input, limit: 1s)
+p.Output|p.Err sorted(str input, []str args): p.output(args, input: input, limit: 1s)
 
 void main(): print(sorted("b\na", ["sort"]))
 
@@ -3651,7 +3651,7 @@ test "t" {
 }
 
 ==
-int!str f() { return 3 }
+int|str f() { return 3 }
 
 void main() {
 	int n = 3
@@ -3660,7 +3660,7 @@ void main() {
 -- 5:16 R12.ok_pattern: `ok n` is used as a value, but `ok` works only in a case of a switch
    write the value itself: assert(f() != n)
 ->
-int!str f() { return 3 }
+int|str f() { return 3 }
 
 void main() {
 	int n = 3
@@ -3668,7 +3668,7 @@ void main() {
 }
 
 ==
-int!str f() { return 3 }
+int|str f() { return 3 }
 
 void main() {
 	print(ok(1 + 2) == f())
@@ -3676,14 +3676,14 @@ void main() {
 -- 4:8 R12.ok_pattern: `ok(1 + 2)` is used as a value, but `ok` works only in a case of a switch
    write the value itself: print(1 + 2 == f())
 ->
-int!str f() { return 3 }
+int|str f() { return 3 }
 
 void main() {
 	print(1 + 2 == f())
 }
 
 ==
-int!str f() { return 3 }
+int|str f() { return 3 }
 
 test "t" {
 	assert(f() == ok 3)
@@ -3694,7 +3694,7 @@ test "t" {
 -- 5:9 R12.ok_pattern: `ok 3` is used as a value, but `ok` works only in a case of a switch
    write the value itself: assert(3 == f())
 ->
-int!str f() { return 3 }
+int|str f() { return 3 }
 
 test "t" {
 	assert(f() == 3)
@@ -3721,7 +3721,7 @@ void main() {
 	js.Value v = js.parse("1")
 	print(v)
 }
--- 4:15 R8.type_mismatch: expected js.Value, found js.Value!js.Err
+-- 4:15 R8.type_mismatch: expected js.Value, found js.Value|js.Err
    a value may be missing: js.parse("1") ?? …, or switch
 ->
 use std.json as js
@@ -3732,7 +3732,7 @@ void main() {
 }
 
 ==
-int!str f() { return 3 }
+int|str f() { return 3 }
 
 test "t" {
 	assert(f() != ok 3)
@@ -3740,7 +3740,7 @@ test "t" {
 -- 4:16 R12.ok_pattern: `ok 3` is used as a value, but `ok` works only in a case of a switch
    write the value itself: assert(f() != 3)
 ->
-int!str f() { return 3 }
+int|str f() { return 3 }
 
 test "t" {
 	assert(f() != 3)

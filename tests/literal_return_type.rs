@@ -143,7 +143,7 @@ const NEEDLESS: [(&str, &str, &str); 20] = [
 	("[](int(int)) fs = [int(int x) { return -x }]\nprint(fs[0](1))", "int x: -x", "-1\n"),
 	("map[str](int()) m = {\"a\": int() { return 1 }}\nprint(m.len())", "(): 1", "1\n"),
 	("?int(int) f = ?int(int x) { return none }\nprint(f(1))", "int x: none", "none\n"),
-	("int!str(int) f = int!str(int x) {\n\tif x > 1 { return err(\"big\") }\n\treturn x\n}\nprint(f(1))", "int x { … }", "ok(1)\n"),
+	("int|str(int) f = int|str(int x) {\n\tif x > 1 { return err(\"big\") }\n\treturn x\n}\nprint(f(1))", "int x { … }", "ok(1)\n"),
 	("f64(int) r = f64(int x) { return 1 / 2 }\nprint(r(2))", "int x: 1 / 2", "0.5\n"),
 	("print([1].map(int(int x) { return x * 2 }))", "int x: x * 2", "[2]\n"),
 	("print([1].map(Seat(int x) { return Seat.Held(x) }))", "int x: Seat.Held(x)", "[Seat.Held(1)]\n"),
@@ -204,7 +204,7 @@ const NEEDED: [(&str, &str); 10] = [
         "print([1].map(int x { return x }))",
     ),
     (
-        "print([1].map(int!str(int x) { return x }))",
+        "print([1].map(int|str(int x) { return x }))",
         "print([1].map(int x { return x }))",
     ),
     (
@@ -220,7 +220,7 @@ const NEEDED: [(&str, &str); 10] = [
         "print([1].map(int x { return {} }))",
     ),
     (
-        "print([1].map(int!str(int x) { return err(\"a\") }))",
+        "print([1].map(int|str(int x) { return err(\"a\") }))",
         "print([1].map(int x { return err(\"a\") }))",
     ),
     (

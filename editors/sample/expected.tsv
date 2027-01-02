@@ -33,9 +33,9 @@
 21	field	self.⟦title⟧ =
 21	function	.⟦repeat⟧(
 21	plain	(⟦times⟧)
-24	type	⟦int⟧!
-24	operator	int⟦!⟧
-24	module	!⟦io⟧
+24	type	⟦int⟧|
+24	operator	int⟦|⟧
+24	module	|⟦io⟧
 24	type	.⟦IoErr⟧
 24	function	⟦count⟧(
 24	type	[]⟦Task⟧

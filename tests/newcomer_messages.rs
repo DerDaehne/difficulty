@@ -310,7 +310,7 @@ fn test_a_pattern_that_names_nothing_says_that_its_parentheses_are_not_needed() 
 /// Prints `before`, then ends `main` with `error`.
 fn ends_with(error: &str) -> (String, String, Option<i32>) {
     let src = format!(
-        "use std.io\n\nvoid!io.IoErr main() {{\n\tprint(\"before\")\n\treturn err {error}\n}}\n"
+        "use std.io\n\nvoid|io.IoErr main() {{\n\tprint(\"before\")\n\treturn err {error}\n}}\n"
     );
     dif("run", &[("main.dif", &src)])
 }
@@ -352,7 +352,7 @@ fn test_every_file_error_that_ends_main_is_a_sentence() {
 
 #[test]
 fn test_a_real_file_error_reaches_main_as_a_sentence_under_any_module_name() {
-    let src = "use std.io as files\n\nvoid!files.IoErr main() {\n\tprint(try files.read_file(\"bad.txt\"))\n}\n";
+    let src = "use std.io as files\n\nvoid|files.IoErr main() {\n\tprint(try files.read_file(\"bad.txt\"))\n}\n";
     let folder = dif_command::new_cache_folder();
     std::fs::write(folder.join("main.dif"), src).unwrap();
     std::fs::write(folder.join("bad.txt"), b"\xff").unwrap();
@@ -379,12 +379,12 @@ fn test_text_forms_of_a_file_error_stay_as_they_are() {
 
 #[test]
 fn test_an_own_error_type_that_ends_main_keeps_its_text_form() {
-    let own = "use std.io\n\nenum AppErr {\n\tIo(io.IoErr cause)\n}\n\nvoid!AppErr main() {\n\tprint(try io.read_file(\"no-such.txt\") or Io)\n}\n";
+    let own = "use std.io\n\nenum AppErr {\n\tIo(io.IoErr cause)\n}\n\nvoid|AppErr main() {\n\tprint(try io.read_file(\"no-such.txt\") or Io)\n}\n";
     let want = "error: AppErr.Io(IoErr.NotFound(\"no-such.txt\"))\n";
     let ran = dif("run", &[("main.dif", own)]);
     assert_eq!(ran, (String::new(), want.into(), Some(1)));
     let module = "pub enum IoErr {\n\tNotFound(str path)\n}\n";
-    let main = "use io\n\nvoid!io.IoErr main() {\n\treturn err NotFound(\"a\")\n}\n";
+    let main = "use io\n\nvoid|io.IoErr main() {\n\treturn err NotFound(\"a\")\n}\n";
     let ran = dif("run", &[("main.dif", main), ("io.dif", module)]);
     let want = "error: IoErr.NotFound(\"a\")\n";
     assert_eq!(ran, (String::new(), want.into(), Some(1)));

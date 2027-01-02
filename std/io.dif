@@ -5,7 +5,7 @@
 // ```dif
 // use std.io
 //
-// void!io.IoErr main() {
+// void|io.IoErr main() {
 // 	try io.write_lines("notes.txt", ["one", "two"])
 // 	print(try io.read_lines("notes.txt")) // ["one", "two"]
 // 	print(io.read_file("lost.txt"))       // err(IoErr.NotFound("lost.txt"))
@@ -15,7 +15,7 @@
 use std.io
 
 // The lines of the file, without their line ends (`\n` or `\r\n`).
-pub []str!io.IoErr read_lines(str path) {
+pub []str|io.IoErr read_lines(str path) {
 	str text = try io.read_file(path)
 	return text.lines()
 }

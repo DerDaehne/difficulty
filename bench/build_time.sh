@@ -45,7 +45,7 @@ Grade$1 grade$1(int score) {
 	return Grade$1.High(score, "top $1")
 }
 
-Item$1!ParseErr parse$1(str line) {
+Item$1|ParseErr parse$1(str line) {
 	[]str parts = line.split(" ")
 	if parts.len() != 2 {
 		return err(ParseErr.BadLine(line))

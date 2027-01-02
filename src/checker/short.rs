@@ -40,7 +40,7 @@ impl<'a> Checker<'a> {
 /// What stands behind a `:`.
 impl<'a> Checker<'a> {
     /// The body `: e` of a function or literal (R3): its value, or a call where nothing is
-    /// returned. In a `void!E` function both can stand there, so the type of `e` decides.
+    /// returned. In a `void|E` function both can stand there, so the type of `e` decides.
     pub(super) fn gives(&mut self, e: &'a Expr) {
         let want = match (self.frames.last(), self.cur) {
             (Some(fr), _) if fr.ret_open => {
@@ -77,7 +77,7 @@ impl<'a> Checker<'a> {
         self.err("R8.return_void_value", e.pos, msg, None);
     }
 
-    /// `e` behind the `:` of a `void!E` function, if it is a call or a `try`: checked once, and
+    /// `e` behind the `:` of a `void|E` function, if it is a call or a `try`: checked once, and
     /// then its type tells whether it is the result or a statement. `false` for anything else.
     fn call_or_result(&mut self, want: Ty, e: &'a Expr) -> bool {
         if !matches!(

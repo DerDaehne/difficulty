@@ -1,0 +1,6 @@
+ok(3) ok([60]) [ok(3), err("odd")] {"b": err("odd")} ok(2) Box{v: ok(4)}
+ok(7) ok(none)
+err("odd") ok
+ok(3) 7
+7 7 70 [7, 3]
+30 true

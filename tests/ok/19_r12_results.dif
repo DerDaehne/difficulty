@@ -6,10 +6,10 @@ struct Point {
 struct Cfg {
 	?int limit = none
 	str name
-	int!str parsed = ok_dummy()
+	int|str parsed = ok_dummy()
 }
 
-int!str ok_dummy(): 1
+int|str ok_dummy(): 1
 
 enum Err {
 	Bad
@@ -21,35 +21,35 @@ enum Err {
 	return none
 }
 
-int!Err pos(int n) {
+int|Err pos(int n) {
 	if n < 0: return err Worse(n)
 	return n
 }
 
-void!Err check(int n) {
+void|Err check(int n) {
 	if n > 10: return err Bad
 	print("checked {n}")
 }
 
-?int!Err both(int n) {
+?int|Err both(int n) {
 	if n == 0: return err Bad
 	?int v = n
 	if n == 1: v = none
 	return v
 }
 
-int!Err chain(int a, int b) {
+int|Err chain(int a, int b) {
 	int x = try pos(a)
 	int y = try pos(b)
 	return x + y
 }
 
-int!str strs(int n) {
+int|str strs(int n) {
 	if n == 0: return err "zero \"quoted\""
 	return n
 }
 
-int!Err tr(int n): try strs(n) or Worse(n)
+int|Err tr(int n): try strs(n) or Worse(n)
 
 ?int opt_chain(int n) {
 	int v = try half(n)
@@ -73,7 +73,7 @@ int noisy(int v) {
 	return v
 }
 
-int!Err two(int a, int b): try pos(a) + try pos(b)
+int|Err two(int a, int b): try pos(a) + try pos(b)
 
 void main() {
 	print(name_of(1))
@@ -137,7 +137,7 @@ void main() {
 	default: print("default")
 	}
 	print(if o == none: 1 else: 2)
-	int!Err r = pos(3)
-	int!Err r2 = 7
+	int|Err r = pos(3)
+	int|Err r2 = 7
 	print("{r} {r2}")
 }

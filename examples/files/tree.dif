@@ -8,13 +8,13 @@ pub struct Entry {
 }
 
 // Goes into every folder, but follows no link: so it always ends.
-pub []Entry!io.IoErr files_below(str folder) {
+pub []Entry|io.IoErr files_below(str folder) {
 	[]Entry files = []
 	try collect(folder, mut files)
 	return files
 }
 
-void!io.IoErr collect(str folder, mut []Entry files) {
+void|io.IoErr collect(str folder, mut []Entry files) {
 	for str name in try fs.list(folder) {
 		str path = fs.join(folder, name)
 		fs.Info info = try fs.info(path)

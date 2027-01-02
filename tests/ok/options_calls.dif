@@ -40,12 +40,12 @@ int count_down(int n, int step = 1, str trace = "") {
 	return count_down(n - step, step: step, trace: "{trace}.")
 }
 
-int!str parse(str text, int base = 10) {
+int|str parse(str text, int base = 10) {
 	if text == "": return err "empty"
 	return text.len() * base
 }
 
-int!str sum(str a, str b): add(try parse(a), by: try parse(b, base: 2))
+int|str sum(str a, str b): add(try parse(a), by: try parse(b, base: 2))
 
 bool over(int n, int limit = 5): n > limit
 

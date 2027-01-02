@@ -50,11 +50,11 @@ struct Row {
 }
 
 str sales(str text, rune separator) {
-	[]Sale!csv.Err read = csv.decode(text, separator: separator)
+	[]Sale|csv.Err read = csv.decode(text, separator: separator)
 	return shown(read)
 }
 
-str shown[T]([]T!csv.Err read) {
+str shown[T]([]T|csv.Err read) {
 	switch read {
 	case ok rows: return "{rows}"
 	case err e: return e.text()
@@ -64,7 +64,7 @@ str shown[T]([]T!csv.Err read) {
 // The cell as a field of the type of `kind`.
 str cell[T](str text, T kind) {
 	T value = kind
-	[]Single[T]!csv.Err read = csv.decode("value,end\n{text},\n")
+	[]Single[T]|csv.Err read = csv.decode("value,end\n{text},\n")
 	switch read {
 	case ok rows: value = rows[0].value
 	case err e: return e.reason
@@ -177,7 +177,7 @@ void main() {
 	case "again": print(csv.write(csv.parse(text, separator: separator) ?? [], separator: separator))
 	case "sales": print(sales(text, separator))
 	case "loose":
-		[]Loose!csv.Err read = csv.decode(text)
+		[]Loose|csv.Err read = csv.decode(text)
 		print(shown(read))
 	case "encoded": print(csv.encode([Sale{first_name: text, price: 3, note: ""}], separator: separator))
 	case "singles":
@@ -658,7 +658,7 @@ fn random_tables_and_structs_come_back_as_they_were() {
 
 fn refused(declarations: &str, row: &str, hint: &str) -> String {
     let uses = [
-        format!("[]{row}!csv.Err read = csv.decode(\"\")\n\tprint(read)"),
+        format!("[]{row}|csv.Err read = csv.decode(\"\")\n\tprint(read)"),
         format!("[]{row} rows = []\n\tprint(csv.encode(rows))"),
     ];
     let messages = uses.map(|main| {

@@ -3,12 +3,12 @@ enum PlanErr {
 	NotANumber(str word)
 }
 
-int!PlanErr steps(str word) {
+int|PlanErr steps(str word) {
 	if word == "": return err Empty
 	return try word.parse_int() or NotANumber(word)
 }
 
-int!PlanErr distance(str there, str back): try steps(there) + try steps(back)
+int|PlanErr distance(str there, str back): try steps(there) + try steps(back)
 
 void main() {
 	print(distance("4", "3"))

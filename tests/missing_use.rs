@@ -66,7 +66,7 @@ const TYPE_PLACES: &[(&str, &str)] = &[
     ("1:7", "int f(geo.Req r): r.n\n"),
     ("1:12", "void f(mut geo.Req r) {\n\tr.n = 2\n}\n"),
     ("1:1", "geo.Req f() {\n\treturn geo.make(1)\n}\n"),
-    ("1:1", "geo.Req!geo.Err f(): geo.make(1)\n"),
+    ("1:1", "geo.Req|geo.Err f(): geo.make(1)\n"),
     ("1:3", "[]geo.Req f(): []\n"),
     ("3:2", "struct Pair {\n\tint n\n\tgeo.Req r\n}\n"),
     (
@@ -80,8 +80,8 @@ const TYPE_PLACES: &[(&str, &str)] = &[
         "void f() {\n\tmap[str]geo.Req m = {}\n\tprint(m)\n}\n",
     ),
     ("2:3", "void f() {\n\t?geo.Req r = none\n\tprint(r)\n}\n"),
-    ("1:12", "void f(int!geo.Err r) {\n\tprint(r)\n}\n"),
-    ("1:11", "void f([](geo.Req!geo.Err) r) {\n\tprint(r)\n}\n"),
+    ("1:12", "void f(int|geo.Err r) {\n\tprint(r)\n}\n"),
+    ("1:11", "void f([](geo.Req|geo.Err) r) {\n\tprint(r)\n}\n"),
     (
         "5:12",
         "struct Own[T] {\n\tT v\n}\n\nvoid f(Own[geo.Req] b) {\n\tprint(b)\n}\n",

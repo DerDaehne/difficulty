@@ -41,7 +41,7 @@
 (defface dif-escape-face '((t :inherit font-lock-warning-face)) "Escape in a string.")
 (defface dif-interpolation-face '((t :inherit font-lock-preprocessor-face))
   "Braces around an interpolated expression.")
-(defface dif-operator-face '((t :inherit font-lock-keyword-face)) "`?' and `!' in types.")
+(defface dif-operator-face '((t :inherit font-lock-keyword-face)) "`?' and `|' in types, and `!'.")
 
 (defconst dif--name "[a-z_][A-Za-z0-9_]*")
 
@@ -113,6 +113,7 @@
     (,(regexp-opt dif-types 'symbols) . font-lock-type-face)
     (,(regexp-opt dif-builtins 'symbols) . font-lock-builtin-face)
     ("\\([?!]\\)[ \t]*[][A-Za-z_]" 1 'dif-operator-face)
+    ("[])A-Za-z0-9_]\\(|\\)[[A-Za-z_]" 1 'dif-operator-face)
     (,(concat "\\_<\\(" dif--name "\\)\\(?:(\\|" dif--type-parameters "\\)")
      1 font-lock-function-name-face)
     (dif--match-parameter 1 font-lock-variable-name-face)

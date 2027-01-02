@@ -349,7 +349,7 @@ impl<'a> Parser<'a> {
             return None;
         } else if self.is_kw("return") {
             return self.return_behind_colon(at);
-        } else if ret.name.starts_with("void!") {
+        } else if ret.name.starts_with("void|") {
             self.gives()?
         } else {
             let value = self.expr();

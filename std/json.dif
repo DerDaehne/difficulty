@@ -15,7 +15,7 @@
 // 	?str mail
 // }
 //
-// void!json.Err main() {
+// void|json.Err main() {
 // 	User user = try json.decode("\{\"name\": \"Ada\", \"age\": 36\}")
 // 	print(user)              // User{name: "Ada", age: 36, mail: none}
 // 	print(json.encode(user)) // {"name":"Ada","age":36,"mail":null}
@@ -69,11 +69,11 @@ void Reader.go_to(mut self, int at) {
 }
 
 // Reads any JSON as a tree.
-pub Value!Err parse(str text): whole(text)
+pub Value|Err parse(str text): whole(text)
 
 // Reads the text into the type of the place: `User user = try json.decode(text)`.
-pub T!Err decode[T](str text) {
-	T!Err result = whole(text)
+pub T|Err decode[T](str text) {
+	T|Err result = whole(text)
 	return switch result {
 	case ok value: value
 	case err e: err at_path(text, e)
@@ -87,7 +87,7 @@ pub str encode[T](T value) {
 	return out
 }
 
-T!Err whole[T](str text) {
+T|Err whole[T](str text) {
 	Reader reader = reader_of(text)
 	if text.starts_with(BOM) {
 		return err reader.error("a byte order mark (BOM) in front: save the text as UTF-8 without BOM")
@@ -100,7 +100,7 @@ T!Err whole[T](str text) {
 }
 
 // The compiler writes the body of `read` and `put` for each type of a program (`checker/json.rs`).
-T!Err read[T](mut Reader reader, int depth) {
+T|Err read[T](mut Reader reader, int depth) {
 	_ = try reader.value(depth)
 	return err reader.error("a value of an unknown type")
 }
@@ -108,7 +108,7 @@ T!Err read[T](mut Reader reader, int depth) {
 void put[T](mut str out, T value): out += "{value}"
 
 // `depth`: how many lists and objects are open around the value.
-Value!Err Reader.value(mut self, int depth): switch self.next {
+Value|Err Reader.value(mut self, int depth): switch self.next {
 case '{': self.object(depth + 1)
 case '[': self.list(depth + 1)
 case '"': Text(try self.string())
@@ -116,9 +116,9 @@ case '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9': Number(try self.numb
 default: self.word()
 }
 
-Value!Err Reader.word(mut self) {
+Value|Err Reader.word(mut self) {
 	str word = self.letters()
-	Value!Err value = switch word {
+	Value|Err value = switch word {
 	case "null": Null
 	case "true": Flag(true)
 	case "false": Flag(false)
@@ -128,7 +128,7 @@ Value!Err Reader.word(mut self) {
 	return value
 }
 
-Value!Err Reader.list(mut self, int depth) {
+Value|Err Reader.list(mut self, int depth) {
 	try self.open(depth)
 	[]Value items = []
 	if self.skip(']'): return List(items)
@@ -138,7 +138,7 @@ Value!Err Reader.list(mut self, int depth) {
 	}
 }
 
-Value!Err Reader.object(mut self, int depth) {
+Value|Err Reader.object(mut self, int depth) {
 	try self.open(depth)
 	map[str]Value fields = {}
 	if self.skip('}'): return Object(fields)
@@ -153,7 +153,7 @@ Value!Err Reader.object(mut self, int depth) {
 }
 
 // Goes on to the value of `key`, which starts at the byte `start`; `again`: it was there before.
-void!Err Reader.colon(mut self, str key, int start, bool again) {
+void|Err Reader.colon(mut self, str key, int start, bool again) {
 	if again: return err error_at(self.text, start, "the key {quoted(key)} is there twice")
 	self.skip_space()
 	if !self.skip(':'): return err self.expected("`:` after the key")
@@ -161,7 +161,7 @@ void!Err Reader.colon(mut self, str key, int start, bool again) {
 }
 
 // Does another item follow, or the `end` of the list or object?
-bool!Err Reader.another(mut self, rune end) {
+bool|Err Reader.another(mut self, rune end) {
 	self.skip_space()
 	if self.skip(end): return false
 	if !self.skip(','): return err self.expected("`,` or `{end}`")
@@ -170,7 +170,7 @@ bool!Err Reader.another(mut self, rune end) {
 	return true
 }
 
-void!Err Reader.open(mut self, int depth) {
+void|Err Reader.open(mut self, int depth) {
 	if depth > MAX_DEPTH {
 		return err self.error("more than {MAX_DEPTH} lists and objects inside each other")
 	}
@@ -178,7 +178,7 @@ void!Err Reader.open(mut self, int depth) {
 	self.skip_space()
 }
 
-str!Err Reader.number(mut self) {
+str|Err Reader.number(mut self) {
 	int start = self.at
 	try self.whole_part()
 	if self.skip('.'): try self.digits()
@@ -189,7 +189,7 @@ str!Err Reader.number(mut self) {
 	return self.text.slice(start, self.at)
 }
 
-void!Err Reader.whole_part(mut self) {
+void|Err Reader.whole_part(mut self) {
 	_ = self.skip('-')
 	int first = self.at
 	try self.digits()
@@ -198,13 +198,13 @@ void!Err Reader.whole_part(mut self) {
 	}
 }
 
-void!Err Reader.digits(mut self) {
+void|Err Reader.digits(mut self) {
 	int start = self.at
 	while '0' <= self.next <= '9': self.go_to(self.at + 1)
 	if self.at == start: return err self.expected("a digit")
 }
 
-str!Err Reader.string(mut self) {
+str|Err Reader.string(mut self) {
 	self.go_to(self.at + 1)
 	str text = ""
 	while true {
@@ -243,7 +243,7 @@ Err Reader.control() {
 	return self.error("{quoted(str(self.next))} in a string has to be written as an escape")
 }
 
-rune!Err Reader.escape(mut self) {
+rune|Err Reader.escape(mut self) {
 	int start = self.at
 	self.go_to(self.at + 1)
 	rune c = self.next
@@ -262,7 +262,7 @@ rune!Err Reader.escape(mut self) {
 }
 
 // Above U+FFFF a character is a pair of escapes, the first from D800 on, the second from DC00 on.
-rune!Err Reader.unicode(mut self, int start) {
+rune|Err Reader.unicode(mut self, int start) {
 	int first = try self.code()
 	if first < 0xD800 || first > 0xDFFF: return rune(first)
 	int second = if first < 0xDC00 && self.text.slice(self.at).starts_with("\\u") {
@@ -276,19 +276,19 @@ rune!Err Reader.unicode(mut self, int start) {
 	return rune(0x10000 + (first - 0xD800) * 0x400 + second - 0xDC00)
 }
 
-int!Err Reader.second_code(mut self) {
+int|Err Reader.second_code(mut self) {
 	self.go_to(self.at + 1)
 	return self.code()
 }
 
-int!Err Reader.code(mut self) {
+int|Err Reader.code(mut self) {
 	self.go_to(self.at + 1)
 	int code = 0
 	for int _ in range(4): code = code * 16 + (try self.hex_digit())
 	return code
 }
 
-int!Err Reader.hex_digit(mut self) {
+int|Err Reader.hex_digit(mut self) {
 	rune c = self.next
 	int digit = if '0' <= c <= '9' {
 		int(c) - int('0')
@@ -484,7 +484,7 @@ default: none
 
 // ---- reading into a type: what the bodies of `read` are made of ----
 
-[]T!Err read_list[T](mut Reader reader, int depth) {
+[]T|Err read_list[T](mut Reader reader, int depth) {
 	[]T items = []
 	bool more = try reader.enter('[', ']', "a list", depth + 1)
 	while more {
@@ -494,7 +494,7 @@ default: none
 	return items
 }
 
-map[str]T!Err read_map[T](mut Reader reader, int depth) {
+map[str]T|Err read_map[T](mut Reader reader, int depth) {
 	map[str]T fields = {}
 	bool more = try reader.enter('{', '}', "an object", depth + 1)
 	while more {
@@ -507,7 +507,7 @@ map[str]T!Err read_map[T](mut Reader reader, int depth) {
 	return fields
 }
 
-?T!Err read_optional[T](mut Reader reader, int depth) {
+?T|Err read_optional[T](mut Reader reader, int depth) {
 	if reader.next == 'n' && reader.letters() == "null" {
 		reader.go_to(reader.at + 4)
 		return none
@@ -517,7 +517,7 @@ map[str]T!Err read_map[T](mut Reader reader, int depth) {
 }
 
 // Reads the value of the field `key`; `has`: it was there before.
-bool!Err read_field[T](mut Reader reader, mut ?T field, mut bool has, str key, int start, int depth) {
+bool|Err read_field[T](mut Reader reader, mut ?T field, mut bool has, str key, int start, int depth) {
 	try reader.colon(key, start, has)
 	has = true
 	T value = try read(mut reader, depth)
@@ -525,7 +525,7 @@ bool!Err read_field[T](mut Reader reader, mut ?T field, mut bool has, str key, i
 	return true
 }
 
-bool!Err read_optional_field[T](mut Reader reader, mut ?T field, mut bool has, str key, int start, int depth) {
+bool|Err read_optional_field[T](mut Reader reader, mut ?T field, mut bool has, str key, int start, int depth) {
 	try reader.colon(key, start, has)
 	has = true
 	field = try read_optional(mut reader, depth)
@@ -539,19 +539,19 @@ T present[T](?T value) {
 }
 
 // Is there something in the list or object that starts here?
-bool!Err Reader.enter(mut self, rune start, rune end, str what, int depth) {
+bool|Err Reader.enter(mut self, rune start, rune end, str what, int depth) {
 	if self.next != start: return err self.wrong(what)
 	try self.open(depth)
 	return !self.skip(end)
 }
 
-str!Err Reader.key(mut self) {
+str|Err Reader.key(mut self) {
 	if self.next != '"': return err self.expected("a key in double quotes")
 	return self.string()
 }
 
 // A field that the type does not have: `seen` are those before it.
-bool!Err Reader.unknown(mut self, str key, int start, mut map[str]bool seen, int depth) {
+bool|Err Reader.unknown(mut self, str key, int start, mut map[str]bool seen, int depth) {
 	try self.colon(key, start, seen.has(key))
 	seen[key] = true
 	_ = try self.value(depth)
@@ -559,7 +559,7 @@ bool!Err Reader.unknown(mut self, str key, int start, mut map[str]bool seen, int
 }
 
 // The name in `"Red"` or in front of the values in `{"Circle": {"radius": 2}}`.
-str!Err Reader.variant(mut self, str what, int depth) {
+str|Err Reader.variant(mut self, str what, int depth) {
 	if self.next == '"': return self.string()
 	if self.next != '{': return err self.wrong(what)
 	try self.open(depth)
@@ -569,24 +569,24 @@ str!Err Reader.variant(mut self, str what, int depth) {
 	return name
 }
 
-void!Err Reader.end_variant(mut self) {
+void|Err Reader.end_variant(mut self) {
 	self.skip_space()
 	if !self.skip('}'): return err self.expected("`\}` after the values of the variant")
 }
 
-bool!Err Reader.flag(mut self) {
+bool|Err Reader.flag(mut self) {
 	str word = self.letters()
 	if word != "true" && word != "false": return err self.wrong("true or false")
 	self.go_to(self.at + word.len())
 	return word == "true"
 }
 
-str!Err Reader.words(mut self) {
+str|Err Reader.words(mut self) {
 	if self.next != '"': return err self.wrong("a text")
 	return self.string()
 }
 
-rune!Err Reader.character(mut self) {
+rune|Err Reader.character(mut self) {
 	Err wrong = self.wrong("a text of one character")
 	if self.next != '"': return err wrong
 	str text = try self.string()
@@ -594,14 +594,14 @@ rune!Err Reader.character(mut self) {
 	return text[0]
 }
 
-f64!Err Reader.float(mut self) {
+f64|Err Reader.float(mut self) {
 	int start = self.at
 	if !self.at_number(): return err self.wrong("a number")
 	str text = try self.number()
 	return try text.parse_f64() or error_at(self.text, start, "{text} does not fit into f64")
 }
 
-int!Err Reader.int_in(mut self, int low, int high) {
+int|Err Reader.int_in(mut self, int low, int high) {
 	int start = self.at
 	str text = try self.whole_number()
 	int value = try text.parse_int() or self.too_large(start, text, "{low}", "{high}")
@@ -609,7 +609,7 @@ int!Err Reader.int_in(mut self, int low, int high) {
 	return err self.too_large(start, text, "{low}", "{high}")
 }
 
-u64!Err Reader.large(mut self) {
+u64|Err Reader.large(mut self) {
 	int start = self.at
 	str text = try self.whole_number()
 	u64 value = 0
@@ -623,7 +623,7 @@ u64!Err Reader.large(mut self) {
 	return value
 }
 
-str!Err Reader.whole_number(mut self) {
+str|Err Reader.whole_number(mut self) {
 	Reader before = self
 	if !self.at_number(): return err self.wrong("a whole number")
 	try self.whole_part()

@@ -1,4 +1,4 @@
 // expect: error[R27] 4:28
-[]T!str decode[T](str text): if text == "": err "empty" else: []
+[]T|str decode[T](str text): if text == "": err "empty" else: []
 
-void!str main(): print(try decode("x"))
+void|str main(): print(try decode("x"))

@@ -5,7 +5,7 @@ bool is_ascii_letter(rune r): (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')
 
 int count_of(map[str]int counts, str word): counts[word] ?? 0
 
-void!io.IoErr main() {
+void|io.IoErr main() {
 	map[str]int counts = {}
 	int total = 0
 	for str line in try io.lines() {

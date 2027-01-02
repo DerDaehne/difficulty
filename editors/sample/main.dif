@@ -21,7 +21,7 @@ void Task.scale(mut self, int times) {
 	self.title = self.title.repeat(times)
 }
 
-int!io.IoErr count([]Task tasks, map[str](int(int)) steps) {
+int|io.IoErr count([]Task tasks, map[str](int(int)) steps) {
 	int total = 0
 	for int i, Task task in tasks {
 		total += task.title.len() + i
@@ -115,7 +115,7 @@ Item read(str name): Item{name, amount: name.len()}
 	return none
 }
 
-int!str halve(int n) {
+int|str halve(int n) {
 	if n % 2 != 0: return err "odd"
 	while n > 2min: n -= 1h
 	return n / 2

@@ -264,7 +264,7 @@ impl<'a> Checker<'a> {
 
     // ---- types (R2) ----
 
-    /// A written type (`T`, `?T`, `T!E`, `[]T`, `[N]T`, `map[K]V`, R2); `ret` allows
+    /// A written type (`T`, `?T`, `T|E`, `[]T`, `[N]T`, `map[K]V`, R2); `ret` allows
     /// `void` as `T` or `E`.
     pub(super) fn ty(&mut self, t: &TypeRef, ret: bool) -> Ty {
         self.ty_with(t, ret)
@@ -299,7 +299,7 @@ impl<'a> Checker<'a> {
         if opt {
             ty = self.opt_of(ty, pos);
         }
-        if let Some(r) = s.strip_prefix('!') {
+        if let Some(r) = s.strip_prefix('|') {
             *s = r;
             let et = self.ty_base(s, pos, ret);
             ty = self.res(ty, et);
@@ -348,7 +348,7 @@ impl<'a> Checker<'a> {
     fn opt_of(&mut self, ty: Ty, pos: Pos) -> Ty {
         if ty == Ty::Void {
             let msg = "?void has no value that could be missing";
-            self.err("R12.opt_void", pos, msg, Some("use void!E".into()));
+            self.err("R12.opt_void", pos, msg, Some("use void|E".into()));
             return Ty::Err;
         }
         self.opt(ty)
@@ -397,7 +397,7 @@ impl<'a> Checker<'a> {
             *s = rest;
             return self.standard_io_err().map_or(Ty::Err, Ty::Named);
         }
-        // `(T)`: a compound type that is one part of another, `?(void())`, `int!(?int)`
+        // `(T)`: a compound type that is one part of another, `?(void())`, `int|(?int)`
         if let Some(r) = s.strip_prefix('(') {
             *s = r;
             let t = self.ty_top(s, pos, false, true);
@@ -563,7 +563,7 @@ impl<'a> Checker<'a> {
 
     // ---- literals and their types (R8) ----
 
-    /// The number type a literal at place `want` takes: through `?` and `!E`.
+    /// The number type a literal at place `want` takes: through `?` and `|E`.
     pub(super) fn peeled(&self, mut w: Ty) -> Ty {
         while let Some(i) = self.inner(w) {
             w = i;
@@ -1723,7 +1723,7 @@ impl<'a> Checker<'a> {
                 if n == "lines" && self.module_name(b) == Some("io")))
     }
 
-    /// The type of the elements that `try` unpacks one by one: `T!E` or `?T` in a list.
+    /// The type of the elements that `try` unpacks one by one: `T|E` or `?T` in a list.
     fn tried_element(&self, t: Ty) -> Option<Ty> {
         let Ty::List(i) = t else { return None };
         let el = self.lists[i as usize];

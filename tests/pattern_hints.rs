@@ -49,19 +49,19 @@ fn case(pattern: &str, body: &str) -> String {
 #[test]
 fn test_cases_of_the_other_form_give_one_message_with_the_cases_of_the_type() {
     let cases = case("ok(v)", "print(v)") + &case("err(w)", "print(w)");
-    let want = "R8.switch_wrong_type 12:7: `ok` needs a switch over T!E, found ?int (a ?int has the cases some(n) and none)";
+    let want = "R8.switch_wrong_type 12:7: `ok` needs a switch over T|E, found ?int (a ?int has the cases some(n) and none)";
     assert_eq!(only(&switch("?int", "1", &cases)), want);
 
     let mixed = case("ok(v)", "print(v)") + &case("none", "print(0)");
     assert_eq!(only(&switch("?int", "1", &mixed)), want);
 
     let cases = case("some(v)", "print(v)") + &case("none", "print(0)");
-    let want = "R8.switch_wrong_type 12:7: `some` needs a switch over ?T, found int!str (an int!str has the cases ok(n) and err(e))";
-    assert_eq!(only(&switch("int!str", "1", &cases)), want);
+    let want = "R8.switch_wrong_type 12:7: `some` needs a switch over ?T, found int|str (an int|str has the cases ok(n) and err(e))";
+    assert_eq!(only(&switch("int|str", "1", &cases)), want);
 
-    let want = "R8.switch_wrong_type 12:7: `some` needs a switch over ?T, found void!str (a void!str has the cases ok and err(e))";
+    let want = "R8.switch_wrong_type 12:7: `some` needs a switch over ?T, found void|str (a void|str has the cases ok and err(e))";
     let src = format!(
-        "void!str f() {{\n}}\n\n{}",
+        "void|str f() {{\n}}\n\n{}",
         "void main() {\n\tswitch f() {\n\tcase some:\n\t\tprint(1)\n\t}\n}\n"
     );
     let want = want.replace("12:7", "6:7");
@@ -71,7 +71,7 @@ fn test_cases_of_the_other_form_give_one_message_with_the_cases_of_the_type() {
 #[test]
 fn test_the_named_cases_compile_also_where_their_names_are_taken() {
     let src = "?int f() {\n\treturn 1\n}\n\nvoid main() {\n\tint n = 7\n\tswitch f() {\n\tcase ok:\n\t\tprint(n)\n\t}\n}\n";
-    let want = "R8.switch_wrong_type 8:7: `ok` needs a switch over T!E, found ?int (a ?int has the cases some(n2) and none)";
+    let want = "R8.switch_wrong_type 8:7: `ok` needs a switch over T|E, found ?int (a ?int has the cases some(n2) and none)";
     assert_eq!(only(src), want);
     let fixed = src.replace(
         "case ok:\n\t\tprint(n)\n",
@@ -86,7 +86,7 @@ fn test_a_wrong_case_over_a_plain_type_and_a_missing_case_stay_as_they_were() {
         "void main() {\n\tswitch 1 {\n\tcase ok:\n\t\tprint(1)\n\tdefault:\n\t\tprint(2)\n\t}\n}\n";
     assert_eq!(
         only(src),
-        "R8.switch_wrong_type 3:7: `ok` needs a switch over T!E, found int ()"
+        "R8.switch_wrong_type 3:7: `ok` needs a switch over T|E, found int ()"
     );
     let src = switch("?int", "1", &case("none", "print(0)"));
     let want =
@@ -100,11 +100,11 @@ fn test_a_pattern_inside_a_pattern_takes_the_value_of_its_variant() {
         let bracketed = case("ok(v)", "print(v)")
             + &case("err(E.Two(a, b))", "print(a)\n\t\tprint(b)")
             + &case("err(E.Zero)", "print(0)");
-        prints(&switch("int!E", value, &bracketed), printed);
+        prints(&switch("int|E", value, &bracketed), printed);
         let short = case("ok v", "print(v)")
             + &case("err Two(a, b)", "print(a)\n\t\tprint(b)")
             + &case("err Zero", "print(0)");
-        prints(&switch("int!E", value, &short), printed);
+        prints(&switch("int|E", value, &short), printed);
     }
     let cases = case("some(E.Two(_, b))", "print(b)") + "\tdefault:\n\t\tprint(2)\n";
     prints(&switch("?E", "E.Two(1, \"t\")", &cases), "t\n");
@@ -120,7 +120,7 @@ fn test_a_hint_for_a_pattern_inside_a_pattern_keeps_what_stands_before_it() {
     let result = |pattern: &str| {
         let pattern = case(pattern, "print(9)");
         switch(
-            "int!E",
+            "int|E",
             "err E.Two(8, \"s\")",
             &format!("{ok}{pattern}{rest}"),
         )
@@ -150,12 +150,12 @@ fn test_a_hint_for_a_pattern_inside_a_pattern_keeps_what_stands_before_it() {
 fn test_a_missing_variant_inside_a_pattern_is_named() {
     let cases = case("ok(v)", "print(v)") + &case("err(E.Zero)", "print(0)");
     let want = "R10.switch_missing 11:2: switch does not handle err E.Two (add case err E.Two: …, or default:)";
-    assert_eq!(only(&switch("int!E", "1", &cases)), want);
+    assert_eq!(only(&switch("int|E", "1", &cases)), want);
 }
 
 #[test]
 fn test_a_type_before_a_name_is_only_the_removed_form_and_a_sign_before_try_stays_valid() {
-    let src = "use std.io\n\nint!io.IoErr f() {\n\treturn 1\n}\n\nint!io.IoErr g(int x) {\n\treturn -try f() + try f() * x\n}\n\nvoid main() {\n\tswitch g(-2) {\n\tcase ok(int n):\n\t\tprint(n)\n\tcase err(io.IoErr e):\n\t\tprint(e)\n\t}\n}\n";
+    let src = "use std.io\n\nint|io.IoErr f() {\n\treturn 1\n}\n\nint|io.IoErr g(int x) {\n\treturn -try f() + try f() * x\n}\n\nvoid main() {\n\tswitch g(-2) {\n\tcase ok(int n):\n\t\tprint(n)\n\tcase err(io.IoErr e):\n\t\tprint(e)\n\t}\n}\n";
     let (fixed, rest, n) = fix_source("main.dif", src, false);
     assert_eq!((rest, n), (vec![], 2));
     prints(&fixed, "-3\n");

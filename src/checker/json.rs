@@ -196,7 +196,7 @@ impl<'a> Checker<'a> {
         w.line(depth + 1, "int at = reader.at");
         w.line(depth + 1, "str key = try reader.key()");
         // one `try` for all fields: each one frees all fields that are there before it returns
-        w.line(depth + 1, "bool!Err taken = switch key {");
+        w.line(depth + 1, "bool|Err taken = switch key {");
         for (i, p) in parts.iter().enumerate() {
             let step = match p.ty {
                 Ty::Opt(_) => "read_optional_field",

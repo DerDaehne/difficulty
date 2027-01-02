@@ -36,13 +36,13 @@ fn bad(body: &str, want: &str) {
 
 #[test]
 fn types_of_part_2c() {
-    ok(&in_main("[]int a = []\n[]int b = [1, 2, 3]\nmap[str]int c = {}\n[]?int d = [1, none]\n?[]int e = none\n[](int!str) f = []\n[][]u8 g = [[1, 2], [3, 4]]\nmap[str][]rune h = {}\nprint(\"{a}{b}{c}{d}{e}{f}{g}{h}\")"));
+    ok(&in_main("[]int a = []\n[]int b = [1, 2, 3]\nmap[str]int c = {}\n[]?int d = [1, none]\n?[]int e = none\n[](int|str) f = []\n[][]u8 g = [[1, 2], [3, 4]]\nmap[str][]rune h = {}\nprint(\"{a}{b}{c}{d}{e}{f}{g}{h}\")"));
     ok("struct G {\n    []i8 cells = [0, 0, 0, 0]\n}\n\nvoid main() {\n    print(G{})\n}\n");
     ok(&in_main("i8 a = -128\ni16 b = 1\ni32 c = 2\nu8 d = 255\nu16 e = 3\nu32 f = 4\nu64 g = 18446744073709551615\nf64 h = 1\nrune i = 'x'\nprint(\"{a}{b}{c}{d}{e}{f}{g}{h}{i}\")"));
-    // a type cannot be written with a second `?` or `!E`
+    // a type cannot be written with a second `?` or `|E`
     assert_eq!(diags("[]??int f() {\n    return []\n}\n").len(), 1);
-    // `[]int!E` is a list or an error, `[](int!E)` a list of results
-    ok("[]int!str f() {\n    return [1]\n}\n\nvoid main() {\n    _ = f()\n}\n");
+    // `[]int|E` is a list or an error, `[](int|E)` a list of results
+    ok("[]int|str f() {\n    return [1]\n}\n\nvoid main() {\n    _ = f()\n}\n");
     assert_eq!(
         diags("void f([0]int a) {\n    print(a)\n}\n"),
         ["1:8 R5 `[0]int` is an array of fixed size, which does not exist | use a list: []int"]
@@ -699,10 +699,10 @@ fn std_modules() {
     // `os` returns `io.IoErr` too: only a file that writes the name needs `use std.io`
     assert_eq!(
         diags("use std.os\n\nvoid main() {\n    str t = os.cache_dir(\"a\")\n    print(t)\n}\n"),
-        ["4:13 R8 expected str, found str!io.IoErr | a value may be missing: os.cache_dir(\"a\") ?? …, or switch"]
+        ["4:13 R8 expected str, found str|io.IoErr | a value may be missing: os.cache_dir(\"a\") ?? …, or switch"]
     );
     assert_eq!(
-        diags("use std.os\n\nvoid!io.IoErr main() {\n    print(try os.cache_dir(\"a\"))\n}\n"),
+        diags("use std.os\n\nvoid|io.IoErr main() {\n    print(try os.cache_dir(\"a\"))\n}\n"),
         ["3:1 R16 `io` is not imported | add use std.io at the top of the file"]
     );
     for call in ["io.copy_file(\"a\", \"b\")", "os.cache_dir(\"a\")"] {
@@ -721,12 +721,12 @@ fn std_modules() {
     // reading is a stream: `io.lines()` only as the source of a loop, results need `try`
     assert_eq!(diags("use std.io\n\nvoid main() {\n    print(io.lines())\n}\n"), ["4:11 R11 `io.lines()` is used outside the head of a for loop, the only place where it works | for str line in try io.lines() { … }"]);
     assert_eq!(
-        diags("use std.io\n\nvoid!io.IoErr main() {\n    for str line in io.lines() {\n        print(line)\n    }\n}\n"),
-        ["4:13 R8 expected str, found str!io.IoErr | for str line in try io.lines()"]
+        diags("use std.io\n\nvoid|io.IoErr main() {\n    for str line in io.lines() {\n        print(line)\n    }\n}\n"),
+        ["4:13 R8 expected str, found str|io.IoErr | for str line in try io.lines()"]
     );
     assert_eq!(
         diags("use std.io\n\nvoid main() {\n    for str line in try io.lines() {\n        print(line)\n    }\n}\n"),
-        ["4:21 R12 `try` hands a failure to the caller, but this function returns nothing | change the return type to void!io.IoErr, or use ?? or switch"]
+        ["4:21 R12 `try` hands a failure to the caller, but this function returns nothing | change the return type to void|io.IoErr, or use ?? or switch"]
     );
     assert_eq!(
         diags("use std.io\n\nvoid main() {\n    io.write_file(\"a\", \"b\")\n}\n").len(),
@@ -774,45 +774,45 @@ fn loops_over_collections() {
 #[test]
 fn loops_over_results() {
     let head = "enum E { Bad }\n\n";
-    ok(&format!("{head}int!E total([](int!E) rs) {{\n    int sum = 0\n    for int n in try rs {{\n        sum += n\n    }}\n    return sum\n}}\n"));
-    ok(&format!("{head}enum F {{ Wrapped }}\n\nint!F total([](int!E) rs) {{\n    int sum = 0\n    for int n in try rs or F.Wrapped {{\n        sum += n\n    }}\n    return sum\n}}\n"));
+    ok(&format!("{head}int|E total([](int|E) rs) {{\n    int sum = 0\n    for int n in try rs {{\n        sum += n\n    }}\n    return sum\n}}\n"));
+    ok(&format!("{head}enum F {{ Wrapped }}\n\nint|F total([](int|E) rs) {{\n    int sum = 0\n    for int n in try rs or F.Wrapped {{\n        sum += n\n    }}\n    return sum\n}}\n"));
     ok(&format!(
-        "{head}void f([](int!E) rs) {{\n    for int!E r in rs {{\n        print(r)\n    }}\n}}\n"
+        "{head}void f([](int|E) rs) {{\n    for int|E r in rs {{\n        print(r)\n    }}\n}}\n"
     ));
     assert_eq!(
-        diags(&format!("{head}void main() {{\n    [](int!E) rs = []\n    for int n in rs {{\n        print(n)\n    }}\n}}\n")),
-        ["5:13 R8 expected int, found int!E | for int!E n in rs, and in its body n ?? … or switch n"]
+        diags(&format!("{head}void main() {{\n    [](int|E) rs = []\n    for int n in rs {{\n        print(n)\n    }}\n}}\n")),
+        ["5:13 R8 expected int, found int|E | for int|E n in rs, and in its body n ?? … or switch n"]
     );
     assert_eq!(
-        diags(&format!("{head}void main() {{\n    [](int!E) rs = []\n    for int n in try rs {{\n        print(n)\n    }}\n}}\n")),
-        ["5:18 R12 `try` hands a failure to the caller, but this function returns nothing | change the return type to void!E, or use ?? or switch"]
+        diags(&format!("{head}void main() {{\n    [](int|E) rs = []\n    for int n in try rs {{\n        print(n)\n    }}\n}}\n")),
+        ["5:18 R12 `try` hands a failure to the caller, but this function returns nothing | change the return type to void|E, or use ?? or switch"]
     );
     assert_eq!(
         diags(&format!(
             "{head}void f([]int xs) {{\n    for int n in try xs {{\n        print(n)\n    }}\n}}\n"
         )),
-        ["4:18 R12 `try` needs a result of type T!E or ?T, found []int | remove try"]
+        ["4:18 R12 `try` needs a result of type T|E or ?T, found []int | remove try"]
     );
     assert_eq!(
         diags(&format!(
-            "{head}void f(map[str](int!E) m) {{\n    for str k, int v in m {{\n        print(k)\n        print(v)\n    }}\n}}\n"
+            "{head}void f(map[str](int|E) m) {{\n    for str k, int v in m {{\n        print(k)\n        print(v)\n    }}\n}}\n"
         )),
-        ["4:20 R8 expected int, found int!E"]
+        ["4:20 R8 expected int, found int|E"]
     );
 }
 
 /// Sources that hold their list or map in a result or an optional.
 const HOLDERS: &str = "enum E { Bad }
 enum Other { Far(E cause) }
-[]str!E names() { return [\"a\"] }
+[]str|E names() { return [\"a\"] }
 ?[]str maybe() { return none }
-map[str]int!E ages() { return {\"a\": 1} }
+map[str]int|E ages() { return {\"a\": 1} }
 ?map[str]int maybe_ages() { return none }
-[](int!E)!E layers() { return [1] }
-?[](int!E) maybe_layers() { return none }
-?[]str!E both() { return none }
-int!E one() { return 1 }
-str!E text() { return \"a\" }
+[](int|E)|E layers() { return [1] }
+?[](int|E) maybe_layers() { return none }
+?[]str|E both() { return none }
+int|E one() { return 1 }
+str|E text() { return \"a\" }
 ";
 
 /// The diagnostics of the loop `head` in a function that returns `ret`, without `line:col`.
@@ -827,26 +827,26 @@ fn in_loop(ret: &str, head: &str) -> Vec<String> {
 fn a_loop_over_a_result_with_a_list_or_map_needs_try() {
     #[rustfmt::skip]
     let cases = [
-        ("int!E", "for str s in names()", "[]str!E", "for str s in try names()"),
-        ("int!E", "for int i, str s in names()", "[]str!E", "for int i, str s in try names()"),
-        ("int!E", "for int s in names()", "[]str!E", "for str s in try names()"),
-        ("int!E", "for str k, int n in ages()", "map[str]int!E", "for str k, int n in try ages()"),
-        ("int!E", "for str k in ages()", "map[str]int!E", "for str k, int v in try ages()"),
-        ("int!E", "for int!E x in layers()", "[](int!E)!E", "for int!E x in try layers()"),
+        ("int|E", "for str s in names()", "[]str|E", "for str s in try names()"),
+        ("int|E", "for int i, str s in names()", "[]str|E", "for int i, str s in try names()"),
+        ("int|E", "for int s in names()", "[]str|E", "for str s in try names()"),
+        ("int|E", "for str k, int n in ages()", "map[str]int|E", "for str k, int n in try ages()"),
+        ("int|E", "for str k in ages()", "map[str]int|E", "for str k, int v in try ages()"),
+        ("int|E", "for int|E x in layers()", "[](int|E)|E", "for int|E x in try layers()"),
         ("?int", "for str s in maybe()", "?[]str", "for str s in try maybe()"),
         ("?int", "for str k, int n in maybe_ages()", "?map[str]int", "for str k, int n in try maybe_ages()"),
-        ("int!Other", "for str s in names()", "[]str!E", "for str s in try names() or …"),
-        ("int!E", "for str s in maybe()", "?[]str", "for str s in try maybe() or …"),
-        ("int!E", "for str s in try both()", "?[]str", "for str s in try (try both()) or …"),
+        ("int|Other", "for str s in names()", "[]str|E", "for str s in try names() or …"),
+        ("int|E", "for str s in maybe()", "?[]str", "for str s in try maybe() or …"),
+        ("int|E", "for str s in try both()", "?[]str", "for str s in try (try both()) or …"),
         // `try` is no way out of these functions
-        ("void", "for str s in names()", "[]str!E", "for str s in names() ?? []"),
-        ("?int", "for str s in names()", "[]str!E", "for str s in names() ?? []"),
-        ("void", "for str k, int n in ages()", "map[str]int!E", "for str k, int n in (ages() ?? {})"),
+        ("void", "for str s in names()", "[]str|E", "for str s in names() ?? []"),
+        ("?int", "for str s in names()", "[]str|E", "for str s in names() ?? []"),
+        ("void", "for str k, int n in ages()", "map[str]int|E", "for str k, int n in (ages() ?? {})"),
     ];
     for (ret, head, found, hint) in cases {
         let want = format!("R11 cannot loop over {found} | {hint}");
         assert_eq!(in_loop(ret, head), [want], "{ret}: {head}");
-        let alt = if ret == "int!E" { "Bad" } else { "Far" };
+        let alt = if ret == "int|E" { "Bad" } else { "Far" };
         let hint = hint.replace('…', alt);
         assert_eq!(in_loop(ret, &hint), [""; 0], "{ret}: {hint}");
     }
@@ -856,31 +856,31 @@ fn a_loop_over_a_result_with_a_list_or_map_needs_try() {
 fn messages_behind_try_name_the_unpacked_type() {
     #[rustfmt::skip]
     let cases = [
-        ("int!E", "for int s in try names()", "R8 expected int, found str"),
-        ("int!E", "for str i, str s in try names()", "R8 expected str, found int"),
-        ("int!E", "for str k, str n in try ages()", "R8 expected str, found int"),
-        ("int!E", "for str k in try ages()", "R11 `try ages()` is a map, but this loop has only one variable for key and value | for str k, int v in try ages()"),
-        ("int!E", "for int x in try layers()", "R8 expected int, found int!E | for int x in try (try layers())"),
-        ("int!E", "for int i, int x in try layers()", "R8 expected int, found int!E | for int i, int x in try (try layers())"),
-        ("int!Other", "for int x in try layers() or Far", "R8 expected int, found int!E | for int x in try (try layers() or Far) or …"),
-        ("?int", "for int x in try maybe_layers()", "R8 expected int, found int!E | for int!E x in try maybe_layers(), and in its body x ?? … or switch x"),
-        ("int!E", "for str v in try ages()", "R11 `try ages()` is a map, but this loop has only one variable for key and value | for str v, int value in try ages()"),
-        ("int!E", "for int x in try one()", "R11 cannot loop over int | for int i in range(n)"),
-        ("int!E", "for rune r in try text()", "R11 cannot loop over str | for rune r in s.runes()"),
-        ("int!E", "for str s in try maybe()", "R12 `try` gives none, but the function returns int!E | translate it with try maybe() or E.Bad"),
-        ("void", "for str s in try names()", "R12 `try` hands a failure to the caller, but this function returns nothing | change the return type to void!E, or use ?? or switch"),
-        ("int!E", "for int x in try range(3)", "R12 `try` needs a result of type T!E or ?T, found []int | remove try"),
-        ("int!E", "for str k, int n in try ({\"a\": 1})", "R12 `try` needs a result of type T!E or ?T, found map[str]int | remove try"),
+        ("int|E", "for int s in try names()", "R8 expected int, found str"),
+        ("int|E", "for str i, str s in try names()", "R8 expected str, found int"),
+        ("int|E", "for str k, str n in try ages()", "R8 expected str, found int"),
+        ("int|E", "for str k in try ages()", "R11 `try ages()` is a map, but this loop has only one variable for key and value | for str k, int v in try ages()"),
+        ("int|E", "for int x in try layers()", "R8 expected int, found int|E | for int x in try (try layers())"),
+        ("int|E", "for int i, int x in try layers()", "R8 expected int, found int|E | for int i, int x in try (try layers())"),
+        ("int|Other", "for int x in try layers() or Far", "R8 expected int, found int|E | for int x in try (try layers() or Far) or …"),
+        ("?int", "for int x in try maybe_layers()", "R8 expected int, found int|E | for int|E x in try maybe_layers(), and in its body x ?? … or switch x"),
+        ("int|E", "for str v in try ages()", "R11 `try ages()` is a map, but this loop has only one variable for key and value | for str v, int value in try ages()"),
+        ("int|E", "for int x in try one()", "R11 cannot loop over int | for int i in range(n)"),
+        ("int|E", "for rune r in try text()", "R11 cannot loop over str | for rune r in s.runes()"),
+        ("int|E", "for str s in try maybe()", "R12 `try` gives none, but the function returns int|E | translate it with try maybe() or E.Bad"),
+        ("void", "for str s in try names()", "R12 `try` hands a failure to the caller, but this function returns nothing | change the return type to void|E, or use ?? or switch"),
+        ("int|E", "for int x in try range(3)", "R12 `try` needs a result of type T|E or ?T, found []int | remove try"),
+        ("int|E", "for str k, int n in try ({\"a\": 1})", "R12 `try` needs a result of type T|E or ?T, found map[str]int | remove try"),
     ];
     for (ret, head, want) in cases {
         assert_eq!(in_loop(ret, head), [want], "{ret}: {head}");
     }
-    assert_eq!(in_loop("int!E", "for int x in try (try layers())"), [""; 0]);
+    assert_eq!(in_loop("int|E", "for int x in try (try layers())"), [""; 0]);
     // `try` has unpacked each element already, so no loop head takes the second layer out
-    let element = "enum E { Bad }\n\nint!E f([](?int!E) xs) {\n\tfor int x in try xs { print(x) }\n\treturn 1\n}\n";
+    let element = "enum E { Bad }\n\nint|E f([](?int|E) xs) {\n\tfor int x in try xs { print(x) }\n\treturn 1\n}\n";
     assert_eq!(diags(element), ["4:10 R8 expected int, found ?int"]);
     let twice = "for int x in try (try layers() or Far) or Far";
-    assert_eq!(in_loop("int!Other", twice), [""; 0]);
+    assert_eq!(in_loop("int|Other", twice), [""; 0]);
 }
 
 #[test]
@@ -906,12 +906,12 @@ fn switch_over_widths_and_runes() {
 
 #[test]
 fn results_of_optional_type() {
-    // in a `?T!E` function `return none` and `return n` are both fine (R12)
-    ok("enum E { Bad }\n\n?int!E f(int n) {\n    if n == 0 {\n        return none\n    }\n    if n == 1 {\n        return err(E.Bad)\n    }\n    if n == 2 {\n        return 5\n    }\n    return n\n}\n\nvoid main() {\n    print(f(1))\n}\n");
-    ok("enum E { Bad }\n\n?int!E f() {\n    ?int x = none\n    return x\n}\n");
+    // in a `?T|E` function `return none` and `return n` are both fine (R12)
+    ok("enum E { Bad }\n\n?int|E f(int n) {\n    if n == 0 {\n        return none\n    }\n    if n == 1 {\n        return err(E.Bad)\n    }\n    if n == 2 {\n        return 5\n    }\n    return n\n}\n\nvoid main() {\n    print(f(1))\n}\n");
+    ok("enum E { Bad }\n\n?int|E f() {\n    ?int x = none\n    return x\n}\n");
     assert_eq!(
-        diags("enum E { Bad }\n\n?int!E f() {\n    return \"x\"\n}\n"),
-        ["4:12 R8 expected ?int!E, found str"]
+        diags("enum E { Bad }\n\n?int|E f() {\n    return \"x\"\n}\n"),
+        ["4:12 R8 expected ?int|E, found str"]
     );
 }
 
@@ -982,10 +982,10 @@ fn file_cut_off_gives_one_message() {
 
 #[test]
 fn nested_optional_in_parens_is_s1() {
-    let hint = "a type has at most one ? and one !E";
+    let hint = "a type has at most one ? and one |E";
     let of = |ty: &str, pos: &str| {
         vec![format!(
-            "{pos} S1 `{ty}` has a `?` or `!E` too many | {hint}"
+            "{pos} S1 `{ty}` has a `?` or `|E` too many | {hint}"
         )]
     };
     let want = |pos: &str| of("?(?int)", pos);
@@ -999,7 +999,7 @@ fn nested_optional_in_parens_is_s1() {
 #[test]
 fn small_std_extensions_check() {
     ok(&in_main("[]int xs = [1, 2]\nxs.swap(0, 1)\n[]str a = [\"a\", \"b\"]\na.swap(0, 1)\nmap[str]f64 m = {}\nm.add(\"k\", 1.5)\nprint(\"{xs}{a}{m}\")"));
-    ok("use std.io\n\nvoid!io.IoErr main() {\n    try io.write_lines(\"f\", [\"a\"])\n    []str ls = try io.read_lines(\"f\")\n    print(ls)\n}\n");
+    ok("use std.io\n\nvoid|io.IoErr main() {\n    try io.write_lines(\"f\", [\"a\"])\n    []str ls = try io.read_lines(\"f\")\n    print(ls)\n}\n");
     bad(
         "[]int xs = [1, 2]\nxs.swap(0)\nprint(xs)",
         "3:5 R8 `swap` takes 2 arguments, found 1",
@@ -1049,30 +1049,30 @@ fn format_colon_outside_brackets_and_runes() {
 }
 
 /// Behind `or`, `E.V` is a value of the error type when `V` holds nothing; with a
-/// payload it takes exactly the cause of a `T!E` (R12).
+/// payload it takes exactly the cause of a `T|E` (R12).
 #[test]
 fn or_variant_is_a_value_or_holds_the_cause() {
     let src = |x: &str, v: &str| {
         format!(
             "enum E {{\n\tNone\n\tText(str s)\n\tNum(int n)\n\tTwo(str s, int n)\n}}\n\n\
-             int!E f({x} x) {{\n\treturn try x or E.{v}\n}}\n\n\
-             int!E g([]({x}) xs) {{\n\tfor int n in try xs or E.{v} {{\n\t\tprint(n)\n\t}}\n\treturn 0\n}}\n\n\
+             int|E f({x} x) {{\n\treturn try x or E.{v}\n}}\n\n\
+             int|E g([]({x}) xs) {{\n\tfor int n in try xs or E.{v} {{\n\t\tprint(n)\n\t}}\n\treturn 0\n}}\n\n\
              void main() {{\n\t_ = f(1)\n\t_ = g([1])\n}}\n"
         )
     };
     ok(&src("?int", "None"));
-    ok(&src("int!str", "None"));
-    ok(&src("int!str", "Text"));
+    ok(&src("int|str", "None"));
+    ok(&src("int|str", "Text"));
     let hint = "handle the error with switch: case ok(…): … case err(…): …";
     for (x, v, id, said) in [
         (
-            "int!str",
+            "int|str",
             "Num",
             "R8",
             format!("`E.Num` holds int, but the cause is str | {hint}"),
         ),
         (
-            "int!str",
+            "int|str",
             "Two",
             "R8",
             format!("`E.Two` has 2 values, but the cause is one | {hint}"),

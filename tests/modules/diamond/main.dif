@@ -3,7 +3,7 @@ use a
 use b
 use net.http
 
-void!sio.IoErr main() {
+void|sio.IoErr main() {
 	try sio.write_file("a.txt", "seen")
 	str as = try sio.read_file("a.txt")
 	print(as)

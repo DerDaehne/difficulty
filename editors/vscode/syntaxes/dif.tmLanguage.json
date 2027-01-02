@@ -271,7 +271,7 @@
 		},
 		"operators": {
 			"name": "keyword.operator.type.dif",
-			"match": "[?!](?=\\s*[A-Za-z_\\[\\]])"
+			"match": "[?!](?=\\s*[A-Za-z_\\[\\]])|(?<=[\\w)\\]])\\|(?=[A-Za-z_\\[])"
 		}
 	}
 }

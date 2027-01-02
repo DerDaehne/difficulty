@@ -17,6 +17,8 @@ you; what is left, the compiler reports with a hint.
 - ✓ A function literal never names its return type: `[]int ys = xs.map(int(int x) { return x + 1 })` is
   `[]int ys = xs.map(int x { return x + 1 })`, or short `xs.map(int x: x + 1)`. By hand where nothing else tells the type: for
   `print(xs.map(f64(int x) { return 1 }))` declare a variable first, `[]f64 a = xs.map(int x: 1)`.
+- ✓ A type with an error is written with `|`, which means "or" everywhere: `int!AgeErr` is `int|AgeErr`, `void!io.IoErr` is
+  `void|io.IoErr`. `!` only means "not" now.
 - ✓ `typedef` is gone, a type has one name: with `typedef int(int) Step`, `map[str]Step` is now `map[str](int(int))`. `dif fix`
   with one file alone keeps a `pub typedef`, because another file may use it. By hand where the type cannot stand, as in
   `?Name` for a `?int`.

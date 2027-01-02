@@ -208,7 +208,7 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn mark_function(&mut self, body: &Block, ret: &TypeRef, head: u32) {
-        let mixed = ret.name.starts_with("void!");
+        let mixed = ret.name.starts_with("void|");
         let found = match single(body) {
             Some(s) if ret.name == "void" => {
                 (is_simple(s) || matches!(s, Stmt::Switch { .. })).then_some(Gives::Statement)

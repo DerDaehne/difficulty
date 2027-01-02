@@ -16,11 +16,11 @@ struct Pair[A, B] {
 
 ?int opt(bool c): if c: 3 else: none
 
-int!E res(int n): if n > 9: err Big(n) else if n < 0: err Neg else: n
+int|E res(int n): if n > 9: err Big(n) else if n < 0: err Neg else: n
 
-?int!E both(int n): if n > 9: err Big(n) else if n < 0: none else: n
+?int|E both(int n): if n > 9: err Big(n) else if n < 0: none else: n
 
-void!E nothing(bool c): if c: nothing(false) else: err Neg
+void|E nothing(bool c): if c: nothing(false) else: err Neg
 
 int count([]int xs, map[str]int m, ?str s) {
 	int extra = if s == none: 0 else: 100
@@ -36,8 +36,8 @@ T larger[ordered T](T a, T b): if a > b: a else: b
 void places(bool c) {
 	?int a = if c: 3 else: none
 	?int b = if c: 3 else: none
-	int!E r = if c: 1 else: err Neg
-	?int!E q = if c: none else: err Neg
+	int|E r = if c: 1 else: err Neg
+	?int|E q = if c: none else: err Neg
 	print("{a} {b} {r} {q}")
 	[]int xs = if c: [] else: [1]
 	map[str]int m = if c: {} else: {"a": 1}
@@ -64,7 +64,7 @@ void equal(bool c) {
 	?int a = 3
 	u8 y = 4
 	[]int xs = []
-	int!E r = err Neg
+	int|E r = err Neg
 	print(a == if c: none else: 3)
 	print((if c: none else: 3) == a)
 	print(y != if c: 3 else: 4)

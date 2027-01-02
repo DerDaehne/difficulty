@@ -23,19 +23,19 @@ Size size_of(int n): if n > 5: Large else: Small
 
 Kind kind_of(int n): if n > 5: Named("n{n}") else: File
 
-Entry!str entry(int n) {
+Entry|str entry(int n) {
 	if n < 0: return err "negative"
 	return Entry{size: size_of(n), n}
 }
 
-Counted!str counted(int n) {
+Counted|str counted(int n) {
 	if n < 0: return err "negative"
 	return Counted{kind: kind_of(n), ns: [n]}
 }
 
-Entry!str removed(mut []Entry entries): entries.remove(0)
+Entry|str removed(mut []Entry entries): entries.remove(0)
 
-Counted!str counted_removed(mut []Counted entries): entries.remove(0)
+Counted|str counted_removed(mut []Counted entries): entries.remove(0)
 
 void main() {
 	print(entry(7))

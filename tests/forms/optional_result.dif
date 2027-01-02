@@ -1,25 +1,25 @@
 struct D {
-	?str!str a = none
-	?str!str c = "def"
-	[](?str!str) b = [none, "q", "r"]
+	?str|str a = none
+	?str|str c = "def"
+	[](?str|str) b = [none, "q", "r"]
 }
 
 struct S {
-	?int!str a
+	?int|str a
 }
 
 struct G[T] {
-	?T!str g
+	?T|str g
 }
 
 enum En {
-	V(?int!str x)
+	V(?int|str x)
 	W
 }
 
-const ?int!str CONST = 5
+const ?int|str CONST = 5
 
-?int!str ret(int n) {
+?int|str ret(int n) {
 	if n == 0 {
 		return none
 	}
@@ -29,7 +29,7 @@ const ?int!str CONST = 5
 	return n
 }
 
-?str!int rets(int n) {
+?str|int rets(int n) {
 	if n == 0 {
 		return (none)
 	}
@@ -39,18 +39,18 @@ const ?int!str CONST = 5
 	return "s{n}"
 }
 
-?T!str gen[T](T x, bool b) {
+?T|str gen[T](T x, bool b) {
 	if b {
 		return none
 	}
 	return x
 }
 
-?int!str S.get() {
+?int|str S.get() {
 	return none
 }
 
-?[]int!str rl(int n) {
+?[]int|str rl(int n) {
 	if n == 0 {
 		return none
 	}
@@ -64,16 +64,16 @@ const ?int!str CONST = 5
 	return n
 }
 
-void show(?int!str v) {
+void show(?int|str v) {
 	print(v)
 }
 
-?int!str pass(int n) {
+?int|str pass(int n) {
 	?int v = try ret(n)
 	return v
 }
 
-?int!str pass2(int n) {
+?int|str pass2(int n) {
 	?int v = inner(n)
 	return v
 }
@@ -88,7 +88,7 @@ void main() {
 	print(gen(1, true))
 	print(gen("x", true))
 	print(gen("x", false))
-	?int!str d = none
+	?int|str d = none
 	print(d)
 	d = 3
 	print(d)
@@ -106,15 +106,15 @@ void main() {
 	print(s.a)
 	s.a = none
 	print(s.a)
-	[](?int!str) xs = [none, 1, err("z"), none]
+	[](?int|str) xs = [none, 1, err("z"), none]
 	print(xs)
 	xs[1] = none
 	xs.push(none)
 	print(xs)
-	map[str](?int!str) m = {"k": none}
+	map[str](?int|str) m = {"k": none}
 	m["j"] = none
 	print(m)
-	?int!str(int) f = int n {
+	?int|str(int) f = int n {
 		if n == 0 {
 			return none
 		}
@@ -150,34 +150,34 @@ void main() {
 	print(en)
 	D dd = D{}
 	print(dd)
-	?str!str h = "long {ret(2)}"
+	?str|str h = "long {ret(2)}"
 	print(h)
 	h = none
 	print(h)
-	[](?str!str) hs = [none, h, err("w{ret(0)}")]
+	[](?str|str) hs = [none, h, err("w{ret(0)}")]
 	print(hs)
-	for ?str!str q in hs {
+	for ?str|str q in hs {
 		print(q == none)
 	}
 	somes()
 }
 
-?int!str sret(int n) {
+?int|str sret(int n) {
 	if n == 0 {
 		return n
 	}
 	return (n + 1)
 }
 
-?T!str sgen[T](T x) {
+?T|str sgen[T](T x) {
 	return x
 }
 
-?int!str S.wrapped() {
+?int|str S.wrapped() {
 	return 8
 }
 
-?[]str!str sl(str s) {
+?[]str|str sl(str s) {
 	return [s]
 }
 
@@ -195,7 +195,7 @@ void opt[T](?T x) {
 
 void somes() {
 	print("some")
-	?int!str d = 3
+	?int|str d = 3
 	print(d)
 	d = 4
 	print(d)
@@ -207,15 +207,15 @@ void somes() {
 	s.a = 9
 	print(s.a)
 	print(s.wrapped())
-	[](?str!str) xs = ["a{d}", none]
+	[](?str|str) xs = ["a{d}", none]
 	xs.push("b{1}")
 	xs[1] = "c{2}"
 	print(xs)
-	map[str](?[]int!str) m = {"k": [1, 2]}
+	map[str](?[]int|str) m = {"k": [1, 2]}
 	m["j"] = [3]
 	print(m)
 	print(En.V(10))
-	?str!str(str) f = str t {
+	?str|str(str) f = str t {
 		return "lit {t}"
 	}
 	print(f("x"))
@@ -229,7 +229,7 @@ void somes() {
 	?str text = "t{4}"
 	take(text)
 	?int twelve = 12
-	?int!str r = same(twelve)
+	?int|str r = same(twelve)
 	print(r)
 	opt(13)
 }

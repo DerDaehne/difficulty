@@ -498,7 +498,7 @@ fn types_that_look_alike_stay_apart_in_c() {
 #[test]
 fn a_value_behind_a_colon_makes_the_c_of_its_return() {
     let program = |list: &str, fails: &str| {
-        format!("int call(int(int) f): f(3)\n\nvoid!str run(){fails}\n\nvoid main() {{\n\tint n = 1\n\tprint(call(int q{list}))\n\tprint(run() == err \"no\")\n}}\n")
+        format!("int call(int(int) f): f(3)\n\nvoid|str run(){fails}\n\nvoid main() {{\n\tint n = 1\n\tprint(call(int q{list}))\n\tprint(run() == err \"no\")\n}}\n")
     };
     let c_of = |src: String| {
         let c = dif::compile("main.dif", src.as_bytes()).unwrap_or_else(|d| panic!("{d:#?}"));

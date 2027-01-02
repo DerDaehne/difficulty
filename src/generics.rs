@@ -657,10 +657,10 @@ pub fn subst_text(s: &str, env: &[(String, String)]) -> String {
             match env.iter().find(|(n, _)| *n == word) {
                 Some((_, a)) if !after_dot => {
                     let prev = out.chars().last();
-                    let wrap = a.contains(['?', '!', '('])
-                        && (matches!(prev, Some(']' | '?' | '!'))
+                    let wrap = a.contains(['?', '|', '('])
+                        && (matches!(prev, Some(']' | '?' | '|'))
                             || out.ends_with("map[")
-                            || matches!(chars.get(i), Some('!' | '(')));
+                            || matches!(chars.get(i), Some('|' | '(')));
                     if wrap {
                         out.push('(');
                         out.push_str(a);

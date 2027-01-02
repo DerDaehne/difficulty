@@ -13,7 +13,7 @@ mod dif_command;
 const PROGRAM: &str = r#"use std.io
 use std.os
 
-void!io.IoErr main() {
+void|io.IoErr main() {
 	[]str args = os.args()
 	if args[0] == "lines" {
 		try io.write_lines(args[1], [args[2]])

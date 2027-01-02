@@ -28,7 +28,7 @@ typedef struct {
 	bool word_pending;     // `word` was read, but not used yet
 	bool looks_like_type;  // the last word is written like a type: `int`, `T`, `Task`
 	bool only_types;       // every name so far looks like a type
-	bool type_syntax;      // `[]`, `map[`, `?`, `!` or `,`: no index looks like this
+	bool type_syntax;      // `[]`, `map[`, `?` or `,`: no index looks like this
 } Reader;
 
 typedef enum { NO_TYPE, TYPE, FUNCTION_LITERAL } Shape;
@@ -203,10 +203,8 @@ static Shape read_parameters(Reader *r) {
 
 static Shape read_type(Reader *r) {
 	if (!read_optional_type(r)) return NO_TYPE;
-	if (eat(r, '!')) {
-		r->type_syntax = true;
-		if (!read_base_type(r)) return NO_TYPE;
-	}
+	// no `type_syntax`: `xs[a | b]` is an index, `f[int|Err]` has names of types on both sides
+	if (eat(r, '|') && !read_base_type(r)) return NO_TYPE;
 	Shape shape = TYPE;
 	while (shape == TYPE && at(r, '(')) shape = read_parameters(r);
 	return shape;

@@ -60,8 +60,8 @@ fn a_type_without_a_form_is_named_with_its_field() {
          meanings in it"
     );
     assert_eq!(
-        message("", "[](int!str)"),
-        "`[](int!str)` has no JSON form: JSON has nothing for `int!str`"
+        message("", "[](int|str)"),
+        "`[](int|str)` has no JSON form: JSON has nothing for `int|str`"
     );
 }
 
@@ -90,11 +90,11 @@ void main() {{
 		str value = if i % 3 == 0: "[null,\{{\"a\":1,\"b\":null\}}]" else: "\{{\"a\":{{i}}\}}"
 		parts.push("\"f{{i}}\":" + value)
 	}}
-	Big!json.Err big = json.decode("\{{" + parts.join(",") + "\}}")
+	Big|json.Err big = json.decode("\{{" + parts.join(",") + "\}}")
 	switch big {{
 	case err e: print(e.text())
 	case ok value:
-		Big!json.Err again = json.decode(json.encode(value))
+		Big|json.Err again = json.decode(json.encode(value))
 		print(again == big)
 		print(value.f299)
 		print(value.f297)

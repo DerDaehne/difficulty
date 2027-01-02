@@ -843,7 +843,7 @@ fn an_unknown_type_does_not_hide_a_later_use_of_the_name() {
 }
 
 /// Generic functions that may fail or give nothing, and values to call them with.
-const FALLIBLE: &str = "T!str keep[T](T x) {
+const FALLIBLE: &str = "T|str keep[T](T x) {
 	return x
 }
 
@@ -851,7 +851,7 @@ const FALLIBLE: &str = "T!str keep[T](T x) {
 	return x
 }
 
-[]T!str decode[T](str text) {
+[]T|str decode[T](str text) {
 	return []
 }
 
@@ -859,22 +859,22 @@ const FALLIBLE: &str = "T!str keep[T](T x) {
 	return none
 }
 
-?T!str found[T]() {
+?T|str found[T]() {
 	return none
 }
 
-T!E fail[T, E](T x) {
+T|E fail[T, E](T x) {
 	return x
 }
 
 ";
 
-/// `body` in a function whose result takes the failures of a `T!str` (`void!str`) or a `?T`.
+/// `body` in a function whose result takes the failures of a `T|str` (`void|str`) or a `?T`.
 fn fallible(body: &str) -> Vec<(&'static str, String, Option<String>)> {
     let nothing = body.contains("maybe(") || body.contains("nothing(");
     let (ret, end) = match nothing {
         true => ("?int", "\treturn none\n"),
-        false => ("void!str", ""),
+        false => ("void|str", ""),
     };
     let src = format!(
         "{DECLS}{FALLIBLE}{ret} go(int n, f64 f, ?int may) {{\n\t{body}\n\tprint(x)\n{end}}}\n\nvoid main() {{\n\tprint(go(1, 2.5, 3))\n}}\n"
@@ -885,7 +885,7 @@ fn fallible(body: &str) -> Vec<(&'static str, String, Option<String>)> {
         .collect()
 }
 
-/// `U x = try f(a)` and `U x = f(a) ?? u` take what `U!E x = f(a)` and `?U x = f(a)` take, and
+/// `U x = try f(a)` and `U x = f(a) ?? u` take what `U|E x = f(a)` and `?U x = f(a)` take, and
 /// nothing else: a place never turns an `int` variable into a float.
 #[test]
 fn a_place_behind_try_tells_what_it_tells_the_call_alone() {
@@ -914,7 +914,7 @@ fn a_place_behind_try_tells_what_it_tells_the_call_alone() {
     for (ty, default) in types {
         for arg in args {
             let alone = [
-                fallible(&format!("{ty}!str x = keep({arg})")).is_empty(),
+                fallible(&format!("{ty}|str x = keep({arg})")).is_empty(),
                 fallible(&format!("?{ty} x = maybe({arg})")).is_empty(),
             ];
             let opened = [
@@ -948,7 +948,7 @@ fn a_call_behind_try_without_a_place_gets_a_line_that_compiles() {
         ),
         (
             "print(decode(\"x\") ?? [1])",
-            "[]int!str xs = decode(\"x\")",
+            "[]int|str xs = decode(\"x\")",
         ),
         ("print(nothing() ?? [1])", "?[]int x = nothing()"),
         ("print(try nothing())", "[]int xs = try nothing()"),
@@ -957,7 +957,7 @@ fn a_call_behind_try_without_a_place_gets_a_line_that_compiles() {
             "print(id(try decode(\"x\")))",
             "[]int xs = try decode(\"x\")",
         ),
-        ("print(id(decode(\"x\")))", "[]int!str xs = decode(\"x\")"),
+        ("print(id(decode(\"x\")))", "[]int|str xs = decode(\"x\")"),
         ("print(try keep([]))", "[]int x = []"),
         ("print(try keep({}))", "map[str]int x = {}"),
         ("print(try keep(none))", "?int x = none"),
@@ -985,7 +985,7 @@ fn a_call_behind_try_without_a_place_gets_a_line_that_compiles() {
         } else {
             format!("\n\tint x = {var}.len()")
         };
-        let as_written = match line.contains("!str xs") {
+        let as_written = match line.contains("|str xs") {
             true => format!("{line}\n\tprint(xs)\n\tint x = 1"),
             false => format!("{line}{rest}"),
         };
@@ -999,7 +999,7 @@ fn try_keeps_its_own_messages_at_a_place() {
     let no_error_type = "only an argument can tell `E`: a place tells no error type";
     let cases = [
         (
-            "int!str x = fail(3)",
+            "int|str x = fail(3)",
             "R27.type_arg_missing",
             "cannot infer `E` for `fail`: no place names the type",
             Some(no_error_type.to_string()),
@@ -1031,7 +1031,7 @@ fn try_keeps_its_own_messages_at_a_place() {
         (
             "[]int x = try []",
             "R12.try_operand",
-            "`try` needs a result of type T!E or ?T, found []int",
+            "`try` needs a result of type T|E or ?T, found []int",
             Some("remove try".to_string()),
         ),
     ];
@@ -1044,16 +1044,16 @@ fn try_keeps_its_own_messages_at_a_place() {
 /// and no `keep` with `int` is written that nobody calls.
 #[test]
 fn a_waiting_argument_asks_for_no_other_instance() {
-    let main = "T!str keep[T](T x) {\n\treturn x\n}\n\nT id[T](T x) {\n\treturn x\n}\n\nvoid!str main() {\n\t?int may = 3\n\tint x = try keep(id(may)) ?? 1\n\tprint(x)\n}\n";
+    let main = "T|str keep[T](T x) {\n\treturn x\n}\n\nT id[T](T x) {\n\treturn x\n}\n\nvoid|str main() {\n\t?int may = 3\n\tint x = try keep(id(may)) ?? 1\n\tprint(x)\n}\n";
     let c = dif::compile("main.dif", main.as_bytes()).unwrap();
     assert!(c.contains("_keep_"), "{c}");
     assert!(!c.contains("_keep_int_"), "{c}");
 }
 
-/// Behind the `:` of a `void!E` function stands a statement: no place, and none of type `void`.
+/// Behind the `:` of a `void|E` function stands a statement: no place, and none of type `void`.
 #[test]
 fn try_behind_the_colon_of_a_function_without_a_value_has_no_place() {
-    let more = format!("{FALLIBLE}void!str side(): try found()\n\n");
+    let more = format!("{FALLIBLE}void|str side(): try found()\n\n");
     let hint = "declare a variable with the type first, for example ?int x = try found()";
     assert_eq!(
         messages(&more, "\tprint(side())\n"),

@@ -107,7 +107,7 @@ impl<'a> Checker<'a> {
         };
         match site {
             Site::Decl(name) => {
-                // an `err(…)` in another branch needs its `!E` to stay
+                // an `err(…)` in another branch needs its `|E` to stay
                 let ty = match self.declared.errors[..] {
                     [] => Some(self.optional(ok)),
                     [et] => self.optional_result(ok, et),
@@ -116,7 +116,7 @@ impl<'a> Checker<'a> {
                 ty.map(|t| format!("declare it as {t} {name}"))
             }
             Site::Return => {
-                // an `err(…)` elsewhere in the body needs its `!E` to stay
+                // an `err(…)` elsewhere in the body needs its `|E` to stay
                 let other = match self.returns.errors[..] {
                     _ if ok == Ty::Void => Some("write return without a value".to_string()),
                     [et] => {
@@ -189,7 +189,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `?T`; a function type and a `T!E` stand in parentheses there.
+    /// `?T`; a function type and a `T|E` stand in parentheses there.
     pub(super) fn optional(&self, t: Ty) -> String {
         match t {
             Ty::Func(_) | Ty::Res(_) => format!("?({})", self.code_ty(t)),
@@ -197,13 +197,13 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `?ok!error`, if that can be written.
+    /// `?ok|error`, if that can be written.
     fn optional_result(&self, ok: Ty, error: Ty) -> Option<String> {
         let result = self.result_of(ok, error)?;
         Some(format!("?{result}"))
     }
 
-    /// `ok!error`, if that can be written: after `!` stands no `?T`, no result and no function.
+    /// `ok|error`, if that can be written: after `|` stands no `?T`, no result and no function.
     pub(super) fn result_of(&self, ok: Ty, error: Ty) -> Option<String> {
         if let Ty::Res(i) = ok {
             // only one `!` can be written: the result itself, if it has this error
@@ -214,10 +214,10 @@ impl<'a> Checker<'a> {
                 error,
                 Ty::Opt(_) | Ty::Res(_) | Ty::Func(_) | Ty::Void | Ty::Err
             );
-        (!unwritable).then(|| format!("{}!{}", self.code_ty(ok), self.code_ty(error)))
+        (!unwritable).then(|| format!("{}|{}", self.code_ty(ok), self.code_ty(error)))
     }
 
-    /// "change the return type of … to `ty`"; `main` can only return nothing or `void!E`. The
+    /// "change the return type of … to `ty`"; `main` can only return nothing or `void|E`. The
     /// type of a literal is written at its place.
     fn retype(&self, ty: &str, is_void: bool) -> Option<String> {
         if let Some(literal) = self.frames.last() {
@@ -231,7 +231,7 @@ impl<'a> Checker<'a> {
     }
 
     fn retype_at_place(&self, literal: &LitFrame, ty: &str) -> Option<String> {
-        let list = match ty.contains('!') {
+        let list = match ty.contains('|') {
             true => format!("[]({ty})"),
             false => format!("[]{ty}"),
         };

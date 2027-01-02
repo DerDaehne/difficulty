@@ -43,7 +43,7 @@ fn statement() {
 
 #[test]
 fn expression_with_a_result_type() {
-    let src = "enum E {\n\tBad\n}\n\nint!E retry(int n, int!E() body) {\n\treturn body()\n}\n\nint!E total() {\n\tint sum = 0\n\tsum += try retry(2) {\n\t\treturn 1\n\t}\n\treturn sum\n}\n";
+    let src = "enum E {\n\tBad\n}\n\nint|E retry(int n, int|E() body) {\n\treturn body()\n}\n\nint|E total() {\n\tint sum = 0\n\tsum += try retry(2) {\n\t\treturn 1\n\t}\n\treturn sum\n}\n";
     let d = one(src);
     assert_eq!(
         (d.id, d.pos.line, d.pos.col),

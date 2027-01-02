@@ -6,7 +6,7 @@
 // use std.fs
 // use std.io
 //
-// void!io.IoErr main() {
+// void|io.IoErr main() {
 // 	try fs.make_dir("data/new")
 // 	str path = fs.join("data", "a.txt")
 // 	try io.write_file(path, "hello")
@@ -38,14 +38,14 @@ pub struct Info {
 }
 
 // The names in the folder, sorted; only the names, `join` makes paths of them.
-pub []str!io.IoErr list(str dir) {
+pub []str|io.IoErr list(str dir) {
 	[]str names = try os.fs_names(dir)
 	names.sort()
 	return names
 }
 
 // What is under the path. It follows no link: a link is a `Link` with its own size and time.
-pub Info!io.IoErr info(str path) {
+pub Info|io.IoErr info(str path) {
 	[]int status = try os.fs_status(path)
 	return Info{kind: kind_of(status[0]), size: status[1], mtime: status[2]}
 }
@@ -59,14 +59,14 @@ default: Other
 }
 
 // Makes the folder and the missing ones above it; one that is there already is no error.
-pub void!io.IoErr make_dir(str path): os.fs_make_dir(path)
+pub void|io.IoErr make_dir(str path): os.fs_make_dir(path)
 
 // Deletes a file, a link (never its target) or an empty folder; a full folder is an error.
-pub void!io.IoErr remove(str path): os.fs_remove(path)
+pub void|io.IoErr remove(str path): os.fs_remove(path)
 
 // Gives a file, link or folder another path. If `to` is there already, that is an error: nothing
 // is ever overwritten.
-pub void!io.IoErr rename(str from, str to): os.fs_rename(from, to)
+pub void|io.IoErr rename(str from, str to): os.fs_rename(from, to)
 
 // The two parts with exactly one `/` between them; if one is empty, the other.
 pub str join(str dir, str name) {

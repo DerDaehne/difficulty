@@ -14,25 +14,25 @@ enum Slot[T] {
 	Free
 }
 
-void!str save(): err "full"
+void|str save(): err "full"
 
-void!T fail[T](T x): err x
+void|T fail[T](T x): err x
 
-str text_of(void!str() f): switch f() {
+str text_of(void|str() f): switch f() {
 case ok: "ok"
 case err e: e
 }
 
-void!str main() {
-	void!str() f = same(save)
+void|str main() {
+	void|str() f = same(save)
 	print(f())
 	print(text_of(same(save)))
 	print(same([save])[0]())
 	print(made((): save)())
-	Button[void!str()] b = Button{label: "save", action: save}
+	Button[void|str()] b = Button{label: "save", action: save}
 	b.show()
 	print(b.action())
-	Slot[void!str()] s = Full(save)
+	Slot[void|str()] s = Full(save)
 	switch s {
 	case Full(g): print(g())
 	case Free: print("free")
@@ -40,6 +40,6 @@ void!str main() {
 	print(fail(3))
 	print([1, 2].map(int x: fail(x)))
 	print(save() == save())
-	void!str() nothing = () { return }
+	void|str() nothing = () { return }
 	try same(nothing)()
 }

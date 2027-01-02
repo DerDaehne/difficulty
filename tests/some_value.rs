@@ -1,4 +1,4 @@
-//! `some x` is only a pattern (`R12.some_value`), and `==` compares a `?T` or `T!E` with a plain
+//! `some x` is only a pattern (`R12.some_value`), and `==` compares a `?T` or `T|E` with a plain
 //! value (spec R12, R28).
 
 use std::fs;
@@ -20,7 +20,7 @@ void show[T](?T x): print(x)
 void all[T]([]?T xs): print(xs)
 T id[T](T x): x
 ?T told[T](): none
-int!T failed[T](T e): err e
+int|T failed[T](T e): err e
 
 ";
 
@@ -78,8 +78,8 @@ fn the_value_alone_replaces_some_where_it_means_the_same() {
             "[]?int ys = [1].map(int q: q)\n\tprint(ys)",
         ),
         (
-            "?(int!str) r = some(3)\n\tprint(r)",
-            "?(int!str) r = 3\n\tprint(r)",
+            "?(int|str) r = some(3)\n\tprint(r)",
+            "?(int|str) r = 3\n\tprint(r)",
         ),
         (
             "print(x == some switch n {\n\t\tcase 1: 2\n\t\tdefault: 3\n\t})",
@@ -165,7 +165,7 @@ fn a_type_that_does_not_fit_stays_an_error() {
 
 #[test]
 fn a_failed_check_shows_the_optional_and_the_plain_value() {
-    let head = "?str word(): \"ab\"\n\nint!str count(): err \"no\"\n\n";
+    let head = "?str word(): \"ab\"\n\nint|str count(): err \"no\"\n\n";
     let failed = |check: &str| {
         let (out, err, code) = run(&format!(
             "{head}void main() {{\n\tint n = 3\n\tassert({check})\n}}\n"

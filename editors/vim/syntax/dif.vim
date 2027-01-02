@@ -19,7 +19,7 @@ syn keyword difBuiltin print range repeat assert assert_panic
 syn match difDot "\." nextgroup=difMethod,difFieldName
 syn match difMethod contained "[a-z_]\w*\ze("
 syn match difFieldName contained "[a-z_]\w*\>(\@!"
-syn match difOperator "[?!]\ze\s*[A-Za-z_\[]"
+syn match difOperator "[?!]\ze\s*[A-Za-z_\[]\|\S\@1<=|\ze[A-Za-z_\[]"
 
 syn match difFunction "\<[a-z_]\w*\ze("
 syn match difFunction "\<[a-z_]\w*\ze\[\%(ordered \)\=\u\w*\%(, \%(ordered \)\=\u\w*\)*\](" 

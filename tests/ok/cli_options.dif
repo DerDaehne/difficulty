@@ -27,7 +27,7 @@ struct Files {
 
 // The program has another name in each test that runs it.
 str nameless(str message) {
-	Options!cli.Err help = cli.parse(["-h"])
+	Options|cli.Err help = cli.parse(["-h"])
 	switch help {
 	case err Help(text): return message.replace(text.split(" ")[1] + " ", "main ")
 	default: return message
@@ -35,7 +35,7 @@ str nameless(str message) {
 }
 
 void show([]str args) {
-	Options!cli.Err read = cli.parse(args)
+	Options|cli.Err read = cli.parse(args)
 	switch read {
 	case ok options: print("{args} {options}")
 	case err Help(text): print("{args} help")
@@ -44,7 +44,7 @@ void show([]str args) {
 }
 
 void files([]str args) {
-	Files!cli.Err read = cli.parse(args)
+	Files|cli.Err read = cli.parse(args)
 	switch read {
 	case ok found: print("{args} {found}")
 	case err e: print("{args} {nameless(e.text())}")

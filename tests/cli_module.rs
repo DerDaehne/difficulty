@@ -242,7 +242,7 @@ fn a_program_can_test_its_options() {
 test "a limit" {
 	Options options = try cli.parse(["--limit", "3"])
 	assert(options.limit == 3)
-	Options!cli.Err wrong = cli.parse(["--limit"])
+	Options|cli.Err wrong = cli.parse(["--limit"])
 	assert(wrong == err Wrong("`--limit` needs a whole number behind it: `--limit=…`"))
 }
 

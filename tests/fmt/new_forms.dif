@@ -28,7 +28,7 @@ int apply(
 	while true: if f(2) == 0: break
 	for int i, ?int x in xs: print(i)
 	int(int) g = int q: q
-	[](int!str) kept = [parse("1"), parse("a")]
+	[](int|str) kept = [parse("1"), parse("a")]
 	?(int(int)) h = g
 	return if f(3) > 0 {
 		1
@@ -50,7 +50,7 @@ int apply(
 	return if other == 1: 2 else: row_of(first, 3)
 }
 
-bool same(Point p, Size s, int!str r) {
+bool same(Point p, Size s, int|str r) {
 	if p == (Point{x: 0}): return true
 	if (Point{x: 0}) == p: return true
 	switch s {
@@ -72,7 +72,7 @@ bool same(Point p, Size s, int!str r) {
 
 bool near([]int xs, Point p): xs.len() > p.x
 
-int!str parse(str s): s.len()
+int|str parse(str s): s.len()
 
 bool holds(bool(Point) f): f(Point{x: 2})
 

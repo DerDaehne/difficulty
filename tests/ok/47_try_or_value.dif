@@ -4,22 +4,22 @@ enum Bad {
 	Cause(str text)
 }
 
-int!Bad half(?int x) {
+int|Bad half(?int x) {
 	int n = try x or Missing
 	return n / 2
 }
 
-int!Bad parsed(int!str x) {
+int|Bad parsed(int|str x) {
 	int n = try x or Odd
 	return n
 }
 
-int!Bad kept(int!str x) {
+int|Bad kept(int|str x) {
 	int n = try x or Cause
 	return n
 }
 
-int!Bad sum([]?int xs, [](int!str) ys) {
+int|Bad sum([]?int xs, [](int|str) ys) {
 	int total = 0
 	for int n in try xs or Missing: total += n
 	for int n in try ys or Odd: total += n
@@ -27,7 +27,7 @@ int!Bad sum([]?int xs, [](int!str) ys) {
 }
 
 // the value after `or` is read in every round, so the round before keeps it
-int!str last([](int!str) xs, mut []str seen) {
+int|str last([](int|str) xs, mut []str seen) {
 	str text = "none yet"
 	for int n in try xs or text {
 		text = "after {n}"
@@ -45,7 +45,7 @@ void main() {
 	print(sum([1, 2], [3]))
 	print(sum([1, none], [3]))
 	print(sum([1], [err "no {3}"]))
-	int!Bad(?int) own = ?int x: try x or Odd
+	int|Bad(?int) own = ?int x: try x or Odd
 	print(own(4))
 	print(own(none))
 	[]str seen = []

@@ -129,7 +129,7 @@ fn built_in_group(block: &str) -> Group {
 
 /// The name of a built-in function is the last word before its parameters.
 fn built_in_entry(signature: String) -> Entry {
-    // in `[](str!io.IoErr) lines()` the first `(` belongs to the result
+    // in `[](str|io.IoErr) lines()` the first `(` belongs to the result
     let result = if signature.starts_with("[](") { 3 } else { 0 };
     let end = signature[result..].find(['(', '{']);
     let head = &signature[..end.map_or(signature.len(), |k| result + k)];

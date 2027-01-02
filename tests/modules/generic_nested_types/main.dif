@@ -7,7 +7,7 @@ struct Point {
 
 struct Box[T] {
 	?T v
-	int!T e
+	int|T e
 }
 
 ?T head[T]([]T xs) {
@@ -15,14 +15,14 @@ struct Box[T] {
 	return xs[0]
 }
 
-T!str good[T](T x): x
+T|str good[T](T x): x
 
-int!T fail[T](T x): err x
+int|T fail[T](T x): err x
 
 void show[T](T x) {
 	?T o = x
-	T!str r = x
-	int!T f = err x
+	T|str r = x
+	int|T f = err x
 	Box[T] b = Box{v: x, e: err x}
 	print(o)
 	print(r)

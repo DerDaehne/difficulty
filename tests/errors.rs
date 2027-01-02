@@ -28,7 +28,7 @@ fn bad(src: &str, code: &str, at: &str, msg: &str, hint: &str) {
     );
 }
 
-const PRE: &str = "enum E { Bad }\nenum F { Worse }\nint!E get() {\n    return 1\n}\n?int opt() {\n    return none\n}\nvoid!E act() {\n}\n\n";
+const PRE: &str = "enum E { Bad }\nenum F { Worse }\nint|E get() {\n    return 1\n}\n?int opt() {\n    return none\n}\nvoid|E act() {\n}\n\n";
 
 /// `body` inside `void main()`, after some declarations (lines 1-11 are `PRE`).
 fn in_main(body: &str) -> String {
@@ -49,31 +49,31 @@ fn types() {
         "R12",
         "1:1",
         "?void has no value that could be missing",
-        "use void!E",
+        "use void|E",
     );
     bad(
         "??int f() {\n    return 1\n}\n",
         "S1",
         "1:1",
-        "`??int` has a `?` or `!E` too many",
-        "a type has at most one ? and one !E",
+        "`??int` has a `?` or `|E` too many",
+        "a type has at most one ? and one |E",
     );
     bad(
-        "enum E { Bad }\nint!E!E f() {\n    return 1\n}\n",
+        "enum E { Bad }\nint|E|E f() {\n    return 1\n}\n",
         "S1",
         "2:1",
-        "`int!E!E` has a `?` or `!E` too many",
-        "a type has at most one ? and one !E",
+        "`int|E|E` has a `?` or `|E` too many",
+        "a type has at most one ? and one |E",
     );
     bad(
-        "void main() {\n    void!int x = 1\n}\n",
+        "void main() {\n    void|int x = 1\n}\n",
         "R8",
         "2:5",
         "`void` is not the type of a value: it says that a function returns nothing",
         "",
     );
     bad(
-        "int!Nope f() {\n    return 1\n}\n",
+        "int|Nope f() {\n    return 1\n}\n",
         "R4",
         "1:1",
         "unknown type `Nope`",
@@ -95,7 +95,7 @@ fn places() {
         "R8",
         "13:13",
         "expected int, found err(…)",
-        "declare it as int!E n",
+        "declare it as int|E n",
     );
     bad(
         &in_main("int n = some(3)"),
@@ -115,8 +115,8 @@ fn places() {
         &in_main("print(err(E.Bad))"),
         "R12",
         "13:11",
-        "`err(E.Bad)` has no type here: it needs a place of type T!E",
-        "return it from a function that returns T!E, with E the type of this error",
+        "`err(E.Bad)` has no type here: it needs a place of type T|E",
+        "return it from a function that returns T|E, with E the type of this error",
     );
     bad(
         &in_main("bool b = none == none"),
@@ -133,18 +133,18 @@ fn places() {
         "use opt() directly",
     );
     bad(
-        &in_main("int!E r = err(F.Worse)"),
+        &in_main("int|E r = err(F.Worse)"),
         "R8",
         "13:19",
         "expected E, found F",
         "",
     );
     bad(
-        &in_main("int!E r = ok(1)"),
+        &in_main("int|E r = ok(1)"),
         "R12",
         "13:15",
         "`ok(1)` is used as a value, but `ok` works only in a case of a switch",
-        "write the value itself: int!E r = 1",
+        "write the value itself: int|E r = 1",
     );
     bad(
         &in_main("?str s = 3"),
@@ -153,10 +153,10 @@ fn places() {
         "expected ?str, found int",
         "",
     );
-    // a plain value fits where ?T and T!E are expected
+    // a plain value fits where ?T and T|E are expected
     assert_eq!(
         check_source(&in_main(
-            "?int a = 3\nint!E b = 4\n?int c = 5\nprint(a)\nprint(b)\nprint(c)"
+            "?int a = 3\nint|E b = 4\n?int c = 5\nprint(a)\nprint(b)\nprint(c)"
         )),
         vec![]
     );
@@ -188,7 +188,7 @@ fn equality_r28() {
     // `none` and `err(e)` take the type of the other operand
     assert_eq!(
         check_source(&in_main(
-            "?int x = 4\nint!E r = 4\nprint(x == none)\nprint(none != x)\nprint(r == err(E.Bad))\nprint(x == 4)\nprint(4 != x)\nprint(r == 4)"
+            "?int x = 4\nint|E r = 4\nprint(x == none)\nprint(none != x)\nprint(r == err(E.Bad))\nprint(x == 4)\nprint(4 != x)\nprint(r == 4)"
         )),
         vec![]
     );
@@ -196,13 +196,13 @@ fn equality_r28() {
 
 #[test]
 fn try_r12() {
-    let get = "int!E get() {\n    return 1\n}\n";
+    let get = "int|E get() {\n    return 1\n}\n";
     bad(
         &format!("enum E {{ Bad }}\n{get}int f() {{\n    return try get()\n}}\n"),
         "R12",
         "6:12",
         "`try` hands a failure to the caller, but this function returns int",
-        "change the return type to int!E, or use ?? or switch",
+        "change the return type to int|E, or use ?? or switch",
     );
     bad(
         &format!("{PRE}void f() {{\n    try opt()\n}}\n"),
@@ -219,17 +219,17 @@ fn try_r12() {
         "",
     );
     bad(
-        &format!("{PRE}int!F f() {{\n    return try get()\n}}\n"),
+        &format!("{PRE}int|F f() {{\n    return try get()\n}}\n"),
         "R12",
         "13:12",
-        "`try` gives E, but the function returns int!F",
+        "`try` gives E, but the function returns int|F",
         "translate it with try get() or F.Worse",
     );
     bad(
-        &format!("{PRE}int!F f() {{\n    return try opt()\n}}\n"),
+        &format!("{PRE}int|F f() {{\n    return try opt()\n}}\n"),
         "R12",
         "13:12",
-        "`try` gives none, but the function returns int!F",
+        "`try` gives none, but the function returns int|F",
         "translate it with try opt() or F.Worse",
     );
     bad(
@@ -243,7 +243,7 @@ fn try_r12() {
         &format!("{PRE}int f(int n) {{\n    return try n\n}}\n"),
         "R12",
         "13:12",
-        "`try` needs a result of type T!E or ?T, found int",
+        "`try` needs a result of type T|E or ?T, found int",
         "remove try",
     );
     bad(
@@ -251,10 +251,10 @@ fn try_r12() {
         "R12",
         "13:22",
         "`or` changes the error for the caller, but this function returns ?int, without an error",
-        "remove the or part, or return int!F",
+        "remove the or part, or return int|F",
     );
     bad(
-        &format!("{PRE}int!F f() {{\n    return try get() or E.Bad\n}}\n"),
+        &format!("{PRE}int|F f() {{\n    return try get() or E.Bad\n}}\n"),
         "R8",
         "13:25",
         "expected F, found E",
@@ -264,7 +264,7 @@ fn try_r12() {
     let g = "enum G {\n    Wrap(E e)\n    Pair(E e, int n)\n    Text(str s)\n}\n";
     let switch = "handle the error with switch: case ok(…): … case err(…): …";
     bad(
-        &format!("{PRE}{g}int!G f() {{\n    return try get() or err(F x): G.Wrap(E.Bad)\n}}\n"),
+        &format!("{PRE}{g}int|G f() {{\n    return try get() or err(F x): G.Wrap(E.Bad)\n}}\n"),
         "R12",
         "18:25",
         "`or err(…): …` does not exist",
@@ -272,7 +272,7 @@ fn try_r12() {
     );
     // a variant constructor `F.V(e)` is the short form, even where it does not fit
     bad(
-        &format!("{PRE}{g}int!G f() {{\n    return try opt() or err(E x): G.Wrap(x)\n}}\n"),
+        &format!("{PRE}{g}int|G f() {{\n    return try opt() or err(E x): G.Wrap(x)\n}}\n"),
         "R12",
         "18:25",
         "`or err(…): …` does not exist",
@@ -282,7 +282,7 @@ fn try_r12() {
     let calls = "struct W {\n    int n\n}\nG W.make(E e) {\n    return G.Wrap(e)\n}\nG wrap(E e) {\n    return G.Wrap(e)\n}\n";
     for alt in ["w.make(x)", "wrap(x)", "G.Nope(x)"] {
         let src = format!(
-            "{PRE}{g}int!G f(W w) {{\n    return try get() or err(E x): {alt}\n}}\n{calls}"
+            "{PRE}{g}int|G f(W w) {{\n    return try get() or err(E x): {alt}\n}}\n{calls}"
         );
         bad(
             &src,
@@ -295,28 +295,28 @@ fn try_r12() {
         assert!(d.fix.is_none(), "{alt}");
     }
     bad(
-        &format!("{PRE}{g}int!G f() {{\n    return try get() or err(E x): G.Pair(x, 1)\n}}\n"),
+        &format!("{PRE}{g}int|G f() {{\n    return try get() or err(E x): G.Pair(x, 1)\n}}\n"),
         "R12",
         "18:25",
         "`or err(…): …` does not exist",
         switch,
     );
     bad(
-        &format!("{PRE}{g}int!G f(E y) {{\n    return try get() or err(E x): G.Wrap(y)\n}}\n"),
+        &format!("{PRE}{g}int|G f(E y) {{\n    return try get() or err(E x): G.Wrap(y)\n}}\n"),
         "R12",
         "18:25",
         "`or err(…): …` does not exist",
         switch,
     );
     bad(
-        &format!("{PRE}{g}int!G f() {{\n    return try get() or G.Text\n}}\n"),
+        &format!("{PRE}{g}int|G f() {{\n    return try get() or G.Text\n}}\n"),
         "R8",
         "18:25",
         "`G.Text` holds str, but the cause is E",
         switch,
     );
     bad(
-        &format!("{PRE}{g}int!G f() {{\n    return try get() or G.Pair\n}}\n"),
+        &format!("{PRE}{g}int|G f() {{\n    return try get() or G.Pair\n}}\n"),
         "R8",
         "18:25",
         "`G.Pair` has 2 values, but the cause is one",
@@ -331,14 +331,14 @@ fn try_r12() {
     );
     // `try` of a call as a statement is the call (R3); its result still counts (R13)
     bad(
-        &format!("{PRE}int!E f() {{\n    try get()\n    return 1\n}}\n"),
+        &format!("{PRE}int|E f() {{\n    try get()\n    return 1\n}}\n"),
         "R13",
         "13:5",
         "result of `try get()` is never used",
         "use it, or discard it explicitly with `_ = try get()`",
     );
     let ok = format!(
-        "{PRE}int!F f() {{\n    int a = try get() or F.Worse\n    int b = try opt() or F.Worse\n    return a + b\n}}\n"
+        "{PRE}int|F f() {{\n    int a = try get() or F.Worse\n    int b = try opt() or F.Worse\n    return a + b\n}}\n"
     );
     assert_eq!(check_source(&ok), vec![]);
 }
@@ -349,7 +349,7 @@ fn coalesce_r12() {
         &in_main("int n = 3\nprint(n ?? 0)"),
         "R12",
         "14:13",
-        "`??` needs a ?T or T!E on the left, found int",
+        "`??` needs a ?T or T|E on the left, found int",
         "remove the ?? and its default",
     );
     bad(
@@ -380,7 +380,7 @@ fn use_r13() {
         "use it with try, ?? or switch, or discard it explicitly with `_ = opt()`",
     );
     // even a function with an effect must have its result used
-    let src = "enum E { Bad }\nint!E loud() {\n    print(1)\n    return 1\n}\nvoid main() {\n    loud()\n}\n";
+    let src = "enum E { Bad }\nint|E loud() {\n    print(1)\n    return 1\n}\nvoid main() {\n    loud()\n}\n";
     bad(
         src,
         "R13",
@@ -424,7 +424,7 @@ fn switch_r10() {
         &in_main("switch get() {\ncase 1:\n    print(1)\ndefault:\n    print(2)\n}"),
         "R8",
         "14:10",
-        "case 1 is int, the switch is over int!E",
+        "case 1 is int, the switch is over int|E",
         "",
     );
     bad(
@@ -445,14 +445,14 @@ fn switch_r10() {
         &in_main("switch get() {\ncase some:\n    print(1)\ndefault:\n    print(2)\n}"),
         "R8",
         "14:10",
-        "`some` needs a switch over ?T, found int!E",
-        "an int!E has the cases ok(n) and err(e)",
+        "`some` needs a switch over ?T, found int|E",
+        "an int|E has the cases ok(n) and err(e)",
     );
     bad(
         &in_main("int n = 1\nswitch n {\ncase ok:\n    print(1)\ndefault:\n    print(2)\n}"),
         "R8",
         "15:10",
-        "`ok` needs a switch over T!E, found int",
+        "`ok` needs a switch over T|E, found int",
         "",
     );
     bad(
@@ -473,7 +473,7 @@ fn switch_r10() {
         &in_main("switch act() {\ncase ok(n):\n    print(n)\ncase err:\n    print(0)\n}"),
         "R10",
         "14:10",
-        "`ok` has no value in void!E",
+        "`ok` has no value in void|E",
         "case ok:",
     );
     bad(
@@ -499,9 +499,9 @@ fn switch_r10() {
 
 #[test]
 fn return_paths() {
-    // a function returning T!E needs a value on every path; void!E does not
+    // a function returning T|E needs a value on every path; void|E does not
     bad(
-        "enum E { Bad }\nint!E f(int n) {\n    if n > 0 {\n        return n\n    }\n}\n",
+        "enum E { Bad }\nint|E f(int n) {\n    if n > 0 {\n        return n\n    }\n}\n",
         "R8",
         "2:7",
         "`f` does not return a value on every path",
@@ -509,7 +509,7 @@ fn return_paths() {
     );
     assert_eq!(
         check_source(
-            "enum E { Bad }\nvoid!E f(int n) {\n    if n > 0 {\n        return err(E.Bad)\n    }\n}\n"
+            "enum E { Bad }\nvoid|E f(int n) {\n    if n > 0 {\n        return err(E.Bad)\n    }\n}\n"
         ),
         vec![]
     );
@@ -574,7 +574,7 @@ fn tests_r18() {
         "",
     );
     // a test sees every declaration; `try` needs no error type there; `return` ends it
-    let ok = "enum E { Bad }\nint!E get() {\n    return 1\n}\n\ntest \"a\" {\n    int n = try get()\n    if n == 1 {\n        return\n    }\n    assert(n == 2)\n}\n\ntest \"b\" {\n    assert_panic(\"overflow\", () {\n        print(1)\n    })\n}\n";
+    let ok = "enum E { Bad }\nint|E get() {\n    return 1\n}\n\ntest \"a\" {\n    int n = try get()\n    if n == 1 {\n        return\n    }\n    assert(n == 2)\n}\n\ntest \"b\" {\n    assert_panic(\"overflow\", () {\n        print(1)\n    })\n}\n";
     assert_eq!(check_source(ok), vec![]);
     // inside a test a lost change is reported like in a function (R6)
     bad(
@@ -593,25 +593,25 @@ fn main_forms_r1() {
         let (module, _) = dif::parser::parse(src, &toks, &[]);
         dif::checker::main_diag(&module).map(|d| d.msg)
     };
-    assert_eq!(m("enum E { A }\nvoid!E main() {\n}\n"), None);
+    assert_eq!(m("enum E { A }\nvoid|E main() {\n}\n"), None);
     assert_eq!(
-        m("int!E main() {\n    return 1\n}\n").as_deref(),
-        Some("`main` returns int!E, but must return void or void!E")
+        m("int|E main() {\n    return 1\n}\n").as_deref(),
+        Some("`main` returns int|E, but must return void or void|E")
     );
     assert_eq!(
         m("?int main() {\n    return 1\n}\n").as_deref(),
-        Some("`main` returns ?int, but must return void or void!E")
+        Some("`main` returns ?int, but must return void or void|E")
     );
 }
 
 #[test]
 fn lost_changes_with_try_r6() {
     // `try` may end the function: a changed `mut` parameter is read there
-    let ok = "enum E { Bad }\nint!E get() {\n    return 1\n}\n\nvoid!E fill(mut int n) {\n    n = 5\n    int a = try get()\n    n = a\n}\n\nvoid main() {\n    int k = 0\n    _ = fill(mut k)\n    print(k)\n}\n";
+    let ok = "enum E { Bad }\nint|E get() {\n    return 1\n}\n\nvoid|E fill(mut int n) {\n    n = 5\n    int a = try get()\n    n = a\n}\n\nvoid main() {\n    int k = 0\n    _ = fill(mut k)\n    print(k)\n}\n";
     assert_eq!(check_source(ok), vec![]);
     // the value after a `try` still overwrites: a change before it is lost only when
     // no path reads it
-    let lost = "enum E { Bad }\nint!E get() {\n    return 1\n}\n\nint!E f() {\n    int n = 1\n    n = 2\n    n = try get()\n    return n\n}\n";
+    let lost = "enum E { Bad }\nint|E get() {\n    return 1\n}\n\nint|E f() {\n    int n = 1\n    n = 2\n    n = try get()\n    return n\n}\n";
     bad(
         lost,
         "R6",
@@ -658,9 +658,9 @@ fn lost_changes_per_field_r6() {
     );
     // over try
     let t =
-        "enum E { Bad }\nint!E get() {\n    return 1\n}\n\nstruct P {\n    int x\n    int y\n}\n\n";
+        "enum E { Bad }\nint|E get() {\n    return 1\n}\n\nstruct P {\n    int x\n    int y\n}\n\n";
     let src =
-        format!("{t}void!E f(mut P p) {{\n    p.x = 1\n    int a = try get()\n    p.y = a\n}}\n");
+        format!("{t}void|E f(mut P p) {{\n    p.x = 1\n    int a = try get()\n    p.y = a\n}}\n");
     assert_eq!(check_source(&src), vec![]);
 }
 
@@ -868,7 +868,7 @@ fn old_panics_head_variants_r18() {
     ];
     for (head, body) in bodies {
         let src = format!(
-            "enum E {{ Bad }}\nint!E get() {{\n\treturn 1\n}}\n\ntest \"a\" {head} {{\n{body}}}\n"
+            "enum E {{ Bad }}\nint|E get() {{\n\treturn 1\n}}\n\ntest \"a\" {head} {{\n{body}}}\n"
         );
         let ds = check_source(&src);
         assert_eq!(ds.len(), 1, "{src}\n{ds:#?}");

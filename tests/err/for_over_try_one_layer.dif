@@ -1,8 +1,8 @@
 // expect: error[R8] 7:10
 enum E { Bad }
 
-[](int!E)!E layers(): [1, err Bad]
+[](int|E)|E layers(): [1, err Bad]
 
-void!E main() {
+void|E main() {
 	for int n in try layers(): print(n)
 }

@@ -1,0 +1,38 @@
+// `|` between two types is "or an error", between two numbers it joins their bits
+struct Box[T] {
+	T v
+}
+
+int third_bit(): 4
+
+T same[T](T x): x
+
+int|str half(int n) {
+	if n % 2 == 1: return err "odd"
+	return n / 2
+}
+
+str shown(int|str r, ?int|str maybe): "{r} {maybe}"
+
+void|str checked(int n): _ = try half(n)
+
+void main() {
+	int a = 6
+	int b = 3
+	[]int xs = [0, 10, 20, 30, 40, 50, 60, 70]
+	int|str r = half(a)
+	[]int|str all = [xs[a]]
+	[](int|str) each = [a, b].map(int n: half(n))
+	map[str](int|str) named = {"b": half(b)}
+	int|str(int) f = half
+	Box[int|str] box = Box{v: half(8)}
+	print("{r} {all} {each} {named} {f(4)} {box}")
+	print(shown(7, none))
+	print("{checked(1)} {checked(2)}")
+	print("{same(r)} {same(a|b)}")
+	print("{a | b} {a|b} {xs[a | b]} {[a | b, 1|2]}")
+	int c = a | third_bit() |
+		8
+	c |= 16
+	print("{c} {a == 6 || b == 4}")
+}

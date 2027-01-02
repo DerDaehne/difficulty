@@ -1,7 +1,7 @@
 // expect: error[R8] 6:10
-T!str keep[T](T x): x
+T|str keep[T](T x): x
 
-void!str main() {
+void|str main() {
 	int n = 3
 	f64 x = try keep(n)
 	print(x)

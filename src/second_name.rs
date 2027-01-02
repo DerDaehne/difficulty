@@ -338,15 +338,15 @@ fn names_in<'t>(toks: &'t [Token], out: &mut Vec<(u32, &'t str)>) {
 }
 
 /// The type `ty` in the place of a name, in parentheses where it needs them; `None` where no
-/// type of this shape can stand (`??T`, `T!E!F`).
+/// type of this shape can stand (`??T`, `T|E|F`).
 fn placed(ty: &str, at: &Word) -> Option<String> {
     let shape = shape(ty);
     let binds = matches!(shape, Shape::Result | Shape::Function);
     let fits = match at.before {
         Some('?') => shape != Shape::Optional,
-        Some('!') => shape == Shape::Other,
+        Some('|') => shape == Shape::Other,
         Some(']') => true,
-        _ => at.after != Some('!') || !binds,
+        _ => at.after != Some('|') || !binds,
     };
     let is_inner = at.is_key || matches!(at.before, Some('?' | ']'));
     fits.then(|| match binds && is_inner {
@@ -355,7 +355,7 @@ fn placed(ty: &str, at: &Word) -> Option<String> {
     })
 }
 
-/// What binds weakest in `ty`: `?int!str` is a result, `?int(int)` a function.
+/// What binds weakest in `ty`: `?int|str` is a result, `?int(int)` a function.
 fn shape(ty: &str) -> Shape {
     let rest = behind_element(ty);
     let mut shape = match ty.starts_with('?') {
@@ -366,7 +366,7 @@ fn shape(ty: &str) -> Shape {
     for c in rest.chars() {
         match c {
             '(' if depth == 0 => shape = Shape::Function,
-            '!' if depth == 0 => shape = Shape::Result,
+            '|' if depth == 0 => shape = Shape::Result,
             _ => {}
         }
         match c {
@@ -461,6 +461,8 @@ fn words(src: &str, from: usize, most: usize) -> Vec<Word<'_>> {
             at += c.len_utf8();
             continue;
         }
+        // the old sign of `T|E`
+        let c = if c == '!' { '|' } else { c };
         if let Some(w) = out.last_mut().filter(|w| w.after.is_none()) {
             w.after = Some(c);
         }
@@ -515,17 +517,19 @@ mod tests {
             ("map[str](int(int))", "[]N", Some("map[str](int(int))")),
             ("Box[int](int)", "[]N", Some("(Box[int](int))")),
             ("?int(int)", "?N", Some("(?int(int))")),
-            ("int!str", "[]N", Some("(int!str)")),
-            ("int!str", "map[N]str", Some("(int!str)")),
+            ("int|str", "[]N", Some("(int|str)")),
+            ("int|str", "map[N]str", Some("(int|str)")),
             ("?int", "map[N]str", Some("?int")),
-            ("?int", "[]N!str", Some("?int")),
-            ("?int", "N!str", Some("?int")),
+            ("?int", "[]N|str", Some("?int")),
+            ("?int", "N|str", Some("?int")),
             ("?int", "?N", None),
             ("?(int(int))", "?N", None),
-            ("int!str", "N!str", None),
+            ("int|str", "N|str", None),
+            ("int(int)", "N|str", None),
             ("int(int)", "N!str", None),
-            ("?int", "int!N", None),
-            ("[](int!str)", "int!N", Some("[](int!str)")),
+            ("int|str", "int!N", None),
+            ("?int", "int|N", None),
+            ("[](int|str)", "int|N", Some("[](int|str)")),
         ] {
             let all = words(place, 0, usize::MAX);
             let at = all.iter().find(|w| w.text == "N").unwrap();

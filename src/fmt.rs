@@ -66,7 +66,7 @@ enum Before {
     Value,
     /// `[]` or `map[K]`.
     ListOf,
-    /// A sign, `?` or the `!` of `T!E`: the next token follows without a space.
+    /// A sign, `?` or the `|` of `T|E`: the next token follows without a space.
     Sign,
     Other,
 }
@@ -180,7 +180,7 @@ impl<'a> Layout<'a> {
             self.before = Before::Start;
         }
         match item.tok {
-            Some(tok) => self.token(tok, item.text, breaks, item.opens_body()),
+            Some(tok) => self.token(tok, item, breaks),
             None => self.comment(item, next),
         }
     }
@@ -241,22 +241,26 @@ impl<'a> Layout<'a> {
         level + before.chars().count() + behind.chars().count()
     }
 
-    fn token(&mut self, tok: &Tok, text: &'a str, breaks: usize, opens_body: bool) {
-        let opening = self.opening(tok, opens_body);
+    fn token(&mut self, tok: &Tok, item: &Item<'a>, breaks: usize) {
+        let opening = self.opening(tok, item.opens_body());
+        let error_sign = item.is_error_sign();
         let starts_element = self.starts_element();
         if breaks > 0 || self.lines.is_empty() {
             let level = self.level_of(tok);
             self.start_line(level, breaks > 1 && !is_op(tok, &CLOSERS));
-        } else if !self.glued(tok, opening) {
+        } else if !error_sign && !self.glued(tok, opening) {
             self.code().push(' ');
         }
-        self.code().push_str(text);
+        self.code().push_str(item.text);
         if starts_element {
             self.frame().element = self.level();
         }
-        self.before = self.meaning(tok);
+        self.before = match error_sign {
+            true => Before::Sign,
+            false => self.meaning(tok),
+        };
         self.track_brackets(tok, opening);
-        self.last = Some(text);
+        self.last = Some(item.text);
     }
 
     /// `next` is the token behind the comment, if there is one.

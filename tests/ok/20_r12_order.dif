@@ -2,7 +2,7 @@ enum Err {
 	Neg(int n)
 }
 
-int!Err pos(int n) {
+int|Err pos(int n) {
 	print("pos {n}")
 	if n < 0: return err Neg(n)
 	return n
@@ -13,11 +13,11 @@ int loud(int n) {
 	return n
 }
 
-int!Err sum(int a, int b): try pos(a) + try pos(b)
+int|Err sum(int a, int b): try pos(a) + try pos(b)
 
-int!Err mixed(int a, int b): loud(a) + try pos(b)
+int|Err mixed(int a, int b): loud(a) + try pos(b)
 
-void!Err show() {
+void|Err show() {
 	print(try pos(1) + loud(2))
 	print(try pos(-3) + loud(4))
 	print("not reached")

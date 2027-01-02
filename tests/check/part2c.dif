@@ -27,12 +27,12 @@ void swap(mut int a, mut int b) {
 	b = t
 }
 
-str!io.IoErr first_line() {
+str|io.IoErr first_line() {
 	for str line in try io.lines(): return line
 	return ""
 }
 
-void!io.IoErr main() {
+void|io.IoErr main() {
 	Board b = Board{}
 	b.add("  Write  ")
 	normalize(mut b.tasks[0])
@@ -42,7 +42,7 @@ void!io.IoErr main() {
 	xs.sort()
 	?[]int maybe = xs
 	[]?int opt = [1, none, 3]
-	[](int!io.IoErr) rs = [1, err NotFound("x")]
+	[](int|io.IoErr) rs = [1, err NotFound("x")]
 	map[str]int counts = {"a": 1}
 	counts["b"] = 2
 	print(counts["a"] ?? 0)

@@ -29,7 +29,7 @@ void main() {
 	case some n: print(n + 1)
 	case none: print("no number")
 	}
-	int!str r = err "bad"
+	int|str r = err "bad"
 	switch r {
 	case ok n: print(n * 2)
 	case err e: print(e.upper())

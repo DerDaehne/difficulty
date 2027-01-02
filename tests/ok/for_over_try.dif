@@ -7,14 +7,14 @@ T said[T](str what, T value) {
 	return value
 }
 
-[]str!Err names(int n) {
+[]str|Err names(int n) {
 	if n < 0: return err Bad("{n} names")
 	[]str all = []
 	for int i in range(n): all.push("name {i}")
 	return all
 }
 
-map[str]int!Err ages(int n) {
+map[str]int|Err ages(int n) {
 	if n < 0: return err Bad("{n} ages")
 	map[str]int all = {}
 	for int i in range(n): all["name {i}"] = 30 + i
@@ -25,17 +25,17 @@ map[str]int!Err ages(int n) {
 
 ?map[int]str maybe_map(int n): if n < 0: none else: {n: "value {n}"}
 
-[](int!Inner)!Err layers(int n) {
+[](int|Inner)|Err layers(int n) {
 	if n < 0: return err Missing
 	return [1, err Low(n), 3]
 }
 
-?[]str!Err both(int n) {
+?[]str|Err both(int n) {
 	if n < 0: return err Missing
 	return maybe(n - 1)
 }
 
-int!Err list(int n) {
+int|Err list(int n) {
 	defer print("list ends")
 	int count = 0
 	for str name in try said("names", names(n)) {
@@ -45,7 +45,7 @@ int!Err list(int n) {
 	return count
 }
 
-int!Err index(int n) {
+int|Err index(int n) {
 	int sum = 0
 	for int i, str name in try names(n) {
 		print("{i}: {name}")
@@ -54,7 +54,7 @@ int!Err index(int n) {
 	return sum
 }
 
-int!Err entries(int n) {
+int|Err entries(int n) {
 	int sum = 0
 	for str name, int age in try said("ages", ages(n)) {
 		print("{name} is {age}")
@@ -70,7 +70,7 @@ int!Err entries(int n) {
 	return text
 }
 
-str!Err translated(int n) {
+str|Err translated(int n) {
 	str text = ""
 	for str s in try maybe(n) or Missing: text += s
 	for int k, str v in try maybe_map(n) or Bad("no map {k_of(n)}"): text += "{k}{v}"
@@ -82,39 +82,39 @@ int k_of(int n) {
 	return n
 }
 
-[]str!Inner low(int n) {
+[]str|Inner low(int n) {
 	if n < 0: return err Low(n)
 	return ["low {n}"]
 }
 
-str!Err wrapped(int n) {
+str|Err wrapped(int n) {
 	str text = ""
 	for str s in try low(n) or Deep: text += s
 	return text
 }
 
-int!Err one_layer(int n) {
+int|Err one_layer(int n) {
 	int good = 0
-	for int!Inner r in try layers(n) {
+	for int|Inner r in try layers(n) {
 		print(r)
 		good += r ?? 0
 	}
 	return good
 }
 
-int!Err both_layers(int n) {
+int|Err both_layers(int n) {
 	int sum = 0
 	for int x in try (try layers(n)) or Deep: sum += x
 	return sum
 }
 
-str!Err optional_in_result(int n) {
+str|Err optional_in_result(int n) {
 	str text = ""
 	for str s in try (try both(n)) or Bad("nothing"): text += s
 	return text
 }
 
-str!Err ways_out(int n) {
+str|Err ways_out(int n) {
 	for str name in try names(5) {
 		defer print("leaves {name}")
 		if name == "name 0": continue
@@ -125,8 +125,8 @@ str!Err ways_out(int n) {
 	return "after the loop"
 }
 
-[]str!Err snapshot() {
-	[]str!Err source = ["a{k_of(1)}", "b{k_of(2)}"]
+[]str|Err snapshot() {
+	[]str|Err source = ["a{k_of(1)}", "b{k_of(2)}"]
 	[]str seen = []
 	for str s in try source {
 		source = err Bad(s)
@@ -136,7 +136,7 @@ str!Err ways_out(int n) {
 	return seen
 }
 
-int!Err generic[T]([]T!Err source) {
+int|Err generic[T]([]T|Err source) {
 	int count = 0
 	for T x in try source {
 		print("generic {x}")
@@ -145,8 +145,8 @@ int!Err generic[T]([]T!Err source) {
 	return count
 }
 
-int!Err in_literal(int n) {
-	int!Err(int) count = int m {
+int|Err in_literal(int n) {
+	int|Err(int) count = int m {
 		int all = 0
 		for str s in try names(m): all += s.len()
 		return all
@@ -183,7 +183,7 @@ void main() {
 	print(in_literal(-3))
 }
 
-[]int!Err layers_as_ints(int n) {
+[]int|Err layers_as_ints(int n) {
 	if n < 0: return err Missing
 	return [n]
 }

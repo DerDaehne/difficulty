@@ -63,9 +63,9 @@ fn indentation_is_one_tab_per_level_and_spaces_follow_the_tokens() {
 
 #[test]
 fn try_in_the_head_of_a_loop_keeps_its_or() {
-    let head = "enum E { Bad }\n\n[]str!E names(): [\"a\"]\n\n";
+    let head = "enum E { Bad }\n\n[]str|E names(): [\"a\"]\n\n";
     let body =
-        |line: &str| format!("{head}str!E f() {{\n\tstr all = \"\"\n\t{line}\n\treturn all\n}}\n");
+        |line: &str| format!("{head}str|E f() {{\n\tstr all = \"\"\n\t{line}\n\treturn all\n}}\n");
     assert_layout(
         &body("for int i,str  s in   try names( )  or  E.Bad{ all+=s }"),
         &body("for int i, str s in try names() or Bad: all += s"),
@@ -163,11 +163,23 @@ fn tokens_that_would_become_another_token_keep_their_space() {
 }
 
 #[test]
+fn a_bar_has_spaces_in_a_calculation_and_none_in_a_type() {
+    assert_body("int | E x=a|b\n", "int|E x = a | b\n");
+    assert_body("x=xs[a|b]|f(a|b)\n", "x = xs[a | b] | f(a | b)\n");
+    assert_body("x|=f(int | E y:y)||z\n", "x |= f(int|E y: y) || z\n");
+}
+
+#[test]
 fn brackets_of_types_touch_the_element_type() {
     assert_body("[ ] ? int xs=[ ]\n", "[]?int xs = []\n");
     assert_body(
-        "map [ str ] [ ] ( int ! E ) m={ }\n",
-        "map[str][](int!E) m = {}\n",
+        "map [ str ] [ ] ( int | E ) m={ }\n",
+        "map[str][](int|E) m = {}\n",
+    );
+    assert_body("[ ]int | E xs=q\n", "[]int|E xs = q\n");
+    assert_body(
+        "int|[ ]io . E( ?int| E ) f=q\n",
+        "int|[]io.E(?int|E) f = q\n",
     );
     assert_body(
         "[ ]void( mut int ,? str ) fs=[ ]\n",
@@ -658,8 +670,8 @@ fn parentheses_around_an_element_type_stay_only_where_they_group() {
     assert_body("?(int) x = none\n", "?int x = none\n");
     assert_layout("void f([](?int) xs) {}\n", "void f([]?int xs) {}\n");
     assert_stays("?(int(int)) g = none\n");
-    assert_stays("[](int!E) xs = []\n");
-    assert_stays("map[str](int!E) xs = {}\n");
+    assert_stays("[](int|E) xs = []\n");
+    assert_stays("map[str](int|E) xs = {}\n");
     assert_layout(
         "void f([]( // why\n\t?int) xs) {}\n",
         "void f([]( // why\n\t?int) xs) {}\n",
@@ -724,7 +736,7 @@ fn patterns_have_no_types() {
     for (old, new) in [
         ("Shape.Rect(int w, h)", "Shape.Rect(w, h)"),
         ("io.IoErr.NotFound(str p)", "io.IoErr.NotFound(p)"),
-        ("ok([](int!E) n)", "ok n"),
+        ("ok([](int|E) n)", "ok n"),
         ("some(int(int, str) g)", "some g"),
         ("err(_)", "err _"),
         ("err(E.V(int w))", "err E.V(w)"),
@@ -817,9 +829,9 @@ fn a_function_of_one_statement_stands_behind_a_colon() {
         ("int f(int a) { return a * 2 }", "int f(int a): a * 2"),
         ("void f() { g() }", "void f(): g()"),
         ("void f() { x += 1 }", "void f(): x += 1"),
-        ("void!E f() { try g() }", "void!E f(): try g()"),
-        ("void!E f() { return g() }", "void!E f(): g()"),
-        ("void!E f() { return err(E.V) }", "void!E f(): err E.V"),
+        ("void|E f() { try g() }", "void|E f(): try g()"),
+        ("void|E f() { return g() }", "void|E f(): g()"),
+        ("void|E f() { return err(E.V) }", "void|E f(): err E.V"),
         ("map[str]int f() { return {} }", "map[str]int f(): {}"),
         (
             "map[str]int f() { return {\"a\": 1} }",
@@ -843,7 +855,7 @@ fn a_function_of_one_statement_stands_behind_a_colon() {
             "int f() { return int a { return a }(3) }",
             "int f(): int a { return a }(3)",
         ),
-        ("void!E f() { return }", "void!E f() {\n\treturn\n}"),
+        ("void|E f() { return }", "void|E f() {\n\treturn\n}"),
         ("int f() { g() }", "int f() {\n\tg()\n}"),
         ("void f() { int x = 1 }", "void f() {\n\tint x = 1\n}"),
         ("void f() { if a { g() } }", "void f() {\n\tif a: g()\n}"),
@@ -904,7 +916,7 @@ fn a_switch_keeps_its_returns_where_a_case_does_more() {
     kept("int", "default:\n\t\tg()\n\t\treturn 2");
     kept("int", "default: stop()");
     kept("int(int)", "default: return int x: x + 1");
-    kept("void!E", "default: return g()");
+    kept("void|E", "default: return g()");
     let two = "int f(E e) {\n\tswitch e {\n\tcase A: return 1\n\t}\n\treturn 2\n}\n";
     assert_layout(two, two);
     let empty = "int f(E e) {\n\tswitch e {\n\t}\n}\n";
@@ -931,22 +943,22 @@ fn a_switch_as_the_value_of_a_function_starts_on_its_line() {
 #[test]
 fn a_call_that_is_too_long_behind_a_colon_needs_its_type_for_the_braces() {
     let name = "n".repeat(60);
-    let head = format!("enum E {{ Bad }}\n\nvoid!E save(int {name}): err Bad\n\n");
+    let head = format!("enum E {{ Bad }}\n\nvoid|E save(int {name}): err Bad\n\n");
     let head = format!("{head}void log(int n): print(n)\n\nint count(int n): n\n\n");
     let call =
         |f: &str| format!("{f}(1111111111 + 2222222222 + 3333333333 + 4444444444 + 5555555555)");
     let main = "void main(): print(1)\n";
     for (short, braces) in [
         (
-            "void!E one_function_that_saves(int first): ",
+            "void|E one_function_that_saves(int first): ",
             (call("save"), "return "),
         ),
         (
-            "void!E one_function_that_logs(int first_): ",
+            "void|E one_function_that_logs(int first_): ",
             (call("log"), ""),
         ),
         (
-            "void!E one_function_that_tries(int first): ",
+            "void|E one_function_that_tries(int first): ",
             (format!("try {}", call("save")), ""),
         ),
     ] {
@@ -1071,7 +1083,7 @@ fn a_field_with_the_variable_of_its_name_stands_alone() {
 fn a_variant_stands_without_its_enum_where_the_place_tells_it() {
     let program = |statement: &str| {
         format!(
-            "use std.io\n\nenum Seat {{\n\tFree\n\tTaken\n\tHeld(int days)\n\tRow\n\tLIMIT\n\tsmall\n}}\n\nstruct Row {{\n\tSeat seat\n}}\n\nconst int LIMIT = 3\n\nT same[T](T x): x\n\nSeat id(Seat s): s\n\nvoid!io.IoErr read(): err NotFound(\"p\")\n\nvoid main() {{\n\tSeat s = id(Free)\n{statement}\tprint(\"{{s}} {{LIMIT}} {{read()}}\")\n\tprint(Row{{seat: s}})\n}}\n"
+            "use std.io\n\nenum Seat {{\n\tFree\n\tTaken\n\tHeld(int days)\n\tRow\n\tLIMIT\n\tsmall\n}}\n\nstruct Row {{\n\tSeat seat\n}}\n\nconst int LIMIT = 3\n\nT same[T](T x): x\n\nSeat id(Seat s): s\n\nvoid|io.IoErr read(): err NotFound(\"p\")\n\nvoid main() {{\n\tSeat s = id(Free)\n{statement}\tprint(\"{{s}} {{LIMIT}} {{read()}}\")\n\tprint(Row{{seat: s}})\n}}\n"
         )
     };
     for (old, new) in [
@@ -1197,7 +1209,7 @@ const AROUND: [&str; 15] = [
     "each(int q { print({}) })",
 ];
 
-const NAMES: &str = "struct P {\n\tint x\n}\n\nint add(int a, int b) {\n\treturn a + b\n}\n\nint calc(int(int) f) {\n\treturn f(3)\n}\n\nvoid each(void(int) f) {\n\tf(2)\n}\n\nint!int half(int n) {\n\tif n % 2 == 1 { return err(n) }\n\treturn n / 2\n}\n\n";
+const NAMES: &str = "struct P {\n\tint x\n}\n\nint add(int a, int b) {\n\treturn a + b\n}\n\nint calc(int(int) f) {\n\treturn f(3)\n}\n\nvoid each(void(int) f) {\n\tf(2)\n}\n\nint|int half(int n) {\n\tif n % 2 == 1 { return err(n) }\n\treturn n / 2\n}\n\n";
 
 /// Every form inside every other one: where the program compiles, its C stays the same.
 #[test]
@@ -2168,7 +2180,7 @@ T first[T](?T a, T b, ?int c) {
 	return a ?? b
 }
 
-?int!E both(?int n): n
+?int|E both(?int n): n
 
 B call[B](B() f): f()
 

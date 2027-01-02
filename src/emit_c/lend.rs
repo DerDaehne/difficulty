@@ -240,7 +240,7 @@ impl<'a> Emitter<'a> {
         (format!("{name} = {v}, "), self.wrap(want, t, name))
     }
 
-    /// Can the value of `e` hold counted memory? At a place of the type `?int!str`, `some 6` does not.
+    /// Can the value of `e` hold counted memory? At a place of the type `?int|str`, `some 6` does not.
     fn counted(&self, e: &Expr) -> bool {
         match &e.kind {
             ExprKind::SomeVal(x) | ExprKind::ErrVal(x) => self.counted(bare(x)),

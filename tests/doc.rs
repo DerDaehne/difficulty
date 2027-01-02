@@ -50,7 +50,7 @@ fn a_name_gives_its_signature_and_comment() {
         doc("print"),
         "void print[T](T value)\n    Writes the value and a line end to stdout.\n"
     );
-    let decode = "T!Err decode[T](str text)
+    let decode = "T|Err decode[T](str text)
     Reads the text into the type of the place: `User user = try json.decode(text)`.
 ";
     assert_eq!(doc("json.decode"), decode);

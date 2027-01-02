@@ -85,7 +85,7 @@ int receiver(int n, mut []str log) {
 	return size(b)
 }
 
-[]str!str returned_result(int n, mut []str log) {
+[]str|str returned_result(int n, mut []str log) {
 	[]str xs = ["d{n}"]
 	for int i in range(2) {
 		defer close(mut xs, "result", mut log)
@@ -106,7 +106,7 @@ int receiver(int n, mut []str log) {
 
 int total([]str xs): xs.len()
 
-int!str checked([]str xs) {
+int|str checked([]str xs) {
 	if xs.len() > 1: return err "too many: {xs}"
 	return xs.len()
 }
@@ -122,7 +122,7 @@ int argument(int n, mut []str log) {
 }
 
 // a last use before a `try` that leaves or goes on, and before a new value
-int!str tried(mut []str log, []str more) {
+int|str tried(mut []str log, []str more) {
 	[]str xs = ["f"]
 	int n = 0
 	for str s in more {
@@ -178,7 +178,7 @@ void itself(mut [][]str all) {
 }
 
 // given away in one step, new in the next, and the step after it fails
-int!str steps([](int!str) xs, mut []str log) {
+int|str steps([](int|str) xs, mut []str log) {
 	[]str own = ["i"]
 	int n = 0
 	for int round in range(2) {
@@ -230,7 +230,7 @@ void main() {
 	[][]str all = [["k"]]
 	itself(mut all)
 	print(all)
-	[](int!str) good = [1, 2]
+	[](int|str) good = [1, 2]
 	print(steps(good, mut log))
 	good.push(err "no")
 	print(steps(good, mut log))

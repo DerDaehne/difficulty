@@ -207,7 +207,7 @@ fn fix_examples() {
         ("R6.mut_unneeded", "int sum(mut int a, int b) {\n    return a + b\n}\n", "int sum(int a, int b) {\n    return a + b\n}\n"),
         ("R4.local_const", "void main() {\n    const int n = 3\n    print(n)\n}\n", "void main() {\n    int n = 3\n    print(n)\n}\n"),
         ("R12.some_value", "void main() {\n    ?int x = 3\n    print(x == some(4))\n}\n", "void main() {\n    ?int x = 3\n    print(x == 4)\n}\n"),
-        ("R12.or_err_bind", "enum E {\n    X\n}\n\nenum F {\n    W(E e)\n}\n\nint!E g() {\n    return 1\n}\n\nint!F f() {\n    return try g() or err(E e): F.W(e)\n}\n", "enum E {\n    X\n}\n\nenum F {\n    W(E e)\n}\n\nint!E g() {\n    return 1\n}\n\nint!F f() {\n    return try g() or F.W\n}\n"),
+        ("R12.or_err_bind", "enum E {\n    X\n}\n\nenum F {\n    W(E e)\n}\n\nint|E g() {\n    return 1\n}\n\nint|F f() {\n    return try g() or err(E e): F.W(e)\n}\n", "enum E {\n    X\n}\n\nenum F {\n    W(E e)\n}\n\nint|E g() {\n    return 1\n}\n\nint|F f() {\n    return try g() or F.W\n}\n"),
         ("R18.renamed_check", "void main() {\n    expect(1 == 1)\n}\n", "void main() {\n    assert(1 == 1)\n}\n"),
         ("S1.struct_lit_header", "struct Point {\n    int x\n}\n\nvoid main() {\n    Point p = Point{x: 0}\n    if p == Point{x: 0} {\n        print(p.x)\n    }\n}\n", "struct Point {\n    int x\n}\n\nvoid main() {\n    Point p = Point{x: 0}\n    if p == (Point{x: 0}) {\n        print(p.x)\n    }\n}\n"),
         ("R3.prototype", "int one();\n\nint one() {\n    return 1\n}\n", "\nint one() {\n    return 1\n}\n"),

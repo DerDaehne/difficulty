@@ -278,7 +278,7 @@ module.exports = grammar({
 		optional_type: ($) => seq("?", choice($._base_type, $.parenthesized_type)),
 
 		result_type: ($) =>
-			seq(field("value", choice($._base_type, $.optional_type)), "!", field("error", $._base_type)),
+			seq(field("value", choice($._base_type, $.optional_type)), "|", field("error", $._base_type)),
 
 		function_type: ($) =>
 			seq(field("return_type", $._type), field("parameters", $.parameter_types)),

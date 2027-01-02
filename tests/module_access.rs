@@ -608,7 +608,7 @@ fn a_type_of_a_module_is_not_a_value() {
 fn following_the_hint_for_none_and_err_in_a_module_gives_a_program_that_runs() {
     let main = "use net.geo\n\nvoid main() {\n\t_ = geo.half(2)\n\tprint(\"done\")\n}\n";
     let geo = "pub enum Bad {\n\tNeg\n}\n\npub int half(int n) {\n\tif n < 0 {\n\t\treturn err(Bad.Neg)\n\t}\n\tif n == 1 {\n\t\treturn none\n\t}\n\treturn n / 2\n}\n";
-    let hint = "change the return type of `half` to ?int!Bad";
+    let hint = "change the return type of `half` to ?int|Bad";
     let wrong = |needle: &str, found: &str| {
         let msg = format!("expected int, found {found}");
         diag(
@@ -623,7 +623,7 @@ fn following_the_hint_for_none_and_err_in_a_module_gives_a_program_that_runs() {
         check(&[("main.dif", main), ("net/geo.dif", geo)]),
         [wrong("err(Bad.Neg)", "err(…)"), wrong("none", "none")]
     );
-    let followed = geo.replace("pub int half", "pub ?int!Bad half");
+    let followed = geo.replace("pub int half", "pub ?int|Bad half");
     prints(&[("main.dif", main), ("net/geo.dif", &followed)], "done\n");
 }
 
@@ -814,8 +814,8 @@ fn a_field_default_of_a_module_may_use_its_private_const() {
 
 #[test]
 fn the_standard_error_type_is_one_type_in_all_files() {
-    let main = "use std.io\nuse a\n\nvoid main() {\n\tstr!io.IoErr r = a.rd()\n\tprint(r)\n}\n";
-    let a = "use std.io as sio\n\npub str!sio.IoErr rd() {\n\treturn \"x\"\n}\n";
+    let main = "use std.io\nuse a\n\nvoid main() {\n\tstr|io.IoErr r = a.rd()\n\tprint(r)\n}\n";
+    let a = "use std.io as sio\n\npub str|sio.IoErr rd() {\n\treturn \"x\"\n}\n";
     prints(&[("main.dif", main), ("a.dif", a)], "ok(\"x\")\n");
 }
 
@@ -934,7 +934,7 @@ const PLACES: &str = r#"{q}P f{n}({q}P p, []{q}P ps, mut {q}P m) {
 	return none
 }
 
-{q}P!{q}E res{n}(bool b) {
+{q}P|{q}E res{n}(bool b) {
 	if b {
 		return {q}mk(5)
 	}
@@ -1135,7 +1135,7 @@ void Point.set(mut self, Hidden h) {
 \tself.x = h.x
 }
 
-int!Hidden Point.fail() {
+int|Hidden Point.fail() {
 \treturn self.x
 }
 
@@ -1351,7 +1351,7 @@ fn a_value_of_a_type_of_a_module_that_is_not_used_keeps_its_type() {
 #[test]
 fn types_of_modules_stand_in_a_generic_and_in_the_result_of_main() {
     let a = "pub struct P {\n\tint n\n}\n\npub enum Bad {\n\tNo(P p)\n}\n";
-    let main = "use a\n\nstruct Box[T] {\n\tT v\n\t[]T more = []\n}\n\nT first[T](T v, T w) {\n\tif v == w {\n\t\treturn w\n\t}\n\treturn v\n}\n\nvoid!a.Bad main() {\n\tBox[a.P] b = Box{v: a.P{n: 1}}\n\tb.more.push(first(b.v, a.P{n: 2}))\n\tprint(b)\n\tmap[a.P]Box[a.P] m = {b.v: b}\n\tprint(m)\n\treturn err(a.Bad.No(b.v))\n}\n";
+    let main = "use a\n\nstruct Box[T] {\n\tT v\n\t[]T more = []\n}\n\nT first[T](T v, T w) {\n\tif v == w {\n\t\treturn w\n\t}\n\treturn v\n}\n\nvoid|a.Bad main() {\n\tBox[a.P] b = Box{v: a.P{n: 1}}\n\tb.more.push(first(b.v, a.P{n: 2}))\n\tprint(b)\n\tmap[a.P]Box[a.P] m = {b.v: b}\n\tprint(m)\n\treturn err(a.Bad.No(b.v))\n}\n";
     let files = [("main.dif", main), ("a.dif", a)];
     let want = (
         "Box{v: P{n: 1}, more: [P{n: 1}]}\n{P{n: 1}: Box{v: P{n: 1}, more: [P{n: 1}]}}\n",
@@ -1720,7 +1720,7 @@ fn a_type_of_a_module_with_arguments_is_one_message_in_every_nesting() {
         "void h(map[T]str x) {\n}",
         "void h(map[str]T x) {\n}",
         "void h(?T x) {\n}",
-        "void h(int!T x) {\n}",
+        "void h(int|T x) {\n}",
         "struct B[U] {\n\tU v\n}\n\nvoid h(B[T] x) {\n}",
         "struct B[U] {\n\tU v\n}\n\nvoid h(B[void(T)] x) {\n}",
         "void h(map[str][](void(?T)) x) {\n}",

@@ -18,9 +18,9 @@ struct Maybe {
 	?json.Value extra
 }
 
-T!json.Err load[T](str text): try json.decode(text)
+T|json.Err load[T](str text): try json.decode(text)
 
-void!json.Err main() {
+void|json.Err main() {
 	Window w = try json.decode("\{\}")
 	Event e = try load("\{\}")
 	print(json.encode(e))
@@ -30,6 +30,6 @@ void!json.Err main() {
 	print(json.encode(load))
 	print(json.encode(w.buttons[0].on_click))
 	_ = m
-	[](int!str) results = []
+	[](int|str) results = []
 	print(json.encode(results))
 }

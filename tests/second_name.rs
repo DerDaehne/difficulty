@@ -128,8 +128,8 @@ void main() {
 
 #[test]
 fn a_result_gets_parentheses_where_it_needs_them() {
-    let old = "typedef int!str Res\n\nRes odd(): err \"no\"\n\nvoid main() {\n\t[]Res all = [odd(), 1]\n\t?Res first = none\n\tmap[Res]int m = {odd(): 2}\n\tprint(all)\n\tprint(first)\n\tprint(m)\n}\n";
-    let new = "int!str odd(): err \"no\"\n\nvoid main() {\n\t[](int!str) all = [odd(), 1]\n\t?(int!str) first = none\n\tmap[(int!str)]int m = {odd(): 2}\n\tprint(all)\n\tprint(first)\n\tprint(m)\n}\n";
+    let old = "typedef int|str Res\n\nRes odd(): err \"no\"\n\nvoid main() {\n\t[]Res all = [odd(), 1]\n\t?Res first = none\n\tmap[Res]int m = {odd(): 2}\n\tprint(all)\n\tprint(first)\n\tprint(m)\n}\n";
+    let new = "int|str odd(): err \"no\"\n\nvoid main() {\n\t[](int|str) all = [odd(), 1]\n\t?(int|str) first = none\n\tmap[(int|str)]int m = {odd(): 2}\n\tprint(all)\n\tprint(first)\n\tprint(m)\n}\n";
     becomes(old, new, "[err(\"no\"), ok(1)]\nnone\n{err(\"no\"): 2}\n");
 }
 
@@ -199,7 +199,7 @@ fn a_variant_a_field_and_a_method_of_the_same_name_stay() {
 fn a_type_that_cannot_stand_there_has_only_a_hint() {
     for (declared, used, hint) in [
         ("typedef ?int Oi", "?Oi a", "?int cannot stand here; declare a struct with a field of this type, or change the type"),
-        ("typedef int!str Res", "[]int!Res a", "int!str cannot stand here; declare a struct with a field of this type, or change the type"),
+        ("typedef int|str Res", "[]int|Res a", "int|str cannot stand here; declare a struct with a field of this type, or change the type"),
         ("typedef []B A\ntypedef A B", "A a", "write the type itself"),
         ("typedef int A\ntypedef str A", "A a", "write the type itself"),
         ("typedef int P\n\nstruct P {\n\tint x\n}", "P a", "write the type itself"),

@@ -11,13 +11,13 @@ enum LoadErr {
 	Bad(str why)
 }
 
-[]T!str decode[T](str text): if text == "": err "empty" else: []
+[]T|str decode[T](str text): if text == "": err "empty" else: []
 
 ?T only[T]([]T xs): xs.first()
 
-?[]T!str maybe[T](): []
+?[]T|str maybe[T](): []
 
-T!str keep[T](T x): x
+T|str keep[T](T x): x
 
 T same[T](T x): x
 
@@ -25,13 +25,13 @@ T either[T](T a, T b): a
 
 int count([]User users): users.len()
 
-[]User!str load(str text): try decode(text)
+[]User|str load(str text): try decode(text)
 
-[]User!LoadErr translated(str text): try decode(text) or Bad
+[]User|LoadErr translated(str text): try decode(text) or Bad
 
 ?int first_or_none(): try only([])
 
-int!str chosen(int n) {
+int|str chosen(int n) {
 	[]int xs = if n > 0: try decode("x") else: []
 	[]int ys = switch n {
 	case 1: try decode("")
@@ -40,7 +40,7 @@ int!str chosen(int n) {
 	return xs.len() + ys.len()
 }
 
-void!str places() {
+void|str places() {
 	[]User users = try decode("x")
 	users = try decode("x")
 	users.push(User{})
@@ -54,7 +54,7 @@ void!str places() {
 	print("{names} {more}")
 }
 
-void!str forms() {
+void|str forms() {
 	[]int a = (try (decode("x")))
 	[]int b = decode("") ?? [4]
 	[]int c = (decode("")) ?? decode("") ?? [5]
@@ -63,7 +63,7 @@ void!str forms() {
 	print("{a} {b} {c} {d} {e}")
 }
 
-void!str numbers() {
+void|str numbers() {
 	f64 half = try keep(1)
 	u8 small = keep(200) ?? 0
 	?int there = try keep(3)

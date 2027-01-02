@@ -1,6 +1,6 @@
-int!str f(): 2
+int|str f(): 2
 
-void!str g() {
+void|str g() {
 	?int x = try f()
 	print(x)
 }

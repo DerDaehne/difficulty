@@ -31,7 +31,7 @@ case Io(path): "cannot write {path}"
 case BadLine(n): "line {n} of {FILE} is no task"
 }
 
-[]Task!FileErr parse(str text) {
+[]Task|FileErr parse(str text) {
 	[]Task tasks = []
 	[]str lines = text.split("\n")
 	for int i in range(lines.len()) {
@@ -53,7 +53,7 @@ str render([]Task tasks) {
 	return lines.join("\n")
 }
 
-void!FileErr save([]Task tasks): try io.write_file(FILE, render(tasks)) or Io(FILE)
+void|FileErr save([]Task tasks): try io.write_file(FILE, render(tasks)) or Io(FILE)
 
 void persist(mut App app): switch save(app.tasks) {
 case ok: app.status = "{app.tasks.len()} tasks saved"

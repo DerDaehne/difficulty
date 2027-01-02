@@ -84,7 +84,7 @@ const PLACES: &str = "void go[T](T a) {
 		return maybe
 	}))
 	print(apply(() {
-		T!Err result = a
+		T|Err result = a
 		return result
 	}))
 	print(apply(() {
@@ -102,11 +102,11 @@ const ARGS: &[(&str, &str, &str)] = &[
     ("int", "5", "5"),
     ("?int", "1", "some(1)"),
     ("?int", "none", "none"),
-    ("int!Err", "7", "ok(7)"),
-    ("int!Err", "err(Err.Bad(2))", "err(Err.Bad(2))"),
+    ("int|Err", "7", "ok(7)"),
+    ("int|Err", "err(Err.Bad(2))", "err(Err.Bad(2))"),
     ("[]int", "[1, 2]", "[1, 2]"),
     ("[]?int", "[1, none]", "[some(1), none]"),
-    ("[](int!Err)", "[4]", "[ok(4)]"),
+    ("[](int|Err)", "[4]", "[ok(4)]"),
     ("map[int]?int", "{1: 3}", "{1: some(3)}"),
     ("int()", "one", "one"),
     ("?int(int)", "?int(int n) { return n }", "FN"),
@@ -114,7 +114,7 @@ const ARGS: &[(&str, &str, &str)] = &[
     ("[](int(int))", "[inc]", "[inc]"),
     ("Point", "Point{x: 3}", "Point{x: 3}"),
     ("Color", "Color.Mix(4)", "Color.Mix(4)"),
-    ("?int!Err", "3", "ok(some(3))"),
+    ("?int|Err", "3", "ok(some(3))"),
     ("Box[?int]", "Box{v: 1}", "Box{v: some(1)}"),
     ("Box[int()]", "Box{v: one}", "Box{v: one}"),
 ];

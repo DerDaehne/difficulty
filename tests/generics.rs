@@ -314,8 +314,8 @@ fn a_nested_type_survives_the_way_into_an_instance() {
     // a type built from `X`, the value built from `x`, and how the value prints
     let ways = [
         ("?X", "x", "some(*)"),
-        ("X!str", "x", "ok(*)"),
-        ("int!X", "err(x)", "err(*)"),
+        ("X|str", "x", "ok(*)"),
+        ("int|X", "err(x)", "err(*)"),
         ("[]X", "[x]", "[*]"),
         ("map[int]X", "{2: x}", "{2: *}"),
     ];
@@ -346,7 +346,7 @@ fn a_nested_type_survives_the_way_into_an_instance() {
     }
     let expected = printed("1", 1, ways.map(|w| w.2));
     let show =
-        "void show[T](T x) {\n\t?T o = x\n\tint!T e = err(x)\n\tT!str r = x\n\t[]T l = [x]\n\
+        "void show[T](T x) {\n\t?T o = x\n\tint|T e = err(x)\n\tT|str r = x\n\t[]T l = [x]\n\
                 \tprint(o)\n\tprint(e)\n\tprint(r)\n\tprint(l)\n}\n\n";
     let (out, _) = build_run(&format!("{show}{levels}void main() {{\n\tlevel1(1)\n}}\n"));
     assert_eq!(out, expected);
@@ -366,8 +366,8 @@ struct S {{
 
 ?T some_of[T](T x): x
 ?T none_of[T](T x): none
-int!T ok_beside[T](T x): 1
-int!T err_of[T](T x): err x
+int|T ok_beside[T](T x): 1
+int|T err_of[T](T x): err x
 
 int twice(int n) {{
 	return 2 * n
@@ -380,10 +380,10 @@ int half(int n) {{
 void main() {{
 	?int missing = none
 	?int one = 1
-	int!str good = 1
-	int!str broken = err(\"e\")
-	int!bool good_or_bool = 2
-	int!bool failed_bool = err(true)
+	int|str good = 1
+	int|str broken = err(\"e\")
+	int|bool good_or_bool = 2
+	int|bool failed_bool = err(true)
 	print(missing)
 	print(broken)
 	print(good)
@@ -407,23 +407,23 @@ void main() {{
             "some(none)",
             "none",
         ),
-        ("int!str", "good", "broken", "ok(1)", "err(\"e\")"),
+        ("int|str", "good", "broken", "ok(1)", "err(\"e\")"),
         (
-            "int!bool",
+            "int|bool",
             "failed_bool",
             "good_or_bool",
             "err(true)",
             "ok(2)",
         ),
         (
-            "?(int!str)",
+            "?(int|str)",
             "some_of(broken)",
             "none_of(broken)",
             "some(err(\"e\"))",
             "none",
         ),
         (
-            "int!(?int)",
+            "int|(?int)",
             "ok_beside(missing)",
             "err_of(missing)",
             "ok(1)",
@@ -463,7 +463,7 @@ const NO_MAIN: &str = "\nvoid main() {\n}\n";
 fn a_method_with_a_growing_type_is_one_message() {
     let w = "struct W[T] {\n\tT v\n}\n\n";
     let own = "struct S {\n\tint x\n}\n\n";
-    for grown in ["?T", "[]T", "W[T]", "T!str", "T!S", "T(int)", "map[int]T"] {
+    for grown in ["?T", "[]T", "W[T]", "T|str", "T|S", "T(int)", "map[int]T"] {
         let ret = format!("{own}{w}W[{grown}] W[T].deep() {{\n\treturn self.deep()\n}}\n");
         assert_eq!(
             messages_in_time(ret + NO_MAIN),
@@ -531,7 +531,7 @@ fn a_circle_of_declarations_is_one_message() {
 
 #[test]
 fn a_growing_call_or_field_is_one_message() {
-    for grown in ["?T", "[]T", "T!str", "T(int)", "map[int]T"] {
+    for grown in ["?T", "[]T", "T|str", "T(int)", "map[int]T"] {
         let call = format!("int f[T](T x) {{\n\t{grown} z = made(x)\n\treturn f(z)\n}}\n");
         let made = format!("\n{grown} made[T](T x) {{\n\treturn made(x)\n}}\n");
         let found = messages_in_time(call + &made + NO_MAIN);
@@ -553,7 +553,7 @@ fn growth_that_multiplies_is_one_message() {
         "T(T, T, T)",
         "map[map[T]T]map[T]T",
         "map[int]T(T, T)",
-        "T!str(T)",
+        "T|str(T)",
     ];
     let mut fields = String::new();
     for grown in growing {
@@ -759,7 +759,7 @@ fn each_of_two_growing_functions_has_its_message() {
     assert_eq!(messages_in_time(src.to_string()), want);
 }
 
-/// Every way to infer a type argument refuses `void!E`, also inside another type, with one message.
+/// Every way to infer a type argument refuses `void|E`, also inside another type, with one message.
 #[test]
 fn void_result_is_no_type_argument() {
     let uses = [
@@ -777,7 +777,7 @@ fn void_result_is_no_type_argument() {
         ("print(same(same(v())))", 13),
         ("print(first([v()]))", 8),
         ("print(made(v))", 8),
-        ("print(made(void!str() { return err(\"a\") }))", 8),
+        ("print(made(void|str() { return err(\"a\") }))", 8),
         ("print(Slot.Full(v()))", 8),
         ("print(Lazy.Later(n))", 8),
         ("print(Box{x: v()})", 8),
@@ -823,9 +823,9 @@ enum Lazy[T] {
 	Never
 }
 
-void!str v(): err \"a\"
+void|str v(): err \"a\"
 
-int!void w(): 1
+int|void w(): 1
 
 void n(): print(1)
 
@@ -901,9 +901,9 @@ fn void_result_as_type_argument_is_reported_at_every_use() {
 fn void_result_inside_a_generic_body_is_reported_once() {
     let src = "T same[T](T x): x
 
-void!T fail[T](T x): err x
+void|T fail[T](T x): err x
 
-void!T run[T](T x): same(fail(x))
+void|T run[T](T x): same(fail(x))
 
 void main() {
 	print(run(1))

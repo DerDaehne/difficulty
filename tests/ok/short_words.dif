@@ -2,12 +2,12 @@ enum E {
 	Odd(int n)
 }
 
-int!E half(int n) {
+int|E half(int n) {
 	if n % 2 == 1: return err Odd(n)
 	return n / 2
 }
 
-void!E need_even(int n): _ = try half(n)
+void|E need_even(int n): _ = try half(n)
 
 ?int first([]int xs) {
 	for int x in xs: return x
@@ -36,7 +36,7 @@ void main() {
 	}
 	?int minus = -xs.len()
 	print(minus)
-	int!E bad = err Odd(5)
+	int|E bad = err Odd(5)
 	print(bad)
 	print(half(9) == err Odd(9) && half(2) == err Odd(2))
 	?int n = 3

@@ -1,4 +1,4 @@
-// a plain value at a `?T` or `T!E` place of a builtin method or key is wrapped, as `push` does
+// a plain value at a `?T` or `T|E` place of a builtin method or key is wrapped, as `push` does
 struct P {
 	str name
 }
@@ -35,11 +35,11 @@ void texts() {
 }
 
 void results() {
-	[](int!str) l = [err "e", 1]
+	[](int|str) l = [err "e", 1]
 	print(l.contains(1))
 	print(l.index_of(1))
 	print(l.count(1))
-	[](?str!str) both = [none, word()]
+	[](?str|str) both = [none, word()]
 	print(both.contains(word()))
 	print(both.index_of("a1"))
 	print(both.count("a1"))
@@ -56,7 +56,7 @@ void keys() {
 	print(s.has(word()))
 	print(s.remove(word()))
 	print(s)
-	map[(int!str)]int r = {err "e": 1, 2: 3}
+	map[(int|str)]int r = {err "e": 1, 2: 3}
 	print(r[2])
 	print(r.has(2))
 	print(r.remove(2))

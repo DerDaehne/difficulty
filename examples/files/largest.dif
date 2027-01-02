@@ -12,7 +12,7 @@ struct Options {
 	int limit = 10
 }
 
-void!io.IoErr main() {
+void|io.IoErr main() {
 	Options options = cli.options()
 	[]tree.Entry files = try tree.files_below(options.folder ?? ".")
 	files.sort_by(tree.Entry a, tree.Entry b: a.size > b.size)

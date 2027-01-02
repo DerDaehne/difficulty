@@ -178,7 +178,7 @@ Output: `some(4)`, `-1`.
 
 ### Errors are part of the type
 
-`int!ParseErr` is a number or an error. `try` hands the error to the caller, `??` puts a value in its
+`int|ParseErr` is a number or an error. `try` hands the error to the caller, `??` puts a value in its
 place, `switch` handles both cases. Ignoring such a result does not compile.
 
 ```dif
@@ -187,13 +187,13 @@ enum ParseErr {
 	TooBig(int n)
 }
 
-int!ParseErr parse_amount(int raw) {
+int|ParseErr parse_amount(int raw) {
 	if raw == 0: return err Empty
 	if raw > 100: return err TooBig(raw)
 	return raw
 }
 
-int!ParseErr total(int a, int b): try parse_amount(a) + try parse_amount(b)
+int|ParseErr total(int a, int b): try parse_amount(a) + try parse_amount(b)
 
 void main() {
 	print(total(5, 7))

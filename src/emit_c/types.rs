@@ -1,5 +1,5 @@
 //! Types of the C program: definitions, descriptors for the runtime (`dif_ty`), ownership
-//! operations (copy, release) and the helpers of struct, enum, `?T` and `T!E` values
+//! operations (copy, release) and the helpers of struct, enum, `?T` and `T|E` values
 //! (equality, text form, hash). The runtime owns everything that is generic.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -131,7 +131,7 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    /// Does the type have helpers generated for it (struct, enum, `?T`, `T!E`)?
+    /// Does the type have helpers generated for it (struct, enum, `?T`, `T|E`)?
     pub(super) fn composite(t: Ty) -> bool {
         matches!(t, Ty::Named(_) | Ty::Opt(_) | Ty::Res(_) | Ty::Func(_))
     }
@@ -156,7 +156,7 @@ impl<'a> Emitter<'a> {
     }
 
     /// Does a value of type `t` hold the enum `target` by value (struct field, array,
-    /// `?T`, `T!E`, or the payload of another enum)?
+    /// `?T`, `T|E`, or the payload of another enum)?
     fn holds(&self, t: Ty, target: u32, seen: &mut HashSet<u32>) -> bool {
         match t {
             Ty::Named(id) if id == target => true,

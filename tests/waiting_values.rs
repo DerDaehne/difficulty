@@ -115,13 +115,13 @@ bool fails(int n, int at, int round) {
 	return n == at && round != 2
 }
 
-int!str number(int n, int at, int round): if fails(n, at, round): err "no {n}" else: n
+int|str number(int n, int at, int round): if fails(n, at, round): err "no {n}" else: n
 
-str!str word(int n, int at, int round): if fails(n, at, round): err "no {n}" else: "t{n}"
+str|str word(int n, int at, int round): if fails(n, at, round): err "no {n}" else: "t{n}"
 
-int!str no_number(str why): err why
+int|str no_number(str why): err why
 
-str!str no_text(str why): err why
+str|str no_text(str why): err why
 
 str three(str a, int x, str b, int y, []str c, int z): "{a}{x}{b}{y}{c}{z}"
 
@@ -150,7 +150,7 @@ fn function(place: &Place, way: &Way) -> String {
         body = format!("for int once in range(1) {{\n\t\tassert(once == 0)\n\t\t{body}\n\t\t}}");
     }
     format!(
-        "int!str {name}_{way}(str name, int at) {{
+        "int|str {name}_{way}(str name, int at) {{
 	for int round in range(9) {{
 		if round == 4: return round
 		{body}
@@ -249,13 +249,13 @@ fn a_waiting_value_is_released_once_however_the_statement_is_left() {
 
 /// Exits with more around them than one statement, and what each prints for `at` from 0.
 const EXITS: &str = r#"
-int!str other_cause(str name, int at): try no_number("{name} first") or ("{name} " + try word(1, at, 0))
+int|str other_cause(str name, int at): try no_number("{name} first") or ("{name} " + try word(1, at, 0))
 
-[]?str!str returned(str name, int at) {
+[]?str|str returned(str name, int at) {
 	return ["{name} a", try word(1, at, 0), if fails(2, at, 0): return err no(2) else: name]
 }
 
-[]str!str statement_in_a_value(str name, int at) {
+[]str|str statement_in_a_value(str name, int at) {
 	return ["{name} a", if name != "" {
 		if at == 1: return err no(1)
 		name
@@ -264,7 +264,7 @@ int!str other_cause(str name, int at): try no_number("{name} first") or ("{name}
 
 void note(str text, int n): print("{text} {n}")
 
-int!str deferred(str name, int at) {
+int|str deferred(str name, int at) {
 	map[str]int m = {}
 	defer note("{name} first", 7)
 	defer note("{name} second", try number(1, at, 0))
@@ -272,8 +272,8 @@ int!str deferred(str name, int at) {
 	return m.len()
 }
 
-int!str elements(str name, int at) {
-	[](int!str) numbers = [3, err "{name} failed"]
+int|str elements(str name, int at) {
+	[](int|str) numbers = [3, err "{name} failed"]
 	for int n in try numbers or ("{name} " + try word(1, at, 0)): print(n)
 	return 0
 }
@@ -310,7 +310,7 @@ int inner_loop(str name) {
 }
 
 // The `continue` stays inside the value: what waits outside its loop is still needed.
-[]str!str loop_in_a_value(str name, int at) {
+[]str|str loop_in_a_value(str name, int at) {
 	return ["{name} a", try word(1, at, 0), if name != "" {
 		int turns = 0
 		for int i in range(3) {

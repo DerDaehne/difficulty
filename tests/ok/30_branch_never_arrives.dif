@@ -1,6 +1,6 @@
 enum E { Neg(str w) }
 
-int!E half(int n) {
+int|E half(int n) {
 	str note = "n={n}"
 	[]str held = [note, "x"]
 	int x = if n >= 0: n / 2 else: return err Neg(note)

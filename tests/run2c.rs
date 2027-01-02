@@ -362,7 +362,7 @@ fn out_of_memory_has_no_position() {
 
 const LINES: &str = r#"use std.io
 
-void!io.IoErr main() {
+void|io.IoErr main() {
     int n = 0
     for int i, str line in try io.lines() {
         print("{i}: [{line}]")
@@ -397,8 +397,8 @@ fn stdin_is_one_stream_of_lines() {
 fn invalid_utf8_on_stdin_is_an_error_and_ends_the_loop() {
     let src = r#"use std.io
 
-void!io.IoErr main() {
-    for str!io.IoErr line in io.lines() {
+void|io.IoErr main() {
+    for str|io.IoErr line in io.lines() {
         print(line)
     }
     print("next: {io.read_line()}")
@@ -411,7 +411,7 @@ void!io.IoErr main() {
     );
     let src = r#"use std.io
 
-void!io.IoErr main() {
+void|io.IoErr main() {
     for str line in try io.lines() {
         print(line)
     }
@@ -431,7 +431,7 @@ fn files_args_env_and_exit() {
     let src = r#"use std.io
 use std.os
 
-void!io.IoErr main() {
+void|io.IoErr main() {
     []str args = os.args()
     str path = args[0]
     try io.write_file(path, "one\ntwo\n")
@@ -684,7 +684,7 @@ fn read_lines_and_write_lines() {
     let src = r#"use std.io
 use std.os
 
-void!io.IoErr main() {
+void|io.IoErr main() {
     []str a = os.args()
     try io.write_lines(a[0], ["one", "", "three"])
     print(try io.read_lines(a[0]))
@@ -843,13 +843,13 @@ fn range_loop_builds_no_list() {
 fn captures_inside_lines_loops() {
     let src = r#"use std.io
 
-void!io.IoErr main() {
+void|io.IoErr main() {
     int n = 7
-    void!io.IoErr() f = () {
+    void|io.IoErr() f = () {
         for str l in try io.lines() {
             print("{l} {n}")
         }
-        for str!io.IoErr r in io.lines() {
+        for str|io.IoErr r in io.lines() {
             print(n)
         }
     }
@@ -883,14 +883,14 @@ enum E {
     Bad,
 }
 
-int!E limit(bool fine) {
+int|E limit(bool fine) {
     if fine {
         return 7
     }
     return err(E.Bad)
 }
 
-void!E check(P p, map[str]int m, ?str o, Shape sh, rune r) {
+void|E check(P p, map[str]int m, ?str o, Shape sh, rune r) {
     []int xs = [1, 2]
     u8 b = 200
     assert(p.name != p.name || !(xs == [1, 2]) || m.len() > 1 || o == none || sh == Shape.Dot ||
@@ -898,7 +898,7 @@ void!E check(P p, map[str]int m, ?str o, Shape sh, rune r) {
         try limit(true) == p.n || xs.contains(3))
 }
 
-void!E main() {
+void|E main() {
     str s = "a\"{1 + 1}"
     try check(P{name: s, n: 2}, {"k": 1}, s, Shape.Named(s), 'a')
 }
@@ -991,7 +991,7 @@ enum E {
     Bad(str why),
 }
 
-str!E load(int i) {
+str|E load(int i) {
     if i == 2 {
         return err(E.Bad("no {i}"))
     }
@@ -1009,7 +1009,7 @@ P make(int i) {
     return "m{i}"
 }
 
-int!E round(int i) {
+int|E round(int i) {
     str s = "s{i}"
     P p = make(i)
     map[str][]str m = {s: p.tags}

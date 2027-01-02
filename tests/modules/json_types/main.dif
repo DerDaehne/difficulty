@@ -5,13 +5,13 @@ void main() {
 	shapes.Box[?str] box = shapes.Box{item: "a", inner: [shapes.Box{item: none}]}
 	str text = j.encode(box)
 	print(text)
-	shapes.Box[?str]!j.Err again = j.decode(text)
+	shapes.Box[?str]|j.Err again = j.decode(text)
 	switch again {
 	case ok found: print(found == box)
 	case err e: print(e.text())
 	}
 	shapes.Public all = shapes.Public{}
-	shapes.Public!j.Err read = j.decode(j.encode(all))
+	shapes.Public|j.Err read = j.decode(j.encode(all))
 	print(j.encode(all))
 	switch read {
 	case ok found: print(found == all)

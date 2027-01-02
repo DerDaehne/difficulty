@@ -111,7 +111,7 @@ void main() {
 	int(int) f = g
 	int(int)(mut str, []T) h = g
 	?int(int) o = g
-	void!io.IoErr() r = g
+	void|io.IoErr() r = g
 	f(1)(2)
 }
 ---
@@ -172,8 +172,8 @@ Types in types
 struct S {
 	[]?int a
 	?[]int b
-	[](int!E) c
-	?int!E d
+	[](int|E) c
+	?int|E d
 	map[str](int(int)) e
 	map[Key][]T f = {}
 	Pair[geo.Point, map[int]str] g
@@ -233,3 +233,52 @@ struct S {
             (primitive_type)
             (primitive_type))))
       (field_identifier))))
+
+================================================================================
+A type with an error and a calculation
+================================================================================
+
+void main() {
+	a|b x = f()
+	x = a | b
+	print(xs[a | b], f[int|E](x))
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (variable_declaration
+        (result_type
+          (type_identifier)
+          (type_identifier))
+        (identifier)
+        (call_expression
+          (identifier)
+          (arguments)))
+      (assignment
+        (identifier)
+        (binary_expression
+          (identifier)
+          (identifier)))
+      (expression_statement
+        (call_expression
+          (identifier)
+          (arguments
+            (index_expression
+              (identifier)
+              (binary_expression
+                (identifier)
+                (identifier)))
+            (call_expression
+              (type_instance
+                (identifier)
+                (type_arguments
+                  (result_type
+                    (primitive_type)
+                    (type_identifier))))
+              (arguments
+                (identifier)))))))))

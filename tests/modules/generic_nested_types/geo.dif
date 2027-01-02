@@ -7,7 +7,7 @@ pub ?Point find(int x) {
 	return Point{x}
 }
 
-pub Point!str load(int x) {
+pub Point|str load(int x) {
 	if x == 0: return err "no point"
 	return Point{x}
 }

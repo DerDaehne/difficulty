@@ -2017,7 +2017,7 @@ DIF_FN(bool, dif_parse_f64, (dif_str s, double *out)) {
 }
 
 // ---------------------------------------------------------------------------------------
-// 12. io and os (4.6). Results are plain C values; the backend wraps them into `T!io.IoErr`.
+// 12. io and os (4.6). Results are plain C values; the backend wraps them into `T|io.IoErr`.
 //     A str is always valid UTF-8: text from files, stdin, argv and the environment is
 //     checked, invalid input is an error (io) or an abort (os), never replaced.
 enum { DIF_IO_NOTFOUND, DIF_IO_NOPERM, DIF_IO_INVALID_UTF8, DIF_IO_OTHER }; // variant order of IoErr

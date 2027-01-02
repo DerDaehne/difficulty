@@ -78,7 +78,7 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 
 | # | Regel | Beispiel |
 |---|---|---|
-| R1 | Ein Programm besteht nur aus Deklarationen: `const`, `struct`, `enum`, Funktionen, `test`, `use`, `extern`. Es startet in `void main()` oder `void!E main()`. | `void main() { print("hi") }` |
+| R1 | Ein Programm besteht nur aus Deklarationen: `const`, `struct`, `enum`, Funktionen, `test`, `use`, `extern`. Es startet in `void main()` oder `void\|E main()`. | `void main() { print("hi") }` |
 | R2 | Jede Deklaration nennt ihren Typ vorn: Variablen, Parameter, Felder, Schleifen- und `case`-Variablen. | `int n = 0` · `int add(int a, int b)` · `for int i in range(3)` |
 | R3 | Anweisungen enden am Zeilenende. Mehrere stehen in `{}`, eine einzige darf hinter `:` in der Zeile ihres Kopfs stehen. Bedingungen stehen ohne Klammern. Die Kopfzeile von `if`, `while`, `for` und `switch` endet am ersten `{` oder `:`. | `if n > 0: n -= 1` · `if hall.is_full() { … }` · `int square(int n): n * n` |
 | R4 | Variablen sind veränderlich, `const` nicht. `const` steht nur außerhalb von Funktionen, Variablen nur darin. Ein Name gilt bis zum Ende seines Blocks und wird darin nicht neu deklariert. | `const int MAX = 8` |
@@ -87,10 +87,10 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 | R7 | Eine Methode ist eine Funktion an einem Typ: `R T.name(params)`. In ihr ist `self` der Ort, an dem sie aufgerufen wird. Ändert sie `self`, steht `mut self` als erster Parameter. Methoden ohne `mut self` gehen auch auf Ausdrücken. | `hall.book(3, 5)` · `(dx * dx + dy * dy).sqrt()` · `xs.push(4)` · `int Hall.free() { return self.seats.count(Seat.Free) }` |
 | R8 | Typen mischen sich nie von selbst. Operatoren verlangen gleiche Typen; `T(x)` wandelt exakt um oder bricht ab; absichtlich runden mit `round()`/`trunc()`; Text baut man mit `"{x}"`. Ausdrücke nur aus Literalen rechnen im Typ ihrer Stelle; ohne Stelle ist ein Literal ohne Punkt `int`, mit Punkt `f64`; Float-Literale werden auf den nächsten Wert gerundet. „Steht beim Kompilieren fest“ heißt: nur Literale und `const`. | `f64(n)` · `int(x.round())` · `f64 h = 7 / 2` ist `3.5` · `int k = 7 / 2` ist `3` · `print(7 / 2)` ist `3` |
 | R9 | Bedingungen sind `bool`, nichts anderes. | `if xs.len() > 0` statt `if xs` |
-| R10 | `switch` deckt jeden möglichen Wert ab: alle Varianten oder `default`. Jeder `case` ist ein eigener Block und endet von selbst. Wo ein Ausdruck steht, gibt `switch` den Wert seines Falls. Varianten eines `enum` schreibt man ohne ihren Typ, wo die Stelle ihn nennt, sonst mit ihm; `T!E` und `?T` sind keine `enum`s, sie haben die eingebauten Formen `ok`, `err`, `some`, `none`. | `case Taken:` · `case ok n:` · `case err NoSeat(n):` |
+| R10 | `switch` deckt jeden möglichen Wert ab: alle Varianten oder `default`. Jeder `case` ist ein eigener Block und endet von selbst. Wo ein Ausdruck steht, gibt `switch` den Wert seines Falls. Varianten eines `enum` schreibt man ohne ihren Typ, wo die Stelle ihn nennt, sonst mit ihm; `T\|E` und `?T` sind keine `enum`s, sie haben die eingebauten Formen `ok`, `err`, `some`, `none`. | `case Taken:` · `case ok n:` · `case err NoSeat(n):` |
 | R11 | Schleifen: `for T x in …` (über `range(n)`, `range(a, b)`, Listen, `io.lines()`), `for int i, T x in xs` (Index und Element), `for K k, V v in m` (Schlüssel und Wert) und `while cond`. `break` und `continue` gehören zur innersten Schleife; `break` steht nie direkt in einem `switch`, weil es dort in C und Go den `switch` verließe. | `for str line in io.lines() { … }` · `case Msg.Quit: return` |
-| R12 | Kann eine Funktion scheitern, steht es im Rückgabetyp: `T!E` heißt Wert oder `err(e)`, `?T` heißt Wert oder `none`. Erfolg gibt man einfach zurück. `try x` reicht einen Fehler gleichen Typs weiter; `try x or E.V(…)` übersetzt ihn vorher in einen eigenen. | `int!AgeErr parse_age(str s)` · `try s.parse_int() or AgeErr.NotANumber(s)` |
-| R13 | Ein Ergebnis vom Typ `T!E` oder `?T` wird immer verwendet: `try`, `??`, `switch` oder bewusst `_ =`. Jeder andere Aufruf braucht eine Wirkung: sein Ergebnis wird verwendet, oder er ändert etwas (`mut`, `self`), macht Ein-/Ausgabe oder ruft C. Ein Aufruf ohne Wirkung ist ein Fehler. | `int a = parse_age(s) ?? 0` · `hall.book(3, 5)` allein → Fehler · `add(2, 3)` allein → Fehler |
+| R12 | Kann eine Funktion scheitern, steht es im Rückgabetyp: `T\|E` heißt Wert oder `err(e)`, `?T` heißt Wert oder `none`. Erfolg gibt man einfach zurück. `try x` reicht einen Fehler gleichen Typs weiter; `try x or E.V(…)` übersetzt ihn vorher in einen eigenen. | `int\|AgeErr parse_age(str s)` · `try s.parse_int() or AgeErr.NotANumber(s)` |
+| R13 | Ein Ergebnis vom Typ `T\|E` oder `?T` wird immer verwendet: `try`, `??`, `switch` oder bewusst `_ =`. Jeder andere Aufruf braucht eine Wirkung: sein Ergebnis wird verwendet, oder er ändert etwas (`mut`, `self`), macht Ein-/Ausgabe oder ruft C. Ein Aufruf ohne Wirkung ist ein Fehler. | `int a = parse_age(s) ?? 0` · `hall.book(3, 5)` allein → Fehler · `add(2, 3)` allein → Fehler |
 | R14 | Programmierfehler brechen mit Meldung und Position ab: Index außerhalb, Überlauf, Division durch 0, ungenaue Umwandlung, `assert`. Immer, auch im Release. | `panic: index 40 out of bounds (kino.dif:31:13)` |
 | R15 | `if` mit `else` liefert einen Wert, wenn jeder Zweig mit einem Ausdruck endet; kurz `if c: a else: b`. | `str s = if ok: "ja" else: "nein"` |
 | R16 | Eine Datei ist ein Modul. `use name` lädt `name.dif` aus dem Ordner der Startdatei, `use ordner.name` die Datei `ordner/name.dif` darunter, `use std.x` die Standardbibliothek, `use c "x.h"` einen C-Header; `as` gibt jedem Modul einen anderen Namen; zyklische `use` sind ein Fehler. `pub` vor Typen, Funktionen und Konstanten macht sie sichtbar; Felder und Methoden eines `pub`-Typs sind es mit ihm. Funktionen ohne `self` gehören in ein Modul, nicht an einen Typ (`c.to_str(p)`, `chan[int] c = chan.new(64)`). | `use geo` · `use rekta as ui` · `use c "math.h" link "m"` |
@@ -100,7 +100,7 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 | R20 | *gestrichen am 2026-12-31 (§4.9)*; die Nummer bleibt frei | – |
 | R21 | *(später)* Eine Liste parallel abarbeiten: `xs.par_map(f)` verteilt die Aufrufe auf alle Kerne und liefert die Ergebnisse in der Reihenfolge der Eingabe. `f` ist eine gewöhnliche Funktion oder ein Literal und ändert darum nichts ringsum (R26). | `[]int sq = xs.par_map(int x: x * x)` |
 | R22 | *gestrichen am 2026-12-31 (§4.9)*; die Nummer bleibt frei | – |
-| R23 | `defer X` merkt den Aufruf X vor: Empfänger und Argumente werden sofort ausgewertet, der Aufruf läuft am Ende des umgebenden Blocks, auf jedem Weg hinaus (Ende, `return`, `try`, `break`, `continue`). Von einem Ort, den er ändert (`mut`, `mut self`), stehen sofort nur die Indizes fest; sein Wert ist der am Blockende. Mehrere `defer` laufen in umgekehrter Reihenfolge. Ein Ergebnis vom Typ `T!E` braucht `_ =`. Ein Abbruch (R14) beendet das Programm ohne `defer`. | `defer rk.ui_close()` · `defer _ = f.close()` |
+| R23 | `defer X` merkt den Aufruf X vor: Empfänger und Argumente werden sofort ausgewertet, der Aufruf läuft am Ende des umgebenden Blocks, auf jedem Weg hinaus (Ende, `return`, `try`, `break`, `continue`). Von einem Ort, den er ändert (`mut`, `mut self`), stehen sofort nur die Indizes fest; sein Wert ist der am Blockende. Mehrere `defer` laufen in umgekehrter Reihenfolge. Ein Ergebnis vom Typ `T\|E` braucht `_ =`. Ein Abbruch (R14) beendet das Programm ohne `defer`. | `defer rk.ui_close()` · `defer _ = f.close()` |
 | R24 | Erwartet C ein Paar aus Funktion und `void *user`, übergibt man eine dif-Funktion und, wenn sie Zustand braucht, eine Variable; die Funktion bekommt die Variable als ersten Parameter, mit `mut`, wenn sie sie ändert (R6). Keine Funktion: `none`. Der Kontext gilt, solange der Aufruf läuft, in den die Variable mit `mut` hineinging; ein Callback außerhalb dieses Aufrufs oder aus einem anderen Thread bricht mit Meldung ab. | `rk.app_main(rk.app_desc{…, launch: launch, user: mut app})` |
 | R25 | Ein Parameter ohne Vorgabe ist ein Argument und steht ohne Namen an seinem Platz; einer mit Vorgabe ist eine Option, darf fehlen und steht sonst mit Namen hinter den Argumenten. | `connect("a.de", tls: false)` |
 | R26 | Ein Funktionswert hat den Typ `R(T1, T2)` und wird geschrieben wie eine Funktion ohne Namen und Rückgabetyp: `T1 a, T2 b: wert` oder `T1 a, T2 b { … }`; den Rückgabetyp gibt die Stelle, auch durch `map` und durch Parameter wie `B(A) f`, sonst der Wert; es nennt ihn nie (`R26.literal_return_type`). Ein Literal ist ein Wert wie jeder andere: es steht als Argument, in einer Variable, einem Feld, einer Liste, einer Map oder als Rückgabewert und lebt, solange ein Wert es hält. Es nimmt beim Auswerten eine Momentaufnahme jedes Namens ringsum, den es benutzt, und ändert nie etwas ringsum (eine Änderung daran ist R6). `return` und `try` darin beenden das Literal. Benannte Funktionen und Varianten-Konstruktoren haben keine Umgebung und sind gewöhnliche Werte, die man speichern darf. Ändert ein Funktionswert einen Parameter, steht `mut` in seinem Typ. | `people.filter(Person p: p.age >= 18)` · `db.transaction(() { … })` · `on_change: Msg.Draft` · `void(mut A, M) update` |
@@ -108,7 +108,7 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 | R28 | Jeder Typ ohne Funktionswert-Felder ist `equal` (`==`) und `text` (Ausgabe, `"{x}"`); `ordered` (`<`) sind Zahlen und `str`; `hashable` ist alles, was `equal` ist. Griffe vergleichen ihre Identität, Maps sind gleich, wenn ihre Einträge gleich sind. | `Point{x: 1, y: 2} == Point{x: 1, y: 2}` · `map[Point]str` |
 | R29 | Zahlen: Ganzzahl-`/` rundet Richtung 0, `%` hat das Vorzeichen des Dividenden; Floats folgen IEEE 754 (`inf`, `NaN`, `NaN == NaN` ist false); Ganzzahl-Division durch 0, `INT_MIN / -1` und Shifts ab der Bitbreite brechen ab. Ausdrücke und Argumente werden von links nach rechts ausgewertet. | `-7 / 2` ist `-3` · `-7 % 3` ist `-1` · `1.0 / 0.0` ist `inf` |
 | R30 | `map[K]V` schreibt man `{k: v, …}`; `m[k]` liefert `?V`, `m[k] = v` setzt, die Reihenfolge ist die der Einfügung. | `counts[w] = (counts[w] ?? 0) + 1` |
-| R31 | Ein Wert vom Typ `T` passt dort, wo `?T` oder `T!E` erwartet wird; `ok` und `some` gibt es nur in Mustern. Ein `str` passt dort, wo C `c.str` erwartet, eine benannte Funktion an einen C-Funktionszeiger. Sonst wird nie umgewandelt (R8). | `return n` in `int!AgeErr` · `assert(parse(s) == tasks)` · `x == 3` mit `?int x` |
+| R31 | Ein Wert vom Typ `T` passt dort, wo `?T` oder `T\|E` erwartet wird; `ok` und `some` gibt es nur in Mustern. Ein `str` passt dort, wo C `c.str` erwartet, eine benannte Funktion an einen C-Funktionszeiger. Sonst wird nie umgewandelt (R8). | `return n` in `int\|AgeErr` · `assert(parse(s) == tasks)` · `x == 3` mit `?int x` |
 
 ### 3.3 Sonderfälle, die wir aufgelöst haben
 
@@ -124,14 +124,14 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 | wie tief sich einzeilige Rümpfe schachteln | `:` heißt „ergibt“ und trägt Kurzes: genau eine Anweisung ohne eigenen Rumpf. Einzige Ausnahme ist ein einzeiliges `if` hinter `for …:` und `while …:` (`for bool b in seats: if b: n += 1`), der Filter einer Schleife; zwei `if` schreibt man mit `&&`, zwei Schleifen mit `{}` (R3) |
 | `break` im `switch` (in C verlässt es den `switch`, in Go auch) | `break` gehört nur zu Schleifen und steht nie direkt im `switch` (R11) |
 | `default` bei `enum` optional, bei `int`/`str` Pflicht | eine Regel: jeder mögliche Wert ist abgedeckt (R10) |
-| `ok`/`err`/`some`/`none` stehen immer ohne Typ, Varianten nur, wo die Stelle ihn nennt | `T!E` und `?T` sind keine `enum`s, sondern eingebaute Formen (R10) |
+| `ok`/`err`/`some`/`none` stehen immer ohne Typ, Varianten nur, wo die Stelle ihn nennt | `T\|E` und `?T` sind keine `enum`s, sondern eingebaute Formen (R10) |
 | Datei und C-Objekt verhalten sich nicht wie unabhängige Kopien | sie sind Griffe: kopiert wird der Griff (R5) |
 | C-structs mit 50 Feldern, ohne Defaults in der Deklaration | C-Regel: nicht genannte Felder sind 0 (R17) |
 | C-Callbacks brauchen App-Zustand, es gibt aber keine veränderlichen Globalen | Kontext-Variable aus `main` (R24) |
 | `try` passt nur bei gleichem Fehlertyp | `try x or E.V(…)` übersetzt (R12) |
 | `int gcd(int a, int b) { … a = t }` wäre durch die Ableitung ein `mut`-Parameter geworden | `mut` steht in der Signatur, Parameter ohne `mut` sind Kopien wie in C (R5, R6) |
 | Änderung an einer Kopie ging still verloren (`for Task t in …`, `nudge(Point p)`) | eine nie gelesene Änderung ist ein Fehler (R6) |
-| `hall.book(3, 5)` war nach R13 gültig, im Beispiel ein Fehler | `T!E`- und `?T`-Ergebnisse werden immer verwendet (R13) |
+| `hall.book(3, 5)` war nach R13 gültig, im Beispiel ein Fehler | `T\|E`- und `?T`-Ergebnisse werden immer verwendet (R13) |
 | `if f() {` und `ui.tiles {` waren mehrdeutig | Kein Block hinter dem Aufruf: das Literal steht in den Klammern (ADR 017), die Kopfzeile endet am ersten `{` (R3, R26) |
 | Literale konnten über Generics entkommen | Ein Literal hält Kopien der Werte, die es benutzt, und darf darum überall stehen (R26) |
 | `a.merge(a)` las eine Variable, die derselbe Aufruf ändert | der lesende Teil bekommt einen Schnappschuss (R6) |
@@ -190,7 +190,8 @@ void main() {
 - Kommentare nur `//`; der `//`-Block direkt über einer Deklaration ist ihre Dokumentation (wird von `dif doc` gelesen und als Doc-Tests ausgeführt).
 - Präzedenz wie C, mit drei Korrekturen: Bit-Operatoren binden stärker als Vergleiche (C-Falle `x & 1 == 0`), eine Kette `1 <= row <= rows` vergleicht jedes Paar (nur in eine Richtung, der mittlere Wert läuft einmal), `&&` und `||` gemischt nur mit Klammern. `try` bindet wie ein Vorzeichen (`try a + try b`), `or` gehört zum `try` davor, `??` bindet am schwächsten.
 - Eine Anweisung läuft in der nächsten Zeile weiter, wenn die Zeile mit einem Operator oder `,` endet, die nächste mit `.` beginnt oder man innerhalb von `( … )` bzw. `[ … ]` ist. `\{` schreibt eine wörtliche Klammer in einen String. Genaue Regeln: docs/spec.md §1.
-- In Typen bindet `!E` am schwächsten: `[]Task!FileErr` ist eine Liste oder ein Fehler; `?[]T` ist eine optionale Liste, `[]?T` eine Liste von Optionalen.
+- Ein Zeichen hat eine Lesart: `|` und `||` heißen „oder“, darum ist `str|Err` ein `str` oder ein `Err`, und `!` heißt nur „nicht“. Die Tabelle zum Vorlesen steht in `docs/spec.md` §1.6.
+- In Typen bindet `|E` am schwächsten: `[]Task|FileErr` ist eine Liste oder ein Fehler; `?[]T` ist eine optionale Liste, `[]?T` eine Liste von Optionalen.
 - Kein `++`/`--`: `x += 1`. Wrapping-Arithmetik bewusst mit den Methoden `a.wrap_add(b)`, `a.wrap_sub(b)`, `a.wrap_mul(b)` (ADR 017).
 
 ### 4.2 Typen
@@ -206,7 +207,7 @@ void main() {
 | `[]T` | Liste, wächst, Copy-on-Write |
 | `map[K]V` | Map in Einfügereihenfolge (deterministische Ausgabe) |
 | `?T` | Wert oder `none` |
-| `T!E` | Wert oder Fehler `err(e)`; `void!E` = nichts oder Fehler |
+| `T\|E` | Wert oder Fehler `err(e)`; `void\|E` = nichts oder Fehler |
 | `void` | kein Rückgabewert |
 | `struct`, `enum` | eigene Typen; `enum`-Varianten mit Payload |
 | `c.int`, `c.long`, `c.size` | `int`, `long`, `size_t` von C, mit `use std.c` (R17) |
@@ -315,11 +316,11 @@ default: if n < 0: "negativ" else: "groß"
 - Varianten stehen ohne Typ, wo die Stelle ihn nennt (`Seat s = Taken`, `s == Taken`, `case NoBlock(n):`), sonst mit ihm (`print(Seat.Taken)`). In einem Muster ist ein Name mit großem Anfangsbuchstaben eine Variante, ein neuer Name beginnt klein: ein Tippfehler wird so nie zu einem neuen Namen, der alles fängt.
 - Schleifen: `for int i in range(n)`, `for int i in range(a, b)`, `for Seat s in hall.seats`, `for str line in io.lines()`, `while cond`, dazu `break` und `continue`. `for` iteriert über einen Schnappschuss (O(1) dank Referenzzählung), Änderungen am Original im Rumpf sind also sicher.
 
-### 4.5 Fehler: `?T`, `T!E`, `try`, `??`, Panics
+### 4.5 Fehler: `?T`, `T|E`, `try`, `??`, Panics
 
 Zwei Arten von Fehlern, sauber getrennt:
 
-- **Erwartbare Fehler** (Eingabe falsch, Datei fehlt) stehen im Typ: `T!E`. Erfolg gibt man direkt zurück, Fehler mit `err(...)`.
+- **Erwartbare Fehler** (Eingabe falsch, Datei fehlt) stehen im Typ: `T|E`. Erfolg gibt man direkt zurück, Fehler mit `err(...)`.
 - **Programmierfehler** (Index außerhalb, Überlauf, Division durch 0, `assert`) sind Panics: Abbruch mit Meldung und `.dif`-Position, immer aktiv, auch im Release-Build.
 
 ```dif
@@ -329,14 +330,14 @@ enum AgeErr {
 	OutOfRange(int n)
 }
 
-int!AgeErr parse_age(str s) {
+int|AgeErr parse_age(str s) {
 	if s.len() == 0: return err Empty
 	int n = try s.parse_int() or NotANumber(s) // ParseErr → AgeErr übersetzt
 	if n < 0 || n > 150: return err OutOfRange(n)
 	return n // Erfolg: Wert direkt
 }
 
-int!AgeErr total_age(str a, str b) {
+int|AgeErr total_age(str a, str b) {
 	return try parse_age(a) + try parse_age(b) // try reicht den Fehler sofort weiter
 }
 
@@ -352,7 +353,7 @@ void main() {
 Ergebnisse darf man nicht still ignorieren:
 
 ```dif
-hall.book(3, 5)              // error[R13]: result of type `void!BookErr` is ignored
+hall.book(3, 5)              // error[R13]: result of type `void|BookErr` is ignored
 try hall.book(3, 5)          // weiterreichen
 _ = hall.book(3, 5)          // bewusst verwerfen
 ```
@@ -364,7 +365,7 @@ panic: index 40 out of bounds for []Seat of length 40
   at kino.dif:31:13 in Hall.book
 ```
 
-`void!E main()` ist erlaubt: ein Fehler aus `main` wird auf stderr ausgegeben, Exit-Code 1.
+`void|E main()` ist erlaubt: ein Fehler aus `main` wird auf stderr ausgegeben, Exit-Code 1.
 
 ### 4.6 Testen
 
@@ -575,14 +576,14 @@ for int x in xs {
 	total += x
 }
 
-void!DbErr transfer(db.Conn conn, int from, int to, int amount) {
+void|DbErr transfer(db.Conn conn, int from, int to, int amount) {
 	try conn.transaction(() {
 		try conn.debit(from, amount)
 		try conn.credit(to, amount)
 	})
 }
 
-str body = try net.retry(3, str!net.Err() {
+str body = try net.retry(3, str|net.Err() {
 	return try net.get(url)
 })
 
@@ -707,7 +708,7 @@ case FileErr.Io(path): "{path} lässt sich nicht schreiben"
 case FileErr.BadLine(n): "Zeile {n} in {FILE} ist ungültig"
 }
 
-[]Task!FileErr parse(str text) {
+[]Task|FileErr parse(str text) {
 	[]Task tasks = []
 	[]str lines = text.split("\n")
 	for int i in range(lines.len()) {
@@ -729,7 +730,7 @@ str render([]Task tasks) {
 	return lines.join("\n")
 }
 
-void!FileErr save([]Task tasks): try fs.write(FILE, render(tasks)) or FileErr.Io(FILE)
+void|FileErr save([]Task tasks): try fs.write(FILE, render(tasks)) or FileErr.Io(FILE)
 
 void persist(mut App app): switch save(app.tasks) {
 case ok: app.status = "{app.tasks.len()} Aufgaben gespeichert"
@@ -859,25 +860,25 @@ struct Hall {
 	[]Seat seats = repeat(Free, ROWS * SEATS)
 }
 
-int!BookErr index(int row, int seat) {
+int|BookErr index(int row, int seat) {
 	if row < 1 || row > ROWS || seat < 1 || seat > SEATS: return err NoSuchSeat(row, seat)
 	return (row - 1) * SEATS + (seat - 1)
 }
 
-void!BookErr Hall.book(mut self, int row, int seat) {
+void|BookErr Hall.book(mut self, int row, int seat) {
 	int i = try index(row, seat)
 	if self.seats[i] == Taken: return err AlreadyTaken(row, seat)
 	self.seats[i] = Taken
 }
 
-void!BookErr Hall.cancel(mut self, int row, int seat) {
+void|BookErr Hall.cancel(mut self, int row, int seat) {
 	int i = try index(row, seat)
 	if self.seats[i] == Free: return err NotBooked(row, seat)
 	self.seats[i] = Free
 }
 
 // Books the first row with `n` free seats side by side.
-Block!BookErr Hall.book_group(mut self, int n) {
+Block|BookErr Hall.book_group(mut self, int n) {
 	if n < 1 || n > SEATS: return err BadGroup(n)
 	for int r in range(ROWS) {
 		int free = 0
@@ -924,7 +925,7 @@ case Missing(cmd): "Fehler: `{cmd}` braucht mehr Zahlen."
 }
 
 // The number at word `k` of a command.
-int!CmdErr number([]str words, int k) {
+int|CmdErr number([]str words, int k) {
 	if k >= words.len(): return err Missing(words[0])
 	switch words[k].parse_int() {
 	case some n: return n
@@ -932,7 +933,7 @@ int!CmdErr number([]str words, int k) {
 	}
 }
 
-str!CmdErr exec(mut Hall hall, str line) {
+str|CmdErr exec(mut Hall hall, str line) {
 	[]str w = line.split(" ")
 	switch w[0] {
 	case "b":
@@ -955,7 +956,7 @@ str!CmdErr exec(mut Hall hall, str line) {
 	}
 }
 
-void!io.IoErr main() {
+void|io.IoErr main() {
 	Hall hall = Hall{}
 	print(HELP)
 	for str line in try io.lines() { // endet bei EOF, kein ""-Sonderfall
@@ -1010,7 +1011,7 @@ test "abschluss und befehle" {
 }
 ```
 
-**Was das Beispiel zeigt.** Plätze sind ein `enum`, Fehler sind Typen, die `switch` vollständig behandeln muss, `try … or CmdErr.Book` hebt einen Buchungsfehler in den Fehlertyp des Befehls, `mut self` kennzeichnet jede Methode, die den Saal ändert, EOF beendet die Eingabeschleife (`for str line in try io.lines()` mit `void!io.IoErr main`), ein ignorierter Buchungsaufruf ist ein Compilerfehler, und das Binary soll ≤ 64 KB groß werden (gemessen: 59 784 B, `docs/measurements.md`). Das Programm steht als `examples/kino.dif`.
+**Was das Beispiel zeigt.** Plätze sind ein `enum`, Fehler sind Typen, die `switch` vollständig behandeln muss, `try … or CmdErr.Book` hebt einen Buchungsfehler in den Fehlertyp des Befehls, `mut self` kennzeichnet jede Methode, die den Saal ändert, EOF beendet die Eingabeschleife (`for str line in try io.lines()` mit `void|io.IoErr main`), ein ignorierter Buchungsaufruf ist ein Compilerfehler, und das Binary soll ≤ 64 KB groß werden (gemessen: 59 784 B, `docs/measurements.md`). Das Programm steht als `examples/kino.dif`.
 
 ---
 
@@ -1067,7 +1068,7 @@ Wann wir neu entscheiden: Wenn `dif run` auch mit diesem Umbau (§6.1) über 500
 
 ### 6.5 Fehlermodell
 
-`T!E` und `?T` für erwartbare Fehler, Panics für Programmierfehler, keine Exceptions. Die Laufzeitprüfungen sind immer aktiv: Bounds, Überlauf, Division durch 0, UTF-8 an den Grenzen (Eingabe, Dateien, C).
+`T|E` und `?T` für erwartbare Fehler, Panics für Programmierfehler, keine Exceptions. Die Laufzeitprüfungen sind immer aktiv: Bounds, Überlauf, Division durch 0, UTF-8 an den Grenzen (Eingabe, Dateien, C).
 
 ### 6.6 C-Import
 
@@ -1096,7 +1097,7 @@ Wann wir neu entscheiden: Wenn `dif run` auch mit diesem Umbau (§6.1) über 500
 Compiler-Meldungen sind englisch (Vorwissen der Modelle, eindeutige Suchbegriffe).
 
 ```
-kino.dif:42:9: error[R13]: result of type `void!BookErr` is ignored
+kino.dif:42:9: error[R13]: result of type `void|BookErr` is ignored
    42 |         hall.book(r, p)
       |         ^^^^^^^^^^^^^^^
   hint: propagate with `try`, handle with `switch`, or discard explicitly with `_ =`
@@ -1106,7 +1107,7 @@ Fehlercodes sind die Regelnummern aus §3.2: wer `R13` liest, weiß, welche Rege
 
 ```json
 {"v":1,"code":"R13","severity":"error","file":"kino.dif","line":42,"col":9,"end_col":24,
- "message":"result of type `void!BookErr` is ignored",
+ "message":"result of type `void|BookErr` is ignored",
  "hint":"propagate with `try`, handle with `switch`, or discard explicitly with `_ =`",
  "fix":[{"line":42,"col":9,"insert":"try "}]}
 ```
@@ -1136,7 +1137,7 @@ Diagnosen für typisches Vorwissen greifen vor dem generischen Parserfehler, vie
 | `/* */` | `//` |
 | `.Taken` | `Seat.Taken` |
 | `length`, `size`, `len(x)` | `x.len()` |
-| `E!T` (Zig), `T?` (Swift) | `T!E`, `?T` |
+| `E!T` (Zig), `T?` (Swift) | `T\|E`, `?T` |
 | `int(s)` auf Text | `s.parse_int()` |
 
 ---
@@ -1150,7 +1151,7 @@ Diagnosen für typisches Vorwissen greifen vor dem generischen Parserfehler, vie
 | Unklarer Kontrollfluss | `if`, `return`, `break`, `continue` wie in C |
 | EOF als leerer String → Endlosschleife | `for str line in io.lines()`, `read_line() -> ?str` |
 | Zahlen als Wahrheitswerte | `bool` und `enum`, Bedingungen nur `bool` |
-| Ganzzahlen als Floats | echte Ganzzahltypen; `parse_int() -> int!ParseErr` |
+| Ganzzahlen als Floats | echte Ganzzahltypen; `parse_int() -> int\|ParseErr` |
 | Änderung landet still in einer Kopie | `mut`-Parameter; nie gelesene Änderung ist ein Fehler |
 | Liste neu bauen, um ein Element zu ändern | `xs[i] = v`, Copy-on-Write |
 | Ergebnis still verworfen | unbenutztes Ergebnis = Compilerfehler |
@@ -1203,7 +1204,7 @@ Makros · Klassen, Vererbung, Objekte · Exceptions · Operator-Überladung (v0)
 |---|---|---|
 | v0 | M0 Spec ✓ | Spezifikation entlang R1–R31, ADRs akzeptiert |
 | v0 | M1 „Hallo, nativ“ ✓ | `int`, `bool`, `str`-Literale, Funktionen, `const`, `if`/`while`/`for`, `print` → hello und fib als native Binaries, Größe und Laufzeit gemessen (`docs/measurements.md`) |
-| v0 | M2 „Kino“ ✓ | in fünf Scheiben, jede lauffähig: **a** `struct`, Methoden, `mut`, `enum`, `switch`, `if` als Ausdruck · **b** `?T`, `T!E`, `try`, `??`, `test`/`assert`/`dif test` · **c** Runtime mit RC und Copy-on-Write, `str`, `rune`, feste Ganzzahlbreiten, `f64`, `[]T`, `[N]T`, `map`, `io`, `os`, Formatangaben · **d** Funktionsliterale an Aufrufen (R26; das Block-Argument ist mit M3b entfallen) und die allgemeine std v0 (Text, Zahlen, Listen mit `filter`/`map`/`sort_by`/`any`/`all`, Maps, Dateien, Argumente), eingebaut vom Compiler, bevor es eigene Generics gibt · **e** `kino.dif` aus §5 läuft, Tests grün; **erste Agenten-Messung** (Haiku und Sonnet, danach Opus) |
+| v0 | M2 „Kino“ ✓ | in fünf Scheiben, jede lauffähig: **a** `struct`, Methoden, `mut`, `enum`, `switch`, `if` als Ausdruck · **b** `?T`, `T\|E`, `try`, `??`, `test`/`assert`/`dif test` · **c** Runtime mit RC und Copy-on-Write, `str`, `rune`, feste Ganzzahlbreiten, `f64`, `[]T`, `[N]T`, `map`, `io`, `os`, Formatangaben · **d** Funktionsliterale an Aufrufen (R26; das Block-Argument ist mit M3b entfallen) und die allgemeine std v0 (Text, Zahlen, Listen mit `filter`/`map`/`sort_by`/`any`/`all`, Maps, Dateien, Argumente), eingebaut vom Compiler, bevor es eigene Generics gibt · **e** `kino.dif` aus §5 läuft, Tests grün; **erste Agenten-Messung** (Haiku und Sonnet, danach Opus) |
 | v0 | M3 „Ausdruck“ | benannte Parameter, Funktionswerte als eigene Werte, eigene Generics, eigene Module (R16, `use name`, `pub`), std in difficulty selbst geschrieben → Aufgabenliste aus §4.11 ohne UI läuft. Dazu in der std: `s[i]` liest das Zeichen, das am Byte `i` beginnt (häufigste Falle der Agenten-Messung vom 2026-11-28; mitten im Zeichen bricht es ab, statt still ein anderes zu liefern), `os.mtime`, `io.copy_file`, `os.cache_dir` |
 | v0 | M3b „Schlank“ ✓ | Syntax-Verschlankung nach ADR 017 (unten): gebaute Formen fallen weg oder werden einfacher, `dif fix` schreibt alten Code um. Ziel: die Roadmap ohne Zuwachs an Syntax liefern |
 | v0 | M3c „Meldungen“ | Lehren aus der Agenten-Messung vom 2026-11-28 (unten): Hinweise für die häufigsten Meldungen, die heute ohne Hinweis kommen, Gewohnheiten aus C erkennen, Folgemeldungen dämpfen, `llms.txt` an den Stellen schärfen, an denen Modelle scheitern |
@@ -1250,13 +1251,13 @@ Nicht übernommen (das Gutachten rät selbst ab): Bit-Zuweisungen streichen, `as
 
 | Befund | Häufigkeit | Folgerung |
 |---|---|---|
-| `err(…)` aus einer Funktion mit `?T` (`R8.type_mismatch` „expected ?int, found err(…)“, ohne Hinweis) | 70 von 92 `R8.type_mismatch` | Hinweis, der `?T` und `T!E` unterscheidet und die passende Rückgabe zeigt (`return none` oder Rückgabetyp `int!E`) |
+| `err(…)` aus einer Funktion mit `?T` (`R8.type_mismatch` „expected ?int, found err(…)“, ohne Hinweis) | 70 von 92 `R8.type_mismatch` | Hinweis, der `?T` und `T\|E` unterscheidet und die passende Rückgabe zeigt (`return none` oder Rückgabetyp `int\|E`) |
 | Rechnen oder Vergleichen mit `?int`, `-` auf zwei `rune` (`R8.binary_types`, meist ohne Hinweis) | 48, davon 40 ohne Hinweis | Hinweis auf `??`, `switch` bzw. `int(r)` |
 | Zeichenzugriff `s[i]` (`R8.index_str`) und `s.rune(i)` (`R4.no_method`) | 21 und 48 (ein Lauf) | `s[i]` liest das Zeichen am Byte `i`; `s.rune(i)` bekommt den Hinweis darauf (M3, oben) |
 | C-Gewohnheiten: `int *p`, `int a[10]`, `str[] xs`, Prototypen mit `;`, globale Variablen (`S1.expected_name`, `R3.body_expected_brace`, `R4.var_outside_fn`) | S1.expected_name 24, alle ohne Hinweis | Einträge in der Gewohnheitstabelle mit Hinweis (`[]int a`, „Funktionen brauchen keine Vorab-Deklaration“) |
 | Funktion in einer Funktion: eine Ursache, sieben Meldungen (`S1.block_unclosed` plus Folgen) | mehrfach | die Ursache in einem Satz melden („`…` is declared inside `…`, but functions cannot be nested“), Folgemeldungen derselben Ursache unterdrücken |
 | falscher Hinweis bei `Hall hall` ohne Wert (`R2.needs_value` schlägt `Hall hall = 0` vor) | 5 | Hinweis nach Typ: `Hall hall = Hall{}`, `[]int xs = []`, `?T x = none` |
-| `try` in `void main()` (`R12.try_needs_result_fn`, Hinweis vorhanden) | bei drei lokalen Modellen | `void!io.IoErr main()` in `llms.txt` an prominenter Stelle zeigen |
+| `try` in `void main()` (`R12.try_needs_result_fn`, Hinweis vorhanden) | bei drei lokalen Modellen | `void\|io.IoErr main()` in `llms.txt` an prominenter Stelle zeigen |
 | ein difficulty-Aufruf trägt `llms.txt` mit (9 000 bis 12 000 Eingabe-Tokens gegen gut 1 000 bei Python; je gelöster Aufgabe etwa sechsmal so viele Tokens) | jeder Aufruf | `llms.txt` bleibt unter 21 500 Bytes, Module stehen in `dif doc`; Kürzungen dort, wo M3b Formen streicht |
 
 Kolibri-1 (Aleph Alpha, IQ4_XS) läuft auf der Messmaschine mit rund 38 Tokens/s und braucht mit seinem Denkmodus 5 bis 8 Minuten je Aufruf; für einen vollen Lauf ist er dort zu langsam.
@@ -1280,7 +1281,7 @@ Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate)
 | Methodenaufruf | `hall.book(3, 5)` ohne `mut` (auch bei `mut self`): `self` ist der Ort vor dem Punkt; ein Aufruf ohne Wirkung ist ein Fehler (R13); kein `mut` am Methodenaufruf (entschieden, ADR 017) |
 | Syntax-Umfang | ADR 017 (§10): eine Form je Sache, nichts, was C nicht braucht; Block-Argument, Formatangaben, `[N]T`, `///`, `+%`, Typen in Mustern, `unsafe`/`*T`, `export`, `spawn`/`parallel`/`yield` entfallen |
 | Regeln | Design-Grundsätze und Regeln R1–R31 ohne Sonderfälle (§3); Fehlercodes = Regelnummern |
-| Fehler | `int!AgeErr parse_age(str s)`, `void!BookErr`, `?str`; `try`, `err(...)` |
+| Fehler | `int\|AgeErr parse_age(str s)`, `void\|BookErr`, `?str`; `try`, `err(...)` |
 | Verzweigung | `switch`/`case`, kein Fallthrough, vollständig |
 | Schleifen | `for int i in range(n)`, `range(a, b)`, `for T x in xs`, `while` |
 | enum-Varianten | ohne Typ, wo die Stelle ihn nennt: `Seat s = Taken`; sonst `Seat.Taken` |
@@ -1303,7 +1304,7 @@ Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate)
 | Callbacks mit Zustand | Kontext-Variable, gebunden an den laufenden Aufruf, in den sie mit `mut` ging; Callbacks außerhalb oder aus fremden Threads brechen ab (R24) |
 | Fehler mischen | `try x or E.V(…)` übersetzt, kein Sammeltyp `error` (R12) |
 | Zahl-Literale | passen sich ihrer Stelle an, auch Ausdrücke nur aus Literalen (`f64 h = 7 / 2` ist 3.5) (R8) |
-| Aufräumen | `defer X`: Argumente werden sofort ausgewertet, der Aufruf läuft auf jedem Weg aus dem Block; `T!E` braucht `_ =`; kein `defer` bei Abbruch (R23) |
+| Aufräumen | `defer X`: Argumente werden sofort ausgewertet, der Aufruf läuft auf jedem Weg aus dem Block; `T\|E` braucht `_ =`; kein `defer` bei Abbruch (R23) |
 | Optionen an Funktionen | Parameter mit Vorgabe, im Aufruf mit Namen (R25, ADR 017 Punkt 2, geändert am 2027-01-01) |
 | Funktionswerte | Literal `Person p: p.age >= 18`, überall erlaubt, wo ein Wert steht, fängt Werte ein (Momentaufnahme) und ändert nie etwas ringsum (R26); keine impliziten Parameter wie `it` |
 | Blöcke | Kein Block hinter dem Aufruf, das Literal steht in den Klammern: `ui.tiles(() { … })` (UI als Baum: M7); Kopfzeile von `if`/`while`/`for`/`switch` endet am ersten `{` (R3, R26) |

@@ -418,7 +418,7 @@ fn usage_and_failures_are_styled() {
 }
 
 const PANIC: &str = "void main() {\n\t[]int xs = [1]\n\tint i = xs.len()\n\tprint(xs[i])\n}\n";
-const MAIN_ERROR: &str = "enum E {\n\tGone\n}\n\nvoid!E main() {\n\treturn err(E.Gone)\n}\n";
+const MAIN_ERROR: &str = "enum E {\n\tGone\n}\n\nvoid|E main() {\n\treturn err(E.Gone)\n}\n";
 
 #[test]
 fn a_program_that_aborts_marks_its_message_and_dif_adds_nothing() {
@@ -1044,7 +1044,7 @@ const PROMPT: &str = "use std.fs
 use std.io
 use std.time
 
-void!io.IoErr main() {
+void|io.IoErr main() {
 	io.write(\"name> \")
 	str name = (try io.read_line()) ?? \"\"
 	io.write(\"hello {name}...\")

@@ -1,8 +1,8 @@
 // expect: error[R27] 7:14
-T!E fail[T, E](T x): x
+T|E fail[T, E](T x): x
 
 // The place tells the value of the result, never its error.
-void!str main() {
+void|str main() {
 	print("start")
 	int x = try fail(3)
 	print(x)

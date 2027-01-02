@@ -2,7 +2,7 @@
 enum ParseErr { Bad(str s) }
 enum AgeErr { Invalid(ParseErr cause), Negative }
 
-int!ParseErr parse(str s) {
+int|ParseErr parse(str s) {
 	switch s.parse_int() {
 	case some(n):
 		return n
@@ -11,7 +11,7 @@ int!ParseErr parse(str s) {
 	}
 }
 
-int!AgeErr age(str s) {
+int|AgeErr age(str s) {
 	int n = try parse(s) or err(ParseErr e): AgeErr.Invalid(e)
 	if n < 0 {
 		return err(AgeErr.Negative)

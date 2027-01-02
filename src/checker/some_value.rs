@@ -52,7 +52,7 @@ impl<'a> Checker<'a> {
         let inner = self.opts[i as usize];
         let has_float = self.has_float(inner);
         if let Some(some) = self.some_values.get_mut(&span(whole)) {
-            // in `??T` and `?(T!E)` a plain `none` is another level
+            // in `??T` and `?(T|E)` a plain `none` is another level
             let nested = matches!(
                 some.value.without_parens().kind,
                 ExprKind::NoneVal | ExprKind::ErrVal(_) | ExprKind::SomeVal(_)

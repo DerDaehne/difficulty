@@ -3,7 +3,7 @@ enum E {
 	Zero
 }
 
-int!E f(int n) {
+int|E f(int n) {
 	if n > 1: return err Syntax(n)
 	if n == 1: return err Zero
 	return n

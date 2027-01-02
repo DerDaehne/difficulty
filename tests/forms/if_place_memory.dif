@@ -12,11 +12,11 @@ str text(int n) {
 	return if n == 0 { given } else if n == 1 { text(n) } else { none }
 }
 
-[]str!str lines(int n, []str given) {
+[]str|str lines(int n, []str given) {
 	return if n == 0 { given } else if n == 1 { [text(n), given[0]] } else { err(text(n)) }
 }
 
-?[]str!str both(int n, []str given) {
+?[]str|str both(int n, []str given) {
 	return if n == 0 { given } else if n == 1 { none } else { err(text(n)) }
 }
 

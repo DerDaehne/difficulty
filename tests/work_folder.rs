@@ -9,7 +9,7 @@ use std::process::{Child, Command, Output, Stdio};
 mod dif_command;
 
 /// Up to the end of its input it waits.
-const PROGRAM: &str = "use std.io\n\nvoid!io.IoErr main() {\n\tprint(\"up\")\n\tfor str line in try io.lines() {\n\t\tprint(line)\n\t}\n}\n\ntest \"t\" {\n\tassert(true)\n}\n";
+const PROGRAM: &str = "use std.io\n\nvoid|io.IoErr main() {\n\tprint(\"up\")\n\tfor str line in try io.lines() {\n\t\tprint(line)\n\t}\n}\n\ntest \"t\" {\n\tassert(true)\n}\n";
 const TEST: (&str, &str) = ("test main.dif", "test result: 1 passed, 0 failed\n");
 const COMMANDS: [(&str, &str); 3] = [
     ("run main.dif", "up\n"),

@@ -714,7 +714,7 @@ enum AtEnd<'a> {
 }
 
 /// An operand of a call: an owned value (with the type of its place, so `T` becomes
-/// `?T`/`T!E` there), a borrowed one (read only; `RefAt` adapts it to its place like `Val`),
+/// `?T`/`T|E` there), a borrowed one (read only; `RefAt` adapts it to its place like `Val`),
 /// the same for a parameter that the callee borrows (`Lend`),
 /// or the address of a place (`mut`, a receiver that is changed).
 #[derive(Clone, Copy)]
@@ -791,7 +791,7 @@ impl<'a> Emitter<'a> {
             let i = self.info.opts.iter().position(|&x| x == ty);
             ty = i.map_or(Ty::Err, |i| Ty::Opt(i as u32));
         }
-        if let Some(r) = s.strip_prefix('!') {
+        if let Some(r) = s.strip_prefix('|') {
             *s = r;
             let e = self.parse_base(s, k);
             let i = self.info.ress.iter().position(|&x| x == (ty, e));
@@ -908,7 +908,7 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    /// `T` of `T!E` is `void`: the C struct has no value member.
+    /// `T` of `T|E` is `void`: the C struct has no value member.
     fn void_res(&self, t: Ty) -> bool {
         matches!(t, Ty::Res(i) if self.info.ress[i as usize].0 == Ty::Void)
     }
@@ -923,7 +923,7 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    /// The type both operands have once a plain one beside a `?T` or `T!E` is wrapped (R28).
+    /// The type both operands have once a plain one beside a `?T` or `T|E` is wrapped (R28).
     fn operand_ty(&self, l: &Expr, r: &Expr) -> Ty {
         let (left, right) = (self.ty(l), self.ty(r));
         let mut inner = right;
@@ -1521,7 +1521,7 @@ impl<'a> Emitter<'a> {
             self.item("main".into(), start, &c);
             return self.finish(true, protos, c);
         }
-        // `void!E main()`: an error ends the program with `error: <text>` and exit code 1 (R12)
+        // `void|E main()`: an error ends the program with `error: <text>` and exit code 1 (R12)
         let main_ty = self
             .names
             .funcs
@@ -1623,7 +1623,7 @@ impl<'a> Emitter<'a> {
         self.ret != Ty::Void && self.ty(e) != Ty::Void
     }
 
-    /// What ends a function whose body falls through: release, `return ok` for `void!E`.
+    /// What ends a function whose body falls through: release, `return ok` for `void|E`.
     fn fn_tail(&mut self, body: &Block, value: bool) -> String {
         let mut c = String::new();
         match body.stmts.last() {
@@ -2621,7 +2621,7 @@ impl<'a> Emitter<'a> {
                 format!("dif_str_at({text}, {i}, {})", s.place(*bp))
             }),
             ExprKind::Index(base, idx, bp) => self.map_get(e, base, idx, *bp),
-            // at a `?T!E` place the checker records the result type: build the `?T`, then wrap it
+            // at a `?T|E` place the checker records the result type: build the `?T`, then wrap it
             ExprKind::NoneVal | ExprKind::SomeVal(_) => {
                 let t = self.ty(e);
                 let opt = match t {

@@ -89,6 +89,11 @@ impl<'a> Item<'a> {
         matches!(self.mark, Some(Mark::Block | Mark::Body(_)))
     }
 
+    /// The `|` of a type `T|E`.
+    pub fn is_error_sign(&self) -> bool {
+        self.mark == Some(Mark::ErrorSign)
+    }
+
     /// Does the layout decide here between one line and several?
     pub fn is_judged(&self) -> bool {
         self.short_until.is_some() || self.colon.is_some()

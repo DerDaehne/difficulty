@@ -21,7 +21,7 @@ struct Counting {
 }
 
 void show([]str args) {
-	Command!cli.Err read = cli.parse(args)
+	Command|cli.Err read = cli.parse(args)
 	switch read {
 	case ok command: print("{args} {command}")
 	case err e: print("{args} {nameless(e.text())}")
@@ -30,7 +30,7 @@ void show([]str args) {
 
 // The program has another name in each test that runs it.
 str nameless(str text) {
-	Command!cli.Err help = cli.parse(["-h"])
+	Command|cli.Err help = cli.parse(["-h"])
 	switch help {
 	case err Help(own): return text.replace(own.split(" ")[1] + " ", "main ")
 	default: return text

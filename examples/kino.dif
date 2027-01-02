@@ -34,25 +34,25 @@ struct Hall {
 	[]Seat seats = repeat(Free, ROWS * SEATS)
 }
 
-int!BookErr index(int row, int seat) {
+int|BookErr index(int row, int seat) {
 	if row < 1 || row > ROWS || seat < 1 || seat > SEATS: return err NoSuchSeat(row, seat)
 	return (row - 1) * SEATS + (seat - 1)
 }
 
-void!BookErr Hall.book(mut self, int row, int seat) {
+void|BookErr Hall.book(mut self, int row, int seat) {
 	int i = try index(row, seat)
 	if self.seats[i] == Taken: return err AlreadyTaken(row, seat)
 	self.seats[i] = Taken
 }
 
-void!BookErr Hall.cancel(mut self, int row, int seat) {
+void|BookErr Hall.cancel(mut self, int row, int seat) {
 	int i = try index(row, seat)
 	if self.seats[i] == Free: return err NotBooked(row, seat)
 	self.seats[i] = Free
 }
 
 // Books the first row with `n` free seats side by side.
-Block!BookErr Hall.book_group(mut self, int n) {
+Block|BookErr Hall.book_group(mut self, int n) {
 	if n < 1 || n > SEATS: return err BadGroup(n)
 	for int r in range(ROWS) {
 		int free = 0
@@ -99,7 +99,7 @@ case Missing(cmd): "Fehler: `{cmd}` braucht mehr Zahlen."
 }
 
 // The number at word `k` of a command.
-int!CmdErr number([]str words, int k) {
+int|CmdErr number([]str words, int k) {
 	if k >= words.len(): return err Missing(words[0])
 	switch words[k].parse_int() {
 	case some n: return n
@@ -107,7 +107,7 @@ int!CmdErr number([]str words, int k) {
 	}
 }
 
-str!CmdErr exec(mut Hall hall, str line) {
+str|CmdErr exec(mut Hall hall, str line) {
 	[]str w = line.split(" ")
 	switch w[0] {
 	case "b":
@@ -130,7 +130,7 @@ str!CmdErr exec(mut Hall hall, str line) {
 	}
 }
 
-void!io.IoErr main() {
+void|io.IoErr main() {
 	Hall hall = Hall{}
 	print(HELP)
 	for str line in try io.lines() { // endet bei EOF, kein ""-Sonderfall

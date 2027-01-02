@@ -64,7 +64,7 @@ Beispiele gibt es in sieben Arten, die `dif test` als Doc-Tests ausführt:
 - ` ```dif snippet ` — Anweisungen, die in `void main() { … }` eingebettet werden: Zeile 1 des Ausschnitts ist Zeile 2 der Datei, um einen Tab eingerückt. Positionen in Meldungen beziehen sich auf die Datei `main.dif`.
 - ` ```dif error R4 ` — ein Modul, das genau diese Diagnose liefern muss (und keine andere). Geprüft wird wie mit `dif check`; ein fehlendes `main` zählt dort nicht.
 - ` ```dif panic "message" ` — ein Ausschnitt wie bei `snippet`, der mit genau dieser Meldung abbrechen muss.
-- ` ```dif fails "text" ` — ein Modul, dessen `void!E main()` mit einem Fehler endet, dessen Text (R12) genau `text` ist: Exit-Code 1, stderr `error: text`.
+- ` ```dif fails "text" ` — ein Modul, dessen `void|E main()` mit einem Fehler endet, dessen Text (R12) genau `text` ist: Exit-Code 1, stderr `error: text`.
 - ` ```dif test ` — ein Modul mit `test`-Blöcken (R18); `dif test main.dif` muss genau die Ausgabe des folgenden einfachen Blocks liefern.
 - ` ```dif file net/http.dif ` — eine weitere Datei des folgenden Beispiels (Pfad relativ zur Startdatei); dieses ist `main.dif`.
 
@@ -76,7 +76,7 @@ Programmierfehler (R14) beenden das Programm sofort mit
 panic: <message> (<file>:<line>:<column>)
 ```
 
-auf stderr und Exit-Code 2. Ein Fehler, der aus `void!E main()` herauskommt, endet mit Exit-Code 1 (Format in R12).
+auf stderr und Exit-Code 2. Ein Fehler, der aus `void|E main()` herauskommt, endet mit Exit-Code 1 (Format in R12).
 
 
 ### 0.3a Diagnosen als JSON und Meldungs-IDs
@@ -109,7 +109,7 @@ Die Textausgabe ändert sich dadurch nicht. Beispiel (`var x = 5` in Zeile 2 von
   In einer Zeile, aber mit Klammern, stehen eine Deklaration, `defer` und ein `return` ohne Wert in einem Literal (`if a { int x = 1 }`), denn hinter `:` sind sie nicht erlaubt oder hätten keinen Nutzen, und ein Funktionsliteral in der alten Form mit Rückgabetyp (R26). Ein `test` und ein leerer Rumpf bleiben, wie sie sind.
 - **`else`-Ketten** sind einheitlich: alle Zweige kurz oder alle mehrzeilig. Als Anweisung behalten sie immer Klammern (`if a { f() } else { g() }`); ein `if` darin ändert nie, zu welchem `if` ein `else` gehört. Als Wert steht jeder Zweig hinter `:`; endet ein Zweig vor dem letzten selbst mit einem `if` als Wert, behält die äußere Kette ihre Klammern. Reichte der letzte Zweig hinter `:` weiter als vorher, kommen Klammern um das `if`: `if c { 2 } else { 3 } * 4` wird `(if c: 2 else: 3) * 4`.
 - **Fälle.** Jeder Fall wird für sich beurteilt: `case ok n: print(n)` oder die Anweisungen eine Ebene tiefer auf eigenen Zeilen. Ein Kommentar hinter dem `:` oder zwischen den Anweisungen hält den Fall mehrzeilig.
-- **`switch` als ganzer Rumpf** einer Funktion oder als ganzer Wert eines Literals steht hinter dem `:`, auch über mehrere Zeilen: `int area(Shape s): switch s {`, `void show(Shape s): switch s {`. Ist in einer Funktion mit Rückgabewert jeder Fall nur ein `return` mit einem Wert, gibt der `switch` ihn selbst: aus `case Dot: return 0` wird `case Dot: 0`. Bei `void!E`, und wenn ein Fall mehr tut oder ein Funktionsliteral zurückgibt, bleiben die `return` stehen.
+- **`switch` als ganzer Rumpf** einer Funktion oder als ganzer Wert eines Literals steht hinter dem `:`, auch über mehrere Zeilen: `int area(Shape s): switch s {`, `void show(Shape s): switch s {`. Ist in einer Funktion mit Rückgabewert jeder Fall nur ein `return` mit einem Wert, gibt der `switch` ihn selbst: aus `case Dot: return 0` wird `case Dot: 0`. Bei `void|E`, und wenn ein Fall mehr tut oder ein Funktionsliteral zurückgibt, bleiben die `return` stehen.
 - **Von außen nach innen.** Ist eine Zeile zu lang, bricht zuerst der äußere Rumpf um, danach wird der innere neu beurteilt. Stehen mehrere nebeneinander in einer Zeile, etwa zwei Funktionsliterale in einem Aufruf, wird von links nach rechts beurteilt.
 
 ```
@@ -129,11 +129,11 @@ str marks([]Seat row): row.map(Seat s: if s == Taken: "X" else: ".").join(" ")
 - **Muster** verlieren ihre Typen, die der Compiler sonst als Fehler meldet (R10): `case Shape.Rect(int w, h):` wird `case Shape.Rect(w, h):` und mit Typen `case Rect(w, h):`. Hat ein Typ oder eine Klammer einen Kommentar in sich, bleibt die Stelle, wie sie ist.
 - **Felder eines Struct-Literals** stehen in der Reihenfolge der Deklaration: `P{y: 2, x: 1}` wird `P{x: 1, y: 2}`, auch bei einem Struct aus einem Modul und bei einem generischen. Weil ein Literal von links nach rechts ausgewertet wird (R5), geschieht das nur, wenn kein Wert eine Wirkung haben oder abbrechen kann: alle sind Literale (auch mit Vorzeichen, Strings mit `{…}` und Funktionsliterale), Namen, Feldzugriffe oder daraus gebaute Listen, Maps, Struct-Literale und `err(…)`. Mit einem Aufruf (auch einer Variante mit Werten), einem Index, einer Rechnung, einem `if`, einem inneren Literal, dem ein Feld mit Vorgabewert fehlt, oder einem Kommentar im Literal bleibt die Reihenfolge.
 - **Varianten** stehen ohne ihr `enum`, wo die Stelle es nennt (R9) und der Name allein nichts anderes bedeutet: `s = Seat.Free` wird `s = Free`, `case Seat.Held(n):` wird `case Held(n):`, auch rechts von `==`, in `err …`, in einem Zweig und in der Liste von `for Seat s in [Seat.Free]`. `Seat.Free` bleibt: ohne Stelle (`print(Seat.Free)`), links von `==`, im Argument eines generischen Aufrufs, das einen Typparameter bestimmt, im ersten Ergebnis eines Funktionsliterals, wo nur dieses seinen überflüssigen Rückgabetyp nennt (R26), neben einem Typ, einem Typparameter, einer Konstanten oder einem anderen Namen `Free` und bei einem kleingeschriebenen Namen.
-- **Aufruf hinter `:`.** Ob `f()` als Rumpf eines Funktionsliterals oder einer Funktion mit `void!E` ein Ergebnis oder eine Anweisung ist, sagt nur sein Typ. Mit Typen wird aus einem zu langen Rumpf `{ return f() }` oder `{ f() }`; ohne sie bleibt er hinter dem `:`, gleich wie lang die Zeile ist.
+- **Aufruf hinter `:`.** Ob `f()` als Rumpf eines Funktionsliterals oder einer Funktion mit `void|E` ein Ergebnis oder eine Anweisung ist, sagt nur sein Typ. Mit Typen wird aus einem zu langen Rumpf `{ return f() }` oder `{ f() }`; ohne sie bleibt er hinter dem `:`, gleich wie lang die Zeile ist.
 - **Fehler in Namen, Typen und Modulen.** Die Reihenfolge der Felder, Varianten ohne `enum` und ein zu langer Aufruf hinter `:` brauchen die Typen des Programms; `dif fmt` lädt dafür die Module wie `dif check`. Hat das Programm einen Fehler oder fehlt ein Modul, entfallen nur sie, ohne Meldung und mit Exit 0: die lange Form bleibt. Im Code innerhalb von `{…}` eines Strings ändert `dif fmt` nichts. Ist der Fehler behoben, kann `dif fmt` dieselbe Datei deshalb noch einmal ändern.
 - **Übrige Zeilenumbrüche** bleiben, wo sie stehen, auch in `( )`, `[ ]`, `{ }` und nach Operatoren; lange Zeilen bricht `dif fmt` nicht um.
 - **Einrückung.** Ein Tab je Ebene. `case` und `default` stehen auf der Ebene ihres `switch`, die Anweisungen darunter eine tiefer. In einer mehrzeiligen Klammer stehen Werte eine Ebene tiefer als die Zeile mit der öffnenden Klammer, eine schließende am Zeilenanfang auf deren Ebene; öffnet eine Zeile mehrere Klammern, zählt das als eine Ebene. Eine Fortsetzungszeile (§1.3, oder mitten in einem Wert) steht eine Ebene tiefer als die Zeile, in der die Anweisung oder der Wert beginnt, auch die zweite und dritte. Der Block einer Anweisung richtet sich nach der Zeile, in der sie beginnt.
-- **Abstände.** Ein Leerzeichen um binäre Operatoren und Zuweisungen, nach `,` und `:`, vor `{` und innen an den Klammern eines einzeiligen Blocks (`{ return x }`). Keines nach einem Vorzeichen (`-x`, `!a`, `~b`), um `.`, innen an `( )` und `[ ]`, vor `(` und `[` hinter einem Namen, im Typ (`[]?int`, `map[str]int`, `int!E`) und an den Klammern eines Struct- oder Map-Literals (`P{x: 1}`, `{"a": 1}`). Leere Klammern in einer Zeile sind `{}`. Wo zwei Tokens ohne Leerzeichen andere wären, bleibt eines: `- -x`, `5 .abs()`.
+- **Abstände.** Ein Leerzeichen um binäre Operatoren und Zuweisungen, nach `,` und `:`, vor `{` und innen an den Klammern eines einzeiligen Blocks (`{ return x }`). Keines nach einem Vorzeichen (`-x`, `!a`, `~b`), um `.`, innen an `( )` und `[ ]`, vor `(` und `[` hinter einem Namen, im Typ (`[]?int`, `map[str]int`, `int|E`) und an den Klammern eines Struct- oder Map-Literals (`P{x: 1}`, `{"a": 1}`). Leere Klammern in einer Zeile sind `{}`. Wo zwei Tokens ohne Leerzeichen andere wären, bleibt eines: `- -x`, `5 .abs()`.
 - **Leere Zeilen.** Höchstens eine hintereinander; keine am Anfang und Ende der Datei, nach einer öffnenden und vor einer schließenden Klammer. Leerraum am Zeilenende entfällt, auch hinter einem Kommentar. CR LF wird LF. Eine Datei endet mit genau einem Zeilenende, eine ohne Code und Kommentar ist leer.
 - **Strings**, Raw-Strings, rune-Literale und der Text in `{…}` bleiben Byte für Byte, auch CR LF in einem Raw-String.
 - **Kommentar auf eigener Zeile.** Er steht auf der Ebene des Codes darunter, vor einer schließenden Klammer auf der des Codes darüber. Vor `case` und `default` gilt die Spalte, die er vorher hatte: ist sie die von `case`, steht er wie `case`, sonst wie die Anweisungen darüber.
@@ -242,7 +242,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `S1.empty_params` |  | `void` is in the parameter list of `…`, but is not a parameter |
 | `S1.expected_case` |  | expected `case` or `default`, found … |
 | `S1.expected_case_value` |  | expected a case value, found … |
-| `S1.expected_error_type` |  | expected the error type after `!`, found … |
+| `S1.expected_error_type` |  | expected the error type after `\|`, found … |
 | `S1.expected_expr` | ja | expected an expression, found … |
 | `S1.expected_in` |  | expected `in`, found … |
 | `S1.expected_name` |  | expected a name, found … |
@@ -264,7 +264,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `S1.struct_lit_unclosed` |  | expected `}` to close `…{`, found … |
 | `S1.too_deep` |  | nesting is deeper than … levels |
 | `S1.too_many_ops` |  | this expression has more than … operators |
-| `S1.type_nested` |  | `…` has a `?` or `!E` too many |
+| `S1.type_nested` |  | `…` has a `?` or `\|E` too many |
 | `S1.unclosed_bracket` |  | `(` (`[`) is never closed |
 | `S1.unexpected_token` |  | unexpected … after … |
 | `S2.chained_cmp` |  | `…` changes the direction: a chain only rises or only falls (chains `==` or `!=`, but these compare only two values) |
@@ -272,7 +272,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `S3.mixed_and_or` |  | `&&` and `\|\|` are mixed without parentheses |
 | `S4.no_effect` |  | `…` does nothing as a statement |
 | `R1.main_params` |  | `main` takes no parameters |
-| `R1.main_signature` |  | `main` returns …, but must return void or void!E |
+| `R1.main_signature` |  | `main` returns …, but must return void or void\|E |
 | `R1.no_main` |  | no `main` function |
 | `R1.stmt_outside_fn` |  | statement outside a function |
 | `R2.decl_needs_type` | ja | `…` has no type: `var` does not say which one |
@@ -414,8 +414,9 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R11.io_lines_outside_for` |  | `….lines()` is used outside the head of a for loop, the only place where it works |
 | `R11.map_loop_vars` |  | `…` is a map, but this loop has only one variable for key and value |
 | `R11.not_iterable` |  | cannot loop over … |
-| `R12.coalesce_left` |  | `??` needs a ?T or T!E on the left, found … |
-| `R12.err_place` |  | `err(…)` has no type here: it needs a place of type T!E (is returned, but this function returns nothing) |
+| `R12.coalesce_left` |  | `??` needs a ?T or T\|E on the left, found … |
+| `R12.err_place` |  | `err(…)` has no type here: it needs a place of type T\|E (is returned, but this function returns nothing) |
+| `R12.error_sign` | ja | a type with an error is written `…`, not `…` |
 | `R12.none_place` |  | `none` has no type here: it needs a place of type ?T (is returned, but this function returns nothing) |
 | `R12.ok_pattern` |  | `ok(…)` is used as a value, but `ok` works only in a case of a switch |
 | `R12.opt_void` |  | ?void has no value that could be missing |
@@ -425,7 +426,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R12.some_value` | ja | `some …` is used as a value, but `some` works only in a case of a switch |
 | `R12.try_error_mismatch` |  | `try` gives …, but the function returns … |
 | `R12.try_needs_result_fn` |  | `try` hands a failure to the caller, but this function returns … |
-| `R12.try_operand` |  | `try` needs a result of type T!E or ?T, found … |
+| `R12.try_operand` |  | `try` needs a result of type T\|E or ?T, found … |
 | `R13.unused_result` |  | result of `…` is never used |
 | `R13.no_effect` |  | call of `…` has no effect |
 | `R14.conv_inexact` |  | … is not an exact … |
@@ -702,7 +703,7 @@ try or mut use pub test extern void self defer
 
 **Reserviert für nach v0:** `f32`. `f32` als Typ ist `S1`, Meldung `` `f32` is not available in v0 ``, Hinweis `use f64`.
 
-**Reservierte Literale und Formen**, nie als Namen nutzbar: `true false` (Werte von `bool`), `none some ok err` (Formen von `?T` und `T!E`, R10).
+**Reservierte Literale und Formen**, nie als Namen nutzbar: `true false` (Werte von `bool`), `none some ok err` (Formen von `?T` und `T|E`, R10).
 
 **Kontextwörter** haben nur an einer Stelle eine Bedeutung und sind sonst gewöhnliche Namen: `as` in `use`-Zeilen. `unsafe`, `spawn`, `parallel` und `yield` sind gewöhnliche Namen (ADR 017).
 
@@ -718,6 +719,24 @@ try or mut use pub test extern void self defer
 ```
 
 `;` (`L3`), `++` und `--` (`L7`, Hinweis `use x += 1`) sowie `+%`, `-%` und `*%` (`L7`, Hinweis `a.wrap_add(b)`, `a.wrap_sub(b)`, `a.wrap_mul(b)`, R29) gibt es nicht. Der Lexer liefert die drei letzten als Token, der Parser meldet sie.
+
+**Ein Zeichen, eine Lesart.** So liest man die Zeichen vor:
+
+| Zeichen | Vorgelesen | Beispiel |
+|---|---|---|
+| `=` | wird | `int n = 3`: n wird 3 |
+| `:` | ergibt; gilt | `case Free: 0`: bei Free ergibt es 0 |
+| `.` | davon | `hall.rows`: von hall die rows |
+| `?` `??` | vielleicht; sonst | `?int n`: vielleicht ein int; `n ?? 0`: n, sonst 0 |
+| `\|` `\|\|` | oder | `str\|Err`: str oder Err; `a \|\| b`: a oder b |
+| `&` `&&` | und | `a && b`: a und b |
+| `!` `!=` | nicht | `!done`: nicht done; `a != b`: a ist nicht b |
+| `==` | ist gleich | `a == b`: a ist gleich b |
+| `{ }` | Inhalt | `Point{x: 1}`: ein Point mit dem Inhalt x gilt 1 |
+| `[ ]` | Liste; Fach | `[]int`: Liste von int; `xs[0]`: Fach 0 von xs |
+| `_` | egal | `_ = f()`: das Ergebnis ist egal |
+
+Die Rechenzeichen und `<`, `>` liest man wie in der Mathematik; `|` und `&` zwischen Zahlen verknüpfen deren Bits.
 
 ---
 
@@ -800,7 +819,7 @@ Ausdrücke und Argumente werden **von links nach rechts** ausgewertet (R29).
 
 ### R1 — Programm
 
-**Regel.** Ein Programm besteht nur aus Deklarationen: `const`, `struct`, `enum`, Funktionen, `test`, `use`, `extern`. Es startet in `main`, die `void main()` oder `void!E main()` heißt (R12; `E` ist jeder Typ).
+**Regel.** Ein Programm besteht nur aus Deklarationen: `const`, `struct`, `enum`, Funktionen, `test`, `use`, `extern`. Es startet in `main`, die `void main()` oder `void|E main()` heißt (R12; `E` ist jeder Typ).
 
 ```ebnf
 module   = { NL } [ decl { NL { NL } decl } { NL } ] ;
@@ -808,7 +827,7 @@ decl     = use_decl | const_decl | func_decl | struct_decl | enum_decl | method_
 ```
 
 - Eine Anweisung auf oberster Ebene ist `R1`, Hinweis `move it into a function, e.g. void main() { … }`.
-- Ein ausführbares Programm hat in seiner Startdatei genau eine Funktion `main` ohne Parameter, `void main()` oder `void!E main()`; fehlt sie oder hat sie eine andere Form, ist das `R1`, geprüft nur bei `dif run`/`dif build` (nicht bei `dif check` und nicht bei `dif test`, das `main` nie startet). In einem geladenen Modul ist `main` eine gewöhnliche Funktion (R16).
+- Ein ausführbares Programm hat in seiner Startdatei genau eine Funktion `main` ohne Parameter, `void main()` oder `void|E main()`; fehlt sie oder hat sie eine andere Form, ist das `R1`, geprüft nur bei `dif run`/`dif build` (nicht bei `dif check` und nicht bei `dif test`, das `main` nie startet). In einem geladenen Modul ist `main` eine gewöhnliche Funktion (R16).
 - Die Reihenfolge der Deklarationen spielt keine Rolle, eine Funktion darf eine weiter unten deklarierte aufrufen; ausgenommen sind die `use`-Zeilen: sie stehen am Anfang der Datei vor allen anderen Deklarationen (R16: ein späteres `use` ist `R16`).
 
 ```dif
@@ -826,26 +845,26 @@ main.dif:1:1: error[R1]: statement outside a function
 
 ### R2 — Jede Deklaration nennt ihren Typ
 
-**Regel.** Jede Deklaration nennt ihren Typ vorn: Variablen, Parameter, Felder und Schleifenvariablen. Die eine Stelle ohne Typ sind Bindungen in `case`-Mustern: sie nehmen den Typ des Werts der Variante bzw. von `T!E` und `?T` (R10).
+**Regel.** Jede Deklaration nennt ihren Typ vorn: Variablen, Parameter, Felder und Schleifenvariablen. Die eine Stelle ohne Typ sind Bindungen in `case`-Mustern: sie nehmen den Typ des Werts der Variante bzw. von `T|E` und `?T` (R10).
 
 ```ebnf
-type       = [ "?" ] base_type [ "!" base_type ] ;         (* ?T und T!E: R12 *)
+type       = [ "?" ] base_type [ "|" base_type ] ;         (* ?T und T|E: R12 *)
 base_type  = prim_type | list_type | map_type | named_type ;
 prim_type  = "int" | "i8" | "i16" | "i32" | "u8" | "u16" | "u32" | "u64" | "f64" | "bool" | "str" | "rune" | "void" ;
 named_type = IDENT [ "." IDENT ] ;                      (* struct oder enum; mit Modul: io.IoErr (R16) *)
 list_type  = "[" "]" elem_type ;                        (* R5 *)
 map_type   = "map" "[" elem_type "]" elem_type ;        (* R30 *)
-elem_type  = [ "?" ] base_type | "(" type ")" ;         (* []?int: Liste von ?int; ?[]int: ?Liste; [](int!E): Liste von Ergebnissen *)
-                                                        (* Klammern sind nur nötig, wenn der Elementtyp ein `!E` enthält; sonst sind sie überflüssig (§0) *)
+elem_type  = [ "?" ] base_type | "(" type ")" ;         (* []?int: Liste von ?int; ?[]int: ?Liste; [](int|E): Liste von Ergebnissen *)
+                                                        (* Klammern sind nur nötig, wenn der Elementtyp ein `|E` enthält; sonst sind sie überflüssig (§0) *)
 func_decl  = type IDENT "(" [ params ] ")" func_body ;
-func_body  = block | ":" expr | ":" simple | ":" switch_stmt | ":" gives ;   (* expr: der Rückgabewert; simple und switch_stmt bei void, R3; gives bei void!E, R26 *)
+func_body  = block | ":" expr | ":" simple | ":" switch_stmt | ":" gives ;   (* expr: der Rückgabewert; simple und switch_stmt bei void, R3; gives bei void|E, R26 *)
 params     = param { "," param } [ "," ] ;
 param      = [ "mut" ] type IDENT | type IDENT "=" expr ;   (* mut: R6; mit Vorgabe eine Option: R25 *)
 var_decl   = type IDENT "=" expr ;
 ```
 
-- `void` und `void!E` stehen nur als Rückgabetyp.
-- Eine Variable wird bei der Deklaration immer initialisiert; `int n` ohne `=` ist `R2`, Hinweis `give it a value: int n = 0`. Der Wert im Hinweis folgt dem Typ: Ganzzahltypen und `f64` `0`, `str` `""`, `bool` `false`, `rune` `' '`, `[]T` `[]`, `map[K]V` `{}`, `?T` `none`; ein `struct` `Hall{}`, mit seinen Feldern ohne Vorgabe in ihrer Reihenfolge (`Seat{row: …}`); ein `enum` `Color.…`; `T!E`, Funktionstypen und unbekannte Typen `…`. Ein Typ eines anderen Moduls steht mit dem Modulnamen (`util.Hall{}`); lässt er sich so nicht schreiben (ohne `pub`), bleibt `…`. Eine `const` ohne Wert bekommt immer `…` (`const int N = …`).
+- `void` und `void|E` stehen nur als Rückgabetyp.
+- Eine Variable wird bei der Deklaration immer initialisiert; `int n` ohne `=` ist `R2`, Hinweis `give it a value: int n = 0`. Der Wert im Hinweis folgt dem Typ: Ganzzahltypen und `f64` `0`, `str` `""`, `bool` `false`, `rune` `' '`, `[]T` `[]`, `map[K]V` `{}`, `?T` `none`; ein `struct` `Hall{}`, mit seinen Feldern ohne Vorgabe in ihrer Reihenfolge (`Seat{row: …}`); ein `enum` `Color.…`; `T|E`, Funktionstypen und unbekannte Typen `…`. Ein Typ eines anderen Moduls steht mit dem Modulnamen (`util.Hall{}`); lässt er sich so nicht schreiben (ohne `pub`), bleibt `…`. Eine `const` ohne Wert bekommt immer `…` (`const int N = …`).
 - Schreibweisen aus anderen Sprachen: `var x = 1`, `let x = 1`, `auto x = 1` sind `R2`, Hinweis mit dem abgeleiteten Typ (`int x = 1`, per `dif fix`). Den Typ zeigen Zahlen, `bool`, `str`, ein Struct-Literal (`var p = Point{x: 1}`: `Point p = Point{x: 1}`) und eine Variante mit ihren Werten (`Shape.Square(2)`). Sonst steht `T` im Hinweis, auch bei einem generischen Typ, dessen Typargumente das Literal nicht nennt, und bei `Shape.Square` ohne Werte, das auch die Funktion sein kann (R26). Auf oberster Ebene, wo eine `const` kein Struct-Literal halten kann, ist der Hinweis `declare it in main: Point p = …`, ohne Fix. `def`, `fn`, `function`, `func` vor einer Funktion sind `R2`, Hinweis `the return type of `…` comes after the parameters, but belongs in front of the name: int add(int a, int b)`.
 - **Structs und Listen in fremder Form.** `Point(x: 1)` mit einem benannten Wert ist `R8.struct_form` an der Stelle des Werts, Hinweis `write Point{x: 1}`; `Point p = {x: 1}`, also eine Map aus Namen, wo ein Struct stehen muss, ebenso. Sind alle Namen Felder, gibt es den Fix dazu, sonst nennt der Hinweis die Felder. `xs.append(4)` und `xs.add(4)` (`R4.no_method`) sowie `xs += [4]` (`R8.binary_types`) haben Hinweis und Fix `xs.push(4)`, wenn der Wert ein Element der Liste ist.
 - `name: T` in einer Parameterliste und `-> T` nach ihr sind `R2`, Hinweis mit der ganzen Kopfzeile in Typ-vorn-Schreibweise (`int add(int a, int b) {`). `void main(void)` ist `S1`, Hinweis `void main() {`.
@@ -853,7 +872,7 @@ var_decl   = type IDENT "=" expr ;
 - Eine Zuweisung an einen unbekannten Namen ist `R2`, Hinweis `declare it with a type: int x = …`. Danach gilt der Name bis zum Ende seines Blocks als Variable mit dem Typ aus dem Hinweis; seine Benutzung gibt also nur Meldungen, die auch mit der Deklaration kämen. Ist der Typ des Werts nicht bekannt, geben spätere Benutzungen keine Meldung, die nur daraus folgt. Eine spätere Deklaration des Namens ist keine zweite (R4).
 - **Ein Typ hat genau einen Namen.** `typedef T Name` (C) und `type Name = T` (Go, Rust) gibt es nicht. Die Deklaration ist `R2.second_name`, mit `pub` davor `R2.second_name_pub`, Meldung `` `typedef` does not exist: a type has no second name `` bzw. `` `type Op = …` does not exist: a type has no second name ``, Hinweis `write int(int, int) instead of `Op` and remove this line`. Jede Benutzung ist `R2.second_name_use` am Namen, Meldung `` `Op` is only a second name for `int(int, int)` ``, Hinweis und Fix der Typ selbst, in Klammern, wo er sie braucht: aus `map[str]Op` wird `map[str](int(int, int))`, aus `map[Op]int` wird `map[(int(int, int))]int`. Solange ein Programm zweite Namen hat, zeigt der Compiler außer Fehlern der Syntax nur diese. `typedef` und `type` sind gewöhnliche Namen.
 - `dif fix` setzt den Typ an jeder Benutzung ein und entfernt die Zeile der Deklaration; ein Kommentar hinter ihr bleibt. Eine Deklaration mit `pub` entfernt es nur im Lauf über einen Ordner und erst, wenn keine Datei darin den Namen noch benutzt oder einen Fehler der Syntax hat. Der Typ eines anderen Moduls wird geschrieben, wie die Datei ihn nennt (`geo.Point`).
-- Nur den Hinweis gibt es, wo der Typ so nicht stehen kann: `?Oi` und `Oi!str` mit `Oi` gleich `?int` bzw. `int!str`, ein Name, der über andere zu sich selbst führt, einer mit Typparametern, ein doppelt vergebener oder einer, den in der Datei auch ein Typparameter trägt, und in einer anderen Datei ein Typ ohne `pub` oder aus einem Modul, das sie nicht einbindet. Vor `{`, `.` und `(` (`P{x: 1}`, `C.Red`, `Id(x)`) ersetzt der Fix nur durch einen einfachen Namen; eine Variante desselben Namens bleibt, wie sie ist. An einem Funktionsliteral `Op(int a) { … }` mit `Op` gleich `int(int)` steht der Hinweis `a function literal names no return type: write int a { … }` (R26). Bleibt so eine Benutzung in der Datei, bleibt auch die Deklaration.
+- Nur den Hinweis gibt es, wo der Typ so nicht stehen kann: `?Oi` und `Oi|str` mit `Oi` gleich `?int` bzw. `int|str`, ein Name, der über andere zu sich selbst führt, einer mit Typparametern, ein doppelt vergebener oder einer, den in der Datei auch ein Typparameter trägt, und in einer anderen Datei ein Typ ohne `pub` oder aus einem Modul, das sie nicht einbindet. Vor `{`, `.` und `(` (`P{x: 1}`, `C.Red`, `Id(x)`) ersetzt der Fix nur durch einen einfachen Namen; eine Variante desselben Namens bleibt, wie sie ist. An einem Funktionsliteral `Op(int a) { … }` mit `Op` gleich `int(int)` steht der Hinweis `a function literal names no return type: write int a { … }` (R26). Bleibt so eine Benutzung in der Datei, bleibt auch die Deklaration.
 
 ```dif
 int add(int a, int b): a + b
@@ -927,7 +946,7 @@ discard     = "_" "=" expr ;
 - **Einzeiliger Rumpf.** Hinter `if`, `for`, `while` und dem Kopf einer Funktion steht statt eines Blocks auch `:` und genau eine einfache Anweisung in derselben Zeile: ein Aufruf, eine Zuweisung, `return`, `break` oder `continue` (`if n < 0: return none`, `for int x in xs: print(x)`; hinter `case` kein `break`, R11). Hinter dem Kopf einer `void`-Funktion darf es auch ein `switch` sein, der dann den ganzen Rumpf füllt: `void show(Shape s): switch s {`. Fehlt sie (`if c:` am Zeilenende), ist es `R3` am `:`, Meldung `` nothing stands behind the `:` of `if` ``; eine andere Anweisung (ein `switch` außer hinter einem Funktionskopf, eine Schleife, eine Deklaration) ist `R3`, Meldung `` a declaration stands behind the `:` of `if`, which takes only a call, an assignment, return, break or continue ``; Hinweis jeweils `put the body in braces: if c { … }`.
 - **Ein `if` hinter einer Schleife.** Hinter `for …:` und `while …:` darf ein einzeiliges `if` stehen, `for bool b in seats: if b: n += 1`, und nur eines. Hat es ein `{` statt des `:`, ist das `R3`, Meldung `` expected `:` and one statement for this `if` behind the `:` of `for`, found `{` ``, Hinweis `put the body of the loop in braces: for bool b in seats { if b { … } }`. Zwei Bedingungen verbindet `&&`.
 - **Kein `else` hinter einem einzeiligen `if`**, auch nicht in der nächsten Zeile und nicht mit `else …:` hinter `}`: `R3`, Meldung `` this `else` follows an `if` with a one-line body, which takes no else `` (bzw. `` this `else` has a one-line body, but only a single `if` takes one ``), Hinweis `put both bodies in braces: if c { … } else { … }`. Als Wert hat `if` ein `else` (R15). Den Fix, der beide Rümpfe in Klammern setzt, gibt es bei einem einzelnen `if c: … else: …`, wenn hinter dem `else:` eine einfache Anweisung steht und kein Kommentar im Weg ist.
-- **Funktion mit einem Wert.** `int square(int n): n * n` gibt den Wert hinter dem `:` zurück, `void greet(str name): print(name)` führt die eine Anweisung aus. Bei `void!E` darf beides stehen: ein Aufruf ohne Ergebnis (`try save()`), eine Zuweisung, ein verworfenes Ergebnis (`_ = count()`) oder ein Wert vom Typ `void!E` (`save()`, `err E.V`). `: return x` ist `R3`, Meldung `` `return` stands behind this `:`, but the `:` already means that the value is returned ``, mit Fix.
+- **Funktion mit einem Wert.** `int square(int n): n * n` gibt den Wert hinter dem `:` zurück, `void greet(str name): print(name)` führt die eine Anweisung aus. Bei `void|E` darf beides stehen: ein Aufruf ohne Ergebnis (`try save()`), eine Zuweisung, ein verworfenes Ergebnis (`_ = count()`) oder ein Wert vom Typ `void|E` (`save()`, `err E.V`). `: return x` ist `R3`, Meldung `` `return` stands behind this `:`, but the `:` already means that the value is returned ``, mit Fix.
 - **Zweiter Doppelpunkt.** `case 1:: print(1)` ist `R3` am zweiten `:`, Meldung `` a second `:` stands behind the `:` of `case` ``, Hinweis `remove it`, mit Fix; ebenso hinter dem `:` von `if`, `else`, `for`, `while`, einer Funktion und eines Funktionsliterals.
 - **`:` und `{` stehen nie zusammen.** `if c: {` ist `R3`, Meldung `` a `:` stands in front of this block, but a block follows its header directly ``, mit Fix. Hinter einem `:` ist `{` immer eine Map (R30): `map[str]int none_yet(): {}`.
 - Ohne `:` steht ein Rumpf in `{ }`, auch bei einer einzigen Anweisung: `if x > 0 print(x)` ist `R3`, Hinweis `put the body in braces: if x > 0 { … }`.
@@ -1074,9 +1093,9 @@ Teil 2a legt fest (Griffe, Listen, Maps und das Speichermodell: „R5, Teil 2c�
 - Ein Literal darf über mehrere Zeilen gehen: Zeilenumbrüche sind nach `{`, nach `,` und vor `}` erlaubt, ein abschließendes Komma ebenso.
 - Felder liest und ändert man mit `p.x` und `p.x = 1`.
 - Ein `enum` zählt seine Varianten auf, getrennt durch `,` oder Zeilenumbruch. Eine Variante kann benannte Werte tragen (`NoSuchSeat(int row, int seat)`). Man schreibt Varianten mit ihrem Typ, `Seat.Free`, `BookErr.NoSuchSeat(3, 5)`, oder ohne ihn, wo die Stelle ihn nennt (unten); die Werte stehen in Reihenfolge. An die Werte kommt man nur über `switch` (R10).
-- **Variante ohne Typ.** Wo die Stelle (R8) ein `enum` nennt, auch hinter `?` und `!`, genügt der Name einer Variante, die mit einem Großbuchstaben beginnt: `Seat s = Free`, `book(Taken)`, `return err NoSeat(3)`, `try x or BadLine(text)`, `if s == Taken`, `[]Seat xs = [Free, Taken]`. Eine Stelle sind Deklaration, Zuweisung, Argument, `return`, Feld, Element, der Fehler von `err` und hinter `or`, die Werte einer Variante und die Zweige eines `if` oder Fälle eines `switch` an einer solchen Stelle; bei `for Seat s in [Free, Taken]` nennt die Schleifenvariable den Typ, bei `==` und `!=` die linke Seite den der rechten. Die linke Seite bekommt nie einen: `Taken == s` ist `R4`, ebenso `print(Taken)`, Meldung `` unknown name `Taken` ``, Hinweis `write Seat.Taken: nothing at this place tells the enum` (bei kleinem Anfangsbuchstaben `write Seat.free: only a variant with an upper case letter goes without its enum`). Kennt das `enum` den Namen nicht, ist es `R4`, Meldung `` `Seat` has no variant `Tooken` ``.
+- **Variante ohne Typ.** Wo die Stelle (R8) ein `enum` nennt, auch hinter `?` und `|`, genügt der Name einer Variante, die mit einem Großbuchstaben beginnt: `Seat s = Free`, `book(Taken)`, `return err NoSeat(3)`, `try x or BadLine(text)`, `if s == Taken`, `[]Seat xs = [Free, Taken]`. Eine Stelle sind Deklaration, Zuweisung, Argument, `return`, Feld, Element, der Fehler von `err` und hinter `or`, die Werte einer Variante und die Zweige eines `if` oder Fälle eines `switch` an einer solchen Stelle; bei `for Seat s in [Free, Taken]` nennt die Schleifenvariable den Typ, bei `==` und `!=` die linke Seite den der rechten. Die linke Seite bekommt nie einen: `Taken == s` ist `R4`, ebenso `print(Taken)`, Meldung `` unknown name `Taken` ``, Hinweis `write Seat.Taken: nothing at this place tells the enum` (bei kleinem Anfangsbuchstaben `write Seat.free: only a variant with an upper case letter goes without its enum`). Kennt das `enum` den Namen nicht, ist es `R4`, Meldung `` `Seat` has no variant `Tooken` ``.
 - **Zweite Bedeutung.** Heißt an einer solchen Stelle auch eine Variable, eine `const`, eine Funktion oder ein Typ so, ist der kurze Name `R4`, ID `R4.variant_or_other`, Meldung `` `Taken` is the variant `Seat.Taken` and also the const `Taken` ``, Hinweis `write Seat.Taken for the variant, or give the const another name`. Eine Variante mit kleinem Anfangsbuchstaben braucht immer ihren Typ.
-- **Selbstenthaltung.** Ein `enum` darf sich in der Nutzlast einer Variante enthalten: direkt (`enum Expr { Num(int n), Add(Expr a, Expr b) }`), wechselseitig mit einem anderen `enum` und über ein `struct`-Feld, das in der Nutzlast steht. Regel: jeder Kreis, der über mindestens eine Variante läuft, ist erlaubt. Der Compiler legt eine Nutzlast, die zum `enum` zurückführt, unsichtbar in einen gezählten Block; für das Programm ändert sich nichts: ein Wert hat keine Zyklen, Kopieren ist ein Zählerschritt (ein Block ist nach dem Teilen unveränderlich, ein `switch` bindet Kopien), `==` und die Textform (R28) laufen durch die Blöcke, die Freigabe ist iterativ (Freigabe, `==`, Textform und Hash laufen ohne Rekursion über den Stapel: auch ein Wert mit einer Million Ebenen sprengt ihn nicht; der Hash zählt nur die obersten 64 Ebenen, gleiche Werte haben weiter gleichen Hash). Ein Kreis, der nur über `struct`-Felder (und `?T` / `T!E` darin) läuft, hat keine feste Größe: `R5` am Namen des ersten Typs im Kreis (`struct Node { Node next }`, `struct A { B b }` mit `struct B { A a }`), Meldung `` `Node` contains itself ``, Hinweis `a value has a fixed size; keep linked values in a list`. Über eine Liste oder Map (Teil 2c) enthält sich ein Typ ohnehin nicht selbst.
+- **Selbstenthaltung.** Ein `enum` darf sich in der Nutzlast einer Variante enthalten: direkt (`enum Expr { Num(int n), Add(Expr a, Expr b) }`), wechselseitig mit einem anderen `enum` und über ein `struct`-Feld, das in der Nutzlast steht. Regel: jeder Kreis, der über mindestens eine Variante läuft, ist erlaubt. Der Compiler legt eine Nutzlast, die zum `enum` zurückführt, unsichtbar in einen gezählten Block; für das Programm ändert sich nichts: ein Wert hat keine Zyklen, Kopieren ist ein Zählerschritt (ein Block ist nach dem Teilen unveränderlich, ein `switch` bindet Kopien), `==` und die Textform (R28) laufen durch die Blöcke, die Freigabe ist iterativ (Freigabe, `==`, Textform und Hash laufen ohne Rekursion über den Stapel: auch ein Wert mit einer Million Ebenen sprengt ihn nicht; der Hash zählt nur die obersten 64 Ebenen, gleiche Werte haben weiter gleichen Hash). Ein Kreis, der nur über `struct`-Felder (und `?T` / `T|E` darin) läuft, hat keine feste Größe: `R5` am Namen des ersten Typs im Kreis (`struct Node { Node next }`, `struct A { B b }` mit `struct B { A a }`), Meldung `` `Node` contains itself ``, Hinweis `a value has a fixed size; keep linked values in a list`. Über eine Liste oder Map (Teil 2c) enthält sich ein Typ ohnehin nicht selbst.
 - Namen von `struct` und `enum` leben im Modul wie Funktionen (R4). Feld- und Methodennamen eines Typs sind verschieden voneinander (R4).
 
 ```dif
@@ -1164,8 +1183,8 @@ list_lit = "[" [ expr { "," expr } [ "," ] ] "]" ;
 - **Griffe** (Definition oben, Regel) sind Werte, die auf etwas außerhalb zeigen. Das Copy-on-Write gilt für sie nicht, und `==` vergleicht ihre Identität (R28). Eine Liste von Griffen kopiert die Griffe. Die Standardbibliothek von Teil 2c (§4) hat keinen Griff; sie kommen mit ihren Modulen.
 - **Listen `[]T`** wachsen und schrumpfen. Das Literal `[1, 2, 3]` hat den Elementtyp seiner Stelle (R8): `[]u8 b = [1, 2]` ist eine Liste von `u8`; ohne Stelle bekommen alle Elemente denselben Typ, und der hängt nicht von der Reihenfolge ab: der Typ des ersten Elements, das kein Literal ist; bestehen alle aus Literalen, ist er `f64`, wenn eines davon ein Float-Literal ist, sonst `int` (`[x, 1]` und `[1, x]` mit `x` vom Typ `u8` sind beide `[]u8`; `print([1, 2])` ist `[]int`; `[1, 2.5]` und `[2.5, 1]` sind beide `[]f64`, denn ein Ganzzahl-Literal passt an die Stelle eines `f64` (R8, Teil 2c)). Danach wird jedes Element nach R8 an diesen Typ gebunden; eines, das nicht passt, ist `R8` am Element (`[x, 2.5]` mit `x` vom Typ `int`: Meldung `` expected int, found f64 ``, Hinweis `int(2.5)`; ein `str` darin: `` expected int, found str ``). Bei Schlüsseln und Werten einer Map gilt dieselbe Regel (R30). Die leere Liste `[]` hat keinen Typ von sich aus: ohne Stelle (`print([])`, `_ = []`) ist sie `R8`, Meldung `` `[]` has no type here: nothing says what the list holds ``, Hinweis `give it a variable with a type first, for example []int xs = []`. Mit Stelle (`[]int xs = []`, Argument, Feldvorgabe, `return []`) gilt der Typ der Stelle, nach derselben Regel wie für generische Werte (R27, „Typ aus der Stelle“). `==` vergleicht Länge und Elemente (R28).
 - **Länge hinter dem Namen.** `int a[10]` als Variable, `const` oder Feld ist `R5` am `[`, ID `R5.list_form`, Meldung `` `…` is not how a list is written: `[]` goes in front of the element type ``, Hinweis `[]int a = repeat(0, 10)`; mehrere Längen geben `repeat(repeat(0, 4), 3)` für `int g[3][4]`, eine Länge als Ausdruck steht wörtlich darin. Ohne Länge, oder wenn der Elementtyp keinen Wert ohne `…` hat (auch ein Feld, dessen Wert das eigene `struct` wieder bauen würde), ist der Hinweis `[]int a = []`. Mit Wert nennt er diesen (`[]int b = [1, 2, 3]`); C's `{1, 2, 3}` steht darin als `[1, 2, 3]`, was sich nicht so schreiben lässt als `…`. Fix (nur Typ und Name) nur mit Wert und ohne Verlust: eine einzige Zahl gleich der Elementzahl eines Listen-Literals, oder nur leere `[]` mit einem Listen-Literal, Namen, Feld oder Aufruf; nie bei `{…}`. Bei `const` und auf oberster Ebene steht `const` vor dem Hinweis und statt `repeat` ein `…`. `char s[10]` bekommt `str s = ""`.
-- **Keine Arrays.** Einen Typ fester Länge `[N]T` gibt es nicht; die Länge einer Liste ist ein Laufzeitwert (`push` ist immer erlaubt). Die alte Form ist `R5` am `[`, ID `R5.array_type`, Meldung `` `…` is an array of fixed size, which does not exist ``, Hinweis `use a list: []int` (der Typ ohne Länge). Die Meldung kommt an jeder Typstelle (Variable, Parameter, Feld, Rückgabe, Elementtyp). Fix: `[N]` wird `[]`, aber nur, wo dabei nachweislich nichts verloren geht: N ist eine Zahl, die äußerste und einzige Länge des Typs, und der Wert derselben Variablen- oder `const`-Deklaration ist ein Listen-Literal mit genau N Elementen (`[3]int a = [1, 2, 3]`, `[0]int a = []`, `?[2]int a = [1, 2]`). Kein Fix bei anderer Zahl, ohne Wert, bei `repeat(…)`, bei einer `const` als Länge, bei inneren oder mehreren Längen (`[2][3]int`, `[][3]int`), bei Feld, Parameter, Rückgabetyp, Funktionstyp und bei einem Typ in Klammern (`?([2]int)`). Ein `const`-Name in Klammern vor `(` ist eine Länge (`[N](int!Err)`), kein Listentyp. Der Parser liest `[N]T` weiter, damit genau diese eine Meldung kommt, und behandelt den Typ danach als `[]T`. Eine Liste fester Länge im Speicher abzulegen ist eine Optimierung des Compilers, kein Teil der Sprache. Steht zwischen den Klammern ein Name, der weder Typ noch `const` der Datei ist (`[string]int`), fehlt der Fix, denn er ließe den Namen fallen, und der Hinweis nennt beide Lesarten (`use a list: []int, or a map: map[string]int`). Auch ein Kommentar zwischen den Klammern verhindert den Fix.
-- **Listen und Maps anderer Sprachen.** `[T]`, `T[]` und `[[T]]` sind `R5` am ersten `[`, ID `R5.list_form`, Meldung `` `…` is not how a list is written: `[]` goes in front of the element type ``, Hinweis der ganze Typ in difficulty (`[]str`, `[][]bool`, `?[]int`), Fix: der ganze Typ, eine Meldung je Typ. Ebenso Parameter `int xs[]` und `int xs[10]` wie in C (Hinweis `[]int xs`). `int[3] a` hat den Fix nur, wenn der Wert ein Listen-Literal mit genau drei Elementen ist; steht eine Liste davor (`[]int[2]`), gibt es keinen, die Zahl kann die innere Länge meinen. Ein Fix verklebt nie zwei Wörter (`int[]xs` wird `[]int xs`). Kein Fix, wenn er eine Länge, ein zweites `?` oder `!E` oder einen Kommentar verlöre, und bei mehreren Lesarten: ein `[]` hinter einem Typ mit `?` oder `map[K]` davor kann innen oder außen gelten (`?int[]`, `?[]int[]`, `map[str]int[]`; der Hinweis nennt die innerste und die äußerste). `[K]V` mit einem Typ `K` (`[str]int`) ist `R5` am `[`, ID `R5.map_form`, Meldung `` `…` is not how a map is written: a map type starts with `map` ``, Hinweis `map[str]int`, keinen Fix.
+- **Keine Arrays.** Einen Typ fester Länge `[N]T` gibt es nicht; die Länge einer Liste ist ein Laufzeitwert (`push` ist immer erlaubt). Die alte Form ist `R5` am `[`, ID `R5.array_type`, Meldung `` `…` is an array of fixed size, which does not exist ``, Hinweis `use a list: []int` (der Typ ohne Länge). Die Meldung kommt an jeder Typstelle (Variable, Parameter, Feld, Rückgabe, Elementtyp). Fix: `[N]` wird `[]`, aber nur, wo dabei nachweislich nichts verloren geht: N ist eine Zahl, die äußerste und einzige Länge des Typs, und der Wert derselben Variablen- oder `const`-Deklaration ist ein Listen-Literal mit genau N Elementen (`[3]int a = [1, 2, 3]`, `[0]int a = []`, `?[2]int a = [1, 2]`). Kein Fix bei anderer Zahl, ohne Wert, bei `repeat(…)`, bei einer `const` als Länge, bei inneren oder mehreren Längen (`[2][3]int`, `[][3]int`), bei Feld, Parameter, Rückgabetyp, Funktionstyp und bei einem Typ in Klammern (`?([2]int)`). Ein `const`-Name in Klammern vor `(` ist eine Länge (`[N](int|Err)`), kein Listentyp. Der Parser liest `[N]T` weiter, damit genau diese eine Meldung kommt, und behandelt den Typ danach als `[]T`. Eine Liste fester Länge im Speicher abzulegen ist eine Optimierung des Compilers, kein Teil der Sprache. Steht zwischen den Klammern ein Name, der weder Typ noch `const` der Datei ist (`[string]int`), fehlt der Fix, denn er ließe den Namen fallen, und der Hinweis nennt beide Lesarten (`use a list: []int, or a map: map[string]int`). Auch ein Kommentar zwischen den Klammern verhindert den Fix.
+- **Listen und Maps anderer Sprachen.** `[T]`, `T[]` und `[[T]]` sind `R5` am ersten `[`, ID `R5.list_form`, Meldung `` `…` is not how a list is written: `[]` goes in front of the element type ``, Hinweis der ganze Typ in difficulty (`[]str`, `[][]bool`, `?[]int`), Fix: der ganze Typ, eine Meldung je Typ. Ebenso Parameter `int xs[]` und `int xs[10]` wie in C (Hinweis `[]int xs`). `int[3] a` hat den Fix nur, wenn der Wert ein Listen-Literal mit genau drei Elementen ist; steht eine Liste davor (`[]int[2]`), gibt es keinen, die Zahl kann die innere Länge meinen. Ein Fix verklebt nie zwei Wörter (`int[]xs` wird `[]int xs`). Kein Fix, wenn er eine Länge, ein zweites `?` oder `|E` oder einen Kommentar verlöre, und bei mehreren Lesarten: ein `[]` hinter einem Typ mit `?` oder `map[K]` davor kann innen oder außen gelten (`?int[]`, `?[]int[]`, `map[str]int[]`; der Hinweis nennt die innerste und die äußerste). `[K]V` mit einem Typ `K` (`[str]int`) ist `R5` am `[`, ID `R5.map_form`, Meldung `` `…` is not how a map is written: a map type starts with `map` ``, Hinweis `map[str]int`, keinen Fix.
 - **Index.** `x[i]` liest ein Element einer Liste; `i` ist ein `int`, sonst `R8`, Meldung `` expected int, found u8 ``, Hinweis `int(i)`. Das Ergebnis ist eine Kopie. `x[i] = v`, `x[i] += v` und `x[i].f = v` schreiben in das Element (Ort, R6); das Element muss existieren, `xs[xs.len()] = v` hängt nicht an (`push`). Der Index ist immer geprüft: außerhalb von `0 … len-1` bricht das Programm ab (R14) an der `[`. Auch ein konstanter Index wird erst zur Laufzeit geprüft (`index 3 out of bounds for length 3`). `s[i]` eines `str` liest das Zeichen (`rune`), das am Byte `i` beginnt, in konstanter Zeit; `i` zählt wie `len()`, `find` und `slice`: `"häß"[1]` ist `'ä'`, `"häß"[3]` ist `'ß'`. Außerhalb von `0 … len()-1` bricht das Programm ab wie bei einer Liste, mitten in einem Zeichen mit `index 2 is not on a character boundary` (R14), beides an der `[`. `for int i in range(0, s.len())` mit `s[i]` läuft deshalb nur bei reinem ASCII und bricht beim ersten anderen Zeichen ab; über alle Zeichen geht `for rune c in s.runes()`, das i-te Zeichen ist `s.runes()[i]`. Das Zeichen ist kein `str`: wo ein `str` stehen muss, ist es `R8` mit Hinweis `str(s[0])`, beim Vergleich `s[0] == "a"` mit Hinweis `str(s[0]) == "a"`. Ein `str` ist unveränderlich: `s[i]` ist kein Ort. Als Ziel einer Zuweisung (`s[0] = 'x'`, `s[0] += 'x'`) und als `mut`-Argument ist es `R8`, Meldung `` `…` is a str, and a str cannot be changed in place ``, Hinweis `change []rune cs = s.runes() and build a new str from cs`; `cs` ist ein Name, den die Quelle noch nicht verwendet (`cs`, sonst `cs2`, …). Die Methoden `rune`, `char_at`, `at`, `charAt`, `char` und `get` hat `str` nicht (`R4`): mit einem Argument ist der Hinweis `s[i], the character that starts at byte i`, `rune()` ohne Argument hat den Hinweis `s[0]`. Bei einer Liste ist der Hinweis für `xs.at(i)` und `xs.get(i)` `xs[i]`.
 - **Schleife über einen Schnappschuss.** `for T x in xs` läuft über den Wert, den `xs` beim Eintritt hatte (R11); Änderungen an `xs` im Rumpf sind sicher, wirken aber nicht auf diese Schleife. Das kostet nichts, bis der Rumpf `xs` schreibt: dann kopiert dieses erste Schreiben einmal.
 - **Letzte Benutzung.** Liest eine Variable zum letzten Mal (kein Weg liest ihre Wurzel danach, bevor sie neu zugewiesen wird oder die Funktion endet: dieselbe Lebendigkeit wie bei den verlorenen Änderungen, R6), gibt der Compiler den Wert weiter, statt ihn zu kopieren: `xs = bump(xs, k)`, `ys = xs` als letzte Benutzung von `xs`, `return` und Übergaben ohne `mut` kosten dann keinen Zählerschritt und keine Kopie beim ersten Schreiben. Für das Programm ändert sich nichts. Ausgenommen sind `mut`-Parameter, `mut self` und Ausdrücke, in denen derselbe Name zweimal vorkommt oder die ein Funktionsliteral oder ein `if` als Wert enthalten. Ein Parameter ohne `mut`, den der Rumpf ändert, kopiert weiter, wenn der Aufrufer die Variable danach braucht; `dif check --hints` nennt ihn (`H1.param_copy`, §0.1).
@@ -1330,7 +1349,7 @@ Teil 2a legt fest:
   
   Ein `defer` (R23) ändert und liest seine Orte nicht an seiner Zeile, sondern auf jedem Weg aus seinem Block, nach dem Rückgabewert. Seine Änderung ist verloren, wenn sie nach keinem dieser Wege gelesen wird; ein weiteres `defer`, das danach läuft und denselben Ort ändert, liest sie. Gemeldet wird sie an der `defer`-Zeile. An einer Variable, die nicht Parameter ist, lautet der Hinweis `` `xs.push(1)` runs when the block ends, and nothing reads `xs` after that: call it without defer before `xs` is read, or read `xs` after the block ``.
 
-  Ein Aufruf einer Funktion, einer Methode mit `mut self` oder eines Funktionswerts, der eine Variable ändert, wird auch durch seine anderen Ergebnisse gebraucht: Benutzt das Programm seinen Wert (nicht `_ = …`, nicht `void` oder `void!E`) oder liest es danach einen anderen Ort, den derselbe Aufruf geändert hat, ist keine seiner Änderungen verloren. `print(queue.take())` ist also auch als letzte Benutzung von `queue` richtig. Das gilt nur für Variablen mit eigener Deklaration. Ein Parameter ohne `mut`, eine Schleifenvariable und eine Bindung im `switch` sind Kopien, deren Änderung das Original nie sieht; dort bleibt es bei `R6`. Eingebaute Methoden (`xs.pop()`, §4.4) haben eine Form, die nichts ändert, und bleiben ebenfalls bei der Regel.
+  Ein Aufruf einer Funktion, einer Methode mit `mut self` oder eines Funktionswerts, der eine Variable ändert, wird auch durch seine anderen Ergebnisse gebraucht: Benutzt das Programm seinen Wert (nicht `_ = …`, nicht `void` oder `void|E`) oder liest es danach einen anderen Ort, den derselbe Aufruf geändert hat, ist keine seiner Änderungen verloren. `print(queue.take())` ist also auch als letzte Benutzung von `queue` richtig. Das gilt nur für Variablen mit eigener Deklaration. Ein Parameter ohne `mut`, eine Schleifenvariable und eine Bindung im `switch` sind Kopien, deren Änderung das Original nie sieht; dort bleibt es bei `R6`. Eingebaute Methoden (`xs.pop()`, §4.4) haben eine Form, die nichts ändert, und bleiben ebenfalls bei der Regel.
 
   Gemeldet wird je Ort (Wurzel mit Feldpfad) die erste verlorene Änderung. Der Anfangswert einer Deklaration ist keine Änderung: `int x = 0` gefolgt von `x = 1; x = 2; print(x)` meldet `x = 1`.
 - **Keine Aliase.** In einem Aufruf geht ein Ort höchstens einmal veränderbar hinein: als `self` einer Methode mit `mut self` oder als `mut`-Argument. Zwei solche Orte dürfen sich nicht überlappen (`a` und `a.x`, oder zweimal `a.x`), sonst `R6` am zweiten, Meldung `` `p` goes into this call changeable twice ``, Hinweis `pass it changeable only once`. Liest der Aufruf denselben Ort zusätzlich als Argument ohne `mut`, bekommt dieses Argument den Wert von vor dem Aufruf. Ein Aufruf im Argument eines anderen ist ein eigener Aufruf: `f(mut a, g(mut a))` ist erlaubt, `g` ist fertig, bevor `f` beginnt.
@@ -1595,7 +1614,7 @@ Teil 1 legt fest:
 | `< <= > >=` | `int, int` oder `str, str` | `bool` |
 
 - Jede andere Kombination ist `R8`, z. B. `"41" + 1` mit Hinweis `build text with interpolation: "{a}{b}"`. Die Operanden von `&&`, `||` und `!` prüft R9.
-- **Fehlt der Wert.** Steht ein `?T` oder `T!E`, wo ein `T` stehen muss (Rechnen, Vergleich, `+=`, `-x`, `~x`, `T(x)`, jede Stelle eines `T`), und würde das `T` dort passen, bleibt es bei der Meldung der Stelle (`R8`, bei `T(x)` `R31`), und der Hinweis ist `a value may be missing: …` mit diesen Formen: `try x`, nur wo es ohne `or` gültig ist (die Funktion oder das innerste Literal gibt bei `?T` ein `?U` zurück, bei `T!E` ein `U!E` mit demselben `E`, oder die Stelle liegt in einem `test`), oder `try x or …`, wenn sie ein `U!F` mit anderem Fehlertyp gibt (bei `?T` jedes `U!F`), sonst kein `try`; dann `x ?? …`; dann `switch`. Der Ersatzwert ist immer `…`, nie eine Zahl. Als Operand eines Operators steht `x ?? …` in Klammern, denn `??` bindet am schwächsten. Beispiele: `a value may be missing: try x + try y, or (x ?? …) + (y ?? …), or switch`, `a value may be missing: m["a"] ?? …, or switch`. Passt auch das `T` nicht (`?int + str`), gibt es diesen Hinweis nicht. Keinen Hinweis bekommt ein `mut`-Argument, und kein zusammengesetzter Operator, dessen Ziel selbst fehlen kann. `== !=` zwischen `?T` und `T` behält `x == some(3)`. Keiner hat einen Fix.
+- **Fehlt der Wert.** Steht ein `?T` oder `T|E`, wo ein `T` stehen muss (Rechnen, Vergleich, `+=`, `-x`, `~x`, `T(x)`, jede Stelle eines `T`), und würde das `T` dort passen, bleibt es bei der Meldung der Stelle (`R8`, bei `T(x)` `R31`), und der Hinweis ist `a value may be missing: …` mit diesen Formen: `try x`, nur wo es ohne `or` gültig ist (die Funktion oder das innerste Literal gibt bei `?T` ein `?U` zurück, bei `T|E` ein `U|E` mit demselben `E`, oder die Stelle liegt in einem `test`), oder `try x or …`, wenn sie ein `U|F` mit anderem Fehlertyp gibt (bei `?T` jedes `U|F`), sonst kein `try`; dann `x ?? …`; dann `switch`. Der Ersatzwert ist immer `…`, nie eine Zahl. Als Operand eines Operators steht `x ?? …` in Klammern, denn `??` bindet am schwächsten. Beispiele: `a value may be missing: try x + try y, or (x ?? …) + (y ?? …), or switch`, `a value may be missing: m["a"] ?? …, or switch`. Passt auch das `T` nicht (`?int + str`), gibt es diesen Hinweis nicht. Keinen Hinweis bekommt ein `mut`-Argument, und kein zusammengesetzter Operator, dessen Ziel selbst fehlen kann. `== !=` zwischen `?T` und `T` behält `x == some(3)`. Keiner hat einen Fix.
 - `+` verbindet zwei `str`. Werte anderer Typen kommen nur über `"{x}"` in einen Text; das meint die Regel mit „Text baut man mit `"{x}"`“.
 - **Stelle** eines Ausdrucks ist der Typ, den sein Ziel verlangt: die deklarierte Variable, der Parameter, der Rückgabetyp, der andere Operand eines Vergleichs. Ein `if` als Wert gibt seine Stelle an die Zweige weiter (R15), `try` und `??` geben sie an einen generischen Aufruf weiter (R12, R27). Ohne Stelle (`print(7 / 2)`) ist ein Literal `int`.
 - **Ausdrücke nur aus Literalen und `const`** (deren Wert selbst so feststeht) rechnet der Compiler exakt aus, ohne Überlauf zwischendurch, mit der Division des Typs ihrer Stelle (`int k = 7 / 2` ist `3`). Erst das Ergebnis muss in den Typ passen, sonst `R8` (`int x = 9223372036854775808`, Hinweis `the value does not fit in int`). Darum ist `-9223372036854775808` ein gültiges `int`. Bit-Operatoren und Shifts rechnen dabei wie zur Laufzeit auf 64 Bit (R29), `1 << 63` ist also `-9223372036854775808`.
@@ -1704,7 +1723,7 @@ cond = expr ;      (* in if_stmt, while_stmt und als Operand von &&, ||, ! *)
 
 Bedingungen stehen in `if`, `else if`, `while` und als Operanden von `&&`, `||`, `!`. Ein anderer Typ ist `R9`; es gibt kein „wahr-ish“ für Zahlen oder Texte. `&&`, `||` und `!` liefern `bool`; `&&` und `||` werten ihren rechten Operanden nur aus, wenn er das Ergebnis noch ändern kann.
 
-Kann der Wert fehlen, nennt der Hinweis die Form, die geht. Bei `?bool` in `if`, `while`, `&&`, `||`, `!` und `assert`: `if none counts as false: x ?? false` (unter `!`: `!(x ?? false)`, neben `&&` und `||`: `(x ?? false)`), bei `bool!E` ebenso mit `if an error counts as false:`. Ein anderes `?T`: `test for a value: x != none`, unter `!` `x == none`. Ein anderes `T!E`: `use switch: an int!str has the cases ok(n) and err(e)`; `void!E` bekommt keinen Hinweis.
+Kann der Wert fehlen, nennt der Hinweis die Form, die geht. Bei `?bool` in `if`, `while`, `&&`, `||`, `!` und `assert`: `if none counts as false: x ?? false` (unter `!`: `!(x ?? false)`, neben `&&` und `||`: `(x ?? false)`), bei `bool|E` ebenso mit `if an error counts as false:`. Ein anderes `?T`: `test for a value: x != none`, unter `!` `x == none`. Ein anderes `T|E`: `use switch: an int|str has the cases ok(n) and err(e)`; `void|E` bekommt keinen Hinweis.
 
 ```dif snippet
 int n = 3
@@ -1727,7 +1746,7 @@ main.dif:3:8: error[R9]: condition is int, not bool
 
 ### R10 — `switch`
 
-**Regel.** `switch` deckt jeden möglichen Wert ab: alle Varianten oder `default`. Jeder `case` ist ein eigener Block und endet von selbst. Wo ein Ausdruck steht, gibt `switch` den Wert seines Falls. Varianten eines `enum` schreibt man ohne ihren Typ, wo die Stelle ihn nennt, sonst mit ihm; `T!E` und `?T` sind keine `enum`s, sie haben die eingebauten Formen `ok`, `err`, `some`, `none`.
+**Regel.** `switch` deckt jeden möglichen Wert ab: alle Varianten oder `default`. Jeder `case` ist ein eigener Block und endet von selbst. Wo ein Ausdruck steht, gibt `switch` den Wert seines Falls. Varianten eines `enum` schreibt man ohne ihren Typ, wo die Stelle ihn nennt, sonst mit ihm; `T|E` und `?T` sind keine `enum`s, sie haben die eingebauten Formen `ok`, `err`, `some`, `none`.
 
 ```ebnf
 switch_stmt = "switch" expr "{" NL { NL } { case } [ default ] "}" ;
@@ -1748,7 +1767,7 @@ binding     = IDENT | "_" ;
 
 Teil 2a legt fest:
 
-- `switch` geht über `int` (und die anderen Ganzzahltypen, Teil 2c), `rune` (Teil 2c), `str`, `enum` und (Teil 2b) `T!E` und `?T`. Über einem anderen Typ (`f64`, Listen, Maps, Structs) ist es `R10`, Meldung `` cannot switch over bool `` (bzw. den Typ), für `bool` mit Hinweis `use if`.
+- `switch` geht über `int` (und die anderen Ganzzahltypen, Teil 2c), `rune` (Teil 2c), `str`, `enum` und (Teil 2b) `T|E` und `?T`. Über einem anderen Typ (`f64`, Listen, Maps, Structs) ist es `R10`, Meldung `` cannot switch over bool `` (bzw. den Typ), für `bool` mit Hinweis `use if`.
 - Nach `{` folgt ein Zeilenumbruch, jeder `case` und `default` beginnt eine Zeile; sonst `R3`, Meldung `` `case` is on the line of `switch`, but its cases start on the next line ``.
 - **Fall in einer Zeile.** Hinter `:` darf eine einfache Anweisung stehen (R3): `case 0: return 1`, `case Free: print("free")`. Dann ist der Fall fertig; eine weitere Anweisung darunter ist `R3`, Meldung `` `print` follows a `case` that is complete on its line ``, Hinweis `` break the line after the `:` if the case has several lines ``. Ein Fall hat kein `{ }`: `case 3: { print(1) }` ist `R3`, Meldung `` `{` stands behind the `:` of `case`, but a case has no braces ``.
 - Ein `case` nennt einen oder mehrere Werte. Mehrere Anweisungen stehen in den folgenden Zeilen bis zum nächsten `case`, `default` oder `}`; sie bilden einen eigenen Block. Es gibt kein Durchfallen; ein `case` ohne Anweisungen tut nichts.
@@ -1761,12 +1780,12 @@ Teil 2a legt fest:
 - `break` steht nie direkt in einem `switch` (R11); `continue` und `return` dürfen dort stehen.
 - Endet jeder Zweig eines vollständigen `switch` mit `return`, endet auch der `switch` dort (für „`return` auf jedem Weg“).
 
-Teil 2b ergänzt `switch` über `T!E` und `?T` (Beispiele bei R12):
+Teil 2b ergänzt `switch` über `T|E` und `?T` (Beispiele bei R12):
 
-- `switch` geht auch über `T!E` (Muster `ok`, `err`) und `?T` (Muster `some`, `none`). Ein Muster der falschen Art (`case some:` über `T!E`, `case ok:` über `int`) ist `R8`, Meldung `` `some` needs a switch over ?T, found int!AgeErr ``. Über `T!E`, `void!E` und `?T` nennt der Hinweis die Fälle des Typs (`an int!AgeErr has the cases ok(n) and err(e)`, `a void!AgeErr has the cases ok and err(e)`, `a ?int has the cases some(n) and none`; ist `n` oder `e` vergeben, `n2` bzw. `e2`). Je `switch` steht diese Meldung einmal, am ersten falschen Fall, und daneben keine über fehlende Fälle.
+- `switch` geht auch über `T|E` (Muster `ok`, `err`) und `?T` (Muster `some`, `none`). Ein Muster der falschen Art (`case some:` über `T|E`, `case ok:` über `int`) ist `R8`, Meldung `` `some` needs a switch over ?T, found int|AgeErr ``. Über `T|E`, `void|E` und `?T` nennt der Hinweis die Fälle des Typs (`an int|AgeErr has the cases ok(n) and err(e)`, `a void|AgeErr has the cases ok and err(e)`, `a ?int has the cases some(n) and none`; ist `n` oder `e` vergeben, `n2` bzw. `e2`). Je `switch` steht diese Meldung einmal, am ersten falschen Fall, und daneben keine über fehlende Fälle.
 - **Muster in Mustern.** Hinter `ok`, `err` und `some` darf statt eines Namens eine Variante des `enum` darin stehen, auch mit ihren Werten: `case err BadLine(line):`, `case some Taken:`, `case err(E.V(x)):`. Auch eine globale `const` darf dort stehen, wenn der Typ darin eine Zahl, `bool`, `rune` oder `str` ist (`case some MAX:`); bei jedem anderen ist sie `R8`, Meldung `` `START` is P, which a case cannot compare ``. Weiter hinein sieht ein Muster nicht. Ein Name mit großem Anfangsbuchstaben, der nichts bedeutet, ist `R4` und gilt danach als gebunden, damit seine Benutzungen nichts melden: `case ok N:` hat den Hinweis `a new name in a pattern starts with a lower case letter: case ok n:`. Vollständig ist der `switch`, wenn jede Variante darin behandelt ist oder ein Fall für den Rest folgt (`case err e:`, `case err:`, `default`); sonst nennt `R10` die fehlenden (`switch does not handle err Seat.Taken`). Ein Fall für den Rest, der nach allen Varianten steht, ist `R10`, Meldung `case err is never reached: every variant of its value has a case already`.
-- Ein Name dahinter bindet den Wert: `case ok n:`, `case err e:`, `case some x:`, auch in Klammern (`case ok(n):`); der Name hat den Typ des Werts von `T!E` bzw. `?T`, `_` überspringt; ein Typ davor ist `R10` wie bei Varianten. Ohne Namen passt es auf jeden Wert (`case err:`). `ok` bei `void!E` hat keinen Wert, `none` nie: Klammern dort sind `R10`, Meldung `` `ok` has no value in void!E `` (bzw. `` `none` has no value ``), Hinweis `case ok:` (bzw. `case none:`).
-- Vollständig ist ein `switch` über `T!E`, wenn `ok` und `err` behandelt sind, über `?T`, wenn `some` und `none` behandelt sind, sonst steht ein `default`. Sonst `R10` am `switch`, Meldung `switch does not handle none` (bzw. `err`, oder eine Variante darin: `err Seat.Taken`; fehlen beide: `ok, err` bzw. `some, none`), Hinweis `add case none: …, or default:`. Doppelte Muster und ein überflüssiges `default` sind `R10` wie bei `enum`.
+- Ein Name dahinter bindet den Wert: `case ok n:`, `case err e:`, `case some x:`, auch in Klammern (`case ok(n):`); der Name hat den Typ des Werts von `T|E` bzw. `?T`, `_` überspringt; ein Typ davor ist `R10` wie bei Varianten. Ohne Namen passt es auf jeden Wert (`case err:`). `ok` bei `void|E` hat keinen Wert, `none` nie: Klammern dort sind `R10`, Meldung `` `ok` has no value in void|E `` (bzw. `` `none` has no value ``), Hinweis `case ok:` (bzw. `case none:`).
+- Vollständig ist ein `switch` über `T|E`, wenn `ok` und `err` behandelt sind, über `?T`, wenn `some` und `none` behandelt sind, sonst steht ein `default`. Sonst `R10` am `switch`, Meldung `switch does not handle none` (bzw. `err`, oder eine Variante darin: `err Seat.Taken`; fehlen beide: `ok, err` bzw. `some, none`), Hinweis `add case none: …, or default:`. Doppelte Muster und ein überflüssiges `default` sind `R10` wie bei `enum`.
 
 ```dif
 enum Shape {
@@ -1818,7 +1837,7 @@ enum LineErr {
 	BadLine(str line)
 }
 
-int!LineErr parse(str line) {
+int|LineErr parse(str line) {
 	if line.is_empty(): return err Empty
 	return try line.parse_int() or BadLine(line)
 }
@@ -1924,12 +1943,12 @@ Teil 1 legt fest:
 
 Teil 2c legt fest:
 
-- **Quellen.** `for T x in xs` läuft über die Elemente einer Liste in Reihenfolge; `for int i, T x in xs` liefert zusätzlich den Index `i` ab 0 (sein Typ ist `int`); `for K k, V v in m` läuft über die Einträge einer Map in der Reihenfolge der Einfügung (R30); `for str line in try io.lines()` über die Zeilen von stdin, eine Folge von `str!io.IoErr` (§4.6, „Folgen von Ergebnissen“ unten). Eine Quelle anderen Typs ist `R11` an der Quelle, Meldung `` cannot loop over int ``, Hinweis bei `int`: `for int i in range(n)`, bei `str`: `for rune r in s.runes()`, bei einem Ergebnis oder einer Option mit Liste oder Map die Form mit `try` („Ergebnis mit Liste oder Map“ unten), sonst keiner. Ein `str` ist keine Quelle.
+- **Quellen.** `for T x in xs` läuft über die Elemente einer Liste in Reihenfolge; `for int i, T x in xs` liefert zusätzlich den Index `i` ab 0 (sein Typ ist `int`); `for K k, V v in m` läuft über die Einträge einer Map in der Reihenfolge der Einfügung (R30); `for str line in try io.lines()` über die Zeilen von stdin, eine Folge von `str|io.IoErr` (§4.6, „Folgen von Ergebnissen“ unten). Eine Quelle anderen Typs ist `R11` an der Quelle, Meldung `` cannot loop over int ``, Hinweis bei `int`: `for int i in range(n)`, bei `str`: `for rune r in s.runes()`, bei einem Ergebnis oder einer Option mit Liste oder Map die Form mit `try` („Ergebnis mit Liste oder Map“ unten), sonst keiner. Ein `str` ist keine Quelle.
 - **Variablen.** Die Typen der Schleifenvariablen sind die der Elemente (bei `m` Schlüssel und Wert); ein anderer ist `R8`, Meldung `` expected str, found int `` an der Variablen. Die Form passt zur Quelle: eine Map mit einer Variablen ist `R11`, Meldung `` `…` is a map, but this loop has only one variable for key and value ``, Hinweis `for str k, int v in counts` (mit den Typen und dem Namen der Quelle); `for int i, T x in m` ist `R8` wie oben. Die Variablen sind Kopien (R5); ihre Änderung wirkt nur bis zum nächsten Durchlauf.
 - **Schnappschuss.** Die Quelle wird einmal vor der Schleife ausgewertet und als Wert festgehalten (R5, Teil 2c). Schreibt der Rumpf in `xs` oder `m`, sieht diese Schleife davon nichts; `for int x in xs { xs.push(x) }` endet. **Ausgenommen ist `io.lines()`:** stdin ist ein Strom, kein Wert; die Schleife liest bei jedem Durchlauf die nächste Zeile (§4.6). Der Index von `for int i, T x in …` zählt auch dort die Elemente ab 0; `for int i, str line in try io.lines()` ist erlaubt.
 - `io.lines()` steht nur als Quelle einer `for`-Schleife. Beispiele bei R30.
-- **Folgen von Ergebnissen.** Hat eine Quelle Elemente vom Typ `T!E` oder `?T` (eine Liste `[](int!E)`, `io.lines()`, später weitere), entpackt `for T x in try xs` jedes Element wie `try` (R12): `x` ist das `T`; ist ein Element ein Fehler, kehrt die Funktion sofort mit ihm zurück. `try` steht in der Schleifenform wie überall in `expr`, die Grammatik `for_stmt` bleibt; `or` ist erlaubt (`for int n in try rs or E.V(…)`). Ohne `try` ist die Schleifenvariable ein `T!E` (`for int!E r in rs`); `for int n in rs` mit solchen Elementen ist `R8`, Meldung `` expected int, found int!ParseErr `` an der Variablen, Hinweis `for int n in try rs`; hat die Funktion einen anderen Fehlertyp, endet er auf `or …`; ist `try` dort nicht erlaubt (`void main()`), packt der Rumpf aus: `for int!ParseErr n in rs, and in its body n ?? … or switch n`. Beispiele und Fehler in „R11, Teil 2c“ unten, Regeln für den Fehlertyp in R12.
-- **Ergebnis mit Liste oder Map.** Enthält der Wert hinter `try` die Liste oder Map (`[]T!E`, `?[]T`, `map[K]V!E`, `?map[K]V`), packt `try` ihn **einmal vor der Schleife** aus, und sie läuft über den Inhalt: `for str name in try fs.list(dir)`, `for int i, T x in try f()`, `for K k, V v in try m()`. Ist er ein Fehler oder `none`, kehrt die Funktion zurück, ohne dass der Rumpf läuft. Der Typ hinter `try` entscheidet also: eine Liste von `T!E` oder `?T` wird Element für Element ausgepackt, ein Ergebnis oder eine Option einmal. Ein `try` packt genau eine Schicht aus: bei `[](T!E)!E2` ist `x` ein `T!E`; `for T x in try (try f())` packt beide aus. Meldungen nennen den ausgepackten Typ (`` cannot loop over int `` bei einem `int!E`). Ohne `try` ist eine solche Quelle `R11`, Meldung `` cannot loop over []str!io.IoErr ``, Hinweis `for str name in try fs.list(dir)` mit den Typen des Inhalts und den Namen der Variablen; hat die Funktion einen anderen Fehlertyp, endet er auf `or …`; ist `try` dort nicht erlaubt, ist er `for str name in fs.list(dir) ?? []`, bei einer Map `for K k, V v in (m() ?? {})`.
+- **Folgen von Ergebnissen.** Hat eine Quelle Elemente vom Typ `T|E` oder `?T` (eine Liste `[](int|E)`, `io.lines()`, später weitere), entpackt `for T x in try xs` jedes Element wie `try` (R12): `x` ist das `T`; ist ein Element ein Fehler, kehrt die Funktion sofort mit ihm zurück. `try` steht in der Schleifenform wie überall in `expr`, die Grammatik `for_stmt` bleibt; `or` ist erlaubt (`for int n in try rs or E.V(…)`). Ohne `try` ist die Schleifenvariable ein `T|E` (`for int|E r in rs`); `for int n in rs` mit solchen Elementen ist `R8`, Meldung `` expected int, found int|ParseErr `` an der Variablen, Hinweis `for int n in try rs`; hat die Funktion einen anderen Fehlertyp, endet er auf `or …`; ist `try` dort nicht erlaubt (`void main()`), packt der Rumpf aus: `for int|ParseErr n in rs, and in its body n ?? … or switch n`. Beispiele und Fehler in „R11, Teil 2c“ unten, Regeln für den Fehlertyp in R12.
+- **Ergebnis mit Liste oder Map.** Enthält der Wert hinter `try` die Liste oder Map (`[]T|E`, `?[]T`, `map[K]V|E`, `?map[K]V`), packt `try` ihn **einmal vor der Schleife** aus, und sie läuft über den Inhalt: `for str name in try fs.list(dir)`, `for int i, T x in try f()`, `for K k, V v in try m()`. Ist er ein Fehler oder `none`, kehrt die Funktion zurück, ohne dass der Rumpf läuft. Der Typ hinter `try` entscheidet also: eine Liste von `T|E` oder `?T` wird Element für Element ausgepackt, ein Ergebnis oder eine Option einmal. Ein `try` packt genau eine Schicht aus: bei `[](T|E)|E2` ist `x` ein `T|E`; `for T x in try (try f())` packt beide aus. Meldungen nennen den ausgepackten Typ (`` cannot loop over int `` bei einem `int|E`). Ohne `try` ist eine solche Quelle `R11`, Meldung `` cannot loop over []str|io.IoErr ``, Hinweis `for str name in try fs.list(dir)` mit den Typen des Inhalts und den Namen der Variablen; hat die Funktion einen anderen Fehlertyp, endet er auf `or …`; ist `try` dort nicht erlaubt, ist er `for str name in fs.list(dir) ?? []`, bei einer Map `for K k, V v in (m() ?? {})`.
 
 
 ```dif snippet
@@ -1957,13 +1976,13 @@ main.dif:2:2: error[R11]: `for (…)` is the loop of C: `for` goes through a ran
 ```dif
 enum ParseErr { Bad(str s) }
 
-int!ParseErr parse(str s): switch s.parse_int() {
+int|ParseErr parse(str s): switch s.parse_int() {
 case some n: n
 case none: err Bad(s)
 }
 
-int!ParseErr total([]str parts) {
-	[](int!ParseErr) rs = []
+int|ParseErr total([]str parts) {
+	[](int|ParseErr) rs = []
 	for str p in parts: rs.push(parse(p))
 	int sum = 0
 	for int n in try rs: sum += n
@@ -1982,7 +2001,7 @@ Ausgabe: `ok(6)`, `err(ParseErr.Bad("x"))`.
 enum ParseErr { Bad }
 
 void main() {
-	[](int!ParseErr) rs = []
+	[](int|ParseErr) rs = []
 	for int n in rs {
 		print(n)
 	}
@@ -1990,27 +2009,27 @@ void main() {
 ```
 
 ```
-main.dif:5:10: error[R8]: expected int, found int!ParseErr
-  hint: for int!ParseErr n in rs, and in its body n ?? … or switch n
+main.dif:5:10: error[R8]: expected int, found int|ParseErr
+  hint: for int|ParseErr n in rs, and in its body n ?? … or switch n
 ```
 
 ```dif
 enum LoadErr { Missing(str name) }
 
-[]str!LoadErr lines(str name) {
+[]str|LoadErr lines(str name) {
 	if name == "": return err Missing(name)
 	return ["{name} 1", "{name} 2"]
 }
 
-map[str]int!LoadErr sizes(str name): {name: try size(name)}
+map[str]int|LoadErr sizes(str name): {name: try size(name)}
 
-int!LoadErr size(str name) {
+int|LoadErr size(str name) {
 	int sum = 0
 	for int i, str line in try lines(name): sum += i + line.len()
 	return sum
 }
 
-int!LoadErr total([]str names) {
+int|LoadErr total([]str names) {
 	int sum = 0
 	for str name in names {
 		for str _file, int count in try sizes(name): sum += count
@@ -2027,21 +2046,21 @@ void main() {
 Ausgabe: `ok(16)`, `err(LoadErr.Missing(""))`.
 
 ```dif error R11
-[]str!str lines(): ["a", "b"]
+[]str|str lines(): ["a", "b"]
 
-void!str main() {
+void|str main() {
 	for str line in lines(): print(line)
 }
 ```
 
 ```
-main.dif:4:18: error[R11]: cannot loop over []str!str
+main.dif:4:18: error[R11]: cannot loop over []str|str
   hint: for str line in try lines()
 ```
 
 ### R12 — Scheitern steht im Typ
 
-**Regel.** Kann eine Funktion scheitern, steht es im Rückgabetyp: `T!E` heißt Wert oder `err(e)`, `?T` heißt Wert oder `none`. Erfolg gibt man einfach zurück. `try x` reicht einen Fehler gleichen Typs weiter; `try x or E.V(…)` übersetzt ihn vorher in einen eigenen, `try x or E.V` legt ihn dabei unverändert in die Variante `E.V`. Wer mit dem Fehler mehr tun will, schreibt `switch` (R10).
+**Regel.** Kann eine Funktion scheitern, steht es im Rückgabetyp: `T|E` heißt Wert oder `err(e)`, `?T` heißt Wert oder `none`. Erfolg gibt man einfach zurück. `try x` reicht einen Fehler gleichen Typs weiter; `try x or E.V(…)` übersetzt ihn vorher in einen eigenen, `try x or E.V` legt ihn dabei unverändert in die Variante `E.V`. Wer mit dem Fehler mehr tun will, schreibt `switch` (R10).
 
 ```ebnf
 err_val  = "err" unary ;                    (* auch err(expr) *)
@@ -2052,58 +2071,60 @@ try_or   = "or" postfix ;   (* Wert vom Fehlertyp der Funktion oder F.V *)
 
 Teil 2b legt fest:
 
-- **Typen.** `?T` ist ein `T` oder `none`; `T!E` ist ein `T` oder ein Fehler `E`; `void!E` ist „nichts oder ein Fehler“. `E` ist ein beliebiger Typ (`enum`, `struct`, `str`, …) ohne Sonderregel; ausgegeben wird er in der Textform von R28. In Typen bindet `!E` am schwächsten: `?int!E` ist `(?int)!E`. Weiter verschachtelt (`??int`, `int!A!B`) ist `S1`, Hinweis `a type has at most one ? and one !E`; ein `?` vor einem `?` ist also nie zu schreiben, auch nicht in Klammern (`?(?int)`). Die Grenze gilt nur für das Geschriebene: über einen Typparameter (`?T` mit `T` gleich `?int`) entstehen auch `??int`, `(int!str)!str` und jeder Fehlertyp; sie verhalten sich wie jeder andere Typ, so wie `xs.first()` auf `[]?int` ein `??int` gibt. Die Grenze gilt für jeden `type` einzeln: der Elementtyp einer Liste oder einer Map ist ein eigener Typ (R2, Teil 2c), darum sind `?[]?int` (optionale Liste optionaler Zahlen, kein verschachteltes Optional) und `[](int!E)!F` gültig. Klammern um einen Elementtyp sind nur für ein `!E` (`[](int!E)`, denn `[]int!E` ist „Liste oder Fehler“) und für einen Funktionstyp (`[](int(int))`, `?(int(int))`) nötig; `[](?int)` ist dasselbe wie `[]?int`, und `dif fmt` entfernt die Klammern (§0). `?void` ist `R12`, Meldung `?void has no value that could be missing`, Hinweis `use void!E`. `void!E` steht wie `void` nur als Rückgabetyp; sonst darf `?T` und `T!E` überall stehen, wo ein Typ steht (Variablen, Parameter, Felder).
-- **Erfolg.** Ein `T` passt dort, wo `?T` oder `T!E` erwartet wird (R31): bei `return`, Initialisierung, Zuweisung und Argument; als Operand von `==` ebenso (R28). Eine `void!E`-Funktion endet mit `return` oder am Ende ihres Rumpfs und ist damit erfolgreich; jede andere braucht auf jedem Weg ein `return` mit Wert (R8).
-- **`none`** ist der leere Wert von `?T`, **`err(e)`** der Fehlerwert von `T!E`; `e` hat den Typ `E` (sonst `R8`). `none` und `err(e)` nehmen ihren Typ von ihrer **Stelle** (R8; bei `==` und `!=` ist der andere Operand die Stelle, `r == err(E.X)` und `x == none` sind also gültig; in einem Zweig eines `if` ist es die Stelle des `if`, R15). Dieselbe Regel gibt generischen Werten ihre Typparameter (R27, „Typ aus der Stelle“).
+- **Typen.** `?T` ist ein `T` oder `none`; `T|E` ist ein `T` oder ein Fehler `E`; `void|E` ist „nichts oder ein Fehler“. `E` ist ein beliebiger Typ (`enum`, `struct`, `str`, …) ohne Sonderregel; ausgegeben wird er in der Textform von R28. In Typen bindet `|E` am schwächsten: `?int|E` ist `(?int)|E`. `[]int|E` ist `([]int)|E`. Weiter verschachtelt (`??int`, `int|A|B`) ist `S1`, Hinweis `a type has at most one ? and one |E`; ein `?` vor einem `?` ist also nie zu schreiben, auch nicht in Klammern (`?(?int)`). Die Grenze gilt nur für das Geschriebene: über einen Typparameter (`?T` mit `T` gleich `?int`) entstehen auch `??int`, `(int|str)|str` und jeder Fehlertyp; sie verhalten sich wie jeder andere Typ, so wie `xs.first()` auf `[]?int` ein `??int` gibt. Die Grenze gilt für jeden `type` einzeln: der Elementtyp einer Liste oder einer Map ist ein eigener Typ (R2, Teil 2c), darum sind `?[]?int` (optionale Liste optionaler Zahlen, kein verschachteltes Optional) und `[](int|E)|F` gültig. Klammern um einen Elementtyp sind nur für ein `|E` (`[](int|E)`, denn `[]int|E` ist „Liste oder Fehler“) und für einen Funktionstyp (`[](int(int))`, `?(int(int))`) nötig; `[](?int)` ist dasselbe wie `[]?int`, und `dif fmt` entfernt die Klammern (§0). `?void` ist `R12`, Meldung `?void has no value that could be missing`, Hinweis `use void|E`. `void|E` steht wie `void` nur als Rückgabetyp; sonst darf `?T` und `T|E` überall stehen, wo ein Typ steht (Variablen, Parameter, Felder).
+- **`|` im Typ und in der Rechnung.** `dif fmt` schreibt `int|E` ohne und `a | b` mit Leerzeichen; die Bedeutung hängt nicht daran. Am Anfang einer Anweisung ist `a|b x` eine Deklaration, weil hinter dem Typ ein Name folgt, und `a | b` ohne Namen eine Rechnung (`S4`). In eckigen Klammern entscheidet der Name davor: hinter einer generischen Funktion oder einem generischen Typ stehen Typen (`Box[int|E]`), sonst ein Index (`xs[a | b]`). Wo ein Wert steht, ist `A|B() {` nur ein Typ, wenn `A` oder `B` der Name eines Typs ist.
+- **Altes Zeichen.** `int!E` war die Schreibweise bis 0.3. Sie ist `R12.error_sign` am Zeichen, Meldung `` a type with an error is written `int|E`, not `int!E` ``, Hinweis `int|E`, ein Fehler je Typ. Der Fix tauscht nur die Zeichen. `int||E` in einem Typ ist derselbe Fehler. `!` heißt nur „nicht“.
+- **Erfolg.** Ein `T` passt dort, wo `?T` oder `T|E` erwartet wird (R31): bei `return`, Initialisierung, Zuweisung und Argument; als Operand von `==` ebenso (R28). Eine `void|E`-Funktion endet mit `return` oder am Ende ihres Rumpfs und ist damit erfolgreich; jede andere braucht auf jedem Weg ein `return` mit Wert (R8).
+- **`none`** ist der leere Wert von `?T`, **`err(e)`** der Fehlerwert von `T|E`; `e` hat den Typ `E` (sonst `R8`). `none` und `err(e)` nehmen ihren Typ von ihrer **Stelle** (R8; bei `==` und `!=` ist der andere Operand die Stelle, `r == err(E.X)` und `x == none` sind also gültig; in einem Zweig eines `if` ist es die Stelle des `if`, R15). Dieselbe Regel gibt generischen Werten ihre Typparameter (R27, „Typ aus der Stelle“).
 - **`err x` ohne Klammern** bindet wie `try`: es nimmt den Wert direkt dahinter, mit seinen Aufrufen, Indizes und Feldern (`return err E.Odd(n)`, `r == err xs[0]`). Mit einem `+` oder `<` dahinter könnte kein solcher Wert rechnen; es fehlen Klammern: `return err n + 1` ist `S2` am Wort, Meldung `` `err` takes only `n` here, not `n + 1` ``, Hinweis und Fix `err (n + 1)`. `==`, `!=`, `&&`, `||` und `??` dahinter gehören nicht zum Wert.
-- **Falsche Stelle.** Ein Wert, der an seiner Stelle nicht passt, ist `R8` wie jeder andere: `int n = none` mit der Meldung `` expected int, found none `` (bei `err(…)` ebenso `found err(…)`), Hinweis bei einer Deklaration `declare it as ?int n` (bei `err(e)` `int!AgeErr n`, mit dem Typ von `e`). Nur wenn gar keine Stelle da ist (`none == none`, `print(none)`), ist es `R12`, Meldung `` `none` has no type here: it needs a place of type ?T `` bzw. `` `err(…)` has no type here: it needs a place of type T!E ``, Hinweis mit einem Beispiel; ohne Rückgabewert der Funktion `` `none` is returned, but this function returns nothing ``. Die Hinweise zu `none` und `err(e)`; `F` ist `` `name` `` (bei Methoden `` `Typ.name` ``) oder `the literal`, `E` der Typ von `e`:
+- **Falsche Stelle.** Ein Wert, der an seiner Stelle nicht passt, ist `R8` wie jeder andere: `int n = none` mit der Meldung `` expected int, found none `` (bei `err(…)` ebenso `found err(…)`), Hinweis bei einer Deklaration `declare it as ?int n` (bei `err(e)` `int|AgeErr n`, mit dem Typ von `e`). Nur wenn gar keine Stelle da ist (`none == none`, `print(none)`), ist es `R12`, Meldung `` `none` has no type here: it needs a place of type ?T `` bzw. `` `err(…)` has no type here: it needs a place of type T|E ``, Hinweis mit einem Beispiel; ohne Rückgabewert der Funktion `` `none` is returned, but this function returns nothing ``. Die Hinweise zu `none` und `err(e)`; `F` ist `` `name` `` (bei Methoden `` `Typ.name` ``) oder `the literal`, `E` der Typ von `e`:
 
   | Stelle | Wert | Hinweis |
   |---|---|---|
-  | `return` bei `?T` | `err(e)` | `return none, or change the return type of F to T!E` |
-  | `return` bei `T` | `err(e)` | `change the return type of F to T!E` |
+  | `return` bei `?T` | `err(e)` | `return none, or change the return type of F to T\|E` |
+  | `return` bei `T` | `err(e)` | `change the return type of F to T\|E` |
   | `return` bei `T` | `none` | `change the return type of F to ?T` |
-  | `return` bei `T!E` | `none` | `return err(…) with a E, or change the return type of F to ?T` |
-  | `return` bei `void!E` | `none` | `return err(…) with a E, or write return without a value` |
-  | `return` bei `void` | `err(e)` | nur `R12.err_place`: `change the return type of F to void!E` |
+  | `return` bei `T\|E` | `none` | `return err(…) with a E, or change the return type of F to ?T` |
+  | `return` bei `void\|E` | `none` | `return err(…) with a E, or write return without a value` |
+  | `return` bei `void` | `err(e)` | nur `R12.err_place`: `change the return type of F to void\|E` |
   | `return` bei `void` | `none` | nur `R12.none_place`: `write return without a value` |
-  | `?T x = …` | `err(e)` | `write none, or declare it as T!E x` |
-  | `T!F x = …` | `none` | `declare it as ?T x` |
+  | `?T x = …` | `err(e)` | `write none, or declare it as T\|E x` |
+  | `T\|F x = …` | `none` | `declare it as ?T x` |
   | sonstige Stelle `?T` (Argument, Feld, Element, Zuweisung) | `err(e)` | `write none; a ?T holds no error` |
-  | jede Stelle `?T` (auch `return` und Deklaration) | `x` vom Typ `T!E` oder `?T!E` | `a value may be missing: …` mit den Formen aus „Fehlt der Wert“ (`try x` oder `try x or …`, wo gültig, `x ?? …`, `switch`) |
-  | anderer Operand von `==`, `!=` ist `T!E` | `none` | `use switch: an int!str has the cases ok(n) and err(e)` |
+  | jede Stelle `?T` (auch `return` und Deklaration) | `x` vom Typ `T\|E` oder `?T\|E` | `a value may be missing: …` mit den Formen aus „Fehlt der Wert“ (`try x` oder `try x or …`, wo gültig, `x ?? …`, `switch`) |
+  | anderer Operand von `==`, `!=` ist `T\|E` | `none` | `use switch: an int\|str has the cases ok(n) and err(e)` |
 
-  Ein Funktionsliteral nennt seinen Rückgabetyp nie (R26), darum steht für es der Typ an seiner Stelle: als Wert einer Variable `` declare `f` as ?int(int) f ``, im `map` für eine Variable `` declare `xs` as []?int xs ``, im `map` ohne Typ an der Stelle `put the list into a variable with its type: []?int list = …`. Liegt der Typ der Stelle woanders fest (Parameter, Feld), nennt der Hinweis nur den Wert: `the place of the literal asks for int: return an int`. Ein geänderter Rückgabetyp passt zu allen `return` des Rumpfs (der Funktion oder des innersten Literals): gibt der Rumpf auch `none` zurück, nennt der Hinweis zu `err(e)` `?T!E` statt `T!E`; gibt er auch `err(e)` zurück, nennt der Hinweis zu `none` `?T!E` statt `?T` (bei `T` und `T!E`). Ebenso passt der Typ in `declare it as …` zu allen Zweigen eines `if` (R15): `int n = if c { none } else { err(e) }` nennt an beiden Zweigen `?int!E n`. Bei zwei verschiedenen Fehlertypen nennt kein Hinweis einen davon. Vor einem Vokal steht `an` (`an int`, `an AgeErr`). Meldungen und Hinweise schreiben einen Typ so, wie er zu schreiben ist: hinter `?` und in `[]` und `map[…]` stehen ein Funktionstyp und ein `T!E` in Klammern (`?(int(int))`, `?(int!str)`). Ein Funktionstyp hat kein `!E`. Ist `T` selbst ein `U!F` (`?(int!str)`), steht statt `T!E` dieser Typ `U!F`, wenn `E` gleich `F` ist; sonst entfällt der Teil (`?(int!str) a = err("a")`: `write none, or declare it as int!str a`). Der Teil mit `T!E` entfällt, wenn `E` unbekannt ist oder nicht hinter `!` stehen kann (`?U`, `U!F`, Funktionstyp, `void`) oder `T` ein Funktionstyp ist; für `main` wird nur ein Rückgabetyp `void!E` vorgeschlagen. Der andere Operand von `==` und `!=` bekommt keinen dieser Hinweise außer dem zu `none` neben einem `T!E` (bei `void!E` keinen, neben `?T!E` ist `none` gültig), `return err(…)` in einem `test` auch nicht. Passt an einer `?T`-Stelle auch das `T` des `T!E` nicht (`?str` für `int!str`, jede Stelle für `void!E`), gibt es keinen Hinweis. Vergleichen `==` oder `!=` ein `??T` (über `typedef` oder Typparameter) mit einem `?T`, gilt R28: gleich, wenn außen ein Wert steht und er gleich ist. Keiner hat einen Fix.
+  Ein Funktionsliteral nennt seinen Rückgabetyp nie (R26), darum steht für es der Typ an seiner Stelle: als Wert einer Variable `` declare `f` as ?int(int) f ``, im `map` für eine Variable `` declare `xs` as []?int xs ``, im `map` ohne Typ an der Stelle `put the list into a variable with its type: []?int list = …`. Liegt der Typ der Stelle woanders fest (Parameter, Feld), nennt der Hinweis nur den Wert: `the place of the literal asks for int: return an int`. Ein geänderter Rückgabetyp passt zu allen `return` des Rumpfs (der Funktion oder des innersten Literals): gibt der Rumpf auch `none` zurück, nennt der Hinweis zu `err(e)` `?T|E` statt `T|E`; gibt er auch `err(e)` zurück, nennt der Hinweis zu `none` `?T|E` statt `?T` (bei `T` und `T|E`). Ebenso passt der Typ in `declare it as …` zu allen Zweigen eines `if` (R15): `int n = if c { none } else { err(e) }` nennt an beiden Zweigen `?int|E n`. Bei zwei verschiedenen Fehlertypen nennt kein Hinweis einen davon. Vor einem Vokal steht `an` (`an int`, `an AgeErr`). Meldungen und Hinweise schreiben einen Typ so, wie er zu schreiben ist: hinter `?` und in `[]` und `map[…]` stehen ein Funktionstyp und ein `T|E` in Klammern (`?(int(int))`, `?(int|str)`). Ein Funktionstyp hat kein `|E`. Ist `T` selbst ein `U|F` (`?(int|str)`), steht statt `T|E` dieser Typ `U|F`, wenn `E` gleich `F` ist; sonst entfällt der Teil (`?(int|str) a = err("a")`: `write none, or declare it as int|str a`). Der Teil mit `T|E` entfällt, wenn `E` unbekannt ist oder nicht hinter `|` stehen kann (`?U`, `U|F`, Funktionstyp, `void`) oder `T` ein Funktionstyp ist; für `main` wird nur ein Rückgabetyp `void|E` vorgeschlagen. Der andere Operand von `==` und `!=` bekommt keinen dieser Hinweise außer dem zu `none` neben einem `T|E` (bei `void|E` keinen, neben `?T|E` ist `none` gültig), `return err(…)` in einem `test` auch nicht. Passt an einer `?T`-Stelle auch das `T` des `T|E` nicht (`?str` für `int|str`, jede Stelle für `void|E`), gibt es keinen Hinweis. Vergleichen `==` oder `!=` ein `??T` (über `typedef` oder Typparameter) mit einem `?T`, gilt R28: gleich, wenn außen ein Wert steht und er gleich ist. Keiner hat einen Fix.
 - **`some x` ist nur ein Muster** (`case some n:`, R10). Als Wert ist es `R12`, ID `R12.some_value`, Meldung `` `some 3` is used as a value, but `some` works only in a case of a switch ``: wo ein `?T` verlangt ist, steht der Wert allein (R31), und `x == 3` vergleicht ihn (R28). Der Hinweis nennt die Zeile ohne das Wort, `write the value itself: print(x == 3)`, und hat einen Fix, wenn der Wert allein an dieser Stelle dasselbe ist: in einer Deklaration, einer Zuweisung, einem Argument (auch für einen Parameter `?T` eines generischen Aufrufs), einem `return`, einem Feld, einem Element, dem Wert einer Variante, hinter `??`, `or` und `err`, in einem Zweig an einer solchen Stelle und als Operand von `==` und `!=`. Steht ein Kommentar oder ein Zeilenumbruch in den Klammern, nimmt der Fix nur das Wort weg. Keinen Fix hat es, wo nichts anderes den Typ nennt (`print(some 3)`, `xs.map(int x: some x)` ohne Stelle, ein Argument für `T`): Hinweis `declare a variable with the type first and use it here: ?int n = 3` (`n` ist ein freier Name). Eine Rechnung aus ganzen Zahlen an einer Stelle mit `f64` (`?f64 h = some(1 / 2)`) rechnet ohne `some` in `f64`; der Hinweis sagt das (`write the value itself, which calculates as f64: ?f64 h = 1 / 2`), einen Fix gibt es nicht. Gemeldet wird es nur in einem Programm ohne andere Fehler. `some(x)` mit `x` vom Typ `?int` ist `R12`, Meldung `` `some` needs a plain value, found ?int ``, Hinweis `use x directly`.
 - **Kanonisch** ist `err x` ohne Klammern.
-- **`ok(x)`** gibt es nur als Muster in `switch`; als Ausdruck ist es `R12`, Meldung `` `ok(…)` is used as a value, but `ok` works only in a case of a switch ``, Hinweis die Zeile mit dem Wert allein: `write the value itself: return 1`, in einer Deklaration `write the value itself: int!str r = 4`. Als Operand von `==` oder `!=` ebenso: `write the value itself: print(r == 3)`.
-- `void` steht auch in `int!void` nur als Rückgabetyp (R2); `?T!E` mit `?T` als Wert ist erlaubt.
-- **`try x`** hat den Typ `T`, wenn `x` ein `T!E` oder `?T` ist, und gilt nur in Funktionen und `test`-Blöcken (R18). Ist `x` ein Fehler oder `none`, kehrt die Funktion sofort mit genau diesem Fehler bzw. `none` zurück (vorher laufen die `defer` der offenen Blöcke, R23); sonst rechnet der Ausdruck mit dem Wert weiter. `try` bindet wie ein Vorzeichen (§2): `try f(a) + try f(b)` ist `(try f(a)) + (try f(b))`. Als Anweisung steht `try f()` für den Aufruf `f()` (R3); der Wert `T` zählt für R13 wie das Ergebnis eines Aufrufs. Steht `try x` an einer Stelle `U`, leitet ein generischer Aufruf `x` seine Typparameter ab wie in `U!E y = x` bzw. `?U y = x` (R27): `[]User us = try decode(s)`; über den Fehlertyp sagt die Stelle nichts. Ein Vorzeichen steht vor `try`, nicht dahinter: `try -x` (ebenso `~`, `!`) ist `S1`, Meldung `` expected an expression, found `-` ``, Hinweis `the sign goes before try: -try x`, mit Fix.
+- **`ok(x)`** gibt es nur als Muster in `switch`; als Ausdruck ist es `R12`, Meldung `` `ok(…)` is used as a value, but `ok` works only in a case of a switch ``, Hinweis die Zeile mit dem Wert allein: `write the value itself: return 1`, in einer Deklaration `write the value itself: int|str r = 4`. Als Operand von `==` oder `!=` ebenso: `write the value itself: print(r == 3)`.
+- `void` steht auch in `int|void` nur als Rückgabetyp (R2); `?T|E` mit `?T` als Wert ist erlaubt.
+- **`try x`** hat den Typ `T`, wenn `x` ein `T|E` oder `?T` ist, und gilt nur in Funktionen und `test`-Blöcken (R18). Ist `x` ein Fehler oder `none`, kehrt die Funktion sofort mit genau diesem Fehler bzw. `none` zurück (vorher laufen die `defer` der offenen Blöcke, R23); sonst rechnet der Ausdruck mit dem Wert weiter. `try` bindet wie ein Vorzeichen (§2): `try f(a) + try f(b)` ist `(try f(a)) + (try f(b))`. Als Anweisung steht `try f()` für den Aufruf `f()` (R3); der Wert `T` zählt für R13 wie das Ergebnis eines Aufrufs. Steht `try x` an einer Stelle `U`, leitet ein generischer Aufruf `x` seine Typparameter ab wie in `U|E y = x` bzw. `?U y = x` (R27): `[]User us = try decode(s)`; über den Fehlertyp sagt die Stelle nichts. Ein Vorzeichen steht vor `try`, nicht dahinter: `try -x` (ebenso `~`, `!`) ist `S1`, Meldung `` expected an expression, found `-` ``, Hinweis `the sign goes before try: -try x`, mit Fix.
 
   | `x` | Funktion gibt | `try x` | `try x or e` |
   |---|---|---|---|
-  | `T!E` | `U!E` | gibt `E` weiter | `e` hat Typ `E` |
-  | `T!E` | `U!F` | `R12` | `e` hat Typ `F` |
+  | `T\|E` | `U\|E` | gibt `E` weiter | `e` hat Typ `E` |
+  | `T\|E` | `U\|F` | `R12` | `e` hat Typ `F` |
   | `?T` | `?U` | gibt `none` weiter | `R12` |
-  | `?T` | `U!F` | `R12` | `e` hat Typ `F` |
-  | `T!E`, `?T` | `?U` bei `T!E`, sonst ohne Fehler (`int`, `void`, …) | `R12` | `R12` |
+  | `?T` | `U\|F` | `R12` | `e` hat Typ `F` |
+  | `T\|E`, `?T` | `?U` bei `T\|E`, sonst ohne Fehler (`int`, `void`, …) | `R12` | `R12` |
 
 - Die Meldungen von `try`, jeweils an `try` bzw. `or`:
-  - Funktion kann nicht scheitern: `` `try` hands a failure to the caller, but this function returns … ``, Hinweis `change the return type to int!E, or use ?? or switch` (mit dem `T` der Funktion, `?int` bei `?T`; ohne Hinweis außerhalb einer Funktion). `T` steht wie zu schreiben (`?(int(int))`, `?(int!str)`); lässt sich `T!E` nicht schreiben, ist der Hinweis `use ?? or switch`.
-  - falsche Form oder falscher Fehlertyp: `` `try` gives AgeErr, but the function returns int!FormErr `` (statt `AgeErr` steht `none` bei `?T`), ein Hinweis, der das `or` nennt (unten); bei einer Funktion `?U` stattdessen `handle the error with ?? or switch`.
+  - Funktion kann nicht scheitern: `` `try` hands a failure to the caller, but this function returns … ``, Hinweis `change the return type to int|E, or use ?? or switch` (mit dem `T` der Funktion, `?int` bei `?T`; ohne Hinweis außerhalb einer Funktion). `T` steht wie zu schreiben (`?(int(int))`, `?(int|str)`); lässt sich `T|E` nicht schreiben, ist der Hinweis `use ?? or switch`.
+  - falsche Form oder falscher Fehlertyp: `` `try` gives AgeErr, but the function returns int|FormErr `` (statt `AgeErr` steht `none` bei `?T`), ein Hinweis, der das `or` nennt (unten); bei einer Funktion `?U` stattdessen `handle the error with ?? or switch`.
   - Der Hinweis schreibt den `try` so, wie er dasteht (über mehrere Zeilen `try …`). Beim Fehlertyp `enum` nennt er eine Variante mit genau einem Wert vom Typ der Ursache (`or F.V`), sonst eine ohne Werte: `translate it with try check(n) or FormErr.Wrapped`. Passen mehrere, ist die erste der Deklaration ein Beispiel: `translate it with a variant of FormErr that fits, for example try check(n) or FormErr.Young`. Passt keine, nennt er die Zeile für das `enum` (`Cause(E cause)`, bei `?T` `Missing`, belegte Namen mit Ziffer): `` `FormErr` has no variant for it: add `Cause(AgeErr cause)` to enum FormErr, then try check(n) or FormErr.Cause ``; bei einem `enum` einer anderen Datei `` `m.E` has no variant for it: add one where it is declared ``, bei einem der Standardbibliothek `` `io.IoErr` has no variant for it: return an error type of your own ``. Beim Fehlertyp `str`: `translate it with try check(n) or "what went wrong"`; bei jedem anderen `translate it with a value of Fail: try check(n) or …`.
-  - `x` kann nicht scheitern: `` `try` needs a result of type T!E or ?T, found int ``, Hinweis `remove try`.
-  - `or` in einer Funktion, die kein `U!F` liefert: `` `or` changes the error for the caller, but this function returns …, without an error `` (in einem Test: `` but a test has none ``), Hinweis `remove the or part, or return int!F` (bei einer Funktion `?(U!G)`: `remove the or part, or return U!G`; bei `?` vor einem Funktionstyp nur `remove the or part`).
+  - `x` kann nicht scheitern: `` `try` needs a result of type T|E or ?T, found int ``, Hinweis `remove try`.
+  - `or` in einer Funktion, die kein `U|F` liefert: `` `or` changes the error for the caller, but this function returns …, without an error `` (in einem Test: `` but a test has none ``), Hinweis `remove the or part, or return int|F` (bei einer Funktion `?(U|G)`: `remove the or part, or return U|G`; bei `?` vor einem Funktionstyp nur `remove the or part`).
   - `or` ohne `try` ist `S1`, Meldung `` unexpected `or` after `)` ``, Hinweis `or belongs to try: write try before the call that can fail`.
 - **`try x or e`:** `e` wird nur ausgewertet, wenn `x` scheitert; es ersetzt den ursprünglichen Fehler (er ist danach nicht mehr erreichbar). Für `?T` ersetzt es `none`. Hat `e` nicht den Fehlertyp der Funktion, ist es `R8`. `or` gehört zum unmittelbar davorstehenden `try` und umfasst genau einen `postfix`-Ausdruck: `try f() or E.V(1) + 2` ist `(try f() or E.V(1)) + 2`.
 - **`or F.V`.** Der Ausdruck hinter `or` hat eine von zwei Formen, nach seinem Typ: ein Wert vom Fehlertyp `F` der Funktion (wie bei `or e`), oder ein Varianten-Konstruktor `F.V` ohne Klammern (R26), dessen **genau eine** Nutzlast den Fehlertyp von `x` hat: bei `try io.read_file(path) or AppErr.Io` wandert die Ursache unverändert in die Variante. Hat `V` eine andere Nutzlast, ist es `R8` am Konstruktor, Meldung `` `AppErr.Msg` holds str, but the cause is ParseErr ``; hat `V` mehrere, `` `AppErr.Two` has 2 values, but the cause is one ``; Hinweis jeweils `handle the error with switch: case ok(…): … case err(…): …`. Eine Variante ohne Nutzlast ist ein gewöhnlicher Wert. Für `?T` gibt es die Form `F.V` nicht (`F.V` mit Nutzlast ist dort `R8`, Meldung `` `F.V` needs its values: F.V(…) ``).
 - **Die entfallene Form `or err(E e): w`** ist `R12` am `err`, Meldung `` `or err(…): …` does not exist ``. Steht als `w` genau `F.V(e)`, ein Varianten-Konstruktor mit dem gebundenen Namen als einzigem Argument, ist der Hinweis `or F.V` und `dif fix` ersetzt `err(E e): F.V(e)` durch `F.V`; ob die Variante passt, prüft danach die Regel oben. Sonst, auch bei einer Methode oder Funktion, die die Ursache nimmt (`w.make(e)`, `wrap(e)`), ist der Hinweis `handle the error with switch: case ok(…): … case err(…): …`, ohne Fix. Der Checker meldet die Form (der Fix braucht die Typen); `w` wird nicht weiter geprüft. Ob hinter `or` diese Form oder ein Wert `err(x)` steht, entscheidet das `:` hinter der schließenden Klammer.
-- **`a ?? b`** ist `a`, wenn `a` einen Wert hat, sonst `b`; `a` ist ein `?T` oder `T!E`, `b` und das Ergebnis sind `T`. `b` wird nur ausgewertet, wenn es gebraucht wird. `??` bindet am schwächsten und ist rechtsassoziativ: `a ?? b ?? c` ist `a ?? (b ?? c)`. Ist `a` weder `?T` noch `T!E`, ist es `R12` am `??`, Meldung `` `??` needs a ?T or T!E on the left, found int ``, Hinweis `remove the ?? and its default`. Ein `b` anderen Typs ist `R8`. Ein generischer Aufruf als `a` bekommt die Stelle von `a ?? b` wie hinter `try` (`[]User us = decode(s) ?? []`); ob er ein `?T` oder `T!E` gibt, sagt seine Signatur, und `b` legt für ihn nichts fest.
-- **`try` an einer Schleife.** `for T x in try xs` (R11) wendet `try` auf jedes Element einer Folge von Ergebnissen an (Liste `[](T!E)` oder `[](?T)`, `io.lines()`): `x` hat den Typ `T`, ein Element, das ein Fehler oder `none` ist, beendet die Schleife und kehrt aus der Funktion zurück, genau wie `try` an einem Einzelwert. Für Fehlertyp der Funktion, `or` und die Tabelle oben gilt jeweils das Element als `x`; alle Meldungen von `try` stehen unverändert an dem `try` vor der Quelle. Ist die Quelle selbst ein `T!E` oder `?T`, gilt `try` ihr und nicht den Elementen: es wird einmal vor der Schleife ausgewertet (R11, „Ergebnis mit Liste oder Map“). Jede andere Quelle ist `R12`, Meldung `` `try` needs a result of type T!E or ?T, found []int ``, Hinweis `remove try`. Eine Schleife mit `try` darf nur in einer Funktion oder einem `test`-Block stehen (wie `try`).
-- **`void!E main()`** ist neben `void main()` erlaubt; `E` ist jeder Typ; jede andere Form von `main` der Startdatei ist bei `dif run`/`dif build` `R1`, Meldung `` `main` returns …, but must return void or void!E ``. Kommt ein Fehler aus `main` heraus, schreibt das Programm `error: ` und den Text des Fehlers mit einem Zeilenumbruch auf stderr und endet mit Exit-Code 1; was vorher auf stdout stand, bleibt erhalten. Hat `E` eine Methode `str E.text()`, ist der Text ihr Ergebnis, sonst die Textform (R28; ein `str` unverändert, wie bei `print`). Einen Fehler gibt `main` an die Umgebung, ein Panic (R14) endet mit Exit-Code 2.
+- **`a ?? b`** ist `a`, wenn `a` einen Wert hat, sonst `b`; `a` ist ein `?T` oder `T|E`, `b` und das Ergebnis sind `T`. `b` wird nur ausgewertet, wenn es gebraucht wird. `??` bindet am schwächsten und ist rechtsassoziativ: `a ?? b ?? c` ist `a ?? (b ?? c)`. Ist `a` weder `?T` noch `T|E`, ist es `R12` am `??`, Meldung `` `??` needs a ?T or T|E on the left, found int ``, Hinweis `remove the ?? and its default`. Ein `b` anderen Typs ist `R8`. Ein generischer Aufruf als `a` bekommt die Stelle von `a ?? b` wie hinter `try` (`[]User us = decode(s) ?? []`); ob er ein `?T` oder `T|E` gibt, sagt seine Signatur, und `b` legt für ihn nichts fest.
+- **`try` an einer Schleife.** `for T x in try xs` (R11) wendet `try` auf jedes Element einer Folge von Ergebnissen an (Liste `[](T|E)` oder `[](?T)`, `io.lines()`): `x` hat den Typ `T`, ein Element, das ein Fehler oder `none` ist, beendet die Schleife und kehrt aus der Funktion zurück, genau wie `try` an einem Einzelwert. Für Fehlertyp der Funktion, `or` und die Tabelle oben gilt jeweils das Element als `x`; alle Meldungen von `try` stehen unverändert an dem `try` vor der Quelle. Ist die Quelle selbst ein `T|E` oder `?T`, gilt `try` ihr und nicht den Elementen: es wird einmal vor der Schleife ausgewertet (R11, „Ergebnis mit Liste oder Map“). Jede andere Quelle ist `R12`, Meldung `` `try` needs a result of type T|E or ?T, found []int ``, Hinweis `remove try`. Eine Schleife mit `try` darf nur in einer Funktion oder einem `test`-Block stehen (wie `try`).
+- **`void|E main()`** ist neben `void main()` erlaubt; `E` ist jeder Typ; jede andere Form von `main` der Startdatei ist bei `dif run`/`dif build` `R1`, Meldung `` `main` returns …, but must return void or void|E ``. Kommt ein Fehler aus `main` heraus, schreibt das Programm `error: ` und den Text des Fehlers mit einem Zeilenumbruch auf stderr und endet mit Exit-Code 1; was vorher auf stdout stand, bleibt erhalten. Hat `E` eine Methode `str E.text()`, ist der Text ihr Ergebnis, sonst die Textform (R28; ein `str` unverändert, wie bei `print`). Einen Fehler gibt `main` an die Umgebung, ein Panic (R14) endet mit Exit-Code 2.
 - **`str E.text()`** ist eine gewöhnliche Methode (R7), die auch das Programm selbst aufrufen kann; nur das Ende von `main` ruft sie von sich aus auf. Es zählt genau diese Form: ohne Parameter, ohne `mut self`, Ergebnis `str`. Eine Methode `text` mit anderer Signatur bleibt ohne Meldung eine Methode wie jede andere, und am Ende steht die Textform. Eine Methode gehört zu ihrem Typ (R16), darum gilt sie auch für den Typ eines Moduls und für einen generischen Typ. `io.IoErr` (§4.6), `process.Err` (§4.6e) und `json.Err` (§4.6f) haben sie. Enthält ein Fehler einen anderen, ruft seine Methode dessen `text()` selbst auf; ohne eigene Methode bleibt die ganze Textform, denn der Compiler kennt keinen Satz dafür, ohne zu raten. Bricht `text()` ab, gilt der gewöhnliche Abbruch.
 - **Warum nur dort.** Die Zeile am Ende von `main` liest meist jemand, der das Programm benutzt und nicht schreibt; er braucht einen Satz. `print`, `"{err}"`, `assert` und ein Test, der mit dem Fehler endet, zeigen weiter die Textform: wer einen Fehler sucht, braucht die Variante und ihre Werte, und die Textform bleibt so für jeden Typ dieselbe Regel.
-- `switch` über `T!E` und `?T` steht in R10, Verwendungspflicht in R13, Gleichheit und Textform in R28.
+- `switch` über `T|E` und `?T` steht in R10, Verwendungspflicht in R13, Gleichheit und Textform in R28.
 
 ```dif
 enum AgeErr {
@@ -2115,7 +2136,7 @@ enum FormErr {
 	BadAge(int n)
 }
 
-int!AgeErr check_age(int n) {
+int|AgeErr check_age(int n) {
 	if n < 0: return err Negative
 	if n > 150: return err TooOld(n)
 	return n
@@ -2126,9 +2147,9 @@ int!AgeErr check_age(int n) {
 	return n / 2
 }
 
-int!AgeErr double_age(int n): try check_age(n) * 2
+int|AgeErr double_age(int n): try check_age(n) * 2
 
-int!FormErr form_age(int n) {
+int|FormErr form_age(int n) {
 	int a = try check_age(n) or BadAge(n)
 	return a
 }
@@ -2183,19 +2204,19 @@ enum AppErr {
 	Io(io.IoErr cause)
 }
 
-int!ParseErr parse_amount(str raw) {
+int|ParseErr parse_amount(str raw) {
 	if raw.is_empty(): return err Empty
 	int n = raw.parse_int() ?? -1
 	if n < 0: return err NotANumber(raw)
 	return n
 }
 
-int!AppErr order(str raw) {
+int|AppErr order(str raw) {
 	int n = try parse_amount(raw) or BadAmount
 	return n * 10
 }
 
-str!AppErr load(str path) {
+str|AppErr load(str path) {
 	str text = try io.read_file(path) or Io
 	return text
 }
@@ -2217,12 +2238,12 @@ enum HallErr {
 	NoSeat(int n)
 }
 
-void!HallErr book(int n) {
+void|HallErr book(int n) {
 	if n > 5: return err NoSeat(n)
 	print("booked {n}")
 }
 
-void!HallErr main() {
+void|HallErr main() {
 	try book(3)
 	try book(7)
 	print("not reached")
@@ -2240,13 +2261,13 @@ str HallErr.text(): switch self {
 case NoSeat(n): "seat {n} is taken"
 }
 
-void!HallErr main(): err NoSeat(7)
+void|HallErr main(): err NoSeat(7)
 ```
 
 ```dif error R12
 enum E { Bad }
 
-int!E parse(int n) {
+int|E parse(int n) {
 	return n
 }
 
@@ -2257,24 +2278,24 @@ int twice(int n) {
 
 ```
 main.dif:8:9: error[R12]: `try` hands a failure to the caller, but this function returns int
-  hint: change the return type to int!E, or use ?? or switch
+  hint: change the return type to int|E, or use ?? or switch
 ```
 
 ```dif error R12
 enum AgeErr { Negative }
 enum FormErr { BadAge }
 
-int!AgeErr check(int n) {
+int|AgeErr check(int n) {
 	return n
 }
 
-int!FormErr form(int n) {
+int|FormErr form(int n) {
 	return try check(n)
 }
 ```
 
 ```
-main.dif:9:9: error[R12]: `try` gives AgeErr, but the function returns int!FormErr
+main.dif:9:9: error[R12]: `try` gives AgeErr, but the function returns int|FormErr
   hint: translate it with try check(n) or FormErr.BadAge
 ```
 
@@ -2287,11 +2308,11 @@ enum ParseErr {
 	Empty
 }
 
-int!ParseErr parse(str raw) {
+int|ParseErr parse(str raw) {
 	return 1
 }
 
-int!AppErr order(str raw) {
+int|AppErr order(str raw) {
 	return try parse(raw) or AppErr.Msg
 }
 ```
@@ -2310,11 +2331,11 @@ enum ParseErr {
 	Empty
 }
 
-int!ParseErr parse(str raw) {
+int|ParseErr parse(str raw) {
 	return 1
 }
 
-int!AppErr order(str raw) {
+int|AppErr order(str raw) {
 	return try parse(raw) or err(ParseErr e): AppErr.Msg("{e}")
 }
 ```
@@ -2333,7 +2354,7 @@ void main() {
 ```
 
 ```
-main.dif:3:10: error[R12]: `??` needs a ?T or T!E on the left, found int
+main.dif:3:10: error[R12]: `??` needs a ?T or T|E on the left, found int
   hint: remove the ?? and its default
 ```
 
@@ -2352,7 +2373,7 @@ main.dif:2:10: error[R8]: expected int, found none
 ```dif error R12
 enum E { Bad }
 
-int!E get() {
+int|E get() {
 	return ok(1)
 }
 ```
@@ -2401,7 +2422,7 @@ main.dif:9:2: error[R10]: switch does not handle none
 ```dif error R10
 enum E { Bad }
 
-int!E get() {
+int|E get() {
 	return 1
 }
 
@@ -2423,7 +2444,7 @@ main.dif:9:10: error[R10]: this pattern gives `s` a type, but `ok` already tells
 ```dif error R13
 enum HallErr { Full }
 
-void!HallErr book(int n) {
+void|HallErr book(int n) {
 	if n > 5 {
 		return err(HallErr.Full)
 	}
@@ -2442,14 +2463,14 @@ main.dif:11:2: error[R13]: result of `book(3)` is never used
 
 ### R13 — Jeder Aufruf hat eine Wirkung
 
-**Regel.** Ein Ergebnis vom Typ `T!E` oder `?T` wird immer verwendet: `try`, `??`, `switch` oder bewusst `_ =`. Jeder andere Aufruf braucht eine Wirkung: sein Ergebnis wird verwendet, oder er ändert etwas (`mut`, `self`), macht Ein-/Ausgabe oder ruft C. Ein Aufruf ohne Wirkung ist ein Fehler.
+**Regel.** Ein Ergebnis vom Typ `T|E` oder `?T` wird immer verwendet: `try`, `??`, `switch` oder bewusst `_ =`. Jeder andere Aufruf braucht eine Wirkung: sein Ergebnis wird verwendet, oder er ändert etwas (`mut`, `self`), macht Ein-/Ausgabe oder ruft C. Ein Aufruf ohne Wirkung ist ein Fehler.
 
 **Grammatik:** `call_stmt` und `discard` aus R3.
 
 Teil 1 und Teil 2a legen fest:
 
 - Ein Aufruf als Anweisung, dessen Ergebnis nicht `void` ist, ist `R13`, Hinweis `use it, or discard it explicitly with _ = …` — außer die Funktion hat eine Wirkung (ab Teil 2a).
-- **Wirkung (Teil 2a).** Eine Funktion oder Methode hat eine Wirkung, wenn sie einen `mut`-Parameter oder `self` ändert, `print` aufruft, C ruft (jede `extern`-Funktion, R17) oder eine Funktion mit Wirkung aufruft; der Compiler leitet das über alle Aufrufe hinweg ab (auch rekursiv). Ein Aufruf mit Wirkung darf als Anweisung stehen, auch wenn er einen Wert liefert. Ergebnisse vom Typ `T!E` und `?T` werden trotzdem immer verwendet (Teil 2b).
+- **Wirkung (Teil 2a).** Eine Funktion oder Methode hat eine Wirkung, wenn sie einen `mut`-Parameter oder `self` ändert, `print` aufruft, C ruft (jede `extern`-Funktion, R17) oder eine Funktion mit Wirkung aufruft; der Compiler leitet das über alle Aufrufe hinweg ab (auch rekursiv). Ein Aufruf mit Wirkung darf als Anweisung stehen, auch wenn er einen Wert liefert. Ergebnisse vom Typ `T|E` und `?T` werden trotzdem immer verwendet (Teil 2b).
 - `_ = f()` verwirft ein Ergebnis bewusst.
 - Ein Aufruf ohne Wert (`void hi()`) steht nie, wo ein Wert stehen muss. Nennt die Stelle einen Typ, ist es `R8`, Meldung `` expected int, found void ``. Sonst ist es `R8` am Aufruf, Hinweis `it returns nothing: put the call on a line of its own`: `[hi()]`, `{1: hi()}` und `some(hi())` mit der Meldung `` `hi()` has no value to put into a list `` (bzw. `a map`, `` `some` ``), ein Argument und ein Feld, das einen Typparameter festlegen müsste, mit `` `hi()` has no value for `x` ``.
 - Ein Aufruf einer `void`-Funktion als Anweisung braucht ebenfalls eine Wirkung: sonst `R13`, Meldung `` call of `f(1)` has no effect ``, Hinweis `remove the call, or return a result and use it`, an der Stelle des Aufrufs. Das gilt auch für eine Methode ohne `mut self`, die nur ihre Kopie von `self` ändert (R7). `try f()` zählt als Verwendung des Ergebnisses, weil der Fehler weitergegeben wird.
@@ -2457,13 +2478,13 @@ Teil 1 und Teil 2a legen fest:
 
 Teil 2b legt fest:
 
-- Ein Aufruf als Anweisung, dessen Ergebnis ein `T!E` oder `?T` ist (auch `void!E`), ist immer `R13`, gleich ob die Funktion eine Wirkung hat. Meldung `` result of `book(3)` is never used ``, Hinweis `` use it with try, ?? or switch, or discard it explicitly with `_ = book(3)` ``. Verwendet ist es durch `try`, `??`, `switch`, `_ =`, aber auch als Argument, Rückgabewert oder Initialwert einer Variablen.
+- Ein Aufruf als Anweisung, dessen Ergebnis ein `T|E` oder `?T` ist (auch `void|E`), ist immer `R13`, gleich ob die Funktion eine Wirkung hat. Meldung `` result of `book(3)` is never used ``, Hinweis `` use it with try, ?? or switch, or discard it explicitly with `_ = book(3)` ``. Verwendet ist es durch `try`, `??`, `switch`, `_ =`, aber auch als Argument, Rückgabewert oder Initialwert einer Variablen.
 - `try f()` als Anweisung ist der Aufruf `f()` mit entpacktem Ergebnis: ist es nicht `void`, gilt dafür die Regel von oben (R13 bei einer Funktion ohne Wirkung).
-- `_ = f()` verwirft auch ein `T!E` und `?T` bewusst; der Fehler geht dabei verloren.
+- `_ = f()` verwirft auch ein `T|E` und `?T` bewusst; der Fehler geht dabei verloren.
 
 Teil 2c legt fest:
 
-- Eine eingebaute Methode hat eine Wirkung, wenn die Tabellen in §4 sie als „ändert“ führen (`push`, `sort`, `remove` …); ebenso `print`, `io.eprint`, `io.write`, `io.write_file`, `io.copy_file`, `os.cache_dir`, `fs.make_dir`, `fs.remove`, `fs.rename`, `process.run`, `process.output`, `time.sleep`, `cli.options` und `os.exit`. Alle anderen (`len`, `trim`, `slice`, …) haben keine: ein Aufruf als Anweisung ohne Verwendung des Ergebnisses ist `R13`. Ergebnisse vom Typ `?T` (`xs.pop()`, `s.find("x")`) und `T!E` (`io.read_file`, `fs.info`) werden immer verwendet (Teil 2b), auch wenn die Methode `self` ändert: `_ = xs.pop()`.
+- Eine eingebaute Methode hat eine Wirkung, wenn die Tabellen in §4 sie als „ändert“ führen (`push`, `sort`, `remove` …); ebenso `print`, `io.eprint`, `io.write`, `io.write_file`, `io.copy_file`, `os.cache_dir`, `fs.make_dir`, `fs.remove`, `fs.rename`, `process.run`, `process.output`, `time.sleep`, `cli.options` und `os.exit`. Alle anderen (`len`, `trim`, `slice`, …) haben keine: ein Aufruf als Anweisung ohne Verwendung des Ergebnisses ist `R13`. Ergebnisse vom Typ `?T` (`xs.pop()`, `s.find("x")`) und `T|E` (`io.read_file`, `fs.info`) werden immer verwendet (Teil 2b), auch wenn die Methode `self` ändert: `_ = xs.pop()`.
 
 Teil 2d legt fest (Funktionsliterale, R26):
 
@@ -2629,7 +2650,7 @@ Teil 2a legt fest:
 - **Zweige, die nie ankommen.** Ein Zweig darf statt mit einem Wert mit `return`, `break` oder `continue` enden; er gibt dann keinen Wert und gilt für den Typ nicht, mindestens ein Zweig muss einen Wert geben, sonst `R15` am `if`, Meldung `no branch of this if gives a value`. Beim Rücksprung wird alles Gehaltene freigegeben wie bei `try` (R12, R29); `break` und `continue` brauchen eine umgebende Schleife (R3).
 - **Kurzer Zweig.** Hinter `:` steht der Wert allein, in derselben Zeile: `int m = if a < b: a else: b`, `if n < 0: "neg" else if n == 0: "zero" else: "pos"`. `else` steht in der Zeile des Werts davor (`R3.else_next_line`) und hat selbst ein `:`, sonst `R3`, Meldung `` expected `:` behind `else`, found `false` ``, Hinweis `else: false`. Der Wert hinter dem letzten `:` reicht so weit wie jeder Ausdruck: `if c: 1 else: 2 * 4` gibt 1 oder 8; mit Klammern `(if c: 1 else: 2) * 4`. Braucht ein Zweig mehrere Zeilen, steht er in `{ }` ohne `:`; hinter `:` ist `{` eine Map (`R3.colon_before_block`). Eine Deklaration hinter dem `:` (`if n > 1: int k = 3 else: 3`) ist `R3`, Meldung `` a declaration stands behind the `:` of `if`, which takes only a value ``. In einem String steht die kurze Form in Klammern, `"{(if n > 1: 1 else: 2)}"`; ohne sie ist sie `S1` am `if`, Meldung `` the `:` of this `if` starts a format, because it stands in the `{…}` of a string ``.
 - `else` ist Pflicht: `R15` am `if`, Meldung `` this `if` is used as a value, but has none when its condition is false ``, Hinweis mit `else { … }`. Endet ein Zweig nicht mit einem Ausdruck mit Wert (sondern mit einer Anweisung oder einem `void`-Aufruf), ist das `R15`, Meldung `this branch of if gives no value`.
-- **Stelle der Zweige.** Hat das `if` eine Stelle (R8: Deklaration, Zuweisung mit `=`, Argument, `return`, Feld, Element einer Liste oder Map, anderer Operand von `==` und `!=`), gilt sie in jedem Zweig, als stünde der Wert des Zweigs direkt dort: Literale, `[]`, `{}`, `none`, `err(e)` und Generics nehmen ihren Typ von ihr, und ein `T` passt an `?T` und `T!E` (R31), auch als Operand von `==` und `!=` (R28). Ein `if` im Zweig gibt sie weiter. Ein Wert, der nicht passt, ist `R8` an diesem Wert, nicht am `if`, mit der Meldung und dem Hinweis dieser Stelle.
+- **Stelle der Zweige.** Hat das `if` eine Stelle (R8: Deklaration, Zuweisung mit `=`, Argument, `return`, Feld, Element einer Liste oder Map, anderer Operand von `==` und `!=`), gilt sie in jedem Zweig, als stünde der Wert des Zweigs direkt dort: Literale, `[]`, `{}`, `none`, `err(e)` und Generics nehmen ihren Typ von ihr, und ein `T` passt an `?T` und `T|E` (R31), auch als Operand von `==` und `!=` (R28). Ein `if` im Zweig gibt sie weiter. Ein Wert, der nicht passt, ist `R8` an diesem Wert, nicht am `if`, mit der Meldung und dem Hinweis dieser Stelle.
 - Ohne Stelle (`print(if …)`, Operand von `+`, Argument für einen offenen Typparameter) haben alle Zweige denselben Typ, sonst `R8` am `if`, Meldung `` the branches of if give int and str ``; ein Literal ist dann `int` oder `f64`.
 - Der Ausdruck endet mit dem `}` seines letzten Zweigs: `if c { 1 } else { 2 } + 3` addiert 3 zum gewählten Wert.
 - Ausgewertet wird nur der gewählte Zweig.
@@ -2660,7 +2681,7 @@ Ausgabe: `zero`, `0`.
 ```dif
 enum E { Neg }
 
-int!E root(int n) {
+int|E root(int n) {
 	int x = if n >= 0: n else: return err Neg
 	return x
 }
@@ -2788,7 +2809,7 @@ use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;
 
 **Typen aus Modulen.**
 
-- Ein `struct` oder `enum` mit `pub` heißt außerhalb seiner Datei `geo.Point` und steht so überall, wo ein Typ steht (`[]geo.Point`, `map[str]geo.Point`, `?geo.Point`, `geo.Point!geo.Err`). Werte schreibt man `geo.Point{x: 1.0}` (in Kopfzeilen gilt R3 wie für `Point{…}`), `geo.Shape.Rect(2.0, 3.0)` und `geo.Unit.Meter`, Muster `case geo.Shape.Rect(w, h):`. Ein Typ ist Modul und Name: gleich benannte Typen zweier Module sind verschieden. Einen Wert, dessen Typ die Datei nicht nennt, benutzt sie wie jeden anderen.
+- Ein `struct` oder `enum` mit `pub` heißt außerhalb seiner Datei `geo.Point` und steht so überall, wo ein Typ steht (`[]geo.Point`, `map[str]geo.Point`, `?geo.Point`, `geo.Point|geo.Err`). Werte schreibt man `geo.Point{x: 1.0}` (in Kopfzeilen gilt R3 wie für `Point{…}`), `geo.Shape.Rect(2.0, 3.0)` und `geo.Unit.Meter`, Muster `case geo.Shape.Rect(w, h):`. Ein Typ ist Modul und Name: gleich benannte Typen zweier Module sind verschieden. Einen Wert, dessen Typ die Datei nicht nennt, benutzt sie wie jeden anderen.
 - Ein `pub`-Typ zeigt alles: jede Datei, die einen Wert hat, liest und schreibt seine Felder, ruft seine Methoden und kennt alle Varianten. Feld-Vorgaben gelten mit den Namen der Datei des `struct`.
 - Methoden stehen in der Datei ihres Typs. Eine Methode an einem Typ einer anderen Datei oder der Standardbibliothek ist `R16` am Typ, Meldung `` `…` cannot be a method here: its type `…` belongs to another module ``, Hinweis `put scale in net/geo.dif` (bei `std`: `put scale in the module of the type`).
 - Fehlt die `use`-Zeile, ist ein Typ eines eigenen Moduls `R16` am Modulnamen, einmal je Modul, Meldung `` `geo` is not imported ``, Hinweis `add use geo at the top of the file` (nach einem Alias `` `geo` is imported as `g` ``, bei einem fast gleichen Namen einer `use`-Zeile `did you mean shapes?`). Das gilt an jeder Stelle eines Typs, für `geo.Point{…}` und für `geo.Unit.Meter`. Als Modul gilt ein Name mit kleinem Anfangsbuchstaben, der in der Datei nur vor einem `.` steht, wenn ein großer Anfangsbuchstabe folgt oder eine ganze Deklaration (`geo.meters m = …`); eine Variable, ein Parameter oder eine Funktion ist keines: `p.x` als Anweisung bleibt `S4`. Nennt die Datei keinen Typ des Moduls (`geo.dist(x, y)` allein), ist der Name unbekannt (`R4`).
@@ -2815,7 +2836,7 @@ pub int get(int n): n + PORT
 use std.io as sio
 use net.http
 
-void!sio.IoErr main(): print(http.get(1))
+void|sio.IoErr main(): print(http.get(1))
 ```
 
 ```dif file shapes.dif
@@ -3040,7 +3061,7 @@ Teil 2b legt fest:
 - **Der Name** ist ein einfacher String ohne `{ }` und nicht leer; sonst `R18`, Meldung `this test has no name` bzw. `` this test name contains `{…}`, but a test name is plain text ``, Hinweis `remove the { }`. Zwei Tests desselben Moduls mit gleichem Namen sind `R18` am zweiten Namen, Meldung `` test "sum" is declared twice ``, Hinweis `first declared at main.dif:1:6`.
 - **`assert(cond)`** ist eine eingebaute Funktion (§4) mit einer `bool`-Bedingung (R9) und prüft überall dasselbe: im Test, in einer Hilfsfunktion, im Programm. Ist die Bedingung `false`, bricht es ab (R14); in einem Test scheitert damit dieser Test an dieser Stelle, und die übrigen Anweisungen laufen nicht mehr. Bis v0.3.0 hieß die Prüfung im Test `expect` und die eines Abbruchs `expect_panic`. Ruft ein Programm einen dieser Namen auf, ohne ihn selbst zu deklarieren, ist es `R18`, Meldung `` `expect` does not exist, this check is called `assert` ``, Hinweis `assert(n > 0)` (der Aufruf mit dem ersten Argument, für weitere steht `…`); das `fix` ersetzt nur den Namen.
 - **Teilausdrücke.** Die Bedingung wird als Baum gelesen: `&&`, `||`, `!` und Klammern bilden das Gerüst, jeder Vergleich (`==`, `!=`, `<`, `<=`, `>`, `>=`) hat zwei Operanden, jeder andere Ausdruck am Blatt zählt für sich. Zu jedem Operanden und Blatt, das kein Literal und weder `true` noch `false` ist, zeigt der Fehlschlag die Zeile `<Quelltext> = <Wert>`; Werte stehen in der Textform von R28, ein `str` in Anführungszeichen. Jeder Quelltext erscheint einmal, in der Reihenfolge des Quelltexts; was wegen `&&`/`||` nicht ausgewertet wurde, fehlt. Jeder Teilausdruck wird nur einmal ausgewertet.
-- **`try` und `defer` im Test.** `try` gilt für jedes `T!E` und `?T`, ohne dass der Test einen Fehlertyp hat (R12). Scheitert es, scheitert der Test an der Stelle des `try` mit `try failed: ` und der Textform des Fehlers bzw. `none`. Wie bei einem falschen `assert` endet der Testprozess dort, ohne die `defer` der offenen Blöcke (R23); endet der Rumpf ohne Fehler, laufen sie.
+- **`try` und `defer` im Test.** `try` gilt für jedes `T|E` und `?T`, ohne dass der Test einen Fehlertyp hat (R12). Scheitert es, scheitert der Test an der Stelle des `try` mit `try failed: ` und der Textform des Fehlers bzw. `none`. Wie bei einem falschen `assert` endet der Testprozess dort, ohne die `defer` der offenen Blöcke (R23); endet der Rumpf ohne Fehler, laufen sie.
 - **`assert_panic("text", () { … })`** ist eine eingebaute Funktion (§4) und steht nur in einem `test`-Block (auch in einem Funktionsliteral darin); sonst `R18`, Meldung `` `assert_panic` is used in `…`, but works only inside a test ``, Hinweis `in a program assert(cond) aborts`. `text` ist ein String-Literal ohne `{ }` und nicht leer: ein leerer Text ist `R18`, Meldung `` the text for assert_panic is empty ``, Hinweis `give the part of the panic message to look for`; ist er kein reines Literal (ein Name, eine Interpolation, eine Verkettung), ist es `R18`, Meldung `` `…` is not a fixed string, but assert_panic needs its text written out ``. Das zweite Argument ist ein Wert vom Typ `void()`, meist ein Literal; für `try` darin gilt R12 (ein `void()` hat keinen Ergebnistyp). Der Aufruf führt es in einem eigenen Prozess aus (Unix; Windows gehört nicht zu v0) und besteht, wenn es mit einem Panic (R14) abbricht, dessen Meldung (ohne `panic: ` und ohne Position) `text` enthält; nie wird gegen den Quelltext verglichen. Danach läuft der Test weiter, und es darf mehrere Aufrufe je Test geben. Die Ausgabe des Literals vor dem Panic erscheint wie jede Ausgabe des Tests. Bricht es nicht ab, oder mit einem anderen Panic, scheitert der Test an dem Aufruf. Ein falsches `assert` darin ist ein Panic wie jeder andere: `assert_panic("assertion failed", (): f(0))` prüft, dass `f` seine Eingabe prüft. Enthält die Meldung `text` nicht, zeigt der Fehlschlag darunter auch die Werte dieses `assert`. `assert_panic` zählt für R13 als Wirkung. Der Kopf `test "x" panics "text" { }` der früheren Fassung ist `R18`, Meldung `` `panics` in the test head does not exist ``, Hinweis `assert_panic("text", () { … })`, an `panics`; das `fix` setzt den Rumpf in ein Literal und fehlt, wenn der Rumpf ein `try` enthält oder der Text kein nicht leeres Literal ist.
 - **`dif test [pfad] [filter] [--all] [--json]`** übersetzt alle `.dif`-Dateien unter `pfad` (eine Datei oder ein Ordner, rekursiv; Standard `.`) und führt Tests aus; die Form von `main` wird nicht geprüft, und ein Abbruch in einem anderen Modul nennt dessen Datei und Stelle (in `--json` steht dann `failure.file`, `offset` zählt in dieser Datei). Es laufen die Tests, deren Name `filter` enthält (Groß- und Kleinschreibung zählt; ohne `filter` alle). Der Filter braucht also einen Pfad: `dif test . addition`. **Jeder Test läuft in einem eigenen Prozess**; ein Panic, ein Absturz in C-Code oder eine Zeitüberschreitung (10 Sekunden) trifft nur diesen Test. Die Tests laufen parallel, die Ausgabe steht in der Reihenfolge der Dateien (nach Pfad) und darin der Deklaration. Was ein Test mit `print` ausgibt, wird aufgefangen und nur bei einem Fehlschlag gezeigt. Doc-Tests, `--coverage` und `--sanitize` folgen mit später.
 - **Text.** Je gescheitertem Test eine Zeile `FAIL <datei>:<zeile> test "<name>"` (der Name wie im Quelltext, maskiert wie ein `str` in einer Textform, R28; `<zeile>` ist die des Worts `test`, der Pfad so, wie ihn `dif test` gefunden hat). Ein bestandener Test hat keine Zeile; er zählt nur in der Schlusszeile. Mit `--all` steht in der Reihenfolge der Tests auch für ihn eine Zeile, `ok   <datei>:<zeile> test "<name>"`. Nach einer `FAIL`-Zeile stehen, um 4 Leerzeichen eingerückt: der Grund `<datei>:<zeile>:<spalte>: <Meldung>` (ohne Position nur die Meldung), darunter um 8 eingerückt die Zeilen der Teilausdrücke (bei einem falschen `assert`, auch in `assert_panic`), und, wenn der Test etwas ausgegeben hat, die Zeile `    output:` mit den Zeilen der Ausgabe, um 8 eingerückt. Zuletzt `test result: <n> passed, <m> failed`. Alles geht auf stdout.
@@ -3062,7 +3083,7 @@ enum ParseErr {
 	Empty
 }
 
-int!ParseErr first(int n) {
+int|ParseErr first(int n) {
 	if n == 0: return err Empty
 	return n
 }
@@ -3176,7 +3197,7 @@ main.dif:5:6: error[R18]: test "sum" is declared twice
 
 ### R23 — `defer`
 
-**Regel.** `defer X` merkt den Aufruf X vor: Empfänger und Argumente werden sofort ausgewertet, der Aufruf läuft am Ende des umgebenden Blocks, auf jedem Weg hinaus (Ende, `return`, `try`, `break`, `continue`). Von einem Ort, den er ändert (`mut`, `mut self`), stehen sofort nur die Indizes fest; sein Wert ist der am Blockende. Mehrere `defer` laufen in umgekehrter Reihenfolge. Ein Ergebnis vom Typ `T!E` braucht `_ =`. Ein Abbruch (R14) beendet das Programm ohne `defer`.
+**Regel.** `defer X` merkt den Aufruf X vor: Empfänger und Argumente werden sofort ausgewertet, der Aufruf läuft am Ende des umgebenden Blocks, auf jedem Weg hinaus (Ende, `return`, `try`, `break`, `continue`). Von einem Ort, den er ändert (`mut`, `mut self`), stehen sofort nur die Indizes fest; sein Wert ist der am Blockende. Mehrere `defer` laufen in umgekehrter Reihenfolge. Ein Ergebnis vom Typ `T|E` braucht `_ =`. Ein Abbruch (R14) beendet das Programm ohne `defer`.
 
 ```ebnf
 defer_stmt  = "defer" ( call_stmt | discard ) ;   (* ein Aufruf ohne try *)
@@ -3220,12 +3241,12 @@ void main(): print(f())
 Ausgabe: `bye second`, `bye 1`, `2`.
 
 ```dif
-int!str part(int n) {
+int|str part(int n) {
 	if n > 2: return err "too big"
 	return n
 }
 
-int!str sum() {
+int|str sum() {
 	defer print("sum ends")
 	int s = 0
 	for int i in range(5) {
@@ -3242,7 +3263,7 @@ void main(): print(sum())
 Ausgabe: `round 0 ends`, `round 1 ends`, `round 2 ends`, `sum ends`, `err("too big")`.
 
 ```dif error R23
-int!str close(int n) { return err("cannot close {n}") }
+int|str close(int n) { return err("cannot close {n}") }
 
 void main() {
 	defer try close(1)
@@ -3402,14 +3423,14 @@ Teil 2d legt fest, was zu M2 gehört: Literale an Aufrufen, Funktionstypen als T
 **Literal.**
 
 - **Alte Form.** Bis 0.3 durfte ein Literal seinen Rückgabetyp vorn nennen: `?int(Person p) { return none }`. Der Parser liest sie weiter in den Syntaxbaum, der Checker meldet sie als `R26.literal_return_type` (unten). **Erkennung.** Ein Ausdruck hat diese Form, wenn es mit `X (` beginnt, direkt danach `mut` oder ein `type` mit Namen (`int x`, `mut int x`) steht oder die Klammer leer ist, und hinter der `)` ein `{` folgt. „Dieselbe Zeile“ heißt dabei die Zeile im Quelltext: in Klammern erzeugt der Lexer kein Zeilenende (§1.3), die Regel prüft die physische Zeile. Die Form entscheidet so: `mut` oder `type Name` nach der `(` ist nur bei einem Literal möglich (ein Ausdruck, `int x` ist keiner); beginnt `X` mit `?`, `[` oder `map[` oder ist ein eingebauter Typname, ist es immer ein Literal. `Name() { … }` mit einem Namen und leerer Klammer ist ein Literal ohne Parameter mit dem Rückgabetyp `Name`; der Parser braucht dafür keinen Namen aufzulösen. `Name(x) { … }` mit Ausdrücken und `Name() { … }` einer Funktion sind die alte Form des Blocks (unten, `R26.block_argument`), `T(x)` ohne `{` die Umwandlung (R31).
-- Sein Typ ist `R(T1, T2)`; er muss dem Funktionstyp des Parameters genau gleichen: Rückgabetyp, Parametertypen und `mut` (Namen zählen nicht). Sonst `R8` am Literal, Meldung `` expected bool(int), found int(int) ``, ohne Hinweis. In Meldungen stehen Funktionstypen so: `bool(int)`, `void(mut App, Msg)`, `int!ParseErr(int)`.
-- Der Rumpf ist ein eigener Funktionsrumpf (R3, R8): `return` verlässt nur das Literal und liefert einen `R`; ein Literal mit Rückgabetyp endet auf jedem Weg mit `return` und Wert, sonst `R8` am ersten Zeichen des Literals, Meldung `` the literal does not return a value on every path ``, Hinweis `end it with return, e.g. return false` (wie bei Funktionen mit `0`, `false`, `""` oder `…`). `try` gilt für das Literal wie für eine Funktion (R12): es ist `R12`, wenn der Rückgabetyp `R` kein `T!E` oder `?T` ist; ein Fehler beendet nur das Literal, nicht die Funktion ringsum. `break` und `continue` sehen keine Schleife außerhalb des Literals: sie sind dort `R11` (`` `break` outside a loop ``), auch wenn das Literal in einer Schleife steht.
+- Sein Typ ist `R(T1, T2)`; er muss dem Funktionstyp des Parameters genau gleichen: Rückgabetyp, Parametertypen und `mut` (Namen zählen nicht). Sonst `R8` am Literal, Meldung `` expected bool(int), found int(int) ``, ohne Hinweis. In Meldungen stehen Funktionstypen so: `bool(int)`, `void(mut App, Msg)`, `int|ParseErr(int)`.
+- Der Rumpf ist ein eigener Funktionsrumpf (R3, R8): `return` verlässt nur das Literal und liefert einen `R`; ein Literal mit Rückgabetyp endet auf jedem Weg mit `return` und Wert, sonst `R8` am ersten Zeichen des Literals, Meldung `` the literal does not return a value on every path ``, Hinweis `end it with return, e.g. return false` (wie bei Funktionen mit `0`, `false`, `""` oder `…`). `try` gilt für das Literal wie für eine Funktion (R12): es ist `R12`, wenn der Rückgabetyp `R` kein `T|E` oder `?T` ist; ein Fehler beendet nur das Literal, nicht die Funktion ringsum. `break` und `continue` sehen keine Schleife außerhalb des Literals: sie sind dort `R11` (`` `break` outside a loop ``), auch wenn das Literal in einer Schleife steht.
 - **Namen.** Parameter und Variablen des Literals folgen R4 ohne Ausnahme: ein Name, der an dieser Stelle schon gilt (auch ein Parameter der umgebenden Funktion oder eines äußeren Literals), wird nicht noch einmal deklariert. Literale dürfen in Literalen stehen; ein inneres sieht die Namen aller äußeren.
 
 **Literal ohne Rückgabetyp.**
 
 - **Form.** Ein Typ und ein Name nebeneinander (`Item a`) sind nie ein Wert; folgt ihnen `:` oder `{`, ist es ein Literal: `items.map(Item a: a.name)`, `items.sort_by(Item a, Item b: a.amount > b.amount)`, `(): save()`. Jeder Parameter nennt seinen Typ, auch mit `mut` davor (`mut App a: a.n += 1`). In einer Kopfzeile steht es wie jedes Literal in den Klammern eines Aufrufs.
-- **Rumpf.** Hinter `:` steht in derselben Zeile der Wert, den das Literal zurückgibt; gibt es nichts zurück, ein Aufruf, eine Zuweisung oder `_ = f()`. Bei `void!E` darf beides stehen (R3). Der Wert reicht bis zum Komma, zur Klammer oder zum Ende der Zeile. Mehrere Anweisungen stehen in `{ }` ohne `:` davor und geben mit `return` zurück. `: return x`, `: {` und ein leerer Rumpf sind `R3` wie bei Funktionen; hinter `:` ist `{` eine Map.
+- **Rumpf.** Hinter `:` steht in derselben Zeile der Wert, den das Literal zurückgibt; gibt es nichts zurück, ein Aufruf, eine Zuweisung oder `_ = f()`. Bei `void|E` darf beides stehen (R3). Der Wert reicht bis zum Komma, zur Klammer oder zum Ende der Zeile. Mehrere Anweisungen stehen in `{ }` ohne `:` davor und geben mit `return` zurück. `: return x`, `: {` und ein leerer Rumpf sind `R3` wie bei Funktionen; hinter `:` ist `{` eine Map.
 - **Rückgabetyp.** Ein Literal nennt ihn nie. Er kommt von der Stelle: vom Funktionstyp der Variable, des Parameters, des Felds oder Elements. Der Wert im Rumpf hat damit selbst eine Stelle, `?int(str) f = str s: none` ist gültig. `map` und generische Funktionen mit einem Parameter wie `B(A) f` reichen ihre eigene Stelle durch: `[]f64 a = xs.map(int x: 1)` und `[]?int a = conv(xs, int x: none)` sind gültig, und ein Wert, der nicht passt, ist `R8` am Wert. Dasselbe tut ein anderes Argument, das den Typparameter festlegt (R27). Legt ihn weder Stelle noch Argument fest, ist es der Typ des ersten zurückgegebenen Werts; hat der keinen eigenen, bleibt es dessen Fehler. `print(xs.map(int n: none))` ist `R12`, Hinweis `declare a variable with the type first, for example []?int xs = xs.map(int n: none)`; ebenso bei `[]` und `{}`.
 - **Gestrichen: Rückgabetyp vorn.** `f64(int x) { return 1 }` ist `R26` am Literal, ID `R26.literal_return_type`; der Hinweis zeigt das Literal ohne ihn (`write Item a: a.n > 2`, bei längerem Rumpf `write Item a { … }`). `dif fix` streicht ihn, wo das Programm danach dasselbe bedeutet: es ist gültig, jeder Ausdruck darin behält seinen Typ und jeder Aufruf seine Instanz. Sonst fehlt eine Stelle, die den Typ nennt (`print(xs.map(f64(int x) { return 1 }))`); dann gibt es keinen Fix, und der Hinweis lautet `declare a variable with the type first and write int x: 1 there`. Den Fehler bekommt nur ein Programm ohne andere Fehler. In generischem Text gilt die Prüfung für die Deklaration und alle ihre Instanzen zusammen. Können in einer Anweisung mehrere Typen einzeln weg, aber nicht zusammen, bekommt nur ein Teil von ihnen den Fix.
 - **Zweig.** Auf der letzten Zeile eines Zweigs (R15) ist `int x: x + 1` oder `int x { … }` der Wert, keine Deklaration.
@@ -3462,7 +3483,7 @@ main.dif:3:20: error[R2]: the parameter `b` of this function literal has no type
 
 **Funktionstypen als Parameter.**
 
-- Ein Funktionstyp `R(T1, mut T2)` steht, wo ein Typ steht: Parameter (`void times(int n, void() body)`), Variable, Feld, Rückgabetyp, Elementtyp (Teil 3, unten). Ein `?` oder `!E` vor der Klammer gehört zum Rückgabetyp `R`; `void` darf der Rückgabetyp sein.
+- Ein Funktionstyp `R(T1, mut T2)` steht, wo ein Typ steht: Parameter (`void times(int n, void() body)`), Variable, Feld, Rückgabetyp, Elementtyp (Teil 3, unten). Ein `?` oder `|E` vor der Klammer gehört zum Rückgabetyp `R`; `void` darf der Rückgabetyp sein.
 - Im Rumpf ruft man einen solchen Parameter auf oder gibt ihn weiter: `body()`, `f(x)`, `each(xs, f)`. Aufruf und Argumente folgen den Regeln für Funktionen (R6, R8): `` `f` takes 1 argument, found 2 ``, `mut` am Argument genau dort, wo der Typ es verlangt; ein `mut` im Funktionstyp zählt für R6 als Änderung des Orts, auch wenn kein Rumpf zu sehen ist. Sonst ist er ein Wert wie jeder andere (Teil 3, unten).
 - **Benannte Funktionen und Konstruktoren.** An der Stelle eines Funktionstyps darf statt eines Literals der Name einer Funktion oder ein Varianten-Konstruktor stehen (`xs.filter(is_even)`, `xs.map(Shape.Box)`); sein Typ ist der der Deklaration (`bool(int)`, `Shape(int)`, mit `mut` wie dort) und muss genau passen (`R8` wie beim Literal). Für die Wirkung (R13) zählt die übergebene Funktion wie ein Literal. Der Name einer Funktion ist auch sonst ein Wert dieses Typs (`_ = is_even`, Variable, Feld, `return`); eine Methode ist keiner (Teil 3, unten).
 - Ein Aufruf eines Funktionsparameters zählt als Wirkung (R13); ein Ergebnis, das nicht `void` ist, wird verwendet oder mit `_ =` verworfen.
@@ -3499,7 +3520,7 @@ func_type = type "(" [ ftype_param { "," ftype_param } [ "," ] ] ")" ;
 elem_type = [ "?" ] base_type | "(" type ")" ;   (* Klammern auch, wenn der Elementtyp ein `func_type` ist: [](int(int)) *)
 ```
 
-- **Wo.** Ein Funktionswert darf in einer Variable, einem Feld, einem Element einer Liste oder einer Map (auch als Schlüssel), als Wert von `?T` und `T!E`, als Rückgabewert und als Argument stehen. `int(int)` ohne Klammern in einem Elementtyp wäre die Funktion mit dem Rückgabetyp `[]int`; darum steht eine Liste von Funktionen als `[](int(int))` und eine Map als `map[str](int(int))` (dieselbe Klammerregel wie bei `!E`, R2). Ein `?` vor `R(…)` gehört zum Rückgabetyp; ein optionaler Funktionswert steht darum als `?(void())`, und `?void()` ist die Funktion mit dem Rückgabetyp `?void` (`R12`). Ein Funktionstyp ist `R(T1, mut T2)` wie in Teil 2d, ohne Namen und ohne Defaults (R25).
+- **Wo.** Ein Funktionswert darf in einer Variable, einem Feld, einem Element einer Liste oder einer Map (auch als Schlüssel), als Wert von `?T` und `T|E`, als Rückgabewert und als Argument stehen. `int(int)` ohne Klammern in einem Elementtyp wäre die Funktion mit dem Rückgabetyp `[]int`; darum steht eine Liste von Funktionen als `[](int(int))` und eine Map als `map[str](int(int))` (dieselbe Klammerregel wie bei `|E`, R2). Ein `?` vor `R(…)` gehört zum Rückgabetyp; ein optionaler Funktionswert steht darum als `?(void())`, und `?void()` ist die Funktion mit dem Rückgabetyp `?void` (`R12`). Ein Funktionstyp ist `R(T1, mut T2)` wie in Teil 2d, ohne Namen und ohne Defaults (R25).
 - **Wert.** Ein Literal wird ausgewertet, wo es steht, und ist dann ein Wert aus Funktion und den eingefangenen Kopien (Teil 2d, „Umgebung“). Wer es ablegt, legt diese Kopien ab; später geänderte Variablen ringsum ändern den gespeicherten Wert nie. Eine Kopie eines Griffs ist derselbe Griff (R5): eine Wirkung auf einen Griff sieht, wer den Griff hält. Der Wert eines Funktionstyps wird kopiert wie jeder Wert (Zähler, Copy-on-Write); es gibt keinen Wert „keine Funktion“ ohne `?` (`?(void()) cb = none`).
 - **Aufruf.** `f(x)` ruft den Wert, den `f` benennt; ebenso `h.on_press(x)` (Feld) und `ops[0](3)` (Element). Ein Feld und eine Methode eines Typs heißen nie gleich (R4). `mut` am Argument genau dort, wo der Funktionstyp es verlangt. Zuweisen, Vergleichen und Ausgeben folgen R28, Teil 2d.
 - **Methoden** sind keine Werte: `Point.moved` oder `p.moved` ohne Aufruf ist `R26` am Ausdruck, Meldung `` `Point.moved` is a function and can only be called or passed as an argument `` (bei `p.moved` nur mit dem Namen der Methode), ohne Hinweis (Vorschlag, offen: wer eine Methode ablegen will, schreibt ein Literal `Point(int dx) { … }`).
@@ -3575,14 +3596,14 @@ enum ParseErr {
 	Negative(int n)
 }
 
-int!ParseErr check(int n) {
+int|ParseErr check(int n) {
 	if n < 0: return err Negative(n)
 	return n
 }
 
 void main() {
 	[]int xs = [1, -2, 3]
-	[](int!ParseErr) rs = xs.map(int x {
+	[](int|ParseErr) rs = xs.map(int x {
 		int v = try check(x)
 		return v * 2
 	})
@@ -3872,10 +3893,10 @@ named_type  = IDENT [ "." IDENT ] [ targs ] ;                     (* ergänzt R2
 - **Wo.** Funktionen, `struct`, `enum`; Methoden bekommen die Typparameter ihres Typs über `recv` und keine eigenen. Ein Typparameter an einer Methode selbst (`A Pair[A, B].left[X]()`) ist `R27`, Meldung `` the method `…` has its own type parameter `…`, but only its type can have one ``, Hinweis `write a function with the type parameter instead`. Eine leere Liste (`int one[]()`, `struct P[]`, `enum E[]`, auch an einer Methode) ist `R27` am `[`, Meldung `` `one[]` names no type parameter; remove `[]` ``, ohne Hinweis; `dif fix` entfernt die Klammern, außer zwischen ihnen steht ein Kommentar. Ein Typparameter ist ein Typname (R4) und gilt in der Deklaration; er darf keinen Namen verdecken (`R4`, `already declared`). Ein Typparameter, der nirgends vorkommt, ist `R27`, Meldung `` type parameter `T` is never used ``, Hinweis `remove it`. Der Name an `recv` darf von dem an der `struct` abweichen, die Zahl nicht (`R27`, Meldung `` `Pair` takes 2 type arguments, found 1 ``); Einschränkungen übernimmt die Methode von der `struct` und fügt keine hinzu.
 - **Einschränkung.** `ordered` ist die einzige: sie erlaubt `<`, `<=`, `>`, `>=` und `sort`; `min` und `max` bleiben Methoden der Zahlen. Alles andere hat jeder Typ nach R28: `==`, `!=`, Ausgabe und `"{x}"`, `contains`, `index_of`, `count` und der Schlüssel einer Map gehen an jedem Typparameter ohne Einschränkung. `equal`, `hashable` oder `text` vor einem Namen (`[equal T]`) sind `R27` am Wort, Meldung `` `equal` is not a constraint: every type has it ``, Hinweis `remove it: T same[T](T a, T b)` (per `dif fix`); jedes andere Wort vor dem Namen ist `R27` mit Meldung `` `eq` is not a constraint ``, Hinweis `the only constraint is ordered`. Mehrere Einschränkungen an einem Parameter gibt es nicht.
 - **Der Rumpf sieht nur, was `T` hat.** Ein Rumpf wird einmal gegen die Deklaration geprüft, nie gegen eine Instanz. Ein Wert vom Typ `T` darf, was jeder Typ darf (kopieren, `==`, Text, Schlüssel); `<` und was es braucht nur mit `ordered`; er hat nie Felder oder Methoden (`R8`, `has no field`). Sonst `R28` an der Operation, Meldung `` `>` needs `T` to be ordered ``, Hinweis `declare it: T biggest[ordered T](T a, T b)` (per `dif fix`).
-- **Typ aus der Stelle.** Ein generischer Aufruf (`max(3, 5)`, `empty()`), eine Variante eines generischen `enum` (`Tree.Leaf(3)`, `Tree.Empty`) und eine generische Funktion als Wert (`max`, R26) bekommen ihre Typparameter so: zuerst aus den Typen der Argumente bzw. Werte (von einem Funktionsliteral zählen die Parameter; die Reihenfolge ist gleichgültig), dann, was diese offenlassen, aus der **Stelle**: dem Typ, den der Wert dort haben muss, und zuletzt aus dem Wert, den ein Funktionsliteral zurückgibt (R26). Stellen sind die Deklaration und die Zuweisung (`[]int xs = empty()`), `return`, das Argument eines Parameters (auch eines generischen, sobald dessen Typ feststeht), das Feld im Struct-Literal, der Wert einer Variante, das Element einer Liste oder Map mit bekanntem Typ und der andere Operand von `==` und `!=` (`t == Tree.Empty`), gleich auf welcher Seite er steht (`Tree.Empty == Tree.Leaf(3)`; sind beide generisch, ist der die Stelle, der den Typ des anderen festlegt; ein Literal ist keine); an einer Stelle `?T` oder `T!E` zählt `T` (R31). Hinter `try` und links von `??` zählt die Stelle des ganzen Ausdrucks, auch durch Klammern und verschachtelt (`try (try f())`, `try f() ?? g()`): `U x = try f(a)` leitet ab wie `U!E x = f(a)`. Sie legt nur Typparameter im Wert `T` von `?T` und `T!E` fest; einer, der nur im Fehlertyp steht (`T!E fail[T, E](T x)`), bleibt offen (`R27`), auch ohne `try` (`int!str r = fail(3)`). Keine Stelle haben `try f()` als Anweisung, `(try f()).len()`, `for … in try f()`, `print(try f())` und `try f()` als Operand, auch von `==` und `!=`; ein `if` oder `switch` in Klammern hinter `try` gibt sie nicht weiter. Für einen Funktionswert ist die Stelle ein Funktionstyp: `int(int, int) f = max`, `Tree[int](int) leaf = Tree.Leaf`. Ein Argument, das nur aus Literalen besteht, legt nichts fest, was die Stelle anders sagt: `f64 m = max(3, 5)` ist `max` mit `T` gleich `f64`; das gilt auch für einen generischen Aufruf mit solchen Argumenten als Argument (`f64 v = id(max(3, 5))`). Ein Argument mit eigenem Typ gewinnt; passt der Wert dann nicht an die Stelle, ist das `R8` wie bei jedem Wert. Abgeleitet wird nur innerhalb des Ausdrucks und seiner Stelle, nie über mehrere Anweisungen. `none` (R12), `[]` (R5, Teil 2c) und `{}` (R30) folgen derselben Regel.
+- **Typ aus der Stelle.** Ein generischer Aufruf (`max(3, 5)`, `empty()`), eine Variante eines generischen `enum` (`Tree.Leaf(3)`, `Tree.Empty`) und eine generische Funktion als Wert (`max`, R26) bekommen ihre Typparameter so: zuerst aus den Typen der Argumente bzw. Werte (von einem Funktionsliteral zählen die Parameter; die Reihenfolge ist gleichgültig), dann, was diese offenlassen, aus der **Stelle**: dem Typ, den der Wert dort haben muss, und zuletzt aus dem Wert, den ein Funktionsliteral zurückgibt (R26). Stellen sind die Deklaration und die Zuweisung (`[]int xs = empty()`), `return`, das Argument eines Parameters (auch eines generischen, sobald dessen Typ feststeht), das Feld im Struct-Literal, der Wert einer Variante, das Element einer Liste oder Map mit bekanntem Typ und der andere Operand von `==` und `!=` (`t == Tree.Empty`), gleich auf welcher Seite er steht (`Tree.Empty == Tree.Leaf(3)`; sind beide generisch, ist der die Stelle, der den Typ des anderen festlegt; ein Literal ist keine); an einer Stelle `?T` oder `T|E` zählt `T` (R31). Hinter `try` und links von `??` zählt die Stelle des ganzen Ausdrucks, auch durch Klammern und verschachtelt (`try (try f())`, `try f() ?? g()`): `U x = try f(a)` leitet ab wie `U|E x = f(a)`. Sie legt nur Typparameter im Wert `T` von `?T` und `T|E` fest; einer, der nur im Fehlertyp steht (`T|E fail[T, E](T x)`), bleibt offen (`R27`), auch ohne `try` (`int|str r = fail(3)`). Keine Stelle haben `try f()` als Anweisung, `(try f()).len()`, `for … in try f()`, `print(try f())` und `try f()` als Operand, auch von `==` und `!=`; ein `if` oder `switch` in Klammern hinter `try` gibt sie nicht weiter. Für einen Funktionswert ist die Stelle ein Funktionstyp: `int(int, int) f = max`, `Tree[int](int) leaf = Tree.Leaf`. Ein Argument, das nur aus Literalen besteht, legt nichts fest, was die Stelle anders sagt: `f64 m = max(3, 5)` ist `max` mit `T` gleich `f64`; das gilt auch für einen generischen Aufruf mit solchen Argumenten als Argument (`f64 v = id(max(3, 5))`). Ein Argument mit eigenem Typ gewinnt; passt der Wert dann nicht an die Stelle, ist das `R8` wie bei jedem Wert. Abgeleitet wird nur innerhalb des Ausdrucks und seiner Stelle, nie über mehrere Anweisungen. `none` (R12), `[]` (R5, Teil 2c) und `{}` (R30) folgen derselben Regel.
 - **Meldungen der Ableitung.** Typargumente an einem Aufruf, einer Variante oder einem Funktionswert (`empty[int]()`, `max[int](3, 5)`, `max[int]`) sind `R27` am `[`, Meldung `` `[int]` does not belong here: the compiler finds the type itself ``, Hinweis der Ausdruck ohne sie (`max(3, 5)`), per `dif fix` entfernt. Den Fix gibt es nur, wenn in der ganzen Anweisung jeder Ausdruck genau denselben Typ behält, sobald alle Typargumente an Werten zugleich entfallen, und die Anweisung keinen anderen Fehler hat. Bei `if`, `while`, `for` und `switch` ist das der Kopf (bei `else if` jede Bedingung für sich); der Rumpf eines Blocks zählt nicht dazu. Sonst bedeutete das Programm danach etwas anderes (`print(max[f64](3, 5) / 2)` druckt `2.5`, `print(max(3, 5) / 2)` `2`), und der Hinweis nennt eine Stelle: `declare a variable with the type first: f64 x = max(3, 5)`. Stehen nur Typargumente für die Typparameter da, die kein Parameter nennt (`conv[f64](3)` bei `Pair[[]R, U] conv[R, U](U x)`), zählen sie wie eine vollständige Liste; bei jeder anderen Zahl gibt es keinen Fix. Passt der Wert mit den Typargumenten nicht an seine Stelle, bleibt es bei dieser einen Meldung. Legt weder ein Argument noch die Stelle einen Typparameter fest, ist das `R27` am Namen, Meldung `` cannot infer `T` for `empty`: no place names the type ``, Hinweis `declare a variable with the type first, for example []int xs = empty()`: eine Zeile, die so übersetzt, mit `int` für jeden offenen Typ (was schon feststeht, steht dort wie abgeleitet). Hinter `try` nennt sie den ganzen Ausdruck (`[]int xs = try decode(s)`). Ist der Typparameter nur im Fehlertyp offen, hilft keine Zeile; der Hinweis ist ``only an argument can tell `E`: a place tells no error type``. Hat ein Argument, das den Typparameter festlegen würde, keinen eigenen Typ (`[]`, `{}`, `none`), nennt der Hinweis dieses Argument: `declare a variable with the type first, for example []int xs = []`. Dasselbe gilt für ein Argument, das selbst seine Stelle braucht (`print(count(empty()))`): es gibt eine Meldung, für den äußeren Aufruf, mit dem Hinweis des inneren. Passt ein Argument mit eigenem Typ nicht zu seinem Parameter oder hat es selbst einen Fehler, bleibt `declare a variable with the type first`; ein unbekannter Name im Argument (`print(id(foo))`) ist stattdessen `R4`. Zwei Argumente, die `T` verschieden festlegen, sind `R27` am zweiten, Meldung `` `T` is int from `a`, found str ``; ein Literal, das nicht an die Stelle passt, ist `R27` am Literal, Meldung `` `T` is str from the place, found int `` (`str s = max(3, 5)`); beide ohne Hinweis. Passt der Funktionstyp der Stelle nicht zur Signatur, ist das `R8`, Meldung `` expected str(int), found T(T, T) ``.
 - **Fähigkeit fehlt am Aufruf.** Ein Typargument ohne die verlangte Fähigkeit ist `R28` am Namen der Funktion, Meldung `` `max` needs `T` to be ordered, found Point ``, Hinweis wie bei `sort` (`only numbers, rune and str are ordered`). Der Aufruf prüft nur die Einschränkungen, nie den Rumpf.
-- **`void!E` ist kein Typargument.** Es steht nur als Rückgabetyp (R2); das gilt auch für ein Typargument, das die Ableitung findet, und für jeden Typ, der eines enthält (`[](void!E)`): `id(v())`, `id([v()])`, `gen(v)` mit `T gen[T](T() f)` und `Box{x: v()}` mit `void!str v()` sind `R27` am Namen der Funktion, des `enum` oder am Literal, Meldung `` `T` of `id` cannot be void!str: `void!str` is only a return type ``, Hinweis `handle the void!str first, with try or switch`. Für `void` gilt dasselbe: `gen(hi)` mit `void hi()` ist `` `T` of `gen` cannot be void: `void` is only a return type ``, Hinweis `` `T` stands for a type with values, and void has none ``; ein Aufruf ohne Wert als Argument (`id(hi())`) ist `R8` (R13). Ein Funktionstyp mit diesem Rückgabetyp ist ein Typargument wie jeder andere: `id(v)` gibt ein `void!str()`.
+- **`void|E` ist kein Typargument.** Es steht nur als Rückgabetyp (R2); das gilt auch für ein Typargument, das die Ableitung findet, und für jeden Typ, der eines enthält (`[](void|E)`): `id(v())`, `id([v()])`, `gen(v)` mit `T gen[T](T() f)` und `Box{x: v()}` mit `void|str v()` sind `R27` am Namen der Funktion, des `enum` oder am Literal, Meldung `` `T` of `id` cannot be void|str: `void|str` is only a return type ``, Hinweis `handle the void|str first, with try or switch`. Für `void` gilt dasselbe: `gen(hi)` mit `void hi()` ist `` `T` of `gen` cannot be void: `void` is only a return type ``, Hinweis `` `T` stands for a type with values, and void has none ``; ein Aufruf ohne Wert als Argument (`id(hi())`) ist `R8` (R13). Ein Funktionstyp mit diesem Rückgabetyp ist ein Typargument wie jeder andere: `id(v)` gibt ein `void|str()`.
 - **Instanzen.** Jede verschiedene Folge von Typargumenten ist ein eigener Typ und eigener Code (Monomorphisierung, ein C-Exemplar pro Instanz): `Pair[int, str]` und `Pair[str, int]` sind verschiedene Typen, zwei Schreibweisen derselben Argumente derselbe. Meldungen nennen immer die Deklaration und den Typ mit seinen Argumenten (`Pair[int, str]`), nie ein Exemplar oder einen Namen aus dem erzeugten C; weil der Rumpf gegen die Deklaration geprüft ist, gibt es keine Meldung „in der Instanz“. Auch die Typargumente der generischen Aufrufe und Varianten im Rumpf wählt die Prüfung der Deklaration; jede Instanz setzt nur ihre Typen ein und leitet nicht neu ab: mit `?U opt[U](?U y)` ist `U` bei `opt(x)` für ein `T x` immer `T`, auch in der Instanz mit `T` gleich `?int` (Ergebnis `??int`). Instanzen, die Instanzen erzeugen, ohne zu enden (`f[T]` ruft `f[[]T]`), sind `R27`, Meldung `` the instances of `f` nest deeper than 16 levels ``. Das entscheiden die Deklarationen allein, auch wenn niemand `f` aufruft: verlangt eine Deklaration, auch über andere, sich selbst mit einem Typargument, in dem ihr eigener Typparameter in einem größeren Typ steht, endet es nie. Getauschte oder durch feste Typen ersetzte Argumente (`f[B, int]` in `f[A, B]`) und eine beliebig lange Kette verschiedener Deklarationen enden und sind gültig. Verlangt wird eine Instanz von Rümpfen, Feldern, Varianten und Signaturen; ein Typ hat immer alle seine Methoden, auch die, die niemand aufruft. `W[W[T]] W[T].deep()` ist deshalb immer `R27`; steht der wachsende Typ in Signatur oder Rumpf einer Methode, ist der Hinweis `` every type has all its methods; write `deep` as a function, made only where it is called ``: als `W[W[T]] deep[T](W[T] w)` entsteht nur, was der Aufruf braucht. Sonst steht kein Hinweis. Deklarationen, die sich gegenseitig verlangen, geben zusammen eine Meldung, an der ersten Stelle, die den Typ vergrößert. Instanzen, die enden, haben zwei Grenzen, jede mit einer Meldung für das ganze Programm: mehr als 4000 Instanzen sind `` `f` needs more than 4000 instances ``; muss der Compiler in den Typen aller Instanzen mehr als 30 000 000 Zeichen lesen, einmal je Ebene von Instanzen, die Instanzen verlangen, ist es `` reading the types of all instances takes more than 30000000 characters ``, an der Stelle mit den längsten Typargumenten, Hinweis `` `f` has the longest type arguments, from here ``. Das trifft Ketten, die den Typ bei jedem Schritt verdoppeln (`d1[T]` ruft `d2[map[T]T]` und so weiter, etwa ab 17 Schritten), und sehr lange Ketten, die ihn bei jedem Schritt um eine Liste vergrößern (etwa ab 74 Deklarationen).
 - **Fähigkeiten generischer Typen** (R28). Eine Instanz von `struct` und `enum` hat die Fähigkeiten, die alle Feld- und Variantentypen nach dem Einsetzen haben; `ordered` nie. Ein Typparameter ist `equal`, `text` und `hashable` wie jeder Typ, `ordered` nur mit der Einschränkung; also hat `Pair[A, B]` im Rumpf die ersten drei immer. `[]T` und `map[K]V` folgen Teil 2c. Ein Funktionswert (R26) ist ein Typargument wie jeder andere Typ.
 - **Struct-Literal.** Der Typ kommt immer aus der Stelle: `Pair[int, str] p = Pair{first: 1, second: "a"}`; die Werte legen nichts fest. Ohne Stelle `R27` am Literal, Meldung `` nothing here says which `Pair[…]` this is ``, Hinweis `store it in a variable first: Pair[int, str] p = Pair{…}`. Hat ein Wert selbst einen Fehler und lässt er deshalb einen Typparameter offen (`Pair{first: foo, second: 1}`), steht stattdessen dieser Fehler da.
@@ -3975,13 +3996,13 @@ struct User {
 	str name = "new"
 }
 
-[]T!str decode[T](str text): if text == "": err "empty" else: []
+[]T|str decode[T](str text): if text == "": err "empty" else: []
 
-T!str keep[T](T x): x
+T|str keep[T](T x): x
 
-[]User!str load(str text): try decode(text)
+[]User|str load(str text): try decode(text)
 
-void!str main() {
+void|str main() {
 	[]User users = try decode("x")
 	[]int codes = decode("") ?? [404]
 	f64 half = try keep(1)
@@ -4104,10 +4125,10 @@ Teil 2a ergänzt:
 - Ein `struct` ist `equal`, wenn alle Felder es sind; `==` vergleicht Feld für Feld. Ein `enum` vergleicht Variante und Werte. `<` gibt es für beide nicht (`R8`).
 - Die Textform sieht aus wie das Literal: `Point{x: 1, y: 2}` (Felder in Deklarationsreihenfolge), `Seat.Taken`, `BookErr.NoSuchSeat(3, 5)`. Ein `str` darin steht in Anführungszeichen mit Escapes (`Person{name: "Ada"}`); allein ausgegeben bleibt ein `str` unverändert.
 
-Teil 2b ergänzt `?T` und `T!E`:
+Teil 2b ergänzt `?T` und `T|E`:
 
-- Sie sind `equal` und `text`, wenn `T` (und `E`) es sind. `==` vergleicht: zwei `none` sind gleich, zwei Werte, wenn ihre Werte gleich sind; bei `T!E` sind zwei Fehler gleich, wenn ihre Fehler gleich sind, ein Wert und ein Fehler nie. `==` und `!=` verlangen gleiche Typen (R8) oder ein `T` neben einem `?T` oder `T!E`, in jeder Reihenfolge: `x == 3` mit `x` vom Typ `?int` ist wahr, wenn `x` einen Wert hat und er 3 ist, sonst falsch; `x != 3` ist das Gegenteil, mit `none` also wahr. `r == 3` mit `r` vom Typ `int!E` heißt „ok mit 3“, auch bei `str!str` (ein Fehler ist nie gleich einem einfachen Wert; ihn vergleicht `r == err(e)`). Das gilt auch verschachtelt: ein `??int` neben einem `?int` oder `int`. Ein Zahlenliteral nimmt dabei den Typ unter dem `?` oder `!E` an (`?f64 h` mit `h == 3`), ein Listen- oder Map-Literal den des anderen Operanden (`xs == [1, none]` mit `xs` vom Typ `[]?int`). Ausgewertet wird links vor rechts, jeder Operand einmal (R5). `x == "4"` ist `R8`, Meldung `` cannot apply `==` to ?int and str ``. `ok 3` als Operand ist `R12` (`ok(x)`). `none` und `err(e)` nehmen den Typ des anderen Operanden an. `<` gibt es nicht (`R8`).
-- Die Textform nennt die Form wie ein Muster (R10): `some(4)`, `none`, `ok(30)`, `err(AgeErr.Negative)`; bei `void!E` `ok` ohne Klammern. Ein `str` darin steht in Anführungszeichen (`some("a")`).
+- Sie sind `equal` und `text`, wenn `T` (und `E`) es sind. `==` vergleicht: zwei `none` sind gleich, zwei Werte, wenn ihre Werte gleich sind; bei `T|E` sind zwei Fehler gleich, wenn ihre Fehler gleich sind, ein Wert und ein Fehler nie. `==` und `!=` verlangen gleiche Typen (R8) oder ein `T` neben einem `?T` oder `T|E`, in jeder Reihenfolge: `x == 3` mit `x` vom Typ `?int` ist wahr, wenn `x` einen Wert hat und er 3 ist, sonst falsch; `x != 3` ist das Gegenteil, mit `none` also wahr. `r == 3` mit `r` vom Typ `int|E` heißt „ok mit 3“, auch bei `str|str` (ein Fehler ist nie gleich einem einfachen Wert; ihn vergleicht `r == err(e)`). Das gilt auch verschachtelt: ein `??int` neben einem `?int` oder `int`. Ein Zahlenliteral nimmt dabei den Typ unter dem `?` oder `|E` an (`?f64 h` mit `h == 3`), ein Listen- oder Map-Literal den des anderen Operanden (`xs == [1, none]` mit `xs` vom Typ `[]?int`). Ausgewertet wird links vor rechts, jeder Operand einmal (R5). `x == "4"` ist `R8`, Meldung `` cannot apply `==` to ?int and str ``. `ok 3` als Operand ist `R12` (`ok(x)`). `none` und `err(e)` nehmen den Typ des anderen Operanden an. `<` gibt es nicht (`R8`).
+- Die Textform nennt die Form wie ein Muster (R10): `some(4)`, `none`, `ok(30)`, `err(AgeErr.Negative)`; bei `void|E` `ok` ohne Klammern. Ein `str` darin steht in Anführungszeichen (`some("a")`).
 
 Teil 2c ergänzt Zahlen, `rune`, Listen und Maps:
 
@@ -4320,13 +4341,13 @@ main.dif:3:15: error[R11]: `counts` is a map, but this loop has only one variabl
 
 ### R31 — Erlaubte Umwandlungen
 
-**Regel.** Ein Wert vom Typ `T` passt dort, wo `?T` oder `T!E` erwartet wird; `ok` und `some` gibt es nur in Mustern (R12). Ein `str` passt dort, wo C `c.str` erwartet, eine benannte Funktion an einen C-Funktionszeiger. Sonst wird nie umgewandelt (R8).
+**Regel.** Ein Wert vom Typ `T` passt dort, wo `?T` oder `T|E` erwartet wird; `ok` und `some` gibt es nur in Mustern (R12). Ein `str` passt dort, wo C `c.str` erwartet, eine benannte Funktion an einen C-Funktionszeiger. Sonst wird nie umgewandelt (R8).
 
 **Grammatik:** keine eigene. `T(x)` ist ein gewöhnlicher Aufruf (`postfix`, §2), dessen Name ein Typ ist: `int`, `i8 … u64`, `f64`, `rune`, `str`; dazu `c.int`, `c.long` und `c.size` (R17), Ganzzahltypen wie die anderen.
 
 Teil 2c legt fest:
 
-- **Von selbst** passt nur, was die Regel nennt: ein `T` an der Stelle eines `?T` oder `T!E` (R12), später `str` an `c.str` und eine benannte Funktion an einen C-Funktionszeiger (R17). Alles andere, auch `u8` → `int`, `int` → `f64`, `rune` → `int`, ist `R8` an der Stelle, mit dem Hinweis auf `T(x)`, soweit es erlaubt ist.
+- **Von selbst** passt nur, was die Regel nennt: ein `T` an der Stelle eines `?T` oder `T|E` (R12), später `str` an `c.str` und eine benannte Funktion an einen C-Funktionszeiger (R17). Alles andere, auch `u8` → `int`, `int` → `f64`, `rune` → `int`, ist `R8` an der Stelle, mit dem Hinweis auf `T(x)`, soweit es erlaubt ist.
 - **`T(x)`** wandelt ausdrücklich um, in genau diesen Fällen, und immer **exakt oder mit Abbruch**:
 
   | Ziel | Argument | Ergebnis |
@@ -4340,7 +4361,7 @@ Teil 2c legt fest:
   | `str` | `rune` | ein Text aus diesem einen Zeichen |
 
   Bei `T(x)` mit dem Typ von `x` selbst ist das Ergebnis `x`. Gerundet wird nie von selbst: wer von `f64` zu einem Ganzzahltyp will, sagt `x.round()`, `x.trunc()`, `x.floor()` oder `x.ceil()` zuerst (`int(x.round())`).
-- **Nicht erlaubt** ist jede andere Umwandlung, `R31` am Namen des Typs, Meldung `` cannot convert str to int ``, mit Hinweis: von `str` nach Zahl `use "12".parse_int()` bzw. `parse_f64()` (mit dem Argument aus dem Quelltext), von einem anderen Typ nach `str` `build text with interpolation: "{x}"` (kann `x` nicht zwischen `{}` stehen, etwa mit `"` im Text: `store it in a variable first, then "{name}"`; bei `[]rune`: `x.map(rune r: str(r)).join("")` mit einem freien Namen für `r`; steht `str(x)` in `{…}`, wo `""` nicht stehen kann: `store it in a variable first: str text = x.map(rune r: str(r)).join(""), then "{text}"`), von einem `?T` oder `T!E` der Hinweis zum fehlenden Wert (R8), von `bool` oder nach `bool` `compare explicitly: n != 0` bzw. `use if b { 1 } else { 0 }`, sonst keiner. Auch `Point(x)` mit einem Typ, der keine Umwandlung ist, ist `R31`.
+- **Nicht erlaubt** ist jede andere Umwandlung, `R31` am Namen des Typs, Meldung `` cannot convert str to int ``, mit Hinweis: von `str` nach Zahl `use "12".parse_int()` bzw. `parse_f64()` (mit dem Argument aus dem Quelltext), von einem anderen Typ nach `str` `build text with interpolation: "{x}"` (kann `x` nicht zwischen `{}` stehen, etwa mit `"` im Text: `store it in a variable first, then "{name}"`; bei `[]rune`: `x.map(rune r: str(r)).join("")` mit einem freien Namen für `r`; steht `str(x)` in `{…}`, wo `""` nicht stehen kann: `store it in a variable first: str text = x.map(rune r: str(r)).join(""), then "{text}"`), von einem `?T` oder `T|E` der Hinweis zum fehlenden Wert (R8), von `bool` oder nach `bool` `compare explicitly: n != 0` bzw. `use if b { 1 } else { 0 }`, sonst keiner. Auch `Point(x)` mit einem Typ, der keine Umwandlung ist, ist `R31`.
 - **Zur Übersetzungszeit.** Ein Argument, das nur aus Literalen und `const` besteht, wird beim Kompilieren umgewandelt; scheitert das, ist es `error[R14]` mit der Meldung des Abbruchs und dem Hinweis `round explicitly first with round(), trunc(), floor() or ceil()` (bei `f64` → Ganzzahltyp, sonst keiner). Das Literal hat dabei keine Stelle (`int(2.5)`: `f64`; `u8(300)`: `int`).
 - **Meldung des Abbruchs.** Sie nennt den Zieltyp von `T(x)` und den Wert in seiner Textform (R29): `<wert> does not fit in <T>`, wenn der Wert ganz ist, aber nicht in `T` passt (`300 does not fit in u8`, `-1 does not fit in u64`, `1e30 does not fit in int`), `<wert> is not an exact <T>`, wenn er nicht ganz ist (`2.5 is not an exact int`, `NaN is not an exact i8`) oder bei `f64(n)` nicht genau darstellbar (`9007199254740993 is not an exact f64`), `<n> is not a valid rune` bei `rune(n)`. Für `int` steht `int`, nicht `i64`.
 - **Prüfen statt abbrechen.** Jeder Ganzzahltyp hat `to_i8() … to_u64()` und `to_int()`, die ein `?T` liefern: `none`, wo `T(x)` abbräche (§4.3).
@@ -4709,7 +4730,7 @@ main.dif:3:2: error[R8]: `add` needs number values, found str
 
 Beide Module sind Teil der Standardbibliothek und werden mit `use std.io` bzw. `use std.os` geladen (R16). Ein `str` ist immer gültiges UTF-8: enthält gelesener Text ungültige Bytes, ist das ein Fehler (`IoErr.InvalidUtf8`), nie ein stiller Ersatz.
 
-`std.io` hat einen Fehlertyp, den jede Funktion beider Module mit `!` liefert:
+`std.io` hat einen Fehlertyp, den jede Funktion beider Module mit `|` liefert:
 
 ```text
 enum IoErr {
@@ -4736,24 +4757,24 @@ enum IoErr {
 ```dif fails "no-such.txt was not found: no such file or folder"
 use std.io
 
-void!io.IoErr main(): print(try io.read_file("no-such.txt"))
+void|io.IoErr main(): print(try io.read_file("no-such.txt"))
 ```
 
 | Signatur | Verhalten | Wirkung |
 |---|---|---|
-| `io.lines()` | Quelle einer `for`-Schleife (R11) mit Elementen vom Typ `str!io.IoErr`: die Zeilen von stdin ohne `\n` (ein `\r` direkt vor dem Zeilenende entfällt in jeder Zeile, auch in der letzten ohne `\n`), bis zum Ende der Eingabe; eine letzte Zeile ohne Zeilenumbruch zählt; leere Eingabe gibt keine Durchläufe; eine Zeile mit ungültigem UTF-8 ist `err(IoErr.InvalidUtf8("<stdin>"))` und das letzte Element, danach endet die Schleife. Die Schleifenform steht in R11 („Folgen von Ergebnissen“): `for str line in try io.lines()` entpackt jedes Element, die Funktion muss `U!io.IoErr` liefern (auch `void!io.IoErr main()`); ohne `try` ist die Variable ein `str!io.IoErr` | |
-| `?str!io.IoErr io.read_line()` | die nächste Zeile von stdin wie bei `lines()`; `ok(none)` am Ende der Eingabe, `err(IoErr.InvalidUtf8("<stdin>"))` bei ungültigem UTF-8 | ändert die Eingabe |
-| `str!io.IoErr io.read_file(str path)` | der ganze Inhalt der Datei | |
-| `void!io.IoErr io.write_file(str path, str text)` | legt die Datei an oder ersetzt ihren Inhalt ganz durch die Bytes von `text`, oder gar nicht (siehe „Schreiben“ unten) | ändert die Datei |
-| `void!io.IoErr io.copy_file(str from, str to)` | legt `to` mit den Bytes von `from` an oder ersetzt den Inhalt ganz durch sie, oder gar nicht (siehe „Schreiben“ und „Kopieren“ unten); der Inhalt muss kein UTF-8 sein | ändert die Datei `to` |
-| `[]str!io.IoErr io.read_lines(str path)` | die Zeilen der Datei nach der Regel von `lines()`: ohne `\n`, ein `\r` direkt vor dem Zeilenende entfällt (auch in der letzten Zeile), eine letzte Zeile ohne `\n` zählt, eine leere Datei gibt `[]`; Fehler wie `read_file` (ungültiges UTF-8 ist `IoErr.InvalidUtf8(path)`) | |
-| `void!io.IoErr io.write_lines(str path, []str lines)` | schreibt jede Zeile gefolgt von `\n` (auch die letzte; eine leere Liste gibt eine leere Datei); sonst wie `write_file`; ein `\n` im Text einer Zeile bleibt, die Datei hat dann mehr Zeilen | ändert die Datei |
+| `io.lines()` | Quelle einer `for`-Schleife (R11) mit Elementen vom Typ `str\|io.IoErr`: die Zeilen von stdin ohne `\n` (ein `\r` direkt vor dem Zeilenende entfällt in jeder Zeile, auch in der letzten ohne `\n`), bis zum Ende der Eingabe; eine letzte Zeile ohne Zeilenumbruch zählt; leere Eingabe gibt keine Durchläufe; eine Zeile mit ungültigem UTF-8 ist `err(IoErr.InvalidUtf8("<stdin>"))` und das letzte Element, danach endet die Schleife. Die Schleifenform steht in R11 („Folgen von Ergebnissen“): `for str line in try io.lines()` entpackt jedes Element, die Funktion muss `U\|io.IoErr` liefern (auch `void\|io.IoErr main()`); ohne `try` ist die Variable ein `str\|io.IoErr` | |
+| `?str\|io.IoErr io.read_line()` | die nächste Zeile von stdin wie bei `lines()`; `ok(none)` am Ende der Eingabe, `err(IoErr.InvalidUtf8("<stdin>"))` bei ungültigem UTF-8 | ändert die Eingabe |
+| `str\|io.IoErr io.read_file(str path)` | der ganze Inhalt der Datei | |
+| `void\|io.IoErr io.write_file(str path, str text)` | legt die Datei an oder ersetzt ihren Inhalt ganz durch die Bytes von `text`, oder gar nicht (siehe „Schreiben“ unten) | ändert die Datei |
+| `void\|io.IoErr io.copy_file(str from, str to)` | legt `to` mit den Bytes von `from` an oder ersetzt den Inhalt ganz durch sie, oder gar nicht (siehe „Schreiben“ und „Kopieren“ unten); der Inhalt muss kein UTF-8 sein | ändert die Datei `to` |
+| `[]str\|io.IoErr io.read_lines(str path)` | die Zeilen der Datei nach der Regel von `lines()`: ohne `\n`, ein `\r` direkt vor dem Zeilenende entfällt (auch in der letzten Zeile), eine letzte Zeile ohne `\n` zählt, eine leere Datei gibt `[]`; Fehler wie `read_file` (ungültiges UTF-8 ist `IoErr.InvalidUtf8(path)`) | |
+| `void\|io.IoErr io.write_lines(str path, []str lines)` | schreibt jede Zeile gefolgt von `\n` (auch die letzte; eine leere Liste gibt eine leere Datei); sonst wie `write_file`; ein `\n` im Text einer Zeile bleibt, die Datei hat dann mehr Zeilen | ändert die Datei |
 | `void io.eprint(text T x)` | schreibt `"{x}"` und einen Zeilenumbruch auf stderr | ändert stderr |
 | `void io.write(text T x)` | schreibt `"{x}"` auf stdout, ohne Zeilenumbruch (siehe „Eingabeaufforderung“ unten) | ändert stdout |
 | `[]str os.args()` | die Argumente des Programms ohne den Programmnamen; bei `dif run` alles hinter dem Dateinamen (§0.4) | |
 | `void os.exit(int code)` | schreibt stdout und stderr, beendet das Programm mit Exit-Code `code` (0 … 255, sonst Abbruch; 1, wenn sich stdout nicht schreiben lässt, §4.1); `defer` läuft nicht (R23) | beendet |
 | `?str os.env(str name)` | der Wert der Umgebungsvariablen; `none`, wenn sie nicht gesetzt ist, `some("")`, wenn sie leer ist | |
-| `str!io.IoErr os.cache_dir(str app)` | der Ordner für Zwischenergebnisse des Programms `app`; er besteht danach (siehe „Cache-Ordner“ unten) | legt fehlende Ordner an |
+| `str\|io.IoErr os.cache_dir(str app)` | der Ordner für Zwischenergebnisse des Programms `app`; er besteht danach (siehe „Cache-Ordner“ unten) | legt fehlende Ordner an |
 
 **Eingabe ist ein Strom.** stdin gehört dem Programm genau einmal; `io.lines()` und `io.read_line()` teilen eine Leseposition und lesen Zeile für Zeile erst, wenn sie gebraucht werden (nicht vorab). Die Schleife über `io.lines()` liest bei jedem Durchlauf eine Zeile (sie ist vom Schnappschuss in R11 ausgenommen); nach einem `break` liest `io.read_line()` oder eine zweite `io.lines()`-Schleife die nächste ungelesene Zeile. Eine Zeile mit ungültigem UTF-8 wird dabei verbraucht. stdout wird vor jedem Lesen geschrieben (§4.1).
 
@@ -4762,7 +4783,7 @@ void!io.IoErr main(): print(try io.read_file("no-such.txt"))
 ```dif
 use std.io
 
-void!io.IoErr main() {
+void|io.IoErr main() {
 	io.write("name> ")
 	str name = (try io.read_line()) ?? "nobody"
 	print("hello {name}")
@@ -4820,7 +4841,7 @@ Ausgabe: `missing: does-not-exist.txt`, `0`, `unset`, `done`.
 ```dif
 use std.io
 
-void!io.IoErr main() {
+void|io.IoErr main() {
 	try io.write_lines("lines.txt", ["one", "", "three"])
 	print(try io.read_lines("lines.txt"))
 	switch io.read_lines("no-such-dir/lines.txt") {
@@ -4839,7 +4860,7 @@ use std.fs
 use std.io
 use std.os
 
-void!io.IoErr main() {
+void|io.IoErr main() {
 	try io.write_file("a.txt", "one\n")
 	try io.copy_file("a.txt", "b.txt")
 	print(try io.read_file("b.txt") == "one\n")
@@ -4856,7 +4877,7 @@ Eine Zeile mit `read_line` lesen (ohne Eingabe ist das Ergebnis `ok(none)` und `
 ```dif
 use std.io
 
-void!io.IoErr main() {
+void|io.IoErr main() {
 	str name = try io.read_line() ?? "world"
 	print("hello {name}")
 }
@@ -4869,7 +4890,7 @@ Ein Programm, das alle Zahlen seiner Eingabe addiert (hier mit leerer Eingabe):
 ```dif
 use std.io
 
-void!io.IoErr main() {
+void|io.IoErr main() {
 	int total = 0
 	for str line in try io.lines(): total += line.trim().parse_int() ?? 0
 	print(total)
@@ -4912,11 +4933,11 @@ struct Info {
 
 | Signatur | Verhalten | Wirkung |
 |---|---|---|
-| `[]str!io.IoErr fs.list(str dir)` | die Namen im Ordner `dir`, nach Bytes sortiert, ohne `.` und `..`; nur die Namen, nicht die Pfade (dafür `join`). Ist ein Name kein gültiges UTF-8, ist das ganze Ergebnis `InvalidUtf8(dir)` | |
-| `fs.Info!io.IoErr fs.info(str path)` | was unter `path` steht. Einem Link wird nicht gefolgt: er ist ein `Link` mit eigener Größe und Zeit; wer durch Ordner läuft, gerät so nie in einen Kreis. `Other` ist alles andere (Gerät, Pipe, Socket). `size` sind Bytes. `mtime` ist, wann der Inhalt zuletzt geändert wurde, in Nanosekunden seit dem 1. Januar 1970 UTC, davor negativ, so genau, wie das Dateisystem es speichert; passt die Zeit nicht in ein `int` (ab dem Jahr 2262), ist das `Other` | |
-| `void!io.IoErr fs.make_dir(str path)` | legt den Ordner an und die fehlenden darüber, mit den Rechten `0777` ohne die Bits der `umask`. Gibt es ihn schon, auch über einen Link, ist es kein Fehler. Steht etwas anderes im Weg, nennt der Fehler dieses: `Other("a/file", "Not a directory")`; die Ordner davor sind dann angelegt | legt Ordner an |
-| `void!io.IoErr fs.remove(str path)` | löscht eine Datei, einen Link (nie sein Ziel) oder einen leeren Ordner; ein Ordner mit Inhalt ist `Other` | löscht |
-| `void!io.IoErr fs.rename(str from, str to)` | gibt der Datei, dem Link oder dem Ordner `from` den Pfad `to` (siehe „Umbenennen“ unten) | benennt um |
+| `[]str\|io.IoErr fs.list(str dir)` | die Namen im Ordner `dir`, nach Bytes sortiert, ohne `.` und `..`; nur die Namen, nicht die Pfade (dafür `join`). Ist ein Name kein gültiges UTF-8, ist das ganze Ergebnis `InvalidUtf8(dir)` | |
+| `fs.Info\|io.IoErr fs.info(str path)` | was unter `path` steht. Einem Link wird nicht gefolgt: er ist ein `Link` mit eigener Größe und Zeit; wer durch Ordner läuft, gerät so nie in einen Kreis. `Other` ist alles andere (Gerät, Pipe, Socket). `size` sind Bytes. `mtime` ist, wann der Inhalt zuletzt geändert wurde, in Nanosekunden seit dem 1. Januar 1970 UTC, davor negativ, so genau, wie das Dateisystem es speichert; passt die Zeit nicht in ein `int` (ab dem Jahr 2262), ist das `Other` | |
+| `void\|io.IoErr fs.make_dir(str path)` | legt den Ordner an und die fehlenden darüber, mit den Rechten `0777` ohne die Bits der `umask`. Gibt es ihn schon, auch über einen Link, ist es kein Fehler. Steht etwas anderes im Weg, nennt der Fehler dieses: `Other("a/file", "Not a directory")`; die Ordner davor sind dann angelegt | legt Ordner an |
+| `void\|io.IoErr fs.remove(str path)` | löscht eine Datei, einen Link (nie sein Ziel) oder einen leeren Ordner; ein Ordner mit Inhalt ist `Other` | löscht |
+| `void\|io.IoErr fs.rename(str from, str to)` | gibt der Datei, dem Link oder dem Ordner `from` den Pfad `to` (siehe „Umbenennen“ unten) | benennt um |
 | `str fs.join(str dir, str name)` | `dir` und `name` mit genau einem `/` dazwischen, gleich wie viele an dieser Stelle stehen: `join("a/", "/b")` ist `a/b`, `join("/", "b")` ist `/b`; ist einer der beiden leer, ist es der andere | |
 
 Ein leerer Pfad ist `NotFound("")`. Ein Pfad mit einem NUL-Zeichen ist `Other(path, reason)`; er wird nie abgeschnitten.
@@ -4929,7 +4950,7 @@ Ein leerer Pfad ist `NotFound("")`. Ein Pfad mit einem NUL-Zeichen ist `Other(pa
 use std.fs
 use std.io
 
-void!io.IoErr main() {
+void|io.IoErr main() {
 	try fs.make_dir("shop/old")
 	try io.write_file("shop/b.txt", "pears")
 	try io.write_file("shop/a.txt", "apples")
@@ -5115,8 +5136,8 @@ enum Err {
 
 | Signatur | Verhalten | Wirkung |
 |---|---|---|
-| `str!process.Err process.run([]str args, str input = "", ?int limit = none)` | startet `args[0]` mit den übrigen Argumenten und liefert, was es auf stdout schrieb. Was ein erfolgreiches Programm auf stderr schrieb, steht danach auf dem eigenen stderr, mit einem Zeilenumbruch am Ende | startet ein Programm |
-| `process.Output!process.Err process.output([]str args, str input = "", ?int limit = none)` | dasselbe, liefert aber beide Ausgaben und schreibt selbst nichts | startet ein Programm |
+| `str\|process.Err process.run([]str args, str input = "", ?int limit = none)` | startet `args[0]` mit den übrigen Argumenten und liefert, was es auf stdout schrieb. Was ein erfolgreiches Programm auf stderr schrieb, steht danach auf dem eigenen stderr, mit einem Zeilenumbruch am Ende | startet ein Programm |
+| `process.Output\|process.Err process.output([]str args, str input = "", ?int limit = none)` | dasselbe, liefert aber beide Ausgaben und schreibt selbst nichts | startet ein Programm |
 
 **Das Programm.** `args[0]` ohne `/` wird in den Ordnern von `PATH` gesucht (ohne `PATH` in `/bin` und `/usr/bin`; ein leerer Eintrag ist der Arbeitsordner), sonst ist es ein Pfad. Die Argumente kommen an, wie sie sind: keine Shell liest sie, auch nicht ersatzweise für eine Datei ohne `#!`-Zeile. Umgebung und Arbeitsordner sind die eigenen. Argumente kann jeder auf dem Rechner lesen; ein Geheimnis gehört in `input`.
 
@@ -5153,7 +5174,7 @@ enum Err {
 ```dif fails "sh ended with exit code 3: broken"
 use std.process
 
-void!process.Err main(): print(try process.run(["sh", "-c", "echo broken >&2; exit 3"]))
+void|process.Err main(): print(try process.run(["sh", "-c", "echo broken >&2; exit 3"]))
 ```
 
 **Frist.** `limit` ist eine Zeit in Nanosekunden (§4.6b) ab dem Start. Ohne die Option gibt es keine; 0 und weniger bricht ab: `run: a limit of 0 nanoseconds is not more than 0` (R14). Mit Frist läuft das Programm in einer eigenen Prozessgruppe. Läuft sie ab, beendet `SIGKILL` die ganze Gruppe, also auch, was das Programm gestartet hat; nur wer sich selbst eine andere Gruppe gegeben hat, bleibt. Endet das Programm vor der Frist, wird nichts beendet. Ohne Frist bleibt das Programm in der Gruppe des eigenen: Strg+C erreicht beide, und es kann am Terminal nach einem Passwort fragen. Mit Frist kann es das nicht.
@@ -5243,9 +5264,9 @@ struct Err {
 
 | Signatur | Verhalten | Wirkung |
 |---|---|---|
-| `T!json.Err json.decode[T](str text)` | liest genau einen Wert vom Typ der Stelle (R27): `User u = try json.decode(text)`, `[]User users = json.decode(text) ?? []` | |
+| `T\|json.Err json.decode[T](str text)` | liest genau einen Wert vom Typ der Stelle (R27): `User u = try json.decode(text)`, `[]User users = json.decode(text) ?? []` | |
 | `str json.encode[T](T value)` | schreibt ihn ohne Leerraum | |
-| `json.Value!json.Err json.parse(str text)` | liest genau einen Wert | |
+| `json.Value\|json.Err json.parse(str text)` | liest genau einen Wert | |
 | `str json.write(json.Value value)` | schreibt ihn ohne Leerraum: `{"a":1,"b":[true,null]}` | |
 | `?json.Value Value.at([]str path)` | der Wert am Ende des Wegs: ein Name für ein Feld, eine Zahl ab 0 für eine Stelle in einer Liste (`["choices", "0", "text"]`). `none`, wenn es ihn nicht gibt; der leere Weg ist der Wert selbst | |
 | `bool Value.set(mut self, []str path, json.Value value)` | setzt den Wert am Ende des Wegs. Nur das letzte Feld darf neu sein, es kommt hinten an; eine Stelle in einer Liste muss es geben. Sonst `false`, und nichts ist geändert | ändert |
@@ -5285,7 +5306,7 @@ const str ANSWER = `
 	], "usage": {"total": 12345678901234567890}}
 	`
 
-void!json.Err main() {
+void|json.Err main() {
 	json.Value answer = try json.parse(ANSWER)
 	switch answer.at(["choices", "0", "message", "content"]) {
 	case some Text(content): print(content)
@@ -5340,7 +5361,7 @@ Schlüssel, die keine Feldnamen sein können (`max-tokens`, `type`), liest man a
 
 **Schreiben.** Ein `f64`, der `NaN` oder unendlich ist, bricht ab: `encode: NaN is not a JSON number` (R14), wie bei `write`. `none` wird als `null` geschrieben, auch in einem Feld. Ein `enum` oder `struct`, das sich selbst enthält, schreibt `encode` rekursiv; sehr tiefe Werte beendet `stack overflow` (R14).
 
-**Ohne Form.** Funktionen, `T!E`, Maps mit anderen Schlüsseln als `str`, `??T` und `?json.Value` (in beiden hieße `null` zweierlei), die Zahlen von C (R17) und `io.IoErr` sind kein JSON. Kommt so ein Typ irgendwo in `T` vor, ist das `R28.no_json_form` am Aufruf. Die Meldung nennt den Typ und sein Feld. Steht der Aufruf in einer generischen Funktion, steht sie dort, wo das Programm diese mit dem Typ aufruft.
+**Ohne Form.** Funktionen, `T|E`, Maps mit anderen Schlüsseln als `str`, `??T` und `?json.Value` (in beiden hieße `null` zweierlei), die Zahlen von C (R17) und `io.IoErr` sind kein JSON. Kommt so ein Typ irgendwo in `T` vor, ist das `R28.no_json_form` am Aufruf. Die Meldung nennt den Typ und sein Feld. Steht der Aufruf in einer generischen Funktion, steht sie dort, wo das Programm diese mit dem Typ aufruft.
 
 Die Umwandlung schreibt der Compiler für jeden Typ, den ein Programm liest oder schreibt, in difficulty. Zur Laufzeit gibt es keine Beschreibung der Typen.
 
@@ -5372,11 +5393,11 @@ const str FILE = `
 	}
 	`
 
-void!json.Err main() {
+void|json.Err main() {
 	Settings settings = try json.decode(FILE)
 	print(settings.editor.tab)
 	print(json.encode(settings))
-	Settings!json.Err wrong = json.decode(FILE.replace("2", "\"two\""))
+	Settings|json.Err wrong = json.decode(FILE.replace("2", "\"two\""))
 	print(wrong)
 }
 ```
@@ -5419,7 +5440,7 @@ enum Err {
 | Signatur | Verhalten | Wirkung |
 |---|---|---|
 | `T cli.options[T]()` | liest `os.args()` in ein `T`. `--help` und `-h` schreiben die Hilfe auf stdout und beenden das Programm mit 0; ein falscher Aufruf schreibt eine Zeile auf stderr, `name: meldung`, und beendet es mit 2 (`os.exit`) | liest, beendet |
-| `T!cli.Err cli.parse[T]([]str args)` | dasselbe mit einer Liste, ohne Ausgabe und ohne Ende: für Tests | |
+| `T\|cli.Err cli.parse[T]([]str args)` | dasselbe mit einer Liste, ohne Ausgabe und ohne Ende: für Tests | |
 | `str cli.Err.text()` | der Text der Hilfe oder die Meldung | |
 
 `T` kommt von der Stelle (R27): `Options options = cli.options()`.
@@ -5474,7 +5495,7 @@ struct Options {
 }
 
 void main() {
-	Options!cli.Err read = cli.parse(["notes.txt", "--format", "json"])
+	Options|cli.Err read = cli.parse(["notes.txt", "--format", "json"])
 	print(read)
 	read = cli.parse(["notes.txt", "--limt=3"])
 	print(read)
@@ -5546,7 +5567,7 @@ struct New {
 }
 
 void main() {
-	Command!cli.Err command = cli.parse(["add", "buy milk", "--urgent"])
+	Command|cli.Err command = cli.parse(["add", "buy milk", "--urgent"])
 	print(command)
 	command = cli.parse(["lits"])
 	print(command)
@@ -5589,9 +5610,9 @@ struct Err {
 
 | Signatur | Verhalten | Wirkung |
 |---|---|---|
-| `[]T!csv.Err csv.decode[T](str text, rune separator = ',')` | liest eine Tabelle, deren erste Zeile die Spalten nennt; `T` ist ein `struct` und kommt von der Stelle (R27): `[]Sale sales = try csv.decode(text)` | |
+| `[]T\|csv.Err csv.decode[T](str text, rune separator = ',')` | liest eine Tabelle, deren erste Zeile die Spalten nennt; `T` ist ein `struct` und kommt von der Stelle (R27): `[]Sale sales = try csv.decode(text)` | |
 | `str csv.encode[T]([]T rows, rune separator = ',')` | schreibt die Feldnamen und darunter jeden Wert | |
-| `[][]str!csv.Err csv.parse(str text, rune separator = ',')` | liest die Zellen, wie sie sind; die Namen der Spalten sind Zeile 0 | |
+| `[][]str\|csv.Err csv.parse(str text, rune separator = ',')` | liest die Zellen, wie sie sind; die Namen der Spalten sind Zeile 0 | |
 | `str csv.write([][]str rows, rune separator = ',')` | schreibt Zeilen aus Zellen. Hat eine keine Zelle oder nicht so viele wie die erste, bricht es ab: `write: rows[2] has 1 cell, rows[0] has 2` (R14) | |
 | `str Err.text()` | `line 3, column 2 "price": expected a number, found "x"` | |
 
@@ -5652,13 +5673,13 @@ struct Bill {
 
 const str FILE = "Number;Customer;Amount\n17;\"Miller; Sons\";12.5\n18;Ada;3\n"
 
-void!csv.Err main() {
+void|csv.Err main() {
 	[]Bill bills = try csv.decode(FILE, separator: ';')
 	print(bills[0])
 	bills[1].state = Paid
 	print(csv.encode(bills))
 	print(try csv.parse(FILE, separator: ';'))
-	[]Bill!csv.Err wrong = csv.decode(FILE.replace("12.5", "12,5"), separator: ';')
+	[]Bill|csv.Err wrong = csv.decode(FILE.replace("12.5", "12,5"), separator: ';')
 	switch wrong {
 	case ok more: print(more)
 	case err e: print(e.text())
@@ -5706,10 +5727,10 @@ Für eine Liste `[]T`. Der Funktionstyp des Arguments steht in der Signatur (R26
 | `bool [].any(bool(T) f)` | `true`, wenn `f` für ein Element `true` liefert; hört beim ersten Treffer auf; leere Liste: `false` | |
 | `bool [].all(bool(T) f)` | `true`, wenn `f` für jedes Element `true` liefert; hört beim ersten `false` auf; leere Liste: `true` | |
 
-- **`map` ohne eigene Generics.** `R` ist der Rückgabetyp des Literals; er ist jeder Typ außer `void`, auch `?U` und `U!E` (Ergebnis: `[](int!E)`, R12). Das Ergebnis hat den Typ `[]R`; eine Liste an der Stelle legt `R` fest (`[]f64 a = xs.map(int x: 1)`, R26). Verlangt die Stelle keine Liste, ist es `R8` am Namen `map`, Meldung `` expected int, found []str ``. Ist `R` `void`, ist es `R8` am Literal, Meldung `` `map` needs a literal that returns a value, found void(int) ``, Hinweis `use a for loop to do something for each element`. Der Ergebnistyp aus dem Literal ist eine Eigenschaft dieser eingebauten Methode (wie bei `repeat`, §4.1); für eigene Funktionen gibt es ihn erst mit Generics (R27, M3).
+- **`map` ohne eigene Generics.** `R` ist der Rückgabetyp des Literals; er ist jeder Typ außer `void`, auch `?U` und `U|E` (Ergebnis: `[](int|E)`, R12). Das Ergebnis hat den Typ `[]R`; eine Liste an der Stelle legt `R` fest (`[]f64 a = xs.map(int x: 1)`, R26). Verlangt die Stelle keine Liste, ist es `R8` am Namen `map`, Meldung `` expected int, found []str ``. Ist `R` `void`, ist es `R8` am Literal, Meldung `` `map` needs a literal that returns a value, found void(int) ``, Hinweis `use a for loop to do something for each element`. Der Ergebnistyp aus dem Literal ist eine Eigenschaft dieser eingebauten Methode (wie bei `repeat`, §4.1); für eigene Funktionen gibt es ihn erst mit Generics (R27, M3).
 - **Elemente.** Die Elemente gehen als Kopien in `f` (R5). Ein Literal, das die Liste liest, über die der Aufruf läuft, liest ihre Kopie von vor dem Aufruf (R26).
 - **`sort_by`.** Sinnvoll ist eine strenge Ordnung (`<`, nie `<=`). Das Verfahren ist festgelegt, damit auch ein Literal mit Wirkung (R13) ein reproduzierbares Programm ergibt: Mergesort von oben nach unten. Eine Liste mit höchstens einem Element ruft `less` nie auf. Sonst wird sie bei `mid = len / 2` (abgerundet) geteilt, erst die linke Hälfte `[0, mid)`, dann die rechte `[mid, len)` sortiert und zusammengeführt: solange beide Hälften Elemente haben, ruft das Mischen `less(r, l)` mit den vordersten Elementen `r` der rechten und `l` der linken Hälfte auf und nimmt `r`, wenn es `true` liefert, sonst `l`; ist eine Hälfte leer, folgt der Rest der anderen. Das ergibt Stabilität, und auch eine inkonsistente `less` (etwa bei `NaN`) liefert bei jedem Lauf dieselbe Umordnung derselben Elemente; nichts bricht ab. `sort_by` ändert `self` und braucht einen Ort vor dem Punkt (R7); das Literal sieht die Liste, wie sie vor dem Sortieren war (R26). `T` muss nicht `ordered` sein: die Ordnung kommt vom Literal.
-- **Randfälle.** Eine leere Liste ruft `f` nie auf: `filter` und `map` liefern `[]`, `any` `false`, `all` `true`, `sort_by` ändert nichts. Ein Abbruch (R14) im Literal beendet das Programm wie überall. `try` im Literal gehört zum Literal (R26): `map` mit `int!E` liefert eine Liste von Ergebnissen, die man mit `for T x in try rs` entpackt (R11).
+- **Randfälle.** Eine leere Liste ruft `f` nie auf: `filter` und `map` liefern `[]`, `any` `false`, `all` `true`, `sort_by` ändert nichts. Ein Abbruch (R14) im Literal beendet das Programm wie überall. `try` im Literal gehört zum Literal (R26): `map` mit `int|E` liefert eine Liste von Ergebnissen, die man mit `for T x in try rs` entpackt (R11).
 
 ```dif
 struct Person {

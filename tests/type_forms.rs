@@ -163,13 +163,13 @@ fn an_optional_or_result_list_keeps_its_mark() {
     // (written, position of the first `[` in it, the whole type)
     for (written, open, whole) in [
         ("?[int]", 1, "?[]int"),
-        ("[int]!E", 0, "[]int!E"),
-        ("int[]!E", 3, "[]int!E"),
-        ("?[str]!E", 1, "?[]str!E"),
+        ("[int]|E", 0, "[]int|E"),
+        ("int[]|E", 3, "[]int|E"),
+        ("?[str]|E", 1, "?[]str|E"),
         ("[int][]", 0, "[][]int"),
         ("[?str][]", 0, "[][]?str"),
         ("[]int[]", 5, "[][]int"),
-        ("[[int!E]]", 0, "[][](int!E)"),
+        ("[[int|E]]", 0, "[][](int|E)"),
         ("[?int[]]", 5, ""),
     ] {
         let src = format!(
@@ -219,7 +219,7 @@ fn a_function_or_result_type_keeps_its_parentheses_as_an_element() {
     for (written, fixed) in [
         ("void f([void(int)] g)", "void f([](void(int)) g)"),
         ("void f([[int](int)] g)", "void f([]([]int(int)) g)"),
-        ("void f([int!E] g)", "void f([](int!E) g)"),
+        ("void f([int|E] g)", "void f([](int|E) g)"),
         ("void f(int(int) g[])", "void f([](int(int)) g)"),
     ] {
         let src = format!("{written} {{\n}}\n");
@@ -256,10 +256,10 @@ fn a_parenthesis_that_reads_as_no_parameter_list_is_no_part_of_a_function_type()
     assert_eq!(got, [(16, "expected a name, found `(`".to_string())]);
 }
 
-/// A second `?` or `!E` is an error of its own: no fix drops it.
+/// A second `?` or `|E` is an error of its own: no fix drops it.
 #[test]
 fn a_doubled_mark_inside_a_type_leaves_no_fix() {
-    for written in ["[??int] a", "[int!A!B] a", "?[??str] a", "??int a[]"] {
+    for written in ["[??int] a", "[int|A|B] a", "?[??str] a", "??int a[]"] {
         let src = format!("void f({written}) {{\n}}\n");
         let (out, diags, n) = dif::fix_source("main.dif", &src, false);
         assert_eq!((out.as_str(), n), (src.as_str(), 0), "{diags:?}");
@@ -356,7 +356,7 @@ fn an_array_is_fixed_when_the_literal_has_as_many_elements_as_the_length() {
         ("[0]int a = []", "[0]", "[]int"),
         ("?[2]int a = [1, 2]", "[2]", "[]int"),
         ("[2][]int a = [[1, 2], []]", "[2]", "[][]int"),
-        ("[2](int!str) a = [1, 2]", "[2]", "[](int!str)"),
+        ("[2](int|str) a = [1, 2]", "[2]", "[](int|str)"),
         (
             "[2]map[str]int a = [{\"a\": 1, \"b\": 2}, {}]",
             "[2]",
@@ -438,12 +438,12 @@ fn an_array_with_an_inner_or_second_length_is_not_fixed() {
 
 #[test]
 fn a_const_in_brackets_before_a_parenthesis_is_a_length() {
-    for declaration in ["[N](int!str) a = []", "[][N](int!str) a = []"] {
+    for declaration in ["[N](int|str) a = []", "[][N](int|str) a = []"] {
         let src = local(declaration) + "\nconst int N = 0\n";
-        array(&src, "[N]", "[](int!str)", false);
+        array(&src, "[N]", "[](int|str)", false);
     }
     // a type or an unknown name in brackets stays the list of another language
-    for declaration in ["[int](int!str) a = []", "[x](int!str) a = []"] {
+    for declaration in ["[int](int|str) a = []", "[x](int|str) a = []"] {
         let src = local(declaration) + "\nconst int N = 0\n";
         assert_eq!(dif::check_source(&src)[0].id, "R5.list_form", "{src}");
     }
@@ -456,11 +456,11 @@ fn a_const_in_brackets_before_a_parenthesis_is_a_length() {
 fn a_const_length_before_a_parenthesis_is_no_type_parameter_at_any_place() {
     for (_, template) in PLACES {
         let src =
-            template.replace("$T", "[N](int!str)").replace("$V", "[]") + "\nconst int N = 0\n";
-        array(&src, "[N]", "[](int!str)", false);
+            template.replace("$T", "[N](int|str)").replace("$V", "[]") + "\nconst int N = 0\n";
+        array(&src, "[N]", "[](int|str)", false);
     }
     // such a header must not turn `N` into a type for the rest of the file
-    let src = "[N](int!str) f() {\n\treturn []\n}\n\nvoid main() {\n\t[N]int b = []\n\tprint(\"{f()} {b}\")\n}\n\nconst int N = 0\n";
+    let src = "[N](int|str) f() {\n\treturn []\n}\n\nvoid main() {\n\t[N]int b = []\n\tprint(\"{f()} {b}\")\n}\n\nconst int N = 0\n";
     let ids: Vec<_> = dif::check_source(src).iter().map(|d| d.id).collect();
     assert_eq!(ids, ["R5.array_type", "R5.array_type"]);
 }
@@ -1211,9 +1211,9 @@ fn a_type_parameter_is_a_type_in_a_map_form() {
 fn a_suffix_behind_a_parenthesised_map_value_names_both_readings() {
     for (written, inner, outer) in [
         (
-            "map[str](int!Err)[]",
-            "map[str][](int!Err)",
-            "[]map[str](int!Err)",
+            "map[str](int|Err)[]",
+            "map[str][](int|Err)",
+            "[]map[str](int|Err)",
         ),
         (
             "map[str](int(int))[]",
@@ -1244,7 +1244,7 @@ fn a_suffix_behind_a_parenthesised_map_value_names_both_readings() {
 #[test]
 fn a_suffix_behind_parentheses_that_hold_no_bare_map_value_is_fixed() {
     for (written, fixed) in [
-        ("[](int!Err)[]", "[][](int!Err)"),
+        ("[](int|Err)[]", "[][](int|Err)"),
         ("[](map[str](int))[]", "[][]map[str]int"),
     ] {
         let src = format!(
@@ -1355,13 +1355,13 @@ fn a_call_of_an_element_declares_no_type_name() {
 
 #[test]
 fn an_element_type_in_parentheses_gets_no_second_pair() {
-    let src = local("[[](int!str)] a = [[1]]");
+    let src = local("[[](int|str)] a = [[1]]");
     let start = src.find("[[]").unwrap();
-    let written = "[[](int!str)]";
-    let want = diag(&src, "R5.list_form", start, LIST, "[][](int!str)").fix(
+    let written = "[[](int|str)]";
+    let want = diag(&src, "R5.list_form", start, LIST, "[][](int|str)").fix(
         start as u32,
         (start + written.len()) as u32,
-        "[][](int!str)",
+        "[][](int|str)",
     );
-    check(&src, want, &src.replace(written, "[][](int!str)"));
+    check(&src, want, &src.replace(written, "[][](int|str)"));
 }

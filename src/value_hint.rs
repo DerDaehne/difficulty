@@ -200,12 +200,12 @@ fn plain_value(ty: &str) -> Option<&'static str> {
     }
 }
 
-/// `T!E` itself, not one inside `[…]` or `(…)`.
+/// `T|E` itself, not one inside `[…]` or `(…)`.
 fn has_error_type(ty: &str) -> bool {
     let mut depth = 0i32;
     ty.chars().any(|c| {
         depth += i32::from(matches!(c, '(' | '['));
         depth -= i32::from(matches!(c, ')' | ']'));
-        c == '!' && depth == 0
+        c == '|' && depth == 0
     })
 }

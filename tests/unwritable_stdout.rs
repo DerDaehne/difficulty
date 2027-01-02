@@ -35,7 +35,7 @@ fn shell(dir: &Path, line: &str) -> (String, String, Option<i32>) {
 
 fn in_main(body: &str) -> String {
     format!(
-        "use std.io\nuse std.os\nuse std.process\nuse std.time\n\nvoid!str main() {{\n{body}\n}}\n"
+        "use std.io\nuse std.os\nuse std.process\nuse std.time\n\nvoid|str main() {{\n{body}\n}}\n"
     )
 }
 

@@ -1,7 +1,7 @@
 // expect: error[R12] 9:9
 enum E { Bad }
 
-int!E parse(int n) {
+int|E parse(int n) {
 	return n
 }
 

@@ -8,7 +8,7 @@ enum E {
 	B(str s)
 }
 
-int!E mk(int n) {
+int|E mk(int n) {
 	if n > 2: return err A(n)
 	return n
 }
@@ -18,13 +18,13 @@ int!E mk(int n) {
 	return xs
 }
 
-[]int!E seq(int n) {
+[]int|E seq(int n) {
 	[]int xs = []
 	for int i in range(n): xs = add(xs, try mk(i))
 	return xs
 }
 
-[]int!E seq2([]int xs, int n) {
+[]int|E seq2([]int xs, int n) {
 	xs = add(xs, try mk(n))
 	return xs
 }

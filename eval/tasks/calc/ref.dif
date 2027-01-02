@@ -23,12 +23,12 @@ rune Parser.peek(mut self) {
 	return self.chars[self.pos]
 }
 
-Expr!CalcErr Parser.fail(mut self) {
+Expr|CalcErr Parser.fail(mut self) {
 	_ = self.peek()
 	return err Syntax(self.pos + 1)
 }
 
-Expr!CalcErr Parser.number(mut self) {
+Expr|CalcErr Parser.number(mut self) {
 	int value = 0
 	while self.pos < self.chars.len() {
 		switch self.chars[self.pos].to_digit() {
@@ -41,7 +41,7 @@ Expr!CalcErr Parser.number(mut self) {
 	return Num(value)
 }
 
-Expr!CalcErr Parser.unary(mut self) {
+Expr|CalcErr Parser.unary(mut self) {
 	rune c = self.peek()
 	if c == '-' {
 		self.pos += 1
@@ -58,7 +58,7 @@ Expr!CalcErr Parser.unary(mut self) {
 	return self.fail()
 }
 
-Expr!CalcErr Parser.term(mut self) {
+Expr|CalcErr Parser.term(mut self) {
 	Expr left = try self.unary()
 	while true {
 		rune op = self.peek()
@@ -68,7 +68,7 @@ Expr!CalcErr Parser.term(mut self) {
 	}
 }
 
-Expr!CalcErr Parser.expr(mut self) {
+Expr|CalcErr Parser.expr(mut self) {
 	Expr left = try self.term()
 	while true {
 		rune op = self.peek()
@@ -78,14 +78,14 @@ Expr!CalcErr Parser.expr(mut self) {
 	}
 }
 
-Expr!CalcErr parse(str line) {
+Expr|CalcErr parse(str line) {
 	Parser p = Parser{chars: line.runes()}
 	Expr e = try p.expr()
 	if p.peek() != '\0': return err Syntax(p.pos + 1)
 	return e
 }
 
-int!CalcErr eval(Expr e) {
+int|CalcErr eval(Expr e) {
 	switch e {
 	case Num(value): return value
 	case Neg(operand): return -(try eval(operand))
@@ -103,14 +103,14 @@ int!CalcErr eval(Expr e) {
 	}
 }
 
-int!CalcErr calc(str line): eval(try parse(line))
+int|CalcErr calc(str line): eval(try parse(line))
 
 str message(CalcErr e): switch e {
 case Syntax(col): "error: syntax at {col}"
 case DivByZero: "error: division by zero"
 }
 
-void!io.IoErr main() {
+void|io.IoErr main() {
 	for str line in try io.lines() {
 		if line.trim().is_empty(): continue
 		switch calc(line) {

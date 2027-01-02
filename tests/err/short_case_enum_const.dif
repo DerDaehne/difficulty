@@ -4,7 +4,7 @@ enum E { A, B }
 
 const E X = E.B
 
-int!E half(int n): if n == 0: err A else: err B
+int|E half(int n): if n == 0: err A else: err B
 
 void main() {
 	switch half(0) {

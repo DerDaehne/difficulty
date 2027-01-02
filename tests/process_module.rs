@@ -23,18 +23,18 @@ use std.os
 use std.process
 use std.time
 
-str!io.IoErr own_signals() {
+str|io.IoErr own_signals() {
 	[]str lines = try io.read_lines("/proc/self/status")
 	return lines.filter(str line: line.starts_with("SigIgn") || line.starts_with("SigCgt")).join(" ")
 }
 
-str!io.IoErr own_input() {
+str|io.IoErr own_input() {
 	str text = ""
 	for str line in try io.lines(): text += line + "\n"
 	return text
 }
 
-void!io.IoErr main() {
+void|io.IoErr main() {
 	[]str args = os.args().slice(1)
 	switch os.args()[0] {
 	case "run":
@@ -55,7 +55,7 @@ void!io.IoErr main() {
 		process.Output both = process.Output{stdout: input, stderr: input}
 		print((process.output(args, input: input) ?? process.Output{stdout: "", stderr: ""}) == both)
 	case "file":
-		process.Output!process.Err result = process.output(args.slice(1), input: "in")
+		process.Output|process.Err result = process.output(args.slice(1), input: "in")
 		try io.write_file(args[0], "{result}")
 	case "nul": print(process.run(["printf", "a\0b"]))
 	case "none": print(process.run([]))
@@ -549,7 +549,7 @@ const int WAIT = 5s
 
 str text(): "b\na\n"
 
-void!sh.Err main() {
+void|sh.Err main() {
 	[]str args = ["sort"]
 	str input = "d\nc\n"
 	print(try sh.Command{args: ["sort", "-r"], input: text(), limit: WAIT}.run())

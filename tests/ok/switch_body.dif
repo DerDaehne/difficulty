@@ -24,7 +24,7 @@ default:
 	if all: self.lines = []
 }
 
-int!str area(Shape s): switch s {
+int|str area(Shape s): switch s {
 case Square(side): side * side
 case Rect(w, h): w * h
 case Dot: err "a dot has no area"

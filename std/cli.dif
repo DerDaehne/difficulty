@@ -29,7 +29,7 @@
 // void main() {
 // 	Options options = cli.options()
 // 	print(options.max_size) // 10
-// 	Options!cli.Err given = cli.parse(["a.txt", "--full-only", "--max-size=5"])
+// 	Options|cli.Err given = cli.parse(["a.txt", "--full-only", "--max-size=5"])
 // 	print(given) // ok(Options{files: ["a.txt"], full_only: true, max_size: 5})
 // }
 // ```
@@ -98,7 +98,7 @@ const int SHOWN = 60
 // The command line as the type of the place: `Options options = cli.options()`. `--help` shows the
 // help and ends the program; a wrong call is a message on stderr and exit code 2.
 pub T options[T]() {
-	T!Err read = parse(os.args())
+	T|Err read = parse(os.args())
 	switch read {
 	case ok found: return found
 	case err Help(text):
@@ -112,7 +112,7 @@ pub T options[T]() {
 }
 
 // The same for given arguments, and it ends nothing: for tests.
-pub T!Err parse[T]([]str args) {
+pub T|Err parse[T]([]str args) {
 	Line line = Line{program: program(), args}
 	return fill(mut line)
 }
@@ -125,12 +125,12 @@ case Wrong(message): message
 
 // The compiler writes the body of `fill` and `converted` for each type of a program
 // (`checker/cli.rs`).
-T!Err fill[T](mut Line line) {
+T|Err fill[T](mut Line line) {
 	try line.read()
 	return err Wrong("")
 }
 
-T!Err converted[T](Field field, str text): err field.wrong(text)
+T|Err converted[T](Field field, str text): err field.wrong(text)
 
 T never[T]() {
 	[]T nothing = []
@@ -145,18 +145,18 @@ void Line.describe(mut self, str about) {
 	if about != "": self.about = about
 }
 
-T!Err single[T](Field field, T before) {
+T|Err single[T](Field field, T before) {
 	if field.given.is_empty(): return before
 	return converted(field, field.given[0])
 }
 
-?T!Err optional[T](Field field, ?T before) {
+?T|Err optional[T](Field field, ?T before) {
 	if field.given.is_empty(): return before
 	T found = try converted(field, field.given[0])
 	return found
 }
 
-[]T!Err several[T](Field field, []T before) {
+[]T|Err several[T](Field field, []T before) {
 	if field.given.is_empty(): return before
 	[]T found = []
 	for str text in field.given: found.push(try converted(field, text))
@@ -181,14 +181,14 @@ str preset_list[T]([]str choices, []T before) {
 	return before.map(T item: preset(choices, "{item}")).join(", ")
 }
 
-int!Err Field.whole(str text, int low, int high) {
+int|Err Field.whole(str text, int low, int high) {
 	if !is_whole(text): return err self.wrong(text)
 	int number = try text.parse_int() or self.out_of_range(text, "{low}", "{high}")
 	if low <= number <= high: return number
 	return err self.out_of_range(text, "{low}", "{high}")
 }
 
-u64!Err Field.large(str text) {
+u64|Err Field.large(str text) {
 	if !is_whole(text): return err self.wrong(text)
 	u64 number = 0
 	for rune c in unsigned(text).runes() {
@@ -201,7 +201,7 @@ u64!Err Field.large(str text) {
 	return number
 }
 
-f64!Err Field.float(str text) {
+f64|Err Field.float(str text) {
 	f64 number = try text.parse_f64() or self.wrong(text)
 	if number - number != 0.0: return err self.wrong(text)
 	return number
@@ -218,7 +218,7 @@ str unsigned(str text): text.replace("-", "").replace("+", "")
 
 // ---- reading the line ----
 
-void!Err Line.read(mut self) {
+void|Err Line.read(mut self) {
 	if self.asks_for_help(): return err Help(self.help_text())
 	[]str values = []
 	int at = 0
@@ -247,7 +247,7 @@ bool Line.asks_for_help() {
 bool is_option(str arg): arg.len() > 1 && arg[0] == '-' && !('0' <= arg[1] <= '9' || arg[1] == '.')
 
 // Takes `--name` or `--name=value`; says how many of the arguments behind it belong to it.
-int!Err Line.take_option(mut self, str arg, []str behind) {
+int|Err Line.take_option(mut self, str arg, []str behind) {
 	[]str parts = arg.split_once("=") ?? [arg]
 	str name = parts[0]
 	int k = try self.find_option(name)
@@ -269,7 +269,7 @@ int!Err Line.take_option(mut self, str arg, []str behind) {
 	return 1
 }
 
-int!Err Line.find_option(str name) {
+int|Err Line.find_option(str name) {
 	for int k, Field field in self.fields: if field.option_names().contains(name): return k
 	[]str names = ["--help"]
 	for Field field in self.fields {
@@ -282,7 +282,7 @@ int!Err Line.find_option(str name) {
 	return err Wrong("there is no option {code(name)}; {way}")
 }
 
-void!Err Line.take_arguments(mut self, []str values) {
+void|Err Line.take_arguments(mut self, []str values) {
 	int next = 0
 	for int k, Field field in self.fields {
 		if field.is_option: continue
@@ -308,7 +308,7 @@ str Field.option(): "--" + self.name
 // ---- commands ----
 
 // Takes the command in front of the other arguments; the line is then about this command.
-str!Err Line.take_command(mut self) {
+str|Err Line.take_command(mut self) {
 	str name = self.args.first() ?? ""
 	if self.asks_for_help() && name.starts_with("-"): return err Help(self.help_text())
 	[]str names = self.commands.map(Command c: c.name)

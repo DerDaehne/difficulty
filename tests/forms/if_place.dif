@@ -18,15 +18,15 @@ struct Pair[A, B] {
 	return if c { 3 } else { none }
 }
 
-int!E res(int n) {
+int|E res(int n) {
 	return if n > 9 { err(E.Big(n)) } else if n < 0 { err(E.Neg) } else { n }
 }
 
-?int!E both(int n) {
+?int|E both(int n) {
 	return if n > 9 { err(E.Big(n)) } else if n < 0 { none } else { n }
 }
 
-void!E nothing(bool c) {
+void|E nothing(bool c) {
 	return if c { nothing(false) } else { err(E.Neg) }
 }
 
@@ -50,8 +50,8 @@ T larger[ordered T](T a, T b) {
 void places(bool c) {
 	?int a = if c { 3 } else { none }
 	?int b = if c { 3 } else { none }
-	int!E r = if c { 1 } else { err(E.Neg) }
-	?int!E q = if c { none } else { err(E.Neg) }
+	int|E r = if c { 1 } else { err(E.Neg) }
+	?int|E q = if c { none } else { err(E.Neg) }
 	print("{a} {b} {r} {q}")
 	[]int xs = if c { [] } else { [1] }
 	map[str]int m = if c { {} } else { {"a": 1} }
@@ -78,7 +78,7 @@ void equal(bool c) {
 	?int a = 3
 	u8 y = 4
 	[]int xs = []
-	int!E r = err(E.Neg)
+	int|E r = err(E.Neg)
 	print(a == if c { none } else { 3 })
 	print(if c { none } else { 3 } == a)
 	print(y != if c { 3 } else { 4 })

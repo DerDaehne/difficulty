@@ -8,7 +8,7 @@ struct File {
 
 void File.close(str why): print("close {self.name}: {why}")
 
-bool!str File.flush() {
+bool|str File.flush() {
 	defer print("flush {self.name} ends")
 	return err "full"
 }

@@ -1,8 +1,8 @@
 T id[T](T x): x
 
 void main() {
-	?(int!str) a = 1
-	?int!str b = 2
+	?(int|str) a = 1
+	?int|str b = 2
 	print(id(a))
 	print(id(b))
 }

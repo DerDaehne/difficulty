@@ -35,7 +35,7 @@ enum Inner {
 }
 
 pub str own() {
-	Own!json.Err o = json.decode("\{\"key\":\"k\",\"more\":[\"A\",\{\"B\":\{\"mark\":\"ß\",\"start\":\"s\"\}\}]\}")
+	Own|json.Err o = json.decode("\{\"key\":\"k\",\"more\":[\"A\",\{\"B\":\{\"mark\":\"ß\",\"start\":\"s\"\}\}]\}")
 	switch o {
 	case ok v:
 		bool same = v == (Own{key: "k", more: [A, B("s", 'ß')]})

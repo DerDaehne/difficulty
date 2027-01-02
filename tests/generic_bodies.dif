@@ -2,14 +2,14 @@
 // knows nothing about `T`, so the output may differ only in the text of `x` and `y`.
 
 enum En[T] {
-	V(int!T v)
+	V(int|T v)
 	W(?T w)
-	R(T!str r)
+	R(T|str r)
 }
 
 struct Box[T] {
 	?T v
-	T!str r
+	T|str r
 }
 
 struct Defaults[T] {
@@ -20,16 +20,16 @@ struct Defaults[T] {
 
 ?U opt[U](?U y): y
 
-U!str res[U](U!str y): y
+U|str res[U](U|str y): y
 
-int!U failing[U](int!U y): y
+int|U failing[U](int|U y): y
 
 ?U never[U](?U y) {
 	print(y)
 	return none
 }
 
-U!str failed[U](U!str y) {
+U|str failed[U](U|str y) {
 	print(y)
 	return err "new"
 }
@@ -57,7 +57,7 @@ void list_and_optional[U]([]U a, ?U b) {
 
 map[int]?U mapped[U](?U a): {1: a}
 
-int!U swapped[U](?U y): switch y {
+int|U swapped[U](?U y): switch y {
 case some v: err v
 case none: 0
 }
@@ -74,7 +74,7 @@ void without_place[T](T x, T y) {
 	print(opt(x))
 	print("{opt(y)} {res(y)}")
 	print(res(x))
-	int!T bad = err y
+	int|T bad = err y
 	print(failing(bad))
 	print(count(x) + count(y))
 	print(swapped(y))
@@ -94,7 +94,7 @@ void without_place[T](T x, T y) {
 
 ?T returned[T](T x): never(x)
 
-T!str returned_error[T](T x): failed(x)
+T|str returned_error[T](T x): failed(x)
 
 void with_place[T](T x, T y) {
 	print("with_place")
@@ -104,11 +104,11 @@ void with_place[T](T x, T y) {
 	print(o)
 	o = opt(y)
 	print(o)
-	T!str r = failed(y)
+	T|str r = failed(y)
 	print(r)
 	r = res(y)
 	print(r)
-	int!T s = swapped(y)
+	int|T s = swapped(y)
 	print(s)
 	Box[T] b = Box{v: never(y), r: failed(x)}
 	print(b)
@@ -151,7 +151,7 @@ void variants[T](T x, T y) {
 	print(e == W(none))
 	En[T](?T) make = En.W
 	print(make(y))
-	En[T](T!str) make_result = En.R
+	En[T](T|str) make_result = En.R
 	print(make_result(y))
 	Defaults[T] d = Defaults{n: 2}
 	print(d)
@@ -171,12 +171,12 @@ void variants[T](T x, T y) {
 
 ?C level_three[C](C c): level_two(c)
 
-B!str result_two[B](B b) {
+B|str result_two[B](B b) {
 	print(res(b))
 	return failed(b)
 }
 
-C!str result_three[C](C c): result_two(c)
+C|str result_three[C](C c): result_two(c)
 
 void levels[T](T x, T y) {
 	print("levels")
@@ -221,7 +221,7 @@ void recursion[T](T x, T y) {
 
 struct Slot[A, B] {
 	?A a
-	B!str b
+	B|str b
 }
 
 ?A Slot[A, B].get(): opt(self.a)
@@ -247,7 +247,7 @@ void methods[T](T x, T y) {
 	print(s.turned(y))
 	s.set(x)
 	print(s)
-	Slot[?T, T!str] nested = Slot{a: opt(y), b: res(y)}
+	Slot[?T, T|str] nested = Slot{a: opt(y), b: res(y)}
 	print(nested.get())
 	print(nested.wrap(y))
 }
@@ -258,7 +258,7 @@ void function_values[T](T x, T y) {
 	print("function_values")
 	?T(?T) f = opt
 	print(f(y))
-	T!str(T!str) g = res
+	T|str(T|str) g = res
 	print(g(y))
 	?T([]?T) h = first_of
 	print(h([y]))

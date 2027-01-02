@@ -47,7 +47,7 @@ impl PatParser<'_> {
         if opt {
             t = Pat::Opt(Box::new(t));
         }
-        if self.eat('!') {
+        if self.eat('|') {
             let e = self.base();
             t = Pat::Res(Box::new(t), Box::new(e));
         }
@@ -218,7 +218,7 @@ struct Shape<'s> {
     tried: Option<String>,
 }
 
-/// The `T` of the written type `?T` or `T!E`, as a declaration writes it.
+/// The `T` of the written type `?T` or `T|E`, as a declaration writes it.
 fn opened_text(text: &str) -> &str {
     let mut parser = PatParser {
         s: text,
@@ -229,8 +229,8 @@ fn opened_text(text: &str) -> &str {
     parser.base();
     let value = &text[..text.len() - parser.s.len()];
     let value = match value.strip_prefix('?') {
-        // `?T!E` is `(?T)!E`
-        Some(inner) if optional && !parser.eat('!') => inner,
+        // `?T|E` is `(?T)|E`
+        Some(inner) if optional && !parser.eat('|') => inner,
         _ => value,
     };
     let inner = value.strip_prefix('(').and_then(|v| v.strip_suffix(')'));
@@ -498,7 +498,7 @@ impl<'a> Checker<'a> {
                     Ty::Opt(_) => format!("({})", self.tk(e)),
                     _ => self.tk_elem(e),
                 };
-                format!("{}!{error}", self.tk_elem(v))
+                format!("{}|{error}", self.tk_elem(v))
             }
             Ty::List(i) => format!("[]{}", self.tk_elem(self.lists[i as usize])),
             Ty::Map(i) => {
@@ -549,7 +549,7 @@ impl<'a> Checker<'a> {
         Some(args)
     }
 
-    /// The `void` or `void!E` that makes `t` a type no text could name (R2): anywhere but as the
+    /// The `void` or `void|E` that makes `t` a type no text could name (R2): anywhere but as the
     /// return type of a function type.
     fn void_result_in(&self, t: Ty) -> Option<Ty> {
         match t {
@@ -572,7 +572,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `void`, `void!E` or `T!void`.
+    /// `void`, `void|E` or `T|void`.
     fn names_void(&self, t: Ty) -> bool {
         match t {
             Ty::Res(i) => {
@@ -583,7 +583,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Reports the first type parameter of `generic` that would hold `void` or `void!E`.
+    /// Reports the first type parameter of `generic` that would hold `void` or `void|E`.
     fn void_type_arg(&mut self, generic: &str, tparams: &[TParam], tys: &[Ty], pos: Pos) -> bool {
         let mut args = tparams.iter().zip(tys);
         let Some((p, t, result)) =
@@ -982,7 +982,7 @@ impl<'a> Checker<'a> {
                 }
                 _ => Ok(()),
             },
-            // a `T` fits `?T` and `T!E` (R31)
+            // a `T` fits `?T` and `T|E` (R31)
             Pat::Opt(q) => match t {
                 Ty::Opt(i) => self.unify(q, self.opts[i as usize], from, binds),
                 t => self.unify(q, t, from, binds),

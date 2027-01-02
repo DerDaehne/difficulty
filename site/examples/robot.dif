@@ -7,7 +7,7 @@ struct Robot {
 	int x = 0
 }
 
-void!MoveErr Robot.walk(mut self, int steps) {
+void|MoveErr Robot.walk(mut self, int steps) {
 	if steps > self.battery: return err LowBattery(steps, self.battery)
 	self.x += steps
 	self.battery -= steps

@@ -25,7 +25,7 @@ const LOSING: &[(&str, &str)] = &[
     ("R10.pattern_type", "void main() {\n\t?str o = some(\"a\")\n\tswitch o {\n\tcase some(int // keep\n\tn):\n\t\tprint(n)\n\tcase none:\n\t\tprint(0)\n\t}\n}\n"),
     ("R27.type_arg_inferred", "T id[T](T x) {\n\treturn x\n}\n\nvoid main() {\n\tprint(id[int // keep\n\t](1))\n}\n"),
     ("R27.constraint_every_type", "bool f[equal // keep\nT](T x) {\n\treturn x == x\n}\n\nvoid main() {\n\tprint(f(1))\n}\n"),
-    ("R12.or_err_bind", "enum F {\n\tBad\n}\n\nint!str g() {\n\treturn err(\"no\")\n}\n\nint!F h() {\n\tint v = try g() or err(str e): F.Bad(e // keep\n\t)\n\treturn ok(v)\n}\n\nvoid main() {\n\tprint(h().is_ok())\n}\n"),
+    ("R12.or_err_bind", "enum F {\n\tBad\n}\n\nint|str g() {\n\treturn err(\"no\")\n}\n\nint|F h() {\n\tint v = try g() or err(str e): F.Bad(e // keep\n\t)\n\treturn ok(v)\n}\n\nvoid main() {\n\tprint(h().is_ok())\n}\n"),
 ];
 
 /// Forms whose fix keeps the comment, and `//` inside a string, which is none.

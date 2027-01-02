@@ -17,12 +17,12 @@ enum Bad {
 
 ?int pick(bool c): if c: 3 else: none
 ?str word(bool c): if c: "ab" else: none
-int!Bad odd(int n) {
+int|Bad odd(int n) {
 	if n % 2 == 1: return err Odd
 	return n
 }
 
-str!str text(bool c) {
+str|str text(bool c) {
 	if c: return "x{c}"
 	return err "x{c}"
 }

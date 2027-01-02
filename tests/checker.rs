@@ -218,10 +218,10 @@ fn main_r1() {
     assert_eq!(m("void f() {\n}\n").as_deref(), Some("no `main` function"));
     assert_eq!(
         m("int main() {\n    return 0\n}\n").as_deref(),
-        Some("`main` returns int, but must return void or void!E")
+        Some("`main` returns int, but must return void or void|E")
     );
     assert_eq!(m("void main() {\n}\n"), None);
-    assert_eq!(m("enum E { A }\nvoid!E main() {\n}\n"), None);
+    assert_eq!(m("enum E { A }\nvoid|E main() {\n}\n"), None);
     assert_eq!(
         m("void main(int n) {\n}\n").as_deref(),
         Some("`main` takes no parameters")
@@ -247,7 +247,7 @@ fn ten_thousand_lines_are_fast() {
 fn short_literals_inside_each_other_are_fast() {
     let calls = format!("{}leaf(){}", "run((): ".repeat(40), ")".repeat(40));
     let src = format!(
-        "enum E {{ A }}\n\nvoid!E run(void!E() f): f()\n\nvoid!E leaf(): err A\n\nvoid!E go(): {calls}\n\nvoid main() {{\n    print(go())\n    _ = {calls}\n}}\n"
+        "enum E {{ A }}\n\nvoid|E run(void|E() f): f()\n\nvoid|E leaf(): err A\n\nvoid|E go(): {calls}\n\nvoid main() {{\n    print(go())\n    _ = {calls}\n}}\n"
     );
     let t = std::time::Instant::now();
     clean(&src);
@@ -319,7 +319,7 @@ fn a_replaced_change_of_a_mut_parameter_is_not_called_a_copy() {
 /// copy, and not if nothing takes them.
 #[test]
 fn a_change_by_a_call_is_lost_only_if_nothing_uses_the_call() {
-    let head = "struct P {\n\tint x = 0\n}\n\nint P.next(mut self) {\n\tself.x += 1\n\treturn self.x\n}\n\nvoid!str P.step(mut self): self.x += 1\n\nint take(mut P p): p.next()\n\nvoid both(mut P p, mut P q) {\n\tp.x += 1\n\tq.x += 1\n}\n\n";
+    let head = "struct P {\n\tint x = 0\n}\n\nint P.next(mut self) {\n\tself.x += 1\n\treturn self.x\n}\n\nvoid|str P.step(mut self): self.x += 1\n\nint take(mut P p): p.next()\n\nvoid both(mut P p, mut P q) {\n\tp.x += 1\n\tq.x += 1\n}\n\n";
     let two = "P p = P{}\n\tP q = P{}\n\tboth(mut p, mut q)";
     for used in [
         "P p = P{}\n\tprint(p.next())".to_string(),

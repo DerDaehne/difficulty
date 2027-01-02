@@ -1,4 +1,4 @@
-//! The hints where a value may be missing (`?T`, `T!E`) or two `rune` are calculated.
+//! The hints where a value may be missing (`?T`, `T|E`) or two `rune` are calculated.
 //! Every suggestion a hint makes is written back into the program, built and run.
 
 mod dif_command;
@@ -69,8 +69,8 @@ const TYPES: [(&str, &str, &str, &str); 5] = [
     ("?int", "int", "2", "1"),
     ("?bool", "bool", "true", "true"),
     ("?str", "str", "\"a\"", "\"s\""),
-    ("int!str", "int", "2", "1"),
-    ("bool!str", "bool", "true", "true"),
+    ("int|str", "int", "2", "1"),
+    ("bool|str", "bool", "true", "true"),
 ];
 
 const CONTEXTS: [&str; 9] = [
@@ -258,8 +258,8 @@ fn wrapped(context: &str, ty: &str, value: &str, body: &str, n: usize) -> (Strin
     };
     match context {
         "optional" => returns("?f64"),
-        "same error" => returns("f64!str"),
-        "other error" => returns("f64!Bad"),
+        "same error" => returns("f64|str"),
+        "other error" => returns("f64|Bad"),
         "plain" => returns("f64"),
         "void" => {
             let body = indent(body, 1);
@@ -277,7 +277,7 @@ fn wrapped(context: &str, ty: &str, value: &str, body: &str, n: usize) -> (Strin
             call,
         ),
         _ => (
-            literal("void", "f64!str", "\t\treturn 0.5\n", "_ = g()", ""),
+            literal("void", "f64|str", "\t\treturn 0.5\n", "_ = g()", ""),
             call,
         ),
     }
@@ -434,7 +434,7 @@ impl Matrix {
             cell.program(text, operand, n)
         } else {
             assert_eq!(hint, "store it in a variable first, then \"{name}\"", "{f}");
-            let t = cell.ty.trim_start_matches('?').split('!').next().unwrap();
+            let t = cell.ty.trim_start_matches('?').split('|').next().unwrap();
             let cell = Cell {
                 before: format!("{t} name = "),
                 after: "\nstr v = \"{name}\"\n_ = v".into(),
@@ -500,10 +500,10 @@ fn test_every_form_a_hint_offers_compiles_and_runs() {
 
 // ---- conditions ----
 
-/// `body` uses a `?bool` `b`, an `?int` `x` and a `bool!str` `r`: its hints.
+/// `body` uses a `?bool` `b`, an `?int` `x` and a `bool|str` `r`: its hints.
 fn conditions(body: &str) -> Vec<(&'static str, String)> {
     let src = format!(
-        "bool!str r() {{\n\treturn true\n}}\n\nint!str n() {{\n\treturn 1\n}}\n\nvoid main() {{\n\t?bool b = none\n\t?int x = 1\n\t{body}\n}}\n"
+        "bool|str r() {{\n\treturn true\n}}\n\nint|str n() {{\n\treturn 1\n}}\n\nvoid main() {{\n\t?bool b = none\n\t?int x = 1\n\t{body}\n}}\n"
     );
     let hint = |d: Diag| (d.id, d.hint.unwrap_or_default());
     check_source(&src).into_iter().map(hint).collect()
@@ -550,12 +550,12 @@ fn test_conditions_name_the_form_that_works_for_their_type() {
         (
             "if n() {\n\t}",
             cond,
-            "use switch: an int!str has the cases ok(n) and err(e)".into(),
+            "use switch: an int|str has the cases ok(n) and err(e)".into(),
         ),
         (
             "bool y = !n()\n\t_ = y",
             op,
-            "use switch: an int!str has the cases ok(n) and err(e)".into(),
+            "use switch: an int|str has the cases ok(n) and err(e)".into(),
         ),
     ];
     for (body, id, hint) in cases {
@@ -566,14 +566,14 @@ fn test_conditions_name_the_form_that_works_for_their_type() {
 #[test]
 fn test_the_forms_of_a_condition_hint_run() {
     prints(
-        "bool!str r() {\n\treturn err(\"no\")\n}\n\nvoid main() {\n\t?bool b = none\n\t?int x = 1\n\tprint(b ?? false)\n\tprint(!(b ?? false))\n\tprint(true && (b ?? false))\n\tprint(x != none)\n\tprint(x == none)\n\tprint(r() ?? false)\n\tprint(!(r() ?? false))\n}\n",
+        "bool|str r() {\n\treturn err(\"no\")\n}\n\nvoid main() {\n\t?bool b = none\n\t?int x = 1\n\tprint(b ?? false)\n\tprint(!(b ?? false))\n\tprint(true && (b ?? false))\n\tprint(x != none)\n\tprint(x == none)\n\tprint(r() ?? false)\n\tprint(!(r() ?? false))\n}\n",
         "false\ntrue\nfalse\ntrue\nfalse\nfalse\ntrue\n",
     );
 }
 
 #[test]
 fn test_a_result_without_a_value_in_a_condition_gets_no_hint() {
-    let src = "void!str f() {\n}\n\nvoid main() {\n\tif f() {\n\t}\n}\n";
+    let src = "void|str f() {\n}\n\nvoid main() {\n\tif f() {\n\t}\n}\n";
     assert_eq!(told(src), [("R9.condition", 5, 5, None)]);
 }
 
@@ -781,7 +781,7 @@ fn test_loop_variables_and_mut_arguments_get_no_fallback() {
     let src =
         "use std.io\n\nvoid main() {\n\tfor str line in io.lines() {\n\t\tprint(line)\n\t}\n}\n";
     let hints: Vec<_> = told(src).into_iter().map(|d| d.3).collect();
-    let body = "for str!io.IoErr line in io.lines(), and in its body line ?? … or switch line";
+    let body = "for str|io.IoErr line in io.lines(), and in its body line ?? … or switch line";
     assert_eq!(hints, [Some(body.into())]);
     let src = "void main() {\n\t?int x = 1\n\tset(mut x)\n\tprint(x)\n}\n\nvoid set(mut int v) {\n\tv = 2\n}\n";
     assert_eq!(told(src), [("R8.type_mismatch", 3, 10, None)]);
@@ -796,9 +796,9 @@ fn summing(head: &str, each: &str, body: &str) -> String {
     };
     format!(
         "enum E {{ Bad }}\n\nenum F {{ Far }}\n\n\
-         [](int!E) results(): [1, err Bad, 3]\n\n\
+         [](int|E) results(): [1, err Bad, 3]\n\n\
          []?int optionals(): [1, none, 3]\n\n\
-         ?[](int!E) layers(): results()\n\n\
+         ?[](int|E) layers(): results()\n\n\
          {head} {{\n\tint sum = 0\n\t{each} {{\n\t\t{body}\n\t}}\n\tprint(sum)\n{end}}}\n"
     )
 }
@@ -806,10 +806,10 @@ fn summing(head: &str, each: &str, body: &str) -> String {
 /// The hint of a loop over elements that may be missing, written into the program.
 #[test]
 fn test_the_hint_of_a_loop_compiles_in_every_function() {
-    let result = "for int!E n in results(), and in its body n ?? … or switch n";
+    let result = "for int|E n in results(), and in its body n ?? … or switch n";
     let optional = "for ?int n in optionals(), and in its body n ?? … or switch n";
-    let indexed = "for int i, int!E n in results(), and in its body n ?? … or switch n";
-    let layer = "for int!E n in try layers(), and in its body n ?? … or switch n";
+    let indexed = "for int i, int|E n in results(), and in its body n ?? … or switch n";
+    let layer = "for int|E n in try layers(), and in its body n ?? … or switch n";
     let cases = [
         ("void main()", "for int n in results()", result),
         ("void main()", "for int n in optionals()", optional),
@@ -822,17 +822,17 @@ fn test_the_hint_of_a_loop_compiles_in_every_function() {
         ),
         ("?int f()", "for int n in try layers()", layer),
         (
-            "int!E f()",
+            "int|E f()",
             "for int n in results()",
             "for int n in try results()",
         ),
         (
-            "int!F f()",
+            "int|F f()",
             "for int n in results()",
             "for int n in try results() or …",
         ),
         (
-            "int!E f()",
+            "int|E f()",
             "for int n in optionals()",
             "for int n in try optionals() or …",
         ),
@@ -873,11 +873,11 @@ fn test_the_hint_of_a_loop_compiles_in_every_function() {
     }
 }
 
-// ---- a `T!E` where a `?T` is expected, `== none`, `some` of a `?T` ----
+// ---- a `T|E` where a `?T` is expected, `== none`, `some` of a `?T` ----
 
-/// `use` in a function of the given return type, or in a `test`, with `int!str f()`.
+/// `use` in a function of the given return type, or in a `test`, with `int|str f()`.
 fn with_result(head: &str, statements: &str) -> String {
-    format!("int!str f() {{\n\treturn 2\n}}\n\nvoid g(?int x) {{\n\tprint(x)\n}}\n\n{head} {{\n\t{statements}\n}}\n")
+    format!("int|str f() {{\n\treturn 2\n}}\n\nvoid g(?int x) {{\n\tprint(x)\n}}\n\n{head} {{\n\t{statements}\n}}\n")
 }
 
 /// The one diagnostic of `src`: id, line, column and hint.
@@ -898,13 +898,13 @@ fn test_a_result_at_an_optional_place_names_try_only_where_it_is_valid() {
         ("void main()", "g(f())", 4, without),
         ("?int h()", "return f()", 9, without),
         (
-            "int!str h()",
+            "int|str h()",
             "?int x = f()\n\tprint(x)\n\treturn 1",
             11,
             plain,
         ),
-        ("void!str h()", "g(f())", 4, plain),
-        ("void!int h()", "g(f())", 4, other),
+        ("void|str h()", "g(f())", 4, plain),
+        ("void|int h()", "g(f())", 4, other),
         ("test \"t\"", "g(f())", 4, plain),
     ];
     for (head, statements, col, hint) in cases {
@@ -918,7 +918,7 @@ fn test_a_result_at_an_optional_place_names_try_only_where_it_is_valid() {
     }
     let literal = with_result(
         "void main()",
-        "void!str() w = () {\n\t\t?int x = f()\n\t\tprint(x)\n\t}\n\tprint(w())",
+        "void|str() w = () {\n\t\t?int x = f()\n\t\tprint(x)\n\t}\n\tprint(w())",
     );
     assert_eq!(single(&literal).3.as_deref(), Some(plain), "{literal}");
 }
@@ -930,14 +930,14 @@ fn test_the_forms_of_a_result_at_an_optional_place_run() {
         &with_result("void main()", ok),
         "some(2)\nsome(2)\nsome(2)\n",
     );
-    let tried = "int!str h() {\n\t?int x = try f()\n\tg(try f())\n\tprint(x)\n\treturn 1\n}\n\nvoid!int i() {\n\tg(try f() or 3)\n}\n\nvoid main() {\n\tprint(h())\n\tprint(i())\n}";
+    let tried = "int|str h() {\n\t?int x = try f()\n\tg(try f())\n\tprint(x)\n\treturn 1\n}\n\nvoid|int i() {\n\tg(try f() or 3)\n}\n\nvoid main() {\n\tprint(h())\n\tprint(i())\n}";
     let src = format!("{}{tried}\n", with_result("?int j()", "return f() ?? 0"));
     prints(&src, "some(2)\nsome(2)\nok(1)\nsome(2)\nok\n");
 }
 
 #[test]
 fn test_an_optional_result_at_an_optional_place_takes_the_same_hint() {
-    let src = "?int!str f() {\n\treturn 2\n}\n\nvoid main() {\n\t?int x = f()\n\tprint(x)\n\tprint(f() == none)\n}\n";
+    let src = "?int|str f() {\n\treturn 2\n}\n\nvoid main() {\n\t?int x = f()\n\tprint(x)\n\tprint(f() == none)\n}\n";
     let hint = "a value may be missing: f() ?? …, or switch";
     assert_eq!(single(src), ("R8.type_mismatch", 6, 11, Some(hint.into())));
     prints(&src.replace("= f()", "= f() ?? none"), "some(2)\nfalse\n");
@@ -947,9 +947,9 @@ fn test_an_optional_result_at_an_optional_place_takes_the_same_hint() {
 fn test_a_result_whose_value_does_not_fit_the_optional_gets_no_hint() {
     let src = with_result("void main()", "?str x = f()\n\tprint(x)");
     assert_eq!(single(&src), ("R8.type_mismatch", 10, 11, None));
-    let void = "void!str w() {\n}\n\nvoid main() {\n\t?int x = w()\n\tprint(x)\n}\n";
+    let void = "void|str w() {\n}\n\nvoid main() {\n\t?int x = w()\n\tprint(x)\n}\n";
     assert_eq!(single(void), ("R8.type_mismatch", 5, 11, None));
-    let none = "void!str w() {\n}\n\nvoid main() {\n\tprint(w() == none)\n}\n";
+    let none = "void|str w() {\n}\n\nvoid main() {\n\tprint(w() == none)\n}\n";
     assert_eq!(single(none), ("R8.type_mismatch", 5, 15, None));
 }
 
@@ -957,7 +957,7 @@ fn test_a_result_whose_value_does_not_fit_the_optional_gets_no_hint() {
 fn test_comparing_a_result_with_none_names_the_switch() {
     for (compared, col) in [("f() == none", 15), ("f() != none", 15), ("none == f()", 8)] {
         let src = with_result("void main()", &format!("print({compared})"));
-        let hint = "use switch: an int!str has the cases ok(n) and err(e)";
+        let hint = "use switch: an int|str has the cases ok(n) and err(e)";
         let want = ("R8.type_mismatch", 10, col, Some(hint.into()));
         assert_eq!(single(&src), want, "{src}");
     }

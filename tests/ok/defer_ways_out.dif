@@ -11,7 +11,7 @@ int shown(str s, int n) {
 	return n
 }
 
-int!Err positive(int n) {
+int|Err positive(int n) {
 	defer say("positive {n} ends")
 	if n < 0: return err Low(n)
 	return n
@@ -86,20 +86,20 @@ int value_first() {
 	return shown("value", n)
 }
 
-int!Err tries(int n) {
+int|Err tries(int n) {
 	defer say("tries ends")
 	int a = shown("sum", try positive(1) + try positive(n))
 	defer say("not after a failure")
 	return a
 }
 
-int!Err tries_or(int n) {
+int|Err tries_or(int n) {
 	defer say("tries_or ends")
 	int a = try positive(n) or Deep
 	return a
 }
 
-int!Err tries_or_value(int n) {
+int|Err tries_or_value(int n) {
 	defer say("tries_or_value ends")
 	int a = try positive(n) or Low(shown("error first", 7))
 	return a
@@ -110,7 +110,7 @@ int!Err tries_or_value(int n) {
 	return try half(n)
 }
 
-int!Err sum([](int!Err) xs) {
+int|Err sum([](int|Err) xs) {
 	int s = 0
 	defer say("sum ends")
 	for int x in try xs {
@@ -135,7 +135,7 @@ int choice(int n) {
 	return v
 }
 
-int!Err argument(int n) {
+int|Err argument(int n) {
 	defer say("argument {try positive(n)}")
 	say("the argument was fine")
 	return n

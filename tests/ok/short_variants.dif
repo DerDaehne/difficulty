@@ -38,18 +38,18 @@ case Named: -1
 case Dot: 0
 }
 
-int!ReadErr parse(int n) {
+int|ReadErr parse(int n) {
 	if n < 0: return err BadLine(-n)
 	if n == 0: return err Empty
 	return n
 }
 
-int!AppErr load(int n) {
+int|AppErr load(int n) {
 	if n == 7: return err Closed
 	return try parse(n) or Read
 }
 
-int!AppErr strict(int n): try parse(n) or Closed
+int|AppErr strict(int n): try parse(n) or Closed
 
 ?Shape pick(int n) {
 	if n == 1: return Dot

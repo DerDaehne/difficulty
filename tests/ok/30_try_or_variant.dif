@@ -10,33 +10,33 @@ enum OrderErr {
 	Text(str msg)
 }
 
-int!ParseErr parse(str raw) {
+int|ParseErr parse(str raw) {
 	if raw == "": return err Empty
 	if raw == "x": return err Bad("x{raw}")
 	return raw.len()
 }
 
-str!str shout(str s) {
+str|str shout(str s) {
 	if s == "": return err "empty text"
 	return s
 }
 
-int!OrderErr amount(str raw) {
+int|OrderErr amount(str raw) {
 	int n = try parse(raw) or BadAmount
 	return n * 10
 }
 
-int!OrderErr short(str raw) {
+int|OrderErr short(str raw) {
 	int n = try parse(raw) or Wrapped
 	return n * 10
 }
 
-str!OrderErr loud(str s): switch shout(s) {
+str|OrderErr loud(str s): switch shout(s) {
 case ok t: "{t}!"
 case err m: err Text("loud: {m}")
 }
 
-int!OrderErr maybe(?int o) {
+int|OrderErr maybe(?int o) {
 	int n = try o or Text("none")
 	return n
 }

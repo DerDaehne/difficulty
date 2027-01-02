@@ -23,7 +23,7 @@ case Circle(r):
 case Dot: 0
 }
 
-int!str checked(int n) {
+int|str checked(int n) {
 	if n < 0: return err "below"
 	return n
 }

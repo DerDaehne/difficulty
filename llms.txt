@@ -17,7 +17,7 @@ dif build main.dif -o prog # native (needs cc, gcc, clang or $CC)
 dif test [path] [filter] [--all] [--json] # see part 2b
 ```
 
-Exit codes: 0 ok, 1 diagnostics (or an error from `void!E main`), 2 usage error, no C compiler, a
+Exit codes: 0 ok, 1 diagnostics (or an error from `void|E main`), 2 usage error, no C compiler, a
 panic, 3 a bug in dif (generated C rejected).
 `main.dif:3:11: error[R9]: condition is int, not bool` plus `hint: …`: fix the first, rerun.
 
@@ -42,7 +42,7 @@ void main() {
 ```
 
 - A program is functions and `const`s in any order, no statements or variables outside;
-  it starts in `void main()`; `try` there needs `void!E main()` (`std.io`: `void!io.IoErr main()`).
+  it starts in `void main()`; `try` there needs `void|E main()` (`std.io`: `void|io.IoErr main()`).
 
 ## Rules of part 1
 
@@ -206,12 +206,12 @@ enum AgeErr {
 	return n / 2
 }
 
-int!AgeErr check_age(int n) {
+int|AgeErr check_age(int n) {
 	if n < 0: return err Negative
 	return n
 }
 
-int!AgeErr double_age(int n): try check_age(n) * 2
+int|AgeErr double_age(int n): try check_age(n) * 2
 
 void main() {
 	print(half(8))
@@ -226,12 +226,12 @@ void main() {
 
 Output: `some(4)`, `-1`, `err(AgeErr.Negative)`, `ok 8`
 
-- **Types (R12).** `?T` is a `T` or `none`; `T!E` is a `T` or an error `E` (any type);
-  `void!E` is nothing or an error. A type has at most one `?` and one `!E`.
+- **Types (R12).** `?T` is a `T` or `none`; `T|E` is a `T` or an error `E` (any type);
+  `void|E` is nothing or an error. A type has at most one `?` and one `|E`.
   Success is plain: `return n`; failure is
   `return none` or `return err Negative`; `err x` binds like `try`. `none`, `err e` take their type from
   the place they stand in (declaration, argument, `return`, the other side of `==`); alone
-  it is R12. `x == 3`: has a value, and it is 3; also for `T!E`. `some x` and `ok x`
+  it is R12. `x == 3`: has a value, and it is 3; also for `T|E`. `some x` and `ok x`
   are only patterns.
 - `?T` has no `err`; before maths on a `?int`: `try`, `??` or `switch`.
 - **`try x`** (functions and tests only): the value of `x`, or the function returns at
@@ -240,13 +240,13 @@ Output: `some(4)`, `-1`, `err(AgeErr.Negative)`, `ok 8`
   holds exactly the cause (`try read() or Io`; not for `?T`). Anything else with
   the error: `switch`. Another error type needs `or` (R12).
   `try` binds like a sign: `try f(a) + try f(b)`; alone: `try f()`.
-- **`a ?? b`**: `a` if it has a value, else `b` (evaluated only then); `a` is `?T` or `T!E`.
-- **`switch` (R10)** over `T!E`: `case ok n:` and `case err e:`; over `?T`:
-  `case some n:` and `case none:`; `case ok:` for `void!E`; `_` skips the
+- **`a ?? b`**: `a` if it has a value, else `b` (evaluated only then); `a` is `?T` or `T|E`.
+- **`switch` (R10)** over `T|E`: `case ok n:` and `case err e:`; over `?T`:
+  `case some n:` and `case none:`; `case ok:` for `void|E`; `_` skips the
   value; both forms or a `default` are needed. A pattern looks inside: `case err NoSeat(n):`;
   then all variants or a last `case err e:`.
-- **Text (R28)** is `some(4)`, `none`, `ok(30)`, `err(AgeErr.Negative)`, `ok` for `void!E`.
-- **`void!E main()`**: an error ends the program with `error: <text>` on stderr, exit code 1 (a panic: 2).
+- **Text (R28)** is `some(4)`, `none`, `ok(30)`, `err(AgeErr.Negative)`, `ok` for `void|E`.
+- **`void|E main()`**: an error ends the program with `error: <text>` on stderr, exit code 1 (a panic: 2).
   The text: `e.text()` if `E` has `str E.text()` (`io.IoErr`, `process.Err`, `json.Err`, `csv.Err` do), else as `print` shows it.
 
 ```dif fails "HallErr.NoSeat(7)"
@@ -254,12 +254,12 @@ enum HallErr {
 	NoSeat(int n)
 }
 
-void!HallErr book(int n) {
+void|HallErr book(int n) {
 	if n > 5: return err NoSeat(n)
 	print("booked {n}")
 }
 
-void!HallErr main() {
+void|HallErr main() {
 	try book(3)
 	try book(7)
 	print("not reached")
@@ -310,7 +310,7 @@ f64 mean([]int xs) {
 	return f64(sum) / f64(xs.len())
 }
 
-void!io.IoErr main() {
+void|io.IoErr main() {
 	[]int xs = [3, 1, 2]
 	xs.push(4)
 	xs.sort()
@@ -350,7 +350,7 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
   `len has remove add keys values`; entries keep insertion order. `m[k]` is not a place: no
   `m[k].f = v`, no `mut m[k]` (R30).
 - **Loops (R11)** run over the value at the start; writes to `xs` in the body do not show.
-  `for T x in try rs` unpacks a list of `T!E` like `try`; a `[]T!E` once, before the loop.
+  `for T x in try rs` unpacks a list of `T|E` like `try`; a `[]T|E` once, before the loop.
 - **Modules (R16).** `use geo` loads `geo.dif` from the start file's folder, `use net.http` `net/http.dif`
   (named `http`); `as` renames; cycles are errors. Only `pub` names are seen outside, as
   `http.get()`, `http.Req{n: 1}`, `http.Code.Ok`; a `pub` signature needs `pub` types. Methods
@@ -381,7 +381,7 @@ Output: `[1, 2, 3, 4] 1 {"to": 2, "be": 2, "or": 1} Task{title: "WRITE", tags: [
 ## Part 2d: function literals (R26)
 
 - **Function type** `R(T1, mut T2)`: a type like any other (parameter, variable, field, element,
-  return type). A `?` or `!E` before `(` belongs to `R`: an optional function is `?(void())`, a list
+  return type). A `?` or `|E` before `(` belongs to `R`: an optional function is `?(void())`, a list
   `[](int(int))`, a map `map[str](int(int))`. Call it with
   `f(x)`, `h.on_press(x)`, `ops[0](x)`; `mut` where the type says.
 - **Literal** `T x: value`: `Item a, Item b: a.n > b.n`, without parameters `(): f(1)`. The place tells the return type, also through `map`

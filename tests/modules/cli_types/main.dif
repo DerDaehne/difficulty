@@ -7,11 +7,11 @@ struct Find {
 }
 
 void main() {
-	shapes.Pair[int]!cli.Err numbers = cli.parse(["1", "2"])
+	shapes.Pair[int]|cli.Err numbers = cli.parse(["1", "2"])
 	print(numbers)
-	shapes.Pair[str]!cli.Err texts = cli.parse(["a", "b", "--format", "plain-text"])
+	shapes.Pair[str]|cli.Err texts = cli.parse(["a", "b", "--format", "plain-text"])
 	print(texts)
-	Find!cli.Err find = cli.parse(["--kind", "folder"])
+	Find|cli.Err find = cli.parse(["--kind", "folder"])
 	print(find)
 	texts = cli.parse(["--help"])
 	switch texts {

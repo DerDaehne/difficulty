@@ -32,7 +32,7 @@ int apply(
 	int(int) g = int q {
 		return q
 	}
-	[](int!str) kept = [parse("1"), parse("a"),]
+	[](int|str) kept = [parse("1"), parse("a"),]
 	?(int(int)) h = g
 	return if (f(3) > 0) {
 		1
@@ -52,7 +52,7 @@ int apply(
 	return if other == 1 { 2 } else { row_of(first, 3) }
 }
 
-bool same(Point p, Size s, int!str r) {
+bool same(Point p, Size s, int|str r) {
 	if (p == (Point{x: 0,})) { return true }
 	if (Point{x: 0}) == p {
 		return true
@@ -77,7 +77,7 @@ bool same(Point p, Size s, int!str r) {
 
 bool near([]int xs, Point p) { return xs.len() > p.x }
 
-int!str parse(str s) { return s.len() }
+int|str parse(str s) { return s.len() }
 
 bool holds(bool(Point) f) { return f(Point{x: 2}) }
 

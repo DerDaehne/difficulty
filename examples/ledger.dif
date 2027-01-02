@@ -1,4 +1,4 @@
-// Ledger: errors in the type (T!E, ?T), try, ??, void!E main, and tests.
+// Ledger: errors in the type (T|E, ?T), try, ??, void|E main, and tests.
 // `dif run` ends with `error: TxErr.Insufficient(380)` and exit code 1 on purpose;
 // `dif test examples/ledger.dif` runs the tests.
 enum TxErr {
@@ -19,19 +19,19 @@ struct Account {
 	return none
 }
 
-int!TxErr withdraw(Account a, int amount) {
+int|TxErr withdraw(Account a, int amount) {
 	if a.frozen: return err Frozen
 	if amount > a.balance: return err Insufficient(amount - a.balance)
 	return a.balance - amount
 }
 
-int!TxErr left_after(str name, int amount) {
+int|TxErr left_after(str name, int amount) {
 	Account a = find(name) ?? Account{owner: "", balance: 0}
 	if a.owner == "": return err Empty
 	return try withdraw(a, amount)
 }
 
-void!TxErr main() {
+void|TxErr main() {
 	print(try left_after("ada", 20))
 	print(left_after("bob", 1))
 	print(left_after("eve", 1))

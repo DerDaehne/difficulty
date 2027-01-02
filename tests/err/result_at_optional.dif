@@ -1,9 +1,9 @@
 // expect: error[R8] 8:11
-int!str f() {
+int|str f() {
 	return 2
 }
 
-void!str g() {
+void|str g() {
 	// the result at a place for `?int`
 	?int x = f()
 	print(x)

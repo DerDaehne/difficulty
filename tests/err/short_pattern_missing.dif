@@ -6,7 +6,7 @@ enum Seat {
 	Taken
 }
 
-void f(int!Seat r) {
+void f(int|Seat r) {
 	switch r {
 	case ok v:
 		print(v)

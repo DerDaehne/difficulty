@@ -1,0 +1,8 @@
+// expect: error[R12] 2:7
+[](str!int) all([]int xs) { // one type, one error
+	return []
+}
+
+void main() {
+	print(all([1]))
+}

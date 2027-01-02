@@ -33,7 +33,7 @@ bool all_digits(str s) {
 }
 
 // The record in a line, or the first reason why it is broken.
-Record!str parse_record(str line) {
+Record|str parse_record(str line) {
 	[]str f = line.split(",").map(str x: x.trim())
 	if f.len() != 3: return err "expected 3 fields"
 	int id = 0
@@ -54,7 +54,7 @@ str money(int cents) {
 	return "{sign}{cents.abs() / 100}.{frac.pad(2, '0')}"
 }
 
-void!io.IoErr main() {
+void|io.IoErr main() {
 	map[int]bool seen = {}
 	int good = 0
 	int bad = 0

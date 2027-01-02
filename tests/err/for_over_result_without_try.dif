@@ -1,8 +1,8 @@
 // expect: error[R11] 7:15
 enum E { Bad }
 
-[]str!E names(): ["a"]
+[]str|E names(): ["a"]
 
-void!E main() {
+void|E main() {
 	for str s in names(): print(s)
 }

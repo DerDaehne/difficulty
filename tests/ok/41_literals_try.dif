@@ -2,13 +2,13 @@ enum ParseErr {
 	Negative(int n)
 }
 
-int!ParseErr check(int n) {
+int|ParseErr check(int n) {
 	if n < 0: return err Negative(n)
 	return n
 }
 
-int!ParseErr retry(int times, int!ParseErr() body) {
-	int!ParseErr last = body()
+int|ParseErr retry(int times, int|ParseErr() body) {
+	int|ParseErr last = body()
 	return last
 }
 
@@ -23,7 +23,7 @@ bool all_ok([]int xs, bool(int) f) {
 	return true
 }
 
-int!ParseErr total([]int xs) {
+int|ParseErr total([]int xs) {
 	int sum = 0
 	for int x in xs: sum += try retry(2, (): check(x))
 	return sum

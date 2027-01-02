@@ -18,7 +18,7 @@ case NotJson(file, cause): "{file}: {cause.text()}"
 case NoSetting(path): "there is no setting {path}"
 }
 
-json.Value!Err settings(str file): switch json.parse(try io.read_file(file) or File) {
+json.Value|Err settings(str file): switch json.parse(try io.read_file(file) or File) {
 case ok value: value
 case err e: err NotJson(file, e)
 }
@@ -32,7 +32,7 @@ default: json.write(value)
 // `8081`, `true` and `["a"]` are what they look like, any other word is a text.
 json.Value meant(str word): json.parse(word) ?? Text(word)
 
-void!Err main() {
+void|Err main() {
 	[]str args = os.args()
 	if args.len() < 2 || args.len() > 3 {
 		io.eprint("usage: setting <file> <path> [new value]")

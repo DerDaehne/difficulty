@@ -60,7 +60,7 @@ struct Robot {
 	[]str memory = []
 }
 
-void!Trouble Robot.move(mut self, int steps) {
+void|Trouble Robot.move(mut self, int steps) {
 	int cost = steps.abs()
 	if cost > self.battery: return err LowBattery(cost, self.battery)
 	self.x += steps
@@ -77,7 +77,7 @@ str Robot.recall() {
 }
 
 // Does what the command says and gives the answer.
-str!Trouble Robot.obey(mut self, Command command) {
+str|Trouble Robot.obey(mut self, Command command) {
 	switch command {
 	case Move(steps):
 		try self.move(steps)
@@ -93,7 +93,7 @@ str!Trouble Robot.obey(mut self, Command command) {
 	}
 }
 
-str!Trouble ask(str question) {
+str|Trouble ask(str question) {
 	str address = try os.env("ROB_ADDRESS") or NoBrain
 	str model = try os.env("ROB_MODEL") or NoBrain
 	str key = os.env("ROB_KEY") ?? ""
@@ -120,7 +120,7 @@ str curl_options(str address, str model, str key, str question) {
 str option(str name, str value): "{name} = {json.encode(value)}"
 
 // The text inside the JSON that an AI service sends.
-str!Trouble read_answer(str text) {
+str|Trouble read_answer(str text) {
 	Answer answer = try json.decode(text) or UnclearAnswer
 	Choice first = try answer.choices.first() or UnclearAnswer
 	return plain(first.message.content)
@@ -132,7 +132,7 @@ str plain(str text): text.runes().filter(is_plain).map(rune r: str(r)).join("")
 bool is_plain(rune r): r == '\n' || r == '\t' || (r >= ' ' && !('\u{7f}' <= r <= '\u{9f}'))
 
 // "move 3" becomes Move(3).
-Command!Trouble parse(str line) {
+Command|Trouble parse(str line) {
 	[]str words = line.trim().split(" ")
 	str rest = words.slice(1).join(" ")
 	switch words[0] {
@@ -145,7 +145,7 @@ Command!Trouble parse(str line) {
 	}
 }
 
-str!Trouble Robot.hear(mut self, str line): self.obey(try parse(line))
+str|Trouble Robot.hear(mut self, str line): self.obey(try parse(line))
 
 str Trouble.excuse(): switch self {
 case LowBattery(needed, left): "That takes {needed}, I have {left}. Please charge me."
@@ -157,13 +157,13 @@ case UnclearAnswer: "I do not understand what the service sent."
 }
 
 // The lines Rob kept; none if he has never run here.
-[]str!io.IoErr load_memory(): switch io.read_lines(MEMORY_FILE) {
+[]str|io.IoErr load_memory(): switch io.read_lines(MEMORY_FILE) {
 case ok lines: lines
 case err NotFound: []
 case err e: err e
 }
 
-void!io.IoErr main() {
+void|io.IoErr main() {
 	Robot rob = Robot{name: "Rob", memory: try load_memory()}
 	print("{rob.name} listens: move 3, charge, say hello, memory, ask why, quit")
 	while true {

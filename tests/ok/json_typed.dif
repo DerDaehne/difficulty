@@ -39,11 +39,11 @@ enum Wrap {
 	More(Wrap inner)
 }
 
-T!json.Err load[T](str text): try json.decode(text)
+T|json.Err load[T](str text): try json.decode(text)
 
 void back[T](T value) {
 	str text = json.encode(value)
-	T!json.Err again = load(text)
+	T|json.Err again = load(text)
 	switch again {
 	case ok found: print("{found == value} {text}")
 	case err e: print("{e.text()} {text}")
@@ -51,7 +51,7 @@ void back[T](T value) {
 }
 
 void user(str text) {
-	User!json.Err read = json.decode(text)
+	User|json.Err read = json.decode(text)
 	switch read {
 	case ok found: print(found)
 	case err e: print(e.text())
@@ -59,7 +59,7 @@ void user(str text) {
 }
 
 void tree(str text) {
-	Tree!json.Err read = json.decode(text)
+	Tree|json.Err read = json.decode(text)
 	switch read {
 	case ok found: print(found)
 	case err e: print(e.text())
@@ -101,34 +101,34 @@ void round_trips() {
 
 void numbers() {
 	for str text in ["0", "255", "256", "-1", "1.0", "1e2", "\"12\"", "null", "01", "-"] {
-		u8!json.Err a = json.decode(text)
+		u8|json.Err a = json.decode(text)
 		print(a)
 	}
 	for str text in ["18446744073709551615", "18446744073709551616", "99999999999999999999", "-0", "-1"] {
-		u64!json.Err b = json.decode(text)
+		u64|json.Err b = json.decode(text)
 		print(b)
 	}
 	for str text in ["9223372036854775807", "9223372036854775808"] {
-		int!json.Err c = json.decode(text)
+		int|json.Err c = json.decode(text)
 		print(c)
 	}
 	for str text in ["5", "-0.25", "1e999", "true"] {
-		f64!json.Err f = json.decode(text)
+		f64|json.Err f = json.decode(text)
 		print(f)
 	}
 }
 
 void other_types() {
 	for str text in ["\"ß\"", "\"ab\"", "\"\"", "1"] {
-		rune!json.Err r = json.decode(text)
+		rune|json.Err r = json.decode(text)
 		print(r)
 	}
 	for str text in ["true", "false", "1", "truer"] {
-		bool!json.Err b = json.decode(text)
+		bool|json.Err b = json.decode(text)
 		print(b)
 	}
 	for str text in ["\{\"a\":1,\"a\":2\}", "[]", "\{\"a b\":\"x\"\}"] {
-		map[str]int!json.Err m = json.decode(text)
+		map[str]int|json.Err m = json.decode(text)
 		print(m)
 	}
 }
@@ -136,19 +136,19 @@ void other_types() {
 void levels() {
 	for int depth in [255, 256] {
 		str text = "\{\"new\":" + "[".repeat(depth) + "]".repeat(depth) + "\}"
-		Chain!json.Err found = json.decode(text)
+		Chain|json.Err found = json.decode(text)
 		print(found)
 	}
 	Nested nested = Nested{inner: {}}
 	for int _ in range(127): nested = Nested{inner: {"a": nested}}
 	for str text in [json.encode([chain(128)]), json.encode([nested])] {
-		[]Chain!json.Err chains = json.decode(text)
-		[]Nested!json.Err maps = json.decode(text)
+		[]Chain|json.Err chains = json.decode(text)
+		[]Nested|json.Err maps = json.decode(text)
 		print("{column(chains)} {column(maps)}")
 	}
 }
 
-int column[T](T!json.Err read): switch read {
+int column[T](T|json.Err read): switch read {
 case ok: 0
 case err e: e.column
 }
@@ -185,14 +185,14 @@ void main() {
 	tree("\{\"Many\":\{\"all\":[]\},\"x\":1\}")
 	tree("\{\}")
 	for int depth in [128, 129, 2_000] {
-		Chain!json.Err node = json.decode(json.encode(chain(depth)))
+		Chain|json.Err node = json.decode(json.encode(chain(depth)))
 		switch node {
 		case ok found: print("{depth} {found == chain(depth)}")
 		case err e: print("{depth} column {e.column}")
 		}
 	}
 	for int depth in [128, 129] {
-		Wrap!json.Err wrap = json.decode(json.encode(wrapped(depth)))
+		Wrap|json.Err wrap = json.decode(json.encode(wrapped(depth)))
 		switch wrap {
 		case ok found: print("{depth} {found == wrapped(depth)}")
 		case err e: print("{depth} column {e.column}")

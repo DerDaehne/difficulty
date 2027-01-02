@@ -5,7 +5,7 @@
 // ```dif
 // use std.process
 //
-// void!process.Err main() {
+// void|process.Err main() {
 // 	str greeting = try process.run(["echo", "hello"])
 // 	print(greeting.trim_end()) // hello
 // 	process.Output sorted = try process.output(["sort"], input: "b\na\n", limit: 5s)
@@ -42,19 +42,19 @@ pub enum Err {
 // Runs `args[0]` with the other arguments, without a shell, waits, and gives what it wrote to
 // stdout. It reads `input` from its stdin and is stopped after `limit`, a time above 0; without
 // one it may run forever. What a program that succeeds wrote to stderr goes to your stderr.
-pub str!Err run([]str args, str input = "", ?int limit = none) {
+pub str|Err run([]str args, str input = "", ?int limit = none) {
 	Output written = try finished("run", args, input, limit)
 	if written.stderr != "": io.eprint(without_last_newline(written.stderr))
 	return written.stdout
 }
 
 // The same, but gives both outputs: `process.output(["sort"], input: text, limit: 5s)`.
-pub Output!Err output([]str args, str input = "", ?int limit = none) {
+pub Output|Err output([]str args, str input = "", ?int limit = none) {
 	return finished("output", args, input, limit)
 }
 
 // `caller`: the function that the program called.
-Output!Err finished(str caller, []str args, str input, ?int limit) {
+Output|Err finished(str caller, []str args, str input, ?int limit) {
 	if (limit ?? 1) <= 0: os.panic("{caller}: a limit of {limit ?? 0} nanoseconds is not more than 0")
 	// for the runtime, 0 is no limit
 	switch os.process_run(args, input, limit ?? 0) {
@@ -64,7 +64,7 @@ Output!Err finished(str caller, []str args, str input, ?int limit) {
 }
 
 // `parts`: how the program ended, the number that belongs to it, its two outputs.
-Output!Err result(str program, []str parts) {
+Output|Err result(str program, []str parts) {
 	int number = parts[1].parse_int() ?? 0
 	Output written = Output{stdout: parts[2], stderr: parts[3]}
 	switch parts[0] {

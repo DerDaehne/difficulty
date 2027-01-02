@@ -118,11 +118,11 @@ str deferred(Box box) {
 	return box.name
 }
 
-void!str check(str text) {
+void|str check(str text) {
 	if text.len() > 4: return err text
 }
 
-str!str leaves(str text, Box box) {
+str|str leaves(str text, Box box) {
 	try check(box.name)
 	try check(text)
 	return "{text} fits"
@@ -156,7 +156,7 @@ int down(Box box, int n): if n == 0: box.name.len() else: down(box, n - 1)
 
 ?str maybe(?str text): text
 
-str either(int!str number, str other): "{number} {other}"
+str either(int|str number, str other): "{number} {other}"
 
 str counted(mut int n) {
 	n += 1

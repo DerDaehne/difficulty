@@ -29,7 +29,7 @@
 // 	?f64 unit_price
 // }
 //
-// void!csv.Err main() {
+// void|csv.Err main() {
 // 	[]Sale sales = try csv.decode("Product,Unit Price\n\"Tea, green\",2.5\nCup,\n")
 // 	print(sales[0].unit_price)          // some(2.5)
 // 	print(csv.encode(sales).lines()[1]) // "Tea, green",1,2.5
@@ -66,7 +66,7 @@ str Err.text() {
 }
 
 // Reads the rows into the type of the place: `[]Sale sales = try csv.decode(text)`.
-pub []T!Err decode[T](str text, rune separator = ',') {
+pub []T|Err decode[T](str text, rune separator = ',') {
 	Reader reader = reader_of(text, separator)
 	reader.has_names = true
 	return read_rows(mut reader)
@@ -81,7 +81,7 @@ pub str encode[T]([]T rows, rune separator = ',') {
 }
 
 // Reads the cells as they are; names of columns are the row 0.
-pub [][]str!Err parse(str text, rune separator = ',') {
+pub [][]str|Err parse(str text, rune separator = ',') {
 	Reader reader = reader_of(text, separator)
 	[][]str rows = []
 	while reader.has_more() {
@@ -145,7 +145,7 @@ Reader reader_of(str text, rune separator) {
 
 bool Reader.has_more(): self.at < self.text.len()
 
-void!Err Reader.row(mut self) {
+void|Err Reader.row(mut self) {
 	int expected = self.cells.len()
 	self.start = self.at
 	self.column = 0
@@ -160,7 +160,7 @@ void!Err Reader.row(mut self) {
 	if expected > 0 && self.column != expected: return err self.uneven(expected)
 }
 
-str!Err Reader.cell(mut self) {
+str|Err Reader.cell(mut self) {
 	int start = self.at
 	self.at = self.plain_end()
 	if self.at > start || !self.has_more() || self.text[start] != '"' {
@@ -186,7 +186,7 @@ int width(rune c) {
 	return if c < '\u{10000}': 3 else: 4
 }
 
-str!Err Reader.quoted_cell(mut self) {
+str|Err Reader.quoted_cell(mut self) {
 	int open = self.at
 	str cell = ""
 	while true {
@@ -203,7 +203,7 @@ str!Err Reader.quoted_cell(mut self) {
 }
 
 // Goes on behind the cell: does another one follow in this row?
-bool!Err Reader.another(mut self) {
+bool|Err Reader.another(mut self) {
 	if !self.has_more(): return false
 	rune c = self.text[self.at]
 	if c == self.separator {
@@ -286,7 +286,7 @@ str shown(rune c) {
 
 // The compiler writes the body of `read_rows`, `converted`, `put_rows` and `put` for each type of a
 // program (`checker/csv.rs`).
-[]T!Err read_rows[T](mut Reader reader) {
+[]T|Err read_rows[T](mut Reader reader) {
 	try reader.row()
 	return err reader.error(0, "rows of an unknown type")
 }
@@ -304,7 +304,7 @@ struct Field {
 }
 
 // Reads the first row: the index of the column for each field, -1 if it has none.
-[]int!Err Reader.columns(mut self, []Field fields) {
+[]int|Err Reader.columns(mut self, []Field fields) {
 	if !self.has_more() {
 		return err no_column("the text is empty, but its first row has to name the columns")
 	}

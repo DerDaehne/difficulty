@@ -92,9 +92,9 @@ void main() {
 fn the_error_of_main_is_printed_after_its_defers() {
     let src = "use std.io
 
-int!str fail() { return err(\"no\") }
+int|str fail() { return err(\"no\") }
 
-void!str main() {
+void|str main() {
 	defer io.eprint(\"last\")
 	defer print(\"main ends\")
 	print(try fail())
@@ -136,7 +136,7 @@ fn an_abort_in_a_deferred_call_names_its_place_and_skips_the_others() {
 
 #[test]
 fn a_test_runs_its_defers_unless_it_fails() {
-    let src = "int!str fail() { return err(\"no\") }
+    let src = "int|str fail() { return err(\"no\") }
 
 test \"passes\" {
 	defer assert(1 + 1 == 2)
@@ -275,9 +275,9 @@ void main() {
 }
 
 /// The declarations the bodies below use.
-const HEAD: &str = "int!str f(int n) { return err(\"no {n}\") }
+const HEAD: &str = "int|str f(int n) { return err(\"no {n}\") }
 
-void!str nothing() { return err(\"no\") }
+void|str nothing() { return err(\"no\") }
 
 void p(int n) { print(n) }
 
@@ -285,12 +285,12 @@ void bye() { print(\"bye\") }
 
 void add(mut []int xs) { xs.push(1) }
 
-int!str close(mut []int xs) {
+int|str close(mut []int xs) {
 	xs.push(1)
 	return 1
 }
 
-int!str run(mut []int xs) {
+int|str run(mut []int xs) {
 	[]int own = [1]
 	print(own)
 ";
@@ -389,14 +389,14 @@ fn lost_in(text: &str) -> Vec<u32> {
 
 void bump(mut int n) { n += 1 }
 
-int!str half(int n) {
+int|str half(int n) {
 	if n % 2 == 1 { return err(\"odd\") }
 	return n / 2
 }
 
-[]int!str halves(int n) { return [try half(n)] }
+[]int|str halves(int n) { return [try half(n)] }
 
-int!str run(mut []int log, bool b) {
+int|str run(mut []int log, bool b) {
 ";
     let diags = dif::check_source(&format!("{head}{text}\n\tlog.push(0)\n\treturn 0\n}}\n"));
     let first = head.lines().count() as u32;
