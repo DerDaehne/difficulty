@@ -1,0 +1,56 @@
+// `w * h` behind `case …:` is a product, also where the enum stands on one line (R3).
+enum Shape { Rect(int w, int h), Square(int k), Pair(Shape a, Shape b), Dot }
+struct Box {
+	int w
+	int h
+}
+
+int area(Shape s): switch s {
+case Rect(w, h): w * h
+case Square(k): k * k
+case Pair(a, b): area(a) * area(b)
+default: 0
+}
+
+int turned(Shape s): switch s {
+case Rect(w, h): h * w + 1
+default: -1
+}
+
+int nested(Shape s, int k): switch s {
+case Rect(w, h): switch k {
+	case 1: w * k
+	case 2: w * w
+	default: if k > 9: w * h * k else: h * h
+}
+default: k
+}
+
+void grow(mut int w, int h): w *= h
+
+void main() {
+	Shape rect = Rect(3, 4)
+	print("{area(rect)} {area(Square(5))} {area(Pair(rect, Square(2)))} {turned(rect)} {turned(Dot)}")
+	print("{nested(rect, 1)} {nested(rect, 2)} {nested(rect, 3)} {nested(rect, 10)}")
+	int k = 7
+	int x = switch rect {
+	case Rect(w, h): w * k
+	default: 0
+	}
+	x = switch rect {
+	case Rect(w, h): (w + h) * k
+	default: 0
+	} + x
+	print(x)
+	switch rect {
+	case Rect(w, h):
+		int both = w * h
+		print(both)
+	default: print(0)
+	}
+	Box box = Box{w: 2, h: 8}
+	int w = box.w
+	int h = if w > 1: w * k else: k
+	grow(mut w, h)
+	print("{w} {h}")
+}

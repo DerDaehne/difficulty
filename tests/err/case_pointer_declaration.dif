@@ -1,0 +1,10 @@
+// expect: error[R3] 6:19
+enum Shape { Rect(int w, int h), Dot }
+
+void main() {
+	int x = switch Shape.Rect(1, 2) {
+	case Rect(w, h): int *p = w
+	default: 0
+	}
+	print(x)
+}

@@ -221,7 +221,14 @@ fn declared_names(toks: &[Token]) -> (HashSet<String>, HashSet<String>) {
             _ => None,
         });
         match words.first() {
-            Some(Tok::Kw("struct" | "enum")) => types.extend(idents.map(|(_, n)| n.clone())),
+            // on one line the names of fields and values follow, which are no types
+            Some(Tok::Kw("struct" | "enum")) => types.extend(
+                idents
+                    .take_while(|(k, _)| {
+                        !words[..*k].iter().any(|t| matches!(t, Tok::Op("{" | "(")))
+                    })
+                    .map(|(_, n)| n.clone()),
+            ),
             Some(Tok::Kw("typedef")) => types.extend(idents.next_back().map(|(_, n)| n.clone())),
             Some(Tok::Kw("const")) => consts.extend(
                 idents

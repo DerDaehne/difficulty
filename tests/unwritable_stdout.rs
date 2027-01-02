@@ -34,7 +34,9 @@ fn shell(dir: &Path, line: &str) -> (String, String, Option<i32>) {
 }
 
 fn in_main(body: &str) -> String {
-    format!("use std.io\nuse std.os\nuse std.process\nuse std.time\n\nvoid!str main() {{\n{body}\n}}\n")
+    format!(
+        "use std.io\nuse std.os\nuse std.process\nuse std.time\n\nvoid!str main() {{\n{body}\n}}\n"
+    )
 }
 
 /// `body` on a full and on a closed stdout gives `after` behind the message, and `code`.
@@ -85,7 +87,11 @@ fn a_program_ends_where_the_text_is_lost() {
 
 #[test]
 fn an_error_of_main_and_a_panic_keep_their_message_and_code() {
-    cannot_write("\tprint(1)\n\treturn err(\"no seat\")", "error: no seat\n", 1);
+    cannot_write(
+        "\tprint(1)\n\treturn err(\"no seat\")",
+        "error: no seat\n",
+        1,
+    );
     let dir = built(&in_main("\tprint(1)\n\t[]int xs = []\n\tprint(xs[3])"));
     for to in ["> /dev/full", ">&-"] {
         let (_, err, code) = shell(&dir, &format!("./program {to}"));
