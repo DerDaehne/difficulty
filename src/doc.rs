@@ -10,6 +10,16 @@ use crate::{example, std_text};
 /// declarations it is about. `N` stands for each whole number type.
 const BUILT_IN: &str = include_str!("built_in.txt");
 
+/// Does a built-in type have a method of this name?
+pub(crate) fn is_method(name: &str) -> bool {
+    BUILT_IN.contains(&format!(".{name}("))
+}
+
+/// Does a list or map have a method of this name that takes `mut self`?
+pub(crate) fn changes_self(method: &str) -> bool {
+    BUILT_IN.contains(&format!(".{method}(mut self"))
+}
+
 /// A built-in type, a module, or the functions that need no `use`.
 pub struct Page {
     pub name: String,

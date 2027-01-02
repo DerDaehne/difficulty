@@ -129,6 +129,8 @@ you; what is left, the compiler reports with a hint.
 
 **Messages**
 
+- A method written inside its struct or enum, as in Java, C++ or Python, gets a message that shows the finished head,
+  `int Cart.total()`, and `dif fix` moves it behind the struct with its comment. A `;` behind a field goes away too.
 - The hints for `x == ok 3` now name a way that compiles, `assert` without parentheses says so (and `dif fix` adds them), and types of the standard library are written as the program writes them.
 - `elif` in an `if` used as a value now gets the same message as in a statement, and `dif fix` writes `else if`.
 - Where `try` cannot pass an error on, the hint now names a variant of your error type and the line to write, instead of `E.V(…)`; without a fitting variant it says what to add.

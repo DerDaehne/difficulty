@@ -1,0 +1,19 @@
+// expect: error[R7] 7:6
+struct Cart {
+	[]int prices
+	str owner
+
+	// What all of it costs.
+	int total() {
+		int sum = 0
+		for int price in self.prices {
+			sum += price
+		}
+		return sum
+	}
+}
+
+void main() {
+	Cart cart = Cart{prices: [3, 4], owner: "Ada"}
+	print("{cart.owner}: {cart.total()}")
+}

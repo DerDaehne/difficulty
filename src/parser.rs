@@ -19,6 +19,7 @@ use crate::std_text;
 use crate::value_hint::Unfilled;
 
 pub(crate) mod extern_block;
+mod inner_method;
 mod marks;
 mod missing_use;
 pub(crate) mod old_io_err;
@@ -735,15 +736,7 @@ impl<'a> Parser<'a> {
             Tok::Nl => {}
             Tok::Eof | Tok::Op("}") => return,
             Tok::Semi => {
-                let p = self.pos();
-                let hint = "statements end at the end of the line".to_string();
-                let end = self.tok(0).end;
-                let last = matches!(self.peek_n(1), Tok::Nl | Tok::Eof);
-                let mut d =
-                    Diag::new("L3.semicolon", p, "`;` is not used in difficulty").hint(hint);
-                if last {
-                    d = d.fix(p.offset, end, "");
-                }
+                let d = self.semicolon("statements end at the end of the line");
                 self.report(d);
                 self.recover();
             }
@@ -786,6 +779,25 @@ impl<'a> Parser<'a> {
             }
         }
         self.skip_nl();
+    }
+
+    /// The message for the `;` at the cursor.
+    fn semicolon(&self, hint: &str) -> Diag {
+        let p = self.pos();
+        let d = Diag::new("L3.semicolon", p, "`;` is not used in difficulty").hint(hint);
+        match self.peek_n(1) {
+            Tok::Nl | Tok::Eof => d.fix(p.offset, self.tok(0).end, ""),
+            _ => d,
+        }
+    }
+
+    /// `int n;` in a struct and `A, B;` in an enum: the line ends there anyway.
+    fn semicolon_behind_member(&mut self) {
+        if *self.peek() == Tok::Semi && *self.peek_n(1) == Tok::Nl {
+            let d = self.semicolon("a field or variant ends at the end of the line");
+            self.emit(d);
+            self.bump();
+        }
     }
 
     fn enter(&mut self) -> bool {
@@ -4258,11 +4270,25 @@ impl<'a> Parser<'a> {
             p.err("R3.fields_one_per_line", at, msg, Some(hint));
             p.bail::<StructDecl>()
         };
-        if !matches!(self.peek(), Tok::Nl) && !self.is_op("}") {
+        let around = inner_method::Around {
+            word: "struct",
+            name: &name,
+            tparams: &tparams,
+            open,
+        };
+        let methods = self.inner_methods(&around);
+        if self.unclosed_around(&around, &methods) {
+            return None;
+        }
+        self.report_inner(&around, &methods);
+        if !self.past_inner(&methods) && !matches!(self.peek(), Tok::Nl) && !self.is_op("}") {
             return one_per_line(self, format!("the `{{` of `{name}`"));
         }
         self.skip_nl();
         while !self.is_op("}") && *self.peek() != Tok::Eof {
+            if self.past_inner(&methods) {
+                continue;
+            }
             if self.drop_inner_pubs() {
                 self.skip_nl();
                 continue;
@@ -4288,6 +4314,7 @@ impl<'a> Parser<'a> {
                 pos: fpos,
                 default,
             });
+            self.semicolon_behind_member();
             if !matches!(self.peek(), Tok::Nl) && !self.is_op("}") {
                 let field = fields.last().map_or("", |f| f.name.as_str());
                 let before = format!("the field `{field}`");
@@ -4310,13 +4337,28 @@ impl<'a> Parser<'a> {
         self.bump(); // enum
         let (name, pos) = self.name()?;
         let tparams = self.tparams(&name);
-        self.mark(self.pos(), Mark::Variants);
+        let open = self.pos();
+        self.mark(open, Mark::Variants);
         if !self.expect_op("{") {
             return None;
         }
+        let around = inner_method::Around {
+            word: "enum",
+            name: &name,
+            tparams: &tparams,
+            open,
+        };
+        let methods = self.inner_methods(&around);
+        if self.unclosed_around(&around, &methods) {
+            return None;
+        }
+        self.report_inner(&around, &methods);
         self.skip_nl();
         let mut variants = Vec::new();
         while !self.is_op("}") && *self.peek() != Tok::Eof {
+            if self.past_inner(&methods) {
+                continue;
+            }
             if self.drop_inner_pubs() {
                 self.skip_nl();
                 continue;
@@ -4361,6 +4403,7 @@ impl<'a> Parser<'a> {
                 pos: vpos,
                 fields,
             });
+            self.semicolon_behind_member();
             if self.is_op(",") {
                 self.bump();
             } else if !matches!(self.peek(), Tok::Nl) && !self.is_op("}") {

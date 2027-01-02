@@ -345,9 +345,12 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R6.mut_unneeded` | ja | `…` is never changed; remove mut |
 | `R6.mut_self_unneeded` |  | `self` is never changed; remove mut |
 | `R7.changes_self_needs_var` |  | `…` changes self and needs a variable |
+| `R7.constructor` |  | `…(…)` inside the struct (enum) `…` is a constructor, but there are none |
+| `R7.method_inside` | ja | the method `…` is inside the struct (enum) `…`, but belongs behind it |
 | `R7.mut_self_position` |  | `mut self` is a parameter of `…`, but not the first one (`…` has `mut self`, but is not a method) |
 | `R7.method_receiver` |  | `…` is not a struct or enum of this module |
 | `R7.self_outside_method` |  | `self` is used in `…`, which is not a method (outside a method) |
+| `R7.static_method` |  | `…` inside the struct (enum) `…` has no `self`, so it is a function and belongs behind it |
 | `R8.add_needs_number` |  | `add` needs number values, found … |
 | `R8.alt_holds` |  | `…` holds …, but the cause is … |
 | `R8.alt_values` |  | `…` has … values, but the cause is one |
@@ -572,7 +575,7 @@ Eine Anweisung endet am Zeilenende (R3). Der Lexer erzeugt dafür ein Token `NL`
 2. die Zeile endet mit einem binären Operator, mit `=` oder einem Zuweisungsoperator, oder mit `,`;
 3. die nächste Zeile beginnt (nach Leerraum) mit `.`.
 
-Leere Zeilen und Zeilen nur mit Kommentar erzeugen kein `NL`; mehrere `NL` hintereinander gelten wie eines. Zwei Anweisungen in einer Zeile sind `R3`. `;` ist `L3`, Hinweis `statements end at the end of the line`.
+Leere Zeilen und Zeilen nur mit Kommentar erzeugen kein `NL`; mehrere `NL` hintereinander gelten wie eines. Zwei Anweisungen in einer Zeile sind `R3`. `;` ist `L3`, Hinweis `statements end at the end of the line`; am Ende der Zeile eines Felds oder einer Variante `a field or variant ends at the end of the line`.
 
 ### 1.4 Literale
 
@@ -1512,6 +1515,10 @@ Teil 2a legt fest:
 - Eine Methode ohne `mut self` geht auf jedem Ausdruck: `fresh().total()`, `a.moved(1).moved(2)`.
 - Eingebaute Methoden (§4) folgen denselben Regeln; die Tabellen dort nennen, welche `self` ändern (als hätten sie `mut self`). In der Meldung steht der Typ: `` `[]int.push` changes self and needs a variable ``.
 - Ein unbekannter Methodenname ist `R4`, mit dem ähnlichsten Namen als Hinweis.
+- **Methode im Typ.** Steht eine Methode in den Klammern ihres `struct` oder `enum` (`T name(…)` mit Rumpf; auch `name(…)`, `def`, `fn`, `function` oder `func` davor, ebenso `pub` und Wörter wie `public`), ist das genau eine Meldung am Namen, `R7.method_inside`. Der Hinweis nennt den fertigen Kopf: `` move it behind the `}` of `C`: int C.twice() ``. `self`, `&self`, `C self`, `self: C` oder `this` als erster Parameter fällt darin weg; `mut self` steht darin, wenn es schon dasteht (auch `&mut self`) oder der Rumpf `self` sicher ändert. Fehler im Rumpf meldet der Compiler erst, wenn die Methode am richtigen Platz steht; die Felder davor und dahinter liest er normal. Ein Feld mit Funktionstyp (`int(int) f`) ist keine Methode.
+  `dif fix` zieht alle Methoden eines Typs, bei denen er sicher ist, in ihrer Reihenfolge mit den Kommentaren direkt darüber hinter den Typ. Keinen Fix gibt es, wenn der Rumpf ein Feld oder eine Methode des Typs ohne `self` nennt (`n`, `this.n`; der Hinweis sagt dann `` in its body write self.n, not n ``), wenn offen ist, ob er `self` ändert, wenn der Typ des Ergebnisses fehlt oder hinter den Parametern steht, und wenn sich Code eine Zeile mit der Methode oder der `}` teilt.
+  Eine Methode mit `static`, oder mit `fn` oder `def` ohne `self`, ist eine Funktion: `R7.static_method`, der Hinweis nennt ihren Kopf ohne den Typ. `C(…) { … }` in `C` ist `R7.constructor`, Hinweis `write the value where you need it: C{n: …}`. Beide haben keinen Fix.
+  Fehlt dem Typ die `}`, sodass die nächste Funktion auf seiner Einrückung steht, ist das `S1.block_unclosed` an seiner `{`.
 
 ```dif
 struct Point {

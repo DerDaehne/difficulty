@@ -53,6 +53,7 @@ fn ids_in_sources() -> BTreeSet<String> {
         "second_name",
         "checker/extern_fn",
         "parser/extern_block",
+        "parser/inner_method",
         "parser/short",
         "checker/short",
         "checker/some_value",

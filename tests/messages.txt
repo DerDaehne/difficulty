@@ -4043,3 +4043,33 @@ void main() {
 	if c { a() } else { a() }
 	while n < 1 { if c { break } else { n += 1 } }
 }
+
+==
+struct C {
+	int n
+	int twice() {
+		return n * 2
+	}
+	static C make(int k) {
+		return C{n: k}
+	}
+	C(int k) {
+		self.n = k
+	}
+}
+-- 3:6 R7.method_inside: the method `twice` is inside the struct `C`, but belongs behind it
+   move it behind the `}` of `C`: int C.twice(); in its body write self.n, not n
+-- 6:11 R7.static_method: `make` inside the struct `C` has no `self`, so it is a function and belongs behind it
+   move it behind the `}` of `C` as a function and call it without `C.`: C make(int k)
+-- 9:2 R7.constructor: `C(…)` inside the struct `C` is a constructor, but there are none
+   write the value where you need it: C{n: …}
+->
+struct C {
+	int n
+}
+int C.twice() {
+	return self.n * 2
+}
+C make(int k) {
+	return C{n: k}
+}
