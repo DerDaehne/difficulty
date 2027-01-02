@@ -68,7 +68,7 @@ void main() {
 	print(need_even(3))
 	print(need_even(4) == both(4))
 	print(never())
-	print(first(xs) == some 8)
+	print(first(xs) == 8)
 	?int gone = first([])
 	switch gone {
 	case some x: print(x)

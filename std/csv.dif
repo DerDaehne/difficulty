@@ -229,7 +229,7 @@ bool!Err Reader.another(mut self) {
 Err Reader.error(int at, str reason) {
 	int line = self.text.slice(0, at).split("\n").len()
 	bool is_named = self.has_names && self.column < self.first.len()
-	?str name = if is_named: some self.first[self.column] else: none
+	?str name = if is_named: self.first[self.column] else: none
 	return Err{line, column: self.column + 1, name, reason}
 }
 

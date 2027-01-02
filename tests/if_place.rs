@@ -80,7 +80,8 @@ fn test_a_declaration_is_offered_the_type_that_takes_every_branch() {
             let hint = format!("declare it as {better} x");
             assert_eq!(got.len(), count, "{ty} {value}: {got:?}");
             assert!(got.iter().all(|m| m.ends_with(&hint)), "{got:?}");
-            assert_eq!(declared(better, &value), NONE, "{better} {value}");
+            let plain = value.replace("some(3)", "3");
+            assert_eq!(declared(better, &plain), NONE, "{better} {plain}");
         }
     }
 }
@@ -121,15 +122,11 @@ fn test_a_return_is_offered_the_type_that_takes_every_branch() {
 }
 
 #[test]
-fn test_an_operand_of_equality_is_not_wrapped() {
-    let want = ["n | R8.type_mismatch | expected ?int, found int | some(n)"];
-    assert_eq!(messages("print(q == if c { n } else { none })"), want);
-    assert_eq!(messages("print(if c { none } else { n } != q)"), want);
-    assert_eq!(messages("print(q == if c { some(n) } else { none })"), NONE);
-    let got = messages("int!E r = 3\n\tprint(r == if c { n } else { err(E.Neg) })");
-    let hint = "use switch to look at the value";
-    let want = format!("n | R8.type_mismatch | expected int!E, found int | {hint}");
-    assert_eq!(got, [want]);
+fn test_an_operand_of_equality_takes_a_plain_value_in_a_branch() {
+    assert_eq!(messages("print(q == if c { n } else { none })"), NONE);
+    assert_eq!(messages("print(if c { none } else { n } != q)"), NONE);
+    let result = "int!E r = 3\n\tprint(r == if c { n } else { err(E.Neg) })";
+    assert_eq!(messages(result), NONE);
 }
 
 #[test]

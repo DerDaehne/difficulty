@@ -182,10 +182,12 @@ void somes() {
 	print(sgen([3]))
 	print(sl("s{3}"))
 	print(CONST)
-	print(ret(1) ?? some 11)
+	print(ret(1) ?? 11)
 	print(d == none)
-	take(some "t{4}")
-	?int!str r = same(some 12)
+	?str text = "t{4}"
+	take(text)
+	?int twelve = 12
+	?int!str r = same(twelve)
 	print(r)
-	opt(some 13)
+	opt(13)
 }

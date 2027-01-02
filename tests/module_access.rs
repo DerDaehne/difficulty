@@ -993,7 +993,7 @@ void run{n}() {
 	for str k, {q}E v in es {
 		print("{k} {v} {v.num()}")
 	}
-	?{q}P maybe = some(p)
+	?{q}P maybe = p
 	print(maybe)
 	{q}E(int) two = {q}E.Two
 	print(two(8))
@@ -1456,7 +1456,7 @@ void foreign() {
 	Opt[Box[geo.P]] o = Opt.Some(b)
 	Box[geo.E] e = Box{v: geo.E.B(4)}
 	Pb t = mk(geo.mk())
-	?Box[geo.P] q = some(t)
+	?Box[geo.P] q = t
 	print(b.get())
 	print(n.get().get().x)
 	print(first(l))

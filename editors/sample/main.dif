@@ -44,7 +44,7 @@ void main() {
 		`
 	geo.Point p = geo.Point{x: 1, y: h.status()}
 	Shape s = Shape.Square(3)
-	?int half = some 4
+	?int half = 4
 	switch s {
 	case Shape.Square(side):
 		print(side)
@@ -112,7 +112,7 @@ void Item.add(mut self, int n): self.amount += n
 Item read(str name): Item{name, amount: name.len()}
 
 ?int first([]int xs) {
-	for int x in xs: if 0 <= x <= LIMIT: return some x
+	for int x in xs: if 0 <= x <= LIMIT: return x
 	return none
 }
 

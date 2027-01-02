@@ -156,7 +156,7 @@ fn places() {
     // a plain value fits where ?T and T!E are expected
     assert_eq!(
         check_source(&in_main(
-            "?int a = 3\nint!E b = 4\n?int c = some(5)\nprint(a)\nprint(b)\nprint(c)"
+            "?int a = 3\nint!E b = 4\n?int c = 5\nprint(a)\nprint(b)\nprint(c)"
         )),
         vec![]
     );
@@ -164,27 +164,6 @@ fn places() {
 
 #[test]
 fn equality_r28() {
-    bad(
-        &in_main("?int x = 4\nprint(x == 3)"),
-        "R8",
-        "14:13",
-        "cannot apply `==` to ?int and int",
-        "x == some(3)",
-    );
-    bad(
-        &in_main("?int x = 4\nprint(3 != x)"),
-        "R8",
-        "14:13",
-        "cannot apply `!=` to int and ?int",
-        "some(3) != x",
-    );
-    bad(
-        &in_main("int!E r = 4\nprint(r == 3)"),
-        "R8",
-        "14:13",
-        "cannot apply `==` to int!E and int",
-        "there is no short form: use switch r, where case ok(n) gives n == 3 and case err(_) gives false",
-    );
     bad(
         &in_main("?int x = 4\nprint(x < x)"),
         "R8",
@@ -209,7 +188,7 @@ fn equality_r28() {
     // `none` and `err(e)` take the type of the other operand
     assert_eq!(
         check_source(&in_main(
-            "?int x = 4\nint!E r = 4\nprint(x == none)\nprint(none != x)\nprint(r == err(E.Bad))\nprint(x == some(4))"
+            "?int x = 4\nint!E r = 4\nprint(x == none)\nprint(none != x)\nprint(r == err(E.Bad))\nprint(x == 4)\nprint(4 != x)\nprint(r == 4)"
         )),
         vec![]
     );

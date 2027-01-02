@@ -136,7 +136,7 @@ fn as_hinted(src: &str, d: &Diag) -> Option<String> {
 }
 
 /// A statement with one type that its place or its value tells, the hint and what it prints.
-const NEEDLESS: [(&str, &str, &str); 23] = [
+const NEEDLESS: [(&str, &str, &str); 20] = [
 	("bool(int) f = bool(int x) { return x > 1 }\nprint(f(2))", "int x: x > 1", "true\n"),
 	("print(apply(int(int x) { return x + 1 }))", "int x: x + 1", "4\n"),
 	("print([1, 2].filter(bool(int x) { return x > 1 }))", "int x: x > 1", "[2]\n"),
@@ -148,21 +148,13 @@ const NEEDLESS: [(&str, &str, &str); 23] = [
 	("int!str(int) f = int!str(int x) {\n\tif x > 1 { return err(\"big\") }\n\treturn x\n}\nprint(f(1))", "int x { … }", "ok(1)\n"),
 	("f64(int) r = f64(int x) { return 1 / 2 }\nprint(r(2))", "int x: 1 / 2", "0.5\n"),
 	("print([1].map(int(int x) { return x * 2 }))", "int x: x * 2", "[2]\n"),
-	("print([1].map(?int(int x) { return some(x) }))", "int x: some(x)", "[some(1)]\n"),
 	("print([1].map(Seat(int x) { return Seat.Held(x) }))", "int x: Seat.Held(x)", "[Seat.Held(1)]\n"),
 	("print(gen(str() { return \"a\" }))", "(): \"a\"", "a\n"),
 	// a whole number that stays an `int`
 	("print(gen(int() { return 2 }))", "(): 2", "2\n"),
 	("print([1].map(int(int x) { return 7 }))", "int x: 7", "[7]\n"),
 	("print(either(1, int() { return 2 }))", "(): 2", "1\n2\n"),
-	("print(conv([1], []?int(int x) { return [some(x)] }))", "int x: [some(x)]", "[[some(1)]]\n"),
 	("print([1].map(int a { return f64(int b) { return 1.5 } })[0](5))", "int b: 1.5", "1.5\n"),
-    // alone `none` has no type, so `dif fmt` must keep the `some` that tells it
-    (
-        "print(conv([1], ?int(int x) { return if x > 0 { some(x) } else { none } }))",
-        "int x: if x > 0 { some(x) } else { none }",
-        "[some(1)]\n",
-    ),
 	("[]f64 xs = [1].map(f64(int x) { return 1 })\nprint(xs[0] / 2)", "int x: 1", "0.5\n"),
 	("[]?int xs = conv([1], ?int(int x) { return x })\nprint(xs)", "int x: x", "[some(1)]\n"),
 	("f64 x = gen(f64() { return 1 })\nprint(x / 2)", "(): 1", "0.5\n"),
@@ -277,7 +269,7 @@ fn a_program_with_another_error_does_not_get_this_one() {
     }
 }
 
-/// `?T` of an instance with `?int` is `??int`: one text, two meanings of `some`.
+/// `?T` of an instance with `?int` is `??int`: one text, two levels for its value.
 #[test]
 fn a_literal_in_generic_text_is_judged_for_all_instances_together() {
     let generic = |literal: &str| {
@@ -285,7 +277,7 @@ fn a_literal_in_generic_text_is_judged_for_all_instances_together() {
     };
     let needless = generic("?T(T x) { return some(x) }");
     let found = dif::check_source(&needless);
-    assert_eq!(ids(&found), [LONG_LITERAL]);
+    assert_eq!(ids(&found), [LONG_LITERAL, "R12.some_value"]);
     assert!(found[0].msg.contains("`?T`"), "{:?}", found[0]);
     let want = "[some(1)]\n[some(some(3))]\n";
     assert_eq!(printed("generic", &fixed(&needless)).as_deref(), Some(want));

@@ -26,7 +26,7 @@ T same[T](T x) {
 }
 
 ?T some_of[T](T x) {
-	return some(x)
+	return x
 }
 
 ?T head[T]([]T xs) {
@@ -63,11 +63,11 @@ T!str passed[T](T x) {
 void show[T](T x) {
 	?T o = x
 	?T n = none
-	?T s = some(x)
+	?T s = x
 	T!str r = x
 	int!T f = err(x)
 	?(int!T) both = f
-	[]?T l = [n, x, some(x)]
+	[]?T l = [n, x, x]
 	map[str]?T m = {"a": n, "b": x}
 	print(o)
 	print(n)
@@ -133,7 +133,7 @@ void show[T](T x) {
 void compare[T](T x) {
 	?T o = x
 	?T n = none
-	?T s = some(x)
+	?T s = x
 	int!T f = err(x)
 	print(o == s)
 	print(o == n)

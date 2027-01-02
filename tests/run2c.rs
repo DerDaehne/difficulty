@@ -900,7 +900,7 @@ void!E check(P p, map[str]int m, ?str o, Shape sh, rune r) {
 
 void!E main() {
     str s = "a\"{1 + 1}"
-    try check(P{name: s, n: 2}, {"k": 1}, some(s), Shape.Named(s), 'a')
+    try check(P{name: s, n: 2}, {"k": 1}, s, Shape.Named(s), 'a')
 }
 "#;
     let err = assert_error("assert-values", src);
@@ -1006,7 +1006,7 @@ P make(int i) {
     if i == 1 {
         return none
     }
-    return some("m{i}")
+    return "m{i}"
 }
 
 int!E round(int i) {
@@ -1015,7 +1015,7 @@ int!E round(int i) {
     map[str][]str m = {s: p.tags}
     assert(make(i) == p && "v{i}" == try load(i) && m == {s: ["t{i}"]})
     assert(s == "s0" || maybe(i) == none || Shape.Named(s) != Shape.Dot)
-    assert(s.len() == 2 && (p.tags == ["t{i}"] || make(i).tags == p.tags) && maybe(i) != some(s))
+    assert(s.len() == 2 && (p.tags == ["t{i}"] || make(i).tags == p.tags) && maybe(i) != s)
     return s.len()
 }
 

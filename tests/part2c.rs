@@ -907,7 +907,7 @@ fn switch_over_widths_and_runes() {
 #[test]
 fn results_of_optional_type() {
     // in a `?T!E` function `return none` and `return n` are both fine (R12)
-    ok("enum E { Bad }\n\n?int!E f(int n) {\n    if n == 0 {\n        return none\n    }\n    if n == 1 {\n        return err(E.Bad)\n    }\n    if n == 2 {\n        return some(5)\n    }\n    return n\n}\n\nvoid main() {\n    print(f(1))\n}\n");
+    ok("enum E { Bad }\n\n?int!E f(int n) {\n    if n == 0 {\n        return none\n    }\n    if n == 1 {\n        return err(E.Bad)\n    }\n    if n == 2 {\n        return 5\n    }\n    return n\n}\n\nvoid main() {\n    print(f(1))\n}\n");
     ok("enum E { Bad }\n\n?int!E f() {\n    ?int x = none\n    return x\n}\n");
     assert_eq!(
         diags("enum E { Bad }\n\n?int!E f() {\n    return \"x\"\n}\n"),

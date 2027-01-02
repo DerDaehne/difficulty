@@ -90,7 +90,6 @@
 45	function	.⟦status⟧(
 46	variant	.⟦Square⟧(
 46	type	= ⟦Shape⟧.
-47	constant	⟦some⟧ 4
 48	keyword	⟦switch⟧
 49	keyword	⟦case⟧
 49	variant	.⟦Square⟧
@@ -122,8 +121,7 @@
 110	function	.⟦add⟧(
 112	plain	{⟦name⟧,
 112	field	, ⟦amount⟧:
-115	keyword	⟦return⟧ some
-115	constant	⟦some⟧ x
+115	keyword	⟦return⟧ x
 120	constant	⟦err⟧ "
 121	keyword	⟦while⟧
 121	number	⟦2min⟧

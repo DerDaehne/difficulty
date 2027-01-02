@@ -230,10 +230,10 @@ Output: `some(4)`, `-1`, `err(AgeErr.Negative)`, `ok 8`
 - **Types (R12).** `?T` is a `T` or `none`; `T!E` is a `T` or an error `E` (any type);
   `void!E` is nothing or an error. A type has at most one `?` and one `!E`.
   Success is plain: `return n`; failure is
-  `return none` or `return err Negative`; `err x`, `some x` bind like `try`. `none`, `err e` take their type from
+  `return none` or `return err Negative`; `err x` binds like `try`. `none`, `err e` take their type from
   the place they stand in (declaration, argument, `return`, the other side of `==`); alone
-  it is R12. `some x` is for comparing: `x == some 3`; `x == 3` is R8. `ok x`
-  is only a pattern.
+  it is R12. `x == 3`: has a value, and it is 3; also for `T!E`. `some x` and `ok x`
+  are only patterns.
 - `?T` has no `err`; before maths on a `?int`: `try`, `??` or `switch`.
 - **`try x`** (functions and tests only): the value of `x`, or the function returns at
   once with the same error or `none`. `try x or e` runs `e` only on failure and turns the

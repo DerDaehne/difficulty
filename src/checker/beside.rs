@@ -24,7 +24,7 @@ impl<'a> Checker<'a> {
             told = told.or(Some(value.0).filter(|t| !t.is_lit() && *t != Ty::Err));
             found.push(Some(value));
         }
-        let as_float = told.map_or(float_literal, Ty::is_float)
+        let as_float = told.map_or(float_literal, |t| self.peeled(t).is_float())
             && items.iter().any(|x| lit_only(x) && forms::computes_ints(x));
         let saved = self.lit_float;
         self.lit_float |= as_float;

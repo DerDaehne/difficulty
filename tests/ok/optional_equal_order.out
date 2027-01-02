@@ -1,0 +1,35 @@
+true
+true
+plain 1
+maybe 1
+true
+maybe 1
+plain 2
+false
+plain 1
+tried 1
+false
+tried 1
+plain 1
+true
+name
+maybe_name
+true
+maybe_name
+name
+false
+plain 1
+tried 1
+maybe_name
+name
+both
+maybe 7
+plain 7
+[false, true, true]
+[true, false, true, false, false]
+true
+[true, true, true]
+[true, false, true, false]
+[true, false, true]
+true
+true

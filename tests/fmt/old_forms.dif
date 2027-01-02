@@ -42,14 +42,14 @@ int apply(
 }
 
 ?int row_of(?Seat s, ?int other) {
-	Seat first = Seat{at: Point{seen: {"a": some(1)}, x: -1}, name: some("a"), row: other,}
-	?Seat last = some(Seat{
-		name: some("b"), at: Point{x: 1}
-	})
-	[]?Seat all = [some(first), s,
+	Seat first = Seat{at: Point{seen: {"a": 1}, x: -1}, name: "a", row: other,}
+	?Seat last = Seat{
+		name: "b", at: Point{x: 1}
+	}
+	[]?Seat all = [first, s,
 		last]
-	if all[0] == some(first) { return some(all.len()) }
-	return if other == some(1) { some(2) } else { row_of(some(first), some(3)) }
+	if all[0] == first { return all.len() }
+	return if other == 1 { 2 } else { row_of(first, 3) }
 }
 
 bool same(Point p, Size s, int!str r) {
@@ -58,7 +58,7 @@ bool same(Point p, Size s, int!str r) {
 		return true
 	}
 	switch (s) {
-	case Size.Big(int w, h):
+	case Size.Big(w, h):
 		return near([
 			w,
 			h
@@ -68,7 +68,7 @@ bool same(Point p, Size s, int!str r) {
 	default:
 		while (false) {} }
 	switch r {
-	case ok(int n):
+	case ok(n):
 		return n > 0
 	case err(_):
 		return false

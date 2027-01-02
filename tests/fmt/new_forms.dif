@@ -46,8 +46,8 @@ int apply(
 	}
 	[]?Seat all = [first, s,
 		last]
-	if all[0] == some first: return all.len()
-	return if other == some 1: 2 else: row_of(first, 3)
+	if all[0] == first: return all.len()
+	return if other == 1: 2 else: row_of(first, 3)
 }
 
 bool same(Point p, Size s, int!str r) {

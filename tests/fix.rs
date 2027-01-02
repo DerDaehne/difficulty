@@ -735,6 +735,8 @@ test \"old\" {
 	[]int ys = [1, 2].map(int(int y) { return y * x })
 	expect(ys == [5, 10]) // both
 	expect(twice(2, 3) == 6)
+	?int found = some(x)
+	expect(found == some 5) // found
 	expect_panic(\"assertion failed\") {
 		positive(0) // zero
 	}
@@ -757,6 +759,8 @@ test \"old\" {
 	[]int ys = [1, 2].map(int y { return y * x })
 	assert(ys == [5, 10]) // both
 	assert(twice(2, by: 3) == 6)
+	?int found = x
+	assert(found == 5) // found
 	assert_panic(\"assertion failed\", () {
 		positive(0) // zero
 	})
@@ -872,7 +876,7 @@ fn said(src: &str) -> Vec<String> {
 
 /// Every kind of pattern with types: variants of a plain and a generic `enum`, `some`, `ok` and
 /// `err`, all typed and mixed, a wrong type, and one in a generic function.
-const TYPED: &str = "enum Shape {\n\tRect(int w, int h)\n\tDot\n}\n\nenum Tree[T] {\n\tLeaf\n\tNode(T value, Tree[T] left, Tree[T] right)\n}\n\nint area(Shape s) {\n\tswitch s {\n\tcase Shape.Rect(int w, int h):\n\t\treturn w * h\n\tcase Shape.Dot:\n\t\treturn 0\n\t}\n}\n\nint width(Shape s) {\n\tswitch s {\n\tcase Shape.Rect(w, str h):\n\t\treturn w + h - h\n\tcase Shape.Dot:\n\t\treturn 0\n\t}\n}\n\nint sum(Tree[int] t) {\n\tswitch t {\n\tcase Tree.Leaf:\n\t\treturn 0\n\tcase Tree.Node(int v, _, Tree[int] r):\n\t\treturn v + sum(r)\n\t}\n}\n\nvoid show[T](?T o) {\n\tswitch o {\n\tcase some(T v):\n\t\tprint(\"{v}\")\n\tcase none:\n\t\tprint(0)\n\t}\n}\n\nvoid main() {\n\tprint(area(Shape.Rect(2, 3)) + width(Shape.Dot) + sum(Tree.Leaf))\n\tshow(\"42\".parse_int())\n\tshow(some(\"a\"))\n\tswitch \"42\".parse_int() {\n\tcase some(str n):\n\t\tprint(n + 1)\n\tcase none:\n\t\tprint(0)\n\t}\n\tint!str r = err(\"bad\")\n\tswitch r {\n\tcase ok(int // the value\n\t):\n\tcase err(str e): // why\n\t\tprint(e)\n\t}\n}\n";
+const TYPED: &str = "enum Shape {\n\tRect(int w, int h)\n\tDot\n}\n\nenum Tree[T] {\n\tLeaf\n\tNode(T value, Tree[T] left, Tree[T] right)\n}\n\nint area(Shape s) {\n\tswitch s {\n\tcase Shape.Rect(int w, int h):\n\t\treturn w * h\n\tcase Shape.Dot:\n\t\treturn 0\n\t}\n}\n\nint width(Shape s) {\n\tswitch s {\n\tcase Shape.Rect(w, str h):\n\t\treturn w + h - h\n\tcase Shape.Dot:\n\t\treturn 0\n\t}\n}\n\nint sum(Tree[int] t) {\n\tswitch t {\n\tcase Tree.Leaf:\n\t\treturn 0\n\tcase Tree.Node(int v, _, Tree[int] r):\n\t\treturn v + sum(r)\n\t}\n}\n\nvoid show[T](?T o) {\n\tswitch o {\n\tcase some(T v):\n\t\tprint(\"{v}\")\n\tcase none:\n\t\tprint(0)\n\t}\n}\n\nvoid main() {\n\tprint(area(Shape.Rect(2, 3)) + width(Shape.Dot) + sum(Tree.Leaf))\n\tshow(\"42\".parse_int())\n\tshow(\"a\")\n\tswitch \"42\".parse_int() {\n\tcase some(str n):\n\t\tprint(n + 1)\n\tcase none:\n\t\tprint(0)\n\t}\n\tint!str r = err(\"bad\")\n\tswitch r {\n\tcase ok(int // the value\n\t):\n\tcase err(str e): // why\n\t\tprint(e)\n\t}\n}\n";
 
 #[test]
 fn test_a_pattern_with_types_is_one_error_at_its_first_type() {
@@ -1152,15 +1156,9 @@ fn fix_finds_the_old_literals_after_fmt_too() {
     for (old, new) in [
         ("Seat(int x) { return Seat.Taken }", "int x: Seat.Taken"),
         ("Seat(int x) { return Seat.Held(x) }", "int x: Seat.Held(x)"),
-        ("?int(int x) { return some(x) }", "int x: some x"),
-        ("[]?int(int x) { return [some(x)] }", "int x: [some x]"),
         (
             "[]Seat(int x) { return [Seat.Free, Seat.Taken] }",
             "int x: [Seat.Free, Seat.Taken]",
-        ),
-        (
-            "?Seat(int x) { return some(Seat.Free) }",
-            "int x: some Seat.Free",
         ),
         (
             "Seat(int x) { return if x > 1 { Seat.Free } else { Seat.Taken } }",

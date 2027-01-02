@@ -82,8 +82,8 @@ void main() {
 	print(o == none)
 	print(o != none)
 	o = 3
-	print(o == some 3)
-	print(o == some 4)
+	print(o == 3)
+	print(o == 4)
 	print(o == none)
 	bump(mut o)
 	print(o)

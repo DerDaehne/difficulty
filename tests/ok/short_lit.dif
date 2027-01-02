@@ -74,7 +74,7 @@ void main() {
 	click = c.click
 	click(mut app)
 	print(app)
-	?int maybe = apply(4, int x: some x)
+	?int maybe = apply(4, int x: x)
 	print(maybe)
 	[](int(int)) fs = [int a: a, int a: a * a]
 	print(fs[1](9))

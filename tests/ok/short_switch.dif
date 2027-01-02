@@ -138,7 +138,7 @@ void main() {
 	default: 2
 	}
 	print(half)
-	print(some 2 == some switch n {
+	print(2 == switch n {
 	case 1: 1
 	default: 2
 	})

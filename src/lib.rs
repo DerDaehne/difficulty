@@ -22,6 +22,7 @@ mod value_hint;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
+use checker::some_value::SOME_VALUE;
 use diag::Diag;
 pub use emit_c::{Code, Probe};
 pub use load::{Disk, Memory, Source, Start};
@@ -287,10 +288,16 @@ impl Front {
     }
 }
 
-/// The program with `R26.literal_return_type`, which only a program without other errors gets.
+/// The program with `R26.literal_return_type` and `R12.some_value`, which only a program without
+/// other errors gets.
 fn checked(start: &Start, source: &dyn Source) -> Result<Front, Checked> {
     let mut program = front(start, source)?;
-    let diags = long_literal::errors(&mut program, start, source);
+    let mut diags = long_literal::errors(&mut program, start, source);
+    let hints = std::mem::take(&mut program.hints);
+    let (some_values, hints): (Vec<Diag>, _) = hints.into_iter().partition(|d| d.id == SOME_VALUE);
+    program.hints = hints;
+    diags.extend(some_values);
+    diags.sort_by_key(|d| (*d.file != *start.path, d.file.clone(), d.pos.offset));
     if diags.is_empty() {
         return Ok(program);
     }

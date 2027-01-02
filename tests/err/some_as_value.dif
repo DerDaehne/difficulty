@@ -1,0 +1,5 @@
+// expect: error[R12] 4:13
+void main() {
+	?int x = 3
+	print(x == some 3)
+}

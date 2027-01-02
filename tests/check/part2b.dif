@@ -41,7 +41,7 @@ void!AgeErr main() {
 	int!AgeErr r = 3
 	?int y = none
 	int!AgeErr e = err Negative
-	print(x == some 4)
+	print(x == 4)
 	print(x == none)
 	print(r == err Negative)
 	print(x ?? 0)
@@ -68,7 +68,7 @@ void!AgeErr main() {
 test "first" {
 	int n = try check_age(3)
 	assert(n == 3)
-	assert(half(4) == some 2 && n > 0)
+	assert(half(4) == 2 && n > 0)
 }
 
 test "boom" {

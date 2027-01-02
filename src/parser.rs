@@ -4961,8 +4961,14 @@ impl<'a> Parser<'a> {
         } else if self.operand_follows() {
             arg = Some(Box::new(self.word_operand(word, p)));
         } else if word != "ok" {
-            let msg = format!("`{word}` needs a value: {word}(x)");
-            self.err("S1.needs_value", self.pos(), msg, None);
+            let (msg, hint) = match word {
+                "some" => (
+                    "`some` has no value, and it works only in a case of a switch".to_string(),
+                    Some("to test for a value, compare with none: x != none".to_string()),
+                ),
+                _ => (format!("`{word}` needs a value: {word}(x)"), None),
+            };
+            self.err("S1.needs_value", self.pos(), msg, hint);
             return self.missing(p);
         }
         let kind = match (word, arg) {

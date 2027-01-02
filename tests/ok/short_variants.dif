@@ -111,7 +111,7 @@ void main() {
 	print(strict(-1) == err Closed)
 	Row r = Row{second: Taken}
 	print(r)
-	print(r.second == some Taken)
+	print(r.second == Taken)
 	r = Row{first: Taken, second: Held(Dot)}
 	print(r)
 	print(START == Taken)

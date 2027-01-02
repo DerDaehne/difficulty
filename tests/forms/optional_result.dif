@@ -1,7 +1,7 @@
 struct D {
 	?str!str a = none
-	?str!str c = some("def")
-	[](?str!str) b = [none, "q", some("r")]
+	?str!str c = "def"
+	[](?str!str) b = [none, "q", "r"]
 }
 
 struct S {
@@ -17,7 +17,7 @@ enum En {
 	W
 }
 
-const ?int!str CONST = some(5)
+const ?int!str CONST = 5
 
 ?int!str ret(int n) {
 	if n == 0 {
@@ -164,21 +164,21 @@ void main() {
 
 ?int!str sret(int n) {
 	if n == 0 {
-		return some(n)
+		return n
 	}
-	return (some(n + 1))
+	return (n + 1)
 }
 
 ?T!str sgen[T](T x) {
-	return some(x)
+	return x
 }
 
 ?int!str S.wrapped() {
-	return some(8)
+	return 8
 }
 
 ?[]str!str sl(str s) {
-	return some([s])
+	return [s]
 }
 
 void take[T](T x) {
@@ -195,28 +195,28 @@ void opt[T](?T x) {
 
 void somes() {
 	print("some")
-	?int!str d = some(3)
+	?int!str d = 3
 	print(d)
-	d = some(4)
+	d = 4
 	print(d)
 	print(sret(0))
 	print(sret(1))
-	show(some(6))
-	S s = S{a: some(7)}
+	show(6)
+	S s = S{a: 7}
 	print(s)
-	s.a = some(9)
+	s.a = 9
 	print(s.a)
 	print(s.wrapped())
-	[](?str!str) xs = [some("a{d}"), none]
-	xs.push(some("b{1}"))
-	xs[1] = some("c{2}")
+	[](?str!str) xs = ["a{d}", none]
+	xs.push("b{1}")
+	xs[1] = "c{2}"
 	print(xs)
-	map[str](?[]int!str) m = {"k": some([1, 2])}
-	m["j"] = some([3])
+	map[str](?[]int!str) m = {"k": [1, 2]}
+	m["j"] = [3]
 	print(m)
-	print(En.V(some(10)))
+	print(En.V(10))
 	?str!str(str) f = str t {
-		return some("lit {t}")
+		return "lit {t}"
 	}
 	print(f("x"))
 	print(sgen(1))
@@ -224,10 +224,12 @@ void somes() {
 	print(sgen([3]))
 	print(sl("s{3}"))
 	print(CONST)
-	print(ret(1) ?? some(11))
+	print(ret(1) ?? 11)
 	print(d == none)
-	take(some("t{4}"))
-	?int!str r = same(some(12))
+	?str text = "t{4}"
+	take(text)
+	?int twelve = 12
+	?int!str r = same(twelve)
 	print(r)
-	opt(some(13))
+	opt(13)
 }

@@ -374,7 +374,7 @@ str listed([]str words) {
 		int away = distance(name, bare(known), least)
 		if away < least {
 			least = away
-			best = some known
+			best = known
 		}
 	}
 	return best

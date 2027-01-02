@@ -49,7 +49,7 @@ T larger[ordered T](T a, T b) {
 
 void places(bool c) {
 	?int a = if c { 3 } else { none }
-	?int b = if c { some(3) } else { none }
+	?int b = if c { 3 } else { none }
 	int!E r = if c { 1 } else { err(E.Neg) }
 	?int!E q = if c { none } else { err(E.Neg) }
 	print("{a} {b} {r} {q}")
@@ -79,8 +79,8 @@ void equal(bool c) {
 	u8 y = 4
 	[]int xs = []
 	int!E r = err(E.Neg)
-	print(a == if c { none } else { some(3) })
-	print(if c { none } else { some(3) } == a)
+	print(a == if c { none } else { 3 })
+	print(if c { none } else { 3 } == a)
 	print(y != if c { 3 } else { 4 })
 	print(xs == if c { [] } else { [1] })
 	print(r == if c { err(E.Big(1)) } else { err(E.Neg) })

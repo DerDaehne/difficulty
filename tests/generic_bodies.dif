@@ -131,8 +131,8 @@ void operands[T](T x, T y) {
 	print(opt(y) ?? x)
 	print(either(y, x))
 	print(either(none, y))
-	print(opt(y) == some y)
-	print(some y == opt(y))
+	print(opt(y) == y)
+	print(y == opt(y))
 	print(opt(x) == opt(y))
 	two(x, y)
 	two(y, opt(x))
@@ -280,7 +280,7 @@ void function_literals[T](T x, T y) {
 		print(En.R(y))
 		void() inner = () {
 			print(res(y))
-			print(opt(y) == some y)
+			print(opt(y) == y)
 		}
 		inner()
 	}

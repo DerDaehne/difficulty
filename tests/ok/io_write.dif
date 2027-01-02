@@ -28,7 +28,8 @@ void main() {
 	io.write(["ä"])
 	io.write({"k": 1})
 	io.write(Lamp{name: "desk", light: On(3)})
-	io.write(some 1)
+	?int one = 1
+	io.write(one)
 	io.write("7".parse_int())
 	io.write("x".parse_int())
 	print("")

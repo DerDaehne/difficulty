@@ -83,10 +83,18 @@ const PLACES: &str = "void go[T](T a) {
 	print(local())
 	print(show(a, str(T x) { return \"{[x]}\" }))
 	print(apply([]T() { return [a] }))
-	print(apply(?T() { return some(a) }))
-	T!Err r = apply(T!Err() { return a })
-	print(r)
-	print(apply(Box[T]() { return Box{v: a} }))
+	print(apply(() {
+		?T maybe = a
+		return maybe
+	}))
+	print(apply(() {
+		T!Err result = a
+		return result
+	}))
+	print(apply(() {
+		Box[T] held = Box{v: a}
+		return held
+	}))
 }
 ";
 
@@ -96,32 +104,32 @@ const LISTS: usize = 10;
 /// A type argument, a value of it, and the value's text inside a list.
 const ARGS: &[(&str, &str, &str)] = &[
     ("int", "5", "5"),
-    ("?int", "some(1)", "some(1)"),
+    ("?int", "1", "some(1)"),
     ("?int", "none", "none"),
     ("int!Err", "7", "ok(7)"),
     ("int!Err", "err(Err.Bad(2))", "err(Err.Bad(2))"),
     ("[]int", "[1, 2]", "[1, 2]"),
-    ("[]?int", "[some(1), none]", "[some(1), none]"),
+    ("[]?int", "[1, none]", "[some(1), none]"),
     ("[](int!Err)", "[4]", "[ok(4)]"),
-    ("map[int]?int", "{1: some(3)}", "{1: some(3)}"),
+    ("map[int]?int", "{1: 3}", "{1: some(3)}"),
     ("int()", "one", "one"),
     ("?int(int)", "?int(int n) { return n }", "FN"),
-    ("?(int())", "some(one)", "some(one)"),
+    ("?(int())", "one", "some(one)"),
     ("[](int(int))", "[inc]", "[inc]"),
     ("Point", "Point{x: 3}", "Point{x: 3}"),
     ("Color", "Color.Mix(4)", "Color.Mix(4)"),
-    ("Maybe", "some(2)", "some(2)"),
-    ("Maybe!Err", "some(3)", "ok(some(3))"),
-    ("Box[?int]", "Box{v: some(1)}", "Box{v: some(1)}"),
+    ("Maybe", "2", "some(2)"),
+    ("Maybe!Err", "3", "ok(some(3))"),
+    ("Box[?int]", "Box{v: 1}", "Box{v: some(1)}"),
     ("Box[int()]", "Box{v: one}", "Box{v: one}"),
 ];
 
 const MODULE_ARGS: &[(&str, &str, &str)] = &[
     ("int", "5", "5"),
     ("geo.Spot", "geo.Spot{x: 8}", "Spot{x: 8}"),
-    ("?geo.Spot", "some(geo.Spot{x: 8})", "some(Spot{x: 8})"),
-    ("geo.Wrap[?int]", "geo.Wrap{v: some(6)}", "Wrap{v: some(6)}"),
-    ("geo.Maybe", "some(2)", "some(2)"),
+    ("?geo.Spot", "geo.Spot{x: 8}", "some(Spot{x: 8})"),
+    ("geo.Wrap[?int]", "geo.Wrap{v: 6}", "Wrap{v: some(6)}"),
+    ("geo.Maybe", "2", "some(2)"),
 ];
 
 struct Dir(PathBuf);
@@ -165,7 +173,8 @@ fn run(src: &str) -> (Option<i32>, String) {
             .all(|l| is_literal(l) || l.starts_with("  hint: ")),
         "{said}"
     );
-    assert_eq!(dif("fix", &main).0, Some(0), "{src}");
+    let (code, said) = dif("fix", &main);
+    assert_eq!(code, Some(0), "{said}");
     dif("run", &main)
 }
 
@@ -219,11 +228,23 @@ fn a_literal_of_a_type_parameter_is_an_argument_in_an_instance() {
 #[test]
 fn a_typedef_and_an_instance_of_a_generic_type_name_a_literal() {
     let main = "void main() {
-	print(apply(Maybe() { return 1 }))
-	print(apply(Box[int]() { return Box{v: 1} }))
+	print(apply(() {
+		Maybe first = 1
+		return first
+	}))
+	print(apply(() {
+		Box[int] second = Box{v: 1}
+		return second
+	}))
 	print(apply(geo.Spot() { return geo.Spot{x: 1} }))
-	print(apply(geo.Maybe() { return 2 }))
-	print(apply(geo.Wrap[str]() { return geo.Wrap{v: \"w\"} }))
+	print(apply(() {
+		geo.Maybe third = 2
+		return third
+	}))
+	print(apply(() {
+		geo.Wrap[str] fourth = geo.Wrap{v: \"w\"}
+		return fourth
+	}))
 }
 ";
     let want = "some(1)\nBox{v: 1}\nSpot{x: 1}\nsome(2)\nWrap{v: \"w\"}\n";

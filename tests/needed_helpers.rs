@@ -289,7 +289,7 @@ void main() {
 test "same" {
 	Tree a = Tree.Node(Tree.Leaf(Seat{row: "a", number: 1}), Tree.Leaf(Seat{row: "b", number: 2}))
 	map[Seat]Tree trees = {Seat{row: "k", number: 0}: a}
-	assert(trees[Seat{row: "k", number: 0}] == some(a))
+	assert(trees[Seat{row: "k", number: 0}] == a)
 }
 
 test "shown" {

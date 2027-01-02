@@ -1,0 +1,4 @@
+// expect: error[R12] 3:8
+void main() {
+	print(some 3)
+}

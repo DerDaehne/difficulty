@@ -65,8 +65,8 @@ void equal(bool c) {
 	u8 y = 4
 	[]int xs = []
 	int!E r = err Neg
-	print(a == if c: none else: some 3)
-	print((if c: none else: some 3) == a)
+	print(a == if c: none else: 3)
+	print((if c: none else: 3) == a)
 	print(y != if c: 3 else: 4)
 	print(xs == if c: [] else: [1])
 	print(r == if c: err Big(1) else: err Neg)

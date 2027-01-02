@@ -10,7 +10,7 @@ const []int SECONDS = [
 void main() {
 	for int seconds in SECONDS {
 		time.Date date = time.utc(seconds * 1s)
-		bool back = date.nanoseconds() == some(seconds * 1s)
+		bool back = date.nanoseconds() == (seconds * 1s)
 		print("{date.text()} {back}")
 	}
 	int longest = 9223372036854775807

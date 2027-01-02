@@ -144,13 +144,13 @@ Row Dice.row(mut self) {
 	str note = self.text()
 	return Row{
 		text: self.text(),
-		note: if note == "": none else: some(note),
+		note: if note == "": none else: note,
 		letter: PIECES[self.below(5)][0],
 		count: self.below(2_000_000) - 1_000_000,
 		large: 18_446_744_073_709_551_615 - u64(self.below(9)),
-		share: if self.below(3) == 0: none else: some(f64(self.below(1000)) / 7.0),
+		share: if self.below(3) == 0: none else: f64(self.below(1000)) / 7.0,
 		color: if self.below(2) == 0: Color.Red else: Color.DarkBlue,
-		other: if self.below(2) == 0: none else: some(Color.DarkBlue),
+		other: if self.below(2) == 0: none else: Color.DarkBlue,
 		on: self.below(2) == 0,
 		small: i8(self.below(256) - 128),
 	}
@@ -181,10 +181,10 @@ void main() {
 	case "loose":
 		[]Loose!csv.Err read = csv.decode(text)
 		print(shown(read))
-	case "encoded": print(csv.encode([Sale{first_name: text, price: 3, note: some("")}], separator: separator))
+	case "encoded": print(csv.encode([Sale{first_name: text, price: 3, note: ""}], separator: separator))
 	case "singles":
 		
-		[]Single[?str] rows = [Single{value: none}, Single{value: some("x")}]
+		[]Single[?str] rows = [Single{value: none}, Single{value: "x"}]
 		print(csv.encode(rows))
 	case "nothing":
 		[]Single[int] rows = []

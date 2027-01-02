@@ -1056,11 +1056,15 @@ impl<'a> Checker<'a> {
         out
     }
 
-    /// `some(x)` stays in the arguments that tell one of the `n` type parameters.
+    /// `some(x)` stays in the arguments that tell one of the `n` type parameters. For a parameter
+    /// `?T` the value alone tells the same.
     fn keep_telling(&mut self, pats: &[Pat], pairs: &[(usize, &'a Expr)], n: usize) {
         for (j, a) in pairs {
             if (0..n).any(|i| mentions(&pats[*j], i)) {
-                self.keep_some(a, true);
+                match (&strip(a).kind, &pats[*j]) {
+                    (ExprKind::SomeVal(x), Pat::Opt(_)) => self.keep_some(x, true),
+                    _ => self.keep_some(a, true),
+                }
                 self.keep_full_names(a);
             }
         }

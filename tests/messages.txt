@@ -470,11 +470,11 @@ bool f(int a, int b, bool c) { return a < b == c }
 bool f(int a, int b, bool c) { return (a < b) == c }
 
 ==
-?int f(int n) { return some n + 1 }
--- 1:24 S2.word_operand: `some` takes only `n` here, not `n + 1`
-   write some (n + 1)
+int!int f(int n) { return err n + 1 }
+-- 1:27 S2.word_operand: `err` takes only `n` here, not `n + 1`
+   write err (n + 1)
 ->
-?int f(int n) { return some (n + 1) }
+int!int f(int n) { return err (n + 1) }
 
 ==
 struct P {
@@ -2804,11 +2804,11 @@ void f([]int xs) {
 }
 
 ==
-bool f(?int o, int n) { return o == some n < 3 }
--- 1:37 S2.word_operand: `some` takes only `n` here, not `n < 3`
-   write some (n < 3)
+bool f(int!int o, int n) { return o == err n < 3 }
+-- 1:40 S2.word_operand: `err` takes only `n` here, not `n < 3`
+   write err (n < 3)
 ->
-bool f(?int o, int n) { return o == some n && n < 3 }
+bool f(int!int o, int n) { return o == err n && n < 3 }
 
 ==
 void f(int n) {
@@ -2833,10 +2833,11 @@ void f(?int o) {
 		print(1)
 	}
 }
--- 2:15 S1.needs_value: `some` needs a value: some(x)
+-- 2:15 S1.needs_value: `some` has no value, and it works only in a case of a switch
+   to test for a value, compare with none: x != none
 ->
 void f(?int o) {
-	if o == some 1 {
+	if o != none {
 		print(1)
 	}
 }
@@ -3395,7 +3396,6 @@ void save(): print("saved")
 
 void main() {
 	save()
-	print(some(1))
 }
 
 ==
@@ -3665,16 +3665,13 @@ void main() {
 	assert(f() != ok n)
 }
 -- 5:16 R12.ok_pattern: `ok n` is used as a value, but `ok` works only in a case of a switch
-   there is no short form: use switch f(), where case ok(n2) gives n2 != n and case err(_) gives true
+   write the value itself: assert(f() != n)
 ->
 int!str f() { return 3 }
 
 void main() {
 	int n = 3
-	assert(switch f() {
-		case ok(n2): n2 != n
-		case err(_): true
-	})
+	assert(f() != n)
 }
 
 ==
@@ -3684,15 +3681,12 @@ void main() {
 	print(ok(1 + 2) == f())
 }
 -- 4:8 R12.ok_pattern: `ok(1 + 2)` is used as a value, but `ok` works only in a case of a switch
-   there is no short form: use switch f(), where case ok(n) gives n == (1 + 2) and case err(_) gives false
+   write the value itself: print(1 + 2 == f())
 ->
 int!str f() { return 3 }
 
 void main() {
-	print(switch f() {
-		case ok(n): n == (1 + 2)
-		case err(_): false
-	})
+	print(1 + 2 == f())
 }
 
 ==
@@ -3703,15 +3697,15 @@ test "t" {
 	assert(ok 3 == f())
 }
 -- 4:16 R12.ok_pattern: `ok 3` is used as a value, but `ok` works only in a case of a switch
-   an error may fail this test, so write assert(try f() == 3)
+   write the value itself: assert(f() == 3)
 -- 5:9 R12.ok_pattern: `ok 3` is used as a value, but `ok` works only in a case of a switch
-   an error may fail this test, so write assert(3 == try f())
+   write the value itself: assert(3 == f())
 ->
 int!str f() { return 3 }
 
 test "t" {
-	assert(try f() == 3)
-	assert(3 == try f())
+	assert(f() == 3)
+	assert(3 == f())
 }
 
 ==
@@ -3720,29 +3714,11 @@ void main() {
 	print(m != ok 3)
 }
 -- 3:13 R12.ok_pattern: `ok 3` is used as a value, but `ok` works only in a case of a switch
-   a ?T with a value is written `some`: print(m != some 3)
+   write the value itself: print(m != 3)
 ->
 void main() {
 	?int m = 3
-	print(m != some 3)
-}
-
-==
-int!str f() { return 3 }
-
-void main() {
-	print(f() == 3)
-}
--- 4:12 R8.binary_types: cannot apply `==` to int!str and int
-   there is no short form: use switch f(), where case ok(n) gives n == 3 and case err(_) gives false
-->
-int!str f() { return 3 }
-
-void main() {
-	print(switch f() {
-		case ok(n): n == 3
-		case err(_): false
-	})
+	print(m != 3)
 }
 
 ==
@@ -3769,15 +3745,12 @@ test "t" {
 	assert(f() != ok 3)
 }
 -- 4:16 R12.ok_pattern: `ok 3` is used as a value, but `ok` works only in a case of a switch
-   there is no short form: use switch f(), where case ok(n) gives n != 3 and case err(_) gives true
+   write the value itself: assert(f() != 3)
 ->
 int!str f() { return 3 }
 
 test "t" {
-	assert(switch f() {
-		case ok(n): n != 3
-		case err(_): true
-	})
+	assert(f() != 3)
 }
 
 ==

@@ -728,13 +728,14 @@ fn test_the_hint_for_a_literal_returning_a_function_compiles_as_written() {
     let src = map("Op");
     let hint = "change the return type of the literal to ?(int(int))";
     mismatch(&src, "none", "expected int(int), found none", Some(hint));
-    prints(&map("?(int(int))"), "1\n");
+    let declared =
+        "void main() {\n\t[]?(int(int)) fs = [1].map(int i: none)\n\tprint(fs.len())\n}\n";
+    prints(declared, "1\n");
 
     let src = map("?(int(int))").replace("none", "err(\"odd\")");
     let at = "err(\"odd\")";
     let message = "expected ?(int(int)), found err(…)";
     mismatch(&src, at, message, Some("return none"));
-    prints(&src.replace(at, "none"), "1\n");
 }
 
 /// The program after doing what the hint of `d` says: the return type changed, or the value of

@@ -27,7 +27,7 @@ void main() {
 	print(sum(-1, -2))
 	print(sum(1, 2))
 	print(mixed(1, -5))
-	print(some loud(1) == some loud(2))
+	print(loud(1) == loud(2))
 	print(pos(7) == err Neg(loud(8)))
 	switch show() {
 	case ok: print("ok")

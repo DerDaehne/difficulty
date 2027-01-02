@@ -18,8 +18,8 @@ void!E need_even(int n): _ = try half(n)
 
 void main() {
 	[]int xs = [8, 2]
-	print(first(xs) == some 8)
-	print(first(xs) == some(xs[1] + 6))
+	print(first(xs) == 8)
+	print(first(xs) == (xs[1] + 6))
 	switch first([]) {
 	case some x: print(x)
 	case none: print("none")

@@ -923,6 +923,23 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// The type both operands have once a plain one beside a `?T` or `T!E` is wrapped (R28).
+    fn operand_ty(&self, l: &Expr, r: &Expr) -> Ty {
+        let (left, right) = (self.ty(l), self.ty(r));
+        let mut inner = right;
+        while let Ty::Opt(_) | Ty::Res(_) = inner {
+            inner = match inner {
+                Ty::Opt(i) => self.info.opts[i as usize],
+                Ty::Res(i) => self.info.ress[i as usize].0,
+                t => t,
+            };
+            if inner == left {
+                return right;
+            }
+        }
+        left
+    }
+
     /// `v` of type `got` where `want` is expected: a `T` becomes `some(T)` or `ok(T)` (R31).
     fn wrap(&self, want: Ty, got: Ty, v: String) -> String {
         if want == got || got == Ty::Err {
@@ -2552,7 +2569,7 @@ impl<'a> Emitter<'a> {
                 }
             }
             ExprKind::Binary(op, l, r, opos) => {
-                let t = self.ty(l);
+                let t = self.operand_ty(l, r);
                 if *op == "&&" || *op == "||" {
                     return format!("({} {op} {})", self.expr(l), self.expr(r));
                 }
@@ -2570,10 +2587,11 @@ impl<'a> Emitter<'a> {
                 let items = if self.managed(t) {
                     [Arg::Ref(l), Arg::Ref(r)]
                 } else {
-                    [Arg::Val(l, t), Arg::Val(r, self.ty(r))]
+                    [Arg::Val(l, self.ty(l)), Arg::Val(r, self.ty(r))]
                 };
                 let (pre, vals) = self.ordered(&items);
                 let [a, b] = <[String; 2]>::try_from(vals).unwrap_or_default();
+                let (a, b) = (self.wrap(t, self.ty(l), a), self.wrap(t, self.ty(r), b));
                 let v = self.op(op, t, a, b, *opos);
                 if pre.is_empty() {
                     v
@@ -2884,7 +2902,9 @@ impl<'a> Emitter<'a> {
             ExprKind::Binary(op @ ("==" | "!=" | "<" | "<=" | ">" | ">="), l, r, opos) => {
                 let (set_l, a) = self.operand(l, call_later || self.has_call(r), skippable);
                 let (set_r, b) = self.operand(r, call_later, skippable);
-                let v = self.op(op, self.ty(l), a, b, *opos);
+                let t = self.operand_ty(l, r);
+                let (a, b) = (self.wrap(t, self.ty(l), a), self.wrap(t, self.ty(r), b));
+                let v = self.op(op, t, a, b, *opos);
                 format!("({set_l}{set_r}{v})")
             }
             ExprKind::Chain(terms, ops) => {

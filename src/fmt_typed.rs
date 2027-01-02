@@ -1,4 +1,4 @@
-//! The canonical forms of `dif fmt` (spec §0.3b) that need types: `x` for `some(x)` and the
+//! The canonical forms of `dif fmt` (spec §0.3b) that need types: the
 //! fields of a struct literal in the order of the declaration, `V` for the variant `E.V`. The checker finds the places;
 //! here the text changes. It is laid out again afterwards, as lines get shorter.
 
@@ -17,7 +17,7 @@ pub(crate) fn rewritten(src: &str, check: impl Fn(&str) -> Option<Forms>) -> Opt
     }
     let mut good = None;
     let mut next = changed(src, &toks, &check(src)?);
-    // `[some(1)]` gets a place only once the `some(…)` around it is gone
+    // a change may let another form be told from its place
     while let Some(text) = next {
         let Some(forms) = check(&text) else { break };
         next = changed(&text, &lexer::lex(&text).0, &forms);
@@ -26,14 +26,13 @@ pub(crate) fn rewritten(src: &str, check: impl Fn(&str) -> Option<Forms>) -> Opt
     good
 }
 
-/// `some` that is no pattern, something like a struct literal, or a name that may be a variant
-/// behind its enum: only then are types needed.
+/// Something like a struct literal, or a name that may be a variant behind its enum: only then
+/// are types needed.
 fn has_candidates(toks: &[Token]) -> bool {
     let mut words = toks.iter().map(|t| &t.tok).filter(|t| **t != Tok::Nl);
     let mut last = [&Tok::Nl; 3];
     words.any(|tok| {
         let found = match (last, tok) {
-            ([_, _, before], Tok::Kw("some")) => *before != Tok::Kw("case"),
             ([Tok::Ident(_), Tok::Op("{"), Tok::Ident(_)], Tok::Op(":" | ",")) => true,
             ([_, Tok::Ident(_), Tok::Op(".")], Tok::Ident(v)) => could_be_variant(v),
             _ => false,
@@ -65,16 +64,6 @@ fn changed(src: &str, toks: &[Token], forms: &Forms) -> Option<String> {
     // generic declarations have offsets behind the text
     let starts_token = |at: u32| toks.binary_search_by_key(&at, |t| t.pos.offset).is_ok();
     let mut edits = BTreeMap::new();
-    for (&(from, to), &(a, b)) in &forms.wrapped {
-        let bare = no_comment(from, a) && no_comment(b, to);
-        if starts_token(from) && bare && stands_alone(src, (a, b), to) {
-            edits.insert(from, Edit::Drop(a));
-            // `some x` has no end of its own
-            if b < to {
-                edits.insert(b, Edit::Drop(to));
-            }
-        }
-    }
     for &from in &forms.full_names {
         if let Some(to) = last_name(src, toks, from) {
             edits.insert(from, Edit::Drop(to));
@@ -93,30 +82,6 @@ fn changed(src: &str, toks: &[Token], forms: &Forms) -> Option<String> {
     let mut out = String::with_capacity(src.len());
     copy(src, (0, src.len() as u32), &mut edits, &mut out);
     Some(out)
-}
-
-/// Can the value `x` stand without the parentheses that end at `close`? Not if a line break in
-/// it would end the statement, and only some characters may follow the end of a raw string.
-fn stands_alone(src: &str, x: Span, close: u32) -> bool {
-    let text = &src[x.0 as usize..x.1 as usize];
-    let behind = &src[close as usize..];
-    let ends_well = !text.ends_with('`')
-        || behind.is_empty()
-        || behind.starts_with(['.', ')', ',', '\n'])
-        || behind.starts_with("\r\n");
-    ends_well && !(text.contains('\n') && breaks_outside_brackets(text))
-}
-
-fn breaks_outside_brackets(text: &str) -> bool {
-    let mut depth = 0;
-    lexer::lex(text).0.iter().any(|t| {
-        match t.tok {
-            Tok::Op("(" | "[" | "{") => depth += 1,
-            Tok::Op(")" | "]" | "}") => depth -= 1,
-            _ => {}
-        }
-        t.tok == Tok::Nl && depth == 0 && (t.pos.offset as usize) < text.len()
-    })
 }
 
 /// A change by the offset where it starts.

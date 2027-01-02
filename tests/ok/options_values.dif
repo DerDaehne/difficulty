@@ -57,7 +57,7 @@ void main() {
 	for int(int) f in fs: print(f(3))
 
 	print(filled("x"))
-	print(filled(1.5, count: 1, last: some 2.5))
+	print(filled(1.5, count: 1, last: 2.5))
 	print(filled(1, start: [7]))
 	[]?int maybe = filled(none, count: 1)
 	print(maybe)

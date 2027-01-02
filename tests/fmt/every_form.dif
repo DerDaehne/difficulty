@@ -47,7 +47,7 @@ int!io.IoErr read([]?int xs, mut map[str]int m) {
 	switch text {
 	case "a", "b": print(x)
 
-	default: print(some 1, {"k": 1, "l": 2}, {})
+	default: print(1, {"k": 1, "l": 2}, {})
 	}
 	switch s {
 	case Shape.Rect(w, _): s = Shape.Dot

@@ -33,6 +33,7 @@ mod missing;
 mod modules;
 mod options;
 mod short;
+pub(crate) mod some_value;
 mod span;
 use modules::Names;
 mod p2c;
@@ -342,6 +343,7 @@ pub fn check(whole: &Whole, stride: u32) -> (Vec<Diag>, Info, Asked) {
         })
         .collect();
     c.keep_own_values();
+    c.report_some_values();
     let type_modules = c.types.iter();
     let type_modules = type_modules.map(|t| whole.files.of_offset(t.pos.offset % stride));
     let info = Info {
@@ -666,6 +668,8 @@ struct Checker<'a> {
     /// Function literals, by offset, that may lose or lack their return type: does their place
     /// tell it, and the first value they return.
     own_values: Vec<(u32, bool, &'a Expr)>,
+    /// By the span of each `some x` that stands as a value.
+    some_values: BTreeMap<(u32, u32), some_value::SomeValue<'a>>,
     forms: Forms,
     /// Reading the place of an assignment (a map entry in it is R30).
     assigning: bool,
@@ -859,6 +863,7 @@ impl<'a> Checker<'a> {
             hints: Vec::new(),
             untold_literals: HashSet::new(),
             own_values: Vec::new(),
+            some_values: BTreeMap::new(),
             forms: Forms::default(),
             assigning: false,
             last_effect: None,
@@ -3396,6 +3401,9 @@ impl<'a> Checker<'a> {
         if self.reported_root(l) || self.reported_root(r) {
             self.drop_placeless(before);
         }
+        if matches!(op, "==" | "!=") && found.0 == Ty::Bool {
+            self.note_plain_operands(l, r);
+        }
         found
     }
 
@@ -3421,24 +3429,6 @@ impl<'a> Checker<'a> {
             }
             matches!(e.kind, ExprKind::NoneVal | ExprKind::ErrVal(_))
         };
-        if matches!(op, "==" | "!=") {
-            let ok_value = |e: &'a Expr| match &e.without_parens().kind {
-                ExprKind::OkVal(Some(x)) => Some(&**x),
-                _ => None,
-            };
-            let found = match (ok_value(l), ok_value(r)) {
-                (Some(x), None) => Some((x, r, false)),
-                (None, Some(x)) => Some((x, l, true)),
-                _ => None,
-            };
-            // an operand that takes its type from `ok …` has nothing to take
-            if let Some((x, other, other_left)) = found.filter(|&(_, o, _)| {
-                !placeless(o) && !self.types_from_other_operand(o) && !self.names_a_variant(o)
-            }) {
-                let ok = if other_left { r } else { l };
-                return self.compared_with_ok(op, (l, r), ok, x, other, other_left);
-            }
-        }
         if matches!(op, "==" | "!=") && (placeless(l) || placeless(r)) {
             // `none` and `err(e)` take their type from the other operand
             if placeless(l) && placeless(r) {
@@ -3461,6 +3451,9 @@ impl<'a> Checker<'a> {
         if matches!(op, "==" | "!=") && self.names_a_variant(r) {
             return self.equal_at(op, l, r, opos, true);
         }
+        if matches!(op, "==" | "!=") && is_collection(l) != is_collection(r) {
+            return self.equal_at(op, l, r, opos, is_collection(r));
+        }
         let ((lt, lv), (rt, rv)) = if is_int_op(op) {
             (self.expr(l), self.expr(r))
         } else {
@@ -3470,65 +3463,12 @@ impl<'a> Checker<'a> {
         self.arith(op, op, (l, lt, lv), (r, rt, rv), opos)
     }
 
-    /// `f() == ok 3`: the hint depends on what `ok 3` is compared with.
-    fn compared_with_ok(
-        &mut self,
-        op: &str,
-        sides: (&'a Expr, &'a Expr),
-        ok: &'a Expr,
-        x: &'a Expr,
-        other: &'a Expr,
-        other_left: bool,
-    ) -> (Ty, Val) {
-        self.uses_2b = true;
-        let (t, _) = self.rvalue(other);
-        let hint = match t {
-            Ty::Res(_) => self.result_compare_hint(op, sides, x, other_left),
-            Ty::Opt(_) => {
-                let some = format!("some {}", self.operand_text(x));
-                let line = self.line_replaced(ok.pos.offset, ok.end, &some);
-                format!("a ?T with a value is written `some`: {line}")
-            }
-            _ => format!("write the value itself: {}", self.line_with(ok, x)),
-        };
-        self.ok_pattern(ok, hint);
-        (Ty::Err, Val::Runtime)
-    }
-
     fn ok_pattern(&mut self, e: &Expr, hint: String) {
         let msg = format!(
             "`{}` is used as a value, but `ok` works only in a case of a switch",
             flat(self.text(e))
         );
         self.err("R12.ok_pattern", e.pos, msg, Some(hint));
-    }
-
-    /// How to ask whether a `T!E` is ok with a value: no expression says that, outside a test.
-    fn result_compare_hint(
-        &self,
-        op: &str,
-        (l, r): (&Expr, &Expr),
-        value: &Expr,
-        result_left: bool,
-    ) -> String {
-        let result = if result_left { l } else { r };
-        let value = self.operand_text(value);
-        if op == "==" && matches!(self.around(), missing::Around::Test) {
-            let tried = format!("try {}", self.operand_text(result));
-            let (a, b) = match result_left {
-                true => (tried, value),
-                false => (value, tried),
-            };
-            let line = self.line_replaced(l.pos.offset, r.end, &format!("{a} == {b}"));
-            return format!("an error may fail this test, so write {line}");
-        }
-        let n = self.unused_name("n");
-        format!(
-            "there is no short form: use switch {}, where case ok({n}) gives {n} {op} {value} \
-             and case err(_) gives {}",
-            flat(self.text(result)),
-            op == "!="
-        )
     }
 
     /// `t == Tree.Empty`: a generic operand takes its type parameters from the other operand,
@@ -3569,7 +3509,12 @@ impl<'a> Checker<'a> {
             }
             return (Ty::Err, Val::Runtime);
         }
-        let (ot, ov) = if kt.is_lit() {
+        let tells_nothing = match &other.without_parens().kind {
+            ExprKind::ListLit(_) => !matches!(self.peeled(kt), Ty::List(_)),
+            ExprKind::MapLit(_) => !matches!(self.peeled(kt), Ty::Map(_)),
+            _ => kt.is_lit(),
+        };
+        let (ot, ov) = if tells_nothing {
             self.expr(other)
         } else {
             self.at_site(kt, other, Site::Compare)
@@ -3586,10 +3531,15 @@ impl<'a> Checker<'a> {
             "+" if same && lt == Ty::Str => Some(Ty::Str),
             "+" | "-" | "*" | "/" | "%" if same && lt.is_number() => Some(lt),
             _ if is_int_op(op) && same && lt.is_int() => Some(lt),
-            "==" | "!=" if same && lt != Ty::Void => Some(Ty::Bool),
+            "==" | "!=" if lt != Ty::Void && self.comparable(lt, rt) => Some(Ty::Bool),
             "<" | "<=" | ">" | ">=" if same && self.is_ordered(lt) => Some(Ty::Bool),
             _ => None,
         }
+    }
+
+    /// Of the same type, or one is a `T` and the other a `?T` or `T!E` (R28).
+    fn comparable(&self, a: Ty, b: Ty) -> bool {
+        self.fits_place(a, b) || self.fits_place(b, a)
     }
 
     /// `l op r` for already evaluated operands; `shown` is the operator in messages
@@ -3607,6 +3557,11 @@ impl<'a> Checker<'a> {
         }
         let (l_lit, r_lit) = (lt.is_lit(), rt.is_lit());
         let (mut lt, mut lv, mut rt, mut rv) = (lt, lv, rt, rv);
+        let beside = |t: Ty| match op {
+            "==" | "!=" => self.peeled(t),
+            _ => t,
+        };
+        let (beside_l, beside_r) = (beside(lt), beside(rt));
         // literals: both literals, or one takes the type of the other
         match (lt.is_lit(), rt.is_lit()) {
             (true, true) => {
@@ -3620,8 +3575,8 @@ impl<'a> Checker<'a> {
                     }
                 }
             }
-            (true, false) if rt.is_number() => (lt, lv) = self.adopt(rt, lt, lv, l),
-            (false, true) if lt.is_number() => (rt, rv) = self.adopt(lt, rt, rv, r),
+            (true, false) if beside_r.is_number() => (lt, lv) = self.adopt(beside_r, lt, lv, l),
+            (false, true) if beside_l.is_number() => (rt, rv) = self.adopt(beside_l, rt, rv, r),
             _ => {
                 (lt, lv) = self.finish(lt, lv, l, None);
                 (rt, rv) = self.finish(rt, rv, r, None);
@@ -3653,10 +3608,6 @@ impl<'a> Checker<'a> {
                 } else {
                     Some("build text with interpolation: \"{a}{b}\"".to_string())
                 }
-            } else if matches!(op, "==" | "!=")
-                && self.equality_hint(op, (l, lt), (r, rt)).is_some()
-            {
-                self.equality_hint(op, (l, lt), (r, rt))
             } else if let Some(hint) = rune.flatten() {
                 Some(hint)
             } else if fits {
@@ -4135,17 +4086,6 @@ impl<'a> Checker<'a> {
             // the caller says that the branch has no value, not that `void` does not fit
             self.diags.pop();
             return t;
-        }
-        if matches!(site, Site::Compare) && t != want && self.fits_place(want, t) {
-            // an operand of `==` is not wrapped (R28)
-            let hint = match want {
-                Ty::Opt(_) if self.inner(want) == Some(t) => {
-                    Some(format!("some({})", self.text(value)))
-                }
-                Ty::Res(_) => Some("use switch to look at the value".to_string()),
-                _ => None,
-            };
-            self.wrong_place(want, &self.tn(t), value, hint);
         }
         want
     }
@@ -4808,9 +4748,6 @@ impl<'a> Checker<'a> {
     /// `at_place`, told where the value stands for the hint of a misplaced one.
     fn at_site(&mut self, want: Ty, e: &'a Expr, site: Site) -> (Ty, Val) {
         let decl = site.decl();
-        if matches!(site, Site::Compare) {
-            self.keep_some(e, true);
-        }
         if want == Ty::Err {
             // the type of the place was reported; an empty literal needs no second message
             let empty = match &e.kind {
@@ -4855,7 +4792,6 @@ impl<'a> Checker<'a> {
                 match want {
                     Ty::Res(i) => {
                         let et = self.ress[i as usize].1;
-                        self.keep_some(x, false);
                         let (_, v) = self.at_place(et, x, None);
                         self.note_error(site, et);
                         (want, if v == Val::Runtime { v } else { Val::Known })
@@ -4889,7 +4825,7 @@ impl<'a> Checker<'a> {
                     }
                     (Ty::Err, Val::Runtime)
                 } else {
-                    self.note_some(want, e, x);
+                    self.note_plain(want, e, some_value::Plain::Target);
                     (t, v)
                 }
             }
@@ -4906,7 +4842,10 @@ impl<'a> Checker<'a> {
                 self.place_ty = target;
                 let (t, v) = self.expr(e);
                 self.lit_float = saved;
-                self.settle(want, t, v, e)
+                match site {
+                    Site::Compare if self.fits_place(t, want) => self.finish(t, v, e, Some(want)),
+                    _ => self.settle(want, t, v, e),
+                }
             }
         };
         if !matches!(site, Site::Compare) {
@@ -4967,12 +4906,14 @@ impl<'a> Checker<'a> {
             return (Ty::Err, Val::Runtime);
         }
         let known = if xv == Val::Runtime { xv } else { Val::Known };
+        let own = self.opt(xt);
+        self.note_some(e, x, own);
         match inner_want {
             Some(w) => {
                 self.expect(w, xt, x);
                 (want.unwrap_or(Ty::Err), known)
             }
-            None => (self.opt(xt), known),
+            None => (own, known),
         }
     }
 
@@ -5009,41 +4950,8 @@ impl<'a> Checker<'a> {
                 return (Ty::Err, Val::Runtime);
             }
         };
-        self.keep_some(r, false);
         self.at_place(inner, r, None);
         (inner, Val::Runtime)
-    }
-
-    fn equality_hint(
-        &self,
-        op: &str,
-        (l, lt): (&Expr, Ty),
-        (r, rt): (&Expr, Ty),
-    ) -> Option<String> {
-        // `some` takes no `?T`: a `??T` is opened and its value compared
-        let in_switch = |other: &Expr| {
-            let (n, other) = (self.unused_name("n"), self.text(other));
-            Some(format!(
-                "use switch: in case some({n}), compare {n} with {other}"
-            ))
-        };
-        match (lt, rt) {
-            (Ty::Opt(_), Ty::Opt(_)) if self.inner(lt) == Some(rt) => in_switch(r),
-            (Ty::Opt(_), Ty::Opt(_)) if self.inner(rt) == Some(lt) => in_switch(l),
-            (Ty::Opt(_), t) if self.inner(lt) == Some(t) => {
-                Some(format!("{} {op} some({})", self.text(l), self.text(r)))
-            }
-            (t, Ty::Opt(_)) if self.inner(rt) == Some(t) => {
-                Some(format!("some({}) {op} {}", self.text(l), self.text(r)))
-            }
-            (Ty::Res(_), t) if self.inner(lt) == Some(t) => {
-                Some(self.result_compare_hint(op, (l, r), r, true))
-            }
-            (t, Ty::Res(_)) if self.inner(rt) == Some(t) => {
-                Some(self.result_compare_hint(op, (l, r), l, false))
-            }
-            _ => None,
-        }
     }
 
     /// `try x` and `try x or e` (R12, R18).
@@ -5108,7 +5016,6 @@ impl<'a> Checker<'a> {
                 }
             }
         }
-        self.keep_some(&o.alt, false);
         self.at_place(f, &o.alt, None);
     }
 
@@ -5633,4 +5540,10 @@ fn of_the_other_form(pat: &Pattern, over: Ty) -> bool {
         Ty::Res(_) => matches!(*kind, "some" | "none"),
         _ => false,
     }
+}
+
+/// A list or map literal, which takes the type of its elements from the other operand of `==`.
+fn is_collection(e: &Expr) -> bool {
+    let e = e.without_parens();
+    matches!(e.kind, ExprKind::ListLit(_) | ExprKind::MapLit(_))
 }

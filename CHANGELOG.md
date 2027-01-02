@@ -38,6 +38,11 @@ you; what is left, the compiler reports with a hint.
   `assert` and `expect_panic` is now `assert_panic`; `dif fix` writes it. A function that several tests share can check
   with `assert`, too. A failed check in a test says `assertion failed: a + 2 == 5`, shows every value in full, and has the kind
   `assert` in `dif test --json`; the test ends there, as before.
+- `x == 3` works where `x` may be missing (`?int`) or an error (`int!E`), in both orders: it is true only if there is a value
+  and it is 3. A list or map literal takes its type from the other side: `xs == [1, none]`, or `xs == [1, 2]` for a `[]f64`.
+- **Change your code:** `some` is only a pattern (`case some n:`). Write the value alone: `?int x = 3`, `x == 3`. `dif fix`
+  writes it where the value alone means the same. In `print(some 3)` nothing else tells the type: declare a variable first,
+  `?int x = 3`.
 - **Change your code:** `case Rect(height, width)` is an error where the enum says `Rect(f64 width, f64 height)`. It gave each name
   the other value without a word. A name that no other value of the variant has is free, as before.
 

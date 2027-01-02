@@ -1,0 +1,82 @@
+enum Color {
+	Red
+	Green
+	Mix(int a)
+}
+
+struct P {
+	int x
+	str s
+}
+
+str joined(str s): "{s}b"
+
+enum Bad {
+	Odd
+}
+
+?int pick(bool c): if c: 3 else: none
+?str word(bool c): if c: "ab" else: none
+int!Bad odd(int n) {
+	if n % 2 == 1: return err Odd
+	return n
+}
+
+str!str text(bool c) {
+	if c: return "x{c}"
+	return err "x{c}"
+}
+
+?T head[T]([]T xs) {
+	if xs.len() == 0: return none
+	return xs[0]
+}
+
+bool same[T](?T a, T b): a == b
+bool differs[T](T a, ?T b): a != b
+
+void main() {
+	?int x = pick(true)
+	?int no = pick(false)
+	print([x == 3, 3 == x, x != 3, x == 4, x != 4])
+	print([no == 3, 3 == no, no != 3, 3 != no, no == 0])
+	print([x == no, no == pick(false), no == none, x == pick(true)])
+	?bool b = true
+	?bool f = false
+	print([b == true, f == true, f == false, false != b])
+	?str w = word(true)
+	print([w == "ab", joined("a") == w, w == "", word(false) == "", word(false) != "ab"])
+	str ab = joined("a")
+	print([w == ab, ab == w, ab != word(false)])
+	?Color c = Green
+	print([c == Green, c == Red, c == Mix(3), Color.Green == c])
+	?P p = P{x: 1, s: "q{1}"}
+	print([p == P{x: 1, s: "q1"}, P{x: 1, s: "q"} == p])
+	?f64 h = 3.0
+	?f64 half = 0.5
+	print([h == 3, 3 == h, half == 1 / 2, h != 3])
+	?u8 u = 200
+	print([u == 200, 200 == u])
+	map[str]int m = {"k": 3}
+	print([m["k"] == 3, m["z"] == 3, m["z"] != 3])
+	print([odd(2) == 2, odd(3) == 3, 3 != odd(3), odd(2) == err Odd])
+	int n = 2
+	print([n == odd(2), n == pick(true), n != odd(4)])
+	print([text(true) == "xtrue", text(false) == "xfalse", "xtrue" == text(true)])
+	[]?int xs = [1, none]
+	print([xs == [1, none], [1, none] == xs, xs == [1, 2], xs != []])
+	print([xs[0] == 1, xs.first() == 1, xs.first() == none, xs.last() == none])
+	print([head([3, 4]) == 3, n == head([2]), head([2]) == n, head([""]) == ""])
+	?[]int ys = [1, 2]
+	print([ys == [1, 2], [1] == ys, ys != [1]])
+	print([same(x, 3), same(no, 3), differs(3, x), differs(3, no)])
+	?int inner = none
+	print([xs.last() == inner, xs.first() == x])
+	print((x == 3 && no != 3) || false)
+	print([(no ?? 3) == 3, x == if n == 2: 3 else: none])
+	bool t = x == 3 && w == ab && word(false) != ab
+	print(t)
+	if w == ab && word(false) != ab && xs.first() == 1: print("yes")
+	while x != 3: break
+	assert(x == 4 || no != 3)
+}

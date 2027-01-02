@@ -100,7 +100,7 @@ fn try_in(context: &str, ty: &str) -> Try {
 /// A place: the `T`s it takes, the statements with the replaced part between `§`, and the
 /// form the hint gives for it. `{X}` is the operand, `{x}` its unwrapped form, `{p}` the
 /// same as an operand of an operator, `{Z}` a plain value.
-const PLACES: [(&str, &str, &str, &str); 25] = [
+const PLACES: [(&str, &str, &str, &str); 24] = [
     ("declaration", "int bool str", "{T} v = §{X}§\n_ = v", "{x}"),
     (
         "branch of if",
@@ -194,12 +194,6 @@ const PLACES: [(&str, &str, &str, &str); 25] = [
         "range",
         "int",
         "for int i in range(§{X}§) {\n\t_ = i\n}",
-        "{x}",
-    ),
-    (
-        "some()",
-        "int bool str",
-        "?{T} v = some(§{X}§)\n_ = v",
         "{x}",
     ),
 ];
@@ -398,13 +392,6 @@ impl Matrix {
         let (f, call) = cell.program(broken, operand, n);
         let src = alone(cell.context, &f, &call);
         let hints: Vec<_> = check_source(&src).into_iter().map(|d| d.hint).collect();
-        if form == "{x}" && broken.starts_with(operand) && cell.before.contains("some(") {
-            // `some(x)` of a `?T` asks for no value inside, it says to drop the `some`
-            if cell.ty.starts_with('?') {
-                assert_eq!(hints.len(), 1, "{src}");
-                return;
-            }
-        }
         let offered = written.join(", or ").replace("same(", &format!("same{n}("));
         let hint = format!("a value may be missing: {offered}, or switch");
         assert_eq!(hints, [Some(hint)], "{src}");
@@ -753,13 +740,6 @@ fn test_a_missing_value_beside_text_is_not_put_between_braces() {
 
 #[test]
 fn test_neighbouring_mistakes_keep_their_hint() {
-    let q = "?int q = 3\n";
-    one(
-        &format!("{q}print(q == 3)"),
-        "R8.binary_types",
-        10,
-        Some("q == some(3)"),
-    );
     let map = "void main() {\n\tmap[str]int m = {}\n\tm[\"a\"] += 1\n\tprint(m)\n}\n";
     let hint = Some("m.add(\"a\", 1)".to_string());
     assert_eq!(told(map), [("R8.binary_types", 3, 9, hint)]);
@@ -997,32 +977,15 @@ fn nested(compared: &str) -> String {
 }
 
 #[test]
-fn test_comparing_a_nested_optional_names_the_switch_instead_of_some() {
-    let hint = "use switch: in case some(n), compare n with a";
-    for compared in ["q == a", "a == q", "q != a"] {
-        let got = single(&nested(compared));
-        assert_eq!((got.0, got.3.as_deref()), ("R8.binary_types", Some(hint)));
-    }
-    // `some(a)` leads to `a`, and `a` to the switch: nothing comes back
+fn test_a_nested_optional_is_compared_with_an_optional() {
+    prints(&nested("q == a"), "true\n");
+    prints(&nested("a == q"), "true\n");
+    prints(&nested("q != a"), "false\n");
+    prints(&nested("q == 1"), "true\n");
     assert_eq!(
         single(&nested("q == some(a)")).3.as_deref(),
         Some("use a directly")
     );
-    let listed = "void main() {\n\t[]?int xs = [1]\n\t?int a = 1\n\tprint(xs.first() == a)\n}\n";
-    assert_eq!(single(listed).3.as_deref(), Some(hint));
-    let switched = "switch q {\n\t\tcase some(n):\n\t\t\tprint(n == a)\n\t\tcase none:\n\t\t\tprint(false)\n\t}";
-    prints(&nested("q").replace("print(q)", switched), "true\n");
-}
-
-#[test]
-fn test_the_switch_for_a_nested_optional_binds_a_free_name() {
-    let src = nested("q == n").replace(" a", " n").replace("= a", "= n");
-    let hint = "use switch: in case some(n2), compare n2 with n";
-    assert_eq!(single(&src).3.as_deref(), Some(hint), "{src}");
-}
-
-#[test]
-fn test_a_plain_value_beside_an_optional_still_takes_some() {
-    let body = "?int a = 1\nprint(a == 1)";
-    one(body, "R8.binary_types", 10, Some("a == some(1)"));
+    let listed = "void main() {\n\t[]?int xs = [none]\n\t?int a = none\n\tprint(xs.first() == a)\n\tprint(xs.first() == none)\n}\n";
+    prints(listed, "true\nfalse\n");
 }

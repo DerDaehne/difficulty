@@ -1,0 +1,60 @@
+const ?int LIMIT = 3
+const bool AT_LIMIT = LIMIT == 3
+
+int plain(int n) {
+	print("plain {n}")
+	return n
+}
+
+?int maybe(int n) {
+	print("maybe {n}")
+	return n
+}
+
+int!str tried(int n) {
+	print("tried {n}")
+	return n
+}
+
+str name(str s) {
+	print("name")
+	return "{s}!"
+}
+
+?str maybe_name(str s) {
+	print("maybe_name")
+	return "{s}!"
+}
+
+?[]str names(str s): ["{s}", "b"]
+
+bool same[T](?T a, T b): a == b
+bool starts[T]([]T xs, T b): xs.first() == b
+
+void main() {
+	print(LIMIT == 3)
+	print(AT_LIMIT)
+	print(plain(1) == maybe(1))
+	print(maybe(1) == plain(2))
+	print(plain(1) != tried(1))
+	print(tried(1) == plain(1))
+	print(name("a") == maybe_name("a"))
+	print(maybe_name("a") == name("b"))
+	if plain(1) == tried(1) && maybe_name("a") == name("a"): print("both")
+	defer print(maybe(7) == plain(7))
+	?int v = 3
+	?int no = none
+	print([same(none, no), same([1], [1]), same(names("a"), ["a", "b"])])
+	[]?int vs = [3, none]
+	[]?int nos = [none]
+	[]?int nothing = []
+	print([starts(vs, v), starts(vs, no), starts(nos, no), starts(nos, v), starts(nothing, no)])
+	print(names("a") == ["a", "b"])
+	[]str ab = ["a", "b"]
+	print([names("a") == ab, ab != names("b"), ab == names("a")])
+	map[str]?int m = {"a": 1, "b": none}
+	print([m == {"a": 1, "b": none}, {"a": 1} == m, m["a"] == 1, m["b"] == none])
+	[]?str xs = ["a", none]
+	print([xs.contains("a"), xs.contains("b"), xs.contains(none)])
+	print(xs.index_of("a") == 0)
+}

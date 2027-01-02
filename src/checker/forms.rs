@@ -1,5 +1,5 @@
-//! The canonical forms that need types (spec §0.3b): where `x` may stand for `some(x)`, and
-//! struct literals whose fields may change places, and variants that need no enum. Only `dif fmt` reads them.
+//! The canonical forms that need types (spec §0.3b): struct literals whose
+//! fields may change places, and variants that need no enum. Only `dif fmt` reads them.
 
 use super::*;
 
@@ -16,8 +16,6 @@ pub(crate) struct Unordered {
 
 #[derive(Default)]
 pub struct Forms {
-    /// The spans of `some(x)` at a target of type `?T`, each with that of its `x`.
-    pub(crate) wrapped: BTreeMap<Span, Span>,
     /// By the span of the literal.
     pub(crate) unordered: BTreeMap<Span, Unordered>,
     /// Where `E.V` starts that may be `V`.
@@ -31,9 +29,12 @@ pub struct Forms {
 }
 
 impl Forms {
+    pub(super) fn keeps(&self, e: &Expr) -> bool {
+        self.kept.contains(&span(e))
+    }
+
     pub(super) fn without_kept(mut self) -> Self {
         let kept = std::mem::take(&mut self.kept);
-        self.wrapped.retain(|at, _| !kept.contains(at));
         let names: HashSet<u32> = kept.iter().map(|at| at.0).collect();
         self.full_names.retain(|at| !names.contains(at));
         self
@@ -114,22 +115,6 @@ impl<'a> Checker<'a> {
         self.forms.gives.insert(e.pos.offset, value);
     }
 
-    /// Notes `some(x)`, which fits its place `want`, if `x` alone is the same value there.
-    pub(super) fn note_some(&mut self, want: Ty, e: &Expr, x: &Expr) {
-        let optional = match want {
-            Ty::Res(i) => self.ress[i as usize].0,
-            t => t,
-        };
-        let Ty::Opt(i) = optional else { return };
-        let inner = self.opts[i as usize];
-        // in `??T` and `?(T!E)` a plain `x` may mean another level
-        let nested = matches!(inner, Ty::Opt(_) | Ty::Res(_));
-        let other_number = self.has_float(inner) && computes_ints(x);
-        if !nested && !other_number {
-            self.forms.wrapped.insert(span(e), span(x));
-        }
-    }
-
     /// The type of `e` is read from `e` itself: `some(x)` in it stays. With `elements` that
     /// holds for the elements of a literal too.
     pub(super) fn keep_some(&mut self, e: &Expr, elements: bool) {
@@ -205,7 +190,7 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn has_float(&self, t: Ty) -> bool {
+    pub(super) fn has_float(&self, t: Ty) -> bool {
         match t {
             Ty::List(i) => self.has_float(self.lists[i as usize]),
             Ty::Map(i) => {
