@@ -285,6 +285,10 @@ pub struct Info {
     pub stride: u32,
     /// The span of the expressions of every statement, and whether it gives the value of a body.
     pub statements: Vec<((u32, u32), bool)>,
+    /// `std.secret.Text`, whose text form is `***`.
+    pub secret: Option<Ty>,
+    /// The places that read the field of a `std.secret.Text`.
+    pub secret_reads: BTreeSet<u32>,
 }
 
 /// A function literal (R26): its function type and the values it captures (name, type).
@@ -346,6 +350,8 @@ pub fn check(whole: &Whole, stride: u32) -> (Vec<Diag>, Info, Asked) {
     c.keep_own_values();
     c.report_some_values();
     c.report_local_consts();
+    let mut named = (0..c.types.len()).map(|id| Ty::Named(id as u32));
+    let secret = named.find(|&t| c.is_secret(t));
     let type_modules = c.types.iter();
     let type_modules = type_modules.map(|t| whole.files.of_offset(t.pos.offset % stride));
     let info = Info {
@@ -371,6 +377,8 @@ pub fn check(whole: &Whole, stride: u32) -> (Vec<Diag>, Info, Asked) {
         hidden,
         stride,
         statements: c.statements,
+        secret,
+        secret_reads: c.secret_reads,
     };
     let mut diags = c.diags;
     diags.extend(c.block_diags);
@@ -729,6 +737,7 @@ struct Checker<'a> {
     /// The span of the expressions checked so far in the current statement.
     extent: Option<(u32, u32)>,
     statements: Vec<((u32, u32), bool)>,
+    secret_reads: BTreeSet<u32>,
     /// Errors of global consts, apart from `diags`: a const is checked once, on first use, also
     /// when that use is only looked at (`quiet`).
     const_diags: Vec<Diag>,
@@ -894,6 +903,7 @@ impl<'a> Checker<'a> {
             untyped: HashSet::new(),
             extent: None,
             statements: Vec::new(),
+            secret_reads: BTreeSet::new(),
             const_diags: Vec::new(),
             peek_at: None,
             looks: HashMap::new(),
@@ -3725,6 +3735,9 @@ impl<'a> Checker<'a> {
         if self.assigning && matches!(bt, Ty::Opt(_)) && self.map_entry(base) {
             self.map_place_error(e);
             return (Ty::Err, Val::Runtime);
+        }
+        if self.is_secret(bt) {
+            self.secret_reads.insert(e.pos.offset);
         }
         match bt {
             Ty::Err => (Ty::Err, Val::Runtime),

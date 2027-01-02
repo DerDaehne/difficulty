@@ -11,6 +11,7 @@ enum Reason {
     Key(Ty),
     /// `null` would have two meanings in `?T`.
     TwoNulls(Ty),
+    Secret,
     Other,
 }
 
@@ -23,9 +24,7 @@ struct Part<'a> {
 
 impl<'a> Checker<'a> {
     fn is_json_value(&self, t: Ty) -> bool {
-        let Ty::Named(id) = t else { return false };
-        let file = &self.whole.files.list[self.module_of_type(id)];
-        file.std == Some("json") && self.types[id as usize].key == "Value"
+        self.is_declared_in("json", "Value", t)
     }
 
     // ---- what has no form ----
@@ -82,6 +81,7 @@ impl<'a> Checker<'a> {
                 }
                 inner => self.bad_part(inner),
             },
+            t if self.is_secret(t) => Some((t, Reason::Secret)),
             Ty::Named(id) if self.is_standard(id) => Some((t, Reason::Other)),
             Ty::Num(n) if n.in_c().is_some() => Some((t, Reason::Other)),
             Ty::Res(_) | Ty::Void => Some((t, Reason::Other)),
@@ -94,6 +94,7 @@ impl<'a> Checker<'a> {
             Reason::Function => "a function is no data".into(),
             Reason::Key(key) => format!("the keys of an object are texts, not {}", self.tn(*key)),
             Reason::TwoNulls(_) => "`null` would have two meanings in it".into(),
+            Reason::Secret => "a secret stays out of JSON".into(),
             Reason::Other => format!("JSON has nothing for {}", self.code(part)),
         }
     }
@@ -108,6 +109,7 @@ impl<'a> Checker<'a> {
                 "use `json.Value`: it can be Null".into()
             }
             (Reason::TwoNulls(inner), _) => format!("use {}", self.code(*inner)),
+            (Reason::Secret, _) => self.plain_instead(),
             _ => "give the data a struct of its own, with only what JSON can hold".into(),
         }
     }

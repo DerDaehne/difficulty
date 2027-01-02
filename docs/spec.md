@@ -2631,7 +2631,7 @@ Teil 2c ergänzt (alle Meldungen auf englisch, wie in Teil 1; `<…>` sind die t
 
 Die Position ist die des Operators, bei einem Index die des `[`, bei einem Aufruf (`T(x)`, Methode, `os.args()`, `os.env(…)`) die des Namens vor der `(`. Nur `out of memory` hat keine Position: die Meldung nennt statt Zeile und Spalte nur die Datei, `panic: out of memory (main.dif)`. Was beim Kompilieren feststeht (nur Literale und `const`: `T(x)`, Shifts), ist `error[R14]` mit derselben Meldung.
 
-**Werte bei `assert`.** Unter der Zeile `panic: …` steht, um 4 Leerzeichen eingerückt, je Teilausdruck der Bedingung eine Zeile `<Quelltext> = <Wert>`, in der Auswahl und Textform von R18 (Teilausdrücke). Im Programm endet ein Wert nach 200 Zeichen (Codepunkten der Textform) mit `…`; kürzere Werte stehen ganz da, auch geheime. Unter `dif test` steht jeder Wert ganz da: was zwei lange Werte unterscheidet, kann am Ende stehen. Eine Bedingung nur aus Literalen (`assert(false)`) hat keine solche Zeile. Die Werte gehören nicht zur Meldung, `assert_panic` vergleicht sie nicht. Ein `assert`, das hält, baut keine Textform.
+**Werte bei `assert`.** Unter der Zeile `panic: …` steht, um 4 Leerzeichen eingerückt, je Teilausdruck der Bedingung eine Zeile `<Quelltext> = <Wert>`, in der Auswahl und Textform von R18 (Teilausdrücke). Im Programm endet ein Wert nach 200 Zeichen (Codepunkten der Textform) mit `…`; kürzere Werte stehen ganz da. Ein Geheimnis steht als `***` da, wenn es ein `secret.Text` ist oder die Bedingung sein `plain` liest (R18, §4.6i); jeder andere Text ist für diese Regel gewöhnlich. Unter `dif test` steht jeder Wert ganz da: was zwei lange Werte unterscheidet, kann am Ende stehen. Eine Bedingung nur aus Literalen (`assert(false)`) hat keine solche Zeile. Die Werte gehören nicht zur Meldung, `assert_panic` vergleicht sie nicht. Ein `assert`, das hält, baut keine Textform.
 
 ```
 panic: assertion failed: xs.len() == want (main.dif:4:2)
@@ -2803,10 +2803,10 @@ use_decl = "use" ( "std" "." IDENT | IDENT { "." IDENT } ) [ "as" IDENT ] ;
 
 **Standardbibliothek.**
 
-- `use std.io`, `std.os`, `std.cli`, `std.csv`, `std.fs`, `std.json`, `std.math`, `std.process`, `std.random` und `std.time` machen den Namen `io`, `os`, `cli`, `csv`, `fs`, `json`, `math`, `process`, `random` bzw. `time` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.Err`, `io.Err.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.Err` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.Err`; Typen anderer Module der Standardbibliothek schreiben sie ebenso mit dem Namen, den das Programm bindet (`json.Err`, nach `as js` `js.Err`), außer ein eigenes Modul heißt so, dann mit `std.` davor; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `Err`, heißt der Standardtyp in Meldungen `std.io.Err`; in einer Datei mit `use std.io` ist `io.Err` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
-- Ein Modul, das nicht existiert (`use std.net`), ist `R16` am Namen, Meldung `` unknown standard module `net` ``, Hinweis `available: c, cli, csv, fs, io, json, math, os, process, random, time`. Die Platte wird für `std.…` nie gelesen.
-- Ein Teil der Funktionen ist selbst in difficulty geschrieben (`std/*.dif` im Compiler). Das ist nirgends zu sehen: Meldungen stehen am Aufruf, und ein Abbruch in einer solchen Funktion nennt die Stelle, an der das Programm sie aufruft (R14). Ganz so geschrieben sind `std.fs`, `std.json`, `std.math`, `std.process`, `std.random` und `std.time`: ihre Namen gelten wie die eines eigenen Moduls (`fs.join` ist auch ein Funktionswert, Meldungen nennen den Typ `std.fs.Info`); was sie nicht zeigen, gibt es für ein Programm nicht (`R4`).
-- Die Benutzung von `io.…`, `os.…`, `fs.…`, `json.…`, `math.…`, `process.…`, `random.…` oder `time.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file` (nach einem Alias `` `io` is imported as `sio` ``). `use std.c` bringt nur Typen und keine Funktionen (R17). Ein solcher Name oder `c` als Variable, Parameter oder Funktion ist `R4`, sobald das passende `use std.…` ohne `as` in der Datei steht.
+- `use std.io`, `std.os`, `std.cli`, `std.csv`, `std.fs`, `std.json`, `std.math`, `std.process`, `std.random`, `std.secret` und `std.time` machen den Namen `io`, `os`, `cli`, `csv`, `fs`, `json`, `math`, `process`, `random`, `secret` bzw. `time` bekannt, mit `as` den Alias; Funktionen und Typen daraus schreibt man mit diesem Namen davor: `io.read_file(path)`, `io.Err`, `io.Err.NotFound(path)`, `os.args()`. Nach `use std.io as sio` sind `sio.read_file(path)` und `sio.Err` die Namen, und `io` ist frei. Meldungen nennen den Typ weiter `io.Err`; Typen anderer Module der Standardbibliothek schreiben sie ebenso mit dem Namen, den das Programm bindet (`json.Err`, nach `as js` `js.Err`), außer ein eigenes Modul heißt so, dann mit `std.` davor; Hinweise zum Einsetzen schreiben den Alias. Zeigt ein eigenes Modul `io` selbst ein `pub` `Err`, heißt der Standardtyp in Meldungen `std.io.Err`; in einer Datei mit `use std.io` ist `io.Err` nie der Typ des Moduls, den sie nur unter einem anderen Namen erreicht (`use io as mine`).
+- Ein Modul, das nicht existiert (`use std.net`), ist `R16` am Namen, Meldung `` unknown standard module `net` ``, Hinweis `available: c, cli, csv, fs, io, json, math, os, process, random, secret, time`. Die Platte wird für `std.…` nie gelesen.
+- Ein Teil der Funktionen ist selbst in difficulty geschrieben (`std/*.dif` im Compiler). Das ist nirgends zu sehen: Meldungen stehen am Aufruf, und ein Abbruch in einer solchen Funktion nennt die Stelle, an der das Programm sie aufruft (R14). Ganz so geschrieben sind `std.fs`, `std.json`, `std.math`, `std.process`, `std.random`, `std.secret` und `std.time`: ihre Namen gelten wie die eines eigenen Moduls (`fs.join` ist auch ein Funktionswert, Meldungen nennen den Typ `std.fs.Info`); was sie nicht zeigen, gibt es für ein Programm nicht (`R4`).
+- Die Benutzung von `io.…`, `os.…`, `fs.…`, `json.…`, `math.…`, `process.…`, `random.…`, `secret.…` oder `time.…` ohne `use` ist `R16` am Namen, Meldung `` `io` is not imported ``, Hinweis `add use std.io at the top of the file` (nach einem Alias `` `io` is imported as `sio` ``). `use std.c` bringt nur Typen und keine Funktionen (R17). Ein solcher Name oder `c` als Variable, Parameter oder Funktion ist `R4`, sobald das passende `use std.…` ohne `as` in der Datei steht.
 - Die Textform eines Typs aus einem Modul nennt ihn ohne Modul (`Err.NotFound("a.txt")`, R28).
 
 **Laden.**
@@ -3082,7 +3082,7 @@ Teil 2b legt fest:
 - **`test`-Blöcke** stehen nur auf oberster Ebene (R1); in einer Funktion ist `test` `R18`, Meldung `this test is inside a function, but tests belong at the top level`, Hinweis `move it out of the function`. Ein Test hat keinen Parameter und keinen Rückgabewert; `return` ohne Wert beendet ihn erfolgreich. Alle Deklarationen des Moduls sind darin sichtbar. `dif build` und `dif run` übergehen Tests, `dif check` prüft sie.
 - **Der Name** ist ein einfacher String ohne `{ }` und nicht leer; sonst `R18`, Meldung `this test has no name` bzw. `` this test name contains `{…}`, but a test name is plain text ``, Hinweis `remove the { }`. Zwei Tests desselben Moduls mit gleichem Namen sind `R18` am zweiten Namen, Meldung `` test "sum" is declared twice ``, Hinweis `first declared at main.dif:1:6`.
 - **`assert(cond)`** ist eine eingebaute Funktion (§4) mit einer `bool`-Bedingung (R9) und prüft überall dasselbe: im Test, in einer Hilfsfunktion, im Programm. Ist die Bedingung `false`, bricht es ab (R14); in einem Test scheitert damit dieser Test an dieser Stelle, und die übrigen Anweisungen laufen nicht mehr. Bis v0.3.0 hieß die Prüfung im Test `expect` und die eines Abbruchs `expect_panic`. Ruft ein Programm einen dieser Namen auf, ohne ihn selbst zu deklarieren, ist es `R18`, Meldung `` `expect` does not exist, this check is called `assert` ``, Hinweis `assert(n > 0)` (der Aufruf mit dem ersten Argument, für weitere steht `…`); das `fix` ersetzt nur den Namen.
-- **Teilausdrücke.** Die Bedingung wird als Baum gelesen: `&&`, `||`, `!` und Klammern bilden das Gerüst, jeder Vergleich (`==`, `!=`, `<`, `<=`, `>`, `>=`) hat zwei Operanden, jeder andere Ausdruck am Blatt zählt für sich. Zu jedem Operanden und Blatt, das kein Literal und weder `true` noch `false` ist, zeigt der Fehlschlag die Zeile `<Quelltext> = <Wert>`; Werte stehen in der Textform von R28, ein `str` in Anführungszeichen. Jeder Quelltext erscheint einmal, in der Reihenfolge des Quelltexts; was wegen `&&`/`||` nicht ausgewertet wurde, fehlt. Jeder Teilausdruck wird nur einmal ausgewertet.
+- **Teilausdrücke.** Die Bedingung wird als Baum gelesen: `&&`, `||`, `!` und Klammern bilden das Gerüst, jeder Vergleich (`==`, `!=`, `<`, `<=`, `>`, `>=`) hat zwei Operanden, jeder andere Ausdruck am Blatt zählt für sich. Zu jedem Operanden und Blatt, das kein Literal und weder `true` noch `false` ist, zeigt der Fehlschlag die Zeile `<Quelltext> = <Wert>`; Werte stehen in der Textform von R28, ein `str` in Anführungszeichen. Jeder Quelltext erscheint einmal, in der Reihenfolge des Quelltexts; was wegen `&&`/`||` nicht ausgewertet wurde, fehlt. Jeder Teilausdruck wird nur einmal ausgewertet. Liest ein Operand oder Blatt das Feld `plain` eines `secret.Text` (§4.6i), auch als Argument, Empfänger einer Methode, in `"{…}"` oder in einem Funktionsliteral, steht als Wert `***`, ebenso für die andere Seite desselben Vergleichs (bei `a < b < c` für alle drei) und für denselben Quelltext an anderer Stelle der Bedingung. Der Quelltext links bleibt stehen.
 - **`try` und `defer` im Test.** `try` gilt für jedes `T|E` und `?T`, ohne dass der Test einen Fehlertyp hat (R12). Scheitert es, scheitert der Test an der Stelle des `try` mit `try failed: ` und der Textform des Fehlers bzw. `none`. Wie bei einem falschen `assert` endet der Testprozess dort, ohne die `defer` der offenen Blöcke (R23); endet der Rumpf ohne Fehler, laufen sie.
 - **`assert_panic("text", () { … })`** ist eine eingebaute Funktion (§4) und steht nur in einem `test`-Block (auch in einem Funktionsliteral darin); sonst `R18`, Meldung `` `assert_panic` is used in `…`, but works only inside a test ``, Hinweis `in a program assert(cond) aborts`. `text` ist ein String-Literal ohne `{ }` und nicht leer: ein leerer Text ist `R18`, Meldung `` the text for assert_panic is empty ``, Hinweis `give the part of the panic message to look for`; ist er kein reines Literal (ein Name, eine Interpolation, eine Verkettung), ist es `R18`, Meldung `` `…` is not a fixed string, but assert_panic needs its text written out ``. Das zweite Argument ist ein Wert vom Typ `void()`, meist ein Literal; für `try` darin gilt R12 (ein `void()` hat keinen Ergebnistyp). Der Aufruf führt es in einem eigenen Prozess aus (Unix; Windows gehört nicht zu v0) und besteht, wenn es mit einem Panic (R14) abbricht, dessen Meldung (ohne `panic: ` und ohne Position) `text` enthält; nie wird gegen den Quelltext verglichen. Danach läuft der Test weiter, und es darf mehrere Aufrufe je Test geben. Die Ausgabe des Literals vor dem Panic erscheint wie jede Ausgabe des Tests. Bricht es nicht ab, oder mit einem anderen Panic, scheitert der Test an dem Aufruf. Ein falsches `assert` darin ist ein Panic wie jeder andere: `assert_panic("assertion failed", (): f(0))` prüft, dass `f` seine Eingabe prüft. Enthält die Meldung `text` nicht, zeigt der Fehlschlag darunter auch die Werte dieses `assert`. `assert_panic` zählt für R13 als Wirkung. Der Kopf `test "x" panics "text" { }` der früheren Fassung ist `R18`, Meldung `` `panics` in the test head does not exist ``, Hinweis `assert_panic("text", () { … })`, an `panics`; das `fix` setzt den Rumpf in ein Literal und fehlt, wenn der Rumpf ein `try` enthält oder der Text kein nicht leeres Literal ist.
 - **`dif test [pfad] [filter] [--all] [--json]`** übersetzt alle `.dif`-Dateien unter `pfad` (eine Datei oder ein Ordner, rekursiv; Standard `.`) und führt Tests aus; die Form von `main` wird nicht geprüft, und ein Abbruch in einem anderen Modul nennt dessen Datei und Stelle (in `--json` steht dann `failure.file`, `offset` zählt in dieser Datei). Es laufen die Tests, deren Name `filter` enthält (Groß- und Kleinschreibung zählt; ohne `filter` alle). Der Filter braucht also einen Pfad: `dif test . addition`. **Jeder Test läuft in einem eigenen Prozess**; ein Panic, ein Absturz in C-Code oder eine Zeitüberschreitung (10 Sekunden) trifft nur diesen Test. Die Tests laufen parallel, die Ausgabe steht in der Reihenfolge der Dateien (nach Pfad) und darin der Deklaration. Was ein Test mit `print` ausgibt, wird aufgefangen und nur bei einem Fehlschlag gezeigt. `--coverage` und `--sanitize` folgen später.
@@ -4189,7 +4189,7 @@ Teil 1 legt die Textform fest: `int` dezimal mit `-` für negative Zahlen, `bool
 Teil 2a ergänzt:
 
 - Ein `struct` ist `equal`, wenn alle Felder es sind; `==` vergleicht Feld für Feld. Ein `enum` vergleicht Variante und Werte. `<` gibt es für beide nicht (`R8`).
-- Die Textform sieht aus wie das Literal: `Point{x: 1, y: 2}` (Felder in Deklarationsreihenfolge), `Seat.Taken`, `BookErr.NoSuchSeat(3, 5)`. Ein `str` darin steht in Anführungszeichen mit Escapes (`Person{name: "Ada"}`); allein ausgegeben bleibt ein `str` unverändert.
+- Die Textform sieht aus wie das Literal: `Point{x: 1, y: 2}` (Felder in Deklarationsreihenfolge), `Seat.Taken`, `BookErr.NoSuchSeat(3, 5)`. Ein `str` darin steht in Anführungszeichen mit Escapes (`Person{name: "Ada"}`); allein ausgegeben bleibt ein `str` unverändert. Die Textform eines `secret.Text` ist `***` (§4.6i).
 
 Teil 2b ergänzt `?T` und `T|E`:
 
@@ -5454,7 +5454,7 @@ Schlüssel, die keine Feldnamen sein können (`max-tokens`, `type`), liest man a
 
 **Schreiben.** Ein `f64`, der `NaN` oder unendlich ist, bricht ab: `encode: NaN is not a JSON number` (R14), wie bei `write`. `none` wird als `null` geschrieben, auch in einem Feld. Ein `enum` oder `struct`, das sich selbst enthält, schreibt `encode` rekursiv; sehr tiefe Werte beendet `stack overflow` (R14).
 
-**Ohne Form.** Funktionen, `T|E`, Maps mit anderen Schlüsseln als `str`, `??T` und `?json.Value` (in beiden hieße `null` zweierlei), die Zahlen von C (R17) und `io.Err` sind kein JSON. Kommt so ein Typ irgendwo in `T` vor, ist das `R28.no_json_form` am Aufruf. Die Meldung nennt den Typ und sein Feld. Steht der Aufruf in einer generischen Funktion, steht sie dort, wo das Programm diese mit dem Typ aufruft.
+**Ohne Form.** Funktionen, `T|E`, Maps mit anderen Schlüsseln als `str`, `??T` und `?json.Value` (in beiden hieße `null` zweierlei), die Zahlen von C (R17), `io.Err` und `secret.Text` (§4.6i) sind kein JSON. Kommt so ein Typ irgendwo in `T` vor, ist das `R28.no_json_form` am Aufruf. Die Meldung nennt den Typ und sein Feld. Steht der Aufruf in einer generischen Funktion, steht sie dort, wo das Programm diese mit dem Typ aufruft.
 
 Die Umwandlung schreibt der Compiler für jeden Typ, den ein Programm liest oder schreibt, in difficulty. Zur Laufzeit gibt es keine Beschreibung der Typen.
 
@@ -5565,7 +5565,7 @@ enum Err {
 
 **Meldungen** nennen den Ausweg, bei einem Tippfehler den gemeinten Namen. Text aus der Kommandozeile steht höchstens 60 Zeichen lang darin; Steuerzeichen und Zeichen, die die Schreibrichtung ändern, stehen als `\u{…}`, und der Text ist dann in Anführungszeichen. Ungültiges UTF-8 bricht ab wie bei `os.args()`.
 
-**Am Feld** meldet `dif check` als `R28.no_cli_form`, was keine Kommandozeile füllen kann: einen anderen Typ, ein `bool` ohne Vorgabe, ein Argument hinter einer Liste, ein nötiges Argument hinter einem, das fehlen darf, zwei Felder mit demselben Namen und ein Feld `help`. Gehört der Typ der Standardbibliothek oder ist `T` weder `struct` noch `enum`, steht die Meldung am Aufruf.
+**Am Feld** meldet `dif check` als `R28.no_cli_form`, was keine Kommandozeile füllen kann: einen anderen Typ, ein `secret.Text` (§4.6i), ein `bool` ohne Vorgabe, ein Argument hinter einer Liste, ein nötiges Argument hinter einem, das fehlen darf, zwei Felder mit demselben Namen und ein Feld `help`. Gehört der Typ der Standardbibliothek oder ist `T` weder `struct` noch `enum`, steht die Meldung am Aufruf.
 
 Die Zuordnung schreibt der Compiler für jeden Typ in difficulty, wie bei `json` (§4.6f).
 
@@ -5746,7 +5746,7 @@ Leerraum gehört zur Zelle, auch bei Zahlen: `" 7"` ist ein Fehler. Ebenso `1,5`
 
 **Schreiben.** Zeilen enden mit `\n`, auch die letzte. In Anführungszeichen stehen nur Zellen, die sonst anders zurückkämen: mit Trennzeichen, `"`, `\n` oder `\r` darin, die leere als einzige ihrer Zeile und ein U+FEFF am Anfang des Textes. `parse` nach `write` ergibt dieselben Zeilen, `decode` nach `encode` dieselben Werte; ausgenommen sind `some("")` in einem `?str`, das als `none` zurückkommt, und `NaN`, das sich selbst nicht gleich ist. Am Inhalt ändert `csv` nichts: eine Zelle, die mit `=`, `+`, `-` oder `@` beginnt, kann ein Tabellenprogramm als Formel ausführen.
 
-**Ohne Form.** Ist `T` kein `struct`, hat es keine Felder, hat ein Feld einen anderen Typ oder gehören zwei Felder zur selben Spalte, ist das `R28.no_csv_form` am Aufruf.
+**Ohne Form.** Ist `T` ein `secret.Text` (§4.6i) oder kein `struct`, hat es keine Felder, hat ein Feld einen anderen Typ oder gehören zwei Felder zur selben Spalte, ist das `R28.no_csv_form` am Aufruf.
 
 ```dif
 use std.csv
@@ -5807,6 +5807,70 @@ str saved([]Song songs) {
 main.dif:9:9: error[R28]: `Song` cannot be a row: its field `singers` is `[]str`, and a cell holds one value
   hint: use str, rune, bool, a whole number, f64, an enum without values, or `?T` of one of them
 ```
+
+### 4.6i `secret`
+
+`std.secret` (R16) hat einen Typ für Passwörter, Schlüssel und Token, den kein Weg der Ausgabe zeigt.
+
+| Name | Bedeutung |
+|---|---|
+| `struct Text { str plain }` | ein Geheimnis; `plain` ist der Klartext |
+| `?secret.Text secret.env(str name)` | der Wert der Umgebungsvariablen wie bei `os.env`; `none`, wenn sie nicht gesetzt ist, ein leeres Geheimnis, wenn sie leer ist |
+
+Aus jeder anderen Quelle entsteht ein Geheimnis mit `secret.Text{plain: text}`.
+
+**Textform.** Sie ist immer `***`, auch bei leerem Text und ohne Länge: in `print`, `io.eprint`, `io.write`, `"{key}"`, in Listen, Maps, Structs, Enums, `?T` und `T|E`, im Fehler, mit dem `main` endet, im gescheiterten `try` eines Tests und in jeder Ausgabe von `dif test`. Das gilt für den Typ der Standardbibliothek, gleich unter welchem Alias; ein eigenes `struct Text` und ein eigenes Modul `secret` sind gewöhnlich.
+
+**Vergleich.** `==` vergleicht die Texte wie bei jedem Struct, `<` gibt es nicht (`R8`). Was `assert` von einem Vergleich mit `plain` zeigt, steht in R18.
+
+```dif
+use std.secret
+
+void main() {
+	secret.Text key = secret.Text{plain: "s3cret"}
+	print("key: {key}")
+	print([key])
+	print(key.plain.len())
+}
+```
+
+```
+key: ***
+[***]
+6
+```
+
+Scheitert ein `assert(key.plain == other)`, steht darunter:
+
+```
+panic: assertion failed: key.plain == other (main.dif:7:2)
+    key.plain = ***
+    other = ***
+```
+
+**Ohne Form in json, csv und cli.** Ein `***` in einer Anfrage oder Datei wäre ein stiller Fehler, der Klartext ein Versehen. Darum ist der Typ dort in beide Richtungen und in jeder Tiefe ein Fehler: `R28.no_json_form`, `R28.no_csv_form`, `R28.no_cli_form`. Hinweis bei json und csv `` use a str: `.plain` gives it, and `secret.Text{plain: …}` makes a secret of it ``, am Feld einer Kommandozeile `` take it out and read it with `secret.env("NAME")` ``.
+
+```dif error R28
+use std.json
+use std.secret
+
+struct Login {
+	str user
+	secret.Text token
+}
+
+void main() {
+	Login login = Login{user: "ada", token: secret.Text{plain: "s3cret"}}
+	print(json.encode(login))
+}
+```
+
+**Was der Typ nicht leistet.** Er schützt vor dem Versehen, nicht vor dem Programm selbst:
+
+- Eine Kopie von `plain` ist ein gewöhnlicher `str`. `str text = key.plain` und `print(text)` zeigen den Klartext, ebenso `assert(text == other)` und ein Abbruch, der einen solchen Text nennt.
+- Der Speicher wird nicht gelöscht; der Klartext kann in einem Speicherabbild stehen.
+- `==` dauert je nach Text verschieden lange.
+- Die Argumente eines Programms sind für andere Benutzer des Rechners sichtbar, auch die von `process.run`. Ein Geheimnis gehört in die Umgebung, in eine Datei oder in `input: key.plain`.
 
 ### 4.7 Listen mit Funktionsargument (Teil 2d)
 

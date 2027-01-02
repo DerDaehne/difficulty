@@ -55,6 +55,9 @@ impl<'a> Checker<'a> {
         let Ty::Named(id) = t else {
             return vec![self.no_options(t)];
         };
+        if self.is_secret(t) {
+            return vec![self.no_options(t)];
+        }
         let mut found = match &self.types[id as usize].kind {
             Kind::Struct(_) => self.bad_fields(self.parts(id)),
             Kind::Enum(_) if self.is_standard(id) => vec![self.no_options(t)],
@@ -164,7 +167,7 @@ impl<'a> Checker<'a> {
         let at = self.place_in_program(p.pos);
         if let Some((why, hint)) = self.bad_cli_type(p) {
             let msg = format!("`{}` is `{}`, {why}", p.name, self.shaped(p));
-            return Some(no_form(at, msg, hint));
+            return Some(no_form(at, msg, &hint));
         }
         if p.shown == "help" {
             let msg = format!(
@@ -197,11 +200,17 @@ impl<'a> Checker<'a> {
     }
 
     /// What is wrong with the type of a field, and the way out.
-    fn bad_cli_type(&self, p: &Part) -> Option<(String, &'static str)> {
+    fn bad_cli_type(&self, p: &Part) -> Option<(String, String)> {
+        if self.is_secret(p.ty) {
+            let why = "but other users of the computer can see the arguments of a program";
+            let module = self.secret_module();
+            let hint = format!("take it out and read it with `{module}.env(\"NAME\")`");
+            return Some((why.into(), hint));
+        }
         let variants = match p.ty {
             Ty::Bool if p.shape == Shape::Several => {
                 let why = "but an option that is on or off has no list of values";
-                return Some((why.into(), TYPES_HINT));
+                return Some((why.into(), TYPES_HINT.into()));
             }
             Ty::Str | Ty::Bool | Ty::Int | Ty::Num(Num::F64) => return None,
             Ty::Num(n) if n.in_c().is_none() && p.ty.range().is_some() => return None,
@@ -210,18 +219,18 @@ impl<'a> Checker<'a> {
         };
         if variants.is_empty() {
             let why = "and a command line has no form for it";
-            return Some((why.into(), TYPES_HINT));
+            return Some((why.into(), TYPES_HINT.into()));
         }
         if let Some(v) = variants.iter().find(|v| !v.fields.is_empty()) {
             let why = format!("and its variant `{}` holds values", v.name);
-            return Some((why, "use an enum whose variants hold no values"));
+            return Some((why, "use an enum whose variants hold no values".into()));
         }
         let (a, b) = same_word(variants)?;
         let why = format!(
             "and its variants `{}` and `{}` look alike on a command line",
             a.name, b.name
         );
-        Some((why, "rename one of them"))
+        Some((why, "rename one of them".into()))
     }
 
     // ---- fill ----

@@ -4073,3 +4073,61 @@ int C.twice() {
 C make(int k) {
 	return C{n: k}
 }
+
+==
+use std.json
+use std.secret
+
+struct Login {
+	str user
+	secret.Text token
+}
+
+void main() {
+	secret.Text key = secret.Text{plain: "abc"}
+	print(json.encode(Login{user: "ada", token: key}))
+}
+-- 11:8 R28.no_json_form: `Login` has no JSON form: its field `token` is `std.secret.Text`, and a secret stays out of JSON
+   use a str: `.plain` gives it, and `secret.Text{plain: …}` makes a secret of it
+->
+use std.json
+use std.secret
+
+struct Login {
+	str user
+	str token
+}
+
+void main() {
+	secret.Text key = secret.Text{plain: "abc"}
+	print(json.encode(Login{user: "ada", token: key.plain}))
+}
+
+==
+use std.cli
+use std.secret
+
+struct Options {
+	str url
+	secret.Text token
+}
+
+void main() {
+	Options o = cli.options()
+	print(o.url)
+}
+-- 6:14 R28.no_cli_form: `token` is `std.secret.Text`, but other users of the computer can see the arguments of a program
+   take it out and read it with `secret.env("NAME")`
+->
+use std.cli
+use std.secret
+
+struct Options {
+	str url
+}
+
+void main() {
+	Options o = cli.options()
+	?secret.Text token = secret.env("NAME")
+	print("{o.url} {token}")
+}

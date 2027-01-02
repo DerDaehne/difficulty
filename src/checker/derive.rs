@@ -78,8 +78,9 @@ impl<'a> Checker<'a> {
         }
         // the file of the type names it as the program does, `std.json` would not
         let asker = self.cur_mod;
-        if let Ty::Named(id) = t {
-            self.cur_mod = self.module_of_type(id);
+        match t {
+            Ty::Named(id) if !self.is_secret(t) => self.cur_mod = self.module_of_type(id),
+            _ => {}
         }
         let no_form = match work {
             Work::JsonRead | Work::JsonPut => self.no_json_form(t).into_iter().collect(),

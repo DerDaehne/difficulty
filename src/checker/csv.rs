@@ -12,6 +12,10 @@ impl<'a> Checker<'a> {
     // ---- what has no form ----
 
     pub(super) fn no_csv_form(&self, t: Ty) -> Option<NoForm> {
+        if self.is_secret(t) {
+            let msg = format!("`{}` cannot be a row: it is a secret", self.tn(t));
+            return Some(no_form(msg, &self.plain_instead()));
+        }
         let fields = match t {
             Ty::Named(id) => self.row_fields(id),
             _ => None,
@@ -35,7 +39,7 @@ impl<'a> Checker<'a> {
             let (why, hint) = self.bad_cell(f.ty)?;
             let (name, ty) = (f.name, self.tn(f.ty));
             let msg = format!("`{owner}` cannot be a row: its field `{name}` is `{ty}`, and {why}");
-            Some(no_form(msg, hint))
+            Some(no_form(msg, &hint))
         });
         bad.or_else(|| same_column(&owner, fields))
     }
@@ -48,10 +52,12 @@ impl<'a> Checker<'a> {
     }
 
     /// Why a field of this type is no cell, and the way out.
-    fn bad_cell(&self, field: Ty) -> Option<(String, &'static str)> {
+    fn bad_cell(&self, field: Ty) -> Option<(String, String)> {
+        let types_hint = TYPES_HINT.to_string();
         match self.inside_optional(field) {
+            t if self.is_secret(t) => Some(("it is a secret".into(), self.plain_instead())),
             Ty::Str | Ty::Rune | Ty::Bool | Ty::Num(Num::F64) => None,
-            Ty::Num(n) if n.in_c().is_some() => Some(("C decides its range".into(), TYPES_HINT)),
+            Ty::Num(n) if n.in_c().is_some() => Some(("C decides its range".into(), types_hint)),
             t if t.range().is_some() => None,
             Ty::Named(id) if self.row_fields(id).is_none() => {
                 let Kind::Enum(variants) = &self.types[id as usize].kind else {
@@ -59,9 +65,9 @@ impl<'a> Checker<'a> {
                 };
                 let v = variants.iter().find(|v| !v.fields.is_empty())?;
                 let why = format!("its variant `{}` holds values", v.name);
-                Some((why, "use an enum whose variants hold no values"))
+                Some((why, "use an enum whose variants hold no values".into()))
             }
-            _ => Some(("a cell holds one value".into(), TYPES_HINT)),
+            _ => Some(("a cell holds one value".into(), types_hint)),
         }
     }
 

@@ -406,6 +406,17 @@ struct Operand {
     ty: Ty,
     text: String,
     skippable: bool,
+    /// Shown as `***`: it reads a secret, or is compared with one that does.
+    hidden: bool,
+}
+
+/// The same source text in another comparison of the condition would show the hidden value.
+fn hide_repeated(operands: &mut [Operand]) {
+    let hidden = operands.iter().filter(|o| o.hidden);
+    let texts: HashSet<String> = hidden.map(|o| o.text.clone()).collect();
+    for o in operands {
+        o.hidden |= texts.contains(&o.text);
+    }
 }
 
 struct Emitter<'a> {
@@ -2856,7 +2867,8 @@ impl<'a> Emitter<'a> {
     fn checked(&mut self, cond: &'a Expr, fail: impl Fn(&str, usize) -> String) -> String {
         let saved = std::mem::take(&mut self.operands);
         let holds = self.cond_tree(cond, false, false);
-        let operands = std::mem::replace(&mut self.operands, saved);
+        let mut operands = std::mem::replace(&mut self.operands, saved);
+        hide_repeated(&mut operands);
         if operands.is_empty() {
             return format!("({{ if (!{holds}) {} }})", fail("NULL", 0));
         }
@@ -2880,8 +2892,17 @@ impl<'a> Emitter<'a> {
         let mut list = String::new();
         for o in operands {
             let k = o.id;
-            params.push(format!("{} xv{k}", self.c_ty(o.ty)));
-            args.push(format!("xv{k}"));
+            let value = match self.info.secret.filter(|_| o.hidden) {
+                Some(secret) => {
+                    let empty = format!("({}){}", self.c_ty(secret), self.zero_init(secret));
+                    format!("&{}, &{empty}", self.dty(secret))
+                }
+                None => {
+                    params.push(format!("{} xv{k}", self.c_ty(o.ty)));
+                    args.push(format!("xv{k}"));
+                    format!("&{}, &xv{k}", self.dty(o.ty))
+                }
+            };
             if o.skippable {
                 params.push(format!("bool xd{k}"));
                 args.push(format!("xd{k}"));
@@ -2892,7 +2913,7 @@ impl<'a> Emitter<'a> {
                 "true".into()
             };
             let text = c_string(o.text.as_bytes());
-            let _ = write!(list, "{{{text}, &{}, &xv{k}, {done}}}, ", self.dty(o.ty));
+            let _ = write!(list, "{{{text}, {value}, {done}}}, ");
         }
         let name = format!("dfail{}_{}", operands[0].id, self.owner);
         let header = format!(
@@ -2947,14 +2968,17 @@ impl<'a> Emitter<'a> {
                 format!("({left} {op} {})", self.cond_tree(r, call_later, true))
             }
             ExprKind::Binary(op @ ("==" | "!=" | "<" | "<=" | ">" | ">="), l, r, opos) => {
+                let compared = self.operands.len();
                 let (set_l, a) = self.operand(l, call_later || self.has_call(r), skippable);
                 let (set_r, b) = self.operand(r, call_later, skippable);
+                self.hide_together(compared);
                 let t = self.operand_ty(l, r);
                 let (a, b) = (self.wrap(t, self.ty(l), a), self.wrap(t, self.ty(r), b));
                 let v = self.op(op, t, a, b, *opos);
                 format!("({set_l}{set_r}{v})")
             }
             ExprKind::Chain(terms, ops) => {
+                let compared = self.operands.len();
                 let calls_from = |s: &Self, k: usize| terms[k..].iter().any(|x| s.has_call(x));
                 let later = call_later || calls_from(self, 1);
                 let (first, mut left) = self.operand(&terms[0], later, skippable);
@@ -2968,6 +2992,7 @@ impl<'a> Emitter<'a> {
                     let _ = write!(c, "{and}{set}{v}");
                     left = right;
                 }
+                self.hide_together(compared);
                 c.push_str(&")".repeat(ops.len()));
                 c
             }
@@ -2975,6 +3000,20 @@ impl<'a> Emitter<'a> {
                 let (set, v) = self.operand(e, call_later, skippable);
                 format!("({set}{v})")
             }
+        }
+    }
+
+    fn reads_secret(&self, e: &Expr) -> bool {
+        let mut reads = self.info.secret_reads.range(e.pos.offset..e.end);
+        reads.next().is_some()
+    }
+
+    /// The operands of one comparison, those from `first` on: the other side of a secret is often
+    /// almost the same text.
+    fn hide_together(&mut self, first: usize) {
+        let compared = &mut self.operands[first..];
+        if compared.iter().any(|o| o.hidden) {
+            compared.iter_mut().for_each(|o| o.hidden = true);
         }
     }
 
@@ -2992,6 +3031,7 @@ impl<'a> Emitter<'a> {
             ty,
             text,
             skippable,
+            hidden: self.reads_secret(e),
         });
         let v = if call_later && self.managed(ty) {
             let owned = self.expr(e);

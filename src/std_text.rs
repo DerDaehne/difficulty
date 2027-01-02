@@ -19,13 +19,14 @@ pub(crate) const TEXTS: &[(&str, &str)] = &[
     ("math", include_str!("../std/math.dif")),
     ("process", include_str!("../std/process.dif")),
     ("random", include_str!("../std/random.dif")),
+    ("secret", include_str!("../std/secret.dif")),
     ("time", include_str!("../std/time.dif")),
 ];
 
 /// The modules without a function that the compiler provides. The loader takes such a file into
 /// the program like a module of the program, so it may declare types too.
 pub(crate) const WHOLE: &[&str] = &[
-    "cli", "csv", "fs", "json", "math", "process", "random", "time",
+    "cli", "csv", "fs", "json", "math", "process", "random", "secret", "time",
 ];
 
 pub(crate) fn is_whole(module: &str) -> bool {

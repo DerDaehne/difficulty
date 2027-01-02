@@ -125,6 +125,10 @@ you; what is left, the compiler reports with a hint.
 - `fs.real_path` gives the absolute path without links, `.` and `..`: `try fs.real_path("../link")`. Two paths that lead to the
   same file give the same text.
 - `fs.read_link` tells where a link points, also if nothing is there: `try fs.read_link("current")`.
+- `std.secret` has a type for passwords and keys that is never printed: `secret.Text key = secret.env("API_KEY") ?? …`.
+  `print(key)`, `"{key}"`, `assert` and every error show `***`, and `json`, `csv` and `cli` refuse the type when you compile. The
+  text itself is `key.plain`. A failed `assert(key.plain == other)` hides both sides. What it does not do: a copy of `key.plain`
+  is an ordinary `str`, the memory is not wiped, and other users of the computer can see the arguments of a program.
 - `io.copy_file` never overwrites anything unless you write `replace: true`, not even a file that another program makes at the
   same moment.
 

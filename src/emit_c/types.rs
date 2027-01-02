@@ -724,6 +724,7 @@ impl<'a> Emitter<'a> {
                 )
             }
             Ty::Func(_) => "    dif_put_c(b, v.env->text);\n".into(),
+            t if self.info.secret == Some(t) => format!("    {}\n", lit("***")),
             Ty::Named(id) => {
                 let d = &self.info.types[id as usize];
                 // `io.Err` is written without its module in the text form (R28)

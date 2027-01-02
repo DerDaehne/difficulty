@@ -8,7 +8,7 @@ use missing::interpolatable;
 
 /// The standard modules (R16).
 pub const STD_MODULES: &[&str] = &[
-    "c", "cli", "csv", "fs", "io", "json", "math", "os", "process", "random", "time",
+    "c", "cli", "csv", "fs", "io", "json", "math", "os", "process", "random", "secret", "time",
 ];
 
 /// Signature of a builtin method or function (§4).
@@ -378,6 +378,37 @@ impl<'a> Checker<'a> {
 
     pub(super) fn is_standard(&self, id: u32) -> bool {
         self.types[id as usize].key == IO_ERR_KEY
+    }
+
+    /// Is `t` the type `name` of the standard module `std`? Decided by its declaration: a type of
+    /// the program with the same name is another one.
+    pub(super) fn is_declared_in(&self, std: &str, name: &str, t: Ty) -> bool {
+        let Ty::Named(id) = t else { return false };
+        let file = &self.whole.files.list[self.module_of_type(id)];
+        file.std == Some(std) && self.types[id as usize].key == name
+    }
+
+    pub(super) fn is_secret(&self, t: Ty) -> bool {
+        self.is_declared_in("secret", "Text", t)
+    }
+
+    /// The way out where a secret has no form, for reading as for writing.
+    pub(super) fn plain_instead(&self) -> String {
+        let module = self.secret_module();
+        format!(
+            "use a str: `.plain` gives it, and `{module}.Text{{plain: …}}` makes a secret of it"
+        )
+    }
+
+    /// The name of `std.secret` in the file being checked, or else in the first one that uses it.
+    pub(super) fn secret_module(&self) -> &str {
+        let all = self.whole.modules;
+        let uses = all[self.cur_mod..].iter().chain(all).flat_map(|m| &m.decls);
+        let mut bound = uses.filter_map(|d| match d {
+            Decl::Use(u) if u.std_file() == Some("secret") => Some(u.bound().0),
+            _ => None,
+        });
+        bound.next().unwrap_or("secret")
     }
 
     fn ty_base(&mut self, s: &mut &str, pos: Pos, ret: bool) -> Ty {
