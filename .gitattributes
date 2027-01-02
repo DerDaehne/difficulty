@@ -2,3 +2,4 @@
 editors/tree-sitter-dif/src/parser.c linguist-generated -diff
 editors/tree-sitter-dif/src/*.json linguist-generated -diff
 editors/tree-sitter-dif/src/tree_sitter/* linguist-generated -diff
+mbedtls/src/** linguist-vendored -whitespace
