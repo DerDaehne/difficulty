@@ -1,6 +1,8 @@
 // TLS 1.2 and 1.3 for the client side of a connection, with Mbed TLS (see mbedtls/README.md).
 // The certificate of the server is always checked, its name included; nothing turns that off.
 #include <errno.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <poll.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -209,6 +211,9 @@ dif_tls *dif_tls_start(int fd, const char *host) {
     if (!c) return NULL;
     c->calls = (dif_tls){.greet = greet, .read = read_some, .write = write_some, .close = finish};
     c->fd = fd;
+    // the request follows the end of the handshake at once: otherwise it waits 40 ms for a receipt
+    int yes = 1;
+    (void)setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof yes);
     // `example.com.` is the same server, and certificates name it without the last dot
     size_t length = strnlen(host, sizeof c->host - 1);
     if (length > 1 && host[length - 1] == '.') length--;
