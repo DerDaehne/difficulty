@@ -1,6 +1,7 @@
 //! `https://` in `std.http` (spec §4.6j) against `openssl s_server`, with certificates made here.
 //! Names that end in `.example` are this computer (`http_program`).
 
+mod dif_command;
 mod http_program;
 
 use std::fs;
@@ -129,46 +130,43 @@ impl Drop for OpenSsl {
     }
 }
 
-fn free_port() -> u16 {
-    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    free.local_addr().unwrap().port()
-}
-
 /// `openssl s_server` with the certificate `name`.
 fn s_server(name: &str, more: &[&str]) -> OpenSsl {
-    let port = free_port();
     let (pem, key) = (format!("{name}.pem"), format!("{name}.key"));
     let mut command = Command::new("openssl");
-    command.args([
-        "s_server",
-        "-quiet",
-        "-accept",
-        &format!("127.0.0.1:{port}"),
-    ]);
+    command.args(["s_server", "-quiet", "-accept", "127.0.0.1:0"]);
     command.args(["-cert", &pem, "-key", &key]).args(more);
     command.current_dir(folder()).stdin(Stdio::piped());
     command.stdout(Stdio::piped()).stderr(Stdio::null());
     let child = command
         .spawn()
         .expect("these tests need the program openssl");
-    let server = OpenSsl { child, port };
+    let mut server = OpenSsl { child, port: 0 };
     let start = Instant::now();
-    while !listens(port) {
+    while server.port == 0 {
         assert!(
             start.elapsed() < Duration::from_secs(20),
             "s_server does not start"
         );
-        std::thread::sleep(Duration::from_millis(10));
+        std::thread::sleep(Duration::from_millis(5));
+        server.port = port_of(server.child.id()).unwrap_or(0);
     }
     server
 }
 
-/// Asks the system, so that no connection disturbs the server.
-fn listens(port: u16) -> bool {
-    let wanted = format!("0100007F:{port:04X} 00000000:0000 0A");
-    fs::read_to_string("/proc/net/tcp")
-        .unwrap()
-        .contains(&wanted)
+/// The port that the system chose for the process; asked there, so that no connection disturbs it.
+fn port_of(process: u32) -> Option<u16> {
+    let open = fs::read_dir(format!("/proc/{process}/fd")).ok()?;
+    let links = open.filter_map(|file| fs::read_link(file.ok()?.path()).ok());
+    let sockets: Vec<String> = links.map(|l| l.to_string_lossy().into_owned()).collect();
+    let all = fs::read_to_string("/proc/net/tcp").unwrap();
+    let port = |line: &str| {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        let own = sockets.contains(&format!("socket:[{}]", fields.get(9)?));
+        let port = fields[1].split(':').nth(1)?;
+        (own && fields[3] == "0A").then(|| u16::from_str_radix(port, 16).unwrap())
+    };
+    all.lines().find_map(port)
 }
 
 /// A server that answers `GET /<name>.http` with that file, byte for byte.
@@ -420,7 +418,7 @@ fn where_the_carried_object_does_not_fit_dif_builds_one_and_keeps_it() {
             server.port
         );
         fs::write(place.join("a.dif"), program).unwrap();
-        let mut dif = Command::new(env!("CARGO_BIN_EXE_dif"));
+        let mut dif = dif_command::dif();
         dif.args(["run", "a.dif"])
             .current_dir(&place)
             .env("CC", &cc);

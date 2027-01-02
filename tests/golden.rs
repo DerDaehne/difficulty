@@ -25,6 +25,15 @@ fn run_in(name: &str, src: &str, san: bool) -> (String, String, i32) {
     run_program(name, src, &dif::Memory::default(), san)
 }
 
+/// Stands in for the library behind https: no example here reaches a server.
+const NO_TLS: &str = "
+__attribute__((weak)) dif_tls *dif_tls_start(int fd, const char *host) {
+    (void)fd;
+    (void)host;
+    return NULL;
+}
+";
+
 /// `run_in` for a `main.dif` with modules next to it. `DIF_PARTS=<n>` builds it in parts, as `dif run`
 /// then does.
 fn run_program(name: &str, src: &str, modules: &dif::Memory, san: bool) -> (String, String, i32) {
@@ -32,7 +41,7 @@ fn run_program(name: &str, src: &str, modules: &dif::Memory, san: bool) -> (Stri
     let code = dif::program_code(&start, modules).unwrap_or_else(|c| panic!("{name}: {c:#?}"));
     let dir = unique_dir(name);
     let (c_file, exe) = (dir.join("main.c"), dir.join("main"));
-    std::fs::write(&c_file, code.whole()).unwrap();
+    std::fs::write(&c_file, code.whole() + NO_TLS).unwrap();
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
     let san: &[&str] = if san {
         &[
