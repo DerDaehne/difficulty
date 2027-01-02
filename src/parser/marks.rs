@@ -79,6 +79,14 @@ fn is_short_literal(e: &Expr) -> bool {
     matches!(&e.kind, ExprKind::FuncLit(l) if l.ret.is_none())
 }
 
+/// The place of the `return` in a body that only returns a value, which may stand there alone.
+fn returned_alone(b: &Block) -> Option<Pos> {
+    match single(b)? {
+        Stmt::Return(Some(v), at) if !is_old_literal(v) && !is_short_literal(v) => Some(*at),
+        _ => None,
+    }
+}
+
 /// Does `e` end with the last branch of an `if`, so that an `else` behind it is hard to read?
 fn ends_with_branch(e: &Expr) -> bool {
     match &e.kind {
@@ -202,12 +210,42 @@ impl<'a> Parser<'a> {
     pub(super) fn mark_function(&mut self, body: &Block, ret: &TypeRef, head: u32) {
         let mixed = ret.name.starts_with("void!");
         let found = match single(body) {
-            Some(s) if ret.name == "void" => is_simple(s).then_some(Gives::Statement),
+            Some(s) if ret.name == "void" => {
+                (is_simple(s) || matches!(s, Stmt::Switch { .. })).then_some(Gives::Statement)
+            }
             Some(s @ (Stmt::Return(Some(_), _) | Stmt::Gives(_))) => self.given(s),
             Some(s) if mixed => self.given(s),
+            Some(s) => self.mark_returned_switch(s).then_some(Gives::Value),
             _ => None,
         };
         self.mark_found(body.pos, head, BodyKind::Function, found);
+    }
+
+    /// `switch x { case A: return 1 … }`, where every case is one `return` with a value: the
+    /// `switch` can give the value itself.
+    fn mark_returned_switch(&mut self, s: &Stmt) -> bool {
+        let Stmt::Switch {
+            cases,
+            default,
+            pos,
+            ..
+        } = s
+        else {
+            return false;
+        };
+        let bodies = cases.iter().map(|c| &c.body);
+        let bodies = bodies.chain(default.iter().map(|(body, _)| body));
+        let Some(returns) = bodies.map(returned_alone).collect::<Option<Vec<Pos>>>() else {
+            return false;
+        };
+        if returns.is_empty() {
+            return false;
+        }
+        self.mark(*pos, Mark::Returned);
+        for at in returns {
+            self.mark(at, Mark::NeedlessReturn);
+        }
+        true
     }
 
     pub(super) fn mark_literal(&mut self, body: &Block, head: u32) {

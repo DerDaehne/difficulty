@@ -49,6 +49,11 @@ you; what is left, the compiler reports with a hint.
   `pub typedef`, because another file may use it. Where the type cannot stand, as in `?Name` for a `?int`, you get a hint.
 - **Change your code:** `case Rect(height, width)` is an error where the enum says `Rect(f64 width, f64 height)`. It gave each name
   the other value without a word. A name that no other value of the variant has is free, as before.
+- A `switch` can be the whole body of a function without a result: `void show(Shape s): switch s {`. `dif fmt` writes it so, and
+  where every case only returns a value it writes `int area(Shape s): switch s {` with `case Dot: 0` instead of `case Dot: return 0`.
+- **Change your code:** `const` stands only outside of functions. Inside, `const int K = 3` is now the variable `int K = 3`, and
+  `dif fix` writes it. Where the compiler calculated with the value beyond its type, as in `big + 1 - 1` with the largest `int`,
+  a variable would overflow: move the `const` out of the function.
 
 **Looking things up**
 

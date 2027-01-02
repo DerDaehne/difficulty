@@ -26,11 +26,9 @@ enum FileErr {
 	BadLine(int line)
 }
 
-str message(FileErr e) {
-	switch e {
-	case Io(path): return "cannot write {path}"
-	case BadLine(n): return "line {n} of {FILE} is no task"
-	}
+str message(FileErr e): switch e {
+case Io(path): "cannot write {path}"
+case BadLine(n): "line {n} of {FILE} is no task"
 }
 
 []Task!FileErr parse(str text) {
@@ -57,29 +55,25 @@ str render([]Task tasks) {
 
 void!FileErr save([]Task tasks): try io.write_file(FILE, render(tasks)) or Io(FILE)
 
-void persist(mut App app) {
-	switch save(app.tasks) {
-	case ok: app.status = "{app.tasks.len()} tasks saved"
-	case err e: app.status = message(e)
-	}
+void persist(mut App app): switch save(app.tasks) {
+case ok: app.status = "{app.tasks.len()} tasks saved"
+case err e: app.status = message(e)
 }
 
-void update(mut App app, Msg m) {
-	switch m {
-	case Draft(text): app.draft = text
-	case Add:
-		str title = app.draft.trim()
-		if title == "": return
-		app.tasks.push(Task{title})
-		app.draft = ""
-		persist(mut app)
-	case Toggle(i):
-		app.tasks[i].done = !app.tasks[i].done
-		persist(mut app)
-	case ClearDone:
-		app.tasks = app.tasks.filter(Task t: !t.done)
-		persist(mut app)
-	}
+void update(mut App app, Msg m): switch m {
+case Draft(text): app.draft = text
+case Add:
+	str title = app.draft.trim()
+	if title == "": return
+	app.tasks.push(Task{title})
+	app.draft = ""
+	persist(mut app)
+case Toggle(i):
+	app.tasks[i].done = !app.tasks[i].done
+	persist(mut app)
+case ClearDone:
+	app.tasks = app.tasks.filter(Task t: !t.done)
+	persist(mut app)
 }
 
 App load() {

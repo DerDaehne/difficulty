@@ -81,7 +81,7 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 | R1 | Ein Programm besteht nur aus Deklarationen: `const`, `struct`, `enum`, Funktionen, `test`, `use`, `extern`. Es startet in `void main()` oder `void!E main()`. | `void main() { print("hi") }` |
 | R2 | Jede Deklaration nennt ihren Typ vorn: Variablen, Parameter, Felder, Schleifen- und `case`-Variablen. | `int n = 0` · `int add(int a, int b)` · `for int i in range(3)` |
 | R3 | Anweisungen enden am Zeilenende. Mehrere stehen in `{}`, eine einzige darf hinter `:` in der Zeile ihres Kopfs stehen. Bedingungen stehen ohne Klammern. Die Kopfzeile von `if`, `while`, `for` und `switch` endet am ersten `{` oder `:`. | `if n > 0: n -= 1` · `if hall.is_full() { … }` · `int square(int n): n * n` |
-| R4 | Variablen sind veränderlich, `const` nicht. Global gibt es nur `const`. Ein Name gilt bis zum Ende seines Blocks und wird darin nicht neu deklariert. | `const int MAX = 8` |
+| R4 | Variablen sind veränderlich, `const` nicht. `const` steht nur außerhalb von Funktionen, Variablen nur darin. Ein Name gilt bis zum Ende seines Blocks und wird darin nicht neu deklariert. | `const int MAX = 8` |
 | R5 | Zuweisung und Rückgabe kopieren den Wert; die Kopie ist unabhängig, intern aber billig. Ein **Griff** ist ein Wert, dessen Kopie dasselbe Objekt bezeichnet (Datei, C-Objekt und die Handle-Typen der Standardbibliothek wie `db.Conn`, `html.Page`, `xml.Writer`, `ui.Builder`): kopiert wird der Griff, nicht das Ding. Seine Methoden dürfen hinter den Griff schreiben, ohne den Wert zu ändern: kein `mut self`, kein `mut` am Aufruf, kein `R6`. Griffe entstehen nur in der Standardbibliothek und aus C (opake Typen); eigene Typen sind in v0 nie Griffe. Parameter ohne `mut` sind lokale Kopien, wie in C. | `Point b = a` · `b.x = 9` ändert `a` nicht |
 | R6 | Soll eine Funktion ein Argument ändern, steht `mut` in der Signatur und am Aufruf; die Änderung landet beim Aufrufer. Eine Änderung, die danach nie gelesen wird, ist ein Fehler (sie träfe nur eine Kopie). `mut` nimmt Orte: Variablen, Felder und Elemente. Ein Ort geht höchstens einmal veränderbar in einen Aufruf: als `self` oder als `mut`-Argument; überlappen zwei Orte, ist das ein Fehler, bei Elementen mit Laufzeit-Index ein Abbruch. Liest derselbe Aufruf einen Ort zusätzlich, bekommt der lesende Teil einen Schnappschuss. | `void shift(mut Point p, int dx)` · `shift(mut scene.player.pos, 5)` · `normalize(mut tasks[i])` · `void nudge(Point p) { p.x += 1 }` → Fehler |
 | R7 | Eine Methode ist eine Funktion an einem Typ: `R T.name(params)`. In ihr ist `self` der Ort, an dem sie aufgerufen wird. Ändert sie `self`, steht `mut self` als erster Parameter. Methoden ohne `mut self` gehen auch auf Ausdrücken. | `hall.book(3, 5)` · `(dx * dx + dy * dy).sqrt()` · `xs.push(4)` · `int Hall.free() { return self.seats.count(Seat.Free) }` |
@@ -286,7 +286,7 @@ void main() {
 - Jede Zuweisung und Übergabe ist logisch eine Kopie. Teuer wird das nie unnötig: `str`, `[]T`, `map` sind referenzgezählt und werden erst beim Schreiben kopiert, und nur wenn sie geteilt sind. Große Parameter übergibt der Compiler intern per Zeiger.
 - **Keine Referenzen im sicheren Code → keine Zyklen → Referenzzählung allein räumt alles deterministisch ab.** Darum braucht difficulty weder GC noch Borrow-Checker.
 - Eine Variable geht pro Aufruf höchstens einmal veränderbar hinein: `swap(mut a, mut a)` und `a.merge(mut a)` sind Compilerfehler (keine Aliase). `a.merge(a)` ist erlaubt: das gelesene `a` ist ein Schnappschuss.
-- Lokale Variablen sind veränderlich wie in C; `const int MAX = 8` macht sie unveränderlich. Kein Shadowing.
+- Lokale Variablen sind veränderlich wie in C. `const int MAX = 8` steht nur außerhalb von Funktionen: Ein Wert, der sich in einer Funktion nie ändert, ist eine gewöhnliche Variable, so gibt es dort nur eine Form der Deklaration. Kein Shadowing.
 
 ### 4.4 Kontrollfluss und `switch`
 
@@ -297,20 +297,16 @@ enum Shape {
 	Dot
 }
 
-f64 area(Shape s) {
-	switch s {
-	case Circle(r): return 3.14159 * r * r
-	case Rect(w, h): return w * h
-	case Dot: return 0
-	}
+f64 area(Shape s): switch s {
+case Circle(r): 3.14159 * r * r
+case Rect(w, h): w * h
+case Dot: 0
 } // fehlt ein case: Compilerfehler mit Liste der fehlenden Varianten
 
-str classify(int n) {
-	switch n {
-	case 0: return "null"
-	case 1, 2, 3, 4, 5, 6, 7, 8, 9: return "einstellig"
-	default: return if n < 0: "negativ" else: "groß"
-	}
+str classify(int n): switch n {
+case 0: "null"
+case 1, 2, 3, 4, 5, 6, 7, 8, 9: "einstellig"
+default: if n < 0: "negativ" else: "groß"
 }
 ```
 
@@ -643,11 +639,9 @@ struct App {
 
 enum Msg { BuildOne, OpenNotes }
 
-void update(mut App app, Msg m) {
-	switch m {
-	case Msg.BuildOne: app.finished += 1
-	case Msg.OpenNotes: ui.toast("Release notes are on their way.")
-	}
+void update(mut App app, Msg m): switch m {
+case Msg.BuildOne: app.finished += 1
+case Msg.OpenNotes: ui.toast("Release notes are on their way.")
 }
 
 void view(App app, ui.Builder b) {
@@ -708,11 +702,9 @@ enum FileErr {
 	BadLine(int line)
 }
 
-str message(FileErr e) {
-	switch e {
-	case FileErr.Io(path): return "{path} lässt sich nicht schreiben"
-	case FileErr.BadLine(n): return "Zeile {n} in {FILE} ist ungültig"
-	}
+str message(FileErr e): switch e {
+case FileErr.Io(path): "{path} lässt sich nicht schreiben"
+case FileErr.BadLine(n): "Zeile {n} in {FILE} ist ungültig"
 }
 
 []Task!FileErr parse(str text) {
@@ -739,29 +731,25 @@ str render([]Task tasks) {
 
 void!FileErr save([]Task tasks): try fs.write(FILE, render(tasks)) or FileErr.Io(FILE)
 
-void persist(mut App app) {
-	switch save(app.tasks) {
-	case ok: app.status = "{app.tasks.len()} Aufgaben gespeichert"
-	case err e: app.status = message(e)
-	}
+void persist(mut App app): switch save(app.tasks) {
+case ok: app.status = "{app.tasks.len()} Aufgaben gespeichert"
+case err e: app.status = message(e)
 }
 
-void update(mut App app, Msg m) {
-	switch m {
-	case Msg.Draft(text): app.draft = text
-	case Msg.Add:
-		str title = app.draft.trim()
-		if title == "": return
-		app.tasks.push(Task{title})
-		app.draft = ""
-		persist(mut app)
-	case Msg.Toggle(i):
-		app.tasks[i].done = !app.tasks[i].done
-		persist(mut app)
-	case Msg.ClearDone:
-		app.tasks = app.tasks.filter(Task t: !t.done)
-		persist(mut app)
-	}
+void update(mut App app, Msg m): switch m {
+case Msg.Draft(text): app.draft = text
+case Msg.Add:
+	str title = app.draft.trim()
+	if title == "": return
+	app.tasks.push(Task{title})
+	app.draft = ""
+	persist(mut app)
+case Msg.Toggle(i):
+	app.tasks[i].done = !app.tasks[i].done
+	persist(mut app)
+case Msg.ClearDone:
+	app.tasks = app.tasks.filter(Task t: !t.done)
+	persist(mut app)
 }
 
 void view(App app, ui.Builder b) {
@@ -921,22 +909,18 @@ str Hall.summary() {
 	return "Tickets verkauft: {sold} von {self.seats.len()}, Auslastung: {pct.fixed(1)} %"
 }
 
-str BookErr.message() {
-	switch self {
-	case NoSuchSeat(r, p): return "Fehler: Reihe {r}, Platz {p} gibt es nicht."
-	case AlreadyTaken(r, p): return "Fehler: Reihe {r}, Platz {p} ist schon besetzt."
-	case NotBooked(r, p): return "Fehler: Reihe {r}, Platz {p} ist gar nicht gebucht."
-	case BadGroup(n): return "Fehler: Gruppengröße muss 1 bis {SEATS} sein, nicht {n}."
-	case NoBlock(n): return "Kein Block mit {n} freien Plätzen nebeneinander mehr frei."
-	}
+str BookErr.message(): switch self {
+case NoSuchSeat(r, p): "Fehler: Reihe {r}, Platz {p} gibt es nicht."
+case AlreadyTaken(r, p): "Fehler: Reihe {r}, Platz {p} ist schon besetzt."
+case NotBooked(r, p): "Fehler: Reihe {r}, Platz {p} ist gar nicht gebucht."
+case BadGroup(n): "Fehler: Gruppengröße muss 1 bis {SEATS} sein, nicht {n}."
+case NoBlock(n): "Kein Block mit {n} freien Plätzen nebeneinander mehr frei."
 }
 
-str CmdErr.message() {
-	switch self {
-	case Book(e): return e.message()
-	case BadNumber(text): return "Fehler: `{text}` ist keine Zahl."
-	case Missing(cmd): return "Fehler: `{cmd}` braucht mehr Zahlen."
-	}
+str CmdErr.message(): switch self {
+case Book(e): e.message()
+case BadNumber(text): "Fehler: `{text}` ist keine Zahl."
+case Missing(cmd): "Fehler: `{cmd}` braucht mehr Zahlen."
 }
 
 // The number at word `k` of a command.
@@ -1290,7 +1274,7 @@ Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate)
 | Leitbild | Python-Einfachheit, C-Klarheit; keine Rust-Symbolik, kein Java-Boilerplate; keine Objekte, aber Funktionen an structs |
 | Signaturen | C-Stil, Typ vorn: `int add(int a, int b)`, struct-Felder `int x` |
 | Einrückung | ein Tab je Ebene (wie `gofmt`), Leerzeichen nur zum Ausrichten innerhalb einer Zeile; der Compiler erzwingt es nicht, `dif fmt` (M4) legt es fest |
-| Variablen | immer expliziter Typ (`int n = 0`), `const` für Unveränderliches, keine Inferenz |
+| Variablen | immer expliziter Typ (`int n = 0`), `const` nur außerhalb von Funktionen, keine Inferenz |
 | Methoden | `Rückgabetyp Typ.name(…)`; `self` ist in jeder Methode der Ort, an dem sie aufgerufen wird; ändert sie ihn, steht `mut self` als erster Parameter |
 | Übergabe | `mut` in Signatur und Aufruf (`void shift(mut Point p, int dx)`, `shift(mut p, 5)`); Parameter ohne `mut` sind lokale Kopien wie in C; eine nie gelesene Änderung ist ein Fehler (R6) |
 | Methodenaufruf | `hall.book(3, 5)` ohne `mut` (auch bei `mut self`): `self` ist der Ort vor dem Punkt; ein Aufruf ohne Wirkung ist ein Fehler (R13); kein `mut` am Methodenaufruf (entschieden, ADR 017) |

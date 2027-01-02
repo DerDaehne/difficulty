@@ -72,13 +72,11 @@ void!io.IoErr main() {
 	print("{avg.fixed(2)}")
 }
 
-str describe(io.IoErr e) {
-	switch e {
-	case NotFound(path): return "missing: {path}"
-	case NoPermission(path): return "no permission: {path}"
-	case InvalidUtf8(path): return "not UTF-8: {path}"
-	case Other(path, reason): return "{path}: {reason}"
-	}
+str describe(io.IoErr e): switch e {
+case NotFound(path): "missing: {path}"
+case NoPermission(path): "no permission: {path}"
+case InvalidUtf8(path): "not UTF-8: {path}"
+case Other(path, reason): "{path}: {reason}"
 }
 
 // every builtin method of §4 with its signature

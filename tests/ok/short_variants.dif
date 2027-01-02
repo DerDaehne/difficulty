@@ -32,12 +32,10 @@ struct Row {
 
 const Seat START = Taken
 
-int area(Shape s) {
-	switch s {
-	case Rect(w, h): return w * h
-	case Named: return -1
-	case Dot: return 0
-	}
+int area(Shape s): switch s {
+case Rect(w, h): w * h
+case Named: -1
+case Dot: 0
 }
 
 int!ReadErr parse(int n) {
@@ -60,36 +58,28 @@ int!AppErr strict(int n): try parse(n) or Closed
 	return none
 }
 
-str told(int n) {
-	switch parse(n) {
-	case ok v: return "ok {v}"
-	case err BadLine(line): return "line {line}"
-	case err Empty: return "empty"
-	}
+str told(int n): switch parse(n) {
+case ok v: "ok {v}"
+case err BadLine(line): "line {line}"
+case err Empty: "empty"
 }
 
-str deep(int n) {
-	switch load(n) {
-	case ok v: return "{v}"
-	case err Closed: return "closed"
-	case err Read(cause): return "read {cause == Empty}"
-	}
+str deep(int n): switch load(n) {
+case ok v: "{v}"
+case err Closed: "closed"
+case err Read(cause): "read {cause == Empty}"
 }
 
-str picked(int n) {
-	switch pick(n) {
-	case some Rect(_, h): return "h {h}"
-	case some Named(name): return "name " + name
-	case some s: return "other {area(s)}"
-	case none: return "none"
-	}
+str picked(int n): switch pick(n) {
+case some Rect(_, h): "h {h}"
+case some Named(name): "name " + name
+case some s: "other {area(s)}"
+case none: "none"
 }
 
-int sum(Tree[int] t) {
-	switch t {
-	case Leaf(v): return v
-	case Node(left, right): return sum(left) + sum(right)
-	}
+int sum(Tree[int] t): switch t {
+case Leaf(v): v
+case Node(left, right): sum(left) + sum(right)
 }
 
 T first[T](T a, []T rest): a

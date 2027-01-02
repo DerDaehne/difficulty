@@ -467,3 +467,35 @@ void main() {
             (call_expression
               (identifier)
               (arguments))))))))
+
+================================================================================
+A switch as the body of a function
+================================================================================
+
+void show(Shape s): switch s {
+case Dot: print("dot")
+default:
+	return
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (type_identifier)
+        (identifier)))
+    (switch_expression
+      (identifier)
+      (switch_case
+        (identifier)
+        (expression_statement
+          (call_expression
+            (identifier)
+            (arguments
+              (string
+                (string_content))))))
+      (switch_default
+        (return_statement)))))

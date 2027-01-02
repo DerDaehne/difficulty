@@ -31,11 +31,9 @@ int!E mk(int n) {
 
 str join(str a, str b): a + b
 
-int sw(E e) {
-	switch e {
-	case A(n): return n
-	case B(s): return s.len()
-	}
+int sw(E e): switch e {
+case A(n): n
+case B(s): s.len()
 }
 
 int use_sw() {

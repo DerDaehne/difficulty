@@ -60,11 +60,11 @@ Conditions need no parentheses. `else if`, never `elif` (R3).
 Indent with one tab per level.
 
 **Declarations name their type first** and always have a value (R2):
-`int n = 0`, `bool done = false`, `str name = "dif"`, `const int K = 3`.
+`int n = 0`, `bool done = false`, `str name = "dif"`; `const` only outside functions.
 Function: `int add(int a, int b): a + b` or with `{ … }`; no return value: `void`.
 
 **Names (R4).** A name lives until its block ends and is never declared again there, inner blocks
-included (no shadowing, also by a parameter or loop variable). Sibling blocks may reuse it. `const` is never assigned. Predefined names and keywords cannot
+included (no shadowing, also by a parameter or loop variable). Sibling blocks may reuse it. Predefined names and keywords cannot
 be names, nor `ok err none some test`: **an error is named `e`, never `err`**. ASCII only.
 
 **Types (R8).** `int` (64 bit), `bool`, `str`, `void`; more in part 2c. Types never mix:
@@ -144,12 +144,10 @@ void Point.scale(mut self, int k) {
 
 void shift(mut Point p, int dx): p.x += dx
 
-int area(Shape s) {
-	switch s {
-	case Square(side): return side * side
-	case Rect(w, _): return w
-	case Dot: return 0
-	}
+int area(Shape s): switch s {
+case Square(side): side * side
+case Rect(w, _): w
+case Dot: 0
 }
 
 void main() {
@@ -188,6 +186,7 @@ Output: `Point{x: 1, y: 2} Point{x: 12, y: 4} Point{x: 13, y: 4} 9 Shape.Rect(3,
   No fall-through; `continue` and `return` work inside, `break` not directly. All variants
   or a `default`; other types need `default`.
   As a value: `str s = switch n {`, then `case 1: "one"`, `default: "many"`.
+  As a body: `void f(int n): switch n {`.
 - **`if` as a value (R15).** `str s = if n < 0: "neg" else: "pos"`, never without `else`. Several lines: braces, no colon, the last line is the value (or `return`,
   `break`, `continue`). Each value takes the type of the place
   of the `if`: `?int a = if c: 3 else: none`; without a place all have one type.

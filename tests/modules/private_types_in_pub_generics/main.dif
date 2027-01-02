@@ -11,11 +11,9 @@ pub enum Tree[T] {
 	Leaf(T value)
 }
 
-bool Tree[T].has(T v) {
-	switch self {
-	case Leaf(value): return value == v
-	default: return false
-	}
+bool Tree[T].has(T v): switch self {
+case Leaf(value): value == v
+default: false
 }
 
 struct P {

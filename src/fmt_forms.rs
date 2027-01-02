@@ -30,7 +30,7 @@ pub(crate) struct Item<'a> {
     mark: Option<Mark>,
     gone: bool,
     behind: Option<&'static str>,
-    parenthesis_before: bool,
+    before: Option<&'static str>,
 }
 
 /// How a `{` becomes a `:`.
@@ -68,7 +68,7 @@ impl<'a> Item<'a> {
             mark: None,
             gone: false,
             behind: None,
-            parenthesis_before: false,
+            before: None,
         }
     }
 
@@ -128,6 +128,7 @@ pub(crate) fn canonical<'a>(
     let mut items = read(src, toks, marks);
     for form in [
         parentheses,
+        returned_switches,
         pattern_types,
         words,
         fields,
@@ -238,13 +239,13 @@ fn settled(items: Vec<Item>) -> Vec<Item> {
     for mut item in items {
         let behind = item.behind.take();
         let end = item.end;
-        if std::mem::take(&mut item.parenthesis_before) {
+        if let Some(text) = item.before.take() {
             out.push(Item {
                 breaks: std::mem::take(&mut item.breaks),
                 after_nl: std::mem::take(&mut item.after_nl),
                 from: item.from,
                 end: item.from,
-                ..Item::new("(")
+                ..Item::new(text)
             });
         }
         if !item.gone {
@@ -305,6 +306,21 @@ fn parentheses(items: &mut [Item]) {
         items[open].gone = true;
         items[close].gone = true;
         items[open + 1].breaks = items[open].breaks;
+    }
+}
+
+/// `switch x { case A: return 1 }` to `return switch x { case A: 1 }`.
+fn returned_switches(items: &mut [Item]) {
+    for k in 0..items.len() {
+        match items[k].mark {
+            Some(Mark::Returned) => items[k].before = Some("return"),
+            Some(Mark::NeedlessReturn) => {
+                items[k].gone = true;
+                items[k + 1].breaks = items[k].breaks;
+                items[k + 1].after_nl = items[k].after_nl;
+            }
+            _ => {}
+        }
     }
 }
 
@@ -411,7 +427,7 @@ fn far_branches(items: &mut [Item]) {
         }
         let starts = |i: &Item| i.from == body.head && i.end > i.from;
         if let Some(start) = items.iter().position(starts) {
-            items[start].parenthesis_before = true;
+            items[start].before = Some("(");
             items[close].behind = Some(")");
         }
     }
@@ -558,10 +574,13 @@ fn note_chain(items: &mut [Item], chain: &[(usize, usize)], body: Body) {
     }
 }
 
-/// `return switch x {` and its cases fill a body: only the line up to this `{` has to be short.
+/// `return switch x {` or `switch x {` and its cases fill a body: only the line up to this `{`
+/// has to be short.
 fn head_of_switch(items: &[Item], (open, close): (usize, usize), body: Body) -> Option<usize> {
-    let word = items.get(open + 2)?;
-    if body.gives != Gives::Value || word.tok != Some(&Tok::Kw("switch")) {
+    let returns = body.gives == Gives::Value;
+    let word = items.get(open + 1 + usize::from(returns))?;
+    let takes_switch = returns || body.kind == BodyKind::Function;
+    if !takes_switch || word.tok != Some(&Tok::Kw("switch")) {
         return None;
     }
     let behind = direct(items, open, close);

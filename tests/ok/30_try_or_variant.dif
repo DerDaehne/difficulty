@@ -31,11 +31,9 @@ int!OrderErr short(str raw) {
 	return n * 10
 }
 
-str!OrderErr loud(str s) {
-	switch shout(s) {
-	case ok t: return "{t}!"
-	case err m: return err Text("loud: {m}")
-	}
+str!OrderErr loud(str s): switch shout(s) {
+case ok t: "{t}!"
+case err m: err Text("loud: {m}")
 }
 
 int!OrderErr maybe(?int o) {

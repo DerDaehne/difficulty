@@ -1,11 +1,9 @@
 // `std.fs` without `use std.io`: folders, the kinds and an error of each function.
 use std.fs
 
-str told(str path) {
-	switch fs.info(path) {
-	case ok info: return "{path} {info.kind} {info.mtime > 1_000_000_000_000_000_000}"
-	case err e: return "{e}"
-	}
+str told(str path): switch fs.info(path) {
+case ok info: "{path} {info.kind} {info.mtime > 1_000_000_000_000_000_000}"
+case err e: "{e}"
 }
 
 void main() {

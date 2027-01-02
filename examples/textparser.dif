@@ -23,20 +23,16 @@ struct Entry {
 	Value value
 }
 
-str Value.show() {
-	switch self {
-	case Int(n): return "{n} (int)"
-	case Flag(on): return "{on} (bool)"
-	case Text(s): return "\"{s}\" (str)"
-	}
+str Value.show(): switch self {
+case Int(n): "{n} (int)"
+case Flag(on): "{on} (bool)"
+case Text(s): "\"{s}\" (str)"
 }
 
-str ParseErr.show() {
-	switch self {
-	case NoEquals(line): return "line {line}: expected key = value"
-	case EmptyKey(line): return "line {line}: the key is empty"
-	case BadValue(line, text): return "line {line}: cannot read `{text}` as int, bool or quoted text"
-	}
+str ParseErr.show(): switch self {
+case NoEquals(line): "line {line}: expected key = value"
+case EmptyKey(line): "line {line}: the key is empty"
+case BadValue(line, text): "line {line}: cannot read `{text}` as int, bool or quoted text"
 }
 
 Value!ParseErr parse_value(int line, str text) {

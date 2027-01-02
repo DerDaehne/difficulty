@@ -199,6 +199,7 @@ impl<'a> Parser<'a> {
             let what = match owner {
                 "`for`" | "`while`" => "return, break, continue or a one-line if",
                 "`case`" | "`default`" => "return or continue",
+                "the function" => "return or a switch",
                 _ => "return, break or continue",
             };
             let msg = format!(
@@ -321,7 +322,7 @@ impl<'a> Parser<'a> {
         None
     }
 
-    /// `T f(…): value`, or `void f(…): statement`.
+    /// `T f(…): value`, or `void f(…): statement`, where the statement may be a `switch`.
     pub(super) fn short_function(&mut self, ret: &TypeRef, header: u32) -> Option<Block> {
         let at = self.pos();
         let head = self.text(header, self.last_end);
@@ -331,7 +332,9 @@ impl<'a> Parser<'a> {
         }
         self.bump(); // :
         let owner = named_head("function");
-        let stmt = if ret.name == "void" {
+        let stmt = if ret.name == "void" && self.is_kw("switch") {
+            self.stmt()?
+        } else if ret.name == "void" {
             self.short_statement(
                 at,
                 &owner,

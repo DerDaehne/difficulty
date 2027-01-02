@@ -741,10 +741,11 @@ void positive(int n): assert(n > 0)
 
 test \"old\" {
 	var x = 5
+	const int top = 10 // top
 	[]Step steps = [int(int y) { return y + 1 }]
 	expect(steps[0](1) == 2)
 	[]int ys = [1, 2].map(int(int y) { return y * x })
-	expect(ys == [5, 10]) // both
+	expect(ys == [5, top]) // both
 	expect(twice(2, 3) == 6)
 	?int found = some(x)
 	expect(found == some 5) // found
@@ -767,10 +768,11 @@ void positive(int n): assert(n > 0)
 
 test \"old\" {
 	int x = 5
+	int top = 10 // top
 	[](int(int)) steps = [int y { return y + 1 }]
 	assert(steps[0](1) == 2)
 	[]int ys = [1, 2].map(int y { return y * x })
-	assert(ys == [5, 10]) // both
+	assert(ys == [5, top]) // both
 	assert(twice(2, by: 3) == 6)
 	?int found = x
 	assert(found == 5) // found

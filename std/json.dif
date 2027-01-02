@@ -108,14 +108,12 @@ T!Err read[T](mut Reader reader, int depth) {
 void put[T](mut str out, T value): out += "{value}"
 
 // `depth`: how many lists and objects are open around the value.
-Value!Err Reader.value(mut self, int depth) {
-	switch self.next {
-	case '{': return self.object(depth + 1)
-	case '[': return self.list(depth + 1)
-	case '"': return Text(try self.string())
-	case '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9': return Number(try self.number())
-	default: return self.word()
-	}
+Value!Err Reader.value(mut self, int depth): switch self.next {
+case '{': self.object(depth + 1)
+case '[': self.list(depth + 1)
+case '"': Text(try self.string())
+case '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9': Number(try self.number())
+default: self.word()
 }
 
 Value!Err Reader.word(mut self) {
@@ -377,19 +375,17 @@ pub str write(Value value) {
 }
 
 // The whole value, or the start of a list or object and a new level for what is in it.
-void write_start(mut str out, mut []Level levels, Value value) {
-	switch value {
-	case Null: out += "null"
-	case Flag(on): out += if on: "true" else: "false"
-	case Number(text): out += checked_number(text)
-	case Text(text): write_string(mut out, text)
-	case List(items):
-		out += "["
-		levels.push(Level{items, end: "]"})
-	case Object(fields):
-		out += "\{"
-		levels.push(Level{items: fields.values(), keys: fields.keys(), end: "\}"})
-	}
+void write_start(mut str out, mut []Level levels, Value value): switch value {
+case Null: out += "null"
+case Flag(on): out += if on: "true" else: "false"
+case Number(text): out += checked_number(text)
+case Text(text): write_string(mut out, text)
+case List(items):
+	out += "["
+	levels.push(Level{items, end: "]"})
+case Object(fields):
+	out += "\{"
+	levels.push(Level{items: fields.values(), keys: fields.keys(), end: "\}"})
 }
 
 str checked_number(str text) {
@@ -413,17 +409,15 @@ void write_string(mut str out, str text) {
 	out += "\""
 }
 
-str escaped(rune c) {
-	switch c {
-	case '"': return "\\\""
-	case '\\': return "\\\\"
-	case '\n': return "\\n"
-	case '\r': return "\\r"
-	case '\t': return "\\t"
-	case '\u{8}': return "\\b"
-	case '\u{C}': return "\\f"
-	default: return "\\u00{hex(int(c) / 16)}{hex(int(c) % 16)}"
-	}
+str escaped(rune c): switch c {
+case '"': "\\\""
+case '\\': "\\\\"
+case '\n': "\\n"
+case '\r': "\\r"
+case '\t': "\\t"
+case '\u{8}': "\\b"
+case '\u{C}': "\\f"
+default: "\\u00{hex(int(c) / 16)}{hex(int(c) % 16)}"
 }
 
 str hex(int digit): "0123456789abcdef".slice(digit, digit + 1)
@@ -463,12 +457,10 @@ bool Value.set(mut self, []str path, Value value) {
 	return true
 }
 
-?Value inner(Value value, str name) {
-	switch value {
-	case Object(fields): return fields[name]
-	case List(items): return items[try index(items, name)]
-	default: return none
-	}
+?Value inner(Value value, str name): switch value {
+case Object(fields): fields[name]
+case List(items): items[try index(items, name)]
+default: none
 }
 
 ?Value with_inner(Value value, str name, Value new) {
@@ -757,11 +749,9 @@ void put_map[T](mut str out, map[str]T fields) {
 	out += "\}"
 }
 
-void put_optional[T](mut str out, ?T value) {
-	switch value {
-	case some found: put(mut out, found)
-	case none: out += "null"
-	}
+void put_optional[T](mut str out, ?T value): switch value {
+case some found: put(mut out, found)
+case none: out += "null"
 }
 
 void put_f64(mut str out, f64 value) {

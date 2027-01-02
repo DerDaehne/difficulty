@@ -10,19 +10,15 @@ enum Tree[T] {
 	Node(T value, Tree[T] left, Tree[T] right)
 }
 
-int area(Shape s) {
-	switch s {
-	case Rect(w, h): return w * h
-	case Circle: return -1
-	case Dot: return 0
-	}
+int area(Shape s): switch s {
+case Rect(w, h): w * h
+case Circle: -1
+case Dot: 0
 }
 
-str names(Tree[str] t) {
-	switch t {
-	case Leaf: return ""
-	case Node(v, l, r): return names(l) + v + names(r)
-	}
+str names(Tree[str] t): switch t {
+case Leaf: ""
+case Node(v, l, r): names(l) + v + names(r)
 }
 
 void main() {

@@ -118,11 +118,9 @@ pub T!Err parse[T]([]str args) {
 }
 
 // The help or the message.
-str Err.text() {
-	switch self {
-	case Help(text): return text
-	case Wrong(message): return message
-	}
+str Err.text(): switch self {
+case Help(text): text
+case Wrong(message): message
 }
 
 // The compiler writes the body of `fill` and `converted` for each type of a program
@@ -174,11 +172,9 @@ str preset([]str choices, str text) {
 	return choices.filter(str c: c.replace("-", "") == variant)[0]
 }
 
-str preset_optional[T]([]str choices, ?T before) {
-	switch before {
-	case some found: return preset(choices, "{found}")
-	case none: return ""
-	}
+str preset_optional[T]([]str choices, ?T before): switch before {
+case some found: preset(choices, "{found}")
+case none: ""
 }
 
 str preset_list[T]([]str choices, []T before) {
@@ -333,13 +329,11 @@ str!Err Line.take_command(mut self) {
 
 str Field.label(): if self.is_option: "`{self.option()}`" else: "the argument `{self.name}`"
 
-str Field.wanted() {
-	switch self.kind {
-	case Whole: return "a whole number"
-	case Number: return "a number in the range of f64, like 0.5"
-	case Word: return listed(self.choices)
-	default: return "a text"
-	}
+str Field.wanted(): switch self.kind {
+case Whole: "a whole number"
+case Number: "a number in the range of f64, like 0.5"
+case Word: listed(self.choices)
+default: "a text"
 }
 
 Err Field.wrong(str text) {
@@ -478,13 +472,11 @@ Row Field.row() {
 }
 
 // An option in the help: `--name`, with what stands behind it.
-str Field.form() {
-	switch self.kind {
-	case Flag: return self.option_names().join(", ")
-	case Whole, Number: return self.option() + " <number>"
-	case Text: return self.option() + " <text>"
-	case Word: return self.option() + " <word>"
-	}
+str Field.form(): switch self.kind {
+case Flag: self.option_names().join(", ")
+case Whole, Number: self.option() + " <number>"
+case Text: self.option() + " <text>"
+case Word: self.option() + " <word>"
 }
 
 // The comment, and in parentheses what the types and the default say.

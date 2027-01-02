@@ -109,7 +109,7 @@ Die Textausgabe ändert sich dadurch nicht. Beispiel (`var x = 5` in Zeile 2 von
   In einer Zeile, aber mit Klammern, stehen eine Deklaration, `defer` und ein `return` ohne Wert in einem Literal (`if a { int x = 1 }`), denn hinter `:` sind sie nicht erlaubt oder hätten keinen Nutzen, und ein Funktionsliteral in der alten Form mit Rückgabetyp (R26). Ein `test` und ein leerer Rumpf bleiben, wie sie sind.
 - **`else`-Ketten** sind einheitlich: alle Zweige kurz oder alle mehrzeilig. Als Anweisung behalten sie immer Klammern (`if a { f() } else { g() }`); ein `if` darin ändert nie, zu welchem `if` ein `else` gehört. Als Wert steht jeder Zweig hinter `:`; endet ein Zweig vor dem letzten selbst mit einem `if` als Wert, behält die äußere Kette ihre Klammern. Reichte der letzte Zweig hinter `:` weiter als vorher, kommen Klammern um das `if`: `if c { 2 } else { 3 } * 4` wird `(if c: 2 else: 3) * 4`.
 - **Fälle.** Jeder Fall wird für sich beurteilt: `case ok n: print(n)` oder die Anweisungen eine Ebene tiefer auf eigenen Zeilen. Ein Kommentar hinter dem `:` oder zwischen den Anweisungen hält den Fall mehrzeilig.
-- **`switch` als ganzer Wert** einer Funktion oder eines Literals bleibt hinter dem `:`, auch über mehrere Zeilen: `int area(Shape s): switch s {`.
+- **`switch` als ganzer Rumpf** einer Funktion oder als ganzer Wert eines Literals steht hinter dem `:`, auch über mehrere Zeilen: `int area(Shape s): switch s {`, `void show(Shape s): switch s {`. Ist in einer Funktion mit Rückgabewert jeder Fall nur ein `return` mit einem Wert, gibt der `switch` ihn selbst: aus `case Dot: return 0` wird `case Dot: 0`. Bei `void!E`, und wenn ein Fall mehr tut oder ein Funktionsliteral zurückgibt, bleiben die `return` stehen.
 - **Von außen nach innen.** Ist eine Zeile zu lang, bricht zuerst der äußere Rumpf um, danach wird der innere neu beurteilt. Stehen mehrere nebeneinander in einer Zeile, etwa zwei Funktionsliterale in einem Aufruf, wird von links nach rechts beurteilt.
 
 ```
@@ -294,7 +294,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R3.colon_declaration` |  | a declaration stands behind the `:` of …, which takes only a value |
 | `R3.colon_no_body` |  | nothing stands behind the `:` of … (`if`, the function, the function literal `…`; no value stands behind this `:`) |
 | `R3.colon_return` | ja | `return` stands behind this `:`, but the `:` already means that the value is returned |
-| `R3.colon_statement` |  | … stands behind the `:` of …, which takes only a call, an assignment, return, break or continue (return or continue; return, break, continue or a one-line if) |
+| `R3.colon_statement` |  | … stands behind the `:` of …, which takes only a call, an assignment, return, break or continue (return or a switch; return or continue; return, break, continue or a one-line if) |
 | `R3.elif` | ja | `elif` does not exist |
 | `R3.else_next_line` | ja | this `else` is on a new line, but belongs after the `}` of the line before |
 | `R3.else_one_line` | ja | this `else` follows an `if` with a one-line body, which takes no else (this `…` has a one-line body, but only a single `if` takes one) |
@@ -311,6 +311,7 @@ Jede Meldung des Compilers hat genau eine ID (§0.3a); die Tabelle nennt sie mit
 | `R4.const_runtime` |  | the value of the global const `…` is known only when the program runs |
 | `R4.depends_on_itself` |  | `…` depends on itself |
 | `R4.field_twice` |  | `…` is given twice, first at … |
+| `R4.local_const` | ja | `…` is a const inside a function (test), but `const` stands only outside of functions |
 | `R4.no_field` |  | `…` has no field `…` |
 | `R4.no_function` |  | `…` has no function `…` |
 | `R4.no_method` | ja | `…` has no method `…` |
@@ -837,10 +838,10 @@ map_type   = "map" "[" elem_type "]" elem_type ;        (* R30 *)
 elem_type  = [ "?" ] base_type | "(" type ")" ;         (* []?int: Liste von ?int; ?[]int: ?Liste; [](int!E): Liste von Ergebnissen *)
                                                         (* Klammern sind nur nötig, wenn der Elementtyp ein `!E` enthält; sonst sind sie überflüssig (§0) *)
 func_decl  = type IDENT "(" [ params ] ")" func_body ;
-func_body  = block | ":" expr | ":" simple | ":" gives ;   (* expr: der Rückgabewert; simple bei void, R3; gives bei void!E, R26 *)
+func_body  = block | ":" expr | ":" simple | ":" switch_stmt | ":" gives ;   (* expr: der Rückgabewert; simple und switch_stmt bei void, R3; gives bei void!E, R26 *)
 params     = param { "," param } [ "," ] ;
 param      = [ "mut" ] type IDENT | type IDENT "=" expr ;   (* mut: R6; mit Vorgabe eine Option: R25 *)
-var_decl   = [ "const" ] type IDENT "=" expr ;
+var_decl   = type IDENT "=" expr ;
 ```
 
 - `void` und `void!E` stehen nur als Rückgabetyp.
@@ -923,7 +924,7 @@ call_stmt   = try_expr | postfix ;         (* postfix muss mit einem Aufruf ende
 discard     = "_" "=" expr ;
 ```
 
-- **Einzeiliger Rumpf.** Hinter `if`, `for`, `while` und dem Kopf einer Funktion steht statt eines Blocks auch `:` und genau eine einfache Anweisung in derselben Zeile: ein Aufruf, eine Zuweisung, `return`, `break` oder `continue` (`if n < 0: return none`, `for int x in xs: print(x)`; hinter `case` kein `break`, R11). Fehlt sie (`if c:` am Zeilenende), ist es `R3` am `:`, Meldung `` nothing stands behind the `:` of `if` ``; eine andere Anweisung (`switch`, eine Schleife, eine Deklaration) ist `R3`, Meldung `` a declaration stands behind the `:` of `if`, which takes only a call, an assignment, return, break or continue ``; Hinweis jeweils `put the body in braces: if c { … }`.
+- **Einzeiliger Rumpf.** Hinter `if`, `for`, `while` und dem Kopf einer Funktion steht statt eines Blocks auch `:` und genau eine einfache Anweisung in derselben Zeile: ein Aufruf, eine Zuweisung, `return`, `break` oder `continue` (`if n < 0: return none`, `for int x in xs: print(x)`; hinter `case` kein `break`, R11). Hinter dem Kopf einer `void`-Funktion darf es auch ein `switch` sein, der dann den ganzen Rumpf füllt: `void show(Shape s): switch s {`. Fehlt sie (`if c:` am Zeilenende), ist es `R3` am `:`, Meldung `` nothing stands behind the `:` of `if` ``; eine andere Anweisung (ein `switch` außer hinter einem Funktionskopf, eine Schleife, eine Deklaration) ist `R3`, Meldung `` a declaration stands behind the `:` of `if`, which takes only a call, an assignment, return, break or continue ``; Hinweis jeweils `put the body in braces: if c { … }`.
 - **Ein `if` hinter einer Schleife.** Hinter `for …:` und `while …:` darf ein einzeiliges `if` stehen, `for bool b in seats: if b: n += 1`, und nur eines. Hat es ein `{` statt des `:`, ist das `R3`, Meldung `` expected `:` and one statement for this `if` behind the `:` of `for`, found `{` ``, Hinweis `put the body of the loop in braces: for bool b in seats { if b { … } }`. Zwei Bedingungen verbindet `&&`.
 - **Kein `else` hinter einem einzeiligen `if`**, auch nicht in der nächsten Zeile und nicht mit `else …:` hinter `}`: `R3`, Meldung `` this `else` follows an `if` with a one-line body, which takes no else `` (bzw. `` this `else` has a one-line body, but only a single `if` takes one ``), Hinweis `put both bodies in braces: if c { … } else { … }`. Als Wert hat `if` ein `else` (R15). Den Fix, der beide Rümpfe in Klammern setzt, gibt es bei einem einzelnen `if c: … else: …`, wenn hinter dem `else:` eine einfache Anweisung steht und kein Kommentar im Weg ist.
 - **Funktion mit einem Wert.** `int square(int n): n * n` gibt den Wert hinter dem `:` zurück, `void greet(str name): print(name)` führt die eine Anweisung aus. Bei `void!E` darf beides stehen: ein Aufruf ohne Ergebnis (`try save()`), eine Zuweisung, ein verworfenes Ergebnis (`_ = count()`) oder ein Wert vom Typ `void!E` (`save()`, `err E.V`). `: return x` ist `R3`, Meldung `` `return` stands behind this `:`, but the `:` already means that the value is returned ``, mit Fix.
@@ -995,15 +996,16 @@ main.dif:3:10: error[R3]: the `{` of `if` is on the next line, but belongs at th
 
 ### R4 — Variablen, `const`, Gültigkeit
 
-**Regel.** Variablen sind veränderlich, `const` nicht. Global gibt es nur `const`. Ein Name gilt bis zum Ende seines Blocks und wird darin nicht neu deklariert.
+**Regel.** Variablen sind veränderlich, `const` nicht. `const` steht nur außerhalb von Funktionen, Variablen nur darin. Ein Name gilt bis zum Ende seines Blocks und wird darin nicht neu deklariert.
 
 ```ebnf
-const_decl = "const" type IDENT "=" expr ;          (* oberste Ebene und in Blöcken *)
-var_decl   = [ "const" ] type IDENT "=" expr ;      (* nur in Blöcken, siehe R2 *)
+const_decl = "const" type IDENT "=" expr ;   (* nur auf oberster Ebene *)
+var_decl   = type IDENT "=" expr ;           (* nur in Blöcken, siehe R2 *)
 ```
 
 - Auf oberster Ebene ist nur `const` erlaubt; `int x = 1` dort ist `R4`, Hinweis `if it never changes: const int x = 1; else declare it in main and pass it with mut`. `int x` ohne Wert ist dort dieselbe Meldung (nicht `R2`). Im Hinweis steht `…` statt des Werts, wenn er fehlt, über mehrere Zeilen geht oder nicht beim Kompilieren feststehen kann (Struct-Literal, Aufruf, Text mit `{…}`).
-- Eine Zuweisung an eine `const`-Variable ist `R4`.
+- **`const` in einer Funktion** oder einem `test` ist `R4`, ID `R4.local_const`, Meldung `` `K` is a const inside a function, but `const` stands only outside of functions ``, Hinweis `make it a variable: int K = 3`; `dif fix` streicht das Wort. Keinen Fix gibt es, wo der Compiler mit dem Wert über den Typ hinaus gerechnet hat (R8, `big + 1 - 1` mit dem größten `int`): eine Variable liefe dort über. Der Hinweis ist dann `put it outside of the function, as a calculation with it is too large for a variable: const int big = …`. Diese Meldung bekommt nur ein Programm ohne andere Fehler.
+- Eine Zuweisung an eine `const` ist `R4`.
 - Ein Name gilt von seiner Deklaration bis zum Ende des Blocks, in dem er steht, einschließlich innerer Blöcke. Ihn darin noch einmal zu deklarieren — auch in einem inneren Block, auch als Parameter- oder Schleifenvariable — ist `R4` (kein Verdecken). Nach dieser Meldung steht der Name bis zum Ende seines Blocks für die neue Variable mit ihrem Typ, seine Benutzung gibt also keine weitere; ein Aufruf meint weiter die Funktion, wenn die Variable keine enthält.
 - Funktionen, Konstanten, `struct`- und `enum`-Typen und vordefinierte Namen (§1.5) leben im Modul; eine lokale Variable oder ein Parameter mit demselben Namen ist `R4`. Felder und Methoden leben in ihrem Typ, Varianten in ihrem `enum`; ein Name kommt dort jeweils nur einmal vor (`R4`).
 - Die Benutzung eines Namens, der an dieser Stelle nicht gilt oder nirgends deklariert ist, ist `R4`, mit dem ähnlichsten gültigen Namen als Hinweis (`did you mean total?`). Eine Zuweisung an einen unbekannten Namen ist dagegen `R2` (fehlende Deklaration).
@@ -1032,6 +1034,18 @@ void main() {
 ```
 main.dif:4:7: error[R4]: `n` is already declared at main.dif:2:6
   hint: names are not redeclared inside their block; choose another name
+```
+
+```dif error R4
+void main() {
+	const int SEATS = 8
+	print(SEATS)
+}
+```
+
+```
+main.dif:2:12: error[R4]: `SEATS` is a const inside a function, but `const` stands only outside of functions
+  hint: make it a variable: int SEATS = 8
 ```
 
 ### R5 — Werte und Griffe
@@ -1105,11 +1119,9 @@ enum Expr {
 	Add(Expr a, Expr b)
 }
 
-int eval(Expr e) {
-	switch e {
-	case Num(n): return n
-	case Add(a, b): return eval(a) + eval(b)
-	}
+int eval(Expr e): switch e {
+case Num(n): n
+case Add(a, b): eval(a) + eval(b)
 }
 
 void main() {
@@ -1763,20 +1775,16 @@ enum Shape {
 	Dot
 }
 
-int area(Shape s) {
-	switch s {
-	case Square(side): return side * side
-	case Rect(w, h): return w * h
-	case Dot: return 0
-	}
+int area(Shape s): switch s {
+case Square(side): side * side
+case Rect(w, h): w * h
+case Dot: 0
 }
 
-str classify(int n) {
-	switch n {
-	case 0: return "null"
-	case 1, 2, 3, 4, 5, 6, 7, 8, 9: return "einstellig"
-	default: return if n < 0: "negativ" else: "groß"
-	}
+str classify(int n): switch n {
+case 0: "null"
+case 1, 2, 3, 4, 5, 6, 7, 8, 9: "einstellig"
+default: if n < 0: "negativ" else: "groß"
 }
 
 void main() {
@@ -1815,12 +1823,10 @@ int!LineErr parse(str line) {
 	return try line.parse_int() or BadLine(line)
 }
 
-void show(str line) {
-	switch parse(line) {
-	case ok n: print(n)
-	case err BadLine(text): print("bad: {text}")
-	case err Empty: print("empty")
-	}
+void show(str line): switch parse(line) {
+case ok n: print(n)
+case err BadLine(text): print("bad: {text}")
+case err Empty: print("empty")
 }
 
 void main() {
@@ -1951,11 +1957,9 @@ main.dif:2:2: error[R11]: `for (…)` is the loop of C: `for` goes through a ran
 ```dif
 enum ParseErr { Bad(str s) }
 
-int!ParseErr parse(str s) {
-	switch s.parse_int() {
-	case some n: return n
-	case none: return err Bad(s)
-	}
+int!ParseErr parse(str s): switch s.parse_int() {
+case some n: n
+case none: err Bad(s)
 }
 
 int!ParseErr total([]str parts) {
@@ -2233,10 +2237,8 @@ enum HallErr {
 	NoSeat(int n)
 }
 
-str HallErr.text() {
-	switch self {
-	case NoSeat(n): return "seat {n} is taken"
-	}
+str HallErr.text(): switch self {
+case NoSeat(n): "seat {n} is taken"
 }
 
 void!HallErr main(): err NoSeat(7)
@@ -3923,12 +3925,10 @@ enum Tree[T] {
 	Node(Tree[T] left, Tree[T] right)
 }
 
-int Tree[T].count() {
-	switch self {
-	case Empty: return 0
-	case Leaf(x): return 1
-	case Node(l, r): return l.count() + r.count()
-	}
+int Tree[T].count(): switch self {
+case Empty: 0
+case Leaf(x): 1
+case Node(l, r): l.count() + r.count()
 }
 
 void main() {
@@ -4795,13 +4795,11 @@ void!io.IoErr main() {
 use std.io
 use std.os
 
-str describe(io.IoErr e) {
-	switch e {
-	case NotFound(path): return "missing: {path}"
-	case NoPermission(path): return "no permission: {path}"
-	case InvalidUtf8(path): return "not UTF-8: {path}"
-	case Other(path, reason): return "{path}: {reason}"
-	}
+str describe(io.IoErr e): switch e {
+case NotFound(path): "missing: {path}"
+case NoPermission(path): "no permission: {path}"
+case InvalidUtf8(path): "not UTF-8: {path}"
+case Other(path, reason): "{path}: {reason}"
 }
 
 void main() {

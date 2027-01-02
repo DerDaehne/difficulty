@@ -71,6 +71,50 @@ fn without_type(bind: &mut Option<Bind>) {
     bind.iter_mut().for_each(|b| b.ty = None);
 }
 
+/// `{ switch x { case A: return 1 } }` of a function with a result is `: switch x { case A: 1 }`.
+fn give_the_switch(body: &mut Block) {
+    let [Stmt::Switch {
+        subject,
+        cases,
+        default,
+        pos,
+    }] = &body.stmts[..]
+    else {
+        return;
+    };
+    let value = |b: &Block| match &b.stmts[..] {
+        [Stmt::Return(Some(e), _)] => Some(ValueBlock {
+            stmts: Vec::new(),
+            value: Some(e.clone()),
+            pos: b.pos,
+        }),
+        _ => None,
+    };
+    let case = |c: &Case| {
+        value(&c.body).map(|body| Case {
+            pats: c.pats.clone(),
+            body,
+            pos: c.pos,
+        })
+    };
+    let given: Option<Vec<_>> = cases.iter().map(case).collect();
+    let rest = default.as_ref().map(|(b, at)| value(b).map(|b| (b, *at)));
+    let (Some(cases), false) = (given, matches!(rest, Some(None))) else {
+        return;
+    };
+    let switch = ValueSwitch {
+        subject: subject.clone(),
+        cases,
+        default: rest.flatten(),
+    };
+    let kind = ExprKind::SwitchExpr(Box::new(switch));
+    body.stmts = vec![Stmt::Gives(Expr {
+        kind,
+        pos: *pos,
+        end: 0,
+    })];
+}
+
 impl Same {
     fn note(&self, pos: Pos, end: Option<u32>, word: &'static str) {
         self.bodies.borrow_mut().push(Body {
@@ -103,6 +147,9 @@ impl Same {
                 }
                 self.params(&mut f.params);
                 self.body(&mut f.body);
+                if !f.ret.name.starts_with("void") {
+                    give_the_switch(&mut f.body);
+                }
             }
             Decl::Struct(s) => {
                 let defaults = s.fields.iter_mut().filter_map(|f| f.default.as_mut());

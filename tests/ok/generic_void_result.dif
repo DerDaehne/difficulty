@@ -18,11 +18,9 @@ void!str save(): err "full"
 
 void!T fail[T](T x): err x
 
-str text_of(void!str() f) {
-	switch f() {
-	case ok: return "ok"
-	case err e: return e
-	}
+str text_of(void!str() f): switch f() {
+case ok: "ok"
+case err e: e
 }
 
 void!str main() {

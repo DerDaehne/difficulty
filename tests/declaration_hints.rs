@@ -75,9 +75,10 @@ fn test_hint_offers_a_value_of_the_declared_type() {
 #[test]
 fn test_hint_for_a_const_leaves_the_value_open() {
     for ty in ["int", "str", "Hall"] {
-        let got = in_main(&format!("const {ty} N"));
-        let want = format!("give it a value: const {ty} N = … | ");
-        assert!(got.ends_with(&want), "{got}");
+        let src = format!("struct Hall {{\n\tint n\n}}\n\nconst {ty} N\n\nvoid main() {{\n}}\n");
+        let hint = format!("give it a value: const {ty} N = …");
+        let found = dif::check_source(&src);
+        assert_eq!(found[0].hint.as_deref(), Some(&*hint));
     }
 }
 
@@ -93,11 +94,11 @@ fn test_length_behind_the_name_is_the_list_declaration() {
         ("Seat s[2]", "[]Seat s = []", ""),
         ("char s[10]", "str s = \"\"", ""),
         ("char s[] = \"abc\"", "str s = \"abc\"", ""),
-        ("const int a[2]", "const []int a = …", ""),
+        ("const int a[2]", "[]int a = repeat(0, 2)", ""),
         ("int b[3] = [1, 2, 3]", "[]int b = [1, 2, 3]", "[]int b"),
         ("int b[] = [1]", "[]int b = [1]", "[]int b"),
         ("int b[] = other", "[]int b = other", "[]int b"),
-        ("const int b[1] = [1]", "const []int b = [1]", "[]int b"),
+        ("const int b[1] = [1]", "[]int b = [1]", "[]int b"),
         ("int h[10] = [1, 2]", "[]int h = [1, 2]", ""),
         ("int g[1][1] = [[1]]", "[][]int g = [[1]]", ""),
         ("int b[2] = make()", "[]int b = make()", ""),

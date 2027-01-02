@@ -7,21 +7,17 @@ struct Machine {
 }
 
 // Price in cents, none for an unknown item.
-?int price(str item) {
-	switch item {
-	case "A": return 60
-	case "B": return 120
-	case "C": return 150
-	default: return none
-	}
+?int price(str item): switch item {
+case "A": 60
+case "B": 120
+case "C": 150
+default: none
 }
 
 // The value of an accepted coin, none for anything else.
-?int coin_value(str text) {
-	switch text {
-	case "10", "20", "50", "100": return text.parse_int()
-	default: return none
-	}
+?int coin_value(str text): switch text {
+case "10", "20", "50", "100": text.parse_int()
+default: none
 }
 
 void bad_command(): print("error: bad command")
@@ -32,32 +28,28 @@ bool Machine.open() {
 	return !self.locked
 }
 
-void Machine.coin(mut self, str text) {
-	switch coin_value(text) {
-	case some value:
-		self.credit += value
-		print("credit {self.credit}")
-	case none:
-		print("rejected")
-		self.strikes += 1
-		if self.strikes == 3 {
-			print("locked")
-			self.locked = true
-		}
+void Machine.coin(mut self, str text): switch coin_value(text) {
+case some value:
+	self.credit += value
+	print("credit {self.credit}")
+case none:
+	print("rejected")
+	self.strikes += 1
+	if self.strikes == 3 {
+		print("locked")
+		self.locked = true
 	}
 }
 
-void Machine.select(mut self, str item) {
-	switch price(item) {
-	case some cost:
-		if self.credit < cost {
-			print("error: need {cost - self.credit} more")
-		} else {
-			print("vend {item} change {self.credit - cost}")
-			self.credit = 0
-		}
-	case none: print("error: unknown item {item}")
+void Machine.select(mut self, str item): switch price(item) {
+case some cost:
+	if self.credit < cost {
+		print("error: need {cost - self.credit} more")
+	} else {
+		print("vend {item} change {self.credit - cost}")
+		self.credit = 0
 	}
+case none: print("error: unknown item {item}")
 }
 
 void Machine.refund(mut self) {

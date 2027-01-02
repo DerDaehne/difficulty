@@ -732,9 +732,9 @@ fn patterns_have_no_types() {
         ("ok", "ok"),
     ] {
         assert_layout(
-            &format!("use std.io\nvoid f() {{\n{}}}\n", switch(old)),
+            &format!("use std.io\nvoid f() {{\n{}\tf()\n}}\n", switch(old)),
             &format!(
-                "use std.io\nvoid f() {{\n\t{}\n}}\n",
+                "use std.io\nvoid f() {{\n\t{}\n\tf()\n}}\n",
                 switch(new).trim_end().replace('\n', "\n\t")
             ),
         );
@@ -864,6 +864,51 @@ fn a_function_of_one_statement_stands_behind_a_colon() {
     assert_layout(&fits, &fits);
     let long = format!("int f() {{\n\treturn {}\n}}\n", name(92));
     assert_layout(&format!("int f(): {}\n", name(92)), &long);
+}
+
+#[test]
+fn a_switch_as_the_body_of_a_void_function_starts_on_its_line() {
+    let short = "void f(E e): switch e {\ncase A: a()\ncase B:\n\ta()\n\tb()\ndefault: return\n}\n";
+    let braces = "void f(E e) {\n\tswitch e {\n\tcase A: a()\n\tcase B:\n\t\ta()\n\t\tb()\n\tdefault: return\n\t}\n}\n";
+    assert_layout(braces, short);
+    assert_layout(short, short);
+    // a comment, a second statement and a long header keep the braces
+    for (from, to) in [
+        ("\tswitch", "\t// why\n\tswitch"),
+        ("\t}\n}\n", "\t}\n\tb()\n}\n"),
+        ("switch e", &format!("switch {}", "x".repeat(90))),
+    ] {
+        let kept = braces.replace(from, to);
+        assert_layout(&kept, &kept);
+    }
+}
+
+#[test]
+fn a_switch_whose_cases_all_return_gives_the_value() {
+    let short = "int f(E e): switch e {\n// about A\ncase A: 1 // one\ncase B, C: if x: 2 else: g(3)\ndefault: 4\n}\n";
+    let returns = "int f(E e) {\n\tswitch e {\n\t// about A\n\tcase A: return 1 // one\n\tcase B, C:\n\t\treturn if x: 2 else: g(3)\n\tdefault: return 4\n\t}\n}\n";
+    assert_layout(returns, short);
+    assert_layout(
+        &returns.replace("\tswitch", "\t// why\n\tswitch"),
+        "int f(E e) {\n\t// why\n\treturn switch e {\n\t// about A\n\tcase A: 1 // one\n\tcase B, C: if x: 2 else: g(3)\n\tdefault: 4\n\t}\n}\n",
+    );
+}
+
+#[test]
+fn a_switch_keeps_its_returns_where_a_case_does_more() {
+    let kept = |ret: &str, case: &str| {
+        let src =
+            format!("{ret} f(E e) {{\n\tswitch e {{\n\tcase A: return 1\n\t{case}\n\t}}\n}}\n");
+        assert_layout(&src, &src);
+    };
+    kept("int", "default:\n\t\tg()\n\t\treturn 2");
+    kept("int", "default: stop()");
+    kept("int(int)", "default: return int x: x + 1");
+    kept("void!E", "default: return g()");
+    let two = "int f(E e) {\n\tswitch e {\n\tcase A: return 1\n\t}\n\treturn 2\n}\n";
+    assert_layout(two, two);
+    let empty = "int f(E e) {\n\tswitch e {\n\t}\n}\n";
+    assert_layout(empty, empty);
 }
 
 #[test]
@@ -2167,7 +2212,6 @@ fn some_at_a_target_of_an_optional_type_becomes_its_value() {
     for (old, new) in [
         // declaration, assignment, argument, `return`
         ("?int d = some(3)", "?int d = 3"),
-        ("const ?int D = some(3)", "const ?int D = 3"),
         ("a = some(n + 1)", "a = n + 1"),
         ("xs[0] = some(3)", "xs[0] = 3"),
         ("m[\"k\"] = some(3)", "m[\"k\"] = 3"),

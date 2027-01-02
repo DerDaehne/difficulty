@@ -109,14 +109,12 @@ str!Trouble ask(str question) {
 	}
 }
 
-Trouble curl_trouble(process.Err e) {
-	switch e {
-	case NotFound: return NoCurl
-	case TimedOut: return TooSlow
-	case Failed(_, _, output):
-		return if output.stderr.contains("error: 401"): WrongKey else: NoAnswer(e.text())
-	default: return NoAnswer(e.text())
-	}
+Trouble curl_trouble(process.Err e): switch e {
+case NotFound: NoCurl
+case TimedOut: TooSlow
+case Failed(_, _, output):
+	if output.stderr.contains("error: 401"): WrongKey else: NoAnswer(e.text())
+default: NoAnswer(e.text())
 }
 
 // The key is in here, so this text goes only into the input of curl.
@@ -175,12 +173,10 @@ case UnclearAnswer: "I do not understand what the service sent."
 }
 
 // The lines Rob kept; none if he has never run here.
-[]str!io.IoErr load_memory() {
-	switch io.read_lines(MEMORY_FILE) {
-	case ok lines: return lines
-	case err NotFound: return []
-	case err e: return err e
-	}
+[]str!io.IoErr load_memory(): switch io.read_lines(MEMORY_FILE) {
+case ok lines: lines
+case err NotFound: []
+case err e: err e
 }
 
 void!io.IoErr main() {

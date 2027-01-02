@@ -32,21 +32,17 @@ enum Shape {
 	Named(?str n)
 }
 
-str describe(Shape s) {
-	switch s {
-	case Dot: return "dot"
-	case Poly(xs, name): return "{name}:{xs.len()}"
-	case Named(n): return n ?? "anon"
-	}
+str describe(Shape s): switch s {
+case Dot: "dot"
+case Poly(xs, name): "{name}:{xs.len()}"
+case Named(n): n ?? "anon"
 }
 
 []Shape shapes(): [Dot, Poly([1, 2, 3], "tri"), Named(none), Named("bob")]
 
-str pick(int i) {
-	switch GREETING {
-	case "hi there": return if i > 0: "yes {i}" else: "no"
-	default: return "?"
-	}
+str pick(int i): switch GREETING {
+case "hi there": if i > 0: "yes {i}" else: "no"
+default: "?"
 }
 
 []int find_pair([]int xs, int target) {

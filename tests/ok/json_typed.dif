@@ -148,11 +148,9 @@ void levels() {
 	}
 }
 
-int column[T](T!json.Err read) {
-	switch read {
-	case ok: return 0
-	case err e: return e.column
-	}
+int column[T](T!json.Err read): switch read {
+case ok: 0
+case err e: e.column
 }
 
 void main() {

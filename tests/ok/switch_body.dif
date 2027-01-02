@@ -1,0 +1,43 @@
+enum Shape { Square(int side), Rect(int w, int h), Dot }
+
+struct Log {
+	[]str lines
+}
+
+void show(Shape s): switch s {
+case Square(side): print("square {side}")
+case Rect(w, h):
+	int size = w * h
+	print("rect {size}")
+case Dot: return
+}
+
+// the cases change what the caller passed
+void add(mut Log log, int n): switch n {
+case 0: log.lines.push("zero")
+default: log.lines.push("{n}")
+}
+
+void Log.clear(mut self, bool all): switch self.lines.len() {
+case 0: print("empty")
+default:
+	if all: self.lines = []
+}
+
+int!str area(Shape s): switch s {
+case Square(side): side * side
+case Rect(w, h): w * h
+case Dot: err "a dot has no area"
+}
+
+void main() {
+	for Shape s in [Square(2), Rect(2, 3), Dot]: show(s)
+	Log log = Log{lines: []}
+	log.clear(false)
+	add(mut log, 0)
+	add(mut log, 7)
+	print(log.lines)
+	log.clear(true)
+	print(log.lines.len())
+	print("{area(Rect(3, 4))} {area(Dot)}")
+}

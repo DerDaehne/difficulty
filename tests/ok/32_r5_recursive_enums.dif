@@ -21,12 +21,10 @@ enum Cons {
 	Link(int head, Cons tail)
 }
 
-int eval(Expr e) {
-	switch e {
-	case Num(n): return n
-	case Add(a, b): return eval(a) + eval(b)
-	case Neg(x): return -eval(x)
-	}
+int eval(Expr e): switch e {
+case Num(n): n
+case Add(a, b): eval(a) + eval(b)
+case Neg(x): -eval(x)
 }
 
 int len(Cons c) {

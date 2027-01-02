@@ -15,12 +15,10 @@ struct Canvas {
 	int drawn
 }
 
-int Shape.area() {
-	switch self {
-	case Square(_, side): return side * side
-	case Rect(_, w, h): return w * h
-	case Dot: return 0
-	}
+int Shape.area(): switch self {
+case Square(_, side): side * side
+case Rect(_, w, h): w * h
+case Dot: 0
 }
 
 str Shape.kind() {
@@ -37,12 +35,10 @@ void Canvas.draw(mut self, Shape s) {
 	self.drawn += 1
 }
 
-void grow(mut Shape s) {
-	switch s {
-	case Square(at, side): s = Square(at, side + 1)
-	case Rect(at, w, h): s = Rect(at, w + 1, h + 1)
-	default:
-	}
+void grow(mut Shape s): switch s {
+case Square(at, side): s = Square(at, side + 1)
+case Rect(at, w, h): s = Rect(at, w + 1, h + 1)
+default:
 }
 
 void main() {

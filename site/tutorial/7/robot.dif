@@ -115,12 +115,10 @@ case UnclearAnswer: "I do not understand what the service sent."
 }
 
 // The lines Rob kept; none if he has never run here.
-[]str!io.IoErr load_memory() {
-	switch io.read_lines(MEMORY_FILE) {
-	case ok lines: return lines
-	case err NotFound: return []
-	case err e: return err e
-	}
+[]str!io.IoErr load_memory(): switch io.read_lines(MEMORY_FILE) {
+case ok lines: lines
+case err NotFound: []
+case err e: err e
 }
 
 void!io.IoErr main() {

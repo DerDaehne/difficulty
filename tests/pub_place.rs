@@ -185,10 +185,10 @@ fn fields_and_methods_of_a_pub_type_are_used_from_another_module() {
 #[test]
 fn pub_before_an_indented_declaration_in_a_block_is_reported_and_removed() {
     misplaced(
-        &main_of("\tpub const int N = 1\n"),
+        &main_of("\tpub int N = 1\n"),
         INNER,
         &[(2, 2)],
-        &main_of("\tconst int N = 1\n"),
+        &main_of("\tint N = 1\n"),
     )
 }
 

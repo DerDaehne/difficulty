@@ -3,10 +3,8 @@ enum CmdErr {
 	Missing(str cmd)
 	Other
 }
-str CmdErr.message() {
-	switch self {
-	case Missing(cmd): return "Fehler: `{cmd}` braucht mehr Zahlen. {HELP}"
-	case Other: return "x"
-	}
+str CmdErr.message(): switch self {
+case Missing(cmd): "Fehler: `{cmd}` braucht mehr Zahlen. {HELP}"
+case Other: "x"
 }
 void main(): print(CmdErr.Missing("b").message())

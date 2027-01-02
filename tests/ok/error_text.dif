@@ -7,11 +7,9 @@ enum SaveErr {
 	Start(process.Err cause)
 }
 
-str SaveErr.text() {
-	switch self {
-	case Full(free): return "only {free} bytes are free"
-	case Start(cause): return "cannot save: {cause.text()}"
-	}
+str SaveErr.text(): switch self {
+case Full(free): "only {free} bytes are free"
+case Start(cause): "cannot save: {cause.text()}"
 }
 
 void main() {

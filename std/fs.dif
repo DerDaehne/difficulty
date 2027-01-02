@@ -51,13 +51,11 @@ pub Info!io.IoErr info(str path) {
 }
 
 // The file type bits of `st_mode`: every system uses the same values.
-Kind kind_of(int mode) {
-	switch mode & 0xf000 {
-	case 0x8000: return File
-	case 0x4000: return Folder
-	case 0xa000: return Link
-	default: return Other
-	}
+Kind kind_of(int mode): switch mode & 0xf000 {
+case 0x8000: File
+case 0x4000: Folder
+case 0xa000: Link
+default: Other
 }
 
 // Makes the folder and the missing ones above it; one that is there already is no error.

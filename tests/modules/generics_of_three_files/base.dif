@@ -9,10 +9,8 @@ pub enum Tree[T] {
 	Node(Tree[T] left, Tree[T] right)
 }
 
-int Tree[T].count() {
-	switch self {
-	case Empty: return 0
-	case Leaf(x): return 1
-	case Node(l, r): return l.count() + r.count()
-	}
+int Tree[T].count(): switch self {
+case Empty: 0
+case Leaf(x): 1
+case Node(l, r): l.count() + r.count()
 }

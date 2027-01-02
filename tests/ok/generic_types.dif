@@ -44,12 +44,10 @@ enum Tree[T] {
 	Node(Tree[T] left, Tree[T] right)
 }
 
-int Tree[T].count() {
-	switch self {
-	case Empty: return 0
-	case Leaf(x): return 1
-	case Node(l, r): return l.count() + r.count()
-	}
+int Tree[T].count(): switch self {
+case Empty: 0
+case Leaf(x): 1
+case Node(l, r): l.count() + r.count()
 }
 
 enum Maybe[T] {
@@ -57,11 +55,9 @@ enum Maybe[T] {
 	Just(T value)
 }
 
-T Maybe[T].or_else(T other) {
-	switch self {
-	case Just(v): return v
-	default: return other
-	}
+T Maybe[T].or_else(T other): switch self {
+case Just(v): v
+default: other
 }
 
 Maybe[T] wrap[T](T x): Just(x)

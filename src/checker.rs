@@ -29,6 +29,7 @@ mod forms;
 mod generic;
 mod json;
 pub(crate) mod lit;
+pub(crate) mod local_const;
 mod missing;
 mod modules;
 mod options;
@@ -343,6 +344,7 @@ pub fn check(whole: &Whole, stride: u32) -> (Vec<Diag>, Info, Asked) {
         .collect();
     c.keep_own_values();
     c.report_some_values();
+    c.report_local_consts();
     let type_modules = c.types.iter();
     let type_modules = type_modules.map(|t| whole.files.of_offset(t.pos.offset % stride));
     let info = Info {
@@ -664,6 +666,7 @@ struct Checker<'a> {
     own_values: Vec<(u32, bool, &'a Expr)>,
     /// By the span of each `some x` that stands as a value.
     some_values: BTreeMap<(u32, u32), some_value::SomeValue<'a>>,
+    local_consts: local_const::LocalConsts<'a>,
     forms: Forms,
     /// Reading the place of an assignment (a map entry in it is R30).
     assigning: bool,
@@ -856,6 +859,7 @@ impl<'a> Checker<'a> {
             untold_literals: HashSet::new(),
             own_values: Vec::new(),
             some_values: BTreeMap::new(),
+            local_consts: Default::default(),
             forms: Forms::default(),
             assigning: false,
             last_effect: None,
@@ -2033,7 +2037,10 @@ impl<'a> Checker<'a> {
 
     fn lookup(&mut self, name: &str, pos: Pos) -> (Ty, Val) {
         if let Some(l) = self.local(name) {
-            let (ty, val) = (l.ty, l.val);
+            let (ty, val, decl) = (l.ty, l.val, l.pos);
+            if l.is_const {
+                self.local_consts.used(pos, decl);
+            }
             self.capture(name, ty);
             return (ty, val);
         }
@@ -2163,6 +2170,7 @@ impl<'a> Checker<'a> {
     fn stmt_kind(&mut self, s: &'a Stmt) {
         match s {
             Stmt::Var(v) => {
+                self.note_local_const(v);
                 let before = self.diags.len();
                 let ty = self.ty(&v.ty, false);
                 let typed = self.reported();
@@ -3328,7 +3336,10 @@ impl<'a> Checker<'a> {
             return (Ty::Err, Val::Runtime);
         }
         match (op, v) {
-            ("-", Val::Int(n)) => (t, Val::Int(-n)),
+            ("-", Val::Int(n)) => {
+                self.note_exact(t, &[-n], x.pos.offset, x.end);
+                (t, Val::Int(-n))
+            }
             ("-", Val::Float(f)) => (t, Val::Float(-f)),
             ("~", Val::Int(n)) => {
                 let (lo, hi) = t.range().unwrap_or((i64::MIN as i128, i64::MAX as i128));
@@ -3590,7 +3601,10 @@ impl<'a> Checker<'a> {
         };
         match (lv, rv) {
             (Val::Int(a), Val::Int(b)) if ty.is_int() => {
-                return match self.fold(op, a, b, opos, (l, r), ty) {
+                let folded = self.fold(op, a, b, opos, (l, r), ty);
+                let result = folded.unwrap_or_default();
+                self.note_exact(ty, &[a, b, result], l.pos.offset, r.end);
+                return match folded {
                     Some(v) => (ty, Val::Int(v)),
                     None => (Ty::Err, Val::Runtime),
                 };

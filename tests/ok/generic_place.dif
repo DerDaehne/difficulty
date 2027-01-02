@@ -16,11 +16,9 @@ struct Box {
 	Tree[str] tree
 }
 
-int size(Tree[str] t) {
-	switch t {
-	case Empty: return 0
-	case Leaf(x): return x.len()
-	}
+int size(Tree[str] t): switch t {
+case Empty: 0
+case Leaf(x): x.len()
 }
 
 Tree[f64] nothing(): Empty

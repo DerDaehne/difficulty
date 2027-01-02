@@ -23,6 +23,7 @@ mod value_hint;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 
+use checker::local_const::LOCAL_CONST;
 use checker::some_value::SOME_VALUE;
 use diag::Diag;
 pub use emit_c::{Code, Probe};
@@ -314,15 +315,16 @@ impl Front {
     }
 }
 
-/// The program with `R26.literal_return_type` and `R12.some_value`, which only a program without
-/// other errors gets.
+/// The program with `R26.literal_return_type`, `R12.some_value` and `R4.local_const`, which only a
+/// program without other errors gets.
 fn checked(start: &Start, source: &dyn Source) -> Result<Front, Checked> {
     let mut program = front(start, source)?;
     let mut diags = long_literal::errors(&mut program, start, source);
     let hints = std::mem::take(&mut program.hints);
-    let (some_values, hints): (Vec<Diag>, _) = hints.into_iter().partition(|d| d.id == SOME_VALUE);
+    let old_form = |d: &Diag| matches!(d.id, SOME_VALUE | LOCAL_CONST);
+    let (old_forms, hints): (Vec<Diag>, _) = hints.into_iter().partition(old_form);
     program.hints = hints;
-    diags.extend(some_values);
+    diags.extend(old_forms);
     diags.sort_by_key(|d| (*d.file != *start.path, d.file.clone(), d.pos.offset));
     if diags.is_empty() {
         return Ok(program);

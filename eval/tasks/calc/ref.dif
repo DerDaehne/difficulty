@@ -105,11 +105,9 @@ int!CalcErr eval(Expr e) {
 
 int!CalcErr calc(str line): eval(try parse(line))
 
-str message(CalcErr e) {
-	switch e {
-	case Syntax(col): return "error: syntax at {col}"
-	case DivByZero: return "error: division by zero"
-	}
+str message(CalcErr e): switch e {
+case Syntax(col): "error: syntax at {col}"
+case DivByZero: "error: division by zero"
 }
 
 void!io.IoErr main() {

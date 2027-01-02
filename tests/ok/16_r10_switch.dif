@@ -7,31 +7,25 @@ enum Shape {
 
 const int LIMIT = 10
 
-int area(Shape s) {
-	switch s {
-	case Square(side): return side * side
-	case Rect(w, h): return w * h
-	case Named(_, n): return n
-	case Dot: return 0
-	}
+int area(Shape s): switch s {
+case Square(side): side * side
+case Rect(w, h): w * h
+case Named(_, n): n
+case Dot: 0
 }
 
-str classify(int n) {
-	switch n {
-	case 0: return "null"
-	case 1, 2, 3, 4, 5, 6, 7, 8, 9: return "einstellig"
-	case LIMIT: return "zehn"
-	case -1: return "minus eins"
-	default: return if n < 0: "negativ" else: "groß"
-	}
+str classify(int n): switch n {
+case 0: "null"
+case 1, 2, 3, 4, 5, 6, 7, 8, 9: "einstellig"
+case LIMIT: "zehn"
+case -1: "minus eins"
+default: if n < 0: "negativ" else: "groß"
 }
 
-int word(str s) {
-	switch s {
-	case "one": return 1
-	case "two", "zwei": return 2
-	default: return 0
-	}
+int word(str s): switch s {
+case "one": 1
+case "two", "zwei": 2
+default: 0
 }
 
 void main() {

@@ -1,0 +1,6 @@
+// expect: error[R3] 2:16
+void f(int n): for int i in range(n): print(i)
+
+void main() {
+	f(1)
+}

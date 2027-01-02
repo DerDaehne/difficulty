@@ -14,12 +14,10 @@ enum Event { Opened(c.int fd), Closed }
 
 T larger[ordered T](T a, T b): if a > b: a else: b
 
-str kind(c.int n) {
-	switch n {
-	case 0: return "zero"
-	case 1, 2: return "small"
-	default: return "large"
-	}
+str kind(c.int n): switch n {
+case 0: "zero"
+case 1, 2: "small"
+default: "large"
 }
 
 void show(mut []c.size sizes) {

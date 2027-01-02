@@ -1,0 +1,6 @@
+square 2
+rect 6
+empty
+["zero", "7"]
+0
+ok(12) err("a dot has no area")

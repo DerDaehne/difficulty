@@ -31,15 +31,13 @@ Item!ParseErr parse_item(str line) {
 	return items
 }
 
-void report([]str lines) {
-	switch totals(lines) {
-	case ok items:
-		for Item item in items: print("{item.name.pad_right(6)} {item.amount}")
-	case err e:
-		switch e {
-		case BadLine(line): print("bad line: {line}")
-		case BadAmount(text): print("bad amount: {text}")
-		}
+void report([]str lines): switch totals(lines) {
+case ok items:
+	for Item item in items: print("{item.name.pad_right(6)} {item.amount}")
+case err e:
+	switch e {
+	case BadLine(line): print("bad line: {line}")
+	case BadAmount(text): print("bad amount: {text}")
 	}
 }
 

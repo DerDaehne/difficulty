@@ -12,27 +12,21 @@ enum Err {
 	NoSetting(str path)
 }
 
-str Err.text() {
-	switch self {
-	case File(cause): return cause.text()
-	case NotJson(file, cause): return "{file}: {cause.text()}"
-	case NoSetting(path): return "there is no setting {path}"
-	}
+str Err.text(): switch self {
+case File(cause): cause.text()
+case NotJson(file, cause): "{file}: {cause.text()}"
+case NoSetting(path): "there is no setting {path}"
 }
 
-json.Value!Err settings(str file) {
-	switch json.parse(try io.read_file(file) or File) {
-	case ok value: return value
-	case err e: return err NotJson(file, e)
-	}
+json.Value!Err settings(str file): switch json.parse(try io.read_file(file) or File) {
+case ok value: value
+case err e: err NotJson(file, e)
 }
 
 // A text is shown without quotes, anything else as it stands in the file.
-str shown(json.Value value) {
-	switch value {
-	case Text(text): return text
-	default: return json.write(value)
-	}
+str shown(json.Value value): switch value {
+case Text(text): text
+default: json.write(value)
 }
 
 // `8081`, `true` and `["a"]` are what they look like, any other word is a text.

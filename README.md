@@ -219,12 +219,10 @@ enum Shape {
 	Dot
 }
 
-int area(Shape s) {
-	switch s {
-	case Square(side): return side * side
-	case Rect(w, h): return w * h
-	case Dot: return 0
-	}
+int area(Shape s): switch s {
+case Square(side): side * side
+case Rect(w, h): w * h
+case Dot: 0
 }
 
 void main(): print(area(Rect(3, 4)))

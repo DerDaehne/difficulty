@@ -74,27 +74,23 @@ Output!Err result(str program, []str parts) {
 	}
 }
 
-Err not_run(io.IoErr e) {
-	switch e {
-	case NotFound(program): return NotFound(program)
-	case NoPermission(program): return NoPermission(program)
-	case InvalidUtf8(program): return InvalidUtf8(program)
-	case Other(program, reason): return Other(program, reason)
-	}
+Err not_run(io.IoErr e): switch e {
+case NotFound(program): NotFound(program)
+case NoPermission(program): NoPermission(program)
+case InvalidUtf8(program): InvalidUtf8(program)
+case Other(program, reason): Other(program, reason)
 }
 
 // The error as a sentence for the user; never with `input` or the arguments, they may be secret.
-str Err.text() {
-	switch self {
-	case NotFound(program): return "{shown(program)} was not found: no such program"
-	case NoPermission(program): return "no permission to run {shown(program)}"
-	case Failed(program, code, written):
-		return "{shown(program)} ended with exit code {code}{stated_reason(written.stderr)}"
-	case Killed(program, signal, _): return "{shown(program)} was ended by signal {signal}"
-	case TimedOut(program, _): return "{shown(program)} was stopped at its time limit"
-	case InvalidUtf8(program): return "the output of {shown(program)} is not UTF-8"
-	case Other(program, why): return "cannot run {shown(program)}: {shown(why)}"
-	}
+str Err.text(): switch self {
+case NotFound(program): "{shown(program)} was not found: no such program"
+case NoPermission(program): "no permission to run {shown(program)}"
+case Failed(program, code, written):
+	"{shown(program)} ended with exit code {code}{stated_reason(written.stderr)}"
+case Killed(program, signal, _): "{shown(program)} was ended by signal {signal}"
+case TimedOut(program, _): "{shown(program)} was stopped at its time limit"
+case InvalidUtf8(program): "the output of {shown(program)} is not UTF-8"
+case Other(program, why): "cannot run {shown(program)}: {shown(why)}"
 }
 
 // The last line of `stderr` that is not empty.

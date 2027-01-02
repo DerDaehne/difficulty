@@ -1,0 +1,5 @@
+// expect: error[R4] 3:12
+void main() {
+	const int SEATS = 8
+	print(SEATS)
+}

@@ -505,9 +505,7 @@ void put_rows[T](mut Writer writer, []T rows) {
 
 void put[T](mut Writer writer, T value): writer.cell("{value}")
 
-void put_optional[T](mut Writer writer, ?T value) {
-	switch value {
-	case some found: put(mut writer, found)
-	case none:
-	}
+void put_optional[T](mut Writer writer, ?T value): switch value {
+case some found: put(mut writer, found)
+case none:
 }

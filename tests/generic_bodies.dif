@@ -57,11 +57,9 @@ void list_and_optional[U]([]U a, ?U b) {
 
 map[int]?U mapped[U](?U a): {1: a}
 
-int!U swapped[U](?U y) {
-	switch y {
-	case some v: return err v
-	case none: return 0
-	}
+int!U swapped[U](?U y): switch y {
+case some v: err v
+case none: 0
 }
 
 U id[U](U y): y

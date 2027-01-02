@@ -30,11 +30,9 @@ Point fresh(): Point{x: 3, y: 4}
 
 enum Light { Red, Green }
 
-str Light.name() {
-	switch self {
-	case Red: return "red"
-	case Green: return "green"
-	}
+str Light.name(): switch self {
+case Red: "red"
+case Green: "green"
 }
 
 void main() {

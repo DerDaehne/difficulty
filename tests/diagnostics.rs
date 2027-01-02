@@ -554,3 +554,15 @@ fn every_command_names_the_encoding_alike() {
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn a_loop_behind_the_colon_of_a_function_names_what_may_stand_there() {
+    let src = "void f(int n): for int i in range(n): print(i)\n\nvoid main() {\n\tf(1)\n}\n";
+    let diags = dif::check_source(src);
+    assert_eq!(
+        diags[0].msg,
+        "`for` stands behind the `:` of the function, which takes only a call, an assignment, return or a switch"
+    );
+    let hint = diags[0].hint.as_deref();
+    assert_eq!(hint, Some("put the body in braces: void f(int n) { … }"));
+}

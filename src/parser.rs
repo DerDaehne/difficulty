@@ -90,6 +90,10 @@ pub(crate) enum Mark {
     Word { header: bool },
     /// The name of a field whose value is the variable of the same name.
     Field,
+    /// A `switch` that gives what its cases return now: `return` belongs in front of it.
+    Returned,
+    /// The `return` of a case in such a `switch`.
+    NeedlessReturn,
 }
 
 impl Mark {
@@ -415,7 +419,6 @@ struct Outer {
 /// Where `int a[10]` stands.
 enum ArrayPlace {
     Variable,
-    Const,
     /// A variable or const at the top level.
     Global,
     /// A field of the named struct.
@@ -2633,7 +2636,8 @@ impl<'a> Parser<'a> {
         self.is_op("[") && *self.peek_n(1) == Tok::Op("]")
     }
 
-    /// `[const] T name = value`. At the top level a hint keeps the `const`.
+    /// `[const] T name = value`. Only at the top level a hint keeps the `const`; inside a function
+    /// the checker reports it.
     fn var_decl(&mut self, top: bool) -> Option<VarDecl> {
         let is_const = self.is_kw("const");
         if is_const {
@@ -2652,10 +2656,9 @@ impl<'a> Parser<'a> {
             return None;
         }
         if self.c_array_ahead() {
-            let place = match (is_const, top) {
-                (_, true) => ArrayPlace::Global,
-                (true, false) => ArrayPlace::Const,
-                (false, false) => ArrayPlace::Variable,
+            let place = match top {
+                true => ArrayPlace::Global,
+                false => ArrayPlace::Variable,
             };
             let (ty, value) = self.c_array(ty, &name, place)?;
             let value = value.unwrap_or_else(|| self.missing(pos));
@@ -2670,7 +2673,7 @@ impl<'a> Parser<'a> {
         if !self.is_op("=") {
             // a global that may change is reported for that, not for its value
             if is_const || !top {
-                self.needs_value(&ty, &name, pos, is_const);
+                self.needs_value(&ty, &name, pos, top);
             }
             let value = self.missing(pos);
             return Some(VarDecl {
@@ -2692,12 +2695,12 @@ impl<'a> Parser<'a> {
         })
     }
 
-    fn needs_value(&mut self, ty: &TypeRef, name: &str, pos: Pos, is_const: bool) {
-        let c = if is_const { "const " } else { "" };
+    fn needs_value(&mut self, ty: &TypeRef, name: &str, pos: Pos, top: bool) {
+        let c = if top { "const " } else { "" };
         let before = format!("give it a value: {c}{} {name} = ", self.written(&ty.name));
         let hint = format!("{before}…");
         // nobody means a constant that is `0`: a const keeps the `…`
-        if !is_const {
+        if !top {
             self.unfilled.push(Unfilled {
                 at: pos,
                 before,
@@ -2803,7 +2806,7 @@ impl<'a> Parser<'a> {
             false => self.written(&ty.name),
         };
         let c = match place {
-            ArrayPlace::Const | ArrayPlace::Global => "const ",
+            ArrayPlace::Global => "const ",
             _ => "",
         };
         let before = format!("{c}{typed} {name} = ");
@@ -2880,7 +2883,7 @@ impl<'a> Parser<'a> {
         lengths: &[Option<(String, Option<u128>)>],
         place: &ArrayPlace,
     ) -> &'static str {
-        if matches!(place, ArrayPlace::Const | ArrayPlace::Global) {
+        if matches!(place, ArrayPlace::Global) {
             return "…";
         }
         let written: Option<Vec<String>> = (lengths.iter())
