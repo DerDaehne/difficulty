@@ -239,7 +239,7 @@ pub int count(str path) {
 }
 
 test \"no file\" {
-	expect(count(\"missing.txt\") == 0)
+	assert(count(\"missing.txt\") == 0)
 }
 ";
 

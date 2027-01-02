@@ -193,7 +193,7 @@ impl<'a> Emitter<'a> {
     /// Does the builtin `g` keep none of its arguments?
     fn only_reads(&self, g: &Expr) -> bool {
         match &g.kind {
-            ExprKind::Ident(n) => matches!(n.as_str(), "print" | "assert" | "expect"),
+            ExprKind::Ident(n) => matches!(n.as_str(), "print" | "assert"),
             ExprKind::Field(b, m) => {
                 matches!(self.ty(b), Ty::Str | Ty::List(_) | Ty::Map(_))
                     && !matches!(m.as_str(), "push" | "insert" | "add")

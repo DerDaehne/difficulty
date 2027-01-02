@@ -151,39 +151,39 @@ void!io.IoErr main() {
 test "einzelplatz" {
 	Hall h = Hall{}
 	try h.book(3, 5)
-	expect(h.seats[20] == Taken)
-	expect(h.book(3, 5) == err AlreadyTaken(3, 5))
-	expect(h.book(6, 1) == err NoSuchSeat(6, 1))
+	assert(h.seats[20] == Taken)
+	assert(h.book(3, 5) == err AlreadyTaken(3, 5))
+	assert(h.book(6, 1) == err NoSuchSeat(6, 1))
 	try h.cancel(3, 5)
-	expect(h.cancel(3, 5) == err NotBooked(3, 5))
-	expect(h.seats.count(Taken) == 0)
+	assert(h.cancel(3, 5) == err NotBooked(3, 5))
+	assert(h.seats.count(Taken) == 0)
 }
 
 test "gruppe" {
 	Hall h = Hall{}
-	expect(try h.book_group(8) == Block{row: 1, first: 1, size: 8})
+	assert(try h.book_group(8) == Block{row: 1, first: 1, size: 8})
 	try h.book(2, 3)
 	Block b = try h.book_group(4)
-	expect(b.row == 2 && b.first == 4)
-	expect(h.book_group(9) == err BadGroup(9))
-	expect(h.seats.count(Taken) == 13)
+	assert(b.row == 2 && b.first == 4)
+	assert(h.book_group(9) == err BadGroup(9))
+	assert(h.seats.count(Taken) == 13)
 }
 
 test "voll" {
 	Hall h = Hall{seats: repeat(Taken, ROWS * SEATS)}
-	expect(h.book_group(1) == err NoBlock(1))
-	expect(h.seats.count(Free) == 0)
+	assert(h.book_group(1) == err NoBlock(1))
+	assert(h.seats.count(Free) == 0)
 }
 
 test "abschluss und befehle" {
 	Hall h = Hall{}
 	_ = try h.book_group(8)
 	try h.book(3, 5)
-	expect(h.summary() == "Tickets verkauft: 9 von 40, Auslastung: 22.5 %")
-	expect(try exec(mut h, "g 2") == "Gruppe (2) gebucht: Reihe 2, Plätze 1 bis 2.")
-	expect(exec(mut h, "b 3") == err Missing("b"))
-	expect(exec(mut h, "b 3 x") == err BadNumber("x"))
-	expect(exec(mut h, "b 3 5") == err Book(AlreadyTaken(3, 5)))
-	expect(try exec(mut h, "hilfe") == HELP)
-	expect(h.seats.count(Taken) == 11)
+	assert(h.summary() == "Tickets verkauft: 9 von 40, Auslastung: 22.5 %")
+	assert(try exec(mut h, "g 2") == "Gruppe (2) gebucht: Reihe 2, Plätze 1 bis 2.")
+	assert(exec(mut h, "b 3") == err Missing("b"))
+	assert(exec(mut h, "b 3 x") == err BadNumber("x"))
+	assert(exec(mut h, "b 3 5") == err Book(AlreadyTaken(3, 5)))
+	assert(try exec(mut h, "hilfe") == HELP)
+	assert(h.seats.count(Taken) == 11)
 }

@@ -236,7 +236,7 @@ fn is_erased(text: &str) -> bool {
 }
 
 const TWO_ERRORS: &str = "void main() {\n\tint n = \"größe\"\n\tint x = \"ß\"\n\tprint(n + x)\n}\n";
-const FAILING: &str = "test \"good\" {\n\texpect(1 == 1)\n}\n\ntest \"bad\" {\n\tprint(\"out\")\n\tint n = 2\n\texpect(n == 3)\n}\n";
+const FAILING: &str = "test \"good\" {\n\tassert(1 == 1)\n}\n\ntest \"bad\" {\n\tprint(\"out\")\n\tint n = 2\n\tassert(n == 3)\n}\n";
 const HELLO: &str = "void main() {\n\tprint(\"hello\")\n}\n";
 
 #[test]
@@ -337,7 +337,7 @@ fn test_shows_a_failure_with_its_line_values_and_output() {
     let d = Dir::new("test");
     let (text, code) = run(&mut d.file("math.dif", FAILING).dif(&["test", "math.dif"]));
     assert_eq!(code, 1);
-    let expected = "✗ \"bad\"  math.dif:5\n  expect failed: n == 3\n  math.dif:8:2\n  8 |     expect(n == 3)\n    |            ^^^^^^\n  n = 2\n  output:\n    out\n\n✗ 1 failed · 1 passed · ";
+    let expected = "✗ \"bad\"  math.dif:5\n  assertion failed: n == 3\n  math.dif:8:2\n  8 |     assert(n == 3)\n    |            ^^^^^^\n  n = 2\n  output:\n    out\n\n✗ 1 failed · 1 passed · ";
     let shown = plain(&text);
     assert!(
         shown.starts_with(expected) && shown.ends_with(" s\n"),
@@ -451,7 +451,7 @@ const PIPED: &[(&[&str], i32, &str, &str)] = &[
     (&["check", "none.dif"], 2, "", "dif: cannot read none.dif: No such file or directory (os error 2)\n"),
     (&["test", "good.dif"], 1, "", "error: no tests found\n"),
     (&["version"], 0, concat!("dif ", env!("CARGO_PKG_VERSION"), "\n"), ""),
-    (&["test", "math.dif"], 1, "FAIL math.dif:5 test \"bad\"\n    math.dif:8:2: expect failed: n == 3\n        n = 2\n    output:\n        out\ntest result: 1 passed, 1 failed\n", ""),
+    (&["test", "math.dif"], 1, "FAIL math.dif:5 test \"bad\"\n    math.dif:8:2: assertion failed: n == 3\n        n = 2\n    output:\n        out\ntest result: 1 passed, 1 failed\n", ""),
     (&["-x"], 2, "", "usage: dif check [--json] [--hints] <file.dif>\n       dif fix [--hints] <file.dif | dir>\n       dif fmt [--check] <file.dif | dir | ->\n       dif run <file.dif> [args]\n       dif build <file.dif> [-o <output>]\n       dif test [path] [filter] [--all] [--json]\n       dif doc [name]\n       dif llms\n       dif version\n"),
     (&["fix", "bad.dif"], 0, "bad.dif:2\n  - \tint x = 5;\n  + \tint x = 5\nfixed 1 in bad.dif\n", ""),
 ];
@@ -565,10 +565,10 @@ fn nothing_from_outside_controls_the_terminal() {
     let d = Dir::new("escape");
     let evil = "\x1b]0;title\x07 \u{9b}2J \u{202e} \u{7f}";
     let name = "a\x1b[2J\u{9b}\u{202e}\n.dif";
-    d.file(name, &format!("void main() {{\n\tint n = \"{evil}\"\n}}\n\ntest \"{evil}\" {{\n\tprint(\"{evil}\")\n\texpect(false)\n}}\n"));
+    d.file(name, &format!("void main() {{\n\tint n = \"{evil}\"\n}}\n\ntest \"{evil}\" {{\n\tprint(\"{evil}\")\n\tassert(false)\n}}\n"));
     d.file(
         "t.dif",
-        &format!("test \"{evil}\" {{\n\tprint(\"{evil}\")\n\texpect(false)\n}}\n"),
+        &format!("test \"{evil}\" {{\n\tprint(\"{evil}\")\n\tassert(false)\n}}\n"),
     );
     d.file(
         "fix.dif",
@@ -810,7 +810,7 @@ chmod +x "$2""#;
 fn the_bar_counts_finished_and_failed_tests() {
     let d = Dir::new("live-test");
     let tests: String = (0..4)
-        .map(|k| format!("test \"case {k}\" {{\n\texpect({k} < 9)\n}}\n\n"))
+        .map(|k| format!("test \"case {k}\" {{\n\tassert({k} < 9)\n}}\n\n"))
         .collect();
     let cc = d.file("math.dif", &tests).script("cc-tests", FAKE_TESTS);
     let mut command = d.dif(&["test", "math.dif"]);
@@ -843,7 +843,7 @@ fn the_line_is_gone_before_something_goes_into_a_pipe() {
         "done\nhead -c 200000 /dev/zero | tr '\\0' x\nexit 5\nEND",
     );
     let cc = d
-        .file("math.dif", "test \"a\" {\n\texpect(1 < 9)\n}\n")
+        .file("math.dif", "test \"a\" {\n\tassert(1 < 9)\n}\n")
         .script("cc-tests", &tests.replace("$1 = 3", "$1 = 0"));
     let mut command = d.dif(&["test", "math.dif"]);
     let mut terminal = Terminal::start(command.env("CC", cc), 100, Shown::OnlyErr);

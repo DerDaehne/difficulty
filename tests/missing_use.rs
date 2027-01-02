@@ -122,7 +122,7 @@ const TYPE_PLACES: &[(&str, &str)] = &[
     ("2:10", "void f() {\n\tprint(\"{geo.Code.Ok}\")\n}\n"),
     (
         "2:2",
-        "test \"x\" {\n\tgeo.Req r = geo.make(1)\n\texpect(r.n == 1)\n}\n",
+        "test \"x\" {\n\tgeo.Req r = geo.make(1)\n\tassert(r.n == 1)\n}\n",
     ),
     ("1:8", "void f(geo.meters m) {\n\tprint(m)\n}\n"),
 ];

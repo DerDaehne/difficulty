@@ -35,7 +35,7 @@ impl File {
     }
 }
 
-/// The condition of the `expect` or `assert` at `offset`, which `message` ends with, else the
+/// The condition of the `assert` at `offset`, which `message` ends with, else the
 /// token there.
 pub fn condition_at(source: &[u8], offset: usize, message: &str) -> (usize, usize) {
     let file = File::new(source.to_vec());

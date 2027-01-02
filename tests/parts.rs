@@ -350,7 +350,7 @@ fn only_large_programs_are_compiled_in_parts() {
 #[test]
 fn many_large_test_files_stay_in_one_part_each() {
     let dir = Dir::new("many");
-    let test = "\ntest \"x\" {\n\texpect(true)\n}\n";
+    let test = "\ntest \"x\" {\n\tassert(true)\n}\n";
     let src = generated(900, &dir) + test;
     std::fs::create_dir(dir.0.join("tests")).unwrap();
     let cores = std::thread::available_parallelism().unwrap().get();
@@ -367,7 +367,7 @@ fn many_large_test_files_stay_in_one_part_each() {
     assert!(!calls.contains(" -c "), "{calls}");
 }
 
-const SMALL: &str = "int half(int x) {\n\treturn x / 2\n}\n\nint twice(int x) {\n\treturn x * 2\n}\n\nvoid main() {\n\tprint(half(twice(21)))\n}\n\ntest \"half\" {\n\texpect(half(4) == 2)\n}\n";
+const SMALL: &str = "int half(int x) {\n\treturn x / 2\n}\n\nint twice(int x) {\n\treturn x * 2\n}\n\nvoid main() {\n\tprint(half(twice(21)))\n}\n\ntest \"half\" {\n\tassert(half(4) == 2)\n}\n";
 
 #[test]
 fn several_failing_parts_give_one_error() {
@@ -431,7 +431,7 @@ fn never_more_c_compilers_than_cores() {
     for k in 0..3 {
         dir.file(&format!("tests/t{k}.dif"), &generated(500, &dir));
         let path = dir.0.join(format!("tests/t{k}.dif"));
-        let src = std::fs::read_to_string(&path).unwrap() + "\ntest \"x\" {\n\texpect(true)\n}\n";
+        let src = std::fs::read_to_string(&path).unwrap() + "\ntest \"x\" {\n\tassert(true)\n}\n";
         std::fs::write(path, src).unwrap();
     }
     let cc = dir.compiler(

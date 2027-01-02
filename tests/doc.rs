@@ -318,16 +318,16 @@ fn probe(page: &str, signature: &str) -> String {
     };
     let name = name.split('[').next().unwrap();
     let call = format!("{place}{name}({})", values.join(", "));
-    // `expect_panic` takes only a text that is written out
-    let call = call.replace("expect_panic(text", "expect_panic(\"a\"");
+    // `assert_panic` takes only a text that is written out
+    let call = call.replace("assert_panic(text", "assert_panic(\"a\"");
     let all: Vec<&str> = receiver.as_deref().into_iter().chain(params).collect();
     let call = match (page, name, result) {
         ("io", "lines", _) => format!("for Probe line in {call}: print(line)"),
         (_, _, "void") => call,
         _ => format!("Probe found = {call}"),
     };
-    // `expect_panic` is for tests only, and there are no parameters in one
-    if name.starts_with("expect") {
+    // `assert_panic` is for tests only, and there are no parameters in one
+    if name.starts_with("assert_panic") {
         return format!("test \"probe\" {{\n\tstr text = \"a\"\n\tbool condition = text == \"a\"\n\tvoid() action = (): print(1)\n\t{call}\n\tprint(text)\n\taction()\n\tprint(condition)\n}}\n");
     }
     format!("void probe({}) {{\n\t{call}\n}}\n", all.join(", "))

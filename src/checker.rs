@@ -211,14 +211,7 @@ enum Val {
 }
 
 const LATER_TYPES: &[&str] = &["f32"];
-const BUILTINS: &[&str] = &[
-    "print",
-    "range",
-    "repeat",
-    "expect",
-    "expect_panic",
-    "assert",
-];
+const BUILTINS: &[&str] = &["print", "range", "repeat", "assert", "assert_panic"];
 
 /// Longest chain of global consts that use each other.
 const MAX_CONST_DEPTH: u32 = 256;
@@ -3091,11 +3084,6 @@ impl<'a> Checker<'a> {
         };
         let tn = self.tn(t);
         let (msg, hint) = match ctx {
-            "expect" => (
-                format!("condition is {tn}, not bool"),
-                cmp.as_ref()
-                    .map(|c| format!("compare explicitly: expect({c})")),
-            ),
             "assert" => (
                 format!("condition is {tn}, not bool"),
                 cmp.as_ref()
@@ -3111,7 +3099,7 @@ impl<'a> Checker<'a> {
                 cmp.as_ref().map(|c| format!("compare explicitly: {c}")),
             ),
         };
-        let id = if matches!(ctx, "expect" | "assert" | "if" | "else if" | "while") {
+        let id = if matches!(ctx, "assert" | "if" | "else if" | "while") {
             "R9.condition"
         } else {
             "R9.operand"
@@ -4214,10 +4202,7 @@ impl<'a> Checker<'a> {
             }
             ExprKind::Ident(name) => {
                 let r = self.fn_call(e, f, name, args, place);
-                if matches!(
-                    name.as_str(),
-                    "print" | "assert" | "expect" | "expect_panic"
-                ) {
+                if matches!(name.as_str(), "print" | "assert" | "assert_panic") {
                     // an effect of its own, whatever its arguments called
                     self.last_callee = None;
                     self.last_effect = None;
@@ -4280,6 +4265,11 @@ impl<'a> Checker<'a> {
             self.err("R8.local_not_fn", f.pos, msg, None);
             return (Ty::Err, Val::Runtime);
         }
+        if let Some(new) = self.renamed_check(name) {
+            self.report_renamed_check(f, name, new, args);
+            self.fn_call(e, f, new, args, place);
+            return (Ty::Err, Val::Runtime);
+        }
         self.sleep_unit(name, args);
         match name {
             "print" => {
@@ -4322,28 +4312,7 @@ impl<'a> Checker<'a> {
                 self.last_effect = Some(false);
                 return (self.list(Ty::Int), Val::Runtime);
             }
-            "expect" => {
-                if !self.in_test {
-                    let cond = args.first().map_or("cond", |a| self.text(a));
-                    let hint = format!("use assert({cond}) in functions");
-                    let msg = self.outside_test("expect");
-                    let d = Diag::new("R18.expect_outside_test", f.pos, msg)
-                        .hint(hint)
-                        .fix(f.pos.offset, f.end, "assert");
-                    self.diags.push(d);
-                    return (Ty::Err, Val::Runtime);
-                }
-                if args.len() != 1 {
-                    let msg = format!("`expect` takes 1 argument, found {}", args.len());
-                    self.err("R8.arg_count", e.pos, msg, None);
-                    return (Ty::Void, Val::Runtime);
-                }
-                for a in args {
-                    self.cond(a, "expect");
-                }
-                return (Ty::Void, Val::Runtime);
-            }
-            "expect_panic" => return self.expect_panic(e, f, args),
+            "assert_panic" => return self.assert_panic(e, f, args),
             "assert" => {
                 self.uses_2c = true;
                 if args.len() != 1 {
@@ -5303,6 +5272,32 @@ impl<'a> Checker<'a> {
         (value, Val::Runtime)
     }
 
+    /// The name today of a check that older programs call `expect` or `expect_panic`.
+    fn renamed_check(&self, name: &str) -> Option<&'static str> {
+        let declared = self.funcs.contains_key(name)
+            || self.gen_funcs.contains_key(name)
+            || self.consts.contains_key(name)
+            || self.type_ids.contains_key(name);
+        match name {
+            _ if declared => None,
+            "expect" => Some("assert"),
+            "expect_panic" => Some("assert_panic"),
+            _ => None,
+        }
+    }
+
+    fn report_renamed_check(&mut self, f: &Expr, old: &str, new: &str, args: &[Expr]) {
+        let msg = format!("`{old}` does not exist, this check is called `{new}`");
+        let first = args.first().map_or("…", |a| self.text(a));
+        let rest = if args.len() > 1 { ", …" } else { "" };
+        let hint = format!("{new}({}{rest})", flat(first));
+        let fixed =
+            Diag::new("R18.renamed_check", f.pos, msg)
+                .hint(hint)
+                .fix(f.pos.offset, f.end, new);
+        self.diags.push(fixed);
+    }
+
     fn outside_test(&self, name: &str) -> String {
         match self.cur {
             Some(id) => format!(
@@ -5313,18 +5308,18 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// `expect_panic("text", void() { … })`: only in a test; the text is a plain, non-empty
+    /// `assert_panic("text", void() { … })`: only in a test; the text is a plain, non-empty
     /// literal and the second argument a function without parameters and result (R18).
-    fn expect_panic(&mut self, e: &'a Expr, f: &'a Expr, args: &'a [Expr]) -> (Ty, Val) {
+    fn assert_panic(&mut self, e: &'a Expr, f: &'a Expr, args: &'a [Expr]) -> (Ty, Val) {
         if !self.in_test {
             let hint = "in a program assert(cond) aborts".to_string();
-            let msg = self.outside_test("expect_panic");
-            self.err("R18.expect_panic_outside_test", f.pos, msg, Some(hint));
+            let msg = self.outside_test("assert_panic");
+            self.err("R18.assert_panic_outside_test", f.pos, msg, Some(hint));
             return (Ty::Err, Val::Runtime);
         }
         let block = self.func_ty(Ty::Void, Vec::new());
         if args.len() != 2 && !self.block_fills(args.len(), 2, Some(block)) {
-            let msg = format!("`expect_panic` takes 2 arguments, found {}", args.len());
+            let msg = format!("`assert_panic` takes 2 arguments, found {}", args.len());
             self.err("R8.arg_count", e.pos, msg, None);
             return (Ty::Void, Val::Runtime);
         }
@@ -5340,16 +5335,16 @@ impl<'a> Checker<'a> {
             Some(false) => {}
             Some(true) => {
                 let hint = "give the part of the panic message to look for".to_string();
-                let msg = "the text for expect_panic is empty";
+                let msg = "the text for assert_panic is empty";
                 self.err("R18.panics_needs_text", args[0].pos, msg, Some(hint));
             }
             None => {
                 let msg = format!(
-                    "`{}` is not a fixed string, but expect_panic needs its text written out",
+                    "`{}` is not a fixed string, but assert_panic needs its text written out",
                     flat(self.text(&args[0]))
                 );
                 let hint = "write the text in quotes, without {…}";
-                self.err("R18.expect_panic_text", args[0].pos, msg, Some(hint.into()));
+                self.err("R18.assert_panic_text", args[0].pos, msg, Some(hint.into()));
             }
         }
         if let Some(lit) = args.get(1) {

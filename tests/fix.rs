@@ -605,14 +605,14 @@ mod unix {
 fn command_rewrites_the_old_test_head_and_a_second_run_changes_nothing() {
     let d = Dir::new("panics-head");
     let old = "test \"overflow\" panics \"integer overflow\" {\n\tint big = 9223372036854775807\n\tprint(big + 1)\n}\n";
-    let new = "test \"overflow\" {\n\texpect_panic(\"integer overflow\", () {\n\t\tint big = 9223372036854775807\n\t\tprint(big + 1)\n\t})\n}\n";
+    let new = "test \"overflow\" {\n\tassert_panic(\"integer overflow\", () {\n\t\tint big = 9223372036854775807\n\t\tprint(big + 1)\n\t})\n}\n";
     d.file("main.dif", old.as_bytes());
     let shown = "main.dif:1
   - test \"overflow\" panics \"integer overflow\" {
   - \tint big = 9223372036854775807
   - \tprint(big + 1)
   + test \"overflow\" {
-  + \texpect_panic(\"integer overflow\", () {
+  + \tassert_panic(\"integer overflow\", () {
   + \t\tint big = 9223372036854775807
   + \t\tprint(big + 1)
   + \t})
@@ -634,19 +634,22 @@ fixed 1 in main.dif
 
 #[test]
 fn command_rewrites_expect_panic_with_a_block_and_a_second_run_changes_nothing() {
-    let d = Dir::new("expect-panic-block");
+    let d = Dir::new("assert-panic-block");
     let old = "test \"overflow\" {\n\texpect_panic(\"integer overflow\") {\n\t\tint big = 9223372036854775807\n\t\tprint(big + 1)\n\t}\n}\n";
-    let new = "test \"overflow\" {\n\texpect_panic(\"integer overflow\", () {\n\t\tint big = 9223372036854775807\n\t\tprint(big + 1)\n\t})\n}\n";
-    // the block is the only message: the call lacks just the function
-    assert_eq!(ids(&dif::check_source(old)), ["R26.block_argument"]);
+    let new = "test \"overflow\" {\n\tassert_panic(\"integer overflow\", () {\n\t\tint big = 9223372036854775807\n\t\tprint(big + 1)\n\t})\n}\n";
+    // the call lacks just the function: nothing else is said about it
+    assert_eq!(
+        ids(&dif::check_source(old)),
+        ["R18.renamed_check", "R26.block_argument"]
+    );
     d.file("main.dif", old.as_bytes());
     let shown = "main.dif:2
   - \texpect_panic(\"integer overflow\") {
-  + \texpect_panic(\"integer overflow\", () {
+  + \tassert_panic(\"integer overflow\", () {
 main.dif:5
   - \t}
   + \t})
-fixed 1 in main.dif
+fixed 2 in main.dif
 ";
     assert_eq!(
         d.dif(&["fix", "main.dif"]),
@@ -659,6 +662,122 @@ fixed 1 in main.dif
     );
     assert_eq!(d.read("main.dif"), new.as_bytes());
     assert_eq!(d.dif(&["test", "main.dif"]).2, 0);
+}
+
+const OLD_CHECKS: &str = "\
+int half(int n): n / 2
+
+test \"checks\" {
+	expect(half(4) == 2) // first
+	expect( // why
+		half(6) == 3 // three
+			&& half(8) == 4
+	)
+	expect (half(5) == 2)
+	defer expect(true)
+	expect_panic(
+		\"division\", // the word
+		(): print(1 / half(0))
+	)
+	// expect(half(1) == 0)
+	print(\"expect(1)\")
+}
+";
+
+#[test]
+fn old_names_of_the_checks_change_and_nothing_around_them() {
+    let new = "\
+int half(int n): n / 2
+
+test \"checks\" {
+	assert(half(4) == 2) // first
+	assert( // why
+		half(6) == 3 // three
+			&& half(8) == 4
+	)
+	assert (half(5) == 2)
+	defer assert(true)
+	assert_panic(
+		\"division\", // the word
+		(): print(1 / half(0))
+	)
+	// expect(half(1) == 0)
+	print(\"expect(1)\")
+}
+";
+    assert_eq!(
+        ids(&dif::check_source(OLD_CHECKS)),
+        ["R18.renamed_check"; 5]
+    );
+    let (out, diags, n) = dif::fix_source("main.dif", OLD_CHECKS, false);
+    assert_eq!((out.as_str(), n), (new, 5));
+    assert_eq!(diags, []);
+}
+
+#[test]
+fn a_program_may_declare_the_old_names_of_the_checks() {
+    let src = "bool expect(int n): n > 0\n\nvoid expect_panic[T](T x): print(x)\n\nvoid main() {\n\tprint(expect(1))\n\texpect_panic(2)\n}\n";
+    assert_eq!(dif::check_source(src), []);
+}
+
+#[test]
+fn one_run_changes_every_old_form_of_a_test() {
+    let d = Dir::new("old-checks");
+    let old = "\
+int twice(int n, int by = 2) {
+	return n * by
+}
+
+void positive(int n): assert(n > 0)
+
+test \"old\" {
+	var x = 5
+	[]int ys = [1, 2].map(int(int y) { return y * x })
+	expect(ys == [5, 10]) // both
+	expect(twice(2, 3) == 6)
+	expect_panic(\"assertion failed\") {
+		positive(0) // zero
+	}
+}
+
+test \"head\" panics \"division\" {
+	expect(twice(1) == 2)
+	print(1 / twice(0))
+}
+";
+    let new = "\
+int twice(int n, int by = 2) {
+	return n * by
+}
+
+void positive(int n): assert(n > 0)
+
+test \"old\" {
+	int x = 5
+	[]int ys = [1, 2].map(int y { return y * x })
+	assert(ys == [5, 10]) // both
+	assert(twice(2, by: 3) == 6)
+	assert_panic(\"assertion failed\", () {
+		positive(0) // zero
+	})
+}
+
+test \"head\" {
+	assert_panic(\"division\", () {
+		assert(twice(1) == 2)
+		print(1 / twice(0))
+	})
+}
+";
+    d.file("main.dif", old.as_bytes());
+    let (_, err, code) = d.dif(&["fix", "main.dif"]);
+    assert_eq!((err.as_str(), code), ("", 0));
+    assert_eq!(String::from_utf8_lossy(&d.read("main.dif")), new);
+    let (out, _, code) = d.dif(&["test", "main.dif"]);
+    assert_eq!(
+        (out.as_str(), code),
+        ("test result: 2 passed, 0 failed\n", 0)
+    );
 }
 
 /// `dif fix` turns the wrapping operators into methods, the result runs like the old program

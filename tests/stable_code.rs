@@ -125,8 +125,8 @@ fn a_new_line_changes_no_call_of_the_standard_library() {
 #[test]
 fn a_new_test_changes_no_other_test() {
     let rest =
-        "test \"b\" {\n\texpect([1][0] == 1)\n}\n\ntest \"c d\" {\n\texpect([2][0] == 2)\n}\n";
-    let new = "test \"a\" {\n\texpect(true)\n}\n\n";
+        "test \"b\" {\n\tassert([1][0] == 1)\n}\n\ntest \"c d\" {\n\tassert([2][0] == 2)\n}\n";
+    let new = "test \"a\" {\n\tassert(true)\n}\n\n";
     let functions = |src: &str| {
         let start = dif::Start::single("main.dif", src.as_bytes());
         let (code, _) =
@@ -433,16 +433,16 @@ fn messages_and_function_values_name_their_place() {
 /// `offset` too: it is counted from the start of the test in C.
 #[test]
 fn a_failed_test_names_its_place() {
-    let test = "// ä\nint one() {\n\treturn 1\n}\n\ntest \"first\" {\n\texpect(one() == 1)\n\t/*1*/expect(one() == 2)\n}\n\ntest \"none\" {\n\tint x = /*2*/try [1].slice(1, 1).first()\n\texpect(x == 1)\n}\n\ntest \"no panic\" {\n\t/*3*/expect_panic(\"no\", () {\n\t\tprint(one())\n\t})\n}\n";
+    let test = "// ä\nint one() {\n\treturn 1\n}\n\ntest \"first\" {\n\tassert(one() == 1)\n\t/*1*/assert(one() == 2)\n}\n\ntest \"none\" {\n\tint x = /*2*/try [1].slice(1, 1).first()\n\tassert(x == 1)\n}\n\ntest \"no panic\" {\n\t/*3*/assert_panic(\"no\", () {\n\t\tprint(one())\n\t})\n}\n";
     let mut places = BTreeMap::new();
     let src = without_markers("main.dif", test, &mut places);
     let dir = Dir::new("tests", &[("main.dif", &src)]);
     let r = dir.dif(&["test", "main.dif", "--json"]);
     let out = String::from_utf8(r.stdout).unwrap();
     for (needle, place) in [
-        ("expect(one() == 2)", &places[&1]),
+        ("assert(one() == 2)", &places[&1]),
         ("try [1]", &places[&2]),
-        ("expect_panic", &places[&3]),
+        ("assert_panic", &places[&3]),
     ] {
         let place: Vec<&str> = place.split(':').collect();
         let offset = src.find(needle).unwrap();

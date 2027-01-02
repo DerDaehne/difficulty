@@ -36,8 +36,8 @@ int even(int n, int next = odd(0)): n + next
 int odd(int n, int more = 1): n + more
 
 test "a default is computed only if the call leaves it out" {
-	expect(checked(1, b: 2) == 3)
-	expect_panic("division by zero", (): print(checked(1)))
+	assert(checked(1, b: 2) == 3)
+	assert_panic("division by zero", (): print(checked(1)))
 }
 
 void main() {

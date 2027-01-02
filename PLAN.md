@@ -46,7 +46,7 @@ Ein Agent, der difficulty nur aus einer kurzen Referenz kennt, soll ein korrekte
 | Nichts passiert heimlich | keine impliziten Umwandlungen, kein `null`, EOF und fehlende Schlüssel stehen im Typ, unbenutzte Ergebnisse sind Fehler |
 | Sichtbare Änderungen | `mut` in Signatur und Aufruf, Methoden arbeiten auf der Variable vor dem Punkt, keine veränderlichen Globalen |
 | Echte Datentypen | `bool`, Ganzzahlen fester Breite, `enum` mit Payload, `xs[i] = v` |
-| Ehrliche Tests | `test`-Blöcke in der Sprache, `expect` vergleicht Werte und zeigt Teilwerte |
+| Ehrliche Tests | `test`-Blöcke in der Sprache, `assert` vergleicht Werte und zeigt Teilwerte, im Test und im Programm gleich |
 | Geschwindigkeit | nativer Code über C, Ziel ≤ 1,5× C `-O2`; Copy-on-Write statt Kopien |
 | Kleine Programme | Hello World ≤ 16 KB, keine Runtime außer einem kleinen C-Header |
 | C als Nachbar | C-Header importieren, `.so`/`.dll` linken oder laden |
@@ -95,7 +95,7 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 | R15 | `if` mit `else` liefert einen Wert, wenn jeder Zweig mit einem Ausdruck endet; kurz `if c: a else: b`. | `str s = if ok: "ja" else: "nein"` |
 | R16 | Eine Datei ist ein Modul. `use name` lädt `name.dif` aus dem Ordner der Startdatei, `use ordner.name` die Datei `ordner/name.dif` darunter, `use std.x` die Standardbibliothek, `use c "x.h"` einen C-Header; `as` gibt jedem Modul einen anderen Namen; zyklische `use` sind ein Fehler. `pub` vor Typen, Funktionen und Konstanten macht sie sichtbar; Felder und Methoden eines `pub`-Typs sind es mit ihm. Funktionen ohne `self` gehören in ein Modul, nicht an einen Typ (`c.to_str(p)`, `chan[int] c = chan.new(64)`). | `use geo` · `use rekta as ui` · `use c "math.h" link "m"` |
 | R17 | `extern "x.h" { … }` deklariert C-Funktionen, die man wie eigene ruft; jede Deklaration wird mit dem Header verglichen. Zeiger gibt es in difficulty-Code nicht. An C gehen Zahlen und `bool`, dann Texte (`c.str`), nur für die Dauer des Aufrufs, ein NUL-Byte darin bricht ab. Mit dem Import (M5): opake C-Typen sind Griffe, optional als `?T`, mit einem Freigeber gezählt; nicht genannte Felder eines C-structs sind 0. | `extern "math.h" { f64 cbrt(f64 x) }` |
-| R18 | Tests stehen neben dem Code: `test "name" { }`, geprüft mit `expect(cond)`. `dif test` führt sie aus, auch die Codebeispiele im `//`-Block über einer Deklaration. | `test "add" { expect(add(2, 3) == 5) }` |
+| R18 | Tests stehen neben dem Code: `test "name" { }`, geprüft mit `assert(cond)`. `dif test` führt sie aus, auch die Codebeispiele im `//`-Block über einer Deklaration. | `test "add" { assert(add(2, 3) == 5) }` |
 | R19 | *gestrichen am 2026-12-31 (§4.9)*; die Nummer bleibt frei | – |
 | R20 | *gestrichen am 2026-12-31 (§4.9)*; die Nummer bleibt frei | – |
 | R21 | *(später)* Eine Liste parallel abarbeiten: `xs.par_map(f)` verteilt die Aufrufe auf alle Kerne und liefert die Ergebnisse in der Reihenfolge der Eingabe. `f` ist eine gewöhnliche Funktion oder ein Literal und ändert darum nichts ringsum (R26). | `[]int sq = xs.par_map(int x: x * x)` |
@@ -108,7 +108,7 @@ Vollständig und ohne „außer“. Diese Liste ist auch der Kern von `llms.txt`
 | R28 | Jeder Typ ohne Funktionswert-Felder ist `equal` (`==`) und `text` (Ausgabe, `"{x}"`); `ordered` (`<`) sind Zahlen und `str`; `hashable` ist alles, was `equal` ist. Griffe vergleichen ihre Identität, Maps sind gleich, wenn ihre Einträge gleich sind. | `Point{x: 1, y: 2} == Point{x: 1, y: 2}` · `map[Point]str` |
 | R29 | Zahlen: Ganzzahl-`/` rundet Richtung 0, `%` hat das Vorzeichen des Dividenden; Floats folgen IEEE 754 (`inf`, `NaN`, `NaN == NaN` ist false); Ganzzahl-Division durch 0, `INT_MIN / -1` und Shifts ab der Bitbreite brechen ab. Ausdrücke und Argumente werden von links nach rechts ausgewertet. | `-7 / 2` ist `-3` · `-7 % 3` ist `-1` · `1.0 / 0.0` ist `inf` |
 | R30 | `map[K]V` schreibt man `{k: v, …}`; `m[k]` liefert `?V`, `m[k] = v` setzt, die Reihenfolge ist die der Einfügung. | `counts[w] = (counts[w] ?? 0) + 1` |
-| R31 | Ein Wert vom Typ `T` passt dort, wo `?T` oder `T!E` erwartet wird; `ok` und `some` gibt es nur in Mustern. Ein `str` passt dort, wo C `c.str` erwartet, eine benannte Funktion an einen C-Funktionszeiger. Sonst wird nie umgewandelt (R8). | `return n` in `int!AgeErr` · `expect(parse(s) == tasks)` |
+| R31 | Ein Wert vom Typ `T` passt dort, wo `?T` oder `T!E` erwartet wird; `ok` und `some` gibt es nur in Mustern. Ein `str` passt dort, wo C `c.str` erwartet, eine benannte Funktion an einen C-Funktionszeiger. Sonst wird nie umgewandelt (R8). | `return n` in `int!AgeErr` · `assert(parse(s) == tasks)` |
 
 ### 3.3 Sonderfälle, die wir aufgelöst haben
 
@@ -152,7 +152,7 @@ Zwei einfache Bilder genügen: Ein Funktionsaufruf `f(x)` liest `x`, `f(mut x)` 
 
 Schlüsselwörter (25): `const struct enum if else while for in break continue return switch case default try or mut use pub test extern void self defer typedef`. Genaue Einteilung (reservierte Literale, Kontextwörter, vordefinierte Namen): docs/spec.md §1.5
 Kontextwörter: `as` in `use`-Zeilen (Build-Angaben stehen nach ADR 017 in `dif.build`, nicht im Quelltext)
-Literale/Konstruktoren: `true false none some ok err` · eingebaute Funktionen: `print range repeat expect assert`
+Literale/Konstruktoren: `true false none some ok err` · eingebaute Funktionen: `print range repeat assert assert_panic`
 
 ---
 
@@ -377,25 +377,25 @@ Tests gehören zur Sprache; `dif test` ist das Werkzeug drumherum.
 ```dif
 // Addiert zwei Zahlen.
 // ```dif
-// expect(add(2, 3) == 5)
+// assert(add(2, 3) == 5)
 // ```
 int add(int a, int b): a + b
 
 test "addition" {
-	expect(add(2, 3) == 6)
-	expect(add(-1, 1) == 0)
+	assert(add(2, 3) == 6)
+	assert(add(-1, 1) == 0)
 }
 
 test "index außerhalb" {
 	[]int xs = [1, 2, 3]
-	expect_panic("out of bounds", (): print(xs[5]))
+	assert_panic("out of bounds", (): print(xs[5]))
 }
 ```
 
 ```
 $ dif test math.dif --all
 FAIL math.dif:10 test "addition"
-    expect(add(2, 3) == 6)
+    assert(add(2, 3) == 6)
            add(2, 3) = 5
 ok   math.dif:15 test "index außerhalb"
 ok   math.dif:3  doc-test add
@@ -405,8 +405,8 @@ ok   math.dif:3  doc-test add
 | Werkzeug | Was es tut |
 |---|---|
 | `test "name" { }` | Testblock neben dem Code; `try` im Test lässt ihn bei Fehler mit Position scheitern |
-| `expect(cond)` | zeigt bei Fehlschlag die Werte der Teilausdrücke |
-| `expect_panic("text", () { … })` | besteht nur, wenn die Panic-**Meldung** des Blocks den Text enthält (nie gegen den Quelltext); der Block läuft in einem Kindprozess, der Test danach weiter |
+| `assert(cond)` | dasselbe Wort wie im Programm: eine Hilfsfunktion für Tests prüft damit auch; zeigt bei Fehlschlag die Werte der Teilausdrücke |
+| `assert_panic("text", () { … })` | besteht nur, wenn die Panic-**Meldung** des Blocks den Text enthält (nie gegen den Quelltext); der Block läuft in einem Kindprozess, der Test danach weiter |
 | `dif test [pfad] [filter] [--all] [--json]` | jeder Test in eigenem Kindprozess: Panics, Segfaults in C-Code und Timeouts treffen nur diesen Test; parallel per Default (keine veränderlichen Globalen → nichts geteilt) |
 | Doc-Tests | Codeblöcke im `//`-Block über einer Deklaration und in Markdown (`llms.txt`, `docs/`) laufen als Tests, in drei Arten: ` ```dif ` ist ein ganzes Modul, ` ```dif snippet ` wird in `void main()` eingebettet, ` ```dif error R13 ` erwartet genau diese Diagnose. Doku kann nicht veralten |
 
@@ -671,7 +671,7 @@ void main() {
 test "build one zählt" {
 	App app = App{}
 	update(mut app, Msg.BuildOne)
-	expect(app.finished == 313)
+	assert(app.finished == 313)
 }
 ```
 
@@ -798,9 +798,9 @@ void main() {
 
 test "laden und speichern" {
 	[]Task tasks = [Task{title: "Milch", done: true}, Task{title: "Steuer"}]
-	expect(render(tasks) == "[x] Milch\n[ ] Steuer")
-	expect(parse(render(tasks)) == tasks)
-	expect(parse("kaputt") == err FileErr.BadLine(1))
+	assert(render(tasks) == "[x] Milch\n[ ] Steuer")
+	assert(parse(render(tasks)) == tasks)
+	assert(parse("kaputt") == err FileErr.BadLine(1))
 }
 
 test "hinzufügen und abhaken" {
@@ -809,16 +809,16 @@ test "hinzufügen und abhaken" {
 		update(mut app, Msg.Draft("  Milch kaufen "))
 		update(mut app, Msg.Add)
 		update(mut app, Msg.Toggle(0))
-		expect(app.tasks == [Task{title: "Milch kaufen", done: true}])
-		expect(app.draft == "")
-		expect((fs.read(FILE) ?? "") == "[x] Milch kaufen")
+		assert(app.tasks == [Task{title: "Milch kaufen", done: true}])
+		assert(app.draft == "")
+		assert((fs.read(FILE) ?? "") == "[x] Milch kaufen")
 	})
 }
 
 test "leere Eingabe" {
 	App app = App{}
 	update(mut app, Msg.Add)
-	expect(app.tasks.len() == 0)
+	assert(app.tasks.len() == 0)
 }
 ```
 
@@ -988,41 +988,41 @@ void!io.IoErr main() {
 test "einzelplatz" {
 	Hall h = Hall{}
 	try h.book(3, 5)
-	expect(h.seats[20] == Taken)
-	expect(h.book(3, 5) == err AlreadyTaken(3, 5))
-	expect(h.book(6, 1) == err NoSuchSeat(6, 1))
+	assert(h.seats[20] == Taken)
+	assert(h.book(3, 5) == err AlreadyTaken(3, 5))
+	assert(h.book(6, 1) == err NoSuchSeat(6, 1))
 	try h.cancel(3, 5)
-	expect(h.cancel(3, 5) == err NotBooked(3, 5))
-	expect(h.seats.count(Taken) == 0)
+	assert(h.cancel(3, 5) == err NotBooked(3, 5))
+	assert(h.seats.count(Taken) == 0)
 }
 
 test "gruppe" {
 	Hall h = Hall{}
-	expect(try h.book_group(8) == Block{row: 1, first: 1, size: 8})
+	assert(try h.book_group(8) == Block{row: 1, first: 1, size: 8})
 	try h.book(2, 3)
 	Block b = try h.book_group(4)
-	expect(b.row == 2 && b.first == 4)
-	expect(h.book_group(9) == err BadGroup(9))
-	expect(h.seats.count(Taken) == 13)
+	assert(b.row == 2 && b.first == 4)
+	assert(h.book_group(9) == err BadGroup(9))
+	assert(h.seats.count(Taken) == 13)
 }
 
 test "voll" {
 	Hall h = Hall{seats: repeat(Taken, ROWS * SEATS)}
-	expect(h.book_group(1) == err NoBlock(1))
-	expect(h.seats.count(Free) == 0)
+	assert(h.book_group(1) == err NoBlock(1))
+	assert(h.seats.count(Free) == 0)
 }
 
 test "abschluss und befehle" {
 	Hall h = Hall{}
 	_ = try h.book_group(8)
 	try h.book(3, 5)
-	expect(h.summary() == "Tickets verkauft: 9 von 40, Auslastung: 22.5 %")
-	expect(try exec(mut h, "g 2") == "Gruppe (2) gebucht: Reihe 2, Plätze 1 bis 2.")
-	expect(exec(mut h, "b 3") == err Missing("b"))
-	expect(exec(mut h, "b 3 x") == err BadNumber("x"))
-	expect(exec(mut h, "b 3 5") == err Book(AlreadyTaken(3, 5)))
-	expect(try exec(mut h, "hilfe") == HELP)
-	expect(h.seats.count(Taken) == 11)
+	assert(h.summary() == "Tickets verkauft: 9 von 40, Auslastung: 22.5 %")
+	assert(try exec(mut h, "g 2") == "Gruppe (2) gebucht: Reihe 2, Plätze 1 bis 2.")
+	assert(exec(mut h, "b 3") == err Missing("b"))
+	assert(exec(mut h, "b 3 x") == err BadNumber("x"))
+	assert(exec(mut h, "b 3 5") == err Book(AlreadyTaken(3, 5)))
+	assert(try exec(mut h, "hilfe") == HELP)
+	assert(h.seats.count(Taken) == 11)
 }
 ```
 
@@ -1171,7 +1171,7 @@ Diagnosen für typisches Vorwissen greifen vor dem generischen Parserfehler, vie
 | Liste neu bauen, um ein Element zu ändern | `xs[i] = v`, Copy-on-Write |
 | Ergebnis still verworfen | unbenutztes Ergebnis = Compilerfehler |
 | Fehler erst beim Ausführen | `dif check`, statische Typen |
-| Tests, die nie scheitern | `expect` vergleicht Werte; `expect_panic` prüft nur die Meldung |
+| Tests, die nie scheitern | `assert` vergleicht Werte; `assert_panic` prüft nur die Meldung |
 | API-Namen raten | `dif doc` (auch für C-Header), einheitliches Benennungsschema, Did-you-mean mit Alias-Tabelle |
 | Typ einer Variable erraten | jede Deklaration nennt ihren Typ |
 | Unklare Präzedenz | Bit-Ops über Vergleichen, keine Vergleichsketten, `&&`/`||`-Mischung nur mit Klammern |
@@ -1219,7 +1219,7 @@ Makros · Klassen, Vererbung, Objekte · Exceptions · Operator-Überladung (v0)
 |---|---|---|
 | v0 | M0 Spec ✓ | Spezifikation entlang R1–R31, ADRs akzeptiert |
 | v0 | M1 „Hallo, nativ“ ✓ | `int`, `bool`, `str`-Literale, Funktionen, `const`, `if`/`while`/`for`, `print` → hello und fib als native Binaries, Größe und Laufzeit gemessen (`docs/measurements.md`) |
-| v0 | M2 „Kino“ ✓ | in fünf Scheiben, jede lauffähig: **a** `struct`, Methoden, `mut`, `enum`, `switch`, `if` als Ausdruck · **b** `?T`, `T!E`, `try`, `??`, `test`/`expect`/`dif test` · **c** Runtime mit RC und Copy-on-Write, `str`, `rune`, feste Ganzzahlbreiten, `f64`, `[]T`, `[N]T`, `map`, `io`, `os`, Formatangaben · **d** Funktionsliterale an Aufrufen (R26; das Block-Argument ist mit M3b entfallen) und die allgemeine std v0 (Text, Zahlen, Listen mit `filter`/`map`/`sort_by`/`any`/`all`, Maps, Dateien, Argumente), eingebaut vom Compiler, bevor es eigene Generics gibt · **e** `kino.dif` aus §5 läuft, Tests grün; **erste Agenten-Messung** (Haiku und Sonnet, danach Opus) |
+| v0 | M2 „Kino“ ✓ | in fünf Scheiben, jede lauffähig: **a** `struct`, Methoden, `mut`, `enum`, `switch`, `if` als Ausdruck · **b** `?T`, `T!E`, `try`, `??`, `test`/`assert`/`dif test` · **c** Runtime mit RC und Copy-on-Write, `str`, `rune`, feste Ganzzahlbreiten, `f64`, `[]T`, `[N]T`, `map`, `io`, `os`, Formatangaben · **d** Funktionsliterale an Aufrufen (R26; das Block-Argument ist mit M3b entfallen) und die allgemeine std v0 (Text, Zahlen, Listen mit `filter`/`map`/`sort_by`/`any`/`all`, Maps, Dateien, Argumente), eingebaut vom Compiler, bevor es eigene Generics gibt · **e** `kino.dif` aus §5 läuft, Tests grün; **erste Agenten-Messung** (Haiku und Sonnet, danach Opus) |
 | v0 | M3 „Ausdruck“ | benannte Parameter, Funktionswerte als eigene Werte, eigene Generics, eigene Module (R16, `use name`, `pub`), std in difficulty selbst geschrieben → Aufgabenliste aus §4.11 ohne UI läuft. Dazu in der std: `s[i]` liest das Zeichen, das am Byte `i` beginnt (häufigste Falle der Agenten-Messung vom 2026-11-28; mitten im Zeichen bricht es ab, statt still ein anderes zu liefern), `os.mtime`, `io.copy_file`, `os.cache_dir` |
 | v0 | M3b „Schlank“ ✓ | Syntax-Verschlankung nach ADR 017 (unten): gebaute Formen fallen weg oder werden einfacher, `dif fix` schreibt alten Code um. Ziel: die Roadmap ohne Zuwachs an Syntax liefern |
 | v0 | M3c „Meldungen“ | Lehren aus der Agenten-Messung vom 2026-11-28 (unten): Hinweise für die häufigsten Meldungen, die heute ohne Hinweis kommen, Gewohnheiten aus C erkennen, Folgemeldungen dämpfen, `llms.txt` an den Stellen schärfen, an denen Modelle scheitern |
@@ -1247,7 +1247,7 @@ M3b, gebaute Formen (alt → neu):
 | 4 | `try x or err(E e): F.V(e)` | entfällt; `try x or F.V` (Konstruktor als Wert) bleibt, sonst `switch` |
 | 5 | Formatangaben `{x:.2f}`, `{x:g}`, `{n:02}`, `{s:<10}` | Methoden: `{x.fixed(2)}`, `{n.pad(2, '0')}`, `{s.pad_right(10)}`, `{s.pad_left(8)}`; keine Mini-Sprache im String |
 | 6 | einzeilige Raw-Strings und `L10.raw_needless` | entfallen; mehrzeilige Raw-Strings bleiben |
-| 7 | `test "x" panics "msg" { … }` | `expect_panic("msg", () { … })` im Test |
+| 7 | `test "x" panics "msg" { … }` | `assert_panic("msg", () { … })` im Test |
 | 8 | vier `for`-Formen | zwei: `for T x in …` und `for A a, B b in …`; `range(…)` ist ein gewöhnlicher Ausdruck |
 | 9 | `[N]T` | `[]T`; feste Längen erkennt der Compiler |
 | 10 | `///` | Dokumentation ist der `//`-Block direkt über der Deklaration |
@@ -1308,7 +1308,7 @@ Repo-Layout, sobald Code entsteht (nicht vorab anlegen): `src/` (Compiler-Crate)
 | `int` | immer 64 Bit, Überlauf = Panic, `wrap_add` & Co. für Wrapping |
 | Float-Ausgabe | kürzeste Form, die beim Zurücklesen denselben Wert ergibt; `x.fixed(n)` für feste Nachkommastellen, kein %g (ADR 017) |
 | C-Anbindung | `extern` und Bibliotheken über `dif.build` (M4), danach Header-Import `use "x.h"` und C-Quellen mitbauen (M5) |
-| Test-Werkzeuge | Prozess-Isolation und `expect_panic` (fertig), Doc-Tests (später) |
+| Test-Werkzeuge | Prozess-Isolation und `assert_panic` (fertig), Doc-Tests (später) |
 | Nebenläufigkeit | nur `xs.par_map(f)`, später; kein `async`/`await`, keine Tasks und Kanäle (§4.9) |
 | Mehrere Quellen | eine Stelle in der std wartet auf Tasten, Prozess und Zeit, ohne Threads (M4b) |
 | Abbruch und IO | blockierende std-Aufrufe kehren nach `cancel` mit Fehler zurück |

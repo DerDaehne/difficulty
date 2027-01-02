@@ -141,23 +141,23 @@ void!io.IoErr main() {
 test "a move costs one charge per step" {
 	Robot rob = Robot{name: "Rob"}
 	try rob.move(3)
-	expect(rob == Robot{name: "Rob", battery: 7, x: 3})
+	assert(rob == Robot{name: "Rob", battery: 7, x: 3})
 }
 
 test "walking back costs battery too" {
 	Robot rob = Robot{name: "Rob", battery: 5}
 	try rob.move(-2)
-	expect(rob.battery == 3)
+	assert(rob.battery == 3)
 }
 
 test "a move that is too far changes nothing" {
 	Robot rob = Robot{name: "Rob", battery: 2}
-	expect(rob.move(3) == err LowBattery(3, 2))
-	expect(rob.x == 0)
+	assert(rob.move(3) == err LowBattery(3, 2))
+	assert(rob.x == 0)
 }
 
 test "typed words become commands" {
-	expect(try parse("move 3") == Move(3))
-	expect(try parse("say good morning") == Say("good morning"))
-	expect(parse("move far") == err NotANumber("far"))
+	assert(try parse("move 3") == Move(3))
+	assert(try parse("say good morning") == Say("good morning"))
+	assert(parse("move far") == err NotANumber("far"))
 }

@@ -11,7 +11,7 @@ syn keyword difKeyword use nextgroup=difUsePath skipwhite
 syn keyword difBoolean true false
 syn keyword difConstant none some ok err
 syn keyword difType int i8 i16 i32 u8 u16 u32 u64 f32 f64 bool str rune map
-syn keyword difBuiltin print range repeat expect expect_panic assert
+syn keyword difBuiltin print range repeat assert assert_panic
 
 " Simple rules instead of a parser: a name before `(` is a function, a capitalised
 " name is a type, after `Type.` a variant, in capitals only a constant.

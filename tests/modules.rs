@@ -405,8 +405,8 @@ fn hints_come_from_every_file_of_an_error_free_program() {
 #[test]
 fn test_runs_only_the_tests_of_the_start_file() {
     let dir = folder_with(&[
-        ("main.dif", "use m\n\ntest \"main\" {\n\texpect(true)\n}\n"),
-        ("m.dif", "test \"module\" {\n\texpect(false)\n}\n"),
+        ("main.dif", "use m\n\ntest \"main\" {\n\tassert(true)\n}\n"),
+        ("m.dif", "test \"module\" {\n\tassert(false)\n}\n"),
     ]);
     let (out, err, code) = dif(&dir, &["test", "main.dif", "--all"]);
     let want = "ok   main.dif:3 test \"main\"\ntest result: 1 passed, 0 failed\n";
@@ -414,8 +414,8 @@ fn test_runs_only_the_tests_of_the_start_file() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-const HTTP: &str = "use log\n\ntest \"http\" {\n\texpect(true)\n}\n";
-const LOG: &str = "test \"log\" {\n\texpect(true)\n}\n";
+const HTTP: &str = "use log\n\ntest \"http\" {\n\tassert(true)\n}\n";
+const LOG: &str = "test \"log\" {\n\tassert(true)\n}\n";
 
 #[test]
 fn folder_runs_resolve_from_the_folder_given() {

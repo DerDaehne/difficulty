@@ -542,8 +542,8 @@ fn tests_r18() {
         "void check(int n) {\n    expect(n > 0)\n}\n",
         "R18",
         "2:5",
-        "`expect` is used in `check`, but works only inside a test",
-        "use assert(n > 0) in functions",
+        "`expect` does not exist, this check is called `assert`",
+        "assert(n > 0)",
     );
     bad(
         "test \"sum\" {\n}\n\ntest \"sum\" {\n}\n",
@@ -574,11 +574,11 @@ fn tests_r18() {
         "remove the { }",
     );
     bad(
-        "test \"x\" {\n    expect(1)\n}\n",
+        "test \"x\" {\n    assert(1)\n}\n",
         "R9",
         "2:12",
         "condition is int, not bool",
-        "compare explicitly: expect(1 != 0)",
+        "compare explicitly: assert(1 != 0)",
     );
     bad(
         "test \"x\" {\n    return 1\n}\n",
@@ -588,14 +588,14 @@ fn tests_r18() {
         "",
     );
     bad(
-        "test \"x\" {\n    expect(1, 2)\n}\n",
+        "test \"x\" {\n    assert(1, 2)\n}\n",
         "R8",
         "2:5",
-        "`expect` takes 1 argument, found 2",
+        "`assert` takes 1 argument, found 2",
         "",
     );
     // a test sees every declaration; `try` needs no error type there; `return` ends it
-    let ok = "enum E { Bad }\nint!E get() {\n    return 1\n}\n\ntest \"a\" {\n    int n = try get()\n    if n == 1 {\n        return\n    }\n    expect(n == 2)\n}\n\ntest \"b\" {\n    expect_panic(\"overflow\", () {\n        print(1)\n    })\n}\n";
+    let ok = "enum E { Bad }\nint!E get() {\n    return 1\n}\n\ntest \"a\" {\n    int n = try get()\n    if n == 1 {\n        return\n    }\n    assert(n == 2)\n}\n\ntest \"b\" {\n    assert_panic(\"overflow\", () {\n        print(1)\n    })\n}\n";
     assert_eq!(check_source(ok), vec![]);
     // inside a test a lost change is reported like in a function (R6)
     bad(
@@ -720,7 +720,7 @@ fn void_call_without_effect_r13() {
 
 #[test]
 fn void_call_with_effect_is_fine() {
-    let src = "use std.io\nstruct P {\n    int x\n}\nvoid P.inc(mut self) {\n    self.x += 1\n}\nvoid bump(mut int n) {\n    n += 1\n}\nvoid say(int n) {\n    print(n)\n}\nvoid via(int n) {\n    say(n)\n}\nvoid fail() {\n    assert(false)\n}\nvoid main() {\n    P p = P{x: 1}\n    int n = 1\n    p.inc()\n    bump(mut n)\n    via(n)\n    []int xs = []\n    xs.push(n)\n    print(xs)\n    io.eprint(\"x\")\n    print(p)\n}\n\ntest \"t\" {\n    expect(1 == 1)\n}\n";
+    let src = "use std.io\nstruct P {\n    int x\n}\nvoid P.inc(mut self) {\n    self.x += 1\n}\nvoid bump(mut int n) {\n    n += 1\n}\nvoid say(int n) {\n    print(n)\n}\nvoid via(int n) {\n    say(n)\n}\nvoid fail() {\n    assert(false)\n}\nvoid main() {\n    P p = P{x: 1}\n    int n = 1\n    p.inc()\n    bump(mut n)\n    via(n)\n    []int xs = []\n    xs.push(n)\n    print(xs)\n    io.eprint(\"x\")\n    print(p)\n}\n\ntest \"t\" {\n    assert(1 == 1)\n}\n";
     assert_eq!(check_source(src), vec![], "{src}");
 }
 
@@ -767,76 +767,76 @@ fn in_test(body: &str) -> String {
 }
 
 #[test]
-fn expect_panic_r18() {
+fn assert_panic_r18() {
     // valid: several calls, a plain literal, a named function, and `panics` is a name again
-    let ok = in_test("expect_panic(\"a\", () {\n    print(1)\n})\nexpect(true)\nexpect_panic(\"b\", noop)\nint panics = 1\nexpect(panics == 1)");
+    let ok = in_test("assert_panic(\"a\", () {\n    print(1)\n})\nassert(true)\nassert_panic(\"b\", noop)\nint panics = 1\nassert(panics == 1)");
     let ok = format!("{ok}\nvoid noop() {{\n    print(2)\n}}\n");
     assert_eq!(check_source(&ok), vec![], "{ok}");
     // outside a test: in a function and in a literal inside one
-    let src = in_main("expect_panic(\"x\", () {\n    print(1)\n})");
+    let src = in_main("assert_panic(\"x\", () {\n    print(1)\n})");
     bad(
         &src,
         "R18",
         "13:5",
-        "`expect_panic` is used in `main`, but works only inside a test",
+        "`assert_panic` is used in `main`, but works only inside a test",
         "in a program assert(cond) aborts",
     );
-    assert_eq!(ids(&src), ["R18.expect_panic_outside_test"]);
+    assert_eq!(ids(&src), ["R18.assert_panic_outside_test"]);
     // empty text, not a plain literal (a name, an interpolation, a concatenation)
-    let src = in_test("expect_panic(\"\", () {\n    print(1)\n})");
+    let src = in_test("assert_panic(\"\", () {\n    print(1)\n})");
     bad(
         &src,
         "R18",
         "13:18",
-        "the text for expect_panic is empty",
+        "the text for assert_panic is empty",
         "give the part of the panic message to look for",
     );
     assert_eq!(ids(&src), ["R18.panics_needs_text"]);
     for text in ["m", "\"a{1}\"", "\"a\" + \"b\""] {
         let src = in_test(&format!(
-            "str m = \"a\"\nexpect_panic({text}, () {{\n    print(m)\n}})"
+            "str m = \"a\"\nassert_panic({text}, () {{\n    print(m)\n}})"
         ));
         bad(
             &src,
             "R18",
             "14:18",
-            &format!("`{text}` is not a fixed string, but expect_panic needs its text written out"),
+            &format!("`{text}` is not a fixed string, but assert_panic needs its text written out"),
             "write the text in quotes, without {…}",
         );
-        assert_eq!(ids(&src), ["R18.expect_panic_text"], "{text}");
+        assert_eq!(ids(&src), ["R18.assert_panic_text"], "{text}");
     }
-    // the block: no parameters, no result; `try` needs a result type, a failing `expect` is no panic
+    // the block: no parameters, no result; `try` needs a result type
     for lit in ["int n {\n    print(n)\n}", "() {\n    return 1\n}"] {
-        let src = in_test(&format!("expect_panic(\"m\", {lit})"));
+        let src = in_test(&format!("assert_panic(\"m\", {lit})"));
         assert_eq!(check_source(&src).len(), 1, "{src}");
         assert_eq!(check_source(&src)[0].code, "R8", "{src}");
     }
-    let src = in_test("expect_panic(\"m\", () {\n    int n = try get()\n    print(n)\n})");
+    let src = in_test("assert_panic(\"m\", () {\n    int n = try get()\n    print(n)\n})");
     assert_eq!(ids(&src), ["R12.try_needs_result_fn"], "{src}");
     assert_eq!(
-        check_source(&in_test("expect_panic(\"m\", () {\n    expect(1 == 1)\n})")),
+        check_source(&in_test("assert_panic(\"m\", () {\n    assert(1 == 1)\n})")),
         vec![]
     );
     // count, predefined name, not a value
     bad(
-        &in_test("expect_panic(\"m\")"),
+        &in_test("assert_panic(\"m\")"),
         "R8",
         "13:5",
-        "`expect_panic` takes 2 arguments, found 1",
+        "`assert_panic` takes 2 arguments, found 1",
         "",
     );
     bad(
-        &in_test("int expect_panic = 1\nprint(expect_panic)"),
+        &in_test("int assert_panic = 1\nprint(assert_panic)"),
         "R4",
         "13:9",
-        "`expect_panic` is a predefined name",
+        "`assert_panic` is a predefined name",
         "choose another name",
     );
     bad(
-        &in_test("print(expect_panic)"),
+        &in_test("print(assert_panic)"),
         "R8",
         "13:11",
-        "`expect_panic` is a function; call it: expect_panic(…)",
+        "`assert_panic` is a function; call it: assert_panic(…)",
         "",
     );
 }
@@ -854,11 +854,11 @@ fn old_panics_head_r18() {
     assert_eq!(d.msg, "`panics` in the test head does not exist");
     assert_eq!(
         d.hint.as_deref(),
-        Some("expect_panic(\"integer overflow\", () { … })")
+        Some("assert_panic(\"integer overflow\", () { … })")
     );
     let fix = d.fix.as_ref().expect("a fix");
     assert_eq!((fix.offset as usize, fix.end as usize), (16, src.len() - 1));
-    let want = "test \"overflow\" {\n\texpect_panic(\"integer overflow\", () {\n\t\tint big = 9223372036854775807\n\t\tprint(big + 1)\n\t})\n}\n";
+    let want = "test \"overflow\" {\n\tassert_panic(\"integer overflow\", () {\n\t\tint big = 9223372036854775807\n\t\tprint(big + 1)\n\t})\n}\n";
     let (out, diags, n) = dif::fix_source("main.dif", src, false);
     assert_eq!((out.as_str(), n, diags.len()), (want, 1, 0));
     // a second run changes nothing
@@ -874,13 +874,13 @@ fn old_panics_head_r18() {
 fn old_panics_head_variants_r18() {
     // blank lines stay blank, a comment moves with its line; two old tests in one file
     let src = "test \"a\" panics \"x\" {\n\t// why\n\n\tprint(1)\n}\n\ntest \"b\" panics \"y\" {\n\tprint(2)\n}\n";
-    let want = "test \"a\" {\n\texpect_panic(\"x\", () {\n\t\t// why\n\n\t\tprint(1)\n\t})\n}\n\ntest \"b\" {\n\texpect_panic(\"y\", () {\n\t\tprint(2)\n\t})\n}\n";
+    let want = "test \"a\" {\n\tassert_panic(\"x\", () {\n\t\t// why\n\n\t\tprint(1)\n\t})\n}\n\ntest \"b\" {\n\tassert_panic(\"y\", () {\n\t\tprint(2)\n\t})\n}\n";
     let (out, diags, n) = dif::fix_source("main.dif", src, false);
     assert_eq!((out.as_str(), n, diags.len()), (want, 2, 0));
     // escapes in the text are copied as written
     let src = "test \"a\" panics \"q\\\"\\n\" {\n\tprint(1)\n}\n";
     let (out, _, _) = dif::fix_source("main.dif", src, false);
-    assert!(out.contains("expect_panic(\"q\\\"\\n\", () {"), "{out}");
+    assert!(out.contains("assert_panic(\"q\\\"\\n\", () {"), "{out}");
     // `try` in the body, a text that is not plain, an empty text: a note, no fix
     let bodies = [
         ("panics \"x\"", "\tint n = try get()\n\tprint(n)\n"),
@@ -914,7 +914,7 @@ fn old_panics_head_variants_r18() {
 fn old_panics_head_keeps_a_raw_string_r18() {
     // every line moves one level, the closing backtick too: the value stays the same
     let src = "test \"a\" panics \"x\" {\n\tprint(`\n\t\ta\n\t`)\n}\n";
-    let want = "test \"a\" {\n\texpect_panic(\"x\", () {\n\t\tprint(`\n\t\t\ta\n\t\t`)\n\t})\n}\n";
+    let want = "test \"a\" {\n\tassert_panic(\"x\", () {\n\t\tprint(`\n\t\t\ta\n\t\t`)\n\t})\n}\n";
     let (out, diags, n) = dif::fix_source("main.dif", src, false);
     assert_eq!((out.as_str(), n, diags.len()), (want, 1, 0));
 }

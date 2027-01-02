@@ -41,32 +41,32 @@ void!TxErr main() {
 }
 
 test "withdraw leaves the rest" {
-	expect((left_after("ada", 20) ?? -1) == 100)
+	assert((left_after("ada", 20) ?? -1) == 100)
 }
 
 test "unknown owner" {
-	expect(left_after("eve", 1) == err Empty)
-	expect(find("eve") == none)
+	assert(left_after("eve", 1) == err Empty)
+	assert(find("eve") == none)
 }
 
 test "overdraw reports the missing amount" {
 	switch left_after("ada", 150) {
-	case ok n: expect(n < 0)
-	case err e: expect(e == Insufficient(30))
+	case ok n: assert(n < 0)
+	case err e: assert(e == Insufficient(30))
 	}
 }
 
 test "frozen accounts" {
-	expect(left_after("bob", 1) == err Frozen)
+	assert(left_after("bob", 1) == err Frozen)
 }
 
 test "try gives the value" {
 	int n = try left_after("ada", 20)
-	expect(n == 100)
+	assert(n == 100)
 }
 
 test "division by zero" {
-	expect_panic("division by zero", () {
+	assert_panic("division by zero", () {
 		int zero = 0
 		print(1 / zero)
 	})

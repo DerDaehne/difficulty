@@ -34,6 +34,10 @@ you; what is left, the compiler reports with a hint.
 - **Change your code:** a function literal no longer names its return type, `int x: x + 1` is the only form. `dif fix` writes it
   for `int(int x) { return x + 1 }`. In `print(xs.map(f64(int x) { return 1 }))` nothing else tells the type: declare a
   variable first, `[]f64 a = xs.map(int x: 1)`.
+- **Change your code:** `assert` is the one way to check something, in a test as in the rest of the program. `expect` is now
+  `assert` and `expect_panic` is now `assert_panic`; `dif fix` writes it. A function that several tests share can check
+  with `assert`, too. A failed check in a test says `assertion failed: a + 2 == 5`, shows every value in full, and has the kind
+  `assert` in `dif test --json`; the test ends there, as before.
 - **Change your code:** `case Rect(height, width)` is an error where the enum says `Rect(f64 width, f64 height)`. It gave each name
   the other value without a word. A name that no other value of the variant has is free, as before.
 

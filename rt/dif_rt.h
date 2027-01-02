@@ -66,6 +66,7 @@ long syscall(long number, ...); // unistd.h hides it from strict C11
 #ifndef DIF_VALUE_SEP
 #define DIF_VALUE_SEP " = " // between an operand of `assert` and its value; the test build replaces it
 #endif
+// DIF_WHOLE_VALUES, set by the test build: a failed `assert` cuts no value.
 // What gets inlined. `dif build` inlines every function. `dif run` and `dif test` set DIF_QUICK_BUILD
 // for a quick start: the C compiler optimises each inlined copy again, so only the functions marked
 // DIF_HOT stay inline: the few lines of arithmetic, lengths, reference counts and of a step through a
@@ -108,7 +109,7 @@ long syscall(long number, ...); // unistd.h hides it from strict C11
 #endif
 #define DIF_HOT static inline
 
-DIF_STATE int dif_in_block; // set in the process of an `expect_panic` block; the DIF_PANIC_EXIT of the test build reads it
+DIF_STATE int dif_in_block; // set in the process of an `assert_panic` block; the DIF_PANIC_EXIT of the test build reads it
 
 // ---------------------------------------------------------------------------------------
 // 1. Aborts and allocation
@@ -609,15 +610,20 @@ DIF_COLD(void, dif_eput_cut, (const dif_ty *t, const void *v)) {
     if (end < b.n) fputs("\xe2\x80\xa6", stderr);
 }
 // Only programs call it: `static` leaves it out of all others.
-static __attribute__((noinline, cold, unused)) _Noreturn void dif_assert_fail(const char *cond, int l, int c, int n,
+static __attribute__((noinline, cold, unused)) _Noreturn void dif_assert_fail(const char *msg, int l, int c, int n,
                                                                               const dif_operand *o) {
-    char m[512];
-    snprintf(m, sizeof m, "assertion failed: %s", cond);
-    dif_panic_line(m, l, c);
+    dif_panic_line(msg, l, c);
     for (int i = 0; i < n; i++) {
         if (!dif_is_shown(o, i)) continue;
         fprintf(stderr, "    %s" DIF_VALUE_SEP, o[i].text);
+#ifdef DIF_WHOLE_VALUES // a test: what differs may stand at the end
+        dif_buf b = dif_buf_new();
+        o[i].ty->put(o[i].ty, &b, o[i].v);
+        fwrite(b.p, 1, (size_t)b.n, stderr);
+        dif_buf_free(&b);
+#else
         dif_eput_cut(o[i].ty, o[i].v);
+#endif
         fputc('\n', stderr);
     }
     DIF_PANIC_EXIT();

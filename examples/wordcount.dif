@@ -51,12 +51,12 @@ void!io.IoErr main() {
 }
 
 test "words are ASCII letters in lower case" {
-	expect(words_of("The cat, THE hat! 42 Ünï") == ["the", "cat", "the", "hat", "n"])
-	expect(words_of("").is_empty())
+	assert(words_of("The cat, THE hat! 42 Ünï") == ["the", "cat", "the", "hat", "n"])
+	assert(words_of("").is_empty())
 }
 
 test "top orders by count, then by word" {
 	map[str]int counts = {"b": 2, "a": 2, "c": 5, "d": 1}
-	expect(top(counts, 3) == ["c 5", "a 2", "b 2"])
-	expect(top(counts, 10).len() == 4)
+	assert(top(counts, 3) == ["c 5", "a 2", "b 2"])
+	assert(top(counts, 10).len() == 4)
 }

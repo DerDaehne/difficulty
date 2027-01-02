@@ -81,7 +81,7 @@ impl<'a> Emitter<'a> {
     }
 
     pub(super) fn assert(&mut self, e: &'a Expr, a: &'a Expr) -> String {
-        let text = super::c_string(self.text_of(a).as_bytes());
+        let text = super::c_string(format!("assertion failed: {}", self.text_of(a)).as_bytes());
         let at = self.place(e.pos);
         self.checked(a, |operands, n| {
             format!("dif_assert_fail({text}, {at}, {n}, {operands});")

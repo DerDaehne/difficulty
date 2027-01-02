@@ -1679,7 +1679,7 @@ fn all_programs() -> Vec<(String, HashMap<String, String>)> {
     all
 }
 
-/// The C of the program and that of its tests; a failing `expect` prints its condition as it is
+/// The C of the program and that of its tests; a failing `assert` prints its condition as it is
 /// written, so that text is left out.
 fn codes(files: &HashMap<String, String>) -> [Option<String>; 2] {
     let start = Start::single("main.dif", files["main.dif"].as_bytes());
@@ -1692,7 +1692,7 @@ fn codes(files: &HashMap<String, String>) -> [Option<String>; 2] {
 }
 
 fn without_operand_texts(c: &str) -> String {
-    let line = |line: &str| match line.contains("dif_expect_fail(") {
+    let line = |line: &str| match line.contains("dif_assert_fail(") {
         // a text between escaped quotes stays and is compared, too
         true => line.split('"').step_by(2).collect(),
         false => line.to_string(),

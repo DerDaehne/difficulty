@@ -487,7 +487,7 @@ fn main_of_a_module_is_an_ordinary_function() {
 #[test]
 fn test_runs_a_module_whose_main_would_not_start_a_program() {
     for main_fn in [
-        "int main(int n) {\n\treturn n\n}\n\ntest \"m\" {\n\texpect(main(1) == 1)\n}\n",
+        "int main(int n) {\n\treturn n\n}\n\ntest \"m\" {\n\tassert(main(1) == 1)\n}\n",
         "void main(int n) {\n\tprint(n)\n}\n\ntest \"m\" {\n\tmain(1)\n}\n",
     ] {
         let (out, err, code) = dif(&[("geo.dif", main_fn)], &["test", "."]);
@@ -538,7 +538,7 @@ fn a_panic_in_a_module_names_its_file() {
 
 #[test]
 fn a_test_that_aborts_in_a_module_names_its_file_and_offset() {
-    let main = "use net.geo\n\ntest \"over\" {\n\texpect(geo.at(2) == 1)\n}\n\ntest \"own\" {\n\tint z = 0\n\texpect(1 / z == 1)\n}\n";
+    let main = "use net.geo\n\ntest \"over\" {\n\tassert(geo.at(2) == 1)\n}\n\ntest \"own\" {\n\tint z = 0\n\tassert(1 / z == 1)\n}\n";
     let files = [("main.dif", main), ("net/geo.dif", FAILING)];
     let (out, _, code) = dif(&files, &["test", "main.dif"]);
     assert!(out.contains("\n    net/geo.dif:3:11: panic: "), "{out}");
@@ -555,8 +555,8 @@ fn a_test_that_aborts_in_a_module_names_its_file_and_offset() {
 /// reads the same from every file.
 #[test]
 fn a_folder_run_runs_the_tests_of_each_file_once() {
-    let main = "use net.geo\n\ntest \"main\" {\n\texpect(geo.at(0) == 1)\n}\n";
-    let geo = format!("{FAILING}\ntest \"geo\" {{\n\texpect(at(0) == 1)\n}}\n");
+    let main = "use net.geo\n\ntest \"main\" {\n\tassert(geo.at(0) == 1)\n}\n";
+    let geo = format!("{FAILING}\ntest \"geo\" {{\n\tassert(at(0) == 1)\n}}\n");
     let (out, err, code) = dif(
         &[("main.dif", main), ("net/geo.dif", &geo)],
         &["test", ".", "--all"],
@@ -1046,7 +1046,7 @@ void run{n}() {
 
 test "types of {n}" {
 	{q}P p = {q}P{x: 1}
-	expect(p == {q}mk(1))
+	assert(p == {q}mk(1))
 }
 
 "#;

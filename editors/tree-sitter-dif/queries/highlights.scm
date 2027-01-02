@@ -107,7 +107,7 @@
 	(#match? @function.method "^[a-z_]"))
 
 ((call_expression function: (identifier) @function.builtin)
-	(#match? @function.builtin "^(print|range|repeat|expect|expect_panic|assert)$"))
+	(#match? @function.builtin "^(print|range|repeat|assert|assert_panic)$"))
 
 ; a conversion: `int(x)`
 ((call_expression function: (identifier) @type.builtin)

@@ -11,14 +11,7 @@ const TYPES: &[&str] = &[
     "int", "i8", "i16", "i32", "u8", "u16", "u32", "u64", "f32", "f64", "bool", "str", "rune",
     "map",
 ];
-const BUILTINS: &[&str] = &[
-    "print",
-    "range",
-    "repeat",
-    "expect",
-    "expect_panic",
-    "assert",
-];
+const BUILTINS: &[&str] = &["print", "range", "repeat", "assert", "assert_panic"];
 /// A word only in a `use` line (spec §1.5).
 const CONTEXT_KEYWORDS: &[&str] = &["as"];
 

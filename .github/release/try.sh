@@ -10,7 +10,7 @@ cat > hello.dif <<'DIF'
 void main(): print("Hello from difficulty")
 
 test "sum" {
-	expect(1 + 1 == 2)
+	assert(1 + 1 == 2)
 }
 DIF
 dif check hello.dif

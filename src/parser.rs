@@ -4991,7 +4991,7 @@ impl<'a> Parser<'a> {
     }
 
     /// `test "name" { … }` (R18). The old head `panics "text"` is read as a whole and reported
-    /// once, with the rewrite to `expect_panic` when that is mechanical.
+    /// once, with the rewrite to `assert_panic` when that is mechanical.
     fn test_decl(&mut self) -> Option<TestDecl> {
         let pos = self.pos();
         self.bump(); // test
@@ -5063,12 +5063,12 @@ impl<'a> Parser<'a> {
 
     /// `R18.panics_head` at `panics`. With the `body` just read, it carries the fix that
     /// replaces everything from `panics` to the closing brace: `{`, the body one level deeper
-    /// inside `expect_panic`, `}`. No fix when the body has a `try` (the block would need a
+    /// inside `assert_panic`, `}`. No fix when the body has a `try` (the block would need a
     /// result type) or does not start and end on lines of its own.
     fn panics_diag(&self, at: Pos, text: &str, body: Option<&Block>) -> Diag {
         let msg = "`panics` in the test head does not exist";
         let d =
-            Diag::new("R18.panics_head", at, msg).hint(format!("expect_panic({text}, () {{ … }})"));
+            Diag::new("R18.panics_head", at, msg).hint(format!("assert_panic({text}, () {{ … }})"));
         let Some(body) = body else { return d };
         let (open, close) = (body.pos.offset, self.last_end);
         let inner = self.text(open + 1, close.saturating_sub(1));
@@ -5078,7 +5078,7 @@ impl<'a> Parser<'a> {
         if has_try || !closed || !inner.starts_with('\n') || !inner.ends_with('\n') {
             return d;
         }
-        let mut to = format!("{{\n\texpect_panic({text}, () {{\n");
+        let mut to = format!("{{\n\tassert_panic({text}, () {{\n");
         for l in inner[1..].split_inclusive('\n') {
             if !l.trim().is_empty() {
                 to.push('\t');

@@ -499,11 +499,17 @@ fn run_test(exe: &Path, k: usize, u: &Unit) -> Outcome {
                     Some(f) => offset(&read(f), l, c),
                     None => offset(&u.src, l, c),
                 };
+                let is_check = msg.starts_with("assertion failed: ");
+                let (kind, message) = if is_check {
+                    ("assert", msg)
+                } else {
+                    ("panic", format!("panic: {msg}"))
+                };
                 Err(Failure {
-                    kind: "panic",
+                    kind,
                     place: Some((l, c, at)),
                     elsewhere,
-                    message: format!("panic: {msg}"),
+                    message,
                     values: shown_values(&stderr),
                     output,
                 })
@@ -541,7 +547,11 @@ fn crash_kind(kind: &'static str, message: String, output: &str) -> Failure {
 fn shown_values(stderr: &str) -> Vec<(String, String)> {
     let lines: Vec<&str> = stderr.lines().collect();
     let after = lines.iter().rposition(|l| l.starts_with("panic: "));
-    (lines[after.map_or(lines.len(), |k| k + 1)..].iter())
+    values_in(&lines[after.map_or(lines.len(), |k| k + 1)..])
+}
+
+fn values_in(lines: &[&str]) -> Vec<(String, String)> {
+    (lines.iter())
         .filter_map(|l| l.strip_prefix("    ")?.rsplit_once('\u{1f}'))
         .map(|(text, value)| (text.to_string(), value.to_string()))
         .collect()
@@ -594,42 +604,23 @@ fn record(rec: &str, output: &str) -> Failure {
     let f: Vec<&str> = rec.split('\t').collect();
     let num = |i: usize| f.get(i).and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
     let payload = |i: usize| f.get(i).map(|s| unescape(s)).unwrap_or_default();
-    let kind = match f[0] {
-        "try" => "try",
-        "panics" => "panics",
-        _ => "expect",
-    };
     let place = (num(1), num(2), num(3));
-    let (message, values) = if kind == "try" {
-        (format!("try failed: {}", payload(4)), Vec::new())
-    } else if kind == "panics" {
-        let want = payload(4);
-        let message = match f.get(5) {
-            Some(got) => format!(
-                "expected a panic containing \"{want}\", got \"{}\"",
-                unescape(got)
-            ),
-            None => format!("expected a panic containing \"{want}\", but the block finished"),
-        };
-        (message, Vec::new())
+    let (kind, message) = if f[0] == "try" {
+        ("try", format!("try failed: {}", payload(4)))
     } else {
-        let values = (f.iter().skip(5).collect::<Vec<_>>())
-            .chunks(2)
-            .map(|p| {
-                (
-                    unescape(p[0]),
-                    p.get(1).map(|v| unescape(v)).unwrap_or_default(),
-                )
-            })
-            .collect();
-        (format!("expect failed: {}", payload(4)), values)
+        let want = format!("expected a panic containing \"{}\"", payload(4));
+        let message = match f.get(5) {
+            Some(got) => format!("{want}, got \"{}\"", unescape(got)),
+            None => format!("{want}, but the block finished"),
+        };
+        ("panics", message)
     };
     Failure {
         kind,
         place: Some(place),
         elsewhere: None,
         message,
-        values,
+        values: values_in(&payload(6).lines().collect::<Vec<_>>()),
         output: output.into(),
     }
 }

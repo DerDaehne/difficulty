@@ -110,9 +110,9 @@ void main() {
 
 test "load and save" {
 	[]Task tasks = [Task{title: "milk", done: true}, Task{title: "tax"}]
-	expect(render(tasks) == "[x] milk\n[ ] tax")
-	expect((parse(render(tasks)) ?? []) == tasks)
-	expect(parse("broken") == err BadLine(1))
+	assert(render(tasks) == "[x] milk\n[ ] tax")
+	assert((parse(render(tasks)) ?? []) == tasks)
+	assert(parse("broken") == err BadLine(1))
 }
 
 test "add and tick off" {
@@ -120,13 +120,13 @@ test "add and tick off" {
 	update(mut app, Draft("  buy milk "))
 	update(mut app, Add)
 	update(mut app, Toggle(0))
-	expect(app.tasks == [Task{title: "buy milk", done: true}])
-	expect(app.draft == "")
-	expect((io.read_file(FILE) ?? "") == "[x] buy milk")
+	assert(app.tasks == [Task{title: "buy milk", done: true}])
+	assert(app.draft == "")
+	assert((io.read_file(FILE) ?? "") == "[x] buy milk")
 }
 
 test "empty input" {
 	App app = App{}
 	update(mut app, Add)
-	expect(app.tasks.len() == 0)
+	assert(app.tasks.len() == 0)
 }

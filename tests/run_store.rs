@@ -505,7 +505,7 @@ fn the_other_commands_do_not_use_the_store() {
     let dir = Dir::new();
     dir.file(
         "main.dif",
-        &format!("{HELLO}\ntest \"t\" {{\n\texpect(true)\n}}\n"),
+        &format!("{HELLO}\ntest \"t\" {{\n\tassert(true)\n}}\n"),
     );
     let others: [&[&str]; 5] = [
         &["build", "main.dif", "-o", "out"],

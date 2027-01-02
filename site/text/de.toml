@@ -173,7 +173,7 @@ p11 = 'Tippe <code>move -3</code> und sieh dir die Batterie an. Rückwärts läd
 [tutorial.tests]
 title = '5. Rob bekommt Tests'
 p1 = 'Ein <code>test</code> steht in derselben Datei wie der Code. <code>dif test</code> startet ihn, <code>dif run</code> und <code>dif build</code> lassen ihn weg. Mit <code>--all</code> siehst du auch die Tests, die bestehen.'
-p2 = 'Jeder Test macht sich einen eigenen Roboter. <code>expect</code> nimmt eine Bedingung. Der erste Test vergleicht zwei ganze Roboter. So fällt ihm auch eine Änderung auf, die niemand wollte.'
+p2 = 'Jeder Test macht sich einen eigenen Roboter. <code>assert</code> nimmt eine Bedingung. Der erste Test vergleicht zwei ganze Roboter. So fällt ihm auch eine Änderung auf, die niemand wollte.'
 p3 = 'Ein Fehler ist ein Wert, darum kann ein Test ihn vergleichen: <code>rob.move(3) == err LowBattery(3, 2)</code>. Wo etwas gelingen soll, steht <code>try</code>. Kommt dort ein Fehler, schlägt der Test fehl.'
 p4 = 'Die Zeile mit <code>cost</code> behebt das Rückwärtslaufen. <code>steps.abs()</code> ist die Zahl der Schritte ohne Vorzeichen.'
 heading1 = 'Was dir ein Test sagt, der fehlschlägt'

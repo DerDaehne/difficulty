@@ -114,7 +114,7 @@ fn test_a_generic_function_rejects_what_is_no_function() {
 #[test]
 fn test_expect_panic_rejects_what_is_no_function() {
     let test = |arg: &str| {
-        let src = format!("void f() {{\n}}\n\ntest \"t\" {{\n\texpect_panic(\"x\", {arg})\n}}\n");
+        let src = format!("void f() {{\n}}\n\ntest \"t\" {{\n\tassert_panic(\"x\", {arg})\n}}\n");
         let msgs = check_source(&src).into_iter().map(|d| d.msg);
         msgs.collect::<Vec<_>>()
     };

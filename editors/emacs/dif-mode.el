@@ -24,7 +24,7 @@
 (defconst dif-types
   '("int" "i8" "i16" "i32" "u8" "u16" "u32" "u64" "f32" "f64" "bool" "str" "rune" "map"))
 
-(defconst dif-builtins '("print" "range" "repeat" "expect" "expect_panic" "assert"))
+(defconst dif-builtins '("print" "range" "repeat" "assert" "assert_panic"))
 
 (defgroup dif nil
   "Editing difficulty source files."

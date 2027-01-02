@@ -49,11 +49,11 @@ fn whole_rt() -> String {
     RT_INCLUDES.into_iter().fold(RT.to_string(), put)
 }
 
-/// Test build: inside the block of an `expect_panic` a panic ends the process by SIGUSR1, which
+/// Test build: inside the block of an `assert_panic` a panic ends the process by SIGUSR1, which
 /// the parent reads as "the block panicked". Exit code 2 and the text on stderr can be written by
 /// the program (`os.exit`, `io.eprint`), a death by signal cannot: v0 has no way to send one.
 // ponytail: forgeable once the language can signal or exec; then a pipe with a random token.
-const PANIC_SIGNAL: &str = "#define DIF_PANIC_EXIT() do { if (dif_in_block) { signal(SIGUSR1, SIG_DFL); kill(getpid(), SIGUSR1); } _Exit(2); } while (0)\n#define DIF_VALUE_SEP \"\\x1f\"\n";
+const PANIC_SIGNAL: &str = "#define DIF_PANIC_EXIT() do { if (dif_in_block) { signal(SIGUSR1, SIG_DFL); kill(getpid(), SIGUSR1); } _Exit(2); } while (0)\n#define DIF_VALUE_SEP \"\\x1f\"\n#define DIF_WHOLE_VALUES\n";
 
 /// Where the program called the function of the standard library that runs; weak, because every
 /// part of a program has it.
@@ -105,7 +105,7 @@ fn hidden(f: &Func) -> bool {
     f.name.contains('$') || f.recv.as_ref().is_some_and(|r| r.name.contains('$'))
 }
 
-/// A literal needs no line in the failure report of `expect` and `assert` (R18).
+/// A literal needs no line in the failure report of `assert` (R18).
 fn is_literal(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::Int(..)
@@ -177,25 +177,7 @@ static _Noreturn void dif_try_fail(int line, int col, int64_t off, dif_str msg) 
     dif_esc(&b, msg.p, msg.n);
     dif_fail(&b);
 }
-static _Noreturn void dif_expect_fail(int line, int col, int64_t off, const char *cond, int n,
-                                      const dif_operand *operands) {
-    dif_buf b = dif_buf_new();
-    dif_fail_head(&b, "expect", line, col, off);
-    dif_esc(&b, cond, (int64_t)strlen(cond));
-    for (int i = 0; i < n; i++) {
-        if (!dif_is_shown(operands, i)) continue;
-        const dif_operand *o = &operands[i];
-        dif_buf value = dif_buf_new();
-        o->ty->put(o->ty, &value, o->v);
-        dif_put(&b, "\t", 1);
-        dif_esc(&b, o->text, (int64_t)strlen(o->text));
-        dif_put(&b, "\t", 1);
-        dif_esc(&b, value.p, value.n);
-        dif_buf_free(&value);
-    }
-    dif_fail(&b);
-}
-// `expect_panic(text, f)`: `f` runs in a child process, as `dif_panic` ends the process and a
+// `assert_panic(text, f)`: `f` runs in a child process, as `dif_panic` ends the process and a
 // jump out of `f` would leave counts and temporaries behind. The child's stderr is a pipe and
 // a panic of the child ends it with SIGUSR1 (see PANIC_SIGNAL); the child ends with `_Exit`, so a
 // sanitizer checks the leaks of this process only.
@@ -205,7 +187,7 @@ static bool dif_has_text(const char *p, int64_t n, const char *t, int64_t m) {
     }
     return false;
 }
-static void dif_expect_panic(int line, int col, int64_t off, const char *text, int64_t tn,
+static void dif_assert_panic(int line, int col, int64_t off, const char *text, int64_t tn,
                              void (*fn)(void *), void *env) {
     fflush(stdout);
     fflush(stderr);
@@ -215,7 +197,7 @@ static void dif_expect_panic(int line, int col, int64_t off, const char *text, i
 #endif
     pid_t pid = pipe(fd) == 0 ? fork() : -1;
     if (pid < 0) {
-        fputs("cannot start the block of expect_panic\n", stderr);
+        fputs("cannot start the block of assert_panic\n", stderr);
         DIF_EXIT(1);
     }
     if (pid == 0) {
@@ -257,18 +239,19 @@ static void dif_expect_panic(int line, int col, int64_t off, const char *text, i
     }
     int code = panicked ? 0 : WEXITSTATUS(st);
     const char *msg = NULL; // the last line `panic: …` without its position; only a panic has one
-    int64_t mn = 0;
+    int64_t mn = 0, after = 0; // after: where the values of a failed `assert` start
     for (int64_t i = 0; panicked && i < b.n;) {
         int64_t j = i;
         while (j < b.n && b.p[j] != '\n') j++;
         if (j - i >= 7 && memcmp(b.p + i, "panic: ", 7) == 0) {
             msg = b.p + i + 7;
             mn = j - i - 7;
+            after = j + 1;
         }
         i = j + 1;
     }
     if (panicked && !msg) code = 2; // the panic line does not start a line of its own
-    if (code != 0) { // a failed `expect`, `os.exit`, …: passed on
+    if (code != 0) { // a failed `try`, `os.exit`, …: passed on
         fwrite(b.p, 1, (size_t)b.n, stderr);
         DIF_EXIT(code);
     }
@@ -290,6 +273,8 @@ static void dif_expect_panic(int line, int col, int64_t off, const char *text, i
     if (msg) {
         dif_put(&r, "\t", 1);
         dif_esc(&r, msg, mn);
+        if (after < b.n) dif_put(&r, "\t", 1);
+        dif_esc(&r, b.p + after, b.n - after);
     }
     dif_fail(&r);
 }
@@ -406,7 +391,7 @@ fn emitter<'a>(unit: &Unit<'a>) -> Emitter<'a> {
     }
 }
 
-/// An operand of an `assert` or `expect` condition that a failure shows. `id` numbers its C
+/// An operand of an `assert` condition that a failure shows. `id` numbers its C
 /// variables; `skippable`: `&&` or `||` can decide without it.
 struct Operand {
     id: usize,
@@ -2775,9 +2760,9 @@ impl<'a> Emitter<'a> {
         )
     }
 
-    /// `expect_panic("text", f)` (R18): the block runs in a child process (`dif_expect_panic`
+    /// `assert_panic("text", f)` (R18): the block runs in a child process (`dif_assert_panic`
     /// in `TEST_RUNTIME`); the value `f` is released here like any argument.
-    fn expect_panic(&mut self, e: &'a Expr, args: &'a [Expr]) -> String {
+    fn assert_panic(&mut self, e: &'a Expr, args: &'a [Expr]) -> String {
         let id = self.uid;
         self.uid += 1;
         let ExprKind::Str(segs) = &args[0].kind else {
@@ -2793,23 +2778,14 @@ impl<'a> Emitter<'a> {
         let (ct, f) = (self.c_ty(fty), self.expr(&args[1]));
         let drop = self.drop_e(fty, &format!("xf{id}"));
         format!(
-            "({{ {ct} xf{id} = {f}; dif_expect_panic({}, {}, {}, xf{id}.fn, xf{id}.env); {drop}; }})",
+            "({{ {ct} xf{id} = {f}; dif_assert_panic({}, {}, {}, xf{id}.fn, xf{id}.env); {drop}; }})",
             self.test_place(e.pos),
             c_string(text.as_bytes()),
             text.len()
         )
     }
 
-    /// `expect(cond)` (R18).
-    fn expect(&mut self, e: &'a Expr, cond: &'a Expr) -> String {
-        let text = c_string(self.text_of(cond).as_bytes());
-        let at = self.test_place(e.pos);
-        self.checked(cond, |operands, n| {
-            format!("dif_expect_fail({at}, {text}, {n}, {operands});")
-        })
-    }
-
-    /// The condition of `assert` and `expect`, read as a tree: every operand that is not a
+    /// The condition of `assert`, read as a tree: every operand that is not a
     /// literal is evaluated once into a variable. `fail` writes the C call for a condition that
     /// is false, from the array of the operands and its length.
     fn checked(&mut self, cond: &'a Expr, fail: impl Fn(&str, usize) -> String) -> String {
@@ -3348,9 +3324,8 @@ impl<'a> Emitter<'a> {
             ExprKind::Ident(name) if name == "assert" => self.assert(e, &args[0]),
             ExprKind::Ident(name) if name == "repeat" => self.repeat(e, args),
             ExprKind::Ident(name) if name == "range" => self.range(args),
-            ExprKind::Ident(name) if name == "expect" && self.in_test => self.expect(e, &args[0]),
-            ExprKind::Ident(name) if name == "expect_panic" && self.in_test => {
-                self.expect_panic(e, args)
+            ExprKind::Ident(name) if name == "assert_panic" && self.in_test => {
+                self.assert_panic(e, args)
             }
             ExprKind::Ident(_) | ExprKind::TypeApp(..)
                 if self.info.callees.contains_key(&(e.pos.offset, e.end)) =>

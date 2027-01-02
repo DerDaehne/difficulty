@@ -52,6 +52,6 @@ void main() {
 
 test "every operand of a chain is compared" {
 	int n = 3
-	expect(1 <= n <= 4)
-	expect("a" < word("a") < "b")
+	assert(1 <= n <= 4)
+	assert("a" < word("a") < "b")
 }

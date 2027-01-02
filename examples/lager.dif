@@ -49,5 +49,5 @@ void main() {
 }
 
 test "sums per name" {
-	expect(try totals(["a 1", "b 5", "a 2"]) == [Item{name: "b", amount: 5}, Item{name: "a", amount: 3}])
+	assert(try totals(["a 1", "b 5", "a 2"]) == [Item{name: "b", amount: 5}, Item{name: "a", amount: 3}])
 }

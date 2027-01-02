@@ -90,5 +90,5 @@ void main() {
 }
 
 test "short" {
-	expect(true)
+	assert(true)
 }

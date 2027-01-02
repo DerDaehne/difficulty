@@ -201,42 +201,42 @@ void!io.IoErr main() {
 test "a move costs one charge per step" {
 	Robot rob = Robot{name: "Rob"}
 	try rob.move(3)
-	expect(rob == Robot{name: "Rob", battery: 7, x: 3})
+	assert(rob == Robot{name: "Rob", battery: 7, x: 3})
 }
 
 test "walking back costs battery too" {
 	Robot rob = Robot{name: "Rob", battery: 5}
 	try rob.move(-2)
-	expect(rob.battery == 3)
+	assert(rob.battery == 3)
 }
 
 test "a move that is too far changes nothing" {
 	Robot rob = Robot{name: "Rob", battery: 2}
-	expect(rob.move(3) == err LowBattery(3, 2))
-	expect(rob.x == 0)
+	assert(rob.move(3) == err LowBattery(3, 2))
+	assert(rob.x == 0)
 }
 
 test "typed words become commands" {
-	expect(try parse("move 3") == Move(3))
-	expect(try parse("say good morning") == Say("good morning"))
-	expect(parse("move far") == err NotANumber("far"))
+	assert(try parse("move 3") == Move(3))
+	assert(try parse("say good morning") == Say("good morning"))
+	assert(parse("move far") == err NotANumber("far"))
 }
 
 test "an answer is read without control characters" {
-	expect(try read_answer(ANSWER) == "A robot has as many legs as you build.")
-	expect(plain("red\u{1b}[31m\nend") == "red[31m\nend")
+	assert(try read_answer(ANSWER) == "A robot has as many legs as you build.")
+	assert(plain("red\u{1b}[31m\nend") == "red[31m\nend")
 }
 
 test "an answer in another form is trouble" {
-	expect(read_answer("<html>") == err UnclearAnswer)
-	expect(read_answer("\{\"choices\": []\}") == err UnclearAnswer)
+	assert(read_answer("<html>") == err UnclearAnswer)
+	assert(read_answer("\{\"choices\": []\}") == err UnclearAnswer)
 }
 
 test "a value cannot add an option for curl" {
-	expect(option("data", "why\"\nurl = \"there").lines().len() == 1)
+	assert(option("data", "why\"\nurl = \"there").lines().len() == 1)
 }
 
 test "a refused key has its own excuse" {
 	process.Output output = process.Output{stdout: "", stderr: "curl: (22) The requested URL returned error: 401"}
-	expect(curl_trouble(Failed("curl", 22, output)) == WrongKey)
+	assert(curl_trouble(Failed("curl", 22, output)) == WrongKey)
 }

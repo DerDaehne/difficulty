@@ -276,18 +276,18 @@ the value of each part when it fails. Tests that pass are only counted (`--all` 
 int add(int a, int b): a + b
 
 test "addition" {
-	expect(add(2, 3) == 5)
+	assert(add(2, 3) == 5)
 }
 
 test "wrong sum" {
 	int a = 2
-	expect(a + 2 == 5)
+	assert(a + 2 == 5)
 }
 ```
 
 ```
 FAIL main.dif:7 test "wrong sum"
-    main.dif:9:2: expect failed: a + 2 == 5
+    main.dif:9:2: assertion failed: a + 2 == 5
         a + 2 = 4
 test result: 1 passed, 1 failed
 ```

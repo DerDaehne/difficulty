@@ -116,7 +116,7 @@ fn pub_inside_a_block_or_a_header_is_reported_at_each_statement() {
 fn pub_before_something_at_top_level_that_is_no_target_is_reported_once() {
     for rest in [
         "use std.os\n\nvoid main() {\n\tprint(os.args().len())\n}\n",
-        "test \"a\" {\n\texpect(true)\n}\n",
+        "test \"a\" {\n\tassert(true)\n}\n",
     ] {
         misplaced(&format!("pub {rest}"), TARGET, &[(1, 1)], rest);
     }
@@ -229,7 +229,7 @@ fn a_pub_declaration_behind_a_missing_brace_keeps_its_pub() {
         "enum S {\n\tA\n\n",
         "void h() {\n\tint i = 1\n\tswitch i {\n\tcase 0:\n\t\tprint(1)\n\n",
         "struct P {\n\tint x\n}\n\nvoid P.m() {\n\tprint(self.x)\n\n",
-        "test \"a\" {\n\texpect(true)\n\n",
+        "test \"a\" {\n\tassert(true)\n\n",
         "void h() {\n\tvoid() f = () {\n\t\tprint(1)\n\n",
         "void a() {\n}\n}\n\nvoid h() {\n\n",
     ] {

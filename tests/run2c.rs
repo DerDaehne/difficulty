@@ -1039,7 +1039,7 @@ fn a_passing_assert_formats_nothing() {
     let src = "void main() {\n    []int xs = [1]\n    assert(xs == [1] && xs.len() == 1)\n}\n";
     let c = dif::compile("main.dif", src.as_bytes()).unwrap();
     let failing = (c.lines())
-        .find(|l| l.contains("dif_assert_fail(\"xs == [1]"))
+        .find(|l| l.contains("dif_assert_fail(\"assertion failed: xs == [1]"))
         .unwrap();
     let cold = "static __attribute__((noinline, cold, unused)) _Noreturn void dfail";
     assert!(failing.starts_with(cold), "{failing}");

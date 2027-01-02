@@ -93,4 +93,4 @@ void main() {
 	}
 }
 
-test "short" { expect(true) }
+test "short" { assert(true) }

@@ -67,11 +67,11 @@ void!AgeErr main() {
 
 test "first" {
 	int n = try check_age(3)
-	expect(n == 3)
-	expect(half(4) == some 2 && n > 0)
+	assert(n == 3)
+	assert(half(4) == some 2 && n > 0)
 }
 
 test "boom" {
 	int big = 9223372036854775807
-	expect_panic("integer overflow", (): print(big + 1))
+	assert_panic("integer overflow", (): print(big + 1))
 }

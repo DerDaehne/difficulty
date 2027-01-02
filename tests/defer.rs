@@ -139,16 +139,16 @@ fn a_test_runs_its_defers_unless_it_fails() {
     let src = "int!str fail() { return err(\"no\") }
 
 test \"passes\" {
-	defer expect(1 + 1 == 2)
+	defer assert(1 + 1 == 2)
 	void() f = () { defer print(\"in the literal\") }
 	f()
 	defer print(\"passes ends\")
 	print(\"body\")
 }
 
-test \"expect fails\" {
+test \"assert fails\" {
 	defer print(\"never shown\")
-	expect(1 + 1 == 3)
+	assert(1 + 1 == 3)
 }
 
 test \"try fails\" {
@@ -157,16 +157,16 @@ test \"try fails\" {
 	print(n)
 }
 
-test \"deferred expect fails\" {
+test \"deferred assert fails\" {
 	int n = 1
-	defer expect(n == 2)
+	defer assert(n == 2)
 	n = 2
 	print(n)
 }
 
 test \"abort in a block\" {
 	defer print(\"after the block\")
-	expect_panic(\"index\", () {
+	assert_panic(\"index\", () {
 		defer print(\"never shown\")
 		[]int xs = []
 		print(xs[0])
@@ -174,7 +174,7 @@ test \"abort in a block\" {
 }
 
 test \"shows it all\" {
-	defer expect(false)
+	defer assert(false)
 	defer print(\"deferred output\")
 }
 ";
@@ -190,10 +190,10 @@ test \"shows it all\" {
         "{out}"
     );
     for want in [
-        "main.dif:13:2: expect failed: 1 + 1 == 3",
+        "main.dif:13:2: assertion failed: 1 + 1 == 3",
         "main.dif:18:10: try failed: no",
-        "main.dif:24:8: expect failed: n == 2",
-        "main.dif:39:8: expect failed: false\n    output:\n        deferred output",
+        "main.dif:24:8: assertion failed: n == 2",
+        "main.dif:39:8: assertion failed: false\n    output:\n        deferred output",
         "2 passed, 4 failed",
     ] {
         assert!(out.contains(want), "{want}\n---\n{out}");
@@ -461,7 +461,7 @@ fn a_deferred_change_that_no_way_out_reads_is_lost_at_its_line() {
 
 #[test]
 fn a_test_reports_a_lost_deferred_change() {
-    let src = "test \"t\" {\n\t[]int xs = []\n\tdefer xs.push(1)\n\texpect(xs.is_empty())\n}\n";
+    let src = "test \"t\" {\n\t[]int xs = []\n\tdefer xs.push(1)\n\tassert(xs.is_empty())\n}\n";
     let found: Vec<_> = (dif::check_source(src).iter())
         .map(|d| (d.id, d.pos.line, d.pos.col))
         .collect();

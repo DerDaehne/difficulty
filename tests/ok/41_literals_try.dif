@@ -43,6 +43,6 @@ test "literal in a test" {
 	int base = 10
 	int s = 0
 	each([1, 2, 3], int x: print(x + base))
-	expect(all_ok([1, 2], int x: x + base > 10))
-	expect(s == 0)
+	assert(all_ok([1, 2], int x: x + base > 10))
+	assert(s == 0)
 }

@@ -202,7 +202,7 @@ fn without_a_c_compiler_run_build_and_test_say_what_to_install() {
     let file = dir.join("main.dif");
     std::fs::write(
         &file,
-        "void main(): print(1)\n\ntest \"one\" {\n\texpect(true)\n}\n",
+        "void main(): print(1)\n\ntest \"one\" {\n\tassert(true)\n}\n",
     )
     .unwrap();
     for command in ["run", "build", "test"] {

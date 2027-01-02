@@ -11,14 +11,13 @@ const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 /// The last line before the code of the program: the runtime and the prelude end here.
 const PROGRAM_START: &str = "    dif_eprint_str(s);\n    dif_str_dec(s);\n}\n";
 /// Functions every test binary has, whatever its types are.
-const TEST_RUNTIME: [&str; 7] = [
+const TEST_RUNTIME: [&str; 6] = [
     "dif_esc",
     "dif_fail",
     "dif_fail_head",
     "dif_try_fail",
-    "dif_expect_fail",
     "dif_has_text",
-    "dif_expect_panic",
+    "dif_assert_panic",
 ];
 
 /// The names in C code without text literals, comments and preprocessor lines, single characters
@@ -290,13 +289,13 @@ void main() {
 test "same" {
 	Tree a = Tree.Node(Tree.Leaf(Seat{row: "a", number: 1}), Tree.Leaf(Seat{row: "b", number: 2}))
 	map[Seat]Tree trees = {Seat{row: "k", number: 0}: a}
-	expect(trees[Seat{row: "k", number: 0}] == some(a))
+	assert(trees[Seat{row: "k", number: 0}] == some(a))
 }
 
 test "shown" {
 	Tree a = Tree.Leaf(Seat{row: "a", number: 1})
 	Tree b = Tree.Leaf(Seat{row: "b", number: 1})
-	expect(a == b)
+	assert(a == b)
 }
 "#;
 
@@ -319,7 +318,7 @@ fn helpers_only_tests_need_are_in_the_c_of_dif_test_and_work() {
         .output()
         .unwrap();
     std::fs::remove_dir_all(dir).unwrap();
-    let shown = "FAIL main.dif:25 test \"shown\"\n    main.dif:28:2: expect failed: a == b\n        a = Tree.Leaf(Seat{row: \"a\", number: 1})\n        b = Tree.Leaf(Seat{row: \"b\", number: 1})\ntest result: 1 passed, 1 failed\n";
+    let shown = "FAIL main.dif:25 test \"shown\"\n    main.dif:28:2: assertion failed: a == b\n        a = Tree.Leaf(Seat{row: \"a\", number: 1})\n        b = Tree.Leaf(Seat{row: \"b\", number: 1})\ntest result: 1 passed, 1 failed\n";
     assert_eq!(String::from_utf8_lossy(&r.stdout), shown);
     assert_eq!((r.stderr.len(), r.status.code()), (0, Some(1)));
 }

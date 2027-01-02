@@ -80,22 +80,22 @@ void!io.IoErr main() {
 Value value_or_false(int line, str text): parse_value(line, text) ?? Flag(false)
 
 test "values" {
-	expect(value_or_false(1, "42") == Int(42))
-	expect(value_or_false(1, "true") == Flag(true))
-	expect(value_or_false(1, "\"hi there\"") == Text("hi there"))
-	expect(parse_value(3, "4x") == err BadValue(3, "4x"))
+	assert(value_or_false(1, "42") == Int(42))
+	assert(value_or_false(1, "true") == Flag(true))
+	assert(value_or_false(1, "\"hi there\"") == Text("hi there"))
+	assert(parse_value(3, "4x") == err BadValue(3, "4x"))
 }
 
 test "entries" {
 	Entry!ParseErr want = Entry{key: "port", value: Int(80)}
-	expect(parse_entry(1, "port = 80") == want)
-	expect(parse_entry(2, "port 80") == err NoEquals(2))
-	expect(parse_entry(4, " = 1") == err EmptyKey(4))
+	assert(parse_entry(1, "port = 80") == want)
+	assert(parse_entry(2, "port 80") == err NoEquals(2))
+	assert(parse_entry(4, " = 1") == err EmptyKey(4))
 }
 
 test "a bad value names its line" {
 	switch parse_entry(7, "debug = maybe") {
-	case ok: expect(false)
-	case err e: expect(e.show() == "line 7: cannot read `maybe` as int, bool or quoted text")
+	case ok: assert(false)
+	case err e: assert(e.show() == "line 7: cannot read `maybe` as int, bool or quoted text")
 	}
 }

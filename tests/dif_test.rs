@@ -49,11 +49,11 @@ const ADD: &str = "int add(int a, int b) {
 }
 
 test \"addition\" {
-    expect(add(2, 3) == 5)
+    assert(add(2, 3) == 5)
 }
 
 test \"subtraction\" {
-    expect(add(5, -3) == 2)
+    assert(add(5, -3) == 2)
 }
 ";
 
@@ -106,7 +106,7 @@ fn no_tests_is_an_error() {
 fn files_that_do_not_compile_stop_the_run() {
     let d = Dir::new("broken");
     d.file("a_good.dif", ADD);
-    d.file("b_bad.dif", "test \"x\" {\n    expect(y == 1)\n}\n");
+    d.file("b_bad.dif", "test \"x\" {\n    assert(y == 1)\n}\n");
     let (out, err, code) = d.dif(&["test", "."]);
     assert_eq!((out.as_str(), code), ("", 2));
     assert!(err.starts_with("b_bad.dif:2:12: error[R4]"), "{err}");
@@ -119,9 +119,9 @@ fn files_that_do_not_compile_stop_the_run() {
 #[test]
 fn directories_are_searched_in_path_order() {
     let d = Dir::new("tree");
-    d.file("z.dif", "test \"z\" {\n    expect(true)\n}\n");
-    d.file("sub/m.dif", "test \"m\" {\n    expect(true)\n}\n");
-    d.file("a.dif", "test \"a\" {\n    expect(true)\n}\n");
+    d.file("z.dif", "test \"z\" {\n    assert(true)\n}\n");
+    d.file("sub/m.dif", "test \"m\" {\n    assert(true)\n}\n");
+    d.file("a.dif", "test \"a\" {\n    assert(true)\n}\n");
     d.file("notes.txt", "ignored");
     let (out, _, code) = d.dif(&["test", "--all"]);
     let want = "ok   a.dif:1 test \"a\"\nok   sub/m.dif:1 test \"m\"\nok   z.dif:1 test \"z\"\ntest result: 3 passed, 0 failed\n";
@@ -131,12 +131,12 @@ fn directories_are_searched_in_path_order() {
 #[test]
 fn only_failed_tests_are_listed_and_all_adds_the_passed_ones() {
     let d = Dir::new("only-failed");
-    d.file("a.dif", "test \"one\" {\n\texpect(true)\n}\n");
+    d.file("a.dif", "test \"one\" {\n\tassert(true)\n}\n");
     d.file(
         "sub/b.dif",
-        "test \"two\" {\n\texpect(1 == 2)\n}\n\ntest \"three\" {\n\texpect(true)\n}\n",
+        "test \"two\" {\n\tassert(1 == 2)\n}\n\ntest \"three\" {\n\tassert(true)\n}\n",
     );
-    let failure = "FAIL sub/b.dif:1 test \"two\"\n    sub/b.dif:2:2: expect failed: 1 == 2\n";
+    let failure = "FAIL sub/b.dif:1 test \"two\"\n    sub/b.dif:2:2: assertion failed: 1 == 2\n";
     let result = "test result: 2 passed, 1 failed\n";
     let (out, err, code) = d.dif(&["test"]);
     assert_eq!(
@@ -168,7 +168,7 @@ int spin() {
 }
 
 test \"fine\" {
-    expect(1 == 1)
+    assert(1 == 1)
 }
 
 test \"stack\" {
@@ -182,7 +182,7 @@ test \"spins\" {
 
 test \"overflow\" {
     int big = 9223372036854775807
-    expect_panic(\"integer overflow\", () {
+    assert_panic(\"integer overflow\", () {
         print(big + 1)
     })
 }
@@ -223,44 +223,44 @@ fn failures_show_values_text_and_position() {
 
 test \"shown\" {
     P p = P{x: 1, s: \"a\\nb\"}
-    expect(p.x == 1 && p.s == \"a\"
+    assert(p.x == 1 && p.s == \"a\"
         && none_of() != none)
 }
 
 test \"try none\" {
     int v = try none_of()
-    expect(v == 1)
+    assert(v == 1)
 }
 
-test \"expect inside a loop\" {
+test \"assert inside a loop\" {
     for int i in range(3) {
-        expect(i < 2)
+        assert(i < 2)
     }
 }
 
 test \"wrong panic\" {
     int z = 0
-    expect_panic(\"zzz\", () {
+    assert_panic(\"zzz\", () {
         print(1 / z)
     })
 }
 
 test \"no panic\" {
-    expect_panic(\"zzz\", () {
-        expect(true)
+    assert_panic(\"zzz\", () {
+        assert(true)
     })
 }
 ",
     );
     let (out, _, code) = d.dif(&["test", "v.dif"]);
     let want = "FAIL v.dif:10 test \"shown\"
-    v.dif:12:5: expect failed: p.x == 1 && p.s == \"a\" && none_of() != none
+    v.dif:12:5: assertion failed: p.x == 1 && p.s == \"a\" && none_of() != none
         p.x = 1
         p.s = \"a\\nb\"
 FAIL v.dif:16 test \"try none\"
     v.dif:17:13: try failed: none
-FAIL v.dif:21 test \"expect inside a loop\"
-    v.dif:23:9: expect failed: i < 2
+FAIL v.dif:21 test \"assert inside a loop\"
+    v.dif:23:9: assertion failed: i < 2
         i = 2
 FAIL v.dif:27 test \"wrong panic\"
     v.dif:29:5: expected a panic containing \"zzz\", got \"division by zero\"
@@ -284,7 +284,7 @@ fn a_loop_in_a_test_ends_the_test_if_its_source_failed() {
 test \"names\" {
     str all = \"\"
     for int i, str s in try names(1) { all += \"{i}{s}\" }
-    expect(all == \"0a11b1\")
+    assert(all == \"0a11b1\")
 }
 
 test \"no names\" {
@@ -319,7 +319,7 @@ void!E main() {
 }
 
 test \"never runs\" {
-    expect(false)
+    assert(false)
 }
 ",
     );
@@ -363,7 +363,7 @@ fn names_are_escaped_blank_output_lines_are_bare_and_build_cleans_up() {
         "p.dif",
         "test \"a\\nb \\\"q\\\"\" {
     print(\"x\\n\\ny\")
-    expect(false)
+    assert(false)
 }
 ",
     );
@@ -404,8 +404,8 @@ fn example_programs_pass_their_tests() {
     }
 }
 
-/// `expect_panic` (R18): lines are counted by the tests below.
-const EXPECT_PANIC: &str = "int div(int a, int b) {
+/// `assert_panic` (R18): lines are counted by the tests below.
+const ASSERT_PANIC: &str = "int div(int a, int b) {
 \treturn a / b
 }
 
@@ -418,24 +418,24 @@ int deep(int n) {
 
 test \"contains\" {
 \tint big = 9223372036854775807
-\texpect_panic(\"integer overflow\", () {
+\tassert_panic(\"integer overflow\", () {
 \t\tprint(big + 1)
 \t})
-\texpect(big > 0)
-\texpect_panic(\"overflow in +\", () {
+\tassert(big > 0)
+\tassert_panic(\"overflow in +\", () {
 \t\tprint(big + 1)
 \t})
-\texpect(big == 9223372036854775807)
+\tassert(big == 9223372036854775807)
 }
 
 test \"nested call\" {
-\texpect_panic(\"division by zero\", () {
+\tassert_panic(\"division by zero\", () {
 \t\tprint(deep(3))
 \t})
 }
 
 test \"wrong panic\" {
-\texpect_panic(\"zzz\", () {
+\tassert_panic(\"zzz\", () {
 \t\tprint(\"before\")
 \t\tprint(deep(1))
 \t})
@@ -443,20 +443,20 @@ test \"wrong panic\" {
 }
 
 test \"no panic\" {
-\texpect_panic(\"zzz\", () {
+\tassert_panic(\"zzz\", () {
 \t\tprint(\"fine\")
 \t})
-\texpect(true)
+\tassert(true)
 }
 
-test \"expect inside\" {
-\texpect_panic(\"zzz\", () {
-\t\texpect(1 == 2)
+test \"assert inside\" {
+\tassert_panic(\"zzz\", () {
+\t\tassert(1 == 2)
 \t})
 }
 
 test \"panic after\" {
-\texpect_panic(\"division by zero\", () {
+\tassert_panic(\"division by zero\", () {
 \t\tprint(deep(0))
 \t})
 \tprint(deep(0))
@@ -470,9 +470,9 @@ fn at(src: &str, needle: &str) -> (usize, usize) {
 }
 
 #[test]
-fn expect_panic_checks_the_message_and_the_test_goes_on() {
-    let d = Dir::new("expect-panic");
-    d.file("p.dif", EXPECT_PANIC);
+fn assert_panic_checks_the_message_and_the_test_goes_on() {
+    let d = Dir::new("assert-panic");
+    d.file("p.dif", ASSERT_PANIC);
     let (out, err, code) = d.dif(&["test", "p.dif", "--all"]);
     let want = "ok   p.dif:12 test \"contains\"
 ok   p.dif:24 test \"nested call\"
@@ -484,8 +484,8 @@ FAIL p.dif:38 test \"no panic\"
     p.dif:39:2: expected a panic containing \"zzz\", but the block finished
     output:
         fine
-FAIL p.dif:45 test \"expect inside\"
-    p.dif:47:3: expect failed: 1 == 2
+FAIL p.dif:45 test \"assert inside\"
+    p.dif:46:2: expected a panic containing \"zzz\", got \"assertion failed: 1 == 2\"
 FAIL p.dif:51 test \"panic after\"
     p.dif:2:11: panic: division by zero
 test result: 2 passed, 4 failed
@@ -494,22 +494,22 @@ test result: 2 passed, 4 failed
 }
 
 #[test]
-fn expect_panic_failures_in_json() {
-    let d = Dir::new("expect-panic-json");
-    d.file("p.dif", EXPECT_PANIC);
+fn assert_panic_failures_in_json() {
+    let d = Dir::new("assert-panic-json");
+    d.file("p.dif", ASSERT_PANIC);
     let (json, _, _) = d.dif(&["test", "p.dif", "--json"]);
-    let at = |needle: &str| at(EXPECT_PANIC, needle);
+    let at = |needle: &str| at(ASSERT_PANIC, needle);
     // a wrong panic and a block without panic fail with kind `panics` at the call
-    let (l, o) = at("expect_panic(\"zzz\", () {\n\t\tprint(\"before\")");
+    let (l, o) = at("assert_panic(\"zzz\", () {\n\t\tprint(\"before\")");
     let want = format!("\"failure\":{{\"kind\":\"panics\",\"line\":{l},\"column\":2,\"offset\":{o},\"message\":\"expected a panic containing \\\"zzz\\\", got \\\"division by zero\\\"\",\"values\":[],\"output\":\"before\\n\"}}");
     assert!(json.contains(&want), "{json}");
-    let (l, o) = at("expect_panic(\"zzz\", () {\n\t\tprint(\"fine\")");
+    let (l, o) = at("assert_panic(\"zzz\", () {\n\t\tprint(\"fine\")");
     let want = format!("\"failure\":{{\"kind\":\"panics\",\"line\":{l},\"column\":2,\"offset\":{o},\"message\":\"expected a panic containing \\\"zzz\\\", but the block finished\",\"values\":[],\"output\":\"fine\\n\"}}");
     assert!(json.contains(&want), "{json}");
-    // an `expect` that fails inside the block is a failure of the test, not a panic
-    let (l, o) = at("expect(1 == 2)");
+    // a failed `assert` in the block is a panic too
+    let (l, o) = at("assert_panic(\"zzz\", () {\n\t\tassert(1 == 2)");
     let want =
-        format!("\"failure\":{{\"kind\":\"expect\",\"line\":{l},\"column\":3,\"offset\":{o},");
+        format!("\"failure\":{{\"kind\":\"panics\",\"line\":{l},\"column\":2,\"offset\":{o},");
     assert!(json.contains(&want), "{json}");
     assert!(json.ends_with("\"passed\":2,\"failed\":4}\n"), "{json}");
 }
@@ -562,7 +562,7 @@ fn run_test_binary(name: &str, src: &str) -> Vec<(String, String, i32)> {
 }
 
 #[test]
-fn expect_panic_leaks_nothing_and_reports_through_the_binary() {
+fn assert_panic_leaks_nothing_and_reports_through_the_binary() {
     let src = "int div(int a, int b) {
 \treturn a / b
 }
@@ -570,51 +570,51 @@ fn expect_panic_leaks_nothing_and_reports_through_the_binary() {
 test \"heap values in the block\" {
 \t[]int xs = [1, 2, 3]
 \tstr s = \"abc\" + \"def\"
-\texpect_panic(\"division by zero\", () {
+\tassert_panic(\"division by zero\", () {
 \t\tstr t = s + \"x\"
 \t\t[]int ys = [1, 2]
 \t\tys.push(xs[1])
 \t\tprint(t.len() + ys.len())
 \t\tprint(div(xs[0], xs[0] - 1))
 \t})
-\texpect(xs.len() == 3)
-\texpect_panic(\"division\", () {
+\tassert(xs.len() == 3)
+\tassert_panic(\"division\", () {
 \t\tprint(div(1, 0))
 \t})
-\texpect(s == \"abcdef\")
+\tassert(s == \"abcdef\")
 }
 
 test \"wrong text\" {
-\texpect_panic(\"zzz\", () {
+\tassert_panic(\"zzz\", () {
 \t\tprint(div(1, 0))
 \t})
 }
 
 test \"no panic\" {
 \t[]int xs = [1]
-\texpect_panic(\"zzz\", () {
+\tassert_panic(\"zzz\", () {
 \t\tprint(xs.len())
 \t})
 }
 
-test \"expect fails in the block\" {
-\texpect_panic(\"zzz\", () {
+test \"assert fails in the block\" {
+\tassert_panic(\"zzz\", () {
 \t\tint z = 1
-\t\texpect(z == 2)
+\t\tassert(z == 2)
 \t})
 }
 
 test \"panic after\" {
-\texpect_panic(\"division\", () {
+\tassert_panic(\"division\", () {
 \t\tprint(div(1, 0))
 \t})
 \tprint(div(1, 0))
 }
 ";
-    let r = run_test_binary("expect-panic-bin", src);
-    let (l1, o1) = at(src, "expect_panic(\"zzz\", () {\n\t\tprint(div(1, 0))");
-    let (l2, o2) = at(src, "expect_panic(\"zzz\", () {\n\t\tprint(xs.len())");
-    let (l3, o3) = at(src, "expect(z == 2)");
+    let r = run_test_binary("assert-panic-bin", src);
+    let (l1, o1) = at(src, "assert_panic(\"zzz\", () {\n\t\tprint(div(1, 0))");
+    let (l2, o2) = at(src, "assert_panic(\"zzz\", () {\n\t\tprint(xs.len())");
+    let (l3, o3) = at(src, "assert_panic(\"zzz\", () {\n\t\tint z");
     let want = [
         ("10\n".to_string(), String::new(), 0),
         (
@@ -629,7 +629,7 @@ test \"panic after\" {
         ),
         (
             String::new(),
-            format!("dif-test-fail\texpect\t{l3}\t3\t{o3}\tz == 2\tz\t1\n"),
+            format!("dif-test-fail\tpanics\t{l3}\t2\t{o3}\tzzz\tassertion failed: z == 2\t    z\x1f1\\n\n"),
             3,
         ),
         (
@@ -643,7 +643,7 @@ test \"panic after\" {
 
 #[test]
 fn a_panic_line_on_stderr_is_no_panic_unless_the_block_panics() {
-    let d = Dir::new("expect-panic-forged");
+    let d = Dir::new("assert-panic-forged");
     // the block ends normally after it wrote a line that looks like a panic; and a block that
     // panics after such a line is judged by its own panic
     d.file(
@@ -651,13 +651,13 @@ fn a_panic_line_on_stderr_is_no_panic_unless_the_block_panics() {
         "use std.io
 
 test \"fake panic line\" {
-\texpect_panic(\"overflow\", () {
+\tassert_panic(\"overflow\", () {
 \t\tio.eprint(\"panic: overflow\")
 \t})
 }
 
 test \"fake line, real panic\" {
-\texpect_panic(\"overflow\", () {
+\tassert_panic(\"overflow\", () {
 \t\tio.eprint(\"panic: overflow\")
 \t\tint zero = 0
 \t\tprint(1 / zero)
@@ -678,11 +678,11 @@ test result: 0 passed, 2 failed
 /// Any other death by signal is a crash, also after a forged panic line: here a pipe whose
 /// reader is gone (SIGPIPE) ends the block.
 #[test]
-fn expect_panic_takes_no_other_signal_for_a_panic() {
-    let d = Dir::new("expect-panic-other-signal");
+fn assert_panic_takes_no_other_signal_for_a_panic() {
+    let d = Dir::new("assert-panic-other-signal");
     d.file(
         "x.dif",
-        "use std.io\n\ntest \"killed\" {\n\texpect_panic(\"overflow\", () {\n\t\tio.eprint(\"panic: overflow (main.dif:1:1)\")\n\t\t_ = io.write_file(\"pipe\", \"0123456789abcdef\".repeat(500000))\n\t})\n}\n",
+        "use std.io\n\ntest \"killed\" {\n\tassert_panic(\"overflow\", () {\n\t\tio.eprint(\"panic: overflow (main.dif:1:1)\")\n\t\t_ = io.write_file(\"pipe\", \"0123456789abcdef\".repeat(500000))\n\t})\n}\n",
     );
     let r = Command::new("sh")
         .current_dir(&d.0)
@@ -702,10 +702,10 @@ fn expect_panic_takes_no_other_signal_for_a_panic() {
 /// claim that the block finished.
 #[test]
 fn a_panic_after_a_partial_stderr_line_is_not_reported_as_finished() {
-    let d = Dir::new("expect-panic-partial");
+    let d = Dir::new("assert-panic-partial");
     d.file(
         "p.dif",
-        "use std.io\n\ntest \"partial\" {\n\texpect_panic(\"division\", () {\n\t\t_ = io.write_file(\"/dev/stderr\", \"partial \")\n\t\tint zero = 0\n\t\tprint(1 / zero)\n\t})\n}\n",
+        "use std.io\n\ntest \"partial\" {\n\tassert_panic(\"division\", () {\n\t\t_ = io.write_file(\"/dev/stderr\", \"partial \")\n\t\tint zero = 0\n\t\tprint(1 / zero)\n\t})\n}\n",
     );
     let (out, _, code) = d.dif(&["test", "p.dif"]);
     assert!(out.contains("without a panic message"), "{out}");
@@ -718,11 +718,11 @@ fn a_block_that_never_ends_times_out_and_leaves_no_process() {
     use std::os::unix::process::CommandExt;
     use std::process::Stdio;
     use std::time::{Duration, Instant};
-    let d = Dir::new("expect-panic-spin");
+    let d = Dir::new("assert-panic-spin");
     d.file(
         "s.dif",
         "test \"spins\" {
-\texpect_panic(\"never\", () {
+\tassert_panic(\"never\", () {
 \t\twhile true {
 \t\t}
 \t})
@@ -764,14 +764,14 @@ fn a_block_that_never_ends_times_out_and_leaves_no_process() {
     assert_eq!((out.as_str(), status.unwrap().code()), (want, Some(1)));
 }
 
-/// An `expect` whose condition gcc knows at compile time is still warning-free in the test C, at
+/// An `assert` whose condition gcc knows at compile time is still warning-free in the test C, at
 /// every optimisation level (gcc is named: `$CC` is clang under nix and does not warn).
 #[test]
-fn expect_with_a_constant_condition_is_warning_free() {
-    // the second test has its own function: after a first failing `expect` the rest is dead code
-    let src = "test \"t\" {\n\texpect(false)\n\texpect(1 > 2)\n\texpect(!true)\n\texpect_panic(\"x\", () {\n\t\texpect(false)\n\t})\n}\ntest \"u\" {\n\tint n = 1\n\texpect(false && n == 2)\n}\n";
+fn assert_with_a_constant_condition_is_warning_free() {
+    // the second test has its own function: after a first failing `assert` the rest is dead code
+    let src = "test \"t\" {\n\tassert(false)\n\tassert(1 > 2)\n\tassert(!true)\n\tassert_panic(\"x\", () {\n\t\tassert(false)\n\t})\n}\ntest \"u\" {\n\tint n = 1\n\tassert(false && n == 2)\n}\n";
     let (c, _) = dif::compile_tests("main.dif", src.as_bytes()).unwrap();
-    let dir = Dir::new("expect-constant");
+    let dir = Dir::new("assert-constant");
     dir.file("t.c", &c);
     for opt in ["-O0", "-Og", "-O1", "-O2", "-O3", "-Os"] {
         let out = Command::new("gcc")
@@ -791,12 +791,12 @@ fn expect_with_a_constant_condition_is_warning_free() {
     }
 }
 
-/// Only a panic of the block passes `expect_panic`: a block that writes the panic line and ends
+/// Only a panic of the block passes `assert_panic`: a block that writes the panic line and ends
 /// with `os.exit(2)` is a failure, every real panic (also a stack overflow, also in a nested
 /// block) still passes, `os.exit` with another code never passes.
 #[test]
-fn expect_panic_cannot_be_forged() {
-    let d = Dir::new("expect-panic-exit2");
+fn assert_panic_cannot_be_forged() {
+    let d = Dir::new("assert-panic-exit2");
     d.file(
         "f.dif",
         "use std.io
@@ -807,14 +807,14 @@ int deep(int n) {
 }
 
 test \"forged\" {
-\texpect_panic(\"overflow\", () {
+\tassert_panic(\"overflow\", () {
 \t\tio.eprint(\"panic: overflow (main.dif:1:1)\")
 \t\tos.exit(2)
 \t})
 }
 
 test \"forged line, real panic\" {
-\texpect_panic(\"division\", () {
+\tassert_panic(\"division\", () {
 \t\tio.eprint(\"panic: overflow (main.dif:1:1)\")
 \t\tint zero = 0
 \t\tprint(1 / zero)
@@ -822,27 +822,27 @@ test \"forged line, real panic\" {
 }
 
 test \"exit 3\" {
-\texpect_panic(\"x\", () {
+\tassert_panic(\"x\", () {
 \t\tos.exit(3)
 \t})
 }
 
 test \"exit 0\" {
-\texpect_panic(\"x\", () {
+\tassert_panic(\"x\", () {
 \t\tos.exit(0)
 \t})
 }
 
 test \"stack overflow\" {
-\texpect_panic(\"stack overflow\", () {
+\tassert_panic(\"stack overflow\", () {
 \t\tprint(deep(0))
 \t})
 }
 
 test \"nested\" {
-\texpect_panic(\"division\", () {
+\tassert_panic(\"division\", () {
 \t\tint zero = 0
-\t\texpect_panic(\"division\", () {
+\t\tassert_panic(\"division\", () {
 \t\t\tprint(1 / zero)
 \t\t})
 \t\tprint(1 / zero)
@@ -850,7 +850,7 @@ test \"nested\" {
 }
 
 test \"out of memory\" {
-\texpect_panic(\"out of memory\", () {
+\tassert_panic(\"out of memory\", () {
 \t\t[]int z = [0, 0]
 \t\t[][]int big = repeat(z, 4000000000000)
 \t\tprint(big.len())
@@ -881,11 +881,11 @@ test \"out of memory\" {
 /// A test run that inherits a blocked SIGUSR1 still sees the panic of a block.
 #[cfg(target_os = "linux")] // `env --block-signal` is GNU
 #[test]
-fn expect_panic_works_with_a_blocked_sigusr1() {
-    let d = Dir::new("expect-panic-blocked");
+fn assert_panic_works_with_a_blocked_sigusr1() {
+    let d = Dir::new("assert-panic-blocked");
     d.file(
         "b.dif",
-        "test \"panics\" {\n\texpect_panic(\"division\", () {\n\t\tint zero = 0\n\t\tprint(1 / zero)\n\t})\n}\n",
+        "test \"panics\" {\n\tassert_panic(\"division\", () {\n\t\tint zero = 0\n\t\tprint(1 / zero)\n\t})\n}\n",
     );
     let r = Command::new("env")
         .current_dir(&d.0)
@@ -901,11 +901,11 @@ fn expect_panic_works_with_a_blocked_sigusr1() {
 
 /// A test run that inherits an ignored SIGUSR1 (`trap '' USR1`) still sees the panic of a block.
 #[test]
-fn expect_panic_works_with_an_ignored_sigusr1() {
-    let d = Dir::new("expect-panic-ignored");
+fn assert_panic_works_with_an_ignored_sigusr1() {
+    let d = Dir::new("assert-panic-ignored");
     d.file(
         "i.dif",
-        "test \"panics\" {\n\texpect_panic(\"division\", () {\n\t\tint zero = 0\n\t\tprint(1 / zero)\n\t})\n}\n",
+        "test \"panics\" {\n\tassert_panic(\"division\", () {\n\t\tint zero = 0\n\t\tprint(1 / zero)\n\t})\n}\n",
     );
     let r = Command::new("sh")
         .current_dir(&d.0)
@@ -921,7 +921,7 @@ fn expect_panic_works_with_an_ignored_sigusr1() {
 }
 
 #[test]
-fn an_expect_with_a_chain_stops_at_the_first_false_comparison_and_shows_what_it_read() {
+fn an_assert_with_a_chain_stops_at_the_first_false_comparison_and_shows_what_it_read() {
     let d = Dir::new("chain");
     d.file(
         "c.dif",
@@ -933,28 +933,28 @@ fn an_expect_with_a_chain_stops_at_the_first_false_comparison_and_shows_what_it_
 test \"stops\" {
 	[]int xs = [1, 2]
 	int n = 3
-	expect(n < 2 < xs[7])
+	assert(n < 2 < xs[7])
 }
 
 test \"reads on\" {
 	[]int xs = [1, 2]
 	int n = 3
-	expect(1 < 0 + n < xs[0] < xs[9])
+	assert(1 < 0 + n < xs[0] < xs[9])
 }
 
 test \"calls\" {
 	[]int calls = []
 	assert(!(3 < seen(mut calls, 2) < seen(mut calls, 1)))
-	expect(calls == [2])
+	assert(calls == [2])
 }
 ",
     );
     let (out, err, code) = d.dif(&["test", "c.dif"]);
     let want = "FAIL c.dif:6 test \"stops\"
-    c.dif:9:2: expect failed: n < 2 < xs[7]
+    c.dif:9:2: assertion failed: n < 2 < xs[7]
         n = 3
 FAIL c.dif:12 test \"reads on\"
-    c.dif:15:2: expect failed: 1 < 0 + n < xs[0] < xs[9]
+    c.dif:15:2: assertion failed: 1 < 0 + n < xs[0] < xs[9]
         0 + n = 3
         xs[0] = 1
 test result: 1 passed, 2 failed
@@ -963,7 +963,7 @@ test result: 1 passed, 2 failed
 }
 
 #[test]
-fn a_failed_assert_shows_its_values_cut_and_expect_shows_them_whole() {
+fn a_failed_assert_in_a_test_shows_its_values_whole() {
     let d = Dir::new("assert-values");
     d.file(
         "s.dif",
@@ -977,20 +977,15 @@ test \"in a program function\" {
 
 test \"whole\" {
     str long = \"é\".repeat(300)
-    expect(long == \"\")
-}
-
-test \"cut\" {
-    str long = \"é\".repeat(300)
     assert(long == \"\")
 }
 
 test \"the message is only the first line\" {
-    expect_panic(\"assertion failed: xs == [7]\", () {
+    assert_panic(\"assertion failed: xs == [7]\", () {
         []int xs = [4]
         assert(xs == [7])
     })
-    expect_panic(\"xs = \", () {
+    assert_panic(\"xs = \", () {
         []int xs = [4]
         assert(xs == [7])
     })
@@ -998,29 +993,47 @@ test \"the message is only the first line\" {
 ",
     );
     let (out, err, code) = d.dif(&["test", "s.dif"]);
-    let (long, cut) = ("é".repeat(300), "é".repeat(199));
+    let long = "é".repeat(300);
     let want = format!(
         "FAIL s.dif:5 test \"in a program function\"
-    s.dif:2:5: panic: assertion failed: (name == \" = \" && xs.len() == 0) || xs == [7]
+    s.dif:2:5: assertion failed: (name == \" = \" && xs.len() == 0) || xs == [7]
         name = \" = \"
         xs.len() = 2
         xs = [1, 2]
         [7] = [7]
 FAIL s.dif:9 test \"whole\"
-    s.dif:11:5: expect failed: long == \"\"
+    s.dif:11:5: assertion failed: long == \"\"
         long = \"{long}\"
-FAIL s.dif:14 test \"cut\"
-    s.dif:16:5: panic: assertion failed: long == \"\"
-        long = \"{cut}…
-FAIL s.dif:19 test \"the message is only the first line\"
-    s.dif:24:5: expected a panic containing \"xs = \", got \"assertion failed: xs == [7]\"
-test result: 0 passed, 4 failed
+FAIL s.dif:14 test \"the message is only the first line\"
+    s.dif:19:5: expected a panic containing \"xs = \", got \"assertion failed: xs == [7]\"
+        xs = [4]
+        [7] = [7]
+test result: 0 passed, 3 failed
 "
     );
     assert_eq!((out.as_str(), err.as_str(), code), (want.as_str(), "", 1));
     let (json, _, _) = d.dif(&["test", "s.dif", "in a", "--json"]);
-    let want = r#""kind":"panic","line":2,"column":5,"offset":37,"message":"panic: assertion failed: (name == \" = \" && xs.len() == 0) || xs == [7]","values":[{"expr":"name","value":"\" = \""},{"expr":"xs.len()","value":"2"},{"expr":"xs","value":"[1, 2]"},{"expr":"[7]","value":"[7]"}]"#;
+    let want = r#""kind":"assert","line":2,"column":5,"offset":37,"message":"assertion failed: (name == \" = \" && xs.len() == 0) || xs == [7]","values":[{"expr":"name","value":"\" = \""},{"expr":"xs.len()","value":"2"},{"expr":"xs","value":"[1, 2]"},{"expr":"[7]","value":"[7]"}]"#;
     assert!(json.contains(want), "{json}");
+}
+
+/// A condition longer than any buffer of the runtime, behind a helper that two tests share.
+#[test]
+fn an_assert_in_a_helper_fails_only_the_test_that_called_it() {
+    let d = Dir::new("assert-helper");
+    let long = "n != 1000000 && ".repeat(50);
+    let src = format!("void check(int n): assert({long}n > 0)\n\ntest \"good\" {{\n\tcheck(1)\n}}\n\ntest \"bad\" {{\n\tcheck(-1)\n}}\n");
+    d.file("h.dif", &src);
+    let (out, err, code) = d.dif(&["test", "h.dif", "--all"]);
+    let want = format!(
+        "ok   h.dif:3 test \"good\"
+FAIL h.dif:7 test \"bad\"
+    h.dif:1:20: assertion failed: {long}n > 0
+        n = -1
+test result: 1 passed, 1 failed
+"
+    );
+    assert_eq!((out.as_str(), err.as_str(), code), (want.as_str(), "", 1));
 }
 
 /// A text form has no raw control character, so a separator in the source text does no harm.
@@ -1044,11 +1057,11 @@ test \"x\" {
 }
 
 #[test]
-fn an_expect_shows_the_character_of_a_str_operand() {
+fn an_assert_shows_the_character_of_a_str_operand() {
     let d = Dir::new("str-index-value");
     d.file(
         "c.dif",
-        "test \"value\" {\n    str s = \"häß\"\n    expect(s[1] == 'b')\n}\n",
+        "test \"value\" {\n    str s = \"häß\"\n    assert(s[1] == 'b')\n}\n",
     );
     let (out, _, code) = d.dif(&["test", "c.dif"]);
     assert!(out.contains("s[1] = 'ä'"), "{out}");

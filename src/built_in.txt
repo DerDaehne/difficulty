@@ -12,15 +12,13 @@ void print[T](T value)
 // A list of `count` copies. A negative `count` aborts.
 []T repeat[T](T value, int count)
 
-// Ends the program with a message if the condition is false. The message shows the operands.
+// Ends the program, or the `test`, with a message if the condition is false. The message shows
+// the operands.
 void assert(bool condition)
 
-// In a `test`: fails the test if the condition is false, and shows the operands.
-void expect(bool condition)
-
 // In a `test`: passes only if `action` aborts with a message that contains `text`, which is not
-// empty: `expect_panic("division by zero", (): f(0))`. The test goes on.
-void expect_panic(str text, void() action)
+// empty: `assert_panic("division by zero", (): f(0))`. The test goes on.
+void assert_panic(str text, void() action)
 
 == bool
 // `true` or `false`, the type of every condition.

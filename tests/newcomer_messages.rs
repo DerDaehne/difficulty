@@ -371,7 +371,7 @@ fn test_text_forms_of_a_file_error_stay_as_they_are() {
     let form = "IoErr.NotFound(\"a\")";
     let src = "use std.io\n\nvoid main() {\n\tio.IoErr e = NotFound(\"a\")\n\tprint(e)\n\tprint(\"{e}\")\n\tprint([e])\n}\n";
     prints(src, &format!("{form}\n{form}\n[{form}]\n"));
-    let src = "use std.io\n\ntest \"reads\" {\n\tstr text = try io.read_file(\"a\")\n\texpect(text == \"\")\n}\n";
+    let src = "use std.io\n\ntest \"reads\" {\n\tstr text = try io.read_file(\"a\")\n\tassert(text == \"\")\n}\n";
     let (out, _, code) = dif("test", &[("main.dif", src)]);
     assert!(out.contains(form), "{out}");
     assert_eq!(code, Some(1));

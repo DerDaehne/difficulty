@@ -1775,61 +1775,68 @@ void main() {
 
 ==
 void main() { expect(1 == 1) }
--- 1:15 R18.expect_outside_test: `expect` is used in `main`, but works only inside a test
-   use assert(1 == 1) in functions
+-- 1:15 R18.renamed_check: `expect` does not exist, this check is called `assert`
+   assert(1 == 1)
 ->
 void main() { assert(1 == 1) }
 
 ==
-void main() { expect_panic("a", () { assert(1 == 2) }) }
--- 1:15 R18.expect_panic_outside_test: `expect_panic` is used in `main`, but works only inside a test
+test "a" { expect_panic("assert", () { assert(1 == 2) }) }
+-- 1:12 R18.renamed_check: `expect_panic` does not exist, this check is called `assert_panic`
+   assert_panic("assert", …)
+->
+test "a" { assert_panic("assert", () { assert(1 == 2) }) }
+
+==
+void main() { assert_panic("a", () { assert(1 == 2) }) }
+-- 1:15 R18.assert_panic_outside_test: `assert_panic` is used in `main`, but works only inside a test
    in a program assert(cond) aborts
 ->
 void main() { assert(1 == 2) }
 
 ==
-test "a" { expect_panic("{1}", () { assert(1 == 2) }) }
--- 1:25 R18.expect_panic_text: `"{1}"` is not a fixed string, but expect_panic needs its text written out
+test "a" { assert_panic("{1}", () { assert(1 == 2) }) }
+-- 1:25 R18.assert_panic_text: `"{1}"` is not a fixed string, but assert_panic needs its text written out
    write the text in quotes, without {…}
 ->
-test "a" { expect_panic("assert", () { assert(1 == 2) }) }
+test "a" { assert_panic("assert", () { assert(1 == 2) }) }
 
 ==
-test "a" { expect_panic("", () { assert(1 == 2) }) }
--- 1:25 R18.panics_needs_text: the text for expect_panic is empty
+test "a" { assert_panic("", () { assert(1 == 2) }) }
+-- 1:25 R18.panics_needs_text: the text for assert_panic is empty
    give the part of the panic message to look for
 ->
-test "a" { expect_panic("assert", () { assert(1 == 2) }) }
+test "a" { assert_panic("assert", () { assert(1 == 2) }) }
 
 ==
-test "a{1}" { expect(1 == 1) }
+test "a{1}" { assert(1 == 1) }
 -- 1:6 R18.test_name_plain: this test name contains `{…}`, but a test name is plain text
    remove the { }
 ->
-test "a1" { expect(1 == 1) }
+test "a1" { assert(1 == 1) }
 
 ==
-test { expect(1 == 1) }
+test { assert(1 == 1) }
 -- 1:6 R18.test_needs_name: this test has no name
    test "name" { … }
 ->
-test "one" { expect(1 == 1) }
+test "one" { assert(1 == 1) }
 
 ==
-test "" { expect(1 == 1) }
+test "" { assert(1 == 1) }
 -- 1:6 R18.test_needs_name: the name of this test is empty
    write what the test checks between the quotes
 ->
-test "one" { expect(1 == 1) }
+test "one" { assert(1 == 1) }
 
 ==
 void main() {
-	test "one" { expect(1 == 1) }
+	test "one" { assert(1 == 1) }
 }
 -- 2:2 R18.test_nested: this test is inside a function, but tests belong at the top level
    move it out of the function
 ->
-test "one" { expect(1 == 1) }
+test "one" { assert(1 == 1) }
 
 ==
 str connect(str host, int port = 443, bool tls = true): "{host}:{port} {tls}"
@@ -3693,18 +3700,18 @@ int!str f() { return 3 }
 
 test "t" {
 	assert(f() == ok 3)
-	expect(ok 3 == f())
+	assert(ok 3 == f())
 }
 -- 4:16 R12.ok_pattern: `ok 3` is used as a value, but `ok` works only in a case of a switch
    an error may fail this test, so write assert(try f() == 3)
 -- 5:9 R12.ok_pattern: `ok 3` is used as a value, but `ok` works only in a case of a switch
-   an error may fail this test, so write expect(3 == try f())
+   an error may fail this test, so write assert(3 == try f())
 ->
 int!str f() { return 3 }
 
 test "t" {
 	assert(try f() == 3)
-	expect(3 == try f())
+	assert(3 == try f())
 }
 
 ==

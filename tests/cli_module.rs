@@ -241,14 +241,14 @@ fn a_program_can_test_its_options() {
         + r#"
 test "a limit" {
 	Options options = try cli.parse(["--limit", "3"])
-	expect(options.limit == 3)
+	assert(options.limit == 3)
 	Options!cli.Err wrong = cli.parse(["--limit"])
-	expect(wrong == err Wrong("`--limit` needs a whole number behind it: `--limit=…`"))
+	assert(wrong == err Wrong("`--limit` needs a whole number behind it: `--limit=…`"))
 }
 
 test "an unknown option" {
 	Options options = try cli.parse(["--colour"])
-	expect(options.color)
+	assert(options.color)
 }
 "#;
     let path = program("tests", &src);

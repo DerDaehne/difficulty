@@ -265,14 +265,14 @@ fn raw_in_an_interpolation_is_still_s1() {
 #[test]
 fn doc_block_above_a_declaration() {
     case(
-        "/// Adds.\n/// ```dif\n/// expect(add(2, 3) == 5)\n/// ```\nint add(int a, int b) {\n\treturn a + b\n}\n\nvoid main() {\n\tprint(add(1, 2))\n}\n",
+        "/// Adds.\n/// ```dif\n/// assert(add(2, 3) == 5)\n/// ```\nint add(int a, int b) {\n\treturn a + b\n}\n\nvoid main() {\n\tprint(add(1, 2))\n}\n",
         &[
             (DOC, "1:1", DOC_MSG, DOC_HINT),
             (DOC, "2:1", DOC_MSG, DOC_HINT),
             (DOC, "3:1", DOC_MSG, DOC_HINT),
             (DOC, "4:1", DOC_MSG, DOC_HINT),
         ],
-        "// Adds.\n// ```dif\n// expect(add(2, 3) == 5)\n// ```\nint add(int a, int b) {\n\treturn a + b\n}\n\nvoid main() {\n\tprint(add(1, 2))\n}\n",
+        "// Adds.\n// ```dif\n// assert(add(2, 3) == 5)\n// ```\nint add(int a, int b) {\n\treturn a + b\n}\n\nvoid main() {\n\tprint(add(1, 2))\n}\n",
     );
 }
 

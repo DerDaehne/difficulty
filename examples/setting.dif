@@ -58,7 +58,7 @@ void!Err main() {
 }
 
 test "a word is the JSON it looks like, or a text" {
-	expect(meant("8081") == Number("8081"))
-	expect(meant("dark") == Text("dark"))
-	expect(shown(meant("\"8081\"")) == "8081")
+	assert(meant("8081") == Number("8081"))
+	assert(meant("dark") == Text("dark"))
+	assert(shown(meant("\"8081\"")) == "8081")
 }

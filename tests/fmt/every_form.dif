@@ -66,5 +66,5 @@ int!io.IoErr read([]?int xs, mut map[str]int m) {
 }
 
 test "all" {
-	expect(1.5 >= 2.0)
+	assert(1.5 >= 2.0)
 }

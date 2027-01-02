@@ -211,7 +211,7 @@
 				},
 				{
 					"name": "support.function.builtin.dif",
-					"match": "\\b(?:print|range|repeat|expect|expect_panic|assert)\\b"
+					"match": "\\b(?:print|range|repeat|assert|assert_panic)\\b"
 				}
 			]
 		},

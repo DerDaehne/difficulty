@@ -484,7 +484,7 @@ fn many_needed_types_in_one_statement_take_few_checks() {
 fn every_command_reports_it_and_fix_rewrites_the_module_too() {
     let dir = Dir::new("commands");
     let lib = "pub []int more([]int xs): xs.map(int(int x) { return x + 1 })\n";
-    let main = "use lib\n\nvoid main() {\n\tprint(lib.more([1]))\n}\n\ntest \"more\" {\n\texpect(lib.more([1]) == [2])\n}\n";
+    let main = "use lib\n\nvoid main() {\n\tprint(lib.more([1]))\n}\n\ntest \"more\" {\n\tassert(lib.more([1]) == [2])\n}\n";
     dir.write("lib.dif", lib);
     dir.write("main.dif", main);
     let said = "lib.dif:1:34: error[R26]: this function literal names its return type `int`, but a literal never does\n  hint: write int x: x + 1\n";
