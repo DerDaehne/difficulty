@@ -61,7 +61,7 @@ void sales(str text) {
 void main() {
 	user("\{\"name\": \"Ada\", \"age\": 36\}")
 	user("\{\"name\": \"Ada\", \"agee\": 36\}")
-	user("\{\"name\": \"Ada\", \"Mail\": \"a@example.com\"\}")
+	user("\{\"name\": \"Ada\", \"MAIL\": \"a@example.com\"\}")
 	user("\{\"name\": \"Ada\", \"colour of eyes\": 1\}")
 	// the slip comes before the field that is missing because of it
 	user("\{\"nme\": \"Ada\"\}")

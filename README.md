@@ -324,6 +324,7 @@ these changes. The [changelog](CHANGELOG.md) lists what is there.
   tables (`csv`), options and help of a program (`cli`), clock and dates (`time`), random numbers (`random`),
   data from the web and to it (`http`, with https; it does not notice a certificate that was revoked before it expires),
   secrets that are never printed (`secret`), maths (`math` and the methods of `f64`).
+  Reading 100 MB of CSV into structs took 0.5 s, and 2.7 s in Python ([measurements](docs/measurements.md), in German).
 - **Missing:** servers and sockets, threads, and C libraries that work with pointers.
 - **Systems:** Linux on x86_64 and aarch64. Nobody has checked others.
 

@@ -330,6 +330,7 @@ macht `dif fix`. Was da ist, steht im [Changelog](CHANGELOG.md) (auf Englisch).
   Uhrzeit und Datum (`time`), Zufall (`random`),
   Daten aus dem Netz holen und senden (`http`, auch mit https; ein vor Ablauf widerrufenes Zertifikat erkennt es nicht), Geheimnisse, die nie gedruckt werden (`secret`),
   Mathematik (`math` und die Methoden von `f64`).
+  100 MB CSV in Structs zu lesen dauerte 0,5 s, in Python 2,7 s ([Messungen](docs/measurements.md)).
 - **Es fehlen:** Server und Sockets, Threads und C-Bibliotheken, die mit
   Zeigern arbeiten.
 - **Systeme:** Linux auf x86_64 und aarch64. Andere hat niemand geprüft.

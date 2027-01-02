@@ -14,6 +14,14 @@ nix develop -c nix shell nixpkgs#python3 -c bench/run.sh
 A word is a run of ASCII letters, lower-cased; the top 20 are printed by count descending,
 then alphabetically, followed by `total N distinct M`.
 
+## Other languages and compilers
+
+Each script says at its top how to call it; the results are in `docs/measurements.md`.
+
+- `csv.sh`: 100 MB of CSV against Python and Go.
+- `http.sh`: 1 and 100 requests to a server on the same machine against Python, curl and Go.
+- `start.sh`: how long `dif run` takes with gcc and with tcc.
+
 ## Build time
 
 `build_time.sh` generates programs of a fixed shape (structs, enums, generics, lists, maps, text,

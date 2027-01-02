@@ -560,3 +560,76 @@ aus neun Läufen, ms; C kennt zwei der Schritte nicht):
 
 C schreibt im Lesepuffer klein und merkt sich Zeiger; dif baut je Wort einen Text (6,5 ms) und mit
 `lower()` einen zweiten (11 ms). Das ist gut die Hälfte des Abstands.
+
+## CSV: 100 MB lesen
+
+2027-01-02, Commit c0dd087, AMD Ryzen 7 7800X3D, gcc 16.2, Go 1.27.5, Python 3; leichte Last daneben.
+Ziel vorher: schneller als Python `csv`, höchstens doppelt so lange wie Go `encoding/csv`. 1 963 924 Zeilen
+mit fünf Spalten, jede zehnte mit Anführungszeichen; Zeit vom Start bis zum Ende des Programms, kleinster
+und größter Wert aus drei Läufen, in Sekunden:
+
+| | difficulty | Go | Python |
+|---|---|---|---|
+| Zeilen als Texte (`csv.parse`) | 0,41–0,43 | 0,43–0,46 | 2,12–2,15 |
+| in einen `struct` (`csv.decode`) | 0,49 | 0,59–0,69 | 2,72–2,95 |
+
+Das Ziel ist erreicht. Go rechnet dabei auf mehreren Kernen (Speicherverwaltung), die Spalte zeigt die Wanduhr.
+
+```sh
+nix shell nixpkgs#go nixpkgs#python3 nixpkgs#gcc -c bench/csv.sh target/release/dif /tmp/csv
+```
+
+## Startzeiten von `dif run`: gcc und tcc
+
+2027-01-02, Commit c0dd087, derselbe Rechner, gcc 16.2, tcc 0.9.27 (unstable 2026-09-22); leichte Last
+daneben. Median aus fünf Läufen in ms. Erster Start: ohne gespeichertes Programm.
+
+| Programm | gcc, erster Start | tcc, erster Start | gcc, unverändert | tcc, unverändert |
+|---|---|---|---|---|
+| `examples/kino.dif` | 276 | 22 | 7,5 | 7,2 |
+| `site/tutorial/9/robot.dif` | 544 | 65 | 50 | 49 |
+| 9 959 erzeugte Zeilen | 2 209 | 136 | 89 | 94 |
+
+Das Ziel „10 000 Zeilen unter 500 ms“ ist mit tcc schon beim ersten Start erreicht, mit gcc nicht.
+Der Preis ist die Laufzeit des Programms, hier ohne `dif run` davor (gcc mit `-O1`, wie `dif run` es nimmt):
+
+| Programm | gcc | tcc | tcc / gcc |
+|---|---|---|---|
+| `bench/fib.dif` | 149,5 | 252,7 | 1,7 |
+| `bench/sieve.dif` | 71,9 | 538,3 | 7,5 |
+| `bench/wc.dif`, 1 000 000 Wörter | 51,5 | 77,0 | 1,5 |
+
+`bench/start.sh` wiederholt beide Tabellen; es startet die Programme der zweiten mit `dif run` aus dem
+Speicher, zählt also dessen wenige ms mit.
+
+```sh
+nix develop -c bench/start.sh target/release/dif "$(command -v tcc)" /tmp/start
+```
+
+## http: Anfragen an denselben Rechner
+
+2027-01-02, Commit b1d007f, derselbe Rechner, gcc 16.2, Go 1.27.5, Python 3, curl; keine anderen schweren
+Läufe, Last etwa 2. Ein Server in Go auf 127.0.0.1 antwortet mit 1000 Bytes über HTTP/1.1. Median aus neun
+Läufen in ms, vom Start bis zum Ende des Programms, die Anfragen nacheinander:
+
+| | http, 1 | http, 100 | https, 1 | https, 100 |
+|---|---|---|---|---|
+| difficulty | **3,5** | 11,7 | **4,5** | 149,8 |
+| Go `net/http`, wie vorgegeben | 4,6 | **9,8** | 14,1 | 19,5 |
+| Go, neue Verbindung je Anfrage | 4,8 | 17,8 | 14,2 | 156,4 |
+| Python `urllib` | 37,6 | 56,7 | 37,8 | 108,4 |
+| curl, ein Aufruf | 10,2 | 17,3 | 11,1 | **19,2** |
+
+- **Bei vielen Anfragen über https verliert difficulty deutlich**, auch gegen Python. `std.http` öffnet für jede
+  Anfrage eine eigene Verbindung, und jede kostet hier rund 1,5 ms für den Handschlag. Go und curl behalten
+  ihre Verbindung; mit neuen Verbindungen braucht Go ebenso lange. Python öffnet auch jedes Mal eine neue und
+  ist trotzdem schneller, sein OpenSSL rechnet also schneller als Mbed TLS.
+- Bei einer Anfrage zählt vor allem der Start des Programms.
+- Über ein echtes Netz kommen je neuer Verbindung Hin- und Rückwege dazu; das ist hier nicht gemessen.
+- Alle vier vertrauen nur dem einen Zertifikat des Servers (ECDSA, P-256). Die Zertifikate des Systems zu
+  lesen kostet extra.
+
+```sh
+nix shell nixpkgs#go nixpkgs#python3 nixpkgs#gcc nixpkgs#curl nixpkgs#openssl \
+  -c bench/http.sh target/release/dif /tmp/http
+```

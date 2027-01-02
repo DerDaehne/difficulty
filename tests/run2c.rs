@@ -934,8 +934,8 @@ fn an_assert_shows_no_value_that_only_repeats_the_source() {
     let shown = |k: usize, cond: &str| {
         let src = format!(
             "enum E {{\n\tA\n\tB(int n)\n}}\n\nstruct P {{\n\tf64 inf\n\tstr A = \"A\"\n}}\n\n\
-             void main() {{\n\tint n = 1\n\t[]int xs = [5]\n\tE e = E.B(1)\n\tP p = P{{inf: 1e308 * 10}}\n\
-             \tassert({cond})\n\tprint(\"{{n}} {{xs}} {{e}} {{p}}\")\n}}\n"
+             void main() {{\n\tint n = 1\n\t[]int xs = [5]\n\tE e = E.B(1)\n\tP p = P{{inf: 1e308 * 10}}\n\tf64 noNaN = p.inf - p.inf\n\
+             \tassert({cond})\n\tprint(\"{{n}} {{xs}} {{e}} {{p}} {{noNaN}}\")\n}}\n"
         );
         let err = assert_error(&format!("assert-repeats-{k}"), &src);
         let lines = err.lines().skip(1).map(|l| l.trim_start().to_string());
@@ -956,6 +956,7 @@ fn an_assert_shows_no_value_that_only_repeats_the_source() {
             "p = P{inf: inf, A: \"A\"}; P{inf: 0} = P{inf: 0, A: \"A\"}",
         ),
         ("p.inf == 1", "p.inf = inf"),
+        ("noNaN == 1", "noNaN = NaN"),
     ]
     .into_iter()
     .enumerate()

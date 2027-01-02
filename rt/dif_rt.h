@@ -612,7 +612,7 @@ DIF_COLD(bool, dif_repeats, (const char *text, const char *value, int64_t n)) {
     return true;
 }
 DIF_COLD(void, dif_eput_operand, (const char *text, const char *between, const char *value, int64_t n, const char *end)) {
-    if (*end == '\0' && dif_repeats(text, value, n)) return;
+    if (dif_repeats(text, value, n)) return;
     fprintf(stderr, "    %s%s", text, between);
     fwrite(value, 1, (size_t)n, stderr);
     fprintf(stderr, "%s\n", end);

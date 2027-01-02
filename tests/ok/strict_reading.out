@@ -3,7 +3,7 @@ strict: User{name: "Ada", age: 36, mail: none}
 User{name: "Ada", age: 0, mail: none}
 strict: line 1, column 17: `User` has no field "agee"; did you mean `age`?
 User{name: "Ada", age: 0, mail: none}
-strict: line 1, column 17: `User` has no field "Mail"; did you mean `mail`?
+strict: line 1, column 17: `User` has no field "MAIL"; did you mean `mail`?
 User{name: "Ada", age: 0, mail: none}
 strict: line 1, column 17: `User` has no field "colour of eyes"
 User{name: "-", age: 0, mail: none}
