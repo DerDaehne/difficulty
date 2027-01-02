@@ -533,10 +533,14 @@ bool|Err read_optional_field[T](mut Reader reader, mut ?T field, mut bool has, s
 	return true
 }
 
-// The value of a field that is known to be there; else the index aborts.
+// The value of a field that is known to be there.
 T present[T](?T value) {
-	[]T nothing = []
-	return value ?? nothing[0]
+	switch value {
+	case some there: return there
+	case none:
+		// the loop tells the compiler that nothing comes back from here
+		while true: os.panic("json: a field that was read has no value")
+	}
 }
 
 // Is there something in the list or object that starts here?
