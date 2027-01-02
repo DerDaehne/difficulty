@@ -32,16 +32,19 @@ done < <(find library "$crypto"/{core,dispatch,extras,platform,utilities,drivers
 echo 'extern int dif_tls_start(void); int main(void) { return dif_tls_start(); }' > main.c
 gcc -w main.c glue.o "${objects[@]}" -Wl,--gc-sections,-Map=map -o program
 
-# a file is needed if something of it is in the program; the one for ARM always
+# empty on x86: without them nothing links on ARM
+arm=(aesce chacha20_neon)
+
+# a file is needed if something of it is in the program; those for ARM always
 needed() {
 	awk '/^Linker script and memory map/ { on = 1 }
 		on && $NF ~ /\.c\.o$/ && $(NF-1) ~ /^0x/ && $(NF-1) != "0x0" && $(NF-2) !~ /^0x0+$/ { print $NF }' map | sort -u
-	echo "${crypto}_drivers_builtin_src_aesce.c.o"
+	printf "${crypto}_drivers_builtin_src_%s.c.o\n" "${arm[@]}"
 }
 mapfile -t dependencies < <(needed | sed 's/$/.d/')
 cat glue.o.d "${dependencies[@]}" | tr ' \\' '\n\n' | grep -E "^(include|library|$crypto)/" | sort -u > files
 # headers that only ARM reads
-for name in $(grep -ho '#include "[a-z0-9_]*\.h"' "$crypto/drivers/builtin/src/aesce.c" | cut -d'"' -f2); do
+for name in $(printf "$crypto/drivers/builtin/src/%s.c\n" "${arm[@]}" | xargs grep -ho '#include "[a-z0-9_]*\.h"' | cut -d'"' -f2); do
 	find include library "$crypto"/{include,core,dispatch,extras,platform,utilities,drivers/builtin} -name "$name"
 done >> files
 sort -u -o files files
